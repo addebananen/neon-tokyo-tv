@@ -37,4 +37,14 @@ class OsTvAiringTest {
         assertNull(osStartsIn(now - min, now))
         assertNull(osStartsIn(now + 25 * 60 * min, now))
     }
+
+    @Test
+    fun countdownToTheNearestHalfHour() {
+        assertEquals("2\u00BD h", osHalfHours("2 h 39 min"))
+        assertEquals("3 h", osHalfHours("3 h 14 min"))
+        assertEquals("3\u00BD h", osHalfHours("3 h 15 min"))
+        assertEquals("2 h", osHalfHours("1 h 50 min"))
+        assertNull(osHalfHours("38 min"))
+        assertNull(osHalfHours("3 h"))
+    }
 }

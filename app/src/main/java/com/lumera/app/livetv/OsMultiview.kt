@@ -790,9 +790,11 @@ private fun MultiviewTile(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     // (none on a tile with no picture: its card names the channel in the middle, and
                     // "N1" stood twice in one tile, critic film round 53; the mute mark stays)
-                    if (!failed) Text(
+                    // (kept in its place unseen, so the facts line under it stands at the live
+                    // tile's height, critic film round 57)
+                    Text(
                         words,
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = Color.White.copy(alpha = if (failed) 0f else 0.9f),
                         style = style,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -823,7 +825,9 @@ private fun MultiviewTile(
                         Text(left, color = Color.White.copy(alpha = 0.62f), style = leftStyle, maxLines = 1, softWrap = false)
                     }
                 }
-                if (!failed && facts != null && facts.isNotBlank()) {
+                // (on a tile with no picture too: Neon One lost "59 min left · Next 21:22" in the
+                // grid and the column, where the two-up said it under the tile, critic film round 57)
+                if (facts != null && facts.isNotBlank()) {
                     var short by remember(facts) { mutableStateOf(false) }
                     Text(
                         if (short && factsShort != null) factsShort else facts,

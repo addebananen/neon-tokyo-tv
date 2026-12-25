@@ -46,6 +46,20 @@ internal fun osAiringWhen(start: Long, now: Long, zone: java.util.TimeZone = jav
  * 3 h"; null once it has begun or a day or more away, where its day says it (critic film round
  * 52: one menu said "in 39 min", two said nothing).
  */
+/**
+ * A countdown's words ("2 h 39 min", after "in ") stepped to the nearest half hour, "2½ h", where a
+ * line has no room for the minutes: never more than 15 min off, where whole hours rounded down
+ * read 39 min sooner than the exact one shown later (critic film round 57). Null when there are
+ * no minutes to step ("38 min", "3 h").
+ */
+internal fun osHalfHours(words: String): String? {
+    val m = Regex("""^(\d+) h (\d+) min$""").find(words) ?: return null
+    val total = m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()
+    val halves = (total + 15) / 30
+    val h = halves / 2
+    return if (halves % 2 == 1) "${h}\u00BD h" else "$h h"
+}
+
 internal fun osStartsIn(start: Long, now: Long): String? {
     if (start <= now) return null
     val wait = ((start - now) / 60_000L).coerceAtLeast(1L)

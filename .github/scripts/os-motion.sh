@@ -994,6 +994,22 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     echo "::warning::no Remind me of every Luleå match in the hockey channel's menu"
     key BACK; sleep 1
   fi
+  # A team recorded: the menu again, "Record every Luleå match" (tapped by its words), each match
+  # of theirs set once, its replays left (logged); then "Stop recording every Luleå match" takes
+  # the ones to come back, so none stands in the later shots
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Record every Lule"; then
+    sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    tap_seek "Stop recording every Lule" || key BACK
+    sleep 1.5
+    adb logcat -d -s NeonLive:* | grep "teams: record\|teams: stop recording" | tail -n 3 > "$OUT/live-team-record-log.txt"
+    grep -q "teams: record Luleå" "$OUT/live-team-record-log.txt" || echo "::warning::Record every Luleå match kept no rule"
+  else
+    echo "::warning::no Record every Luleå match in the hockey channel's menu"
+    key BACK; sleep 1
+  fi
   # Also on: the menu again, down to the same programme's next airing ("[OK] reminds you of this
   # one", under "Also on · <programme>"; a bare cap); OK sets that reminder (logged), and the
   # menu once more takes it back, so none comes up over the walk's later steps

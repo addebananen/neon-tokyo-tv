@@ -203,6 +203,15 @@ fun LiveTvScreen(
         val n = OsTeams.remind(found)
         if (n > 0) android.util.Log.i("NeonLive", "teams: $n reminders from the guide")
     }
+    // (and a team recorded has its coming matches set as each guide comes in)
+    LaunchedEffect(recordable, followGuide, followState) {
+        if (!com.lumera.app.os.NeonOs.active || !recordable || followGuide.isEmpty()) return@LaunchedEffect
+        OsTeams.load(context)
+        if (OsTeams.recorded.isEmpty()) return@LaunchedEffect
+        val ready = followState as? LiveTv.State.Ready ?: return@LaunchedEffect
+        val n = withContext(Dispatchers.Default) { OsTeams.recordAll(context, ready.index.channels, followGuide, System.currentTimeMillis()) }
+        if (n > 0) android.util.Log.i("NeonLive", "teams: $n recordings from the guide")
+    }
     var recordingsOpen by remember { mutableStateOf(false) }
     var recordingMenu by remember { mutableStateOf<LiveRecordings.Recording?>(null) }
     val scope = rememberCoroutineScope()
@@ -1106,6 +1115,9 @@ fun LiveTvScreen(
                     // critic film round 56; its other airings stand under AGAIN; a rule already set
                     // can still be stopped here)
                     if (rule == null && pages[p.title]?.type == "movie") return
+                    // (nor for a match: a rule on "SHL: Luleå – Frölunda" recorded its replays the
+                    // same night; a team is recorded from the TEAMS block, critic film round 57)
+                    if (rule == null && osGuide && OsTeams.teamsOf(p.title).size == 2) return
                     if (rule != null) {
                         add("Stop recording every \u201C${p.title}\u201D" to {
                             LiveRecordings.unfollow(channel.id, p.title)
@@ -1186,12 +1198,55 @@ fun LiveTvScreen(
                         Unit
                     })
                 }
+                // OS: the same programme on again, later or on another channel (YouTube TV's other
+                // airings): up to two, each with its day, time and channel; OK sets a reminder on
+                // that one, or takes it off (critic film round 28)
+                // (right after its own programme's lines, NOW, then AGAIN, then NEXT: under NEXT's
+                // lines "AGAIN · Blue Harbour" read as Dune's replay, critic film round 57)
+                var againDone = false
+                fun againBlock() {
+                    if (againDone) return
+                    againDone = true
+                    if (!(osGuide && !aboutLater)) return
+                    val p = onNowP ?: remindable ?: return
+                    val every = when (val s = state) {
+                        is LiveTv.State.Ready -> s.index.channels
+                        is LiveTv.State.Failed -> s.index.channels
+                        else -> emptyList()
+                    }
+                    val others = every.asSequence()
+                        .flatMap { c -> guide[c.epgId].orEmpty().asSequence().filter { it.title == p.title && it.start > tMenu && !(c.id == channel.id && it.start == p.start) }.map { c to it } }
+                        .sortedBy { it.second.start }
+                        .take(2)
+                        .toList()
+                    if (others.isNotEmpty()) {
+                        // ("Again" when it only comes back on this channel, which is then not named
+                        // on each line: "Also on" over two airings on Hockey Live itself read as
+                        // other channels, critic film round 30)
+                        val here = others.all { it.first.id == channel.id }
+                        add("${CHOICE_HEAD}${if (here) "Again" else "Also on"}  ·  ${p.title}" to {})
+                        val far = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH)
+                        others.forEach { (c, o) ->
+                            val set = LiveReminders.has(c.id, o.start)
+                            // (its range and how long until it, as every airing line says it; the
+                            // channel only when it is another, critic film round 52)
+                            val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)} \u2013 ${hhmm(o.stop)}" +
+                                (if (!here) "  \u00B7  ${c.name}" else "") + (osStartsIn(o.start, tMenu)?.let { "  \u00B7  $it" } ?: "")
+                            add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set$CHOICE_ON_FOCUS" + "OK takes it off" else "$CHOICE_ON_FOCUS" + "OK Remind"}" to {
+                                val on = LiveReminders.toggle(LiveReminders.Reminder(c.id, c.name, o.title, o.start))
+                                android.util.Log.i("NeonLive", "also on: ${o.title} ${hhmm(o.start)} on ${c.name}, reminder ${if (on) "set" else "off"}")
+                                Unit
+                            })
+                        }
+                    }
+                }
                 if (grouped) {
                     add("${CHOICE_HEAD}Now  ·  ${onNowP!!.title}" to {})
                     aboutLine(onNowP)
                     replayable?.let { watchFromStart(it, "") }
                     if (earlierShows.isNotEmpty()) earlierLine()
                     if (recordable) { recordLine(onNowP, ""); everyLine(onNowP) }
+                    againBlock()
                     // (a dot between the time and the title, as the list and the guide's head write
                     // it, critic film round 24)
                     // (and how soon, as the guide's own menu says it for the same programme:
@@ -1249,44 +1304,18 @@ fun LiveTvScreen(
                             add((if (on) "Stop reminding me of every $team match" else "Remind me of every $team match") to {
                                 OsTeams.follow(context, team, !on, every, guide)
                             })
+                            // (and recorded, each match once, as YouTube TV records a team: the
+                            // match's own title rule recorded its replays, critic film round 57)
+                            if (recordable) {
+                                val rec = OsTeams.records(team)
+                                add((if (rec) "Stop recording every $team match" else "Record every $team match") to {
+                                    OsTeams.recordEvery(context, team, !rec, every, guide)
+                                })
+                            }
                         }
                     }
                 }
-                // OS: the same programme on again, later or on another channel (YouTube TV's other
-                // airings): up to two, each with its day, time and channel; OK sets a reminder on
-                // that one, or takes it off (critic film round 28)
-                if (osGuide && !aboutLater) (onNowP ?: remindable)?.let { p ->
-                    val every = when (val s = state) {
-                        is LiveTv.State.Ready -> s.index.channels
-                        is LiveTv.State.Failed -> s.index.channels
-                        else -> emptyList()
-                    }
-                    val others = every.asSequence()
-                        .flatMap { c -> guide[c.epgId].orEmpty().asSequence().filter { it.title == p.title && it.start > tMenu && !(c.id == channel.id && it.start == p.start) }.map { c to it } }
-                        .sortedBy { it.second.start }
-                        .take(2)
-                        .toList()
-                    if (others.isNotEmpty()) {
-                        // ("Again" when it only comes back on this channel, which is then not named
-                        // on each line: "Also on" over two airings on Hockey Live itself read as
-                        // other channels, critic film round 30)
-                        val here = others.all { it.first.id == channel.id }
-                        add("${CHOICE_HEAD}${if (here) "Again" else "Also on"}  ·  ${p.title}" to {})
-                        val far = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH)
-                        others.forEach { (c, o) ->
-                            val set = LiveReminders.has(c.id, o.start)
-                            // (its range and how long until it, as every airing line says it; the
-                            // channel only when it is another, critic film round 52)
-                            val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)} \u2013 ${hhmm(o.stop)}" +
-                                (if (!here) "  \u00B7  ${c.name}" else "") + (osStartsIn(o.start, tMenu)?.let { "  \u00B7  $it" } ?: "")
-                            add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set$CHOICE_ON_FOCUS" + "OK takes it off" else "$CHOICE_ON_FOCUS" + "OK Remind"}" to {
-                                val on = LiveReminders.toggle(LiveReminders.Reminder(c.id, c.name, o.title, o.start))
-                                android.util.Log.i("NeonLive", "also on: ${o.title} ${hhmm(o.start)} on ${c.name}, reminder ${if (on) "set" else "off"}")
-                                Unit
-                            })
-                        }
-                    }
-                }
+                if (!againDone) againBlock()
                 if (isNotEmpty()) add(CHOICE_DIVIDER to {})
                 // (first under the divider, a line of its own that names its title: last of the
                 // programme's lines it stood under "AGAIN · Blue Harbour" and read as that one's,
@@ -2369,11 +2398,11 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                 // "Tonight 23:30 – 00:00 · in 5 h 14 …" was cut for a hint not shown; in focus
                 // "· in …" gives way first, critic film round 54's shots)
                 // (first to whole hours, "in 5 h", then off: never a line ending in "…", critic
-                // film round 55)
+                // film round 55; to the nearest half hour, "in 5½ h", round 57)
                 val soonCut = "  \u00B7  in "
                 val soonShort = remember(words) {
                     if (!words.contains(soonCut)) words
-                    else words.substringBeforeLast(soonCut) + soonCut + Regex("""^(\d+ h) \d+ min$""").replace(words.substringAfterLast(soonCut), "$1")
+                    else words.substringBeforeLast(soonCut) + soonCut + (osHalfHours(words.substringAfterLast(soonCut)) ?: words.substringAfterLast(soonCut))
                 }
                 var soonStep by remember(words) { mutableStateOf(0) }
                 val shownWords = if (!focused || !words.contains(soonCut)) words else when (soonStep) {
@@ -2497,13 +2526,13 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                     line.removePrefix(arrows).let { if (okKey) it.removePrefix("OK ") else it }
                         .let {
                             if (soonStep == 0 || !it.contains(soonCut)) it
-                            else if (soonStep == 1) it.substringBeforeLast(soonCut) + soonCut + Regex("""^(\d+ h) \d+ min$""").replace(it.substringAfterLast(soonCut), "$1")
+                            else if (soonStep == 1) it.substringBeforeLast(soonCut) + soonCut + (osHalfHours(it.substringAfterLast(soonCut)) ?: it.substringAfterLast(soonCut))
                             else it.substringBeforeLast(soonCut)
                         },
                     color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     onTextLayout = {
                         if (soonStep < 2 && it.hasVisualOverflow && line.contains(soonCut)) {
-                            val hours = Regex("""^\d+ h \d+ min$""").matches(line.substringAfterLast(soonCut))
+                            val hours = osHalfHours(line.substringAfterLast(soonCut)) != null
                             soonStep = if (soonStep == 0 && hours) 1 else 2
                         }
                     }

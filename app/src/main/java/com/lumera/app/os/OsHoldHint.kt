@@ -41,7 +41,11 @@ internal fun OsHoldHint(
     shadow: Boolean = false
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (slot > 0.dp) Box(Modifier.width(slot), contentAlignment = Alignment.CenterEnd) { OsHoldKey(key) }
+        // (in a key column, centred in the one-glyph keys' 36 dp, on OK's axis: right-aligned it
+        // stood 7 px off it, critic film round 57)
+        if (slot > 0.dp) Box(Modifier.width(slot), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.widthIn(min = 36.dp), contentAlignment = Alignment.Center) { OsHoldKey(key) }
+        }
         else OsHoldKey(key)
         Spacer(Modifier.width(8.dp))
         Text(

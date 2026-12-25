@@ -22,6 +22,15 @@ object OsTeams {
         private set
     private var loaded = false
 
+    /**
+     * The teams whose every match is recorded ("Record every Luleå match", critic film round 57): a
+     * rule on a match's title recorded its two replays of the same night again, as a film's did.
+     */
+    var recorded by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    fun records(team: String): Boolean = recorded.any { it.equals(team, ignoreCase = true) }
+
     private val sides = Regex("\\s+(?:\u2013|\u2014|-|vs\\.?|v)\\s+", RegexOption.IGNORE_CASE)
 
     /**
@@ -48,8 +57,53 @@ object OsTeams {
     fun load(context: Context) {
         if (loaded) return
         loaded = true
-        followed = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString("teams", null).orEmpty().split('\n').filter { it.isNotBlank() }
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        followed = prefs.getString("teams", null).orEmpty().split('\n').filter { it.isNotBlank() }
+        recorded = prefs.getString("record_teams", null).orEmpty().split('\n').filter { it.isNotBlank() }
+    }
+
+    /**
+     * Records every match [team] plays from now on (each set from [guide] at once, and from each
+     * guide that comes in), or stops: the ones still to come are taken off, the kept ones stay.
+     */
+    fun recordEvery(context: Context, team: String, on: Boolean, channels: List<IptvChannel>, guide: Map<String, List<Programme>>) {
+        load(context)
+        recorded = if (on) (recorded.filterNot { it.equals(team, true) } + team) else recorded.filterNot { it.equals(team, true) }
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("record_teams", recorded.joinToString("\n")).apply()
+        if (on) {
+            val n = recordAll(context, channels, guide, System.currentTimeMillis(), listOf(team))
+            android.util.Log.i(TAG, "teams: record $team, $n to record")
+        } else {
+            val now = System.currentTimeMillis()
+            val gone = LiveRecordings.list.filter { it.state == LiveRecordings.SCHEDULED && it.start > now && plays(it.title, team) }
+            gone.forEach { LiveRecordings.cancel(it.id) }
+            android.util.Log.i(TAG, "teams: stop recording $team, ${gone.size} off")
+        }
+    }
+
+    /**
+     * Sets a recording on each match of [teams] the guide has from now on: its first airing only
+     * (the same title later that night is its replay), and none for a match already kept or set
+     * under any title's airing. The number set.
+     */
+    fun recordAll(context: Context, channels: List<IptvChannel>, guide: Map<String, List<Programme>>, now: Long, teams: List<String> = recorded): Int {
+        if (teams.isEmpty()) return 0
+        val first = HashMap<String, Pair<IptvChannel, Programme>>()
+        channels.forEach { c ->
+            guide[c.epgId].orEmpty().forEach { p ->
+                if (p.stop <= now || p.start > now + AHEAD_MS) return@forEach
+                if (teams.none { plays(p.title, it) }) return@forEach
+                val key = p.title.lowercase()
+                val had = first[key]
+                if (had == null || p.start < had.second.start) first[key] = c to p
+            }
+        }
+        var n = 0
+        first.values.sortedBy { it.second.start }.forEach { (c, p) ->
+            val kept = LiveRecordings.list.any { it.title.equals(p.title, ignoreCase = true) && it.state != LiveRecordings.FAILED && kotlin.math.abs(it.start - p.start) < 18 * 3_600_000L }
+            if (!kept && LiveRecordings.record(context, c, p)) n++
+        }
+        return n
     }
 
     /** Follows [team] (its reminders set from [guide] at once) or stops (its reminders taken off). */
