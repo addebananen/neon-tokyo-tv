@@ -333,12 +333,20 @@ object YtMusicApi {
         val key = artist.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { artistId ?: return emptyList() }
         synchronized(similarKept) { similarKept[key] }?.let { return it }
         val out = withContext(Dispatchers.IO) {
-            val id = artistId?.takeIf { it.startsWith("UC") } ?: kotlinx.coroutines.withTimeoutOrNull(8_000) { searchKind(artist, -4) }.orEmpty()
-                .flatMap { it.items }.firstOrNull { it.kind == YtVideo.Kind.Channel && it.title.trim().equals(artist.trim(), ignoreCase = true) }?.id
-                ?: return@withContext emptyList<YtVideo>()
-            val pg = kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { page(id) }.getOrNull() } ?: return@withContext emptyList<YtVideo>()
-            val likes = pg.shelves.firstOrNull { r -> r.items.size >= 2 && r.items.count { it.kind == YtVideo.Kind.Channel } * 2 >= r.items.size }
-                ?.items?.filter { it.kind == YtVideo.Kind.Channel && it.id != id }?.take(3).orEmpty()
+            // (the artists on a page's shelf that is mostly artists: "Fans might also like")
+            suspend fun likesOn(id: String): List<YtVideo> {
+                val pg = kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { page(id) }.getOrNull() } ?: return emptyList()
+                return pg.shelves.firstOrNull { r -> r.items.size >= 2 && r.items.count { it.kind == YtVideo.Kind.Channel } * 2 >= r.items.size }
+                    ?.items?.filter { it.kind == YtVideo.Kind.Channel && it.id != id }?.take(3).orEmpty()
+            }
+            // (a video's channel id is its uploader's, often no artist page of YouTube Music's:
+            // then the artist found by name)
+            var likes = artistId?.takeIf { it.startsWith("UC") }?.let { likesOn(it) }.orEmpty()
+            if (likes.isEmpty()) {
+                val found = kotlinx.coroutines.withTimeoutOrNull(8_000) { searchKind(artist, -4) }.orEmpty()
+                    .flatMap { it.items }.firstOrNull { it.kind == YtVideo.Kind.Channel && it.title.trim().equals(artist.trim(), ignoreCase = true) }?.id
+                if (found != null && found != artistId) likes = likesOn(found)
+            }
             if (likes.isEmpty()) return@withContext emptyList<YtVideo>()
             val lists = kotlinx.coroutines.coroutineScope {
                 likes.map { a -> async { kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { page(a.id) }.getOrNull() }?.songs.orEmpty().filter { it.playable }.take(4) } }.map { it.await() }

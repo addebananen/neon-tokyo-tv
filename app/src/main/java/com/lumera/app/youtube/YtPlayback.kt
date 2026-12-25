@@ -2207,13 +2207,19 @@ object YtPlayback {
         val played = _state.value.history.map { it.id }.toHashSet() + video.id
         val nope = MusicListens.disliked()
         fun fit(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Music && v.id !in played && v.id !in nope && v.durationMs <= 15 * 60_000L
+        // (the artists like it asked beside the search, on the playback's own scope, so an answer
+        // after the wait below is still kept for the next time; function critic round 40)
+        val lead = MusicListens.leadArtist(video.channel)
+        val similarAsk = if (lead.isBlank() || !com.lumera.app.os.NeonOs.active) null else scope.async {
+            runCatching { YtMusicApi.similarSongs(lead, video.channelId) }.getOrDefault(emptyList())
+        }
         val searched = if (artist.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(12_000) {
             runCatching { YtMusicApi.searchKind(artist, -1) }.getOrNull()
         }.orEmpty().flatMap { it.items }.filter(::fit)
         val byArtist = searched.filter { it.channel.substringBefore(" - Topic").trim().equals(artist, ignoreCase = true) }.ifEmpty { searched }.take(15)
         // (and the songs of artists like it, from its page's "Fans might also like": one artist and
         // this TV's songs alone made a thin radio; function critic round 40)
-        val similar = if (artist.isBlank() || !com.lumera.app.os.NeonOs.active) emptyList() else runCatching { YtMusicApi.similarSongs(artist, video.channelId) }.getOrDefault(emptyList())
+        val similar = (similarAsk?.let { a -> kotlinx.coroutines.withTimeoutOrNull(6_000) { a.await() } }).orEmpty()
             .filter { fit(it) && byArtist.none { a -> a.id == it.id } && !YtLocalLists.channelTurnedDown(it) }.take(12)
         val known = (MusicListens.liked() + MusicListens.all()).filter { fit(it) && byArtist.none { a -> a.id == it.id } && similar.none { s -> s.id == it.id } }.distinctBy { it.id }.shuffled().take(15)
         val out = ArrayList<YtVideo>()
