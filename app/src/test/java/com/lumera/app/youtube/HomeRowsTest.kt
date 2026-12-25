@@ -52,6 +52,19 @@ class HomeRowsTest {
         assertNull(HomeRows.resume(row("History", v("x", 0))))
     }
 
+    /** Songs and minute-long clips are nothing to go on with, a long video is (gap critic, 25 Dec). */
+    @Test
+    fun songsStayOutOfContinueWatching() {
+        if (!com.lumera.app.os.NeonOs.active) return
+        fun long(id: String, title: String, ms: Long, kind: YtVideo.Kind = YtVideo.Kind.Video) = v(id, 50, title = title, kind = kind).copy(durationMs = ms)
+        val history = row("History",
+            long("song", "Mira Vale - Paper Lanterns (Official Video)", 220_000),
+            long("clip", "A cat on a bus", 95_000),
+            long("film", "Mira Vale - a day in the studio", 1_500_000),
+            long("talk", "How bread rises", 700_000))
+        assertEquals(listOf("film", "talk"), HomeRows.resume(history)!!.items.map { it.id })
+    }
+
     @Test
     fun likedMusicIsFoundAmongPlaylists() {
         val lists = row("Playlists", v("PL1", title = "Roadtrip", kind = YtVideo.Kind.Playlist), v("LL", title = "Liked videos", kind = YtVideo.Kind.Playlist), v("LM", title = "Liked music", kind = YtVideo.Kind.Playlist))

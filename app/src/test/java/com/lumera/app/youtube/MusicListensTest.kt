@@ -54,4 +54,15 @@ class MusicListensTest {
         assertEquals(MusicListens.artistKeyOf("Mira Vale"), MusicListens.artistKeyOf("Mira Vale & Ola Berg - Topic"))
         assertEquals("Paper & Lanterns", MusicListens.leadArtist("Paper & Lanterns"))
     }
+
+    /** Plays fade by half in thirty days, and never grow back in time (gap critic, 25 Dec). */
+    @Test
+    fun playsFadeByHalfInAMonth() {
+        val day = 24 * 3_600_000L
+        val at = 1_000 * day
+        assertEquals(8.0, MusicListens.faded(8.0, at, at), 1e-9)
+        assertEquals(4.0, MusicListens.faded(8.0, at, at + 30 * day), 1e-9)
+        assertEquals(2.0, MusicListens.faded(8.0, at, at + 60 * day), 1e-9)
+        assertEquals(8.0, MusicListens.faded(8.0, at, at - day), 1e-9)
+    }
 }

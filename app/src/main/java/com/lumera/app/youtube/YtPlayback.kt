@@ -514,7 +514,10 @@ object YtPlayback {
             val nope = MusicListens.disliked()
             given.take(n) + given.drop(n).filterNot { it.id in nope && it.id != video.id }
         } else given
-        if (os && music && fresh) MusicListens.pickedAfresh(video.id)
+        // (a song nobody chose, left within its first half minute, says its artist is not what is
+        // wanted now; gap critic, 25 Dec)
+        if (os) leftEarly(player, video.id)
+        if (os && music && fresh) { MusicListens.pickedAfresh(video.id); pickedSong = video.id }
         // (Neon Tokyo OS: the next song's words looked up while this one plays: function critic round 18)
         if (os && music) scope.launch {
             delay(12_000)
@@ -2920,6 +2923,8 @@ object YtPlayback {
             else now.upNext.take(now.queued)
         if (before.isNotEmpty()) Log.i("NeonYouTube", "queue pick: ${before.size} songs queued by hand before it kept after it")
         play(context, video, keep, true, fresh = false)
+        // (picked by hand, as much as one from a card: [MusicListens.PICKED])
+        if (com.lumera.app.os.NeonOs.active) pickedSong = video.id
     }
 
     /**
@@ -3940,6 +3945,18 @@ object YtPlayback {
 
     /** The song last kept in [MusicListens], so each play is kept once. */
     private var listenKept: String? = null
+    /** The song last chosen here by hand: it counts for more than one the radio dealt. */
+    private var pickedSong: String? = null
+
+    /** Whether the room at a party chooses the music now: its songs say nothing of the owner's own taste. */
+    private fun roomsChoice(s: YtNowPlaying, id: String): Boolean = s.addedBy[id] != null || YtParty.info.value?.guests.orEmpty().isNotEmpty()
+
+    private fun leftEarly(player: ExoPlayer, next: String) {
+        val s = _state.value
+        val v = s.video ?: return
+        if (v.id == next || !s.songMode || s.problem != null || v.id == pickedSong || v.id == listenKept || roomsChoice(s, v.id)) return
+        if (player.currentPosition in 2_000L until 30_000L) MusicListens.skippedEarly(v)
+    }
 
     /** Neon Tokyo OS: a song heard as music for 30 s (or half of a shorter one) goes into the box's Listen again. */
     private fun maybeKeepListen(player: ExoPlayer) {
@@ -3953,8 +3970,16 @@ object YtPlayback {
         // (songs only: a talk or an hour's mix heard as sound is no song to listen to again;
         // function critic round 9)
         if (dur > 15 * 60_000L) return
+        // (a guest's song is the guest's: not in the owner's Listen again, nor counted as their
+        // taste; what the radio plays at a party is kept to find again, and counts for nothing;
+        // gap critic, 25 Dec)
+        if (s.addedBy[v.id] != null) { Log.i("NeonYouTube", "listen again: ${v.title.take(40)} is a guest's, not kept"); return }
+        val weight = if (roomsChoice(s, v.id)) 0.0 else if (v.id == pickedSong) MusicListens.PICKED else MusicListens.DEALT
         // (the name YouTube Music gave it, not the video's channel: "ELO" vs Electric Light Orchestra)
-        MusicListens.add(v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }))
+        MusicListens.add(v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }), weight)
+        // (signed in, YouTube is told the song was heard, once and whole: each half minute's place in
+        // it filled the account's Continue watching with half-played songs; gap critic, 25 Dec)
+        if (dur > 0) scope.launch { YtEngine.saveProgress(v.id, dur / 1000f) }
     }
 
     // ---- Neon Tokyo OS: gapless music ----
@@ -4083,6 +4108,8 @@ object YtPlayback {
             val known = if (video.durationMs <= 0 && dur > 0) video.copy(durationMs = dur) else video
             if (dur > 0 && pos >= dur - 20_000) LocalResume.finish(known, played) else LocalResume.put(known, pos, played)
         }
+        // (a song's place is no place to go on from: [maybeKeepListen] tells YouTube it was heard)
+        if (com.lumera.app.os.NeonOs.active && _state.value.songMode) return
         scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
     }
 

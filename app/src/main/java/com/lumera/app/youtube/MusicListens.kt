@@ -35,8 +35,12 @@ internal object MusicListens {
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
-    /** [v] heard as music: first in the list (once), the oldest past [MAX] let go. */
-    fun add(v: YtVideo) {
+    /**
+     * [v] heard as music: first in the list (once), the oldest past [MAX] let go. [weight]: what it
+     * says of the listener's taste: [PICKED] for a song chosen here, [DEALT] for one a radio or a
+     * mix brought, 0 for one a party's room heard (kept, never counted).
+     */
+    fun add(v: YtVideo, weight: Double = DEALT) {
         val ctx = app ?: return
         // (not while what is heard here is paused: function critic round 21)
         if (com.lumera.app.os.NeonOs.active && !YtSettings.get(ctx).keepHistory) return
@@ -63,12 +67,8 @@ internal object MusicListens {
                 .put("th", s.thumb.orEmpty()).put("d", s.durationMs).put("w", heardAt[s.id] ?: 0L).put("pg", heardFrom[s.id].orEmpty()))
         }
         // (each play counted per artist, so "most heard" means plays, not songs: function critic round 13)
-        val counts = plays()
-        val who = v.channel.ifBlank { v.id }
-        counts[who] = (counts[who] ?: 0) + 1
-        if (counts.size > 200) counts.entries.minByOrNull { it.value }?.key?.let { counts.remove(it) }
-        val playsJson = JSONObject().apply { counts.forEach { (k, n) -> put(k, n) } }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).putString(PLAYS, playsJson.toString()).apply() }
+        if (weight > 0) count(v, weight)
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).putString(TASTE, tasteJson()).apply() }
         Log.i("NeonYouTube", "listen again: ${v.title.take(40)} kept, ${now.size} songs")
     }
 
@@ -83,7 +83,7 @@ internal object MusicListens {
         pagesCache = null
         picksRow = null
         heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).remove(PLAYS).remove(PICKS).remove(PAGES).apply() }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).remove(PLAYS).remove(TASTE).remove(PICKS).remove(PAGES).apply() }
         version++
         changes.value = version
         Log.i("NeonYouTube", "listen again: all heard songs let go")
@@ -228,10 +228,8 @@ internal object MusicListens {
                 }
                 edit.putString(KEY, arr.toString())
             }
-            val counts = plays()
-            val who = v.channel.ifBlank { v.id }
-            counts[who]?.let { n -> if (n <= 1) counts.remove(who) else counts[who] = n - 1 }
-            edit.putString(PLAYS, JSONObject().apply { counts.forEach { (k, n) -> put(k, n) } }.toString())
+            count(v, -PICKED)
+            edit.putString(TASTE, tasteJson())
             picksRow = picksRow?.let { r -> r.copy(items = r.items.filter { it.id != v.id }) }
         }
         runCatching { edit.apply() }
@@ -362,21 +360,77 @@ internal object MusicListens {
     /** [max]: the music tab shows the newest 40; the Library (and its See all) all of them (function critic round 23). */
     fun likedRow(max: Int = 40): YtRow? = liked().takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Gillat på TV:n", "Liked on this TV"), it.take(max), null, 0) }
 
+    /** Plays per artist as whole numbers, kept before plays faded: read once into [taste]. */
     private const val PLAYS = "plays"
-    @Volatile private var playsCache: MutableMap<String, Int>? = null
+    private const val TASTE = "taste"
+    /** What a song chosen here counts for its artist, against one a radio dealt. */
+    const val PICKED = 2.0
+    const val DEALT = 1.0
+    /** Plays fade by half in this long, so last month's artist gives way to this month's. */
+    private const val HALF_LIFE_MS = 30.0 * 24 * 3_600_000
 
-    /** Plays per artist (their channel name), kept on the box. */
-    @Synchronized private fun plays(): MutableMap<String, Int> {
+    /** One artist's plays: [n] as counted at [at]. */
+    private class Taste(val n: Double, val at: Long)
+    @Volatile private var playsCache: MutableMap<String, Taste>? = null
+
+    /** [n] counted at [at], as it weighs at [now]. */
+    internal fun faded(n: Double, at: Long, now: Long): Double = n * Math.pow(0.5, (now - at).coerceAtLeast(0L) / HALF_LIFE_MS)
+
+    /**
+     * Plays per artist (their channel name), kept on the box: a song chosen weighs [PICKED], one
+     * dealt [DEALT], one skipped at once takes [DEALT] back, and all of them fade over the months.
+     * (They only ever grew, a radio's and a guest's songs as much as one's own: gap critic, 25 Dec.)
+     */
+    @Synchronized private fun taste(): MutableMap<String, Taste> {
         playsCache?.let { return it }
         // (written as songs play, read by the picks on another thread: function critic round 14)
-        val m = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        val m = java.util.concurrent.ConcurrentHashMap<String, Taste>()
         runCatching {
-            val o = JSONObject(app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(PLAYS, "{}") ?: "{}")
-            o.keys().forEach { k -> m[k] = o.optInt(k) }
+            val prefs = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val kept = prefs?.getString(TASTE, null)
+            if (kept != null) {
+                val o = JSONObject(kept)
+                o.keys().forEach { k -> o.optJSONArray(k)?.let { a -> m[k] = Taste(a.optDouble(0, 0.0), a.optLong(1)) } }
+            } else {
+                val now = System.currentTimeMillis()
+                val o = JSONObject(prefs?.getString(PLAYS, "{}") ?: "{}")
+                o.keys().forEach { k -> m[k] = Taste(o.optInt(k).toDouble(), now) }
+            }
         }
         playsCache = m
         return m
     }
+
+    /** [v]'s artist [by] more (or fewer) plays from now on. */
+    @Synchronized private fun count(v: YtVideo, by: Double) {
+        val m = taste()
+        val now = System.currentTimeMillis()
+        val who = v.channel.ifBlank { v.id }
+        val n = (m[who]?.let { faded(it.n, it.at, now) } ?: 0.0) + by
+        if (n < 0.05) m.remove(who) else m[who] = Taste(n, now)
+        while (m.size > 200) m.entries.minByOrNull { faded(it.value.n, it.value.at, now) }?.key?.let { m.remove(it) } ?: break
+    }
+
+    private fun tasteJson(): String = JSONObject().apply { taste().forEach { (k, t) -> put(k, JSONArray().put(Math.round(t.n * 100) / 100.0).put(t.at)) } }.toString()
+
+    /** Each artist's plays as they weigh now, by [artistKeyOf]. */
+    private fun plays(): Map<String, Double> {
+        val now = System.currentTimeMillis()
+        return taste().entries.groupBy({ artistKeyOf(it.key) }, { faded(it.value.n, it.value.at, now) }).mapValues { it.value.sum() }
+    }
+
+    /** [v], chosen by no one and skipped within its first half minute: its artist counts for a little less. */
+    fun skippedEarly(v: YtVideo) {
+        val ctx = app ?: return
+        if (com.lumera.app.os.NeonOs.active && !YtSettings.get(ctx).keepHistory) return
+        if (taste()[v.channel.ifBlank { v.id }] == null) return
+        count(v, -DEALT)
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TASTE, tasteJson()).apply() }
+        Log.i("NeonYouTube", "taste: ${v.channel.take(24)} counts for less, skipped at once")
+    }
+
+    /** Heard here as a song lately (its place in a video's Continue watching means nothing). */
+    fun heard(id: String): Boolean = all().any { it.id == id }
 
     fun all(): List<YtVideo> {
         cache?.let { return it }
@@ -553,10 +607,10 @@ internal object MusicListens {
      */
     fun mixedRow(): YtRow? {
         if (!com.lumera.app.os.NeonOs.active) return null
-        val counts = plays().entries.groupBy({ artistKeyOf(it.key) }, { it.value }).mapValues { it.value.sum() }
+        val counts = plays()
         val heard = all()
         val nope = disliked()
-        val cards = counts.entries.filter { it.key.isNotBlank() && it.value >= 3 }.sortedByDescending { it.value }
+        val cards = counts.entries.filter { it.key.isNotBlank() && it.value >= 3.5 }.sortedByDescending { it.value }
             // (a song of theirs with a channel id first, so the card can open their own mix)
             .mapNotNull { e -> heard.filter { artistKeyOf(it.channel) == e.key && it.playable && it.id !in nope }.let { l -> l.firstOrNull { it.channelId?.startsWith("UC") == true } ?: l.firstOrNull() } }
             .take(3)
@@ -587,8 +641,8 @@ internal object MusicListens {
         // played most ranked by their plays, the top five: function critic round 42 found any
         // artist heard twice counted and no likes at all signed in)
         val nope = disliked()
-        val counts = plays().entries.groupBy({ artistKeyOf(it.key) }, { it.value }).mapValues { it.value.sum() }
-        val topArtists = counts.entries.filter { it.value >= 2 && it.key.isNotBlank() }.sortedByDescending { it.value }.take(5).map { it.key }.toHashSet()
+        val counts = plays()
+        val topArtists = counts.entries.filter { it.value >= 2.5 && it.key.isNotBlank() }.sortedByDescending { it.value }.take(5).map { it.key }.toHashSet()
         // (both, signed in: one like kept here hid all of the account's; function critic round 43)
         val loved = (runCatching { HomeRows.likedSongsFor(HomeRows.accountKey()) }.getOrDefault(emptyList()) + liked()).distinctBy { it.id }
         val mine = (loved.take(30) + all().filter { artistKeyOf(it.channel) in topArtists }.take(40))
@@ -620,9 +674,9 @@ internal object MusicListens {
         // (plays are kept under the channel's own name; summed here under one artist key, so
         // "Mira Vale" and "Mira Vale - Topic" are one artist in the seeds, the counts and the cap:
         // function critic round 34)
-        val counts = plays().entries.groupBy({ artistKeyOf(it.key) }, { it.value }).mapValues { it.value.sum() }
+        val counts = plays()
         val top = heardAll.groupBy { artistKey(it) }.entries
-            .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { counts[it.key] ?: it.value.size }.thenBy { e -> heardAll.indexOfFirst { artistKey(it) == e.key } })
+            .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { counts[it.key] ?: it.value.size.toDouble() }.thenBy { e -> heardAll.indexOfFirst { artistKey(it) == e.key } })
             .take(2).map { it.value.first() }
         val lately = heardAll.filter { h -> top.none { artistKey(it) == artistKey(h) } }.distinctBy { artistKey(it) }.take(2)
         // (and the two newest songs liked here, by artists not seeded yet: a like says more than a
@@ -735,12 +789,12 @@ internal object MusicListens {
      * familiar in (function critic round 15 found only songs never heard): one each of the artists
      * heard most, not one of the last five heard, at every fourth place from the second on.
      */
-    private fun withFamiliar(row: YtRow, heardAll: List<YtVideo>, counts: Map<String, Int>): YtRow {
+    private fun withFamiliar(row: YtRow, heardAll: List<YtVideo>, counts: Map<String, Double>): YtRow {
         val recent = heardAll.take(5).map { it.id }.toSet()
         val nope = disliked()
         val known = heardAll.filter { it.id !in recent && it.id !in nope && row.items.none { r -> r.id == it.id } }
             .groupBy { artistKey(it) }.entries
-            .sortedByDescending { counts[it.key] ?: it.value.size }
+            .sortedByDescending { counts[it.key] ?: it.value.size.toDouble() }
             .mapNotNull { e -> e.value.firstOrNull() }.take(4)
         if (known.isEmpty()) return row
         val items = row.items.toMutableList()

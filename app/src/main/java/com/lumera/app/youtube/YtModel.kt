@@ -52,9 +52,19 @@ object HomeRows {
 
     /** Videos started and not finished, here or on the phone: YouTube keeps the place for the account. */
     fun resume(history: YtRow?): YtRow? {
-        val items = history?.items.orEmpty().filter { it.playable && !it.isLive && !it.isShorts && it.watchedPercent in 3..95 }.take(20)
+        val items = history?.items.orEmpty().filter { it.playable && !it.isLive && !it.isShorts && it.watchedPercent in 3..95 && goesOn(it) }.take(20)
         return if (items.isEmpty()) null else history!!.copy(title = osEn("Fortsätt titta", "Continue watching"), items = items, raw = null)
     }
+
+    /**
+     * Neon Tokyo OS: whether [v], left part way, is something to go on with: never a song (a dinner's
+     * music filled Continue watching with half-heard songs), nor one so short it starts over anyway
+     * (gap critic, 25 Dec).
+     */
+    fun goesOn(v: YtVideo): Boolean = !com.lumera.app.os.NeonOs.active ||
+        !(v.durationMs in 1..180_000L || MusicListens.heard(v.id) ||
+            // (a title written as a song's is only taken for one at a song's length: "Bread - a full day" goes on)
+            (looksLikeMusic(v) && (v.kind == YtVideo.Kind.Music || v.durationMs <= 8 * 60_000L)))
 
     /**
      * Your own recommendations as YouTube sends them, with where you left off first and one row
@@ -933,7 +943,7 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** Neon Tokyo OS, signed out: "Continue watching" from the videos begun on this TV (null: none, or not the OS). */
     private fun localResume(): YtRow? = if (!com.lumera.app.os.NeonOs.active) null
-        else LocalResume.watching().takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Fortsätt titta", "Continue watching"), it, null, 0) }
+        else LocalResume.watching(60).filter { HomeRows.goesOn(it) }.take(20).takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Fortsätt titta", "Continue watching"), it, null, 0) }
 
     private class StopFeed : kotlinx.coroutines.CancellationException("enough rows")
 
