@@ -903,7 +903,16 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
             val nv = nextVideo
             val stills = remember(nv.id) { listOfNotNull(nv.wideThumb, nv.thumb, "https://i.ytimg.com/vi/${nv.id}/mqdefault.jpg").filter { it.isNotBlank() }.distinct() }
             var tried by remember(nv.id) { mutableStateOf(0) }
-            val facts = listOfNotNull(nv.channel.takeIf { it.isNotBlank() }, nv.durationMs.takeIf { it > 0 }?.let { formatDuration(it) }).joinToString("  \u00B7  ")
+            // (the channel and length asked of the video's details when the list didn't carry them,
+            // as the countdown card does: run 722's card said the length alone)
+            var asked by remember(nv.id) { mutableStateOf<Pair<String, Long>?>(null) }
+            if (nv.channel.isBlank() || nv.durationMs <= 0) LaunchedEffect(nv.id) {
+                val meta = kotlinx.coroutines.withTimeoutOrNull(4_000L) { com.lumera.app.youtube.YtEngine.metadata(nv.copy(playlistId = null)) }
+                if (meta != null) asked = meta.author.orEmpty() to meta.durationMs
+            }
+            val nvChannel = com.lumera.app.youtube.bylineName(nv.channel.ifBlank { asked?.first.orEmpty() })
+            val nvLength = nv.durationMs.takeIf { it > 0 } ?: asked?.second?.takeIf { it > 0 }
+            val facts = listOfNotNull(nvChannel.takeIf { it.isNotBlank() }, nvLength?.let { formatDuration(it) }).joinToString("  \u00B7  ")
             LaunchedEffect(nv.id) { android.util.Log.i("NeonYouTube", "end card: next video shown with its still (${nv.id}${if (facts.isNotBlank()) ", " + facts else ""})") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(stills.getOrNull(tried), null, contentScale = ContentScale.Crop, onError = { if (tried < stills.size - 1) tried++ },

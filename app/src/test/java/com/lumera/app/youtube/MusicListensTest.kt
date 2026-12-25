@@ -1,5 +1,6 @@
 package com.lumera.app.youtube
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,5 +21,27 @@ class MusicListensTest {
         assertTrue(MusicListens.mixOf("VLRDEMabcdefgh"))
         assertTrue(MusicListens.mixOf("RDTMAK5uy_abcdef"))
         assertTrue(MusicListens.mixOf("RDdQw4w9WgXcQ"))
+    }
+
+    /** The lead artist: cut only where a guest is named, bands kept whole (function critic rounds 38 and 39). */
+    @Test
+    fun theLeadArtistKeepsBandsWhole() {
+        assertEquals("Earth, Wind & Fire", MusicListens.leadArtist("Earth, Wind & Fire"))
+        assertEquals("Simon & Garfunkel", MusicListens.leadArtist("Simon & Garfunkel - Topic"))
+        assertEquals("Florence + the Machine", MusicListens.leadArtist("Florence + the Machine"))
+        assertEquals("Mira Vale", MusicListens.leadArtist("Mira Vale feat. Ola Berg"))
+        assertEquals("Mira Vale", MusicListens.leadArtist("MiraValeVEVO"))
+        assertEquals("Mira Vale", MusicListens.leadArtist("Mira Vale x Ola Berg"))
+        assertEquals("Little Feat", MusicListens.leadArtist("Little Feat"))
+        assertEquals("AC/DC", MusicListens.leadArtist("AC/DC"))
+    }
+
+    /** One key for one artist however the channel writes it (function critic round 39). */
+    @Test
+    fun oneArtistOneKey() {
+        if (!com.lumera.app.os.NeonOs.active) return
+        assertEquals(MusicListens.artistKeyOf("OneRepublic - Topic"), MusicListens.artistKeyOf("OneRepublicVEVO"))
+        assertEquals(MusicListens.artistKeyOf("Mira Vale"), MusicListens.artistKeyOf("Mira Vale feat. Ola Berg"))
+        assertFalse(MusicListens.artistKeyOf("Earth, Wind & Fire") == MusicListens.artistKeyOf("Earth"))
     }
 }
