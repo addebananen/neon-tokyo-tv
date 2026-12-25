@@ -26,7 +26,9 @@ internal fun FocusOnceShown(requester: FocusRequester, has: () -> Boolean) {
         var asked = 0
         val from = SystemClock.uptimeMillis()
         while (asked < 25 && SystemClock.uptimeMillis() - from < 15_000L) {
-            if (has()) return@LaunchedEffect
+            // (asked for once whatever has it: Android gives a window's first focus to the first thing
+            // in it, and Settings then opened on Find a setting, the row over its first page)
+            if (asked > 0 && has()) return@LaunchedEffect
             if (runCatching { requester.requestFocus() }.isSuccess) asked++
             delay(80)
         }

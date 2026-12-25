@@ -92,7 +92,14 @@ adb shell input keyevent KEYCODE_MEDIA_PLAY
 if t_wait OsThemes "watching screensaver" "$w0" 10; then
   sleep 8
   shot themes-screensaver-watch
-  key DPAD_LEFT; sleep 5
+  key DPAD_LEFT
+  # (until Home is in front again: on the slow emulator the screensaver took 45 s to let go of its
+  # last frame, run 738, and every key and tab after it came a step too early)
+  for _ in $(seq 1 45); do
+    adb shell dumpsys activity activities 2>/dev/null | grep -m1 "ResumedActivity" | grep -q NeonHomeActivity && break
+    sleep 2
+  done
+  sleep 5
 else
   echo "::warning::Play never showed the screensaver full screen"
 fi
@@ -101,7 +108,7 @@ fi
 # brings the focus from the tabs onto the cards; run 51129730792 left it on the tabs)
 w0=$(t_count OsThemes "trying wake:")
 t_home --es panel themes:wake
-t_wait OsThemes "trying wake:" "$w0" 30 || echo "::warning::the picker never turned to its Wake tab"
+t_wait OsThemes "trying wake:" "$w0" 60 || echo "::warning::the picker never turned to its Wake tab"
 sleep 4
 key DPAD_DOWN; sleep 4
 # The Old TV's card playing, then on to the still "Straight to Home" before the next tab (the slow
@@ -466,6 +473,8 @@ t_ok_until "values look:wakelate"
 sleep 4
 shot settings-look-wakelate
 key BACK; sleep 3
+# (Settings closed first: asked for the page it already stood on, it had no new focus to tell of)
+t_close
 # An own look: what is worn kept under a name (the hook stands in for the name sheet), named by
 # Look & feel's Look row and first among the picker's looks, then forgotten again
 t_home --es os_my_look save:Evenings; sleep 3
