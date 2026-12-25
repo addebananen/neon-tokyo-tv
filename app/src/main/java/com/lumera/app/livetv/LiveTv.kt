@@ -3,8 +3,6 @@ package com.lumera.app.livetv
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
@@ -109,17 +107,7 @@ object LiveTv {
         if (prefs != null) return
         val app = context.applicationContext
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        secure = runCatching {
-            EncryptedSharedPreferences.create(
-                app, SECURE_PREFS,
-                MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        }.getOrElse {
-            Log.w(TAG, "Secure storage unavailable, keeping the service in private app storage")
-            app.getSharedPreferences(SECURE_PREFS + "_fallback", Context.MODE_PRIVATE)
-        }
+        secure = com.lumera.app.data.SecureStore.open(app, SECURE_PREFS)
         dir = File(app.filesDir, "livetv").apply { mkdirs() }
     }
 

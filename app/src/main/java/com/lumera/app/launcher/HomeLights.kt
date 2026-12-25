@@ -5,8 +5,6 @@ import android.content.SharedPreferences
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -88,18 +86,7 @@ internal object HomeLights {
 
     private fun prefs(context: Context): SharedPreferences = store ?: synchronized(this) {
         store ?: run {
-            val app = context.applicationContext
-            runCatching {
-                EncryptedSharedPreferences.create(
-                    app, SECURE,
-                    MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-                )
-            }.getOrElse {
-                Log.w(TAG, "Secure storage unavailable, keeping the light keys in private app storage")
-                app.getSharedPreferences(SECURE + "_fallback", Context.MODE_PRIVATE)
-            }.also { store = it }
+            com.lumera.app.data.SecureStore.open(context, SECURE).also { store = it }
         }
     }
 

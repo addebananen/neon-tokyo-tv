@@ -2,8 +2,6 @@ package com.lumera.app.data.trakt
 
 import android.content.Context
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import com.lumera.app.BuildConfig
 import com.lumera.app.data.model.trakt.TraktDeviceCodeResponse
 import com.lumera.app.data.model.trakt.TraktTokenResponse
@@ -42,18 +40,7 @@ class TraktAuthManager @Inject constructor(
         private const val REFRESH_AGAIN_MS = 30_000L
     }
 
-    private val prefs by lazy {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            context,
-            PREFS_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    }
+    private val prefs by lazy { com.lumera.app.data.SecureStore.open(context, PREFS_NAME) }
 
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected
