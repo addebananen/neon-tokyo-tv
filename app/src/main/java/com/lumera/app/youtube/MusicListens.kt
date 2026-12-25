@@ -543,6 +543,36 @@ internal object MusicListens {
         )
     }
 
+    /** Neon Tokyo OS: the id a "Mixed for you" card carries: an artist's mix from one of their songs heard here. */
+    const val ARTIST_MIX = "neon-mix-a:"
+
+    /**
+     * Neon Tokyo OS: "Mixed for you", a mix for each of the artists played most here (three at
+     * most, two at least), as YouTube Music's own shelf of mixes has them: each plays one of their
+     * songs heard here with that song's radio after it (function critic round 42 found one mix only).
+     */
+    fun mixedRow(): YtRow? {
+        if (!com.lumera.app.os.NeonOs.active) return null
+        val counts = plays().entries.groupBy({ artistKeyOf(it.key) }, { it.value }).mapValues { it.value.sum() }
+        val heard = all()
+        val nope = disliked()
+        val cards = counts.entries.filter { it.key.isNotBlank() && it.value >= 3 }.sortedByDescending { it.value }
+            .mapNotNull { e -> heard.firstOrNull { artistKeyOf(it.channel) == e.key && it.playable && it.id !in nope } }
+            .take(3)
+            .map { seed ->
+                val who = leadArtist(seed.channel).ifBlank { seed.channel }
+                YtVideo(
+                    id = ARTIST_MIX + seed.id, title = "$who Mix", subtitle = "Mix \u00B7 $who and more", channel = "", channelId = null,
+                    thumb = CoverArt.known(seed) ?: seed.thumb, durationMs = 0L, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false,
+                    isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
+                )
+            }
+        return cards.takeIf { it.size >= 2 }?.let { YtRow(osEn("Blandat för dig", "Mixed for you"), it, null, 0) }
+    }
+
+    /** The song heard here an artist's mix card plays from (null: not such a card, or the song is gone). */
+    fun artistMixSeed(id: String): YtVideo? = if (!id.startsWith(ARTIST_MIX)) null else id.removePrefix(ARTIST_MIX).let { sid -> all().firstOrNull { it.id == sid } }
+
     /** Four different covers of the mix's first songs (album covers where known), for its card; fewer when there aren't four. */
     fun mixCovers(): List<String> = mixShown.take(12).mapNotNull { CoverArt.known(it) ?: it.thumb?.takeIf { t -> t.isNotBlank() } }.distinct().take(4)
 

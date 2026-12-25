@@ -1036,7 +1036,10 @@ class YtModel(private val scope: CoroutineScope) {
                     // keep their keys by name, HomeRows.keys, so the one in focus stays in focus)
                     // (and the account's Liked songs and playlists after them, where a row that comes
                     // late lands under the focus, never over it: function critic round 26)
-                    val mine = listOfNotNull(again, picksRow, liked, playlists, saved, likedHere, artistsHere) + songLists
+                    // (Neon Tokyo OS: a mix for each artist played most, right after Quick picks:
+                    // function critic round 42)
+                    val mixed = if (com.lumera.app.os.NeonOs.active && picksRow != null) runCatching { MusicListens.mixedRow() }.getOrNull() else null
+                    val mine = listOfNotNull(again, picksRow, mixed, liked, playlists, saved, likedHere, artistsHere) + songLists
                     // (signed out, what this TV kept comes first, before YouTube Music's public
                     // shelves: looks critic round 22 found it below a stranger's first shelf)
                     // (Neon Tokyo OS: the listener's own always first, so YouTube Music's first shelf

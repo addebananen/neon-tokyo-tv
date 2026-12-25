@@ -895,6 +895,18 @@ class YouTubeActivity : ComponentActivity() {
             model.push(YtScreen.NowPlaying)
             return
         }
+        // Neon Tokyo OS: an artist's mix from "Mixed for you": one of their songs heard here and its
+        // radio after it (function critic round 42)
+        if (NeonOs.active && video.id.startsWith(MusicListens.ARTIST_MIX)) {
+            val seed = MusicListens.artistMixSeed(video.id)
+            if (seed == null) { model.toast("This mix's song is no longer on this TV"); return }
+            android.util.Log.i("NeonYouTube", "mixed for you: ${video.title} from ${seed.id}, its radio after it")
+            mini.value = false
+            miniGrowing.value = false
+            YtPlayback.startRadio(this, seed.copy(kind = YtVideo.Kind.Music))
+            model.push(YtScreen.NowPlaying)
+            return
+        }
         // Neon Tokyo OS: a card of this TV's own playlist opens its page (function critic round 23)
         YtLocalLists.keyOfCard(video.id)?.let { key ->
             YtLocalLists.listName(key)?.let { name -> model.push(YtScreen.Grid(name, "ON THIS TV") { YtLocalLists.listRow(key) }) }
