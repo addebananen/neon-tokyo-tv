@@ -1640,8 +1640,11 @@ key DPAD_RIGHT; sleep 1.2
 key DPAD_CENTER; sleep 6
 yt_log | grep -E "artist shuffle" | tail -n 1 > "$OUT/ytm-artist-shuffle.txt" 2>&1 || true
 grep -qE "artist shuffle .*: ([6-9]|[1-9][0-9]+) songs" "$OUT/ytm-artist-shuffle.txt" || echo "::warning::The artist's Shuffle played no more than the page's own songs"
+yt_log | grep -E "artist: (a|the) wide picture" | tail -n 2 > "$OUT/ytm-artist-hero.txt" 2>&1 || true
+grep -q "artist: a wide picture" "$OUT/ytm-artist-hero.txt" || echo "::warning::The artist's page has no wide picture across its top"
 key BACK; sleep 1.5
-key DPAD_DOWN; sleep 1.5
+# (the top songs stand three beside three under the picture, which stays: Down, then Right to the fourth)
+key DPAD_DOWN DPAD_RIGHT; sleep 1.5
 shot ytm-artist-down; ycrash ytm-artist-down
 adb logcat -d -s NeonYtMusic:I | tail -n 24 > "$OUT/ytm-music.txt" 2>&1 || true
 # (a search gives its songs a shelf of their own, filled from YouTube Music's Songs filter)

@@ -57,7 +57,9 @@ object YtMusicParse {
         val radioId: String? = null,
         /** An artist's header: their YouTube channel (its subscribe button's), and how many follow or hear them. */
         val channelId: String? = null,
-        val audience: String = ""
+        val audience: String = "",
+        /** An artist's header: their wide picture, large enough for a TV (null: none sent, or a square one). */
+        val banner: String? = null
     )
 
     private val SHELVES = setOf(
@@ -95,7 +97,9 @@ object YtMusicParse {
         var radioId: String? = null
         var channelId: String? = null
         var audience = ""
+        var banner: String? = null
         if (header != null) {
+            banner = wideOf(header["thumbnail"])
             title = text(header["title"])
             subtitle = text(header["subtitle"]).ifBlank { text(header["secondSubtitle"]) }
             artist = text(header["straplineTextOne"])
@@ -140,7 +144,7 @@ object YtMusicParse {
         if (title.isBlank()) {
             findFirst(root) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { description = description.ifBlank { text(it["description"]) } }
         }
-        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId, shuffleId, radioId, channelId, audience)
+        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId, shuffleId, radioId, channelId, audience, banner)
     }
 
     /**
@@ -498,21 +502,37 @@ object YtMusicParse {
      */
     fun immersiveBannerOf(root: JsonElement): String? {
         val header = findFirst(root) { key, _ -> key == "musicImmersiveHeaderRenderer" } ?: return null
-        val pictures = header.get("thumbnail") ?: return null
-        var best: String? = null
-        var bestW = -1
-        walk(pictures) { key, value ->
+        return widest(header.get("thumbnail"))?.first?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
+    }
+
+    /**
+     * Neon Tokyo OS: a header's wide picture across a TV's page: the widest sent, asked for 1,440 px
+     * wide where Google's picture link takes a size. Null for a picture that isn't wide (an album's
+     * sleeve, an artist with a square one).
+     */
+    internal fun wideOf(pictures: JsonElement?): String? {
+        val (url, w, h) = widest(pictures) ?: return null
+        if (url.isBlank() || h <= 0 || w < h * 1.5f) return null
+        val u = if (url.startsWith("//")) "https:$url" else url
+        return if (u.contains("googleusercontent.com") || u.contains("ggpht.com")) u.replace(Regex("""=w\d+-h\d+"""), "=w1440-h${1440 * h / w}") else u
+    }
+
+    /** The widest of [pictures], and its width and height as told. */
+    private fun widest(pictures: JsonElement?): Triple<String, Int, Int>? {
+        var best: Triple<String, Int, Int>? = null
+        walk(pictures ?: return null) { key, value ->
             if (key == "thumbnails" && value.isJsonArray) {
                 for (t in value.asJsonArray) {
                     val o = t.obj() ?: continue
                     val url = o.str("url") ?: continue
-                    val w = o.get("width")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
-                    if (best == null || w >= bestW) { best = url; bestW = w }
+                    fun side(name: String) = o.get(name)?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+                    val w = side("width")
+                    if (w >= (best?.second ?: -1)) best = Triple(url, w, side("height"))
                 }
                 false
             } else true
         }
-        return best?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
+        return best
     }
 
     /** Google's picture links carry their size ("=w120-h120-…"): asked again at 544, a TV card's size. */

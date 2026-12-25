@@ -96,7 +96,8 @@ fun YtMusicPageScreen(
         // (Neon Tokyo OS: an album's or playlist's own colours wash in from the top, the cover
         // shrunk to a few pixels and grown back soft, as YouTube Music's own pages are lit by
         // theirs: whole-OS critic round 55 found the album page without a wash, m-112)
-        val art = page?.thumb?.takeIf { com.lumera.app.os.NeonOs.active && !artist && it.isNotBlank() }
+        // (and an artist's with a wide picture, so the night on its left is of the same light)
+        val art = page?.thumb?.takeIf { com.lumera.app.os.NeonOs.active && (!artist || page.banner != null) && it.isNotBlank() }
         if (art != null) {
             val context = androidx.compose.ui.platform.LocalContext.current
             val wash = remember(art) {
@@ -328,6 +329,14 @@ private fun ArtistPage(
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val pinScope = androidx.compose.runtime.rememberCoroutineScope()
     val pinTop = Modifier.onFocusChanged { if (it.hasFocus && com.lumera.app.os.NeonOs.active) pinScope.launch { kotlinx.coroutines.delay(20); list.animateScrollToItem(0) } }
+    // (Neon Tokyo OS: an artist with a wide picture has it across the top of the page, as Apple
+    // Music's and Spotify's artist pages open: a round crop of it stood beside the name and the
+    // page's right half was empty)
+    val hero = page.banner
+    if (hero != null) ArtistHero(hero) {
+        // (it goes up with the page at half its pace, and out)
+        if (list.firstVisibleItemIndex > 0) Float.MAX_VALUE else list.firstVisibleItemScrollOffset.toFloat()
+    }
     // (Neon Tokyo OS: every card on an artist's page is theirs: their name left off the cards, as
     // on a channel's page; looks critic round 13, m-117/m-118)
     androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides page.title.takeIf { com.lumera.app.os.NeonOs.active }) {
@@ -347,20 +356,23 @@ private fun ArtistPage(
                     // the words at the same line, the eyebrow on the picture's top and the buttons on its
                     // foot: looks critic round 32 found two headers, 206 px against 277, m-125/m-127)
                     val osHead = com.lumera.app.os.NeonOs.active
-                    AsyncImage(
-                        page.thumb, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(if (osHead) 208.dp else 156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
-                    )
-                    Spacer(Modifier.width(28.dp))
-                    Column(Modifier.weight(1f).then(if (osHead) Modifier.heightIn(min = 226.dp) else Modifier)) {
+                    if (hero == null) {
+                        AsyncImage(
+                            page.thumb, null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(if (osHead) 208.dp else 156.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
+                        )
+                        Spacer(Modifier.width(28.dp))
+                    }
+                    Column(Modifier.weight(1f).then(if (hero != null) Modifier.heightIn(min = 210.dp) else if (osHead) Modifier.heightIn(min = 226.dp) else Modifier)) {
                         Text("ARTIST", style = YtType.eyebrow(11.sp))
-                        CutText(page.title, style = YtType.headline(34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        CutText(page.title, style = YtType.headline(if (hero != null) 42.sp else 34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                         if (com.lumera.app.os.NeonOs.active && page.audience.isNotBlank()) Text(
                             page.audience, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(top = 4.dp)
                         )
                         if (page.description.isNotBlank()) CutText(
                             page.description, style = Yt.body(13.sp, if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.72f) else Yt.Muted.copy(alpha = 0.85f)), maxLines = 2, // (white at 72 %: grey on the cover's tint read at about 3:1; looks critic round 37)
-                            modifier = Modifier.padding(top = 6.dp).widthIn(max = 600.dp)
+                            // (beside a wide picture the words keep to the night on its left)
+                            modifier = Modifier.padding(top = 6.dp).widthIn(max = if (hero != null) 420.dp else 600.dp)
                         )
                         Spacer(Modifier.height(14.dp))
                         if (osHead) Spacer(Modifier.weight(1f))
@@ -457,18 +469,26 @@ private fun ArtistPage(
                     // (Neon Tokyo OS: in the shelves' own heading style, as "Albums" under it: looks critic round 26, m-126)
                     Text("Top songs", style = if (com.lumera.app.os.NeonOs.active) YtType.rowTitle(16.sp).copy(color = Yt.Text) else Yt.body(20.sp, Yt.Text, FontWeight.SemiBold), modifier = Modifier.padding(start = LocalYtGutter.current, top = 4.dp))
                 }
-                itemsIndexed(page.songs.take(5), key = { i, v -> "song:${v.id}#$i" }) { i, v ->
-                    TrackRow(v, i + 1, showCover = true, hideArtist = true, numbered = true, modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
-                        android.util.Log.i("NeonYouTube", "artist ${page.id}: top song ${i + 1} played")
-                        onPlay(page.songs.drop(i), false)
-                    }
-                }
-                // (the list ends in a way to all of them, as YouTube Music's "Show all")
+                // (three beside three, the last a way to all of them, as YouTube Music's "Show all":
+                // the whole list under the picture on one screen; five long rows and a link down the
+                // left half left the right one empty and Albums seven presses away)
                 val every = page.allSongsId
-                if (every != null) item(key = "songs-all") {
-                    TrackLink("Show all songs", modifier = Modifier.padding(horizontal = LocalYtGutter.current - 8.dp)) {
-                        android.util.Log.i("NeonYouTube", "artist ${page.id}: all songs $every (from the list)")
-                        model.push(com.lumera.app.youtube.YtScreen.MusicPage(every, page.title))
+                val top = page.songs.take(if (every != null) 5 else 6)
+                item(key = "songs") {
+                    // (under a wide picture they stand on the first screen with it, which stays for them)
+                    Row(Modifier.fillMaxWidth().then(if (hero != null) pinTop else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        for (half in 0..1) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (i in half * 3 until half * 3 + 3) {
+                                val v = top.getOrNull(i)
+                                if (v != null) TrackRow(v, i + 1, showCover = true, hideArtist = true, numbered = true) {
+                                    android.util.Log.i("NeonYouTube", "artist ${page.id}: top song ${i + 1} played")
+                                    onPlay(page.songs.drop(i), false)
+                                } else if (i == top.size && every != null) TrackLink("Show all songs", modifier = Modifier.height(54.dp)) {
+                                    android.util.Log.i("NeonYouTube", "artist ${page.id}: all songs $every (from the list)")
+                                    model.push(com.lumera.app.youtube.YtScreen.MusicPage(every, page.title))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -500,6 +520,57 @@ private fun ArtistPage(
             }
         }
     }
+    }
+}
+
+/**
+ * Neon Tokyo OS: an artist's wide picture in the page's top right corner, melting into the night to
+ * the left, where the name stands, and under the songs below. [scrolled]: how far the page has gone
+ * up, in pixels.
+ */
+@Composable
+private fun ArtistHero(url: String, scrolled: () -> Float) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var came by remember(url) { mutableStateOf(false) }
+    val shown by animateFloatAsState(if (came) 1f else 0f, androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearOutSlowInEasing), label = "artistHero")
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .width(660.dp)
+                .height(348.dp)
+                .graphicsLayer {
+                    val up = scrolled()
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    translationY = -(up * 0.5f).coerceAtMost(size.height)
+                    alpha = shown * (1f - up / (size.height * 0.8f)).coerceIn(0f, 1f)
+                }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            0f to Color.Transparent, 0.14f to Color.Black.copy(alpha = 0.06f), 0.32f to Color.Black.copy(alpha = 0.42f), 0.52f to Color.Black.copy(alpha = 0.92f), 0.66f to Color.Black
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                    )
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Black.copy(alpha = 0.94f), 0.8f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                    )
+                }
+        ) {
+            AsyncImage(
+                remember(url) { coil.request.ImageRequest.Builder(context).data(url).size(1440, 600).precision(coil.size.Precision.INEXACT).build() },
+                null, contentScale = ContentScale.Crop,
+                // (it settles into its place as it comes)
+                modifier = Modifier.fillMaxSize().graphicsLayer { val s = 1.06f - 0.06f * shown; scaleX = s; scaleY = s },
+                onSuccess = { s ->
+                    if (!came) android.util.Log.i("NeonYouTube", "artist: a wide picture, ${s.result.drawable.intrinsicWidth} x ${s.result.drawable.intrinsicHeight}")
+                    came = true
+                },
+                onError = { android.util.Log.w("NeonYouTube", "artist: the wide picture didn't come") }
+            )
+        }
     }
 }
 

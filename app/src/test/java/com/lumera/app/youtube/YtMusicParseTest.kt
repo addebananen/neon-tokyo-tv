@@ -262,4 +262,16 @@ class YtMusicParseTest {
         // (an album's or a plain channel's header has no wide picture)
         assertNull(YtMusicParse.immersiveBannerOf(YtMusicParse.parse("""{"header":{"musicVisualHeaderRenderer":{"thumbnail":{"thumbnails":[{"url":"x","width":9}]}}}}""")!!))
     }
+
+    @Test
+    fun anArtistsPageHasTheirWidePictureAndAnAlbumsHasNone() {
+        fun header(name: String, pictures: String) = YtMusicParse.page(YtMusicParse.parse("""{"header":{"$name":{"title":{"runs":[{"text":"Mira Vale"}]},
+            "thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[$pictures]}}}}}}""")!!)
+        val wide = header("musicImmersiveHeaderRenderer", """{"url":"https://lh3.googleusercontent.com/a=w540-h225-p-l90-rj","width":540,"height":225},
+            {"url":"//lh3.googleusercontent.com/a=w2880-h1200-p-l90-rj","width":2880,"height":1200}""")
+        // (asked for at a TV page's width, in its own shape)
+        assertEquals("https://lh3.googleusercontent.com/a=w1440-h600-p-l90-rj", wide.banner)
+        assertNull(header("musicResponsiveHeaderRenderer", """{"url":"https://lh3.googleusercontent.com/b=w544-h544-l90-rj","width":544,"height":544}""").banner)
+        assertNull(YtMusicParse.page(YtMusicParse.parse("{}")!!).banner)
+    }
 }

@@ -323,7 +323,8 @@ object YtMusicApi {
                 val id = sh.moreId ?: return@filter false
                 id.startsWith("MPAD") || id.startsWith("VL") ||
                     (id.startsWith("UC") && sh.moreParams != null && !sh.title.contains("episode", true) && !sh.title.contains("podcast", true))
-            }.associate { it.title to (it.moreId!! to it.moreParams) } else emptyMap())
+            }.associate { it.title to (it.moreId!! to it.moreParams) } else emptyMap(),
+            banner = page.banner?.takeIf { com.lumera.app.os.NeonOs.active && type == YtMusicParse.Type.Artist })
     }
 
     /**
@@ -462,7 +463,9 @@ object YtMusicApi {
         val channelId: String? = null,
         val audience: String = "",
         /** Neon Tokyo OS: an artist's shelves that have a whole page of their own (Albums, Singles & EPs): title to browse id and params. */
-        val more: Map<String, Pair<String, String?>> = emptyMap()
+        val more: Map<String, Pair<String, String?>> = emptyMap(),
+        /** Neon Tokyo OS: an artist's wide picture, across the top of their page (null: none, or not a wide one). */
+        val banner: String? = null
     )
 
     /**
