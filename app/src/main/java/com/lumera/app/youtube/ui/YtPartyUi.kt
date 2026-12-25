@@ -239,7 +239,8 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                 val right = parts[1].measure(androidx.compose.ui.unit.Constraints(minWidth = rightW, maxWidth = rightW, maxHeight = c.maxHeight))
                 val left = if (os) {
                     // as tall as the right side, or as its own words need where they need more
-                    val need = runCatching { parts[0].minIntrinsicHeight(leftW) }.getOrDefault(0)
+                    // (said in the log when it can't be asked, never a silent 0 that squeezes the buttons)
+                    val need = runCatching { parts[0].minIntrinsicHeight(leftW) }.onFailure { android.util.Log.w("NeonYouTube", "party sheet: left column height not known (${it.message})") }.getOrDefault(0)
                     val h = maxOf(need, right.height).coerceAtMost(c.maxHeight)
                     parts[0].measure(androidx.compose.ui.unit.Constraints(leftW, leftW, h, h))
                 } else parts[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = leftW, maxHeight = c.maxHeight))
@@ -331,9 +332,13 @@ private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
                 // (QR only: the code still names the room, dimmed: typing it isn't enough tonight)
                 // (Neon Tokyo OS: stepped down to fit its column with 16 dp to spare, never under
                 // 30 sp: a code heavy in W and M ran up to the QR, looks critic round 36, m-137)
-                if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // (sized against the sheet's own column, 340 dp less the card's padding, the QR and
+                // 16 dp, never by asking its width while laid out: a BoxWithConstraints here could
+                // not tell the sheet its height, which then squeezed Done, New code and End party
+                // to empty pills; both critics round 38, m-137)
+                if (com.lumera.app.os.NeonOs.active) {
                     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-                    val room = constraints.maxWidth - with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
+                    val room = with(androidx.compose.ui.platform.LocalDensity.current) { (340.dp - 36.dp - 104.dp - 16.dp).roundToPx() }
                     val sp = remember(info.pretty, room) {
                         var v = 40f
                         while (v > 30f && measurer.measure(info.pretty, YtType.display(v.sp)).size.width > room) v -= 2f

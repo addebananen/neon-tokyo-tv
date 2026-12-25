@@ -1662,6 +1662,8 @@ yt_log | grep -q "party knock from Lea: in" || { sleep 1.5; pg '{"op":"knock","g
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1
 sleep 4
 yshot ytm-party-host
+# (the sheet's buttons carry their words: round 36's code fitting squeezed them to empty pills, m-137)
+screen_has "End party" || echo "::warning::The party sheet's buttons show no words (End party not on screen)"
 # Back puts the host's sheet away (counted from here: run 387's Back was taken by the music tab's
 # rows under Now Playing, and the sheet stayed over the skip and the words)
 psb=$(yt_log | grep -c "party sheet: closed by Back" || true)

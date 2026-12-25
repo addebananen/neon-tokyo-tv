@@ -308,10 +308,21 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
         // (the channel's name comes into the line as it leaves the corner, the two lines crossfading
         // round half way, not the line set again in one frame: looks critic round 37, m-94/m-95)
         val canUp = who.isNotEmpty() && playerTitle(now.title).length <= 48
-        if (canUp) Box {
+        // (the channel's name opening in front of "views · date", which slides over for it: two
+        // whole lines crossfading showed "views · date" twice, 90 px apart; looks critic round 38)
+        if (canUp && metaOf(false).isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             val t = ((depth - 0.4f) / 0.2f).coerceIn(0f, 1f)
-            if (t < 1f) CutText(metaOf(false), style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = 1f - t })
-            if (t > 0f) CutText(metaOf(true), style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = t })
+            if (t > 0f) Text(
+                who + "  ·  ", style = metaStyle, maxLines = 1, softWrap = false,
+                modifier = Modifier
+                    .graphicsLayer { alpha = t; clip = true }
+                    .layout { m, c ->
+                        val p = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+                        val w = (p.width * t).toInt().coerceAtMost(c.maxWidth)
+                        layout(w, p.height) { p.place(0, 0) }
+                    }
+            )
+            CutText(metaOf(false), style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
         else CutText(metaOf(true), style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // (round 49: an empty line under the words while the video can't play said nothing)
@@ -481,7 +492,9 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
             style = YtType.rowTitle(17.sp).copy(color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 1f), 10f)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = GUTTER, end = GUTTER, bottom = 2.dp).graphicsLayer { alpha = lit }
+            // (8 dp under it, so a focused card's ring keeps clear of the heading as on the rows of
+            // Home: looks critic round 38 found 9 px, m-94)
+            modifier = Modifier.padding(start = GUTTER, end = GUTTER, bottom = 8.dp).graphicsLayer { alpha = lit }
         )
         // (Neon Tokyo OS: the channel's own row leaves its name off its titles, as its page does:
         // looks critic round 24 read "Name - " on every card, m-95)

@@ -2910,7 +2910,7 @@ object YtPlayback {
      *  then YouTube's search for the channel's name or the title's first words: shared by an end with
      *  Autoplay on (it counts down) and off (the end card names it; function critic round 36). */
     /** The stand-ins' two asks, started together beside the details' ask (each 10 s at most). */
-    private class NextAsks(val uploads: kotlinx.coroutines.Deferred<List<YtVideo>>, val search: kotlinx.coroutines.Deferred<List<YtVideo>>, val words: String) {
+    private class NextAsks(val uploads: kotlinx.coroutines.Deferred<List<YtVideo>>, val search: kotlinx.coroutines.Deferred<List<YtVideo>>, val words: String, val channel: String?) {
         fun cancel() { uploads.cancel(); search.cancel() }
     }
 
@@ -2925,7 +2925,7 @@ object YtPlayback {
                 runCatching { YtEngine.search(words).first() }.getOrNull()
             }.orEmpty().flatMap { it.items }
         }
-        return NextAsks(uploads, search, words)
+        return NextAsks(uploads, search, words, channel)
     }
 
     private suspend fun nextFallbacks(ended: YtVideo, asks: NextAsks) {
@@ -2934,7 +2934,12 @@ object YtPlayback {
             // (the one the channel put out right after this, as a series goes on; one begun
             // on this box counts as seen; with none newer, its newest not yet seen: function
             // critic round 15 found the newest taken whatever had ended)
-            val uploads = runCatching { asks.uploads.await() }.getOrDefault(emptyList())
+            // (a video opened by its id alone has its channel only from the details: its uploads
+            // asked then, as before the asks ran side by side; function critic round 38)
+            val uploads = runCatching { asks.uploads.await() }.getOrDefault(emptyList()).ifEmpty {
+                val late = _state.value.channelId?.takeIf { asks.channel == null && _state.value.video?.id == ended.id }
+                late?.let { id -> kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtEngine.channelUploads(id) }.getOrNull() } }?.items.orEmpty()
+            }
             // (seen to its end here, or mostly watched on YouTube, counts as seen too: function critic round 16)
             fun fresh(v: YtVideo) = v.playable && !v.isLive && !v.isShorts && v.id !in seen && !LocalResume.seen(v.id) && v.watchedPercent < 90
             val at = uploads.indexOfFirst { it.id == ended.id }
@@ -3591,6 +3596,7 @@ object YtPlayback {
 
     private fun startTicking() {
         if (tickJob?.isActive == true) return
+        playedTickAt = 0L
         tickJob = scope.launch {
             while (isActive) {
                 val player = exo ?: break
@@ -3617,7 +3623,12 @@ object YtPlayback {
                 // (the time really played, for History on this TV: one reached by a seek or by the
                 // countdown and then seen to its end was let go, its place never 30 s in before
                 // the seek; function critic round 37)
-                _state.value.video?.id?.let { id -> if (playedFor != id) { playedFor = id; playedMs = 0L } else playedMs += 250L }
+                // (by the clock between ticks, a second at most, not a fixed 250 ms a loop that ran
+                // longer than that: function critic round 38 found it always low)
+                val tickNow = android.os.SystemClock.elapsedRealtime()
+                val since = if (playedTickAt > 0L) (tickNow - playedTickAt).coerceIn(0L, 1_000L) else 0L
+                playedTickAt = tickNow
+                _state.value.video?.id?.let { id -> if (playedFor != id) { playedFor = id; playedMs = 0L } else playedMs += since }
                 val now = System.currentTimeMillis()
                 if (now - lastSaveAt > SAVE_EVERY_MS) saveNow()
                 delay(250)
@@ -3743,6 +3754,7 @@ object YtPlayback {
     /** How long the video [playedFor] has played here, by the tick (History on this TV goes by it). */
     private var playedFor: String? = null
     private var playedMs = 0L
+    private var playedTickAt = 0L
 
     private fun saveNow() {
         val player = exo ?: return

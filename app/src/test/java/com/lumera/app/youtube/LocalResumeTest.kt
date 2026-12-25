@@ -19,11 +19,24 @@ class LocalResumeTest {
     @Test
     fun clearHistoryLetsGoOfWatchedAndPlaces() {
         val v = YtVideo("abcdefghijk", "A video", "", "Someone", null, null, 600_000L, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
-        LocalResume.put(v, 120_000L)
+        LocalResume.put(v, 120_000L, 40_000L)
         assertTrue(LocalResume.history().any { it.id == v.id })
         LocalResume.clearHistory()
         assertTrue(LocalResume.history().isEmpty())
         assertTrue(LocalResume.watching().isEmpty())
         assertTrue(LocalResume.get(v.id) == null)
+    }
+
+    /** History goes by time really played: a place past 30 s reached by a seek alone is not in it, a short video half watched is (function critic rounds 37 and 38). */
+    @Test
+    fun historyGoesByTimePlayed() {
+        LocalResume.clearHistory()
+        val long = YtVideo("bcdefghijkl", "A long video", "", "Someone", null, null, 600_000L, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+        LocalResume.put(long, 300_000L, 5_000L)
+        assertTrue(LocalResume.history().none { it.id == long.id })
+        val short = YtVideo("cdefghijklm", "A short video", "", "Someone", null, null, 40_000L, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+        LocalResume.put(short, 10_000L, 21_000L)
+        assertTrue(LocalResume.history().any { it.id == short.id })
+        LocalResume.clearHistory()
     }
 }

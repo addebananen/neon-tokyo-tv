@@ -456,13 +456,16 @@ fun CardMenuSheet(
                         // (0.62, the open menu's own shade: looks critic round 24 still read the
                         // cards at the sides near full brightness)
                         drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f))
-                        // (its edge feathered over 14 dp, steps of the shade let go outward, not a
-                        // hard plate round the card: looks critic round 37, m-71)
-                        val step = 2.dp.toPx()
-                        for (i in 7 downTo 1) {
+                        // (its edge feathered over 8 dp, the shade let go in 1 dp steps that add up
+                        // to a straight ramp, not a hard plate round the card: looks critic round 37,
+                        // m-71; 14 dp in 2 dp steps reached the next card and showed terraces, round 38)
+                        val step = 1.dp.toPx()
+                        for (i in 8 downTo 1) {
                             val e = step * i
+                            // (each ring's share so that what stays of the shade at ring j is (j - 0.5) / 8)
+                            val a = 1f - (i - 0.5f) / (i + 0.5f)
                             drawRoundRect(
-                                androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f),
+                                androidx.compose.ui.graphics.Color.Black.copy(alpha = a),
                                 androidx.compose.ui.geometry.Offset(at.x - e, at.y - e),
                                 androidx.compose.ui.geometry.Size(box.width + 2 * e, box.height + 2 * e),
                                 androidx.compose.ui.geometry.CornerRadius(r.x + e),

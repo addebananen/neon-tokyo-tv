@@ -1922,6 +1922,8 @@ fun DeckButton(
     iconRest: Color? = null,
     /** Neon Tokyo OS: the focused name starts at the disc's left edge (a row's first button, on the keyline). */
     labelStart: Boolean = false,
+    /** Neon Tokyo OS: a tight row (Now Playing's nine): a smaller lift and halo in focus. */
+    tight: Boolean = false,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -1939,13 +1941,13 @@ fun DeckButton(
                 // (Neon Tokyo OS: on a row that sets its discs' size, Now Playing's tight nine, a
                 // smaller lift and halo, so the focused one keeps clear of its neighbours: looks
                 // critic round 37 found Pause's glow 7 px from Previous and Next, m-129)
-                .graphicsLayer { val s = 1f + (if (os && disc != null) 0.07f else 0.12f) * f; scaleX = s; scaleY = s }
+                .graphicsLayer { val s = 1f + (if (os && tight) 0.07f else 0.12f) * f; scaleX = s; scaleY = s }
                 // Focus lights the button like neon: white-hot with a red halo; at rest a faint disc
                 .drawBehind {
                     if (f > 0.01f) {
-                        val tight = os && disc != null
-                        drawCircle(Yt.GlowDeep, this.size.minDimension / 2f + (if (tight) 6.dp else 9.dp).toPx(), alpha = 0.10f * f)
-                        drawCircle(Yt.Glow, this.size.minDimension / 2f + (if (tight) 3.dp else 4.dp).toPx(), alpha = 0.24f * f)
+                        val small = os && tight
+                        drawCircle(Yt.GlowDeep, this.size.minDimension / 2f + (if (small) 6.dp else 9.dp).toPx(), alpha = 0.10f * f)
+                        drawCircle(Yt.Glow, this.size.minDimension / 2f + (if (small) 3.dp else 4.dp).toPx(), alpha = 0.24f * f)
                     }
                 }
                 .clip(CircleShape)

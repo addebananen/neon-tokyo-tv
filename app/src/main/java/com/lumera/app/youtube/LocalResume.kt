@@ -59,7 +59,10 @@ internal object LocalResume {
         if (!keeping()) return
         load()
         cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
-        if (posMs >= 30_000L || watchedEnough(video, playedMs)) touch(video.id)
+        // (a place past half a minute counts only with 10 s really played here: opened from
+        // Continue watching or a link with a time and left at once, it went to History's top;
+        // function critic round 38)
+        if ((posMs >= 30_000L && playedMs >= 10_000L) || watchedEnough(video, playedMs)) touch(video.id)
         put(video.id, posMs)
     }
 

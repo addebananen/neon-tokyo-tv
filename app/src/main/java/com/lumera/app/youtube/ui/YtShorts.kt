@@ -303,7 +303,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 .padding(bottom = 48.dp),
             horizontalAlignment = Alignment.End
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // (as wide as the hints under it, so the mark and the keys share one left edge: looks
+            // critic round 38, m-101)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = if (com.lumera.app.os.NeonOs.active) Modifier.width(112.dp) else Modifier) {
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(Yt.Red))
                 Spacer(Modifier.width(8.dp))
                 Text("SHORTS", style = YtType.eyebrow(12.sp, Yt.Text))

@@ -88,18 +88,24 @@ class YtPlaybackService : MediaSessionService() {
             else return false
             return true
         }
-        override fun prepare() { if (!tookEnd()) super.prepare() }
+        // (Neon Tokyo OS: the session's prepare before play over a failed video is the retry too,
+        // never the dead item loaded again first; one retry for the pair: function critic round 38)
+        private var retriedAt = 0L
+        private fun triedAgain(): Boolean {
+            if (android.os.SystemClock.uptimeMillis() - retriedAt < 600) return true
+            val s = YtPlayback.state.value
+            if (!com.lumera.app.os.NeonOs.active || s.problem == null || s.loading || isPlaying) return false
+            android.util.Log.i("NeonYouTube", "session play: tries ${s.video?.id} again")
+            retriedAt = android.os.SystemClock.uptimeMillis()
+            YtPlayback.retry(applicationContext)
+            return true
+        }
+        override fun prepare() { if (!tookEnd() && !triedAgain()) super.prepare() }
         override fun seekToDefaultPosition() { if (!tookEnd()) super.seekToDefaultPosition() }
         // (and Play over a video that failed tries it again, as the remote's Play does: a headset's
         // or Neon Home's Play did nothing there; function critic round 37)
         override fun play() {
-            if (tookEnd()) return
-            val s = YtPlayback.state.value
-            if (com.lumera.app.os.NeonOs.active && s.problem != null && !s.loading && !isPlaying) {
-                android.util.Log.i("NeonYouTube", "session play: tries ${s.video?.id} again")
-                YtPlayback.retry(applicationContext)
-                return
-            }
+            if (tookEnd() || triedAgain()) return
             if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonYouTube", "session play: ${if (isPlaying) "kept playing" else "plays"}")
             super.play()
         }

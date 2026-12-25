@@ -435,7 +435,9 @@ internal object MusicListens {
     internal fun artistKeyOf(name: String) = name.substringBefore(" - Topic").trim().lowercase()
     private fun artistKey(v: YtVideo) = artistKeyOf(v.channel).ifBlank { v.id }
 
-    private val ARTIST_SPLIT = Regex("\\s*(?:,|&|\u00D7|\\+|/|\\bfeat\\.?|\\bft\\.?|\\bfeaturing\\b|\\s+(?:x|and|with|vs\\.?)\\s+)\\s*", RegexOption.IGNORE_CASE)
+    // (feat and ft as whole words, "/" only with spaces round it: "Little Feat", "FTISLAND" and
+    // "AC/DC" kept whole; function critic round 38)
+    private val ARTIST_SPLIT = Regex("\\s*(?:,|&|\u00D7|\\+|\\s/\\s|\\bfeat\\b(?=\\.|\\s+\\S)\\.?|\\bft\\b(?=\\.|\\s+\\S)\\.?|\\bfeaturing\\b|\\s+(?:x|and|with|vs\\.?)\\s+)\\s*", RegexOption.IGNORE_CASE)
     private val ARTIST_TAIL = Regex("(?:\\s*-\\s*topic|vevo|\\s*official)$", RegexOption.IGNORE_CASE)
 
     /**
@@ -450,6 +452,21 @@ internal object MusicListens {
             while (true) { val q = p.replace(ARTIST_TAIL, "").trim(); if (q == p) break; p = q }
             p.lowercase().filter { it.isLetterOrDigit() }
         }.filter { it.length >= 2 }.toSet()
+
+    /**
+     * Neon Tokyo OS: the first artist a channel's name holds, as words to show and search by:
+     * "RickAstleyVEVO" gives "Rick Astley", "Mira Vale - Topic" gives "Mira Vale", "Mira Vale feat.
+     * Ola Berg" gives "Mira Vale" (function critic round 38 found "More by RickAstleyVEVO").
+     */
+    internal fun leadArtist(name: String): String {
+        var n = name.substringBefore(" - Topic").trim()
+        val vevo = n.endsWith("VEVO", ignoreCase = true) && n.length > 4
+        if (vevo) n = n.dropLast(4).trim()
+        n = n.replace(Regex("\\s+official$", RegexOption.IGNORE_CASE), "").trim()
+        // (a VEVO channel's name written as one word: its words told by their capitals)
+        if (vevo && ' ' !in n) n = n.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
+        return n.split(ARTIST_SPLIT).firstOrNull { it.isNotBlank() }?.trim()?.ifBlank { null } ?: n
+    }
 
     internal fun sameArtist(a: String, b: String): Boolean = artistNames(a).let { x -> x.isNotEmpty() && artistNames(b).any { it in x } }
 

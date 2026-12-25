@@ -427,17 +427,17 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        DeckSlot(disc) { DeckButton(Icons.Rounded.Shuffle, if (now.shuffled) "Shuffle on" else "Shuffle", lit = now.shuffled, compact = true, disc = disc, labelStart = true) { YtPlayback.toggleShuffle() } }
+                        DeckSlot(disc) { DeckButton(Icons.Rounded.Shuffle, if (now.shuffled) "Shuffle on" else "Shuffle", lit = now.shuffled, compact = true, tight = true, disc = disc, labelStart = true) { YtPlayback.toggleShuffle() } }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(disc) { DeckButton(Icons.Rounded.SkipPrevious, "Previous", compact = true, disc = disc) { YtPlayback.previous(context) } }
+                        DeckSlot(disc) { DeckButton(Icons.Rounded.SkipPrevious, "Previous", compact = true, tight = true, disc = disc) { YtPlayback.previous(context) } }
                         Spacer(Modifier.width(inner))
                         DeckSlot(56.dp) {
-                            DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", big = true, requester = playRequester, compact = true, disc = 56.dp) {
+                            DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play", big = true, requester = playRequester, compact = true, tight = true, disc = 56.dp) {
                                 YtPlayback.togglePause()
                             }
                         }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(disc) { DeckButton(Icons.Rounded.SkipNext, "Next", compact = true, disc = disc) { YtPlayback.next(context) } }
+                        DeckSlot(disc) { DeckButton(Icons.Rounded.SkipNext, "Next", compact = true, tight = true, disc = disc) { YtPlayback.next(context) } }
                         Spacer(Modifier.width(inner))
                         DeckSlot(disc) {
                             val (icon, label) = when (now.repeat) {
@@ -445,14 +445,14 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                                 com.lumera.app.youtube.YtRepeat.All -> Icons.Rounded.Repeat to "Repeat all"
                                 com.lumera.app.youtube.YtRepeat.One -> Icons.Rounded.RepeatOne to "Repeat one"
                             }
-                            DeckButton(icon, label, lit = now.repeat != com.lumera.app.youtube.YtRepeat.Off, compact = true, disc = disc) { YtPlayback.cycleRepeat() }
+                            DeckButton(icon, label, lit = now.repeat != com.lumera.app.youtube.YtRepeat.Off, compact = true, tight = true, disc = disc) { YtPlayback.cycleRepeat() }
                         }
                         Spacer(Modifier.width(between))
-                        DeckSlot(disc) { DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Liked" else "Like", lit = now.liked, compact = true, disc = disc) { YtPlayback.toggleLike() } }
+                        DeckSlot(disc) { DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) "Liked" else "Like", lit = now.liked, compact = true, tight = true, disc = disc) { YtPlayback.toggleLike() } }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(disc) { DeckButton(Icons.AutoMirrored.Rounded.PlaylistAdd, "Search & queue", compact = true, disc = disc, onClick = onSearch) }
+                        DeckSlot(disc) { DeckButton(Icons.AutoMirrored.Rounded.PlaylistAdd, "Search & queue", compact = true, tight = true, disc = disc, onClick = onSearch) }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(disc) { DeckButton(Icons.Rounded.SmartDisplay, "Show video", compact = true, disc = disc) { onShowVideo() } }
+                        DeckSlot(disc) { DeckButton(Icons.Rounded.SmartDisplay, "Show video", compact = true, tight = true, disc = disc) { onShowVideo() } }
                         Spacer(Modifier.width(inner))
                         DeckSlot(disc) {
                             // (the party lives here now: lit while one is on, its options a row of the menu)
@@ -470,7 +470,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                                     }
                                     true
                                 }) {
-                            DeckButton(Icons.Rounded.MoreHoriz, if (party != null) "More · party on" else "More", lit = party != null && !NeonOs.active /* (OS: the party card in the pane says it; a dot under More did not: looks critic round 6) */, requester = moreRequester, compact = true, disc = disc) {
+                            DeckButton(Icons.Rounded.MoreHoriz, if (party != null) "More · party on" else "More", lit = party != null && !NeonOs.active /* (OS: the party card in the pane says it; a dot under More did not: looks critic round 6) */, requester = moreRequester, compact = true, tight = true, disc = disc) {
                                 returnTo = moreRequester
                                 now.video?.let { YtCardMenu.ask(it, YtCardMenu.Place.Playing) }
                             }
@@ -1016,7 +1016,8 @@ private fun PartyBand(info: YtParty.Info, onOpen: () -> Unit = {}) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = 14.dp)
+            // (10 dp under the tab's dot, as the queue's first row keeps: looks critic round 38, m-138)
+            .padding(top = 10.dp, bottom = 14.dp)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onOpen)
             .clip(RoundedCornerShape(18.dp))
@@ -1119,7 +1120,8 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         // the like: looks critic round 30, m-139)
         fun bare(t: String) = t.lowercase().replace(Regex("[(\\[].*?[)\\]]"), " ").filter { it.isLetterOrDigit() }
         val playing = bare(v.title)
-        val artist = v.channel.substringBefore(" - Topic").trim()
+        // (Neon Tokyo OS: the first artist in words, never "RickAstleyVEVO": function critic round 38)
+        val artist = if (NeonOs.active) com.lumera.app.youtube.MusicListens.leadArtist(v.channel) else v.channel.substringBefore(" - Topic").trim()
         // (Neon Tokyo OS: YouTube Music's Songs search for the artist asked at once, beside Related,
         // so a refused Related has its stand-in rows in seconds: function critic round 36 counted
         // 34 s of waiting, the search asked only after both tries)
@@ -1152,7 +1154,8 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         val early = if (NeonOs.active && searchAsk != null) launch {
             delay(3_000)
             val local = standIn()
-            if (value == null && local.isNotEmpty() && searchedFor != null) {
+            // (the songs this TV knows too when the search found none: function critic round 38)
+            if (value == null && local.isNotEmpty()) {
                 android.util.Log.i("NeonYouTube", "related for ${v.id}: ${local.sumOf { it.items.size }} songs by the artist while Related is still asked")
                 stillAsking = true
                 fromTv = true
@@ -1166,6 +1169,7 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         // (whether YouTube Music itself refused, not whether stand-ins stand: a second ask that
         // answered with nothing said "didn't answer"; function critic round 37)
         var refused = got.isFailure
+        var refusedWhy = got.exceptionOrNull()?.message
         if (got.isFailure && NeonOs.active) {
             // (the stand-in rows shown at once, Related asked once more behind them)
             val local = standIn()
@@ -1178,10 +1182,11 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             delay(2_500)
             got = ask()
             refused = got.isFailure
+            refusedWhy = got.exceptionOrNull()?.message
             if (got.isSuccess && got.getOrNull().orEmpty().isNotEmpty()) { failed = false; fromTv = false; searchedFor = null }
             else if (local.isNotEmpty()) got = Result.success(emptyList())
         }
-        if (refused) android.util.Log.w("NeonYouTube", "related for ${v.id}: no answer (${got.exceptionOrNull()?.message})")
+        if (refused) android.util.Log.w("NeonYouTube", "related for ${v.id}: no answer ($refusedWhy)")
         failed = refused && NeonOs.active
         if (!fromTv || got.getOrNull().orEmpty().isNotEmpty()) value = got.getOrNull().orEmpty().let { rows ->
             if (!NeonOs.active || playing.length < 3) rows
@@ -1250,6 +1255,16 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             // (Neon Tokyo OS: its rows past the pane's foot melt away as the queue's do, never cut
             // hard: looks critic round 26, m-139)
             val relatedList = androidx.compose.foundation.lazy.rememberLazyListState()
+            // (Neon Tokyo OS: the rows swapped while the remote is in them, stand-ins for Related,
+            // hand the focus to the new first row instead of dropping it out of the pane: function
+            // critic round 38)
+            val firstRow = remember { FocusRequester() }
+            val inside = remember { longArrayOf(0L, 0L) } // [0] = 1 while inside, [1] = when it left
+            LaunchedEffect(list) {
+                if (!NeonOs.active) return@LaunchedEffect
+                kotlinx.coroutines.delay(60)
+                if (inside[0] == 1L || android.os.SystemClock.uptimeMillis() - inside[1] < 600) runCatching { firstRow.requestFocus() }
+            }
             LazyColumn(
                 state = relatedList,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1259,11 +1274,13 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                     val last = info.visibleItemsInfo.lastOrNull()
                     relatedList.canScrollForward && last != null && last.offset + last.size > info.viewportEndOffset - info.afterContentPadding
                 }.osTopFade(36.dp, clear = 0.2f) { relatedList.canScrollBackward }
+                    .onFocusChanged { if (it.hasFocus) inside[0] = 1L else if (inside[0] == 1L) { inside[0] = 0L; inside[1] = android.os.SystemClock.uptimeMillis() } }
             ) {
                 if (fromTv) item(key = "fromTv") {
                     Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp)) {
                         Text(
-                            searchedFor?.let { a -> if (stillAsking) "Still asking YouTube Music for related songs. Meanwhile, more songs by $a." else if (failed) "YouTube Music\u2019s Related didn\u2019t answer, so these are more songs by $a and songs this TV knows." else "YouTube Music has nothing related, so these are more songs by $a and songs this TV knows." }
+                            if (stillAsking) "Still asking YouTube Music for related songs. Meanwhile, " + (searchedFor?.let { a -> "more songs by $a." } ?: "songs this TV knows.") else
+                            searchedFor?.let { a -> if (failed) "YouTube Music\u2019s Related didn\u2019t answer, so these are more songs by $a and songs this TV knows." else "YouTube Music has nothing related, so these are more songs by $a and songs this TV knows." }
                                 ?: if (failed) "YouTube Music didn\u2019t answer, so these are songs this TV knows." else "YouTube Music has nothing related, so these are songs this TV knows.",
                             style = Yt.body(14.sp, Yt.Muted)
                         )
@@ -1283,7 +1300,7 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                     }
                     val all = NeonOs.active && r in whole
                     itemsIndexed(row.items.take(if (all) 40 else 8), key = { i, v -> "r$r-$i-${v.key}" }) { i, v ->
-                        Box(if (all && i == 8 && opened == r) Modifier.focusRequester(ninth) else Modifier) { RelatedRow(v, onOpen) }
+                        Box((if (all && i == 8 && opened == r) Modifier.focusRequester(ninth) else Modifier).then(if (r == 0 && i == 0) Modifier.focusRequester(firstRow) else Modifier)) { RelatedRow(v, onOpen) }
                     }
                     if (NeonOs.active && !all && row.items.size > 8) item(key = "all$r") {
                         Box(Modifier.padding(start = 4.dp, top = 6.dp)) {

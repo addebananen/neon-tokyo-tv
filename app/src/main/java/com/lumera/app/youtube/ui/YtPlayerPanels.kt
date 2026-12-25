@@ -917,18 +917,28 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val focus = Modifier.focusRequester(first).onFocusChanged { has = it.hasFocus }
             // (each chip says what it does while it has the focus, for the remote's Play key)
-            // (let go when its chip loses focus, and whenever the chips change: a chip that went
-            // away kept its action, and Play pressed it; function critic round 37)
-            androidx.compose.runtime.remember(next != null, live, onReplay != null) { focusedAction?.set(0, null); 0 }
-            fun Modifier.tells(a: () -> Unit) = this.onFocusChanged { if (it.isFocused) focusedAction?.set(0, a) else if (focusedAction?.get(0) === a) focusedAction?.set(0, null) }
-            if (!live) TextChip("Play again", lit = true, modifier = focus.tells(onAgain)) { onAgain() }
+            // (by the chip's name, its action looked up anew on every pass: a chip that went away
+            // gives none, one still in focus keeps its own though the others change; function
+            // critics rounds 37 and 38)
+            var litChip by remember { mutableStateOf<String?>(null) }
+            androidx.compose.runtime.SideEffect {
+                focusedAction?.set(0, when (litChip) {
+                    "again" -> onAgain.takeIf { !live }
+                    "next" -> onNext.takeIf { next != null }
+                    "replay" -> onReplay?.takeIf { live }
+                    "more" -> onMore
+                    else -> null
+                })
+            }
+            fun Modifier.tells(name: String) = this.onFocusChanged { if (it.isFocused) litChip = name else if (litChip == name) litChip = null }
+            if (!live) TextChip("Play again", lit = true, modifier = focus.tells("again")) { onAgain() }
             // (a stream that ended and is a replay now: from its start; function critic round 32)
             // (one name and one place for the replay on both cards, after Play now: looks critic
             // round 34 found "From the start" last on the countdown and "Watch from the start"
             // first here)
-            if (next != null) TextChip("Play now", lit = live, modifier = (if (live) focus else Modifier).tells(onNext)) { onNext() }
-            if (live && onReplay != null) TextChip("Watch from the start", lit = next == null, modifier = (if (next == null) focus else Modifier).tells(onReplay)) { onReplay() }
-            TextChip("More videos", modifier = (if (live && next == null && onReplay == null) focus else Modifier).tells(onMore)) { onMore() }
+            if (next != null) TextChip("Play now", lit = live, modifier = (if (live) focus else Modifier).tells("next")) { onNext() }
+            if (live && onReplay != null) TextChip("Watch from the start", lit = next == null, modifier = (if (next == null) focus else Modifier).tells("replay")) { onReplay() }
+            TextChip("More videos", modifier = (if (live && next == null && onReplay == null) focus else Modifier).tells("more")) { onMore() }
         }
     }
 }
