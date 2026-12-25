@@ -1837,34 +1837,60 @@ private fun SeekBar(
 /**
  * Neon Tokyo OS: one subtitle line too long for [fits] characters, broken at the space nearest its
  * middle (two even lines), or as it was: lines as sent, ones that fit, and ones longer than two.
+ * Near the middle, a break after a comma or a full stop, or before "and", "but", "that", wins over
+ * the exact middle, and a line never ends on "the", "a", "to" and their kind, as subtitlers break
+ * (looks critic round 39 found a caption cut between a word and its article).
  */
 internal fun balancedLine(text: String, fits: Int): String {
     if (fits < 12 || '\n' in text) return text
     val flat = text.trim()
     if (flat.length <= fits || flat.length > fits * 3) return text
+    val spaces = flat.indices.filter { flat[it] == ' ' }
+    if (spaces.isEmpty()) return text
     // (Neon Tokyo OS: past two lines' worth, three even lines, never two long ones over a short
     // third: looks critic round 15 found the large captions so)
     if (flat.length > fits * 2) {
-        val cuts = ArrayList<Int>()
-        var from = 0
-        for (k in 1..2) {
-            val aim = flat.length * k / 3
-            var best = -1
-            for (i in from until flat.length) if (flat[i] == ' ' && (best < 0 || kotlin.math.abs(i - aim) < kotlin.math.abs(best - aim))) best = i
-            if (best <= from) return text
-            cuts += best
-            from = best + 1
+        val n = flat.length
+        val firsts = spaces.filter { it <= fits }.sortedBy { breakCost(flat, it, n / 3) }
+        for (c0 in firsts) {
+            val c1 = spaces.filter { it > c0 + 1 && it - c0 - 1 <= fits && n - it - 1 <= fits }
+                .minByOrNull { breakCost(flat, it, n * 2 / 3) } ?: continue
+            val lines = listOf(flat.substring(0, c0), flat.substring(c0 + 1, c1), flat.substring(c1 + 1))
+            if (lines.any { it.isBlank() }) continue
+            return lines.joinToString("\n")
         }
-        val lines = listOf(flat.substring(0, cuts[0]), flat.substring(cuts[0] + 1, cuts[1]), flat.substring(cuts[1] + 1))
-        if (lines.any { it.length > fits || it.isBlank() }) return text
-        return lines.joinToString("\n")
+        return text
     }
-    val mid = flat.length / 2
-    var best = -1
-    for (i in flat.indices) if (flat[i] == ' ' && (best < 0 || kotlin.math.abs(i - mid) < kotlin.math.abs(best - mid))) best = i
     // (a break that leaves a line still too long is no better than the view's own)
-    if (best <= 0 || best > fits || flat.length - best - 1 > fits) return text
+    val best = spaces.filter { it in 1..fits && flat.length - it - 1 <= fits }
+        .minByOrNull { breakCost(flat, it, flat.length / 2) } ?: return text
     return flat.substring(0, best) + "\n" + flat.substring(best + 1)
+}
+
+/** What ends a phrase: a line may end on it. */
+private const val PHRASE_ENDS = ",.;:!?\u2026)]\u201D\u3001\u3002\uFF0C"
+/** Words a new line may start with: a phrase starts there (English and Swedish). */
+private val BREAK_BEFORE = setOf(
+    "and", "but", "or", "so", "because", "that", "which", "who", "when", "while", "if", "then", "until", "where",
+    "och", "men", "eller", "så", "att", "som", "när", "om", "medan", "tills", "där"
+)
+/** Words a line never ends on: they belong to the word after them (English and Swedish). */
+private val HOLD_AFTER = setOf(
+    "a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "from", "by", "my", "your", "his", "her", "our", "their", "its", "i",
+    "en", "ett", "den", "det", "de", "på", "av", "till", "med", "för", "från", "min", "din", "sin", "vår", "er"
+)
+
+/** How far a break at space [i] is from a good one, aimed at [aim]: lower is better. */
+private fun breakCost(flat: String, i: Int, aim: Int): Double {
+    val n = flat.length
+    var cost = kotlin.math.abs(i - aim).toDouble()
+    val before = flat.substring(0, i).trimEnd()
+    if (before.isNotEmpty() && before.last() in PHRASE_ENDS) cost -= 2 + n * 0.10
+    val prev = before.substringAfterLast(' ').lowercase().trim('"', '\'', '(', '\u201C', '\u2018')
+    val next = flat.substring(i + 1).trimStart().substringBefore(' ').lowercase().trim('"', '\'', '(', '\u201C', '\u2018').trimEnd(',', '.', '!', '?', ';', ':')
+    if (next in BREAK_BEFORE) cost -= 1 + n * 0.06
+    if (prev in HOLD_AFTER) cost += 2 + n * 0.12
+    return cost
 }
 
 /** Neon Tokyo OS: where a scrub will land while its picture shows (-1: none), for the time under the bar. */

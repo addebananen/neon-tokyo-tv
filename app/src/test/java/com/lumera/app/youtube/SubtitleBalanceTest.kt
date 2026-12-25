@@ -2,26 +2,48 @@ package com.lumera.app.youtube
 
 import com.lumera.app.youtube.ui.balancedLine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// (made-up lines only, never a real song's or film's words)
 class SubtitleBalanceTest {
     @Test
     fun aLineThatFitsStaysWhole() {
-        assertEquals("Never gonna give you up", balancedLine("Never gonna give you up", 40))
+        assertEquals("Paper lanterns over the bay", balancedLine("Paper lanterns over the bay", 40))
     }
 
     @Test
     fun aLongLineBreaksNearItsMiddle() {
-        val b = balancedLine("We're no strangers to love, you know the rules and so do I", 40)
+        val b = balancedLine("Ola Berg kept the paper lanterns in a box under the stairs all winter", 40)
         val (a, c) = b.split('\n')
         assertTrue("two lines: $b", b.count { it == '\n' } == 1)
         assertTrue("even lines: '$a' / '$c'", kotlin.math.abs(a.length - c.length) <= 8)
     }
 
     @Test
+    fun aBreakNearTheMiddleGoesAfterACommaOrBeforeAnAnd() {
+        assertEquals(
+            "Mira walked down to the harbour,\nand the lanterns were already lit",
+            balancedLine("Mira walked down to the harbour, and the lanterns were already lit", 40)
+        )
+        assertEquals(
+            "Vi gick ner till hamnen\noch lyktorna var redan tända i kvällen",
+            balancedLine("Vi gick ner till hamnen och lyktorna var redan tända i kvällen", 40)
+        )
+    }
+
+    @Test
+    fun aLineNeverEndsOnItsArticle() {
+        val b = balancedLine("we waited by the old station for the night train to come home", 40)
+        val first = b.substringBefore('\n')
+        assertFalse("no 'the' or 'for' at the line's end: $b", first.endsWith(" the") || first.endsWith(" for"))
+        assertEquals(1, b.count { it == '\n' })
+    }
+
+    @Test
     fun linesAsSentAreKept() {
-        val t = "I just wanna tell you how I'm feeling\ngotta make you"
+        val t = "The tide came in slowly that night\nand nobody saw it"
         assertEquals(t, balancedLine(t, 30))
     }
 
@@ -33,6 +55,13 @@ class SubtitleBalanceTest {
         assertEquals("three lines: $b", 3, lines.size)
         assertTrue("each fits: $b", lines.all { it.length <= 30 })
         assertTrue("even lines: $b", lines.maxOf { it.length } - lines.minOf { it.length } <= 10)
+    }
+
+    @Test
+    fun threeLinesBreakAtTheFullStop() {
+        val b = balancedLine("The river ran past the mill. Nobody in the village had seen it so high before", 34)
+        assertTrue("first line ends the sentence: $b", b.substringBefore('\n').endsWith("mill."))
+        assertTrue("each fits: $b", b.split('\n').all { it.length <= 34 })
     }
 
     @Test
