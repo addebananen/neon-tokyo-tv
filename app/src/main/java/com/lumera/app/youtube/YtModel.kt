@@ -489,6 +489,16 @@ class YtModel(private val scope: CoroutineScope) {
         }
     }
 
+    /** Neon Tokyo OS: every card [out] says goes (a channel turned down), from every feed at once. */
+    fun dropWhere(out: (YtVideo) -> Boolean) {
+        listOf(home, explore, music, library, subscriptions).forEach { f ->
+            f.update { feed ->
+                if (feed.rows.none { r -> r.items.any(out) }) feed
+                else feed.copy(rows = feed.rows.map { r -> if (r.items.any(out)) r.copy(items = r.items.filterNot(out)) else r }.filter { it.items.isNotEmpty() })
+            }
+        }
+    }
+
     fun dropCard(id: String) {
         val os = com.lumera.app.os.NeonOs.active
         if (os) droppedIds += id

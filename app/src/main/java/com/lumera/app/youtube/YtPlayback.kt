@@ -2020,7 +2020,7 @@ object YtPlayback {
                 val kept = s.upNext.filter { it.id in leftIds }
                 val keptIds = kept.map { it.id }.toHashSet()
                 (kept + left.filterNot { it.id in keptIds }.shuffled()).take(60)
-            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) || it.id in nopeVideos }.take(if (musicRadioNow != null) 60 else 40)
+            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) || it.id in nopeVideos || YtLocalLists.channelTurnedDown(it) }.take(if (musicRadioNow != null) 60 else 40)
                 .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
             // (a video stepped back from stays first after what was queued by hand)
             val left = steppedBack?.takeIf { os && !s.songMode && it.first == s.video?.id }?.second
@@ -2918,7 +2918,12 @@ object YtPlayback {
         val channel = ended.channelId ?: _state.value.channelId
         val words = (ended.channel.ifBlank { _state.value.channel }).trim().ifBlank { ended.title.split(' ').filter { it.isNotBlank() }.take(4).joinToString(" ") }
         val uploads = scope.async {
-            channel?.let { id -> kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtEngine.channelUploads(id) }.getOrNull() } }?.items.orEmpty()
+            // (a video opened by its id alone: its uploads asked as soon as the details name its
+            // channel, not after the details' whole ask; function critic round 39)
+            val id = channel ?: kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                _state.first { it.video?.id != ended.id || it.channelId != null }.takeIf { it.video?.id == ended.id }?.channelId
+            }
+            id?.let { kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtEngine.channelUploads(it) }.getOrNull() } }?.items.orEmpty()
         }
         val search = scope.async {
             if (words.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(10_000) {
@@ -2926,6 +2931,17 @@ object YtPlayback {
             }.orEmpty().flatMap { it.items }
         }
         return NextAsks(uploads, search, words, channel)
+    }
+
+    /**
+     * Neon Tokyo OS: a channel turned down from a card's menu: its videos leave what YouTube would
+     * play next (the songs queued by hand stay); function critic round 39.
+     */
+    fun channelTurnedDown() {
+        _state.update { s ->
+            val rest = s.upNext.drop(s.queued)
+            if (rest.none { YtLocalLists.channelTurnedDown(it) }) s else s.copy(upNext = s.upNext.take(s.queued) + rest.filterNot { YtLocalLists.channelTurnedDown(it) })
+        }
     }
 
     private suspend fun nextFallbacks(ended: YtVideo, asks: NextAsks) {
@@ -2936,12 +2952,10 @@ object YtPlayback {
             // critic round 15 found the newest taken whatever had ended)
             // (a video opened by its id alone has its channel only from the details: its uploads
             // asked then, as before the asks ran side by side; function critic round 38)
-            val uploads = runCatching { asks.uploads.await() }.getOrDefault(emptyList()).ifEmpty {
-                val late = _state.value.channelId?.takeIf { asks.channel == null && _state.value.video?.id == ended.id }
-                late?.let { id -> kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtEngine.channelUploads(id) }.getOrNull() } }?.items.orEmpty()
-            }
+            // (the ask now waits for the details to name the channel itself: function critic round 39)
+            val uploads = runCatching { asks.uploads.await() }.getOrDefault(emptyList())
             // (seen to its end here, or mostly watched on YouTube, counts as seen too: function critic round 16)
-            fun fresh(v: YtVideo) = v.playable && !v.isLive && !v.isShorts && v.id !in seen && !LocalResume.seen(v.id) && v.watchedPercent < 90
+            fun fresh(v: YtVideo) = v.playable && !v.isLive && !v.isShorts && v.id !in seen && !LocalResume.seen(v.id) && v.watchedPercent < 90 && !YtLocalLists.channelTurnedDown(v)
             val at = uploads.indexOfFirst { it.id == ended.id }
             val upload = (if (at > 0) uploads.take(at).lastOrNull(::fresh) else null) ?: uploads.firstOrNull(::fresh)
             if (upload != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
@@ -2961,7 +2975,7 @@ object YtPlayback {
             val nope = YtLocalLists.nope()
             val ok = found.filter {
                 it.playable && !it.isLive && !it.isShorts && it.id !in seen && !LocalResume.seen(it.id) && it.kind != YtVideo.Kind.Channel &&
-                    it.id !in nope && it.id !in HomeRows.dropped &&
+                    it.id !in nope && it.id !in HomeRows.dropped && !YtLocalLists.channelTurnedDown(it) &&
                     (ended.durationMs <= 0 || it.durationMs <= 0 || it.durationMs <= ended.durationMs * 3)
             }
             // (and not another take of the one that ended: a title sharing most of its words

@@ -1674,6 +1674,9 @@ sleep 4
 yshot ytm-party-host
 # (the sheet's buttons carry their words: round 36's code fitting squeezed them to empty pills, m-137)
 screen_has "End party" || echo "::warning::The party sheet's buttons show no words (End party not on screen)"
+# (the dump keeps a chip's words though they are clipped in a squeezed pill: the sheet's own word on
+# its measure counts too; function critic round 39)
+yt_log | grep -E "party sheet: left column (height not known|squeezed)" | tail -n 1 | sed 's/^/::warning::/' || true
 # Back puts the host's sheet away (counted from here: run 387's Back was taken by the music tab's
 # rows under Now Playing, and the sheet stayed over the skip and the words)
 psb=$(yt_log | grep -c "party sheet: closed by Back" || true)

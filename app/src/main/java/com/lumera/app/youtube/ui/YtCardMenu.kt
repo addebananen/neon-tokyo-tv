@@ -155,7 +155,9 @@ enum class CardAction {
     /** Neon Tokyo OS, signed out: the card one place up or down in the TV's own playlist whose page it is on. */
     ListUp, ListDown,
     /** Neon Tokyo OS: a card of the TV's own playlist played from its first (the Library's row of them). */
-    PlayList
+    PlayList,
+    /** Neon Tokyo OS: the card's channel never recommended on this TV, or let back (function critic round 39). */
+    NotChannel, RestoreChannel
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -362,6 +364,12 @@ private fun actionsFor(
             // (Neon Tokyo OS, signed out: a video YouTube gave no way to turn down is turned down on
             // this TV, and one watched here can leave its history: function critic round 20)
             else if (com.lumera.app.os.NeonOs.active && !signedIn && video.kind == YtVideo.Kind.Video && video.playable) add(CardAction.NotInterested to "Not interested")
+            // (Neon Tokyo OS: the channel itself turned down, as YouTube's TV app offers, kept on this
+            // TV signed in or out; let back from any of its cards: function critic round 39)
+            if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable && channelName(video).isNotBlank() && place == YtCardMenu.Place.Card) {
+                if (com.lumera.app.youtube.YtLocalLists.channelTurnedDown(video)) add(CardAction.RestoreChannel to "Recommend ${channelName(video).take(40)} again")
+                else add(CardAction.NotChannel to "Don't recommend channel")
+            }
             if (com.lumera.app.os.NeonOs.active && !signedIn && com.lumera.app.youtube.LocalResume.inHistory(video.id)) add(CardAction.Forget to "Remove from History on this TV")
             // (one turned down here, found again by a search or in the library's Turned down row,
             // can be let back: function critic round 22 found Not interested with no way back)

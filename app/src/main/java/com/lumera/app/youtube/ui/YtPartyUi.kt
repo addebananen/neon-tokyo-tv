@@ -240,8 +240,11 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                 val left = if (os) {
                     // as tall as the right side, or as its own words need where they need more
                     // (said in the log when it can't be asked, never a silent 0 that squeezes the buttons)
-                    val need = runCatching { parts[0].minIntrinsicHeight(leftW) }.onFailure { android.util.Log.w("NeonYouTube", "party sheet: left column height not known (${it.message})") }.getOrDefault(0)
-                    val h = maxOf(need, right.height).coerceAtMost(c.maxHeight)
+                    val need = runCatching { parts[0].minIntrinsicHeight(leftW) }.onFailure { android.util.Log.w("NeonYouTube", "party sheet: left column height not known (${it.message})") }.getOrNull()
+                    // (not known: as tall as the room allows, taller than needed but never squeezed;
+                    // function and looks critics round 39)
+                    val h = if (need == null) (if (c.hasBoundedHeight) c.maxHeight else right.height) else maxOf(need, right.height).coerceAtMost(c.maxHeight)
+                    if (need != null && need > c.maxHeight) android.util.Log.w("NeonYouTube", "party sheet: left column squeezed ($need px wanted, ${c.maxHeight} px of room)")
                     parts[0].measure(androidx.compose.ui.unit.Constraints(leftW, leftW, h, h))
                 } else parts[0].measure(androidx.compose.ui.unit.Constraints(maxWidth = leftW, maxHeight = c.maxHeight))
                 val h = maxOf(left.height, right.height)

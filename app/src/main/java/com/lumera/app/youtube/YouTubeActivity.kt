@@ -664,6 +664,23 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.ListUp, com.lumera.app.youtube.ui.CardAction.ListDown -> com.lumera.app.youtube.ui.YtCardMenu.listKey?.let { key ->
                 if (!YtLocalLists.move(key, video.id, if (action == com.lumera.app.youtube.ui.CardAction.ListUp) -1 else 1)) model.toast("It can't move further")
             }
+            // (Neon Tokyo OS: the channel turned down here, its cards gone from the rows at once;
+            // let back from any card of it: function critic round 39)
+            com.lumera.app.youtube.ui.CardAction.NotChannel -> {
+                val name = com.lumera.app.youtube.ui.channelName(video)
+                if (YtLocalLists.turnDownChannel(video, true)) {
+                    model.dropWhere { YtLocalLists.channelTurnedDown(it) }
+                    YtPlayback.channelTurnedDown()
+                    android.util.Log.i("NeonYouTube", "card menu: channel $name turned down")
+                    model.toast("Got it: $name won't be recommended on this TV (its cards' menu lets it back)")
+                } else model.toast("This card names no channel")
+            }
+            com.lumera.app.youtube.ui.CardAction.RestoreChannel -> {
+                val name = com.lumera.app.youtube.ui.channelName(video)
+                YtLocalLists.turnDownChannel(video, false)
+                android.util.Log.i("NeonYouTube", "card menu: channel $name let back")
+                model.toast("$name can be recommended again (the rows bring it back as they load)")
+            }
             com.lumera.app.youtube.ui.CardAction.Restore -> {
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, false)
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.DISLIKED, video, false)

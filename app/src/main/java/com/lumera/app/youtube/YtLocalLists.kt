@@ -17,6 +17,12 @@ internal object YtLocalLists {
     const val DISLIKED = "dv"
     /** Videos turned down ("Not interested") on this TV signed out, never shown as a list. */
     const val NOT_WANTED = "ni"
+    /**
+     * Neon Tokyo OS: channels turned down with "Don't recommend channel" (signed in or out), each
+     * kept as its id and name: their videos out of every row and never played on by themselves
+     * (function critic round 39 found YouTube's TV app has it, this one did not).
+     */
+    const val NO_CHANNEL = "nc"
     private const val PREFS = "yt_local_lists"
     private const val MAX = 200
 
@@ -60,11 +66,44 @@ internal object YtLocalLists {
         // (and the songs disliked here, out of the music tab's shelves too: function critic round 21)
         else (items(DISLIKED) + items(NOT_WANTED)).mapTo(HashSet()) { it.id }.apply { addAll(MusicListens.disliked()) }
 
-    /** [rows] without the videos disliked on this TV (see [nope]); a row left empty goes too. */
+    /** [rows] without the videos disliked on this TV (see [nope]) and the channels turned down; a row left empty goes too. */
     fun without(rows: List<YtRow>): List<YtRow> {
         val nope = nope()
-        if (nope.isEmpty()) return rows
-        return rows.mapNotNull { r -> if (r.items.none { it.id in nope }) r else r.copy(items = r.items.filter { it.id !in nope }).takeIf { it.items.isNotEmpty() } }
+        val chans = com.lumera.app.os.NeonOs.active && items(NO_CHANNEL).isNotEmpty()
+        if (nope.isEmpty() && !chans) return rows
+        fun out(v: YtVideo) = v.id in nope || (chans && channelTurnedDown(v))
+        return rows.mapNotNull { r -> if (r.items.none(::out)) r else r.copy(items = r.items.filterNot(::out)).takeIf { it.items.isNotEmpty() } }
+    }
+
+    /** The channel's name as a card says it ("Name • 1.2M views" read as "Name"). */
+    private fun channelNameOf(v: YtVideo): String = bylineName(v.channel).substringBefore(" - Topic").trim()
+
+    /** Whether [v] is a video (not the channel's own card) of a channel turned down here. */
+    fun channelTurnedDown(v: YtVideo): Boolean {
+        if (!com.lumera.app.os.NeonOs.active || v.kind == YtVideo.Kind.Channel) return false
+        val list = items(NO_CHANNEL)
+        if (list.isEmpty()) return false
+        val id = v.channelId?.takeIf { it.isNotBlank() }
+        val name = channelNameOf(v)
+        return list.any { (id != null && it.channelId == id) || (name.isNotEmpty() && it.channel.equals(name, ignoreCase = true)) }
+    }
+
+    /** The channel of [v] turned down ([on]) or let back; false when the card names no channel. */
+    fun turnDownChannel(v: YtVideo, on: Boolean): Boolean {
+        val name = channelNameOf(v)
+        val id = v.channelId?.takeIf { it.isNotBlank() }
+        if (name.isEmpty() && id == null) return false
+        if (!on) {
+            items(NO_CHANNEL).filter { (id != null && it.channelId == id) || (name.isNotEmpty() && it.channel.equals(name, ignoreCase = true)) }.forEach { set(NO_CHANNEL, it, false) }
+            return true
+        }
+        val entry = YtVideo(
+            id = id ?: ("name:" + name.lowercase()), title = name.ifEmpty { id.orEmpty() }, subtitle = "", channel = name, channelId = id, thumb = null,
+            durationMs = 0L, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+            kind = YtVideo.Kind.Video, playlistId = null, playlistIndex = 0, raw = null
+        )
+        set(NO_CHANNEL, entry, true)
+        return true
     }
 
     /** [video] put in list [key], or taken out when it is there; true: in it now. */
