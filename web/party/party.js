@@ -655,6 +655,7 @@ function renderRules() {
   // While the guests take turns, "Play next" would only wait its turn: the sheet doesn't offer it
   $('shNext').hidden = !!state?.turns;
   $('shTurns').hidden = !state?.turns;
+  document.querySelectorAll('.addAll').forEach((b) => { if (allBtn?.b !== b && !b.dataset.in) b.disabled = !!state?.lock; });
   document.querySelectorAll('.add').forEach((b) => { if (!b.classList.contains('done') && !b.classList.contains('sending')) b.disabled = !!state?.lock; });
 }
 
@@ -795,6 +796,7 @@ function allDone(taken) {
   if (!allBtn) return;
   const { b, n } = allBtn; allBtn = null;
   b.textContent = taken ? T.allIn : T.addAll(n);
+  if (taken) b.dataset.in = '1';
   b.disabled = taken || !!state?.lock;
 }
 // (the results on screen keep saying what the TV is doing with them: a song queued from another

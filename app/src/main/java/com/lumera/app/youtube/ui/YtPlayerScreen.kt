@@ -519,8 +519,8 @@ fun YtPlayerScreen(
                     if (ccDown[0]) {
                         ccDown[0] = false
                         if (menu == Menu.Captions) closeMenu()
-                        else if (menu == null && canShow && now.captions.isNotEmpty()) { if (!YtPlayback.toggleCaptions(context)) openMenu(Menu.Captions) }
-                        else if (!sheet) show()
+                        else if (menu == null && now.problem == null && now.captions.isNotEmpty()) { if (!YtPlayback.toggleCaptions(context)) openMenu(Menu.Captions) }
+                        else if (!upNext && menu == null && !browse && !controls) { toBar[0] = false; controls = true }
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -2454,6 +2454,7 @@ fun TextChip(
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    PlaysOnPlay(focused, icon != null || text == "Shuffle" || text == "Radio" || text.startsWith("Start from"))
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "chip")
     val os = com.lumera.app.os.NeonOs.active
     // (Neon Tokyo OS: a chosen chip (a sort, a mood) as a button that is on: a light plate, bold

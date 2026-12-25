@@ -895,7 +895,7 @@ object YtParty {
                     lists.remove(a.id); lists[a.id] = a
                     albumsOut.put(JSONObject().put("id", a.id).put("t", a.title).put("s", a.channel.ifBlank { a.subtitle }).apply { a.thumb?.let { put("th", it) } })
                 }
-                if (NeonOs.active) Log.i("NeonYouTube", "party search \"$q\": ${music.size} songs from YouTube Music, ${albums.size} albums" + if (!answered) ", YouTube didn't answer" else "")
+                if (NeonOs.active) Log.i("NeonYouTube", "party search \"$q\": ${music.size} songs from YouTube Music, ${albums.size} albums${albums.firstOrNull()?.let { " (${it.id})" }.orEmpty()}" + if (!answered) ", YouTube didn't answer" else "")
                 reply(g, JSONObject().put("op", "results").put("r", m.optString("r")).put("items", items).apply {
                     if (!answered && items.length() == 0) put("noanswer", true)
                     if (albumsOut.length() > 0) put("albums", albumsOut)
@@ -927,11 +927,15 @@ object YtParty {
                 if (paused()) { note(g, "paused", "Värden har pausat nya låtar en stund", "The host paused adding songs for now"); return }
                 val pl = lists[m.optString("id")] ?: run { note(g, "listgone", "Listan finns inte kvar på TV:n", "That list isn't on the TV any more"); return }
                 // (a list weighs as five songs of a guest's twenty-five in ten minutes)
-                if (guest.adds.size > 20 || !allow(guest)) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
-                repeat(4) { guest.adds.addLast(System.currentTimeMillis()) }
+                val nowMs = System.currentTimeMillis()
+                while (guest.adds.isNotEmpty() && nowMs - guest.adds.first() > 600_000) guest.adds.removeFirst()
+                if (guest.adds.size > 20) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
+                repeat(5) { guest.adds.addLast(nowMs) }
                 val songs = songsIn(pl)?.filter { it.playable && !it.isLive && ID.matches(it.id) }?.distinctBy { it.id }
-                if (songs == null) { note(g, "ytaway", "YouTube svarade inte, försök igen", "YouTube didn't answer, try again"); return }
+                // (YouTube's silence isn't the guest's doing)
+                if (songs == null) { repeat(5) { guest.adds.remove(nowMs) }; note(g, "ytaway", "YouTube svarade inte, försök igen", "YouTube didn't answer, try again"); return }
                 if (_info.value == null || !guests.containsKey(g)) return
+                if (paused()) { note(g, "paused", "Värden har pausat nya låtar en stund", "The host paused adding songs for now"); return }
                 addAll(ctx, g, songs.take(LIST_MOST).map { it.copy(kind = YtVideo.Kind.Music) }, name, pl.title)
             }
             "unqueue" -> {

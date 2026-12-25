@@ -1,6 +1,8 @@
 package com.lumera.app.youtube.ui
 
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -139,7 +141,9 @@ internal fun YtShowScreen(
             if (season != null) {
                 val spots = remember(seasons) { seasons.associateWith { FocusRequester() } }
                 Row(
-                    Modifier.padding(start = YtPageGutter, top = 8.dp).focusProperties { enter = { spots[season] ?: FocusRequester.Default } }.focusGroup(),
+                    // (as many as there are, scrolled along: past eight they had no room)
+                    Modifier.focusProperties { enter = { spots[season] ?: FocusRequester.Default } }.focusGroup()
+                        .horizontalScroll(rememberScrollState()).padding(start = YtPageGutter, end = YtPageGutter, top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     seasons.forEach { n -> TextChip("Season $n", lit = n == season, chosen = n == season, modifier = Modifier.focusRequester(spots.getValue(n)).onFocusChanged { if (it.isFocused) picked = n }) { picked = n } }

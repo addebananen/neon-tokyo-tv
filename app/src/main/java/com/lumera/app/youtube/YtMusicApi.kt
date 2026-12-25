@@ -77,6 +77,7 @@ object YtMusicApi {
                     (v.durationMs <= 0 || s.durationMs <= 0 || kotlin.math.abs(s.durationMs - v.durationMs) <= maxOf(20_000L, v.durationMs / 8)) }
                 // (the earliest of the records it is on, its own rather than a collection years after:
                 // function critic round 46 found a song dated nine years late)
+                .let { l -> if (com.lumera.app.os.NeonOs.active) l else l.take(1) }
                 .minByOrNull { s -> albumLines[s.id].orEmpty().substringAfterLast(" \u00B7 ", "").toIntOrNull() ?: 9999 }
                 ?.let { albumLines.putIfAbsent(v.id, albumLines[it.id] ?: return@let) }
         }

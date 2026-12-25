@@ -67,6 +67,9 @@ internal object YtLetGo {
         e.apply()
     }
 
+    /** The history cleared: so is what was let go of. */
+    fun clear() { prefs()?.edit()?.clear()?.apply() }
+
     /** [v] was let go, and has not been watched since. */
     fun gone(v: YtVideo): Boolean = prefs()?.getString(v.id, null)?.substringBefore(':')?.toIntOrNull() == v.watchedPercent
 

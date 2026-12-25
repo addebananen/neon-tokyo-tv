@@ -769,14 +769,26 @@ class YouTubeActivity : ComponentActivity() {
                 val run = com.lumera.app.youtube.ui.YtCardMenu.episodes
                 val at = run.indexOfFirst { it.id == video.id }
                 val upTo = action == com.lumera.app.youtube.ui.CardAction.SeenTo && at >= 0
-                if (!LocalResume.mark(if (upTo) run.take(at + 1) else listOf(video))) model.toast("History on this TV is paused, so nothing is marked")
+                // (one behind where the show is at is only ticked: the show doesn't go back to it)
+                val behind = !upTo && at >= 0 && run.drop(at + 1).any { LocalResume.whenSeen(it.id) > 0L }
+                if (!LocalResume.mark(if (upTo) run.take(at + 1) else listOf(video), here = !behind)) model.toast("History on this TV is paused, so nothing is marked")
                 else {
-                    YtSeries.finished(video, run.getOrNull(at + 1)?.takeIf { at >= 0 && !LocalResume.done(it.id) })
+                    if (!behind) YtSeries.finished(video, run.getOrNull(at + 1)?.takeIf { at >= 0 && !LocalResume.done(it.id) })
                     val said = YtSeries.label(video.title)
                     model.toast(if (upTo) "Watched up to ${said ?: "here"}" else "${said ?: "It"} is marked as watched")
                 }
             }
-            com.lumera.app.youtube.ui.CardAction.NotSeen -> { LocalResume.remove(video.id); YtSeries.back(video); model.toast("Marked as not watched") }
+            com.lumera.app.youtube.ui.CardAction.NotSeen -> {
+                LocalResume.remove(video.id)
+                YtSeries.back(video)
+                // (the show stands at the one seen before it, when no other says when it was watched)
+                val run = com.lumera.app.youtube.ui.YtCardMenu.episodes
+                if (run.none { LocalResume.whenSeen(it.id) > 0L }) run.takeWhile { it.id != video.id }.lastOrNull { LocalResume.done(it.id) }?.let {
+                    LocalResume.mark(listOf(it))
+                    YtSeries.finished(it, video)
+                }
+                model.toast("Marked as not watched")
+            }
             com.lumera.app.youtube.ui.CardAction.Unlike -> {
                 if (MusicListens.isLiked(video.id)) MusicListens.like(video, false)
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.LIKED, video, false)
@@ -1099,7 +1111,7 @@ class YouTubeActivity : ComponentActivity() {
             val rest = left.run.drop(left.at).filterIndexed { i, v -> i == 0 || !LocalResume.done(v.id) }
             playVideos(rest, shuffle = false, uploadsAfter = false, kept = keptQueue(rest.first(), asMusic = false))
             YtPlayback.evening(left.run.map { it.id })
-            YtPlayback.say("Goes on: ${left.at + 1} of ${left.run.size}. Hold OK on Home\u2019s button for a new evening")
+            YtPlayback.say("Your evening: ${left.at + 1} of ${left.run.size}")
             return
         }
         // Neon Tokyo OS: the way back to the music as it was left, its queue and its place with it
@@ -1506,6 +1518,7 @@ class YouTubeActivity : ComponentActivity() {
             lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.restAsked.tryEmit(Unit) }
         }
         when (intent?.getStringExtra(EXTRA_TAB)) {
+            "home" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Home
             "music" -> model.tab.value = YtTab.Music
             "search" -> model.tab.value = YtTab.Search
             "explore" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Explore
@@ -1627,6 +1640,8 @@ class YouTubeActivity : ComponentActivity() {
      */
     private fun playKey(e: android.view.KeyEvent): Boolean {
         if (e.keyCode != android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && e.keyCode != android.view.KeyEvent.KEYCODE_MEDIA_PLAY) return false
+        // (let go somewhere this screen didn't hear of: a new press starts over)
+        if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0) playFresh = false
         if (playFresh || YtPlayback.state.value.video == null) return playFreshKey(e)
         if (e.keyCode != android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return false
         if (e.action == android.view.KeyEvent.ACTION_DOWN) {
@@ -1680,15 +1695,16 @@ class YouTubeActivity : ComponentActivity() {
         val held = playHeld ?: return true
         held.cancel()
         playHeld = null
-        // (in the search, with the keys in focus, Play is nobody's)
-        if (!playCard() && !(model.stack.value.isEmpty() && model.tab.value == YtTab.Search) && model.stack.value.lastOrNull() !is YtScreen.ChannelSearch) goOn("pressed")
+        // (on a tab, with nothing to play in focus, what one was in the middle of; on a page, or among
+        // the search's keys, a press is nobody's, and only held it goes on)
+        if (!playCard() && model.stack.value.isEmpty() && model.tab.value != YtTab.Search) goOn("pressed")
         return true
     }
 
     /** The card in focus started ([playFreshKey]); false with none in focus. */
     private fun playCard(): Boolean {
         val spot = com.lumera.app.youtube.ui.YtFocusSpot
-        if (spot.picture == null && spot.rect == null) return false
+        if (spot.picture == null && spot.rect == null && spot.plays == null) return false
         val v = model.focused.value?.takeIf { spot.pictureId != null && it.id == spot.pictureId }
         android.util.Log.i("NeonYouTube", "play key: the card in focus starts (${spot.pictureId ?: "a row"})")
         if (v != null && YtMusicApi.pageOf(v) != null) playPageFromCard(v, com.lumera.app.youtube.ui.CardAction.PagePlay)

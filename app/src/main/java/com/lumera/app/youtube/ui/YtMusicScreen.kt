@@ -440,7 +440,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                                 // line has the room; looks critic round 44)
                                 val albumNews by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
                                 LaunchedEffect(video?.id) { video?.let { delay(1_500); com.lumera.app.youtube.YtMusicApi.findAlbum(it.copy(title = it.title.ifBlank { title }, channel = it.channel.ifBlank { artist })) } }
-                                val record = remember(video?.id, title, now.upNext.size, albumNews) { video?.id?.let { id -> com.lumera.app.youtube.YtMusicParse.recordLine(com.lumera.app.youtube.YtMusicApi.albumLine(id), title) } }
+                                val record = remember(video?.id, title, now.upNext.size, albumNews) { video?.id?.let { id -> com.lumera.app.youtube.YtMusicParse.recordLine(com.lumera.app.youtube.YtMusicApi.albumLine(id), title, yearAlone = !com.lumera.app.os.NeonOs.active) } }
                                 if (record != null && now.problem == null && artist.length + record.length <= 48 && face.guest == null)
                                     Text("  \u00B7  $record", style = Yt.body(16.sp, Color.White.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
                                 face.guest?.let { by ->

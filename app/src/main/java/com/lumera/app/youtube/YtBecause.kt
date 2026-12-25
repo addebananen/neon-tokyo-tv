@@ -38,7 +38,7 @@ internal object YtBecause {
 
     /** What [v] is about, by the words of its name and its channel's ("computer" for "computers" too). */
     internal fun words(v: YtVideo): Set<String> = (v.title + " " + v.channel).lowercase().split(WORDS_IN)
-        .filter { it.length >= 4 && it !in PLAIN }.map { if (it.length > 4) it.removeSuffix("s") else it }.toSet()
+        .filter { it.length >= 4 && it !in PLAIN }.map { if (it.length > 4) (if (it.endsWith("ies")) it.dropLast(3) + "y" else it.removeSuffix("s")) else it }.toSet()
 
     /**
      * What of [among] to show for [seed]: videos to watch, none of it seen, turned down or there

@@ -82,9 +82,9 @@ object YtCardMenu {
 
     /** Neon Tokyo OS: the menu was asked on the page itself (its "Open" is left out). */
     var onPage = false
+        private set
     /** Neon Tokyo OS: the show's page in front: its episodes, in their order. */
     var episodes: List<YtVideo> = emptyList()
-        private set
 
     /** Neon Tokyo OS: the TV's own playlist the card was shown in (its menu acts on that one). */
     var listKey: String? = null

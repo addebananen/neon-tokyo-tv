@@ -56,7 +56,7 @@ data class HomeExtras(
 
 /** How Home is laid out, apart from Compose so the tests can read it. */
 object HomeRows {
-    private const val HEAD = 12
+    private const val HEAD = 20
 
     /**
      * What a search in one channel found, as it is shown: among its first videos those whose name
@@ -68,9 +68,8 @@ object HomeRows {
         val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val shorts = found.rows.flatMap { r -> r.items.filter { it.isShorts } }.distinctBy { it.id }
         val rows = found.rows.map { r ->
-            val whole = r.items.filterNot { it.isShorts }
-            val (named, other) = whole.take(HEAD).partition { v -> v.playable && v.title.lowercase().let { t -> words.all { it in t } } }
-            r.copy(items = named + other + whole.drop(HEAD))
+            val (named, other) = r.items.take(HEAD).filterNot { it.isShorts }.partition { v -> v.playable && v.title.lowercase().let { t -> words.all { it in t } } }
+            r.copy(items = named + other + r.items.drop(HEAD).filterNot { it.isShorts })
         }
         return found.copy(rows = rows) to shorts.takeIf { it.isNotEmpty() }?.let { YtRow("Shorts", it.take(30), null, 0) }
     }
@@ -126,6 +125,8 @@ object HomeRows {
         val inFeed = rows.firstOrNull { isShorts(it) }
         // YouTube's own "continue watching" row goes when ours is there, whatever language it came in
         val rest = rows.filterNot { isShorts(it) }.filterNot { extras.resume != null && RESUME.containsMatchIn(it.title) }
+            // (Neon Tokyo OS: with ours gone, theirs without what was let go of here)
+            .let { l -> if (com.lumera.app.os.NeonOs.active && l.any { RESUME.containsMatchIn(it.title) }) l.mapNotNull { r -> if (!RESUME.containsMatchIn(r.title)) r else r.copy(items = r.items.filterNot { YtLetGo.gone(it) }).takeIf { it.items.isNotEmpty() } } else l }
         val shorts = (inFeed ?: extras.shorts)?.let { it.copy(title = "Shorts") }
         YtLetGo.offered = extras.resume?.items.orEmpty().map { it.id }.toSet()
         return buildList {
@@ -885,6 +886,9 @@ class YtModel(private val scope: CoroutineScope) {
     fun resetAll() {
         listOf(home, music, library, subscriptions, explore, searchResults).forEach { jobs[it]?.cancel(); it.value = Feed() }
         homeExtras.value = HomeExtras()
+        // (what led was the one's before: Play would have started it)
+        lead = null
+        musicLead = null
         YtPagesKept.clear()
         // (another account's pages are never shown to this one: gone from the disk too)
         // (but only set aside for a guest, and back at once after one)

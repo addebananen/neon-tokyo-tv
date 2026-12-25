@@ -941,7 +941,7 @@ private fun SearchResults(
                     if (shorts != null) item(key = "shorts", span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.outOfGrid(6.dp)) {
                             androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides 6.dp) {
-                                YtRowView(shorts, onOpen = { v, r -> open(v, r, false) }, onFocused = onFocused, onNeedMore = {}, vertical = true)
+                                YtRowView(shorts, onOpen = { v, r -> open(v, r, false) }, onFocused = onFocused, onNeedMore = {}, vertical = true, firstRequester = if (hits.isEmpty() && mine.isEmpty()) firstRequester else null)
                             }
                         }
                     }

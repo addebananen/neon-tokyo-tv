@@ -307,6 +307,8 @@ internal object YtFocusSpot {
     val keepSmall: Boolean get() = smallBy.isNotEmpty()
     fun holdSmall(by: Any, on: Boolean) { if (on) { if (smallBy.none { it === by }) smallBy.add(by) } else smallBy.removeAll { it === by } }
     internal var owner: Any? = null
+    /** A song's row or a button that plays has the focus: the remote's Play presses it ([PlaysOnPlay]). */
+    internal var plays: Any? = null
     /**
      * The card's own picture inside [rect] and its corner, for the ring an open card menu leaves on
      * it: the same ring as the card's focus, round the picture (looks critic round 35 found a ring
@@ -320,6 +322,17 @@ internal object YtFocusSpot {
     var pictureUrl: String? = null
     var pictureKey: () -> coil.memory.MemoryCache.Key? = { null }
     var pictureLift: Float = 1f
+}
+
+/** Neon Tokyo OS: while this has the focus the remote's Play, with nothing playing, presses it (a card is known by its picture). */
+@Composable
+internal fun PlaysOnPlay(focused: Boolean, plays: Boolean = true) {
+    if (!com.lumera.app.os.NeonOs.active) return
+    val me = remember { Any() }
+    androidx.compose.runtime.DisposableEffect(focused, plays) {
+        if (focused && plays) YtFocusSpot.plays = me
+        onDispose { if (YtFocusSpot.plays === me) YtFocusSpot.plays = null }
+    }
 }
 
 /** Neon Tokyo OS: tells [YtFocusSpot] where this card's picture is while the card has the focus. */

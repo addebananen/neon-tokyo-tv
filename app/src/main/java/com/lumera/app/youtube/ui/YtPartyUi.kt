@@ -302,7 +302,7 @@ private fun PartyOver(over: YtParty.Over, onKeep: () -> Boolean, onClose: () -> 
             }
         }
         Text(if (kept) (if (ownAccount) "Saving it to your playlists" else "Kept as a playlist") else "That was the party", style = YtType.headline(26.sp), modifier = Modifier.padding(top = 20.dp))
-        Text(if (kept) "\u201CParty, ${remember { java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date()) }}\u201D in the Library  \u00B7  ${over.songs.size} ${if (over.songs.size == 1) "song" else "songs"}" + if (com.lumera.app.youtube.YtGuest.has()) "  \u00B7  until the guest leaves" else "" else com.lumera.app.youtube.partyOverLine(over.songs.size, over.by), style = Yt.body(15.sp, Yt.Muted), maxLines = 2, modifier = Modifier.padding(top = 6.dp, bottom = 22.dp))
+        Text(if (kept && ownAccount) "${over.songs.size} ${if (over.songs.size == 1) "song" else "songs"}, it takes a moment" else if (kept) "\u201CParty, ${remember { java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date()) }}\u201D in the Library  \u00B7  ${over.songs.size} ${if (over.songs.size == 1) "song" else "songs"}" + if (com.lumera.app.youtube.YtGuest.has()) "  \u00B7  until the guest leaves" else "" else com.lumera.app.youtube.partyOverLine(over.songs.size, over.by), style = Yt.body(15.sp, Yt.Muted), maxLines = 2, modifier = Modifier.padding(top = 6.dp, bottom = 22.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (kept) TextChip("Done", lit = true, modifier = Modifier.focusRequester(keep), onClick = onClose)
             else {

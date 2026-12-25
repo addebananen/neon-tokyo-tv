@@ -208,8 +208,9 @@ object YtShows {
 
     /** Which of [items] to go on with: the one watched last if it was left part way, else the one after it ([at] when: never watched). */
     fun onward(items: List<YtVideo>, at: (String) -> Long, done: (String) -> Boolean): YtVideo? {
-        val last = items.indices.filter { at(items[it].id) > 0L }.maxByOrNull { at(items[it].id) } ?: return null
-        return if (!done(items[last].id)) items[last] else items.getOrNull(last + 1)
+        // (none with a time to it, only ticked as seen: after the last of those)
+        val last = items.indices.filter { at(items[it].id) > 0L }.maxByOrNull { at(items[it].id) } ?: items.indexOfLast { done(it.id) }.takeIf { it >= 0 } ?: return null
+        return if (!done(items[last].id)) items[last] else items.drop(last + 1).firstOrNull { !done(it.id) }
     }
 
     /** [onward] on [s]'s page as it stands. */

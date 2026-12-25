@@ -65,6 +65,9 @@ class YtShowsTest {
         assertEquals("seven", YtShows.onward(page, { at[it] ?: 0L }) { it in at }!!.id)
         assertNull(YtShows.onward(page, { if (it == "seven") 3L else 0L }) { true })
         assertNull(YtShows.onward(page, { 0L }) { false })
+        // (only ticked as seen, none with a time: after the last of them; and never on one seen already)
+        assertEquals("seven", YtShows.onward(page, { 0L }) { it == "six" }!!.id)
+        assertEquals("seven", YtShows.onward(page, { if (it == "five") 3L else 0L }) { it != "seven" }!!.id)
     }
 
     @Test

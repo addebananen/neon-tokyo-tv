@@ -668,6 +668,7 @@ private fun squareFor(row: YtRow): Boolean {
 @Composable
 private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, numbered: Boolean = false, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    PlaysOnPlay(focused)
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "track")
     // (Neon Tokyo OS: a numbered list with no lengths, the artist's top songs, as wide as its words
     // need, not the page's whole width: looks critic round 14 found a white plate to the screen's

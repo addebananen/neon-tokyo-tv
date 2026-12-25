@@ -1302,6 +1302,10 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-show-page
   key DPAD_DOWN; key DPAD_DOWN; sleep 2
   yshot yt-show-page-down
+  # (an episode's menu there: seen, and everything up to here seen; function critic round 46)
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 2
+  yshot yt-show-page-menu
+  yt_log | grep "card menu rows: " | tail -n 1 | grep -qi "watched" || echo "::warning::An episode's menu on its show's page offered no way to say it was seen ($(yt_log | grep "card menu rows: " | tail -n 1 | cut -c1-200))"
   adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
   sleep 9
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez show_one true > /dev/null 2>&1
@@ -1317,6 +1321,16 @@ if [ ${#YTS[@]} -gt 0 ]; then
   grep -qE "show: ([5-9]|[1-9][0-9]+) episodes" "$OUT/yt-shows.txt" || echo "::warning::A show's page found fewer than five of its episodes ($(grep "show: " "$OUT/yt-shows.txt" | tail -n 1 | cut -c1-160))"
   grep -qE "your series: [1-9]" "$OUT/yt-shows.txt" || echo "::warning::A show begun and seen to an episode's end is not among Your series"
   grep -qE "because you watched: [1-9]" "$OUT/yt-shows.txt" || echo "::warning::Home has no row from what was watched ($(grep "because you" "$OUT/yt-shows.txt" | tail -n 1 | cut -c1-160))"
+  # (Play with nothing playing starts the card in focus; held, with nothing in focus asked for, what
+  # one was in the middle of goes on; function critic round 46: it did nothing at all)
+  key MEDIA_PLAY_PAUSE; sleep 8
+  yshot yt-play-key-card
+  yt_log | grep -q "play key: the card in focus starts" || echo "::warning::Play with nothing playing did not start the card in focus"
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  sleep 9
+  adb shell input keyevent --longpress MEDIA_PLAY_PAUSE; sleep 8
+  yshot yt-play-key-held
+  yt_log | grep -q "play key (held): goes on with" || echo "::warning::Play held with nothing playing did not go on with what was begun"
   key BACK; sleep 1
 fi
 
@@ -1993,6 +2007,16 @@ psa=$(yt_log | grep -c "party sheet: closed by Back" || true)
 if [ "${psa:-0}" -le "${psb:-0}" ]; then echo "::warning::Back did not close the party's sheet (run 369 and 387: it stayed over the music)"; fi
 pg '{"op":"skip","g":"gerik00002","n":"Erik"}'; sleep 3
 yshot ytm-party-skipped
+# A whole album from a guest's search, its songs in the queue in the guest's own turns (function
+# critic round 46: a dozen presses on the phone)
+al=$(yt_log | grep 'party search "plastic love"' | grep -oE "MPREb_[A-Za-z0-9_-]+" | tail -n 1 || true)
+if [ -n "$al" ]; then
+  pg "{\"op\":\"addall\",\"g\":\"gerik00002\",\"n\":\"Erik\",\"id\":\"$al\"}"
+  for i in $(seq 1 14); do yt_log | grep -q "party: Erik added [0-9]* songs from a list" && break; sleep 1; done
+  sleep 1
+  yshot ytm-party-album
+  yt_log | grep -q "party: Erik added [1-9][0-9]* songs from a list" || echo "::warning::A guest's whole album did not come into the queue ($al)"
+fi
 yt_log | grep -E "party" | tail -n 24 > "$OUT/ytm-party.txt" 2>&1 || true
 yt_log | grep -q "party knock from Lea: in" || echo "::warning::A typed code's knock was not let in (party lobby)"
 yt_log | grep -q "party skip by Erik" || echo "::warning::A guest's skip did not skip the song at once"
@@ -2131,6 +2155,10 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
     adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline true > /dev/null 2>&1; sleep 4
     yshot ytm-offline-row
     yt_log | grep -q "offline: [1-9][0-9]* songs on this TV shown first" || echo "::warning::With the network away the music tab did not show this TV's songs first"
+    # (and Home, led by the same songs; function critic round 46: "the net away")
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab home > /dev/null 2>&1; sleep 4
+    yshot yt-offline-home
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1; sleep 1.5
     adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline false > /dev/null 2>&1; sleep 1
   else
     echo "::warning::The music tab after a restart did not offer the way back to the music"

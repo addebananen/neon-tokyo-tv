@@ -182,6 +182,7 @@ internal object LocalResume {
         YtSeries.clear()
         YtShows.clear()
         YtShortsSeen.clear()
+        YtLetGo.clear()
         hist.clear()
         finished.clear()
         places.clear()
@@ -247,16 +248,19 @@ internal object LocalResume {
     /**
      * [videos], a show's episodes in their order, said to be seen (elsewhere, or before this TV): the
      * show goes on after the last of them, which alone is put in the History ([YtShows]).
+     * Not [here]: one behind where the show is at, which only counts as seen.
      * False: nothing is kept on this TV now.
      */
-    @Synchronized fun mark(videos: List<YtVideo>): Boolean {
-        val here = videos.lastOrNull() ?: return false
+    @Synchronized fun mark(videos: List<YtVideo>, here: Boolean = true): Boolean {
+        val last = videos.lastOrNull() ?: return false
         if (!keeping()) return false
         load()
         videos.forEach { places.remove(it.id); finished.remove(it.id); finished.add(it.id) }
         while (finished.size > SEEN_MAX) finished.remove(finished.first())
-        cards[here.id] = here.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
-        touch(here.id)
+        if (here) {
+            cards[last.id] = last.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+            touch(last.id)
+        }
         persist()
         version.value++
         return true

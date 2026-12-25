@@ -61,15 +61,17 @@ object LyricsFinder {
      */
     suspend fun prefetch(video: YtVideo) {
         synchronized(cache) { if (cache.containsKey(video.id) || video.id in missed) return }
+        var failed = false
         val found = withContext(Dispatchers.IO) {
             fromDisk(video.id)?.let { return@withContext it }
             val q = CoverRules.query(video.title, video.channel)
             val seconds = (video.durationMs / 1000).toInt()
-            q?.let { (artist, track) -> runCatching { lrclib(artist, track, seconds, video.id) }.getOrNull() }
-                ?: runCatching { youtubeMusic(video.id) }.getOrNull()
+            q?.let { (artist, track) -> runCatching { lrclib(artist, track, seconds, video.id) }.onFailure { failed = true }.getOrNull() }
+                ?: runCatching { youtubeMusic(video.id) }.onFailure { failed = true }.getOrNull()
         }
         if (found != null) { synchronized(cache) { if (!cache.containsKey(video.id)) cache[video.id] = found }; toDisk(video.id, found) }
-        else missed.add(video.id)
+        // (one that couldn't be asked about is asked about again)
+        else if (!failed) missed.add(video.id)
         Log.i(TAG, "lyrics ${video.id}: ${if (found != null) "ready ahead, ${found.lines.size} lines" else "none found ahead"}")
     }
 
@@ -130,7 +132,7 @@ object LyricsFinder {
         val exact = get("https://lrclib.net/api/get?artist_name=${enc(artist)}&track_name=${enc(track)}" + if (seconds > 0) "&duration=$seconds" else "")
             ?.let { runCatching { JSONObject(it) }.getOrNull() }
         exact?.let { fromLrclib(it) }?.let { return it }
-        if (exact?.optBoolean("instrumental") == true) { wordless.add(id); return null }
+        if (exact?.optBoolean("instrumental") == true && com.lumera.app.os.NeonOs.active) { wordless.add(id); return null }
         // ... then a search, taking a timed one whose length fits before a plain one
         val list = get("https://lrclib.net/api/search?artist_name=${enc(artist)}&track_name=${enc(track)}")
             ?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return null

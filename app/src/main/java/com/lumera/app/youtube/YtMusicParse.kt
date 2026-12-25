@@ -364,14 +364,14 @@ object YtMusicParse {
     private val YEAR = Regex("(?:19|20)\\d{2}")
 
     /** [record] as Now Playing says it after the artist: nothing twice where the record is named as its song. */
-    fun recordLine(record: String?, title: String): String? {
+    fun recordLine(record: String?, title: String, yearAlone: Boolean = false): String? {
         val r = record?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val name = r.substringBeforeLast(" \u00B7 ", r)
         val year = r.substringAfterLast(" \u00B7 ", "").takeIf { YEAR.matches(it) }
         // (a record named as its song says nothing, and its year alone is as often a new pressing's
         // as the song's: function critic round 46)
         fun bare(s: String) = s.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]"), "").filter { it.isLetterOrDigit() }
-        return if (bare(name) == bare(title)) null else if (year != null) "$name  \u00B7  $year" else r
+        return if (bare(name) == bare(title)) year.takeIf { yearAlone } else if (year != null) "$name  \u00B7  $year" else r
     }
 
     /** "Song • Queen • A Night at the Opera • 5:55" → "Queen • A Night at the Opera": the time shows on its own. */

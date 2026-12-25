@@ -51,8 +51,8 @@ internal fun AnimatedContentTransitionScope<*>.songTurn(step: Int, behind: Int =
     val way = if (YtPlayback.steppedBackNow) -1 else 1
     // (words never over words: the old name is gone before the new one shows; the sleeves may cross;
     // looks critic round 46, m-178)
-    val come = fadeIn(if (deep) tween(SONG_TURN_MS * 2 / 3, behind + 90) else tween(SONG_TURN_MS / 2, behind + 150)) + slideInHorizontally(tween(SONG_TURN_MS, behind, Settle)) { way * step }
-    val go = fadeOut(if (deep) tween(SONG_TURN_MS / 2, behind) else tween(150, behind)) + slideOutHorizontally(tween(SONG_TURN_MS, behind, Settle)) { -way * step }
+    val come = fadeIn(if (deep || !com.lumera.app.os.NeonOs.active) tween(SONG_TURN_MS * 2 / 3, behind + 90) else tween(SONG_TURN_MS / 2, behind + 150)) + slideInHorizontally(tween(SONG_TURN_MS, behind, Settle)) { way * step }
+    val go = fadeOut(if (deep || !com.lumera.app.os.NeonOs.active) tween(SONG_TURN_MS / 2, behind) else tween(150, behind)) + slideOutHorizontally(tween(SONG_TURN_MS, behind, Settle)) { -way * step }
     return (if (deep) come + scaleIn(tween(SONG_TURN_MS, behind, Settle), initialScale = 0.94f) else come) togetherWith
         (if (deep) go + scaleOut(tween(SONG_TURN_MS, behind, Settle), targetScale = 0.94f) else go) using SizeTransform(clip = false) { _, _ -> tween(SONG_TURN_MS, 0, Settle) }
 }
