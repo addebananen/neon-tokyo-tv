@@ -1019,8 +1019,11 @@ internal fun CutText(
 ) {
     if (!com.lumera.app.os.NeonOs.active) { Text(text, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier, textAlign = textAlign); return }
     var shown by remember(text) { mutableStateOf(text) }
+    // (a cut text over two lines or more set again with balanced lines: the cut left one word and
+    // its dots alone on the last line; looks critic round 35, m-115)
+    val cutStyle = if (shown != text && maxLines >= 2) style.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else style
     Text(
-        shown, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier, textAlign = textAlign,
+        shown, style = cutStyle, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier, textAlign = textAlign,
         onTextLayout = { r ->
             if (shown == text && r.lineCount > 0) {
                 val last = minOf(r.lineCount, maxLines) - 1
