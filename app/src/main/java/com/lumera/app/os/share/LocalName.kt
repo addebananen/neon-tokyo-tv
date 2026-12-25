@@ -179,16 +179,17 @@ object LocalName {
             if (!running) return
             val asking = nameOf(n)
             var taken = false
-            var next = System.currentTimeMillis()
+            // (the running clock: the box's own is set in the middle of this at a boot without one)
+            var next = android.os.SystemClock.elapsedRealtime()
             var sent = 0
             val until = next + 3 * PROBE_MS + PROBE_MS
-            while (!taken && running && System.currentTimeMillis() < until) {
-                if (sent < 3 && System.currentTimeMillis() >= next) {
+            while (!taken && running && android.os.SystemClock.elapsedRealtime() < until) {
+                if (sent < 3 && android.os.SystemClock.elapsedRealtime() >= next) {
                     runCatching { s.send(packet(probe(ip, asking), multicast())) }
                     sent++
                     next += PROBE_MS
                 }
-                val wait = ((if (sent < 3) next else until) - System.currentTimeMillis()).coerceIn(1, PROBE_MS)
+                val wait = ((if (sent < 3) next else until) - android.os.SystemClock.elapsedRealtime()).coerceIn(1, PROBE_MS)
                 s.soTimeout = wait.toInt()
                 val p = DatagramPacket(buf, buf.size)
                 try { s.receive(p) } catch (t: java.net.SocketTimeoutException) { continue } catch (e: Exception) { return }

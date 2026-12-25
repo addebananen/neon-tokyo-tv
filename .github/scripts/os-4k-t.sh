@@ -317,7 +317,8 @@ t_settings() {
   local n0 v0
   n0=$(t_count OsSettings "in focus"); v0=$(t_count NeonHome "veiled$")
   t_home --es panel "$1"
-  t_wait OsSettings "in focus" "$n0" 20 || echo "::warning::Settings ($1) opened with nothing in focus"
+  # (one drawn frame of the emulator's can take 14 s at 4K)
+  t_wait OsSettings "in focus" "$n0" 40 || echo "::warning::Settings ($1) opened with nothing in focus"
   t_wait NeonHome "veiled$" "$v0" 20
   sleep 7
 }
@@ -510,6 +511,8 @@ t_close
 adb logcat -d -s OsSettings:I OsRest:I OsProfiles:I OsCiHooks:I HomeProfiles:I | tail -n 120 > "$OUT/settings-t.txt" 2>&1
 
 # ---- Day & night: put on, then the evening (the sea held at night stands in for sunset) ----
+# (the sea held at day first: run after sunset, run 759, the night look went on with the switch itself)
+t_home --es tide day; sleep 3
 t_home --es os_daynight on; sleep 4
 # (counted before the sea is held at night: Home puts the look for now on as it comes back up, so
 # the night look was already on when this was counted after it, runs 729 and 738)

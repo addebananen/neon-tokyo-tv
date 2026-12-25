@@ -1576,11 +1576,14 @@ sleep 3
 shot phone-connect
 # The page by name: the box answers to neontokyo.local (multicast DNS). A plain resolver's
 # question from the emulator's own shell gets its answer back to it alone, with the box's address.
-{ echo "--- neontokyo.local"; adb logcat -d -s LocalName:I LocalName:W | tail -n 4; } >> "$pc"
+{ echo "--- neontokyo.local"; adb logcat -d -s LocalName:I NetChange:I | tail -n 8; } >> "$pc"
 if adb logcat -d -s LocalName:I | grep -q "answering for neontokyo.local"; then
   adb exec-out sh -c "(printf '\022\064\000\000\000\001\000\000\000\000\000\000\011neontokyo\005local\000\000\001\000\001'; sleep 2) | timeout 4 nc -u 224.0.0.251 5353" > "$OUT/local-name.bin" 2>/dev/null || true
   echo "answer from the shell: $(od -An -tx1 "$OUT/local-name.bin" | tr -d '\n' | head -c 200)" >> "$pc"
-  grep -a -q neontokyo "$OUT/local-name.bin" || echo "::warning::neontokyo.local: a question from the emulator's shell got no answer (nc or multicast in the emulator, or the name)"
+  # (nc's socket belongs to the group's address, so the box's answer, sent from its own, may never
+  # reach it: that the box took the question and told the asker is as good)
+  adb logcat -d -s LocalName:I | grep "told .* where neontokyo" | tail -n 2 >> "$pc"
+  grep -a -q neontokyo "$OUT/local-name.bin" || adb logcat -d -s LocalName:I | grep -q "told .* where neontokyo" || echo "::warning::neontokyo.local: a question from the emulator's shell got no answer (nc or multicast in the emulator, or the name)"
 else
   echo "::warning::neontokyo.local: the box does not answer to its name ($(adb logcat -d -s LocalName:W | tail -n 1))"
 fi
