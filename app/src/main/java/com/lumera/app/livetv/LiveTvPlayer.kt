@@ -468,7 +468,9 @@ fun LiveTvPlayer(
     }
     LaunchedEffect(banner, poke, aheadMenu) {
         if (!banner || aheadMenu != null) return@LaunchedEffect
-        delay(BANNER_MS)
+        // (a little longer while looking ahead: a later programme's name, day, time and story
+        // are read, not glanced at)
+        delay(if (ahead > 0) BANNER_MS + 3_000L else BANNER_MS)
         if (problem == null) banner = false
     }
     // (the typed number tunes once the typing stops, or at once on OK, critic film round 8: OK
