@@ -94,7 +94,7 @@ internal val holdHintOn = androidx.compose.runtime.mutableStateOf(false)
 /** A card whose menu has Play next and a playlist to save to, and whose own line has room to say so. */
 internal fun holdHintFits(v: YtVideo): Boolean =
     v.playable && !v.isShorts && (v.channel.isNotBlank() || v.subtitle.isNotBlank()) &&
-        v.id != com.lumera.app.youtube.MusicListens.MIX_ID && v.id != com.lumera.app.youtube.YtSession.CARD && !v.id.startsWith(com.lumera.app.youtube.MusicListens.ARTIST_MIX)
+        v.id != com.lumera.app.youtube.MusicListens.MIX_ID && v.id != com.lumera.app.youtube.YtSession.CARD && !v.id.startsWith(com.lumera.app.youtube.MusicListens.ARTIST_MIX) && !v.id.startsWith(com.lumera.app.youtube.MusicDiary.CARD)
 val LocalFocusSink = androidx.compose.runtime.staticCompositionLocalOf<(FocusRequester) -> Unit> { {} }
 /** Neon Tokyo OS: how wide a row's lying cards are where it stands among others of a size of their own (the search's grid). */
 internal val LocalYtCardWidth = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
@@ -488,7 +488,7 @@ fun YtCard(
             }
             // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
             // (with the TV's own playlist the card is shown in, when it is: function critic round 21)
-            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow) } else Modifier)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow, later = rowTypeNow == com.lumera.app.youtube.YtLocalLists.LATER_TYPE) } else Modifier)
             // Neon Tokyo OS: the corner video steps out of the way of the card in focus
             .ytFocusSpot(focused)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -586,8 +586,11 @@ fun YtCard(
             if (com.lumera.app.os.NeonOs.active && !square && !vertical && !channel && !squareArt && video.kind == YtVideo.Kind.Video) MovingStill(video, focused)
             // (Neon Tokyo OS: "Your mix" wears four of its songs' covers, as YouTube Music's own
             // lists of one's songs do, never the first pick's cover beside the pick itself)
-            if (com.lumera.app.os.NeonOs.active && video.id == com.lumera.app.youtube.MusicListens.MIX_ID) {
-                val covers = remember(video.thumb, video.subtitle) { com.lumera.app.youtube.MusicListens.mixCovers() }
+            // (and an evening with music here four of its own: [MusicDiary])
+            val sitting = video.id.startsWith(com.lumera.app.youtube.MusicDiary.CARD)
+            if (com.lumera.app.os.NeonOs.active && (sitting || video.id == com.lumera.app.youtube.MusicListens.MIX_ID)) {
+                val told = if (sitting) com.lumera.app.youtube.MusicDiary.news.collectAsState().value else 0
+                val covers = remember(video.thumb, video.subtitle, told) { if (sitting) com.lumera.app.youtube.MusicDiary.covers(video.id) else com.lumera.app.youtube.MusicListens.mixCovers() }
                 // (fewer than four covers set crosswise, never the first pick's cover alone: looks critic round 40)
                 val order = when (covers.size) { 1 -> listOf(0, 0, 0, 0); 2 -> listOf(0, 1, 1, 0); 3 -> listOf(0, 1, 2, 0); else -> listOf(0, 1, 2, 3) }
                 if (covers.isNotEmpty()) Column(Modifier.fillMaxSize().graphicsLayer { val z = 1f + 0.04f * lift; scaleX = z; scaleY = z }) {

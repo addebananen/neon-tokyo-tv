@@ -1,0 +1,253 @@
+package com.lumera.app.youtube
+
+import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * Neon Tokyo OS: every song heard on this box, one line each in a file of its own that is only added
+ * to: what, when, and whether it was chosen or dealt. [MusicListens] keeps the last forty songs, so
+ * after a month of evenings the box knew one evening (gap critic, 25 Dec). From this come the songs
+ * a search finds again, the evenings to play once more ([evenings]) and what is played at this hour
+ * of the day ([hours]).
+ *
+ * Never a guest's, and not while what is heard here is paused; Clear lets go of it with the rest.
+ */
+internal object MusicDiary {
+    /** One play: [song], heard at [at]; [weight]: 2 chosen here, 1 dealt by a radio or a list, 0 a party's or a sleeping room's. */
+    data class Play(val song: YtVideo, val at: Long, val weight: Int)
+
+    /** A sitting with music: its [songs] in the order they were heard, each once. */
+    data class Evening(val from: Long, val songs: List<YtVideo>) { val id: String get() = CARD + from }
+
+    /** The start of an evening's card id. */
+    const val CARD = "neon-evening-music:"
+    /** This many are kept, and some more before the file is written over. */
+    private const val MAX = 3_000
+    private const val SLACK = 300
+
+    @Volatile private var dir: File? = null
+    private var kept: ArrayList<Play>? = null
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    fun init(context: Context) { if (dir == null && com.lumera.app.os.NeonOs.active) { dir = context.applicationContext.filesDir; io.launch { plays() } } }
+
+    private fun file(): File? = dir?.let { File(it, "yt_music_diary.txt") }
+
+    /** The plays when they have been read already, else none: for the main thread. */
+    fun known(): List<Play> = if (YtGuest.has()) emptyList() else synchronized(this) { kept?.toList() }.orEmpty()
+
+    /** Goes up as the diary is read and its evenings are made: their covers are looked for again. */
+    val news = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** The plays, the oldest first (none of the owner's while a guest has the TV). Reads the file the first time: not from the main thread. */
+    fun plays(): List<Play> = if (YtGuest.has()) emptyList() else synchronized(this) { load().toList() }
+
+    private fun load(): ArrayList<Play> {
+        kept?.let { return it }
+        val began = android.os.SystemClock.uptimeMillis()
+        val f = file()
+        val read = runCatching { if (f?.isFile == true) f.useLines { l -> l.mapNotNull { line(it) }.toList() } else null }.onFailure { Log.w("NeonYouTube", "diary: not read (${it.message})") }.getOrNull()
+        // (a box from before the diary begins it with the songs it remembers)
+        val all = ArrayList(read ?: MusicListens.all().asReversed().mapNotNull { v -> MusicListens.whenHeard(v.id).takeIf { it > 0L }?.let { Play(v, it, 1) } })
+        // (each song's words held once, however often it was heard)
+        val one = HashMap<String, YtVideo>()
+        for (i in all.indices) all[i] = all[i].let { p -> p.copy(song = one.getOrPut(p.song.id) { p.song }) }
+        kept = all
+        if (read == null && all.isNotEmpty()) write(all)
+        news.value++
+        Log.i("NeonYouTube", "diary: ${all.size} plays, ${one.size} songs, ${android.os.SystemClock.uptimeMillis() - began} ms")
+        return all
+    }
+
+    /** [v] heard now. */
+    fun add(v: YtVideo, weight: Double, at: Long = System.currentTimeMillis()) {
+        if (dir == null || YtGuest.has()) return
+        io.launch {
+            synchronized(this@MusicDiary) {
+                val all = load()
+                val p = Play(all.lastOrNull { it.song.id == v.id }?.song ?: v, at, weight.toInt().coerceIn(0, 2))
+                all += p
+                if (all.size > MAX + SLACK) { val left = ArrayList(all.takeLast(MAX)); kept = left; write(left) }
+                else runCatching { file()?.appendText(line(p) + "\n") }.onFailure { Log.w("NeonYouTube", "diary: not written (${it.message})") }
+            }
+        }
+    }
+
+    fun clear() {
+        if (dir == null || YtGuest.has()) return
+        io.launch { synchronized(this@MusicDiary) { kept = ArrayList(); runCatching { file()?.delete() } } }
+    }
+
+    /** The CI's three evenings, made of [songs]. */
+    fun test(songs: List<YtVideo>) {
+        if (songs.size < 8) return
+        val now = System.currentTimeMillis()
+        io.launch {
+            synchronized(this@MusicDiary) {
+                val made = (3 downTo 1).flatMap { d -> (0 until 14).map { i -> Play(songs[(i + d * 5) % songs.size], now - d * 24 * 3_600_000L + (i - 14) * 200_000L, 1) } }
+                kept = ArrayList((made + load()).sortedBy { it.at }).also { write(it) }
+            }
+            Log.i("NeonYouTube", "diary: tested with ${songs.size} songs")
+        }
+    }
+
+    private fun write(all: List<Play>) {
+        val f = file() ?: return
+        runCatching {
+            val part = File(f.path + ".part")
+            part.bufferedWriter().use { w -> all.forEach { w.write(line(it)); w.write("\n") } }
+            if (!part.renameTo(f)) part.delete()
+        }.onFailure { Log.w("NeonYouTube", "diary: not written over (${it.message})") }
+    }
+
+    // ---- One line ----
+
+    private fun flat(s: String?): String = s.orEmpty().replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+
+    internal fun line(p: Play): String = listOf(
+        p.at.toString(), p.weight.toString(), p.song.id, p.song.durationMs.toString(), flat(p.song.channelId), flat(p.song.thumb), flat(p.song.channel), flat(p.song.title)
+    ).joinToString("\t")
+
+    internal fun line(s: String): Play? {
+        val a = s.split('\t')
+        if (a.size != 8) return null
+        val at = a[0].toLongOrNull()?.takeIf { it > 0L } ?: return null
+        val id = a[2].takeIf { it.length == 11 } ?: return null
+        return Play(
+            YtVideo(
+                id = id, title = a[7].ifBlank { return null }, subtitle = a[6], channel = a[6], channelId = a[4].takeIf { it.isNotBlank() },
+                thumb = a[5].takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg", durationMs = a[3].toLongOrNull() ?: 0L, badge = null, watchedPercent = 0,
+                isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Music, playlistId = null, playlistIndex = 0, raw = null
+            ), at, a[1].toIntOrNull()?.coerceIn(0, 2) ?: 1
+        )
+    }
+
+    // ---- Evenings ----
+
+    /** Music stopped for this long is another sitting. */
+    private const val APART_MS = 90 * 60_000L
+    private const val SITTING = 8
+
+    /** The sittings in [plays] with music enough to play again, the newest first; not the one going on [now]. */
+    internal fun evenings(plays: List<Play>, now: Long, max: Int = 10): List<Evening> {
+        val out = ArrayList<Evening>()
+        var from = 0
+        for (i in 1..plays.size) {
+            if (i < plays.size && plays[i].at - plays[i - 1].at < APART_MS) continue
+            val part = plays.subList(from, i)
+            from = i
+            if (part.isEmpty() || now - part.last().at < APART_MS) continue
+            val songs = part.map { it.song }.distinctBy { it.id }
+            if (songs.size >= SITTING) out += Evening(part.first().at, songs)
+        }
+        return out.asReversed().take(max)
+    }
+
+    /**
+     * What a sitting begun at [from] is called: "Friday evening", and "Tuesday 9 December" once a
+     * week has gone. The hours after midnight belong to the night before.
+     */
+    internal fun nameOf(from: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): String {
+        val c = Calendar.getInstance(zone, Locale.ENGLISH).apply { timeInMillis = from }
+        val hour = c.get(Calendar.HOUR_OF_DAY)
+        if (hour < 5) c.add(Calendar.DAY_OF_YEAR, -1)
+        val part = when (hour) { in 5..10 -> "morning"; in 11..16 -> "afternoon"; in 17..22 -> "evening"; else -> "night" }
+        val day = c.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, Locale.ENGLISH).orEmpty()
+        if (now - from < 6 * 24 * 3_600_000L) return "$day $part"
+        return "$day ${c.get(Calendar.DAY_OF_MONTH)} ${c.getDisplayName(Calendar.MONTH, Calendar.LONG, Locale.ENGLISH).orEmpty()}"
+    }
+
+    /** "38 songs · 2 h 10 min" */
+    internal fun factsOf(e: Evening): String {
+        val min = (e.songs.sumOf { it.durationMs } + 30_000L) / 60_000L
+        return "${e.songs.size} songs" + when { min < 10 -> ""; min < 60 -> " \u00B7 $min min"; min % 60 == 0L -> " \u00B7 ${min / 60} h"; else -> " \u00B7 ${min / 60} h ${min % 60} min" }
+    }
+
+    /** The music tab's "Your evenings" (null: none yet). Not from the main thread. */
+    fun row(): YtRow? {
+        if (!com.lumera.app.os.NeonOs.active) return null
+        val now = System.currentTimeMillis()
+        val got = evenings(plays(), now).let(::kindly)
+        shown = got
+        news.value++
+        Log.i("NeonYouTube", "diary: ${got.size} evenings")
+        return got.takeIf { it.isNotEmpty() }?.let { l ->
+            YtRow("Your evenings", l.map { e ->
+                YtVideo(
+                    id = e.id, title = nameOf(e.from, now), subtitle = factsOf(e), channel = "", channelId = null, thumb = e.songs.first().thumb, durationMs = 0L, badge = null,
+                    watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
+                )
+            }, null, 0)
+        }
+    }
+
+    @Volatile private var shown: List<Evening> = emptyList()
+
+    /** The evening a card stands for (null: gone from the diary). Not from the main thread. */
+    fun evening(id: String): Evening? = shown.firstOrNull { it.id == id } ?: evenings(plays(), System.currentTimeMillis(), Int.MAX_VALUE).let(::kindly).firstOrNull { it.id == id }
+
+    /** The evenings without the songs disliked since. */
+    private fun kindly(l: List<Evening>): List<Evening> {
+        val nope = MusicListens.disliked()
+        return if (nope.isEmpty()) l else l.map { e -> e.copy(songs = e.songs.filter { it.id !in nope }) }.filter { it.songs.isNotEmpty() }
+    }
+
+    /** Four covers of its songs, by different artists first, for its card. */
+    fun covers(id: String): List<String> {
+        if (shown.isEmpty()) known().takeIf { it.isNotEmpty() }?.let { shown = kindly(evenings(it, System.currentTimeMillis())) }
+        val songs = shown.firstOrNull { it.id == id }?.songs ?: return emptyList()
+        return (songs.distinctBy { it.channel.lowercase() } + songs).mapNotNull { CoverArt.known(it) ?: it.thumb?.takeIf { t -> t.isNotBlank() } }.distinct().take(4)
+    }
+
+    // ---- The hour ----
+
+    /** Plays needed round this hour before it says anything. */
+    private const val ENOUGH = 30
+    private const val NEAR_MS = 2 * 3_600_000L
+    private const val DAY_MS = 24 * 3_600_000L
+
+    /** Whether [at] falls within two hours of [now]'s time of day, on the same kind of day (a working day, or the weekend from Friday evening). */
+    internal fun near(at: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): Boolean {
+        val a = Calendar.getInstance(zone).apply { timeInMillis = at }
+        val b = Calendar.getInstance(zone).apply { timeInMillis = now }
+        fun ofDay(c: Calendar) = (c.get(Calendar.HOUR_OF_DAY) * 60L + c.get(Calendar.MINUTE)) * 60_000L
+        val apart = kotlin.math.abs(ofDay(a) - ofDay(b)).let { minOf(it, DAY_MS - it) }
+        return apart <= NEAR_MS && free(a) == free(b)
+    }
+
+    private fun free(c: Calendar): Boolean {
+        val h = c.get(Calendar.HOUR_OF_DAY)
+        return when (c.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.FRIDAY -> h >= 16
+            Calendar.SATURDAY -> true
+            Calendar.SUNDAY -> h < 18
+            // (Sunday's evening is before a working day; the night into Saturday and Sunday is theirs)
+            else -> false
+        }
+    }
+
+    /** How often each artist ([key]) was heard at this hour on such a day, a song chosen twice over; empty until it is enough to tell. */
+    internal fun hours(plays: List<Play>, now: Long, zone: TimeZone = TimeZone.getDefault(), key: (String) -> String): Map<String, Double> {
+        val then = plays.filter { now - it.at < 120 * DAY_MS && near(it.at, now, zone) }
+        if (then.size < ENOUGH) return emptyMap()
+        return then.groupBy { key(it.song.channel) }.filterKeys { it.isNotBlank() }.mapValues { (_, l) -> l.sumOf { it.weight.toDouble() } }
+    }
+
+    /** "For the morning", "For late evening": what the hour is called over what is picked for it. */
+    internal fun hourName(hour: Int): String = when (hour) {
+        in 5..9 -> "For the morning"
+        in 10..11 -> "For late morning"
+        in 12..16 -> "For the afternoon"
+        in 17..20 -> "For the evening"
+        in 21..23 -> "For late evening"
+        else -> "For the night"
+    }
+}

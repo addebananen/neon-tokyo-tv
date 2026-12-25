@@ -224,11 +224,17 @@ internal object YtReminders {
 
     fun isSet(id: String?): Boolean = id != null && all().any { it.id == id }
 
-    /** A reminder for [video], starting at [at], set or taken back; true: set now. */
-    @Synchronized fun toggle(video: YtVideo, at: Long): Boolean {
-        val was = all()
+    const val MAX = 30
+
+    /** A reminder for [video], starting at [at], set or taken back; true: set now, null: there are [MAX] already. */
+    @Synchronized fun toggle(video: YtVideo, at: Long): Boolean? {
+        // (thirty at a time: those long past go first, and then no more are taken; the first one
+        // set went without a word as the thirty-first came; gap critic, 25 Dec)
+        val now = System.currentTimeMillis()
+        val was = all().let { l -> if (l.size < MAX) l else l.filter { it.at > now - 24 * 3_600_000L } }
         val on = was.none { it.id == video.id }
-        save(if (on) (was + Reminder(video.id, video.title, video.channel, at)).takeLast(30) else was.filter { it.id != video.id })
+        if (on && was.size >= MAX) return null
+        save(if (on) was + Reminder(video.id, video.title, video.channel, at) else was.filter { it.id != video.id })
         Log.i("NeonYouTube", "reminder for ${video.id}: ${if (on) "set" else "taken back"}")
         if (on) app?.let { watch(it) }
         return on

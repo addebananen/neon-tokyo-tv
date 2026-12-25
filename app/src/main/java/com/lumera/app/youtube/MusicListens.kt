@@ -22,6 +22,8 @@ internal object MusicListens {
     private const val PREFS = "yt_music_listens"
     private const val KEY = "songs"
     private const val MAX = 40
+    /** Likes, dislikes and what is saved here: years of them (they went at 200, 300 and 60; gap critic, 25 Dec). */
+    private const val KEEP = 2_000
     /** Songs needed before the row shows (two: function critic round 9 waited four songs for it; one alone reads as a stray card). */
     const val ROW_AT = 2
 
@@ -68,6 +70,7 @@ internal object MusicListens {
         }
         // (each play counted per artist, so "most heard" means plays, not songs: function critic round 13)
         if (weight > 0) count(v, weight)
+        MusicDiary.add(kept, weight)
         runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(KEY, arr.toString()).putString(TASTE, tasteJson()).apply() }
         Log.i("NeonYouTube", "listen again: ${v.title.take(40)} kept, ${now.size} songs")
     }
@@ -83,6 +86,7 @@ internal object MusicListens {
         pagesCache = null
         picksRow = null
         heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
+        MusicDiary.clear()
         runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(KEY).remove(PLAYS).remove(TASTE).remove(PICKS).remove(PAGES).apply() }
         version++
         changes.value = version
@@ -92,7 +96,7 @@ internal object MusicListens {
     /** Another's songs from now on, read when next asked for ([YtGuest]). */
     @Synchronized fun turned() {
         cache = null; savedCache = null; videoLists = emptySet(); nopeCache = null; likedCache = null; seedsCache = null
-        playsCache = null; pagesCache = null; picksRow = null; picksFor = null; picksAt = 0L; mixShown = emptyList()
+        playsCache = null; pagesCache = null; picksRow = null; picksFor = null; picksAt = 0L; mixShown = emptyList(); restCache = null; pickedHour = null
         heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
         version++
         changes.value = version
@@ -182,7 +186,7 @@ internal object MusicListens {
         YtMusicApi.notePage(key, type)
         val was = saved()
         val on = was.none { it.id == key }
-        val now = if (on) (listOf(card.copy(id = key, raw = null, badge = null, watchedPercent = 0, kind = YtVideo.Kind.Playlist)) + was).take(60) else was.filter { it.id != key }
+        val now = if (on) (listOf(card.copy(id = key, raw = null, badge = null, watchedPercent = 0, kind = YtVideo.Kind.Playlist)) + was).take(KEEP) else was.filter { it.id != key }
         if (on && fromVideos(card)) videoLists = videoLists + key
         savedCache = now
         val arr = JSONArray()
@@ -222,7 +226,7 @@ internal object MusicListens {
     /** [v] disliked here ([on]) or taken back: out of Listen again, its play no longer counted for its artist. */
     @Synchronized fun dislike(v: YtVideo, on: Boolean) {
         val ctx = app ?: return
-        val now = (if (on) listOf(v.id) + disliked().filter { it != v.id } else disliked().filter { it != v.id }).take(300)
+        val now = (if (on) listOf(v.id) + disliked().filter { it != v.id } else disliked().filter { it != v.id }).take(KEEP)
         nopeCache = now.toSet()
         val edit = YtGuest.prefs(ctx, PREFS).edit().putString(NOPE, JSONArray(now).toString())
         if (on) {
@@ -350,7 +354,7 @@ internal object MusicListens {
     @Synchronized fun like(v: YtVideo, on: Boolean) {
         val ctx = app ?: return
         val was = liked()
-        val now = if (on) (listOf(v.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = -1)) + was.filter { it.id != v.id }).take(200)
+        val now = if (on) (listOf(v.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = -1)) + was.filter { it.id != v.id }).take(KEEP)
             else was.filter { it.id != v.id }
         likedCache = now
         val arr = JSONArray()
@@ -438,6 +442,77 @@ internal object MusicListens {
         Log.i("NeonYouTube", "taste: ${v.channel.take(24)} counts for less, skipped at once")
     }
 
+    // ---- "Less of" an artist (gap critic, 25 Dec: only a whole dislike, song by song, said "not so much of this") ----
+
+    private const val REST = "resting"
+    /** An artist rests this long from what is picked, mixed and dealt by the radios. */
+    private const val REST_MS = 30L * 24 * 3_600_000
+    /** The start of a resting artist's card id, in the Library's row of what isn't recommended. */
+    const val REST_CARD = "neon-rest:"
+    private class Rest(val name: String, val until: Long, val channelId: String?, val thumb: String?)
+    @Volatile private var restCache: Map<String, Rest>? = null
+
+    @Synchronized private fun resting(): Map<String, Rest> {
+        val had = restCache ?: runCatching {
+            val o = JSONObject(app?.let { YtGuest.prefs(it, PREFS) }?.getString(REST, "{}") ?: "{}")
+            o.keys().asSequence().mapNotNull { k -> o.optJSONObject(k)?.let { r -> k to Rest(r.optString("n"), r.optLong("u"), r.optString("ci").ifBlank { null }, r.optString("th").ifBlank { null }) } }.toMap()
+        }.getOrDefault(emptyMap()).also { restCache = it }
+        val now = System.currentTimeMillis()
+        return if (had.values.none { it.until <= now }) had else had.filterValues { it.until > now }.also { restCache = it }
+    }
+
+    /** Whether the artist of [v] rests: never picked, mixed or dealt by a radio, always there when asked for. */
+    fun rests(v: YtVideo): Boolean = resting().let { r -> r.isNotEmpty() && (v.id.removePrefix(REST_CARD) in r || artistKeyOf(v.channel) in r) }
+
+    /** The artist of [v] rests for a month from now ([on]), or is let back; the name as it is said (null: the card names none). */
+    @Synchronized fun rest(v: YtVideo, on: Boolean): String? {
+        val ctx = app ?: return null
+        val card = v.id.takeIf { it.startsWith(REST_CARD) }?.removePrefix(REST_CARD)
+        val name = if (card != null) v.title else leadArtist(v.channel)
+        val key = card ?: artistKeyOf(v.channel)
+        if (key.isBlank() || name.isBlank()) return null
+        val now = if (on) resting() + (key to Rest(name, System.currentTimeMillis() + REST_MS, v.channelId?.takeIf { it.startsWith("UC") }, v.thumb)) else resting() - key
+        restCache = now
+        val o = JSONObject().apply { now.forEach { (k, r) -> put(k, JSONObject().put("n", r.name).put("u", r.until).put("ci", r.channelId.orEmpty()).put("th", r.thumb.orEmpty())) } }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(REST, o.toString()).apply() }
+        picksRow = picksRow?.let { r -> r.copy(items = r.items.filterNot { rests(it) }) }
+        mixShown = mixShown.filterNot { rests(it) }
+        version++
+        changes.value = version
+        Log.i("NeonYouTube", "less of ${name.take(24)}: ${if (on) "rests for a month" else "back as before"}, ${now.size} in all")
+        return name
+    }
+
+    /** The artists resting now as cards, for the Library's row of what isn't recommended. */
+    fun restingCards(): List<YtVideo> = resting().entries.sortedByDescending { it.value.until }.map { (k, r) ->
+        val day = java.text.SimpleDateFormat("d MMMM", java.util.Locale.ENGLISH).format(java.util.Date(r.until))
+        YtVideo(
+            id = REST_CARD + k, title = r.name, subtitle = "Rests until $day", channel = r.name, channelId = r.channelId, thumb = r.thumb, durationMs = 0L, badge = null, watchedPercent = 0,
+            isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Channel, playlistId = null, playlistIndex = 0, raw = null
+        )
+    }
+
+    // ---- What is played at this hour ([MusicDiary]) ----
+
+    /** Each artist's plays round this hour, on this kind of day (empty: too few to tell). */
+    private fun hourly(plays: List<MusicDiary.Play>): Map<String, Double> =
+        MusicDiary.hours(plays, System.currentTimeMillis()) { artistKeyOf(it) }
+
+    /** [counts] with those heard at this hour twice over, and none that rest. */
+    private fun forNow(counts: Map<String, Double>, hour: Map<String, Double>): Map<String, Double> {
+        val out = HashMap<String, Double>(counts)
+        // (an artist of the hour counts by it alone where the months have faded the rest)
+        hour.forEach { (k, n) -> if (n >= 2.0) out[k] = maxOf((counts[k] ?: 0.0) * 2, n) }
+        resting().keys.forEach { out.remove(it) }
+        return out
+    }
+
+    /** The hour the picks were last made for, when it had a say in them. */
+    @Volatile private var pickedHour: String? = null
+    /** "For the morning": over the mix, while the picks are this hour's own (null: they are any hour's). */
+    fun hourLine(): String? = pickedHour?.takeIf { it == hourNow() }
+    private fun hourNow(): String = MusicDiary.hourName(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
+
     /** When [id] was last heard here (0: not known). */
     fun whenHeard(id: String): Long = heardAt[id] ?: 0L
 
@@ -502,7 +577,10 @@ internal object MusicListens {
     // count as one artist in the picks' seeds, counts and cap: function critic round 38)
     // (squeezed to letters and digits, so "One Republic" from a VEVO name and "OneRepublic - Topic"
     // are one key: function critic round 39)
-    internal fun artistKeyOf(name: String) = if (com.lumera.app.os.NeonOs.active) leadArtist(name).lowercase().filter { it.isLetterOrDigit() } else name.substringBefore(" - Topic").trim().lowercase()
+    internal fun artistKeyOf(name: String) = if (com.lumera.app.os.NeonOs.active) keys[name] ?: leadArtist(name).lowercase().filter { it.isLetterOrDigit() }.also { if (keys.size > 3_000) keys.clear(); keys[name] = it }
+        else name.substringBefore(" - Topic").trim().lowercase()
+    /** [artistKeyOf] once for each name: a diary's thousands are asked about whenever the tab is made. */
+    private val keys = java.util.concurrent.ConcurrentHashMap<String, String>()
     private fun artistKey(v: YtVideo) = artistKeyOf(v.channel).ifBlank { v.id }
 
     // (feat and ft as whole words, "/" only with spaces round it: "Little Feat", "FTISLAND" and
@@ -560,6 +638,7 @@ internal object MusicListens {
         if (key.length < 4 || lead.isBlank() || key == lead.lowercase().filter { it.isLetterOrDigit() }) return
         readDuets()
         val fresh = synchronized(duets) { (duets.put(key, lead) != lead) }
+        if (fresh) keys.clear()
         if (fresh) app?.let { ctx ->
             val json = synchronized(duets) { JSONObject().apply { duets.forEach { (k, v) -> put(k, v) } }.toString() }
             YtGuest.prefs(ctx, PREFS).edit().putString("duets", json).apply()
@@ -621,12 +700,13 @@ internal object MusicListens {
      */
     fun mixedRow(): YtRow? {
         if (!com.lumera.app.os.NeonOs.active) return null
-        val counts = plays()
-        val heard = all()
+        val counts = forNow(plays(), emptyMap())
+        // (their songs from all the diary knows: an artist of last week's had none left among the last forty)
+        val heard = (all() + MusicDiary.known().asReversed().map { it.song }).distinctBy { it.id }.groupBy { artistKeyOf(it.channel) }
         val nope = disliked()
         val cards = counts.entries.filter { it.key.isNotBlank() && it.value >= 3.5 }.sortedByDescending { it.value }
             // (a song of theirs with a channel id first, so the card can open their own mix)
-            .mapNotNull { e -> heard.filter { artistKeyOf(it.channel) == e.key && it.playable && it.id !in nope }.let { l -> l.firstOrNull { it.channelId?.startsWith("UC") == true } ?: l.firstOrNull() } }
+            .mapNotNull { e -> heard[e.key].orEmpty().filter { it.playable && it.id !in nope }.let { l -> l.firstOrNull { it.channelId?.startsWith("UC") == true } ?: l.firstOrNull() } }
             .take(3)
             .map { seed ->
                 val who = leadArtist(seed.channel).ifBlank { seed.channel }
@@ -640,7 +720,7 @@ internal object MusicListens {
     }
 
     /** The song heard here an artist's mix card plays from (null: not such a card, or the song is gone). */
-    fun artistMixSeed(id: String): YtVideo? = if (!id.startsWith(ARTIST_MIX)) null else id.removePrefix(ARTIST_MIX).let { sid -> all().firstOrNull { it.id == sid } }
+    fun artistMixSeed(id: String): YtVideo? = if (!id.startsWith(ARTIST_MIX)) null else id.removePrefix(ARTIST_MIX).let { sid -> all().firstOrNull { it.id == sid } ?: MusicDiary.known().lastOrNull { it.song.id == sid }?.song }
 
     /** Four different covers of the mix's first songs (album covers where known), for its card; fewer when there aren't four. */
     fun mixCovers(): List<String> = mixShown.take(12).mapNotNull { CoverArt.known(it) ?: it.thumb?.takeIf { t -> t.isNotBlank() } }.distinct().take(4)
@@ -655,12 +735,14 @@ internal object MusicListens {
         // played most ranked by their plays, the top five: function critic round 42 found any
         // artist heard twice counted and no likes at all signed in)
         val nope = disliked()
-        val counts = plays()
+        val diary = MusicDiary.known()
+        val counts = forNow(plays(), hourly(diary))
         val topArtists = counts.entries.filter { it.value >= 2.5 && it.key.isNotBlank() }.sortedByDescending { it.value }.take(5).map { it.key }.toHashSet()
         // (both, signed in: one like kept here hid all of the account's; function critic round 43)
         val loved = (runCatching { HomeRows.likedSongsFor(HomeRows.accountKey()) }.getOrDefault(emptyList()) + liked()).distinctBy { it.id }
-        val mine = (loved.take(30) + all().filter { artistKeyOf(it.channel) in topArtists }.take(40))
-            .filter { it.playable && it.id !in nope && it.id !in HomeRows.dropped && picks.none { p -> p.id == it.id } }
+        val known = (all() + diary.asReversed().map { it.song }).distinctBy { it.id }
+        val mine = (loved.take(30) + known.filter { artistKeyOf(it.channel) in topArtists }.take(80))
+            .filter { it.playable && !rests(it) && it.id !in nope && it.id !in HomeRows.dropped && picks.none { p -> p.id == it.id } }
             .distinctBy { it.id }.shuffled().take((picks.size / 2).coerceAtLeast(2))
         if (mine.isEmpty()) return picks
         val out = ArrayList<YtVideo>(picks.size + mine.size)
@@ -672,13 +754,16 @@ internal object MusicListens {
     internal fun sameArtist(a: String, b: String): Boolean = artistNames(a).let { x -> x.isNotEmpty() && artistNames(b).any { it in x } }
 
     suspend fun picks(): YtRow? {
-        val heardAll = all()
+        // (all the diary knows, the newest first: forty songs were one evening's)
+        val diary = if (com.lumera.app.os.NeonOs.active) MusicDiary.plays() else emptyList()
+        val lately40 = all()
+        val heardAll = if (diary.isEmpty()) lately40 else (lately40 + diary.asReversed().map { it.song }).distinctBy { it.id }.filterNot { rests(it) }
         // (signed in, the account's liked songs seed it too, two artists of them, so a box new to
         // an account has Quick picks from its first start and a like made on a phone counts:
         // function critic round 30)
         val accountLoved = if (com.lumera.app.os.NeonOs.active) runCatching {
             val key = HomeRows.accountKey()
-            HomeRows.likedSongsFor(key).ifEmpty { accountSeeds(key) }.filter { it.playable && it.id !in disliked() }
+            HomeRows.likedSongsFor(key).ifEmpty { accountSeeds(key) }.filter { it.playable && it.id !in disliked() && !rests(it) }
                 .distinctBy { artistKey(it) }.take(2)
         }.getOrDefault(emptyList()) else emptyList()
         if (heardAll.size < ROW_AT && accountLoved.isEmpty()) return null
@@ -688,21 +773,26 @@ internal object MusicListens {
         // (plays are kept under the channel's own name; summed here under one artist key, so
         // "Mira Vale" and "Mira Vale - Topic" are one artist in the seeds, the counts and the cap:
         // function critic round 34)
-        val counts = plays()
+        val hour = hourly(diary)
+        val counts = if (com.lumera.app.os.NeonOs.active) forNow(plays(), hour) else plays()
         val top = heardAll.groupBy { artistKey(it) }.entries
-            .sortedWith(compareByDescending<Map.Entry<String, List<YtVideo>>> { counts[it.key] ?: it.value.size.toDouble() }.thenBy { e -> heardAll.indexOfFirst { artistKey(it) == e.key } })
+            // (a tie stays in the order heard: the groups come in it, and the sort leaves equals as they are)
+            .sortedByDescending { counts[it.key] ?: if (diary.isEmpty()) it.value.size.toDouble() else 0.0 }
             .take(2).map { it.value.first() }
         val lately = heardAll.filter { h -> top.none { artistKey(it) == artistKey(h) } }.distinctBy { artistKey(it) }.take(2)
         // (and the two newest songs liked here, by artists not seeded yet: a like says more than a
         // play; function critic round 18 found likes changing nothing in Quick picks)
         val picked = (top + lately).map { artistKey(it) }.toSet()
-        val loved = liked().filter { artistKey(it) !in picked && it.id !in disliked() }.distinctBy { artistKey(it) }.take(2)
+        val loved = liked().filter { artistKey(it) !in picked && it.id !in disliked() && !rests(it) }.distinctBy { artistKey(it) }.take(2)
         val lovedWho = (picked + loved.map { artistKey(it) }).toSet()
         val seeds = top + lately + loved + accountLoved.filter { artistKey(it) !in lovedWho }
         if (picksRow == null) loadPicks()
         val key = seeds.joinToString(",") { artistKey(it) }
         val fresh = System.currentTimeMillis() - picksAt < 6 * 3_600_000L
-        val heard = heardAll.map { it.id }.toSet() + disliked()
+        // (what was heard these two weeks is known already; older than that it may come again)
+        val since = System.currentTimeMillis() - 14L * 24 * 3_600_000
+        val heard = lately40.map { it.id }.toSet() + diary.filter { it.at > since }.map { it.song.id } + disliked()
+        pickedHour = if (hour.isEmpty()) null else hourNow()
         // (kept while the same artists lead and six hours haven't passed, the songs heard since
         // left out; made again when either changes: function critic round 13 found it never remade)
         picksRow?.let { r -> if (picksFor == key && fresh) { val left = r.items.filter { it.id !in heard }; if (left.size >= 6) return withFamiliar(r.copy(items = left), heardAll, counts) } }
@@ -731,7 +821,7 @@ internal object MusicListens {
             seeds.map { s ->
                 async { runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.radio(s.id) } }.getOrNull().orEmpty() }
             }.awaitAll()
-        }.map { l -> l.filter { it.playable && !it.isLive && !it.isShorts && it.id !in heard } }
+        }.map { l -> l.filter { it.playable && !it.isLive && !it.isShorts && it.id !in heard && !rests(it) } }
         searchStart.cancel()
         val out = LinkedHashMap<String, YtVideo>()
         val perArtist = HashMap<String, Int>()
@@ -808,7 +898,7 @@ internal object MusicListens {
         val nope = disliked()
         val known = heardAll.filter { it.id !in recent && it.id !in nope && row.items.none { r -> r.id == it.id } }
             .groupBy { artistKey(it) }.entries
-            .sortedByDescending { counts[it.key] ?: it.value.size.toDouble() }
+            .sortedByDescending { counts[it.key] ?: it.value.size.coerceAtMost(1).toDouble() }
             .mapNotNull { e -> e.value.firstOrNull() }.take(4)
         if (known.isEmpty()) return row
         val items = row.items.toMutableList()
@@ -846,7 +936,7 @@ internal object MusicListens {
     fun keptPicks(): YtRow? {
         if (picksRow == null) loadPicks()
         val heard = all().map { it.id }.toSet() + disliked()
-        return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }
+        return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard && !rests(it) }) }?.takeIf { it.items.size >= 6 }
     }
 
     // ---- Albums and playlists played (function critic round 14: Listen again held songs alone) ----

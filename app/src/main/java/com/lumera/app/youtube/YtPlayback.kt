@@ -441,7 +441,11 @@ object YtPlayback {
         // The TV-wide equalizer shapes this player too
         com.lumera.app.control.NeonEq.ownPlayer(ctx, player.audioSessionId)
         player.addListener(object : Player.Listener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) = com.lumera.app.control.NeonEq.ownPlayer(ctx, audioSessionId)
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                com.lumera.app.control.NeonEq.ownPlayer(ctx, audioSessionId)
+                // (the lift stands on the session it was made for)
+                if (lifter != null) evenTurned()
+            }
 
             // Neon Tokyo OS: gapless music, the player ran into the song put behind the last one
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -481,7 +485,7 @@ object YtPlayback {
                     if (com.lumera.app.os.NeonOs.active && _firstFrame.value != _state.value.video?.id && _state.value.showVideo) _state.value.video?.id?.let { id ->
                         scope.launch { delay(2_500); if (_state.value.video?.id == id && exo?.isPlaying == true) firstFrameShown(told = false) }
                     }
-                    startTicking(); failedInARow = 0
+                    startTicking(); failedInARow = 0; againAt = 0
                     if (outputGoodSince == 0L) outputGoodSince = android.os.SystemClock.uptimeMillis()
                     // (Neon Tokyo OS: when a live stream began to play here, for its end card and
                     // History; inside this branch: function critic round 32 found it inserted
@@ -675,6 +679,7 @@ object YtPlayback {
         // (the stand-in's two fresh starts are per opening, not for the whole run: function critic round 19)
         standInTries.remove(video.id)
         ensureSession(context)
+        if (os) YtNight.awayWatch()
         val type = if (music) C.AUDIO_CONTENT_TYPE_MUSIC else C.AUDIO_CONTENT_TYPE_MOVIE
         // Songs as music, videos as films: the TV's sound modes and the audio focus treat them right
         if (player.audioAttributes.contentType != type) {
@@ -692,7 +697,7 @@ object YtPlayback {
             addedBy = keep.filterKeys { id -> id == video.id || queue.any { it.id == id } },
             queued = queue.size,
             qualityPick = qualityPick,
-            speed = if (music) 1f else speed,
+            speed = if (music) 1f else speedFor(video.channelId),
             repeat = repeatNow,
             shorts = shortsNow,
             shuffled = shuffleNow,
@@ -702,7 +707,8 @@ object YtPlayback {
             disliked = os && YtEngine.account.value == null && (if (music) video.id in MusicListens.disliked() else YtLocalLists.has(YtLocalLists.DISLIKED, video.id))
         )
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
-        player.setPlaybackSpeed(if (music) 1f else speed)
+        speedPickedOn = null
+        player.setPlaybackSpeed(if (music) 1f else speedFor(video.channelId))
         setVideoShown(!music)
         if (!continued) { pressOver(); player.stop() }
         // the last video's subtitle choice must not carry over to this one's tracks (a quality
@@ -881,8 +887,11 @@ object YtPlayback {
             val inManifest = formats.containsDashFormats() && !(formats.isLive && formats.containsHlsUrl())
             val captions = if (music || video.isLive || !inManifest) emptyList() else captionsOf(formats)
             // the one to show: what was picked last time in this language, the made one before the automatic
+            // (Neon Tokyo OS: or the one this channel is seen with, when the video has it)
             val pref = settings.captionLang
-            captionsWanted = captionIn(captions, pref)
+            val habit = if (os && !music) YtHabits.captionsOf(formats.channelId ?: video.channelId) else null
+            captionsWanted = if (habit != null && (habit.isEmpty() || captionIn(captions, habit) >= 0)) captionIn(captions, habit) else captionIn(captions, pref)
+            if (os && !music) channelSpeed(video, formats.channelId ?: video.channelId)
             _state.update {
                 it.copy(
                     title = if (it.songMode) CoverRules.keepSong(it.title, formats.title) else formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
@@ -909,6 +918,12 @@ object YtPlayback {
      */
     class StandIn(val url: String, val board: String?, val boardEachMs: Int, val vtt: String?, val short: String? = null)
     @Volatile var standIn: StandIn? = null
+    /** Neon Tokyo OS test hook: what plays as if it couldn't ("login": without an account). */
+    fun testProblem(kind: String) {
+        exo?.pause()
+        _state.update { it.copy(problem = if (kind == "login") SIGN_IN_FIRST else "This video isn\u2019t available any more", loading = false) }
+    }
+
     /** Neon Tokyo OS: whether [other] is the song or video titled [title] (by [channels]) in another take (see [SongMatch]). */
     internal fun sameSong(title: String, channels: List<String>, other: YtVideo): Boolean = SongMatch.same(title, channels, other.title)
 
@@ -924,9 +939,7 @@ object YtPlayback {
         val captions = if (sub.vtt != null && !music) listOf(YtCaption("English", "en", false)) else emptyList()
         captionsWanted = if (captions.isNotEmpty() && settings.captionLang.equals("en", true)) 0 else -1
         val start = sentStart?.let { (id, ms) -> sentStart = null; ms.takeIf { id == video.id } } ?: 0L
-        loudnessVolume = 1f
-        applyVolume()
-        loudnessLevel = 0.5f
+        levelTo(0.5f, false)
         streamKind = "CI stand-in film (local MP4)"
         if (!continued) {
             player.setMediaSource(source, start)
@@ -1189,6 +1202,7 @@ object YtPlayback {
         val lang = captions.getOrNull(index)?.lang?.substringBefore('-').orEmpty()
         YtSettings.get(context).captionLang = lang
         if (lang.isNotEmpty() && com.lumera.app.os.NeonOs.active) YtSettings.get(context).captionLast = lang
+        if (com.lumera.app.os.NeonOs.active && !_state.value.songMode) YtHabits.captions(_state.value.channelId, lang)
         captionsWanted = if (index in captions.indices) index else -1
         exo?.let { applyCaptionChoice(it.currentTracks) }
     }
@@ -1226,10 +1240,35 @@ object YtPlayback {
 
     /** The speed picked for videos in this sitting (not kept across restarts). */
     private var speed = 1f
+    /** When a video or song last played (elapsed time), for a sitting to be over ([sittingSpeed]). */
+    private var lastPlayedAt = 0L
+    /** The video whose speed was picked while it played: its channel's own no longer changes it. */
+    private var speedPickedOn: String? = null
+
+    /** The sitting's speed; four hours with nothing playing and it is another evening, at 1. */
+    private fun sittingSpeed(): Float {
+        if (com.lumera.app.os.NeonOs.active && lastPlayedAt > 0L && android.os.SystemClock.elapsedRealtime() - lastPlayedAt > 4 * 3_600_000L) speed = 1f
+        return speed
+    }
+
+    /** Neon Tokyo OS: the speed [channel]'s videos are seen at ([YtHabits]), else the sitting's. */
+    private fun speedFor(channel: String?): Float = sittingSpeed().let { if (com.lumera.app.os.NeonOs.active) YtHabits.speedOf(channel) ?: it else it }
+
+    /** Neon Tokyo OS: [video]'s channel is known: its speed, said when it is the channel's and not the evening's. */
+    private fun channelSpeed(video: YtVideo, channel: String?) {
+        val s = _state.value
+        if (!com.lumera.app.os.NeonOs.active || s.video?.id != video.id || s.songMode || video.isLive || speedPickedOn == video.id) return
+        val own = YtHabits.speedOf(channel) ?: return
+        if (s.speed != own) { exo?.setPlaybackSpeed(own); _state.update { it.copy(speed = own) } }
+        if (own != speed) say("${"%.2f".format(java.util.Locale.US, own).trimEnd('0').trimEnd('.')}\u00D7 speed, as last time")
+    }
 
     /** Plays videos at [value] (0.25-2), from now and for the next ones in this sitting. */
-    fun setSpeed(value: Float) {
+    fun setSpeed(value: Float, picked: Boolean = true) {
         speed = value.coerceIn(0.25f, 2f)
+        if (picked && com.lumera.app.os.NeonOs.active) _state.value.let { s ->
+            if (s.video != null && !s.songMode && !s.video.isLive) { speedPickedOn = s.video.id; YtHabits.speed(s.channelId, speed) }
+        }
         exo?.setPlaybackSpeed(speed)
         _state.update { it.copy(speed = speed) }
         Log.i("NeonYouTube", "speed $speed")
@@ -1317,6 +1356,40 @@ object YtPlayback {
         }
     }
 
+    // ---- Neon Tokyo OS: one level for everything ----
+
+    /** Lifts what is quieter than YouTube's level: a player's volume can only turn down (gap critic, 25 Dec). */
+    private var lifter: android.media.audiofx.LoudnessEnhancer? = null
+    private var lifterOn = 0
+
+    /** The sound at YouTube's level from [level], what the engine says of it: loud ones down, quiet ones up, or all as they are. */
+    private fun levelTo(level: Float, even: Boolean) {
+        loudnessLevel = level
+        loudnessVolume = if (even) YtAv.volumeOf(level) else 1f
+        applyVolume()
+        lift(if (even) YtAv.raiseDbOf(level) else 0f)
+    }
+
+    private fun lift(db: Float) {
+        val session = exo?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
+        if (db <= 0f && lifter == null) return
+        // (a TV without the effect, or one that lets go of it, plays on at the level the sound has)
+        runCatching {
+            if (lifter != null && lifterOn != session) { lifter?.release(); lifter = null }
+            if (db > 0f && lifter == null && session != C.AUDIO_SESSION_ID_UNSET && session != 0) { lifter = android.media.audiofx.LoudnessEnhancer(session); lifterOn = session }
+            lifter?.setTargetGain((db * 100).toInt())
+            lifter?.enabled = db > 0f
+        }.onFailure { Log.w("NeonYouTube", "lift: ${it.message}"); runCatching { lifter?.release() }; lifter = null }
+    }
+
+    private fun liftOver() { runCatching { lifter?.release() }; lifter = null; lifterOn = 0 }
+
+    /** "Same volume for everything" turned on or off: what plays follows at once. */
+    fun evenTurned() {
+        val ctx = app ?: return
+        if (com.lumera.app.os.NeonOs.active && exo != null) levelTo(loudnessLevel, YtSettings.get(ctx).evenLoudness)
+    }
+
     /** Pauses on a short fall of the sound instead of a cut (gap critic, 25 Dec); a pause already falling is let go on again. */
     private fun softPause(player: ExoPlayer) {
         if (!com.lumera.app.os.NeonOs.active || !player.isPlaying) { player.pause(); return }
@@ -1356,6 +1429,10 @@ object YtPlayback {
     fun settingsTurned() {
         val ctx = app ?: return
         startSongFade(YtSettings.get(ctx).songFade)
+        // (and what was picked for a sitting goes with whoever picked it: the owner's evening began
+        // at a guest's 1.5x and 480p; gap critic, 25 Dec)
+        if (speed != 1f || _state.value.speed != 1f) setSpeed(1f, picked = false)
+        if (qualityPick != 0) pickQuality(0)
         applySettings(ctx)
     }
 
@@ -1531,12 +1608,11 @@ object YtPlayback {
         audioWanted = YtAv.originalOf(tags)
         val params = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguages(*audioLanguages()).build()
         if (params != player.trackSelectionParameters) player.trackSelectionParameters = params
-        loudnessLevel = runCatching { formats.volumeLevel }.getOrDefault(0.5f)
-        val volume = if (settings.evenLoudness) YtAv.volumeOf(loudnessLevel) else 1f
-        loudnessVolume = volume
-        applyVolume()
+        levelTo(runCatching { formats.volumeLevel }.getOrDefault(0.5f), settings.evenLoudness)
+        val volume = loudnessVolume
+        val lifted = if (settings.evenLoudness) YtAv.raiseDbOf(loudnessLevel) else 0f
         _state.update { if (it.video?.id == video.id) it.copy(loudness = volume) else it }
-        Log.i("NeonYouTube", "sound ${video.id}: ${tags.size} tracks, original ${audioWanted ?: "-"}, volume ${(volume * 100).toInt()} % (loudness ${"%+.1f".format(java.util.Locale.US, YtAv.loudnessDbOf(loudnessLevel))} dB)")
+        Log.i("NeonYouTube", "sound ${video.id}: ${tags.size} tracks, original ${audioWanted ?: "-"}, volume ${(volume * 100).toInt()} %${if (lifted > 0f) ", lifted ${"%.1f".format(java.util.Locale.US, lifted)} dB" else ""} (loudness ${"%+.1f".format(java.util.Locale.US, YtAv.loudnessDbOf(loudnessLevel))} dB)")
     }
 
     /** Neon Tokyo OS: the video's sound tracks for the player's settings, and the one playing. */
@@ -1863,12 +1939,18 @@ object YtPlayback {
      */
     private fun stoppedText(error: PlaybackException): String =
         if (com.lumera.app.os.NeonOs.active && (error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED || error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)) "The box's sound output stopped answering. Check the TV or receiver, then Try again"
-        else if (com.lumera.app.os.NeonOs.active) "It stopped playing on this box"
+        else if (com.lumera.app.os.NeonOs.active) "Playback stopped. Try again"
         else osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")
 
+    private val SIGN_IN_FIRST get() = osEn("YouTube vill att du loggar in för att se den här videon", "YouTube wants you to sign in to watch this video")
+    private val AGE_FIRST get() = osEn("Den här videon kräver att du bekräftar din ålder på YouTube", "This video needs you to confirm your age on YouTube")
+
+    /** Neon Tokyo OS: whether signing in is what [problem] asks for. */
+    fun wantsSignIn(problem: String): Boolean = problem == SIGN_IN_FIRST || problem == AGE_FIRST
+
     private fun shownReason(reason: String): String = when (reason.trim().uppercase()) {
-        "LOGIN_REQUIRED" -> osEn("YouTube vill att du loggar in för att se den här videon", "YouTube wants you to sign in to watch this video")
-        "AGE_CHECK_REQUIRED", "CONTENT_CHECK_REQUIRED" -> osEn("Den här videon kräver att du bekräftar din ålder på YouTube", "This video needs you to confirm your age on YouTube")
+        "LOGIN_REQUIRED" -> SIGN_IN_FIRST
+        "AGE_CHECK_REQUIRED", "CONTENT_CHECK_REQUIRED" -> AGE_FIRST
         "LIVE_STREAM_OFFLINE" -> osEn("Sändningen har inte börjat än", "The stream hasn't started yet")
         "UNPLAYABLE" -> osEn("Den här videon går inte att spela här", "This video can't play here")
         "ERROR" -> osEn("YouTube kunde inte hitta videon", "YouTube couldn't find the video")
@@ -2330,9 +2412,7 @@ object YtPlayback {
             MediaMetadata.Builder().setTitle(title.ifBlank { video.title }).setArtist(artist.ifBlank { video.channel })
                 .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${video.id}/hqdefault.jpg")).build()
         ).build()
-        loudnessLevel = song.loudness
-        loudnessVolume = if (settings.evenLoudness) YtAv.volumeOf(song.loudness) else 1f
-        applyVolume()
+        levelTo(song.loudness, settings.evenLoudness)
         streamKind = "read ahead, from the disk"
         player.setMediaSource(ProgressiveMediaSource.Factory(data).createMediaSource(item), 0L)
         if (inBackground && !settings.musicInBackground) { suspended = true; player.playWhenReady = false }
@@ -2787,7 +2867,8 @@ object YtPlayback {
         val artist = video.channel.substringBefore(" - Topic").trim()
         val played = _state.value.history.map { it.id }.toHashSet() + video.id
         val nope = MusicListens.disliked()
-        fun fit(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Music && v.id !in played && v.id !in nope && v.durationMs <= 15 * 60_000L
+        // (the artist asked for is heard though they rest elsewhere)
+        fun fit(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Music && v.id !in played && v.id !in nope && (!MusicListens.rests(v) || MusicListens.sameArtist(v.channel, video.channel)) && v.durationMs <= 15 * 60_000L
         // (the artists like it asked beside the search, on the playback's own scope, so an answer
         // after the wait below is still kept for the next time; function critic round 40)
         val lead = MusicListens.leadArtist(video.channel)
@@ -2874,6 +2955,17 @@ object YtPlayback {
                         Log.i("NeonYouTube", "party: trying the next song a minute after the stop")
                         app?.let { next(it, skipped = true) }
                     }
+                } else if (com.lumera.app.os.NeonOs.active && now.songMode) {
+                    // (music with no party tries again too, a minute later, then three, then ten: an
+                    // answer refused for a moment ended the evening's music; gap critic, 25 Dec)
+                    val wait = AGAIN_MIN.getOrNull(againAt) ?: return@launch
+                    againAt++
+                    delay(wait * 60_000L)
+                    if (_state.value.video?.id == video.id && _state.value.problem != null && _state.value.songMode) {
+                        failedInARow = 2
+                        Log.i("NeonYouTube", "music: trying the next song $wait min after the stop")
+                        app?.let { next(it, skipped = true) }
+                    }
                 }
                 return@launch
             }
@@ -2885,6 +2977,9 @@ object YtPlayback {
 
     /** Neon Tokyo OS: songs in a row that couldn't play and were moved on from (reset by anything playing). */
     @Volatile private var failedInARow = 0
+    /** The minutes after which stopped music tries its next song, and which of them comes next. */
+    private val AGAIN_MIN = listOf(1, 3, 10)
+    @Volatile private var againAt = 0
 
     private var networkWatch: Job? = null
 
@@ -2897,8 +2992,10 @@ object YtPlayback {
         networkWatch?.cancel()
         networkWatch = scope.launch {
             var waited = 0L
-            while (isActive && waited < 6 * 3_600_000L) {
-                val step = if (waited < 60_000L) 5_000L else 15_000L
+            // (all night if it takes that: a line that came back at seven found the wait over at five;
+            // gap critic, 25 Dec)
+            while (isActive) {
+                val step = if (waited < 60_000L) 5_000L else if (waited < 6 * 3_600_000L) 15_000L else 5 * 60_000L
                 delay(step); waited += step
                 val now = _state.value
                 if (now.video?.id != video.id || now.problem == null) return@launch
@@ -4213,7 +4310,7 @@ object YtPlayback {
             say("${com.lumera.app.youtube.ui.nameCut(name)} can be recommended again" + if (YtEngine.account.value != null) " here" else "")
             return
         }
-        if (!YtLocalLists.turnDownChannel(v, true)) { say("This video names no channel"); return }
+        if (!YtLocalLists.turnDownChannel(v, true)) { say("Couldn\u2019t tell whose this is"); return }
         Log.i("NeonYouTube", "player More: channel $name turned down")
         channelTurnedDown()
         channelDropped.tryEmit(Unit)
@@ -4621,6 +4718,7 @@ object YtPlayback {
                     if (_state.value.countdown?.early == true && !player.playWhenReady && player.playbackState != Player.STATE_ENDED) _state.update { it.copy(countdown = null) }
                     break
                 }
+                lastPlayedAt = android.os.SystemClock.elapsedRealtime()
                 skipSegments(player)
                 maybePrefetch(player)
                 maybeAhead(player)
@@ -4912,6 +5010,7 @@ object YtPlayback {
         releaseSession()
         inBackground = false
         suspended = false
+        liftOver()
         player.release()
         exo = null
         _state.value = YtNowPlaying(history = _state.value.history, qualityPick = qualityPick)

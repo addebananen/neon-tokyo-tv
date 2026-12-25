@@ -1412,7 +1412,7 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                                 val what = searchedFor?.let { a -> if (likes) "More by $a and artists like them" else "More by $a" } ?: if (likes) "Songs by artists like this one" else "Songs this TV knows"
                                 when {
                                     stillAsking -> "$what, while Related loads."
-                                    failed -> "$what. Related didn\u2019t answer."
+                                    failed -> "$what. Couldn\u2019t load related songs."
                                     else -> "$what. Nothing related on YouTube Music."
                                 }
                             },

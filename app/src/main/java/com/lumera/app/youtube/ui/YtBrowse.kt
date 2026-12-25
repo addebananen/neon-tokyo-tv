@@ -646,7 +646,7 @@ fun FeedScreen(
         value = if (!offline || !(isHome || music)) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.youtube.YtAhead.songs(appContext) }
             .takeIf { it.isNotEmpty() }?.let { android.util.Log.i("NeonYouTube", "offline: ${it.size} songs on this TV shown first"); com.lumera.app.youtube.YtRow(com.lumera.app.youtube.YtAhead.ROW, it, null, 0) }
     }
-    val arranged = remember(raw.rows, extras, isHome, onDisk) { listOfNotNull(onDisk) + (if (isHome) com.lumera.app.youtube.HomeRows.arrange(raw.rows, extras) else raw.rows) }
+    val arranged = remember(raw.rows, extras, isHome, onDisk) { listOfNotNull(onDisk) + (if (isHome) com.lumera.app.youtube.HomeRows.arrange(com.lumera.app.youtube.YtPassed.last(raw.rows), extras) else raw.rows) }
     val watchedNow = if (isHome) com.lumera.app.youtube.LocalResume.version.collectAsState().value else 0
     val lead = remember(arranged, watchedNow) { onDisk?.let { d -> com.lumera.app.youtube.HomeLead.onDisk(d, if (music) model.musicLeadNow(arranged) else null) { com.lumera.app.youtube.YtAhead.ready(it) } } ?: if (isHome) model.leadNow(arranged) else if (music) model.musicLeadNow(arranged) else null }
     // (the evening "Play something" dealt, still to go on with: [YtEvening])
@@ -707,6 +707,22 @@ fun FeedScreen(
                     list.animateScrollBy(-restTop.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f))
                     stillFor = 0
                 }
+            }
+        }
+    }
+    // Neon Tokyo OS: what Home showed this evening, a row still on screen for a moment and its first
+    // cards: three evenings passed over and a card goes last in its row ([com.lumera.app.youtube.YtPassed])
+    if (com.lumera.app.os.NeonOs.active && isHome) {
+        val rowsNow = androidx.compose.runtime.rememberUpdatedState(state.rows)
+        val leadsNow = androidx.compose.runtime.rememberUpdatedState(lead)
+        LaunchedEffect(list) {
+            while (true) {
+                delay(3_000)
+                if (list.isScrollInProgress) continue
+                val at = list.layoutInfo.visibleItemsInfo.map { it.index }
+                if (at.isEmpty()) continue
+                leadsNow.value?.takeIf { it.kind == com.lumera.app.youtube.HomeLead.Kind.Pick && 0 in at }?.let { com.lumera.app.youtube.YtPassed.leads(it.video.id) }
+                com.lumera.app.youtube.YtPassed.shown(at.mapNotNull { rowsNow.value.getOrNull(it - beforeNow.value) }.filter { it.raw != null || it.type != 0 }.flatMap { it.items.take(4) })
             }
         }
     }
@@ -789,6 +805,7 @@ fun FeedScreen(
     }
     // (the card to go back to went while a screen was over the page: the first one instead)
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.focusLost.collect { delay(40); runCatching { first.requestFocus() } } }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.toTop.collect { list.scrollToItem(0); delay(60); runCatching { first.requestFocus() } } }
     // (Neon Tokyo OS: before the first key, a fresh answer that brings another first card takes the
     // focus to it: nothing was chosen yet)
     val firstCard = if (lead != null) "lead" else state.rows.firstOrNull()?.items?.firstOrNull()?.key

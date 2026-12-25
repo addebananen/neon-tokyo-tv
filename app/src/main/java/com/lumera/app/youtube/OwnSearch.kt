@@ -65,7 +65,9 @@ internal object OwnSearch {
     private fun watched(): List<Kept> = LocalResume.history(200).map { Kept(it, LocalResume.whenSeen(it.id), "Watched") }
 
     private fun heard(): List<Kept> {
-        val heard = MusicListens.all().map { Kept(it, MusicListens.whenHeard(it.id), "Heard") }
+        val lately = MusicListens.all().map { Kept(it, MusicListens.whenHeard(it.id), "Heard") }
+        // (and all the diary knows, a year of evenings: [MusicDiary])
+        val heard = (lately + MusicDiary.known().asReversed().map { Kept(it.song, it.at, "Heard") }).distinctBy { it.video.id }
         val ids = heard.mapTo(HashSet()) { it.video.id }
         return heard + MusicListens.liked().filter { it.id !in ids }.map { Kept(it, 0L, "Liked") }
     }

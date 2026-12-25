@@ -1588,6 +1588,25 @@ fi
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez bedtime false > /dev/null 2>&1
 key BACK; sleep 1
 key MEDIA_PAUSE; sleep 1.5
+# Hours away with nothing playing: YouTube opens on Home from its top, not where it stood
+# (gap critic, 25 Dec; four seconds stand for the three hours)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei away_anew 4 > /dev/null 2>&1; sleep 1
+key HOME; sleep 8
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1; sleep 5
+yshot yt-back-anew
+yt_log | grep "Home from its top" | tail -n 1 > "$OUT/yt-back-anew.txt" 2>&1 || true
+[ -s "$OUT/yt-back-anew.txt" ] || echo "::warning::Hours after it was left YouTube did not open on Home from its top"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei away_anew 10800 > /dev/null 2>&1; sleep 1
+# What can't be played offers four others at once, and the way to sign in when that is what it takes
+key DPAD_DOWN; sleep 0.8
+ytn=$(yt_seen)
+key DPAD_CENTER; standin_wait "$((ytn + 1))" 3
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es problem login > /dev/null 2>&1; sleep 10
+yshot yt-problem
+yt_log | grep "to watch instead" | tail -n 1 > "$OUT/yt-problem.txt" 2>&1 || true
+grep -q ": [1-9] to watch instead" "$OUT/yt-problem.txt" || echo "::warning::A video that can't play offered nothing to watch instead"
+key DPAD_DOWN; sleep 1.2
+yshot yt-problem-instead
 key BACK; sleep 1
 key BACK; sleep 1.5
 
@@ -2163,6 +2182,31 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   else
     echo "::warning::The music tab after a restart did not offer the way back to the music"
   fi
+  # Evenings with music here, to play once more, under Mixed for you (gap critic, 25 Dec; three made
+  # up of the tab's own songs), and a song's menu with "Less of" its artist
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez diary_test true > /dev/null 2>&1; sleep 3
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  sleep 14
+  key DPAD_DOWN; sleep 0.8
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 1.8
+  yshot ytm-less-of
+  key BACK; sleep 1
+  key DPAD_DOWN; sleep 0.6; key DPAD_DOWN; sleep 0.6; key DPAD_DOWN; sleep 2
+  yshot ytm-evenings
+  ytn=$(yt_seen)
+  key DPAD_CENTER
+  if [ ${#YTS[@]} -gt 0 ]; then standin_wait "$((ytn + 1))" 4; else sleep 8; fi
+  yshot ytm-evening-plays
+  yt_log | grep -E "diary: |evening: " | tail -n 8 > "$OUT/ytm-evenings.txt" 2>&1 || true
+  grep -q "diary: [1-9][0-9]* evenings" "$OUT/ytm-evenings.txt" || echo "::warning::The music tab has no evenings to play once more"
+  # The night over the box: music left playing behind Home asks, and with no answer it fades out
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez night_away true > /dev/null 2>&1; sleep 9
+  yshot home-still-listening
+  for i in $(seq 1 25); do yt_log | grep -q "night: the music fades" && break; sleep 1; done
+  yt_log | grep "night: " | tail -n 5 > "$OUT/yt-night-away.txt" 2>&1 || true
+  grep -q "asked over the box" "$OUT/yt-night-away.txt" || echo "::warning::Music left playing behind Home all night was not asked about"
+  grep -q "the music fades" "$OUT/yt-night-away.txt" || echo "::warning::With no answer behind Home the music did not stop"
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1; sleep 3
   key BACK; sleep 1; key BACK; sleep 1
 else
   echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"

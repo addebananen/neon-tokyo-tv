@@ -206,7 +206,9 @@ fun YtPlayerScreen(
     /** Neon Tokyo OS: a sheet of the app's own over the player holds the remote (a card's menu, the party) */
     covered: () -> Boolean = { false },
     /** Neon Tokyo OS: the page of all the episodes of what is playing asked for from More */
-    onShow: () -> Unit = {}
+    onShow: () -> Unit = {},
+    /** Neon Tokyo OS: the sign-in, asked for by a video that needs an account */
+    onSignIn: () -> Unit = {}
 ) {
     com.lumera.app.ui.motion.FreeKeys()
     val context = LocalContext.current
@@ -1149,7 +1151,7 @@ fun YtPlayerScreen(
                 }
                 Text(
                     // (once the asks ran out, no promise of another: function critic round 31)
-                    if (failed && asksOver) "YouTube didn\u2019t send the chat." else if (failed) "YouTube didn\u2019t send the chat. It\u2019s asked for again every 30 seconds." else "Waiting for the chat\u2026",
+                    if (failed && asksOver) "The chat didn\u2019t load." else if (failed) "Chat isn\u2019t loading. Still trying." else "Waiting for the chat\u2026",
                     style = Yt.body(15.sp, Yt.Text).copy(lineHeight = 21.sp)
                 )
             }
@@ -1423,7 +1425,8 @@ fun YtPlayerScreen(
             )
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
-        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }
+        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) },
+            title = now.title, channel = now.channel, onSignIn = onSignIn, onPick = { v -> YtPlayback.pickVideo(context, v) }) }
     }
 }
 
@@ -2649,7 +2652,7 @@ internal fun osSkipped(category: String): String = when (category) {
 internal fun osSkippedShort(category: String): String = when (category) {
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SPONSOR -> "Sponsor skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_SELF_PROMO -> "Promo skipped"
-    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTERACTION -> "Reminder skipped"
+    com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTERACTION -> "Like-and-subscribe skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_INTRO -> "Intro skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_OUTRO -> "Credits skipped"
     com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment.CATEGORY_PREVIEW_RECAP -> "Recap skipped"
@@ -3063,7 +3066,10 @@ private fun startsWhen(at: Long): String? {
 }
 
 @Composable
-private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, onRetry: () -> Unit, onNext: () -> Unit) {
+private fun ProblemPanel(
+    why: String, video: YtVideo?, upcomingAt: Long = 0L, onRetry: () -> Unit, onNext: () -> Unit,
+    title: String = "", channel: String = "", onSignIn: () -> Unit = {}, onPick: (YtVideo) -> Unit = {}
+) {
     val context = LocalContext.current
     val first = remember { FocusRequester() }
     // (on the chip itself, and kept there for as long as the page shows: rounds 20 and 21 found
@@ -3079,6 +3085,20 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
     // Neon Tokyo OS: the OS's own night under it (not black), a plain heading, and every button one
     // glass until the focus lights it white (Try again first)
     val os = com.lumera.app.os.NeonOs.active
+    // (a video that needs an account: signing in is the first thing offered, and once it is done the
+    // video is asked for again by itself; gap critic, 25 Dec)
+    val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
+    val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
+    val signIn = os && upcomingAt == 0L && account == null && !guest && YtPlayback.wantsSignIn(why)
+    val asked = remember { booleanArrayOf(false) }
+    LaunchedEffect(account) { if (account != null && asked[0]) { asked[0] = false; onRetry() } }
+    // (and what to watch instead: the same from someone else, or what goes with it)
+    var instead by remember(video?.id) { mutableStateOf<List<YtVideo>>(emptyList()) }
+    if (os && upcomingAt == 0L && video != null) LaunchedEffect(video.id) {
+        // (a list moves on by itself after a moment: nothing is asked for then)
+        delay(900)
+        instead = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.YtInstead.find(video, title, channel) }
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // Neon Tokyo OS: the video's own picture stays behind, blurred and sunk into the night, so
         // the screen still says which video this was (round 16: a bare black page read as a crash)
@@ -3114,10 +3134,11 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
                     val set = remember(tick, video.id) { com.lumera.app.youtube.YtReminders.isSet(video.id) }
                     TextChip(if (set) "Reminder set" else "Remind me", lit = set, chosen = set, modifier = Modifier.focusRequester(first)) {
                         val on = com.lumera.app.youtube.YtReminders.toggle(video, upcomingAt)
-                        YtPlayback.say(if (on) "We\u2019ll say when it begins" else "Reminder taken back")
+                        YtPlayback.say(if (on == true) "We\u2019ll say when it begins" else if (on == false) "Reminder taken back" else "${com.lumera.app.youtube.YtReminders.MAX} reminders are set already. Take one back first")
                     }
                 }
-                TextChip(if (os && upcomingAt > 0L) "Check now" else osEn("Försök igen", "Try again"), lit = !os, modifier = if (remindable) Modifier else Modifier.focusRequester(first), onClick = onRetry)
+                if (signIn) TextChip("Sign in", modifier = Modifier.focusRequester(first)) { asked[0] = true; onSignIn() }
+                TextChip(if (os && upcomingAt > 0L) "Check now" else osEn("Försök igen", "Try again"), lit = !os, modifier = if (remindable || signIn) Modifier else Modifier.focusRequester(first), onClick = onRetry)
                 // (Neon Tokyo OS: offered only where Google's app is on the box: on one without it the
                 // chip did nothing at all)
                 val ytApp = remember { runCatching { context.packageManager.getPackageInfo("com.google.android.youtube.tv", 0); true }.getOrDefault(false) }
@@ -3180,14 +3201,46 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
             Spacer(Modifier.height(32.dp))
             buttons()
             }
+        } else if (os) {
+            // (Neon Tokyo OS: laid out as the end page is, the words and the buttons over a row of what
+            // to watch instead, on the player's own left line)
+            val rowIn by animateFloatAsState(if (instead.isEmpty()) 0f else 1f, tween(420), label = "instead")
+            Column(Modifier.align(Alignment.TopStart).height(296.dp).padding(start = 56.dp).width(640.dp), verticalArrangement = Arrangement.Bottom) {
+                Text("CAN\u2019T PLAY", style = YtType.eyebrow(12.sp), maxLines = 1)
+                CutText(
+                    playerTitle(title.ifBlank { video?.title.orEmpty() }).ifBlank { "This video" }, style = YtType.headline(30.sp).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)
+                )
+                // (one apostrophe on the page, the curly one, as the heading has it)
+                Text(why.replace('\'', '\u2019'), style = Yt.body(16.sp, Yt.Muted, FontWeight.Medium), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+                buttons()
+            }
+            if (instead.isNotEmpty()) Column(
+                Modifier.align(Alignment.TopStart).padding(start = 56.dp, top = 316.dp, end = 56.dp).fillMaxWidth()
+                    .graphicsLayer { alpha = rowIn; translationY = (1f - rowIn) * 22.dp.toPx(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+                    .onFocusChanged { inside = it.hasFocus }
+            ) {
+                Text("Watch instead", style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1)
+                Row(Modifier.padding(top = 11.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    instead.forEachIndexed { i, c ->
+                        androidx.compose.runtime.key(c.id) {
+                            Box(Modifier.width(194.dp)) {
+                                YtCard(
+                                    c, onClick = { onPick(c) }, onFocused = {}, fill = true,
+                                    modifier = Modifier.focusProperties {
+                                        up = first
+                                        if (i == 0) left = FocusRequester.Cancel
+                                        if (i == instead.lastIndex) right = FocusRequester.Cancel
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         } else Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(620.dp)) {
-            if (os && !video?.title.isNullOrBlank()) CutText(
-                playerTitle(video!!.title), style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 12.dp)
-            )
-            Text(osEn("Hoppsan", if (os) "Can\u2019t play this video" else "Can't play this video"), style = YtType.display(if (os) 34.sp else 44.sp))
-            // (OS: one apostrophe on the page, the curly one, as the heading has it)
-            Text(if (os) why.replace('\'', '\u2019') else why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
+            Text(osEn("Hoppsan", "Can't play this video"), style = YtType.display(44.sp))
+            Text(why, style = Yt.body(17.sp, Yt.Muted), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp, bottom = 26.dp))
             buttons()
         }
     }

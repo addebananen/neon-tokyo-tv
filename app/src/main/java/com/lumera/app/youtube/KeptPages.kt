@@ -96,7 +96,7 @@ internal object KeptPages {
      * album or a playlist of YouTube Music's.
      */
     private fun opens(v: YtVideo): Boolean = v.playable || (v.kind == YtVideo.Kind.Channel && (v.channelId ?: v.id).isNotEmpty()) ||
-        YtMusicApi.pageOf(v.copy(raw = null)) != null || YtLocalLists.keyOfCard(v.id) != null || v.id == MusicListens.MIX_ID || v.id.startsWith(MusicListens.ARTIST_MIX)
+        YtMusicApi.pageOf(v.copy(raw = null)) != null || YtLocalLists.keyOfCard(v.id) != null || v.id == MusicListens.MIX_ID || v.id.startsWith(MusicListens.ARTIST_MIX) || v.id.startsWith(MusicDiary.CARD)
 
     private fun json(r: YtRow): JSONObject? {
         val cards = r.items.filter { opens(it) }.take(CARDS)

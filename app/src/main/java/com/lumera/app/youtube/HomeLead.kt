@@ -19,13 +19,17 @@ internal object HomeLead {
     private const val DAY = 24 * 3_600_000L
     /** What one left off, or the episode after it, leads for this long; then something newer does. */
     const val LATELY_MS = 4 * DAY
+    /** An answer older than this has nothing "new" in it, and one older than [ON_AIR_MS] nothing live. */
+    private const val NEWS_MS = 12 * 3_600_000L
+    private const val ON_AIR_MS = 2 * 3_600_000L
 
     /**
      * What to lead with: [seenAt] tells when a video was last watched here (0: not known, taken as
-     * lately), [seen] whether it was begun or seen here, [next] whether a card is an episode to come.
+     * lately), [seen] whether it was begun or seen here, [next] whether a card is an episode to come,
+     * [led] whether a pick led another evening and was left alone.
      * Null: nothing that can lead.
      */
-    fun pick(rows: List<YtRow>, extras: HomeExtras, now: Long, seenAt: (String) -> Long, seen: (String) -> Boolean, next: (YtVideo) -> Boolean): Lead? {
+    fun pick(rows: List<YtRow>, extras: HomeExtras, now: Long, seenAt: (String) -> Long, seen: (String) -> Boolean, next: (YtVideo) -> Boolean, led: (String) -> Boolean = { false }): Lead? {
         fun ok(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isUpcoming && v.title.isNotBlank() && v.id.length == 11
         extras.resume?.let { r ->
             // (the first that leads, not the row's first alone: one nearly over, or left days ago,
@@ -36,12 +40,16 @@ internal object HomeLead {
                 if (v.watchedPercent in 1..94 && (at == 0L || now - at < LATELY_MS)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
             }
         }
-        extras.subs?.items?.firstOrNull { ok(it) && it.isLive }?.let { return Lead(Kind.Live, it, "Live from your channels", who(it), extras.subs) }
-        extras.subs?.items?.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && FRESH.containsMatchIn(it.subtitle) }?.let { return Lead(Kind.New, it, "New from your channels", line(it), extras.subs) }
+        // (from last week's page off the disk, before a fresh one came, "3 hours ago" led as new)
+        val age = if (extras.subsAt > 0L) now - extras.subsAt else 0L
+        if (age < ON_AIR_MS) extras.subs?.items?.firstOrNull { ok(it) && it.isLive }?.let { return Lead(Kind.Live, it, "Live from your channels", who(it), extras.subs) }
+        if (age < NEWS_MS) extras.subs?.items?.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && FRESH.containsMatchIn(it.subtitle) }?.let { return Lead(Kind.New, it, "New from your channels", line(it), extras.subs) }
         // (signed out, what goes with the last video watched here comes before what everyone is shown)
         val own = if (extras.becauseFirst) extras.because else emptyList()
-        (own + rows.filterNot { HomeRows.isShorts(it) }).forEach { r ->
-            r.items.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && it.durationMs >= 3 * 60_000L && !HomeRows.looksLikeMusic(it) }
+        // (one that led yesterday and was left alone doesn't ask again tonight, while there is another)
+        val from = own + rows.filterNot { HomeRows.isShorts(it) }
+        for (again in listOf(false, true)) from.forEach { r ->
+            r.items.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && it.durationMs >= 3 * 60_000L && !HomeRows.looksLikeMusic(it) && (again || !led(it.id)) }
                 ?.let { return Lead(Kind.Pick, it, if (own.any { o -> o === r }) r.title else if (extras.becauseFirst) "Popular now" else "Picked for you", line(it), r) }
         }
         return null
@@ -49,14 +57,15 @@ internal object HomeLead {
 
     /**
      * What the music tab leads with: the music as it was left, while there is a way back to it
-     * ([YtSession]), else "Your mix" ([MusicListens]); a mood's own shelves lead with nothing.
+     * ([YtSession]), else "Your mix" ([MusicListens]), said to be this [hour]'s when the picks are;
+     * a mood's own shelves lead with nothing.
      */
-    fun music(rows: List<YtRow>): Lead? {
+    fun music(rows: List<YtRow>, hour: String? = null): Lead? {
         fun of(id: String): Pair<YtVideo, YtRow>? = rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.id == id }?.let { it to r } }
         of(YtSession.CARD)?.let { (v, r) -> return Lead(Kind.Session, v.copy(title = v.title.removePrefix("Continue: ")), "Back to your music", v.subtitle, r) }
         of(MusicListens.MIX_ID)?.let { (v, r) ->
             val names = r.items.filter { it.id != v.id }.map { MusicListens.leadArtist(it.channel).trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(3)
-            return Lead(Kind.Mix, v, "Made for you", if (names.isEmpty()) "Endless, from what you play" else names.joinToString(", ") + " and more like them", r)
+            return Lead(Kind.Mix, v, hour ?: "Made for you", if (names.isEmpty()) "Endless, from what you play" else names.joinToString(", ") + " and more like them", r)
         }
         return null
     }
@@ -77,10 +86,13 @@ internal object HomeLead {
     /** A count with nothing said of what it counts ("22M"), as the cards' own lines have it; never a year. */
     private val COUNT = Regex("(?!(?:19|20)\\d\\d$)[\\d.,]+\\s?[KMB]?")
 
-    private fun who(v: YtVideo): String = v.channel.trim().ifBlank { v.subtitle.trim() }
+    private fun who(v: YtVideo): String = named(v.channel).ifBlank { v.subtitle.trim() }
+
+    /** The name alone, without the "@handle" some cards carry after it. */
+    private fun named(channel: String): String = channel.split(Regex("\\s*[\u2022\u00B7]\\s*")).map { it.trim() }.let { l -> l.filterNot { it.startsWith("@") }.ifEmpty { l } }.filter { it.isNotEmpty() }.joinToString(" \u2022 ")
 
     /** "Red Arcade · 1.8M views · 2y ago", as the cards under it say it. */
-    internal fun line(v: YtVideo): String = HomeRows.cardLine(v.channel.trim(), v.subtitle.trim()).split(" \u2022 ").filter { it.isNotBlank() }
+    internal fun line(v: YtVideo): String = HomeRows.cardLine(named(v.channel), v.subtitle.trim()).split(" \u2022 ").filter { it.isNotBlank() }
         .mapIndexed { i, p -> HomeRows.shortAge(p).let { if (it != p) "$it ago" else if (i > 0 && COUNT.matches(p)) "$p views" else p } }.joinToString("  \u00B7  ")
 
     /** "24 min", how long [v] is ("" when it isn't known). */

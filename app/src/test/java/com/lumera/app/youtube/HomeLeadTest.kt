@@ -158,6 +158,26 @@ class HomeLeadTest {
     }
 
     @Test
+    fun aPickLeftAloneYesterdayStepsBackTonight() {
+        val rows = listOf(row("Recommended", v("a"), v("b")))
+        fun led(vararg ids: String) = HomeLead.pick(rows, HomeExtras(), now, { 0L }, { false }, { false }, { x -> ids.any { id(it) == x } })!!.video.id
+        assertEquals(id("a"), led())
+        assertEquals(id("b"), led("a"))
+        // (with nothing else to lead with, the same again)
+        assertEquals(id("a"), led("a", "b"))
+    }
+
+    @Test
+    fun oldNewsIsNotNew() {
+        val subs = row("From your channels", v("n", sub = "2 hours ago"), v("l", live = true))
+        val rows = listOf(row("Recommended", v("a")))
+        fun kind(age: Long) = lead(rows, HomeExtras(subs = subs, subsAt = now - age))!!.kind
+        assertEquals(HomeLead.Kind.Live, kind(60_000L))
+        assertEquals(HomeLead.Kind.New, kind(3 * 3_600_000L))
+        assertEquals(HomeLead.Kind.Pick, kind(20 * 3_600_000L))
+    }
+
+    @Test
     fun theDealIsSaidInOneLine() {
         assertEquals("15 videos, about 3 h", HomeLead.dealt((1..15).map { v("n$it") }))
         assertEquals("2 videos, about 24 min", HomeLead.dealt(listOf(v("a"), v("b"))))

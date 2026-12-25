@@ -80,7 +80,56 @@ internal object YtNight {
     private var apartMs = 10 * 60_000L
     private var turnsOff = true
 
-    private fun idle() = SystemClock.elapsedRealtime() - keyAt
+    /** The last key pressed anywhere on the box ([boxKey]). */
+    @Volatile private var boxAt = 0L
+
+    private fun idle() = SystemClock.elapsedRealtime() - maxOf(keyAt, boxAt)
+
+    /** A key of the remote's, on Home or in another app ([com.lumera.app.overlay.NeonOverlayService]; not on the main thread). */
+    fun boxKey() { boxAt = SystemClock.elapsedRealtime() }
+
+    private var awayJob: Job? = null
+
+    /**
+     * Music that plays on behind Home or another app is watched over too: after three hours of the
+     * night with no key on the box a banner asks, and with no answer in a minute it fades and stops
+     * (gap critic, 25 Dec: only YouTube's own screen asked, and the music played till morning).
+     */
+    fun awayWatch() {
+        if (!com.lumera.app.os.NeonOs.active || front || awayJob?.isActive == true) return
+        awayJob = scope.launch {
+            while (!front && YtPlayback.playerOrNull != null) {
+                delay(if (soon) 5_000L else 60_000L)
+                val p = YtPlayback.playerOrNull ?: break
+                if (front || !p.isPlaying) continue
+                val s = YtPlayback.state.value
+                val alone = if (YtParty.info.value == null) idle() else minOf(idle(), YtParty.quietFor())
+                if (!nightDue(alone, p.currentPosition, soon || nightNow(), song = true, live = false)) continue
+                Log.i("NeonYouTube", "night: asked over the box after ${alone / 60_000} min with no key")
+                val asked = SystemClock.elapsedRealtime()
+                com.lumera.app.overlay.NeonOverlayService.current?.showBanner(
+                    com.lumera.app.overlay.BannerNote(com.lumera.app.launcher.Glyph.Moon, "Still listening?", "Press any key to keep the music on"), answerMs, notice = false)
+                while (SystemClock.elapsedRealtime() - asked < answerMs && idle() > SystemClock.elapsedRealtime() - asked && !front) delay(500)
+                if (front || idle() <= SystemClock.elapsedRealtime() - asked) {
+                    Log.i("NeonYouTube", "night: someone is here")
+                    soon = false
+                    // (what asked goes at once, not when its minute is over)
+                    if (!front) com.lumera.app.overlay.NeonOverlayService.current?.showBanner(com.lumera.app.overlay.BannerNote(com.lumera.app.launcher.Glyph.Moon, "The music plays on", ""), 2_500L, notice = false)
+                    continue
+                }
+                soon = false
+                if (YtPlayback.playerOrNull?.isPlaying != true) continue
+                Log.i("NeonYouTube", "night: the music fades (no answer)")
+                // (a key while it falls: someone is awake after all, and it comes up again)
+                val fade = launch { YtPlayback.fadeToPause() }
+                while (fade.isActive) { if (idle() < 9_000L || front) fade.cancel(); delay(100) }
+                if (YtPlayback.playerOrNull?.isPlaying == true) continue
+                com.lumera.app.os.OsNotices.add(com.lumera.app.overlay.NeonOverlayService.current ?: continue, com.lumera.app.launcher.Glyph.Moon, "The music stopped for the night", listOf(s.title, s.channel).filter { it.isNotBlank() }.joinToString(" \u00B7 "))
+            }
+        }
+    }
+    /** The CI's: looked at every five seconds, at any hour. */
+    private var soon = false
     /** How long since a key, or the sound turned, while YouTube is in front. */
     fun quiet(): Long = idle()
     /** Late enough for the sleep timer to stand among the player's buttons. */
@@ -202,8 +251,11 @@ internal object YtNight {
         set(on) {
             if (field == on) return
             field = on
-            if (on) { keyAt = SystemClock.elapsedRealtime(); if (_dark.value) wake() }
-            else if (_card.value != null) { job?.cancel(); _card.value = null }
+            if (on) { awayJob?.cancel(); keyAt = SystemClock.elapsedRealtime(); if (_dark.value) wake() }
+            else {
+                if (_card.value != null) { job?.cancel(); _card.value = null }
+                awayWatch()
+            }
         }
 
     /** YouTube is no longer in front; [awake]: the box still is, so someone went Home or elsewhere and it must not turn off under them (function critic round 44). */
@@ -322,8 +374,10 @@ internal object YtNight {
     }
 
     /** The CI's evening: five hours with no key, twelve seconds to answer, and the box left on. */
-    fun test() {
+    fun test(away: Boolean = false) {
         keyAt = SystemClock.elapsedRealtime() - 5 * HOUR
+        boxAt = 0L
+        if (away) { soon = true; awayJob?.cancel(); awayJob = null; awayWatch() }
         answerMs = 12_000L
         apartMs = 5_000L
         turnsOff = false

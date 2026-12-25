@@ -373,7 +373,7 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
                 if (words.isBlank()) androidx.compose.ui.text.AnnotatedString(when {
                     came -> "This video has no description."
                     failed -> "YouTube didn\u2019t send the description. OK asks again."
-                    else -> "The description hasn\u2019t come from YouTube yet. Asking again\u2026"
+                    else -> "Getting the description\u2026"
                 }) else words,
                 // (Neon Tokyo OS: a reading line of about seventy letters, a size up: ninety-five
                 // to a line across the panel read as a wall; looks critic round 22, m-83)

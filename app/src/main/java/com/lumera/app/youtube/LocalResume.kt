@@ -28,7 +28,7 @@ internal object LocalResume {
         load()
         places.remove(id)
         places[id] = posMs
-        while (places.size > MAX) places.remove(places.keys.first())
+        while (places.size > MAX) places.remove(oldest(places.keys))
         cards.keys.retainAll(places.keys + hist)
         persist()
         version.value++
@@ -103,7 +103,26 @@ internal object LocalResume {
         seenAt[id] = System.currentTimeMillis()
         hist.remove(id)
         hist.add(id)
-        while (hist.size > MAX) hist.remove(hist.first())
+        while (hist.size > MAX) hist.remove(oldest(hist))
+    }
+
+    /** This many of the oldest are looked at for one to let go of. */
+    private const val SHOWS = 80
+
+    /**
+     * Which of [ids], the oldest first, to let go of: never the last episode seen of a show while
+     * something else can go, so a show rested from for a month still knows where it was (gap critic,
+     * 25 Dec: two hundred videos are three weeks of evenings).
+     */
+    private fun oldest(ids: Collection<String>): String {
+        val list = ids.toList()
+        val told = list.map { id -> cards[id]?.let { v -> YtSeries.of(v.title)?.let { it to v } } }
+        for (i in 0 until minOf(list.size, SHOWS)) {
+            val (e, v) = told[i] ?: return list[i]
+            val later = (i + 1 until list.size).any { j -> told[j]?.let { (x, w) -> YtSeries.kin(e, x) && (v.channelId == null || w.channelId == null || v.channelId == w.channelId) } == true }
+            if (later) return list[i]
+        }
+        return list.first()
     }
 
     /**

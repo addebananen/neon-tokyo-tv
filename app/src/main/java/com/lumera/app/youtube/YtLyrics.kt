@@ -60,7 +60,7 @@ object LyricsFinder {
      * Only words found are kept; a miss is asked again when the song itself plays.
      */
     suspend fun prefetch(video: YtVideo) {
-        synchronized(cache) { if (cache.containsKey(video.id) || video.id in missed) return }
+        synchronized(cache) { if (cache.containsKey(video.id) || missedLately(video.id)) return }
         var failed = false
         val found = withContext(Dispatchers.IO) {
             fromDisk(video.id)?.let { return@withContext it }
@@ -71,7 +71,7 @@ object LyricsFinder {
         }
         if (found != null) { synchronized(cache) { if (!cache.containsKey(video.id)) cache[video.id] = found }; toDisk(video.id, found) }
         // (one that couldn't be asked about is asked about again)
-        else if (!failed) missed.add(video.id)
+        else if (!failed) missed(video.id)
         Log.i(TAG, "lyrics ${video.id}: ${if (found != null) "ready ahead, ${found.lines.size} lines" else "none found ahead"}")
     }
 
@@ -114,7 +114,11 @@ object LyricsFinder {
     }
 
     /** Not found ahead of time this session: asked once more only as the song itself plays. */
-    private val missed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val missed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** A week after, someone may have written them down (gap critic, 25 Dec: a box on for a month never asked again). */
+    private const val ASK_AGAIN_MS = 7L * 24 * 3_600_000
+    private fun missed(id: String) { if (missed.size > 2_000) missed.clear(); missed[id] = System.currentTimeMillis() }
+    private fun missedLately(id: String): Boolean = missed[id]?.let { System.currentTimeMillis() - it < ASK_AGAIN_MS } == true
 
     /** The songs LRCLIB says have no words at all. */
     private val wordless = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()

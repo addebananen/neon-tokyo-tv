@@ -64,6 +64,17 @@ object YtAv {
         return (1f / gain).coerceIn(0.3f, 1f)
     }
 
+    /**
+     * How much a quiet video or song is lifted, in dB, from the same [level] (0: at YouTube's level
+     * or over it, or not known). Never more than 6: what is quiet on purpose stays quieter, and its
+     * hiss is not brought up with it.
+     */
+    fun raiseDbOf(level: Float): Float {
+        if (level.isNaN() || level <= 0.5f || level >= 1f) return 0f
+        val db = (-loudnessDbOf(level)).coerceAtMost(6f)
+        return if (db < 1f) 0f else db
+    }
+
     /** The loudness in dB that [volumeOf] answers (0 when none), for the stats. */
     fun loudnessDbOf(level: Float): Float {
         if (level.isNaN() || level <= 0f || level >= 1f) return 0f

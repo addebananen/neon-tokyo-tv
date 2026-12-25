@@ -25,6 +25,8 @@ internal object YtLocalLists {
     const val NO_CHANNEL = "nc"
     private const val PREFS = "yt_local_lists"
     private const val MAX = 200
+    /** Watch later and the liked videos keep more: what fell off the end of two hundred was never said (gap critic, 25 Dec). */
+    private const val MAX_OWN = 1000
 
     @Volatile private var app: Context? = null
     private val cache = HashMap<String, List<YtVideo>>()
@@ -73,8 +75,10 @@ internal object YtLocalLists {
     fun without(rows: List<YtRow>): List<YtRow> {
         val nope = nope()
         val chans = com.lumera.app.os.NeonOs.active && items(NO_CHANNEL).isNotEmpty()
-        if (nope.isEmpty() && !chans) return rows
-        fun out(v: YtVideo) = v.id in nope || (chans && channelTurnedDown(v))
+        // (nor the songs of an artist who rests: [MusicListens.rests])
+        fun rests(v: YtVideo) = com.lumera.app.os.NeonOs.active && v.kind == YtVideo.Kind.Music && MusicListens.rests(v)
+        if (nope.isEmpty() && !chans && rows.none { r -> r.items.any(::rests) }) return rows
+        fun out(v: YtVideo) = v.id in nope || (chans && channelTurnedDown(v)) || rests(v)
         return rows.mapNotNull { r -> if (r.items.none(::out)) r else r.copy(items = r.items.filterNot(::out)).takeIf { it.items.isNotEmpty() } }
     }
 
@@ -84,6 +88,7 @@ internal object YtLocalLists {
     /** Whether [v] is a video (not the channel's own card) of a channel turned down here. */
     fun channelTurnedDown(v: YtVideo): Boolean {
         if (!com.lumera.app.os.NeonOs.active || v.kind == YtVideo.Kind.Channel) return false
+        if (v.kind == YtVideo.Kind.Music && MusicListens.rests(v)) return true
         val list = items(NO_CHANNEL)
         if (list.isEmpty()) return false
         val id = v.channelId?.takeIf { it.isNotBlank() }
@@ -138,6 +143,8 @@ internal object YtLocalLists {
     /** List [key] emptied (the TV's likes, dislikes, turned-down videos: function critic round 21). */
     @Synchronized fun clear(key: String) {
         val ctx = app ?: return
+        // (what is let back shows again at once, not in two months: [YtDropped])
+        if (key == NOT_WANTED || key == DISLIKED) YtDropped.take(items(key).map { it.id })
         cache[key] = emptyList()
         runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(key).apply() }
         changes.value = changes.value + 1
@@ -147,7 +154,7 @@ internal object YtLocalLists {
     @Synchronized fun set(key: String, video: YtVideo, on: Boolean): Boolean {
         val ctx = app ?: return false
         val was = items(key)
-        val now = if (on) (listOf(video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)) + was.filter { it.id != video.id }).take(MAX)
+        val now = if (on) (listOf(video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)) + was.filter { it.id != video.id }).take(if (key == WATCH_LATER || key == LIKED) MAX_OWN else MAX)
             else was.filter { it.id != video.id }
         cache[key] = now
         write(ctx, key, now)
@@ -336,8 +343,26 @@ internal object YtLocalLists {
     // (whole, up to the 200 a list keeps: function critic round 21 found only the first 40)
     fun listRows(): List<YtRow> = lists().mapNotNull { (k, n) -> items(k).takeIf { it.isNotEmpty() }?.let { YtRow(n, it, null, typeOf(k)) } }
 
-    /** The Library's row of list [key] (null: empty). */
-    fun row(key: String): YtRow? = items(key).takeIf { it.isNotEmpty() }?.let {
-        YtRow(if (key == WATCH_LATER) com.lumera.app.os.osEn("Se senare på TV:n", "Watch later on this TV") else com.lumera.app.os.osEn("Gillade videor på TV:n", "Liked videos on this TV"), it, null, 0)
+    /** Those in Watch later seen to their end here, still in it. */
+    fun watchedLater(): List<YtVideo> = items(WATCH_LATER).filter { LocalResume.done(it.id) }
+
+    /** Watch later without those seen to their end; how many went. */
+    @Synchronized fun clearWatched(): Int {
+        val ctx = app ?: return 0
+        val gone = watchedLater().mapTo(HashSet()) { it.id }
+        if (gone.isEmpty()) return 0
+        val now = items(WATCH_LATER).filter { it.id !in gone }
+        cache[WATCH_LATER] = now
+        write(ctx, WATCH_LATER, now)
+        changes.value = changes.value + 1
+        return gone.size
+    }
+
+    /** The type of [row]'s Watch later, whose cards' menu clears the watched ones. */
+    const val LATER_TYPE = 9_099_001
+
+    /** The Library's row of list [key] (null: empty); Watch later with those seen to their end last. */
+    fun row(key: String): YtRow? = (if (key == WATCH_LATER) items(key).sortedBy { LocalResume.done(it.id) } else items(key)).takeIf { it.isNotEmpty() }?.let {
+        YtRow(if (key == WATCH_LATER) com.lumera.app.os.osEn("Se senare på TV:n", "Watch later on this TV") else com.lumera.app.os.osEn("Gillade videor på TV:n", "Liked videos on this TV"), it, null, if (key == WATCH_LATER) LATER_TYPE else 0)
     }
 }

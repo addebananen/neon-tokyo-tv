@@ -89,6 +89,9 @@ object YtCardMenu {
     /** Neon Tokyo OS: the TV's own playlist the card was shown in (its menu acts on that one). */
     var listKey: String? = null
         private set
+    /** Neon Tokyo OS: asked on a card in this TV's own Watch later (the watched ones can be cleared). */
+    var later = false
+        private set
     /** Neon Tokyo OS: asked on that list's own page ("Open" left out). */
     var listPage = false
         private set
@@ -96,8 +99,9 @@ object YtCardMenu {
     /** Neon Tokyo OS: the menu shows Share's code in its rows' place (Back goes back to the rows). */
     val sharing = MutableStateFlow(false)
 
-    fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false) {
+    fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false, later: Boolean = false) {
         sharing.value = false
+        this.later = later
         place = from
         onPage = page
         listKey = list
@@ -136,6 +140,10 @@ enum class CardAction {
      * opening its page (function critic round 7 found Open its menu's one choice).
      */
     PagePlay, PageShuffle, PagePlayNext, PageAddToQueue, PageRadio,
+    /** Neon Tokyo OS: the song's artist rests a month from the picks and the radios, or is let back ([com.lumera.app.youtube.MusicListens.rest]). */
+    LessOf,
+    /** Neon Tokyo OS: what has been seen to its end taken out of this TV's own Watch later. */
+    ClearWatched,
     /** Neon Tokyo OS: the songs queued by hand taken out at once (a party's guests' songs stay). */
     ClearQueue,
     /** Neon Tokyo OS: the song's link as a QR a phone's camera opens (the menu shows it in its own place). */
@@ -259,13 +267,24 @@ private fun actionsFor(
     if (video.id == com.lumera.app.youtube.YtSession.CARD) { add(CardAction.Play to "Continue listening"); add(CardAction.Forget to "Let it go"); return@buildList }
     // (an artist's mix from "Mixed for you" likewise: function critic round 42)
     if (video.id.startsWith(com.lumera.app.youtube.MusicListens.ARTIST_MIX)) { add(CardAction.Play to "Play mix"); return@buildList }
+    // (an evening with music here: [com.lumera.app.youtube.MusicDiary])
+    if (video.id.startsWith(com.lumera.app.youtube.MusicDiary.CARD)) { add(CardAction.Play to "Play it again"); add(CardAction.PageShuffle to "Shuffle"); add(CardAction.SaveQueue to if (signedIn) "Save as a playlist" else "Save as a playlist on this TV"); return@buildList }
+    // (an artist who rests, in the Library: let back, or their page)
+    if (video.id.startsWith(com.lumera.app.youtube.MusicListens.REST_CARD)) { add(CardAction.LessOf to "Play ${nameCut(video.title)} as before"); if (video.channelId != null) add(CardAction.Open to "Open the channel"); return@buildList }
     val singer = artistOf(video)
     val artist = singer != null
+    // ("Less of Mira Vale": out of the picks and the radios for a month, never out of a search)
+    fun lessOf() {
+        if (!com.lumera.app.os.NeonOs.active || video.kind != YtVideo.Kind.Music || !video.playable) return
+        val name = nameCut(com.lumera.app.youtube.MusicListens.leadArtist(channelName(video))).ifBlank { return }
+        add(CardAction.LessOf to if (com.lumera.app.youtube.MusicListens.rests(video)) "Play $name as before" else "Less of $name")
+    }
     val album = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtMusicApi.albumOf(video.id) != null
     if (place == YtCardMenu.Place.Playing) {
         add(CardAction.StartRadio to "Start radio from this song")
         add(CardAction.Party to if (party) "Party options" else "Listen together") // (the name the music tab and the party card give it: looks critic round 10)
         add(CardAction.Dislike to if (now.disliked) "Remove dislike" else "Dislike")
+        lessOf()
         if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToPlaylist to if (signedIn) "Save to playlist" else "Save to a playlist on this TV")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
@@ -281,7 +300,7 @@ private fun actionsFor(
         // (as the video player's More has it: function critic round 13 found no way to send the song to a phone)
         if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         // (function critic round 7: no way to empty a long queue but one song at a time)
-        if (com.lumera.app.os.NeonOs.active && now.queued > 0 && now.upNext.take(now.queued).any { !now.addedBy.containsKey(it.id) || !party }) add(CardAction.ClearQueue to "Clear your queue")
+        if (com.lumera.app.os.NeonOs.active && now.queued > 0 && now.upNext.take(now.queued).any { !now.addedBy.containsKey(it.id) || !party }) add(CardAction.ClearQueue to "Clear this queue")
         // (the evening's queue kept, as YouTube Music's "Save queue": function critic round 22)
         // (signed in, to the account's playlists, as YouTube Music's own does: function critic round 24)
         if (com.lumera.app.os.NeonOs.active && now.upNext.isNotEmpty()) add(CardAction.SaveQueue to if (signedIn) "Save queue as a playlist" else "Save queue as a playlist on this TV")
@@ -391,6 +410,8 @@ private fun actionsFor(
             } else if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive) {
                 // (signed out, this TV's own Watch later: function critic round 18)
                 add(CardAction.WatchLater to if (com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.WATCH_LATER, video.id)) "Remove from Watch later" else "Save to Watch later")
+                // (in its own row, once some of it has been seen: gap critic, 25 Dec)
+                if (YtCardMenu.later) com.lumera.app.youtube.YtLocalLists.watchedLater().size.takeIf { it > 0 }?.let { add(CardAction.ClearWatched to "Clear watched \u00B7 $it") }
                 // (and this TV's own playlists: function critic round 19)
                 add(CardAction.SaveToPlaylist to "Save to a playlist on this TV")
             } else if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Music && video.playable) {
@@ -406,6 +427,7 @@ private fun actionsFor(
             else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to (if (video.kind == YtVideo.Kind.Video && video.playable) "Go to ${nameCut(channelName(video))}" else "More from ${nameCut(channelName(video))}"))
             // (out of Continue watching, signed in too, where only YouTube's site could: function critic round 46)
             if (com.lumera.app.os.NeonOs.active && place == YtCardMenu.Place.Card && video.id in com.lumera.app.youtube.YtLetGo.offered) add(CardAction.LetGo to "Remove from Continue watching")
+            lessOf()
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
             // (Neon Tokyo OS, signed out: a video YouTube gave no way to turn down is turned down on
             // this TV, and one watched here can leave its history: function critic round 20)

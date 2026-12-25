@@ -182,13 +182,15 @@ object YtShows {
     // ---- A show's page ----
 
     private val found = HashMap<String, List<YtVideo>>()
-    private val whole = HashSet<String>()
+    /** ... and when all of it was last looked through: a show's new episodes are looked for the next evening. */
+    private val whole = HashMap<String, Long>()
+    private const val WHOLE_MS = 20 * 3_600_000L
     private val _grown = MutableStateFlow(0)
     /** Counts up as more of a show's episodes are found: its page is read again. */
     val grown: StateFlow<Int> = _grown
 
     /** Whether all of [s] there is to find has been looked for. */
-    fun complete(s: Show): Boolean = synchronized(found) { s.id in whole }
+    fun complete(s: Show): Boolean = synchronized(found) { whole[s.id]?.let { System.currentTimeMillis() - it in 0 until WHOLE_MS } == true }
 
     /** The page as it is known now: every episode found, in order, with how far each was seen here. */
     fun page(s: Show): YtRow {
@@ -280,7 +282,7 @@ object YtShows {
             if (take(hits?.items.orEmpty()) == 0) dry++ else dry = 0
         }
         if (missing.isNotEmpty()) Log.i("NeonYouTube", "show: ${missing.size} numbers were missing, ${YtSeries.gaps((s.known + got.values).mapNotNull { YtSeries.of(it.title) }).size} still are")
-        if (answered) { synchronized(found) { whole += s.id }; _grown.value++ }
+        if (answered) { synchronized(found) { whole[s.id] = System.currentTimeMillis() }; _grown.value++ }
         Log.i("NeonYouTube", "show: ${got.size} episodes of \"${shared.ifEmpty { s.name }.take(40)}\" in $pages pages, ${System.currentTimeMillis() - started} ms")
     }
 }

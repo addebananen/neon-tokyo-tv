@@ -275,18 +275,19 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             // (asked each time unless one of the three is always wanted: gap critic 2, 25 Dec)
             item {
                 val pick = YtSettings.PICKS.firstOrNull { it.first == settings.onPick.also { rev } } ?: YtSettings.PICKS.first()
-                SettingRow("Picking while something plays", "A party always asks", value = pick.second) {
+                SettingRow("When something is already playing", "A party always asks", value = pick.second) {
                     settings.onPick = YtSettings.PICKS[(YtSettings.PICKS.indexOf(pick) + 1) % YtSettings.PICKS.size].first
                     rev++
                 }
             }
-            item { ToggleRow("Even out loudness", "Loud videos and songs turned down to YouTube's level", settings.evenLoudness.also { rev }) { settings.evenLoudness = !settings.evenLoudness; rev++ } }
+            item { ToggleRow("Same volume for everything", "Loud videos and songs are turned down, quiet ones up", settings.evenLoudness.also { rev }) { settings.evenLoudness = !settings.evenLoudness; YtPlayback.evenTurned(); rev++ } }
         }
         item { ToggleRow(osEn("Musik fortsätter i bakgrunden", "Music keeps playing in the background"), osEn("Även på Neon Home och i andra appar", "Also on Home and in other apps"), settings.musicInBackground.also { rev }) { settings.musicInBackground = !settings.musicInBackground; rev++ } }
-        item { ToggleRow(osEn("YouTube-rutorna på Neon Home öppnar Neon-läget", "YouTube tiles on Home open Neon mode"), osEn("Av: Googles egna YouTube- och YT Music-appar", "Off: Google's own YouTube and YT Music apps"), settings.homeTilesOpenNeon.also { rev }) { settings.homeTilesOpenNeon = !settings.homeTilesOpenNeon; rev++ } }
+        // (Neon Tokyo OS: there is no other YouTube for the tiles to open)
+        if (!os) item { ToggleRow(osEn("YouTube-rutorna på Neon Home öppnar Neon-läget", "YouTube tiles on Home open Neon mode"), osEn("Av: Googles egna YouTube- och YT Music-appar", "Off: Google's own YouTube and YT Music apps"), settings.homeTilesOpenNeon.also { rev }) { settings.homeTilesOpenNeon = !settings.homeTilesOpenNeon; rev++ } }
         item {
             Text(
-                osEn("Motorn kommer från SmartTube (GPL-3.0) och uppdateras automatiskt. Premium gäller som vanligt: ingen reklam blockeras här.", "The engine comes from SmartTube (GPL-3.0) and updates itself. Premium works as usual: no ads are blocked here."),
+                osEn("Motorn kommer från SmartTube (GPL-3.0) och uppdateras automatiskt. Premium gäller som vanligt: ingen reklam blockeras här.", "Built on SmartTube, free software (GPL-3.0). Your Premium works here."),
                 style = Yt.body(12.sp, Yt.Muted), modifier = Modifier.padding(top = 24.dp)
             )
         }
