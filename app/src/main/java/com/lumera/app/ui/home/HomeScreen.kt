@@ -1724,7 +1724,7 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             Text(text = display, style = textStyle, color = valueColor)
         }
 
-        item.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
+        item.imdbRating?.takeIf { it.isNotBlank() && (it.toFloatOrNull() ?: 1f) > 0f }?.let { rating ->
             HomeMetaDot()
             HomeImdbBadge()
             Text(text = rating, style = textStyle, color = valueColor)

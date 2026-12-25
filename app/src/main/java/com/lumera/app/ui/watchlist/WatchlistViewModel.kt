@@ -126,11 +126,18 @@ internal fun osWatchedLately(rows: List<com.lumera.app.data.model.WatchHistoryEn
         .take(max)
 
 /** When a title was last watched, as a caption says it: "Today", "Yesterday", "Monday", "21 Dec", "21 Dec 2025". */
+// (by the TV day, 05:00 to 05:00, as Coming up and Recordings: watched at 01:15 it said "Today"
+// under "Tonight 02:20", critic film round 43; its night past midnight is "Earlier tonight")
 internal fun osWatchedWhen(at: Long, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
-    val day = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
-    val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val turn = 5L * 60 * 60_000L
+    val day = java.time.Instant.ofEpochMilli(at - turn).atZone(zone).toLocalDate()
+    val today = java.time.Instant.ofEpochMilli(now - turn).atZone(zone).toLocalDate()
     val ago = java.time.temporal.ChronoUnit.DAYS.between(day, today)
+    val hour = java.time.Instant.ofEpochMilli(at).atZone(zone).hour
+    val small = java.time.Instant.ofEpochMilli(now).atZone(zone).hour < 5
     return when {
+        ago <= 0L && small && (hour >= 17 || hour < 5) -> "Earlier tonight"
+        ago <= 0L && small -> "Yesterday"
         ago <= 0L -> "Today"
         ago == 1L -> "Yesterday"
         ago < 7L -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)

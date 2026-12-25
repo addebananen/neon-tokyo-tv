@@ -383,26 +383,22 @@ internal fun OsLiveBanner(
                         else if (catchUp == 2) add("OK" to "Normal speed")
                         // (instant replay: said behind live, where it is the way about, and on the
                         // first banners; "30 s back, on" read as a riddle, critic film round 33)
+                        // (one set in one order for a live programme, on every banner: OK, ◀◀, ▶,
+                        // then ▲▼ where one of those is not; the first banners and the later ones
+                        // gave the same match two sets, critic film round 43)
                         if (replayable && fromStart != 0L) add("◀◀ ▶▶" to "30 s back or ahead")
-                        else if (replayable && hints) add("◀◀" to "Replay 30 s")
-                        // (behind live, Right goes back to it, and the key says so on every banner,
-                        // not only the first three: catching up it went from the banner while the
-                        // picture still ran behind, critic film batch 69 shots)
-                        // (the two ways on, the later programmes and the next channel, kept past the
-                        // first banners: a fresh tune showed "OK Start over" alone where the others
-                        // had three, critic film round 41)
-                        if (!hints) {
-                            add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
-                            if (count > 1) add("▲ ▼" to "Change channel")
-                        }
+                        else if (replayable) add("◀◀" to "Replay 30 s")
+                        // (behind live, Right goes back to it, and the key says so on every banner:
+                        // catching up it went from the banner while the picture still ran behind,
+                        // critic film batch 69 shots)
+                        add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
+                        if (count > 1) add("▲ ▼" to "Change channel")
                         if (hints) {
-                            // (looking ahead only works on the live picture)
-                            add("▶" to if (fromStart != 0L || behindMs > 1_000L) "Back to live" else "What's on later")
-                            if (count > 1) add("▲ ▼" to "Change channel")
                             if (count > 1) add("◀" to "Channels")
                             add("Hold OK" to if (favourite) "Remove from favourites" else "Add to favourites")
                         }
                     }
+                    // (three, the clock's height kept: a fourth key would grow the banner)
                     keys.take(3).forEach { (key, word) -> KeyHint(key, word) }
                 }
             }

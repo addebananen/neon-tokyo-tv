@@ -698,7 +698,9 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                         Spacer(Modifier.width(8.dp))
                         Row(
                             Modifier
-                                .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+                                // (navy, as the banner's and the guide's: light glass on the
+                                // picture hid the 5 dp dot, critic film round 43)
+                                .background(Color(0xE60A1426), RoundedCornerShape(50))
                                 .padding(horizontal = 8.dp, vertical = 1.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {

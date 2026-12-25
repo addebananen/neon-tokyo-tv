@@ -19,12 +19,23 @@ class OsCutTitleTest {
     @Test
     fun aLeadingArticleAloneGivesWayToTheRest() {
         assertEquals("Long\u2026", osCutTitle("The Long Winter", 4))
-        assertEquals("Long W\u2026", osCutTitle("The Long Winter", 6))
+        assertEquals("Long\u2026", osCutTitle("The Long Winter", 6))
         assertEquals("Hour\u2026", osCutTitle("An Hour Before", 4))
     }
 
     @Test
-    fun moreThanTheArticleKeepsIt() {
-        assertEquals("The Lon\u2026", osCutTitle("The Long Winter", 7))
+    fun theArticleAloneAsAWholeWordGivesWayToo() {
+        assertEquals("Long\u2026", osCutTitle("The Long Winter", 7))
+    }
+
+    @Test
+    fun cutAtAWholeWord() {
+        // (critic film round 43: "Ocean D…", "Dune: Pa…", "Football Tonig…")
+        assertEquals("Ocean\u2026", osCutTitle("Ocean Deep", 7))
+        assertEquals("Dune: Part\u2026", osCutTitle("Dune: Part Two", 12))
+        assertEquals("Dune\u2026", osCutTitle("Dune: Part Two", 8))
+        assertEquals("Football\u2026", osCutTitle("Football Tonight", 14))
+        // (one long word is cut inside it, not left blank)
+        assertEquals("Overt\u2026", osCutTitle("Overtime", 5))
     }
 }

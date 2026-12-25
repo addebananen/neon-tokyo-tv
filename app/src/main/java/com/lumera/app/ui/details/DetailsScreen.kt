@@ -877,7 +877,8 @@ private fun DetailsScreenBody(
                         }
                     }
 
-                    currentMovie.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
+                    // (OS: no "IMDb 0.0" for a title not out yet, read as the worst film there is, critic film round 43)
+                    currentMovie.imdbRating?.takeIf { it.isNotBlank() && (it.toFloatOrNull() ?: 1f) > 0f }?.let { rating ->
                         if (com.lumera.app.os.NeonOs.active) MetaDot(textColor) else Spacer(modifier = Modifier.width(4.dp))
                         ImdbBadge()
                         Text(
@@ -908,7 +909,7 @@ private fun DetailsScreenBody(
                         currentMovie.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
                         ageRating?.takeIf { it.isNotBlank() },
                         runtimeMin?.takeIf { type != "series" && it > 0 }?.let { m -> if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" },
-                        currentMovie.imdbRating?.takeIf { it.isNotBlank() }?.let { "IMDb $it" }
+                        currentMovie.imdbRating?.takeIf { it.isNotBlank() && (it.toFloatOrNull() ?: 1f) > 0f }?.let { "IMDb $it" }
                     ).joinToString("  ·  "),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         shadow = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 10f)

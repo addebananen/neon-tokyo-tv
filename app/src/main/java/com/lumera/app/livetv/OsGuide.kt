@@ -1027,20 +1027,44 @@ internal fun OsRecChip(now: Boolean, modifier: Modifier = Modifier) {
 internal val OsRecRed = Color(0xFFFF3B5C)
 
 /**
- * Where a guide title cut to fit ends: on its last whole letter with one "…" after it, never a
+ * Where a guide title cut to fit ends: on its last whole word with one "…" after it, never a
  * space and then the dots ("The …", "Paper …"); and when little more than a leading The, A or An
- * fits, the title without it ("Long W…"), critic film round 23.
+ * fits, the title without it ("Long…"), critic film rounds 23 and 43.
  */
 internal fun osCutTitle(title: String, visible: Int): String? {
     if (visible >= title.length) return null
-    val kept = title.take(visible.coerceAtLeast(0)).trimEnd()
     val article = Regex("^(the|a|an)\\s+", RegexOption.IGNORE_CASE).find(title)
+    val kept = title.take(visible.coerceAtLeast(0)).trimEnd()
     // (under three letters of the title's own after the article, "The Lo…", the article goes)
     if (article != null && kept.length - article.value.length < 3) {
         val rest = title.substring(article.value.length)
-        return rest.take(visible.coerceAtLeast(1)).trimEnd() + "\u2026"
+        return osWholeWords(rest, visible.coerceAtLeast(1))?.let { it + "\u2026" }
     }
-    return if (kept.isEmpty()) null else kept + "\u2026"
+    val words = osWholeWords(title, visible) ?: return null
+    // (a whole word that is the article alone gives way to the rest, "Long…")
+    if (article != null && words.equals(article.value.trim(), ignoreCase = true)) {
+        return osWholeWords(title.substring(article.value.length), visible)?.let { it + "\u2026" }
+    }
+    return words + "\u2026"
+}
+
+/**
+ * The first [visible] letters of [text] back to its last whole word, as the multiview's captions
+ * cut: "Ocean…", "Dune: Part…", not "Ocean D…" (critic film round 43), its dash or colon left off;
+ * a single word too long for the room is cut inside it, else nothing would show.
+ */
+internal fun osWholeWords(text: String, visible: Int): String? {
+    val kept = text.take(visible.coerceAtLeast(0)).trimEnd()
+    if (kept.isEmpty()) return null
+    val tail = charArrayOf('\u2013', '\u2014', '-', ':', ',', ';', '\u00B7', ' ')
+    val atBoundary = visible >= text.length || text[visible].isWhitespace() || text.getOrNull(visible - 1)?.isWhitespace() == true
+    if (atBoundary) return kept.trimEnd(*tail).ifEmpty { kept }
+    val space = kept.lastIndexOf(' ')
+    if (space > 0) {
+        val whole = kept.substring(0, space).trimEnd(*tail)
+        if (whole.count { it.isLetterOrDigit() } >= 3) return whole
+    }
+    return kept
 }
 
 /** A guide block's one-line title, cut by [osCutTitle] instead of the platform's dots. */

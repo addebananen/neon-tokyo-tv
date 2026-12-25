@@ -13,8 +13,12 @@ class OsWatchedTest {
 
     @Test
     fun saysWhenAsACaption() {
-        assertEquals("Today", osWatchedWhen(at(2026, 12, 24, 0), now, zone))
-        assertEquals("Yesterday", osWatchedWhen(at(2026, 12, 23), now, zone))
+        // (at 01:00 the evening and night are tonight's, by the TV day)
+        assertEquals("Earlier tonight", osWatchedWhen(at(2026, 12, 24, 0), now, zone))
+        assertEquals("Earlier tonight", osWatchedWhen(at(2026, 12, 23), now, zone))
+        assertEquals("Yesterday", osWatchedWhen(at(2026, 12, 23, 12), now, zone))
+        assertEquals("Yesterday", osWatchedWhen(at(2026, 12, 22), now, zone))
+        assertEquals("Today", osWatchedWhen(at(2026, 12, 24, 12), at(2026, 12, 24, 15), zone))
         assertEquals("Monday", osWatchedWhen(at(2026, 12, 21), now, zone))
         assertEquals("2 Dec", osWatchedWhen(at(2026, 12, 2), now, zone))
         assertEquals("20 Dec 2025", osWatchedWhen(at(2025, 12, 20), now, zone))
