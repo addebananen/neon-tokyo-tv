@@ -797,7 +797,7 @@ fun LiveTvPlayer(
                 val whenWords = if (time.firstOrNull()?.isDigit() == true) "${if (evening) "Tonight" else "Today"} $time" else time
                 ChoiceDialog(
                     title = p.title,
-                    subtitle = "$whenWords \u2013 ${hhmm(p.stop)}  \u00B7  ${channel.name}" + (osStartsIn(p.start, System.currentTimeMillis())?.let { "  \u00B7  $it" } ?: ""),
+                    subtitle = "$whenWords \u2013 ${hhmm(p.stop)}  \u00B7  ${channel.name}" + (osStartsIn(p.start, now)?.let { "  \u00B7  $it" } ?: ""),
                     logo = channel.logo.takeIf { it.isNotBlank() },
                     logoName = channel.name,
                     choices = buildList<Pair<String, () -> Unit>> {

@@ -300,14 +300,21 @@ private fun ComingUpTile(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(3.dp))
+            // (and how soon, where it fits: "· in 38 min", as every airing line in Live TV says it,
+            // critic film round 53; dropped again when it would cut the channel's name)
+            val soon = remember(u.key, u.at) {
+                if (u.kind == OsUpcoming.Kind.RECORD || u.kind == OsUpcoming.Kind.REMIND) com.lumera.app.livetv.osStartsIn(u.at, System.currentTimeMillis()) else null
+            }
+            var soonFits by remember(u.key, soon) { androidx.compose.runtime.mutableStateOf(soon != null) }
             Text(
-                "$whenWords  \u00B7  ${u.where}",
+                "$whenWords  \u00B7  ${u.where}" + (if (soonFits && soon != null) "  \u00B7  $soon" else ""),
                 fontFamily = com.lumera.app.ui.theme.GlassFamily,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,
                 color = ink.copy(alpha = if (focused) 0.7f else 0.6f),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (soonFits && it.hasVisualOverflow) soonFits = false }
             )
         }
     }

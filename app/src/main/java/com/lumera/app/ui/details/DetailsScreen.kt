@@ -1878,6 +1878,17 @@ private fun OsOnTvButton(title: String) {
     var menu by remember { mutableStateOf(false) }
     // (what the hold does now: after Record it cancels, critic film round 49)
     val holdWords = if (recording) "Hold to stop recording" else if (recSet) "Hold to cancel or remind" else "Hold to record or remind"
+    // (the page opened from this airing in Live TV: the focus here, not on Play, so the hint
+    // offers the airing the viewer came from, critic film round 53)
+    val onTvFocus = remember { FocusRequester() }
+    LaunchedEffect(channel.id, show.start) {
+        val from = com.lumera.app.livetv.OsTitleEntry.fromLive ?: return@LaunchedEffect
+        if (from != com.lumera.app.livetv.osTitleKey(title) && from != com.lumera.app.livetv.osTitleKey(show.title)) return@LaunchedEffect
+        com.lumera.app.livetv.OsTitleEntry.fromLive = null
+        // (after the page's own first focus on Play, which comes as its content is ready)
+        kotlinx.coroutines.delay(350)
+        if (runCatching { onTvFocus.requestFocus() }.isSuccess) android.util.Log.i("NeonFilm", "on tv: first focus, from Live TV")
+    }
     // (no hint under the open menu: it stood there still, critic film round 49; the button's own
     // words again once it closes, the focus back on it)
     var menuOpened by remember { mutableStateOf(false) }
@@ -1932,6 +1943,7 @@ private fun OsOnTvButton(title: String) {
         // to it, critic film round 36)
         alwaysLabel = com.lumera.app.os.NeonOs.active,
         alsoFits = if (recSet) recWords else (if (onNow) listOf(offer) else listOf(offer, set)).maxBy { it.length },
+        modifier = Modifier.focusRequester(onTvFocus),
         holdHint = holdWords,
         onHold = {
             android.util.Log.i("NeonFilm", "on tv: menu for ${show.title}")

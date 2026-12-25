@@ -23,3 +23,13 @@ interface OsTitleLookupEntryPoint {
 internal suspend fun osFindTitle(context: Context, name: String): TmdbTitleHit? = runCatching {
     EntryPointAccessors.fromApplication(context.applicationContext, OsTitleLookupEntryPoint::class.java).tmdb().findTitle(name)
 }.getOrNull()
+
+/**
+ * The page opened from a Live TV airing ("About the film" in the channel menu): its On TV button
+ * takes the first focus, not Play, so its hint offers the airing (record or remind) the viewer
+ * came from, not a film's sources (critic film round 53). Read once by the page, then cleared.
+ */
+internal object OsTitleEntry {
+    @Volatile
+    var fromLive: String? = null
+}

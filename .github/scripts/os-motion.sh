@@ -1045,7 +1045,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   else
     echo "::warning::the focus never reached Cinema Blue"
   fi
-  adb logcat -d -s NeonLive:* | grep "menu: pages\|menu: open the page" | tail -n 3 > "$OUT/about-film-log.txt"
+  adb logcat -d -s NeonLive:* NeonFilm:* | grep "menu: pages\|menu: open the page\|first focus" | tail -n 4 > "$OUT/about-film-log.txt"
   grep -q "menu: open the page of Dune" "$OUT/about-film-log.txt" || echo "::warning::the channel menu never opened Dune's page"
 fi
 key BACK; sleep 1; key BACK; sleep 1

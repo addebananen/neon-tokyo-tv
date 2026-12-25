@@ -43,6 +43,19 @@ class MultiviewSpotsTest {
     }
 
     @Test
+    fun twoStackedStandWithinTheBigPicture() {
+        for (framed in 0 until 3) {
+            val s = multiviewSpots(3, featured = true, framed = framed, full = full, tall = tall)
+            val big = s[framed]
+            val side = s.filterIndexed { i, _ -> i != framed }
+            val bigFoot = big.y + big.w * 9f / 16f
+            assertTrue(side.all { it.y >= big.y - 0.01f })
+            assertEquals(bigFoot, side.maxOf { it.y + it.w * 9f / 16f }, 0.01f)
+            fits(s)
+        }
+    }
+
+    @Test
     fun fourInASquare() {
         val s = multiviewSpots(4, featured = false, framed = 0, full = full, tall = tall)
         assertEquals(s[0].y, s[1].y, 0.01f)

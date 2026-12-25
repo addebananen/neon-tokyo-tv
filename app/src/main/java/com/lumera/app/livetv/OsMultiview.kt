@@ -446,10 +446,13 @@ internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float,
         val k = n - 1
         var small = if (k <= 2) 276f else 222f
         while (small > 120f && k * h(small) + (k - 1) * MV_GAP > zone) small -= 2f
-        var big = full - MV_GAP - small
         // (lines under the stacked one too when it stands alone and has the room)
         val smallInfo = k == 1
-        if (h(big) + MV_INFO > zone) big = (zone - MV_INFO) * 16f / 9f
+        fun bigFor(s: Float) = (full - MV_GAP - s).let { b -> if (h(b) + MV_INFO > zone) (zone - MV_INFO) * 16f / 9f else b }
+        // (two stacked: no taller than the big picture, their foot on its foot: at 276 the column
+        // stood 13 px below the big picture's frame, critic film round 53)
+        if (k == 2) while (small > 120f && k * h(small) + (k - 1) * MV_GAP > h(bigFor(small))) small -= 2f
+        val big = bigFor(small)
         val stack = k * h(small) + (k - 1) * MV_GAP + if (smallInfo) MV_INFO else 0f
         val block = maxOf(h(big) + MV_INFO, stack)
         val x0 = (full - (big + MV_GAP + small)) / 2f
@@ -759,7 +762,9 @@ private fun MultiviewTile(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    // (none on a tile with no picture: its card names the channel in the middle, and
+                    // "N1" stood twice in one tile, critic film round 53; the mute mark stays)
+                    if (!failed) Text(
                         words,
                         color = Color.White.copy(alpha = 0.9f),
                         style = style,

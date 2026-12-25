@@ -697,13 +697,48 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(100); runCatching { keys.requestFocus() } }
     BackHandler { onCancel() }
+    // (the welcome's own Deep Blue behind the first step, dimmed under the keys: the step after
+    // the neon start stood on a plain blur, a page of another app, critic film round 53)
+    Box(Modifier.fillMaxSize()) {
+    if (initialName.isEmpty()) {
+        Image(
+            painter = painterResource(com.lumera.app.R.drawable.home_style_deepblue),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = 1.4f
+                scaleY = 1.4f
+                translationX = size.width * 0.18f
+            }
+        )
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                drawRect(Color(0xB3040A1C))
+                drawRect(Brush.radialGradient(listOf(Color(0x66040A1C), Color.Transparent), center = center, radius = size.minDimension * 0.75f))
+            }
+        )
+    }
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (initialName.isEmpty()) {
-            Text("Step 1 of 3", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f))
+            // (with three dots for the three steps, the first lit, on the line's own height so the
+            // keys keep their place inside the title-safe line, critic film round 53)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                repeat(3) { i ->
+                    Box(
+                        Modifier
+                            .padding(end = 6.dp)
+                            .size(width = if (i == 0) 18.dp else 6.dp, height = 6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (i == 0) NeonPalette.Cyan.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.28f))
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text("Step 1 of 3", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f))
+            }
             Spacer(Modifier.height(4.dp))
         }
         Text(
@@ -766,6 +801,7 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
             onDone = { onNext(nameState.value.trim()) },
             entryRequester = keys
         )
+    }
     }
 }
 

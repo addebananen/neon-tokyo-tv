@@ -1176,6 +1176,7 @@ fun LiveTvScreen(
                     if (!aboutShown.add(p.title)) return
                     add("${if (hit.type == "series") "About the series" else "About the film"}" to {
                         android.util.Log.i("NeonLive", "menu: open the page of ${p.title} (${hit.type} ${hit.tmdbId})")
+                        OsTitleEntry.fromLive = osTitleKey(hit.name)
                         onOpenTitle?.invoke(hit)
                         Unit
                     })
@@ -1188,7 +1189,9 @@ fun LiveTvScreen(
                     if (recordable) { recordLine(onNowP, ""); everyLine(onNowP) }
                     // (a dot between the time and the title, as the list and the guide's head write
                     // it, critic film round 24)
-                    add("${CHOICE_HEAD}Next  ·  ${hhmm(nextP!!.start)}  ·  ${nextP.title}" to {})
+                    // (and how soon, as the guide's own menu says it for the same programme:
+                    // "NEXT · 13:13 · IN 38 MIN · SHL STUDIO", critic film round 53)
+                    add("${CHOICE_HEAD}Next  ·  ${hhmm(nextP!!.start)}${osStartsIn(nextP.start, System.currentTimeMillis())?.let { "  ·  $it" } ?: ""}  ·  ${nextP.title}" to {})
                     aboutLine(nextP)
                     // (Record before Remind me, as in every menu of the OS: the title page's and the
                     // look-ahead's said them the other way round, critic film round 51)
@@ -1271,7 +1274,7 @@ fun LiveTvScreen(
                             // channel only when it is another, critic film round 52)
                             val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)} \u2013 ${hhmm(o.stop)}" +
                                 (if (!here) "  \u00B7  ${c.name}" else "") + (osStartsIn(o.start, tMenu)?.let { "  \u00B7  $it" } ?: "")
-                            add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set  \u00B7  OK takes it off" else "$CHOICE_ON_FOCUS" + "OK reminds you of this one"}" to {
+                            add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set$CHOICE_ON_FOCUS" + "OK takes it off" else "$CHOICE_ON_FOCUS" + "OK reminds you of this one"}" to {
                                 val on = LiveReminders.toggle(LiveReminders.Reminder(c.id, c.name, o.title, o.start))
                                 android.util.Log.i("NeonLive", "also on: ${o.title} ${hhmm(o.start)} on ${c.name}, reminder ${if (on) "set" else "off"}")
                                 Unit
@@ -1287,6 +1290,7 @@ fun LiveTvScreen(
                     if (t in aboutShown) return@forEach
                     add("${if (hit.type == "series") "About the series" else "About the film"}  \u00B7  $t" to {
                         android.util.Log.i("NeonLive", "menu: open the page of $t (${hit.type} ${hit.tmdbId})")
+                        OsTitleEntry.fromLive = osTitleKey(hit.name)
                         onOpenTitle?.invoke(hit)
                         Unit
                     })
@@ -1426,7 +1430,12 @@ fun LiveTvScreen(
                     val every = LiveRecordings.follows(r.channelId, r.title)
                     // ("Every time" first, as Coming up's head says it: at the line's end here,
                     // critic film round 42)
-                    (if (every) 'e' else 's') to "${r.title}\n${if (every) "Every time  \u00B7  " else ""}${at(r)}"
+                    // (and its whole airing, as every other airing line says it: "Today 15:23 ·
+                    // Nordic Sport" was the last in the short form, critic film round 53)
+                    val t = System.currentTimeMillis()
+                    val ahead = "${osDayWord(r.start, t, day)} ${hhmm(r.start)} \u2013 ${hhmm(r.stop)}  \u00B7  ${r.channelName}" +
+                        (osStartsIn(r.start, t)?.let { "  \u00B7  $it" } ?: "")
+                    (if (every) 'e' else 's') to "${r.title}\n${if (every) "Every time  \u00B7  " else ""}$ahead"
                 }
                 // (where it was left, "12 min left", as Continue watching says it)
                 fun left(r: LiveRecordings.Recording): String {
@@ -2371,8 +2380,30 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
             // under every airing, critic film round 31)
             // (a line that opens with the arrow keys draws them as a small keycap, as every other
             // hint does: "◄ ► changes how many are kept" was two bare glyphs, critic film round 41)
-            val line = below.removePrefix(CHOICE_ON_FOCUS)
+            // (words kept on every line, then a key's words on the line in focus only, after the
+            // mark in the middle: "Reminder set · OK takes it off" stood under each AGAIN line
+            // while the focus was on TEAMS, its OK a plain word, critic film round 53)
+            val whole = below.removePrefix(CHOICE_ON_FOCUS)
+            val cut = whole.indexOf(CHOICE_ON_FOCUS)
+            val line = if (cut > 0) whole.substring(0, cut) else whole
+            val tail = if (cut > 0) whole.substring(cut + CHOICE_ON_FOCUS.length) else null
             val arrows = "\u25C0 \u25B6 "
+            // (and one that opens with OK, its keycap: "OK reminds you of this one" was the one
+            // hint in plain words, critic film round 45)
+            @Composable
+            fun okCap() {
+                Box(
+                    Modifier
+                        .height(18.dp)
+                        .background(ink.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
+                        .border(1.dp, ink.copy(alpha = 0.18f), RoundedCornerShape(5.dp))
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("OK", color = ink.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                }
+                Spacer(Modifier.width(6.dp))
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = if (onFocusOnly) Modifier.graphicsLayer { alpha = lit } else Modifier
@@ -2393,26 +2424,23 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                     }
                     Spacer(Modifier.width(6.dp))
                 }
-                // (and one that opens with OK, its keycap: "OK reminds you of this one" was the one
-                // hint in plain words, critic film round 45)
                 val okKey = line.startsWith("OK ")
-                if (okKey) {
-                    Box(
-                        Modifier
-                            .height(18.dp)
-                            .background(ink.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
-                            .border(1.dp, ink.copy(alpha = 0.18f), RoundedCornerShape(5.dp))
-                            .padding(horizontal = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("OK", color = ink.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                }
+                if (okKey) okCap()
                 Text(
                     line.removePrefix(arrows).let { if (okKey) it.removePrefix("OK ") else it },
                     color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+                if (tail != null) {
+                    Row(Modifier.graphicsLayer { alpha = lit }, verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.width(12.dp))
+                        val tailOk = tail.startsWith("OK ")
+                        if (tailOk) okCap()
+                        Text(
+                            if (tailOk) tail.removePrefix("OK ") else tail,
+                            color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }

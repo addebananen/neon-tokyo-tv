@@ -631,7 +631,9 @@ internal fun OsSearch(
                         // says why: "fu" with "Popular films" under it read as a search that
                         // found nothing, critic film round 32)
                         note = state.query.trim().length.takeIf { !searching && it in 1..2 }?.let { n ->
-                            (if (n == 1) "Two more letters" else "One more letter") + " to search for \u201C${state.query.trim()}\u201D"
+                            // (an ask, not a count: "Two more letters to search for "f"" read as a
+                            // rule the page kept, critic film round 53)
+                            (if (n == 1) "Type 2 more letters" else "Type 1 more letter") + " to search for \u201C${state.query.trim()}\u201D"
                         },
                         // (none under a wish: "funny" brought "2 Hours of BrewStew" and fail clips
                         // under the comedies it was read as, critic film round 34)
