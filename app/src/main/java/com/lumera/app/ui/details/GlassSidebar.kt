@@ -308,7 +308,8 @@ fun EpisodesContent(
     onSeasonChange: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val seasons = remember(videos) { videos.filter { it.season > 0 }.groupBy { it.season }.toSortedMap() }
+    // (an add-on may list an episode twice; the list is keyed by it, and the same key twice ends the app)
+    val seasons = remember(videos) { videos.filter { it.season > 0 }.distinctBy { Triple(it.season, it.episode, it.id) }.groupBy { it.season }.toSortedMap() }
     var selectedSeason by remember(savedSeason) { mutableIntStateOf(savedSeason ?: seasons.keys.minOrNull() ?: 1) }
     val episodes = seasons[selectedSeason] ?: emptyList()
 

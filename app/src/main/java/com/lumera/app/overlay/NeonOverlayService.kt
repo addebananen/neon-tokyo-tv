@@ -90,7 +90,7 @@ class NeonOverlayService : AccessibilityService() {
     private var bindFound = false
 
     private fun keyLooper(): Looper =
-        keyThread?.looper ?: HandlerThread("NeonKeys", Process.THREAD_PRIORITY_URGENT_DISPLAY).also {
+        keyThread?.looper ?: com.lumera.app.os.OsLane("NeonKeys", Process.THREAD_PRIORITY_URGENT_DISPLAY).also {
             it.start()
             keyThread = it
         }.looper

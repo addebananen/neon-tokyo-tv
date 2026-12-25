@@ -107,11 +107,11 @@ class TmdbMetadataService @Inject constructor(
             val productionCompanies = details?.productionCompanies.orEmpty().mapNotNull { company ->
                 val name = company.name?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 TmdbCompanyInfo(name = name, logo = buildImageUrl(company.logoPath, "w300"), tmdbId = company.id)
-            }
+            }.distinctBy { it.tmdbId to it.name }
             val networks = details?.networks.orEmpty().mapNotNull { network ->
                 val name = network.name?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 TmdbCompanyInfo(name = name, logo = buildImageUrl(network.logoPath, "w300"), tmdbId = network.id)
-            }
+            }.distinctBy { it.tmdbId to it.name }
 
             val poster = buildImageUrl(details?.posterPath, "w500")
             val backdrop = buildImageUrl(details?.backdropPath, "w1280")
@@ -126,7 +126,9 @@ class TmdbMetadataService @Inject constructor(
                     photo = buildImageUrl(member.profilePath, "w500"),
                     tmdbId = member.id
                 )
-            }
+                // (one actor in two parts is listed twice, and the cast row is keyed by the person:
+                // the same key twice ends the app)
+            }.distinctBy { it.tmdbId ?: it.name.lowercase() }
 
             // Crew: creators (TV), directors (movies), writers
             val creatorMembers = if (tmdbType == "tv") {
@@ -281,7 +283,7 @@ class TmdbMetadataService @Inject constructor(
                     return@withContext items
                 }
             }
-            val rawResults = recommendations?.results.orEmpty().filter { it.id > 0 }
+            val rawResults = recommendations?.results.orEmpty().filter { it.id > 0 }.distinctBy { it.id }
 
             val sorted = rawResults.sortedWith(
                 compareByDescending<TmdbRecommendationResult> {
@@ -436,7 +438,7 @@ class TmdbMetadataService @Inject constructor(
 
         try {
             val collection = tmdbApi.getCollectionDetails(collectionId, apiKey, normalizedLanguage).body()
-            val parts = collection?.parts.orEmpty().sortedBy { it.releaseDate ?: "9999" }
+            val parts = collection?.parts.orEmpty().distinctBy { it.id }.sortedBy { it.releaseDate ?: "9999" }
 
             val items = parts.mapNotNull { part ->
                 val title = part.title ?: return@mapNotNull null
@@ -576,6 +578,7 @@ class TmdbMetadataService @Inject constructor(
             // Prioritize: official trailers > trailers > teasers > others
             results
                 .filter { it.site.equals("YouTube", ignoreCase = true) && !it.key.isNullOrBlank() }
+                .distinctBy { it.key }
                 .sortedWith(
                     compareByDescending<TmdbVideoResult> { it.official == true }
                         .thenByDescending { it.type.equals("Trailer", ignoreCase = true) }

@@ -99,7 +99,8 @@ internal fun OsEpisodeShelf(
     /** This profile keeps what lies ahead hidden: the stills and stories of the unseen episodes after [upNext]. */
     hideAhead: Boolean = false
 ) {
-    val seasons = remember(videos) { videos.filter { it.season > 0 }.groupBy { it.season }.toSortedMap() }
+    // (an add-on may list an episode twice; the row is keyed by it, and the same key twice ends the app)
+    val seasons = remember(videos) { videos.filter { it.season > 0 }.distinctBy { Triple(it.season, it.episode, it.id) }.groupBy { it.season }.toSortedMap() }
     if (seasons.isEmpty()) return
     val startSeason = remember(seasons, upNext) { upNext?.season?.takeIf { it in seasons } ?: seasons.firstKey() }
     var season by remember(seasons) { mutableIntStateOf(startSeason) }

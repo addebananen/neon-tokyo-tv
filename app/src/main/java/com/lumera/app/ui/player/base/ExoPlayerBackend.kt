@@ -1689,7 +1689,10 @@ class ExoPlayerBackend(
                 when (trackType) {
                     C.TRACK_TYPE_AUDIO -> {
                         if (!isSupported) continue
+                        // (a stream may give two tracks one id; the menu's list is keyed by it, and the same
+                        // key twice ends the app)
                         val id = stableTrackId("a", groupIndex, trackIndex, format.id)
+                            .let { if (it in audioTrackLocators) "$it:g$groupIndex:t$trackIndex" else it }
                         val selected = group.isTrackSelected(trackIndex)
                         audioTrackLocators[id] = TrackLocator(mediaTrackGroup, trackIndex)
                         if (selected) selectedAudioId = id
@@ -1712,7 +1715,8 @@ class ExoPlayerBackend(
                                 claimedExternalIds = claimedExternalSubtitleIds
                             )
                         }
-                        val id = matchedExternalId ?: rawId
+                        val id = (matchedExternalId ?: rawId)
+                            .let { if (it in subtitleTrackLocators) "$it:g$groupIndex:t$trackIndex" else it }
                         val selected = group.isTrackSelected(trackIndex)
                         val externalSubtitle = externalSubtitleSources[id]
                         if (externalSubtitle != null) {

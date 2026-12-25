@@ -952,7 +952,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        poweringOff || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { super.dispatchKeyEvent(it) }
+        poweringOff || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         com.lumera.app.os.OsSounds.init(this)

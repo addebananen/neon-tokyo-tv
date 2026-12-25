@@ -9,7 +9,6 @@ import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
@@ -44,7 +43,7 @@ internal class NeonGlassRenderer private constructor() {
     lateinit var input: Surface
         private set
 
-    private val thread = HandlerThread("NeonGlass").apply { start() }
+    private val thread = com.lumera.app.os.OsLane("NeonGlass").apply { start() }
     private val handler = Handler(thread.looper)
     private val panes = AtomicReference(FloatArray(0))
     @Volatile private var videoAspect = 0f
@@ -161,7 +160,16 @@ internal class NeonGlassRenderer private constructor() {
             // While Home's own frames draw the glass ([drawNow], panes moving: once a vsync), this
             // callback's draw would be a second full relit pass in the same 16 ms; the film's new
             // frame goes in with Home's next one instead. Once the panes rest it draws again.
-            if (SystemClock.elapsedRealtime() - askedDrawAt >= ASKED_SKIP_MS) tick()
+            if (SystemClock.elapsedRealtime() - askedDrawAt >= ASKED_SKIP_MS) {
+                try {
+                    tick()
+                } catch (e: Throwable) {
+                    // (the thread goes on after a fault on the box, see OsLane: so do its vsyncs)
+                    ticking = false
+                    handler.post(stillWake)
+                    throw e
+                }
+            }
             // No screen to draw on (Home behind an app, the screen off) and no film frame waiting:
             // the vsync callbacks stop, rather than wake this thread 60 times a second for hours;
             // a new surface ([attach]) or a film frame starts them again ([wake])

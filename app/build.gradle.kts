@@ -299,6 +299,52 @@ abstract class OsManifestPermissions : DefaultTask() {
     }
 }
 
+/**
+ * Neon Tokyo OS: a FocusRequester asked while its control isn't on the screen (a card scrolled
+ * away, a list that came back empty, a sheet closing) throws, and on the box that took Home and the
+ * film playing down with it; about a hundred places ask with no guard, in every app. Each call in
+ * the app's own classes goes through OsFocus instead, which drops the ask and says so in the
+ * journal. A call already inside a try keeps its throw: the code round it may count on it.
+ */
+abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisitorFactory<com.android.build.api.instrumentation.InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: com.android.build.api.instrumentation.ClassData): Boolean =
+        classData.className.startsWith("com.lumera.app.") && classData.className != "com.lumera.app.os.OsFocus"
+
+    override fun createClassVisitor(
+        classContext: com.android.build.api.instrumentation.ClassContext,
+        nextClassVisitor: org.objectweb.asm.ClassVisitor
+    ): org.objectweb.asm.ClassVisitor = Classes(nextClassVisitor)
+
+    class Classes(next: org.objectweb.asm.ClassVisitor) : org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
+        override fun visitMethod(access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?): org.objectweb.asm.MethodVisitor? =
+            super.visitMethod(access, name, descriptor, signature, exceptions)?.let { Calls(it) }
+    }
+
+    class Calls(next: org.objectweb.asm.MethodVisitor) : org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
+        // (a class reader names every try before the first instruction)
+        private val tries = ArrayList<Pair<org.objectweb.asm.Label, org.objectweb.asm.Label>>()
+        private val open = ArrayList<Pair<org.objectweb.asm.Label, org.objectweb.asm.Label>>()
+
+        override fun visitTryCatchBlock(start: org.objectweb.asm.Label, end: org.objectweb.asm.Label, handler: org.objectweb.asm.Label, type: String?) {
+            // (no type: a finally, which throws on)
+            if (type != null) tries += start to end
+            super.visitTryCatchBlock(start, end, handler, type)
+        }
+
+        override fun visitLabel(label: org.objectweb.asm.Label) {
+            open.removeAll { it.second === label }
+            open += tries.filter { it.first === label }
+            super.visitLabel(label)
+        }
+
+        override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
+            if (open.isEmpty() && owner == "androidx/compose/ui/focus/FocusRequester" && name == "requestFocus" && descriptor == "()V") {
+                super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsFocus", "request", "(Landroidx/compose/ui/focus/FocusRequester;)V", false)
+            } else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+        }
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(phoneRemoteAssets, PhoneRemoteAssets::outputDir)
@@ -307,6 +353,8 @@ androidComponents {
             variant.sources.assets?.addGeneratedSourceDirectory(osLiteAssets, OsLiteAssets::outputDir)
         }
         if ((project.findProperty("ntEdition") as String?) == "os") {
+            variant.instrumentation.transformClassesWith(FocusGuard::class.java, com.android.build.api.instrumentation.InstrumentationScope.PROJECT) {}
+            variant.instrumentation.setAsmFramesComputationMode(com.android.build.api.instrumentation.FramesComputationMode.COPY_FRAMES)
             val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
             val task = project.tasks.register<OsManifestPermissions>(name)
             variant.artifacts.use(task)

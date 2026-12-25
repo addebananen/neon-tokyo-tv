@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.launch
 
 /**
  * Neon Tokyo OS's health journal: what went wrong on the box, kept on the box, so a crash, a
@@ -175,6 +176,14 @@ object OsHealth {
         io.execute { write(text) }
     }
 
+    private val focusMisses = HashSet<String>()
+
+    /** A focus asked of something that isn't on the screen (OsFocus): where from, once each. */
+    fun focusMissed(e: Throwable) {
+        val from = e.stackTrace.firstOrNull { it.className.startsWith("com.lumera.app.") && !it.className.endsWith(".OsFocus") }?.toString() ?: "?"
+        if (synchronized(focusMisses) { focusMisses.size < 40 && focusMisses.add(from) }) note("focus asked of what isn't on the screen, at $from")
+    }
+
     // --- crashes and how the process last ended ------------------------------------------------
 
     /**
@@ -187,13 +196,42 @@ object OsHealth {
     fun guard(where: String): CoroutineContext =
         if (!NeonOs.active) EmptyCoroutineContext
         else CoroutineExceptionHandler { _, e ->
-            Log.e(TAG, "CAUGHT in $where", e)
-            note("CAUGHT in $where (the OS kept running)\n" + Log.getStackTraceString(e).take(6_000))
+            caught(where, e)
+        }
+
+    /** An exception that was lived through on the box; the CI's health pass counts each as a failure. */
+    fun caught(where: String, e: Throwable) {
+        // (the pass's own, thrown to see that the box lives on)
+        if (testing && e.message == OsSurvive.TEST) Log.i(TAG, "lived through the test's exception in $where")
+        else note("CAUGHT in $where (the OS kept running)\n" + Log.getStackTraceString(e).take(6_000))
+    }
+
+    /**
+     * Work a screen waits for behind it (lists read as root, a folder scanned, pictures fetched).
+     * An exception in a coroutine the screen itself launched ends all of Compose's drawing, and
+     * the process with it; on the box it costs this work's result alone ([otherwise]).
+     */
+    suspend fun <T> behind(where: String, otherwise: T, work: suspend kotlinx.coroutines.CoroutineScope.() -> T): T =
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO, work)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!NeonOs.box) throw e
+            caught(where, e)
+            otherwise
         }
 
     private fun crashes() {
         val before = Thread.getDefaultUncaughtExceptionHandler()
+        val mainThread = Looper.getMainLooper().thread
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            // (the box: only that thread's or coroutine's work is lost, see OsSurvive; counted by
+            // the CI's health pass like every other exception caught)
+            if (NeonOs.box && OsSurvive.keeps(thread === mainThread, thread is android.os.HandlerThread, OsSurvive.ends(Thread.currentThread().stackTrace), e)) {
+                runCatching { caught("thread ${thread.name}", e) }
+                return@setDefaultUncaughtExceptionHandler
+            }
             // Written here and now: the process is about to go
             runCatching {
                 val d = journal()
@@ -476,6 +514,22 @@ object OsHealth {
                     "sample" -> io.execute { sample(label) }
                     "strict" -> io.execute { strictSummary() }
                     "heap" -> io.execute { heap() }
+                    // (what nobody caught, on a thread and in coroutines: the process lives on)
+                    "throw" -> {
+                        kotlin.concurrent.thread(name = "neon-health-test") { error(OsSurvive.TEST) }
+                        for (on in listOf(kotlinx.coroutines.Dispatchers.Main, kotlinx.coroutines.Dispatchers.IO)) {
+                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + on).launch { error(OsSurvive.TEST) }
+                        }
+                        // (a queue's thread goes on to the next message)
+                        val lane = OsLane("neon-test-lane").apply { start() }
+                        android.os.Handler(lane.looper).run {
+                            post { error(OsSurvive.TEST) }
+                            post { Log.i(TAG, "lived through the lane's exception, its next message ran"); lane.quit() }
+                        }
+                        // (and a focus asked of nothing on the screen: here it would end the process)
+                        androidx.compose.ui.focus.FocusRequester().requestFocus()
+                        Log.i(TAG, "lived through a focus asked of nothing")
+                    }
                     // (the film app's warm start in the test: its screen finished in the running
                     // process, as Android's "don't keep activities" would; the shell's setting of
                     // it alone is only read as the system starts, run 544 found it brought HOT)

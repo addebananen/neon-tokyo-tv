@@ -28,7 +28,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.provider.MediaStore
@@ -509,7 +508,7 @@ private class Replay(
         keepUs,
         offHeapStore(((bitRate / 8L + 20_000L) * (keepUs / 1_000_000L + 4L) * 115L / 100L).coerceIn(4L shl 20, 512L shl 20).toInt())
     )
-    private val thread = HandlerThread("replay-video").apply { start() }
+    private val thread = com.lumera.app.os.OsLane("replay-video").apply { start() }
     private val handler = Handler(thread.looper)
     private val video: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     @Volatile private var running = true

@@ -507,6 +507,25 @@ tide_check() {
 tide_note="not run"
 tide_check
 
+# --- 4c. An exception nobody caught ------------------------------------------------------------------
+# On the box a fault on a background thread or in one coroutine costs that work alone, not Home and
+# the film playing (OsSurvive). The probe throws a thread's, a coroutine's on main and one on IO,
+# one in a queue's thread (OsLane, whose next message must run) and asks the focus of something that
+# isn't on the screen (OsFocus). (After the crash buffer was read: the thread's end is written there
+# as a crash.)
+if [ -z "$LITE" ]; then
+  start_home > /dev/null; sleep 5
+  p0=$(adb shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
+  adb logcat -c 2>/dev/null || true
+  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do throw > /dev/null 2>&1; sleep 6
+  p1=$(adb shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
+  lived=$(adb logcat -d -s NeonHealth:I 2>/dev/null | grep -c "lived through " || true)
+  if [ -z "$p1" ] || [ "$p0" != "$p1" ]; then fail "an exception on a background thread or in a coroutine took the whole OS down (pid ${p0:-none} -> ${p1:-none})"
+  elif [ "${lived:-0}" -ne 6 ]; then fail "only ${lived:-0} of the probe's 6 lines about uncaught exceptions were lived through"
+  else echo "uncaught exceptions: all lived through, pid $p1"; fi
+  lived_note="${lived:-0} of 6 lines: lived through"
+fi
+
 # --- 5. The summary ----------------------------------------------------------------------------------
 md "## Memory and resources per round (after two full GCs)"
 md ""
@@ -599,6 +618,8 @@ md "- Half size, stretched: $tide_note"
 md ""
 md "## Problems"
 md ""
+md "- Uncaught exceptions thrown by the probe (a thread's, a coroutine's on main and on IO, a queue's, a focus asked of nothing): ${lived_note:-not run}"
+md "- Focus asked of what isn't on the screen, in the walk: $(grep -c "focus asked of what isn't on the screen" "$OUT/health-log.txt" || true) place(s) $(grep -o "isn't on the screen, at .*" "$OUT/health-log.txt" | sed 's/.*at com.lumera.app.//' | sort -u | head -8 | tr '\n' ' ')"
 md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (in its own code: $(echo "${anrs_code:-}" | grep -c .), waiting on the emulator's draw or idle: ${anrs_draw:-0}; all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls${stall_kinds:+ (RenderThread in the dumps: $stall_kinds)} · StrictMode kinds: $kinds"
 [ "${caught:-0}" -gt 0 ] && fail "the OS caught $caught exception(s) that would have crashed it: $(grep -m 3 "NeonHealth: CAUGHT in " "$OUT/health-log.txt" | sed 's/.*NeonHealth: //' | tr '\n' ' ')"
 [ "${crashes:-0}" -gt 0 ] && fail "the OS app crashed $crashes time(s): $(grep -A3 "Process: $PKG," "$OUT/health-crashes.txt" | head -4 | tr '\n' ' ')"

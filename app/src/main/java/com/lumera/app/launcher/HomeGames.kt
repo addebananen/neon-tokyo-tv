@@ -115,7 +115,7 @@ internal fun GamesTab(
     var streamed by remember { mutableStateOf(emptyList<com.lumera.app.os.OsShortcuts.Entry>()) }
     LaunchedEffect(demo, shortcutsChanged) {
         com.lumera.app.os.OsShortcuts.watch(context.applicationContext)
-        streamed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.OsShortcuts.load(context) }
+        streamed = com.lumera.app.os.OsHealth.behind("the Games tab (shortcuts)", emptyList()) { com.lumera.app.os.OsShortcuts.load(context) }
     }
     // (an app that gave the tab its shortcuts is on the box, so it isn't offered to get)
     val installed = remember(apps, games, streamed) { ((apps + games).map { it.packageName } + streamed.map { it.pkg }).toSet() }
@@ -147,7 +147,7 @@ internal fun GamesTab(
     val classics = com.lumera.app.os.RetroLibrary.now
     val classicRow = remember(classics) { com.lumera.app.os.RetroLibrary.row(classics) }
     LaunchedEffect(demo) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        com.lumera.app.os.OsHealth.behind("the Games tab (classics)", Unit) {
             val l = com.lumera.app.os.RetroLibrary.load(context, freshMs = if (demo) 0L else 10 * 60_000L)
             com.lumera.app.os.RetroLibrary.fetchArt(context, com.lumera.app.os.RetroLibrary.row(l))
             // The players RetroArch has none for, fetched behind, so a game sent to the box plays
@@ -159,7 +159,7 @@ internal fun GamesTab(
     // Moonlight set up for the box behind as the tab opens (4K 60, HDR, the pads' motion), the
     // first time and when the box changes between a cable and Wi-Fi
     LaunchedEffect(Unit) {
-        if (!demo) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (!demo) com.lumera.app.os.OsHealth.behind("the Games tab (Moonlight)", Unit) {
             com.lumera.app.os.PcFinder.moonlight(context)?.let { com.lumera.app.os.MoonlightTune.ensure(context.applicationContext, it) }
         }
     }
@@ -167,7 +167,7 @@ internal fun GamesTab(
     // their Steam art brought into the cache
     val pcLibrary = com.lumera.app.os.PcLibrary.now
     LaunchedEffect(demo) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        com.lumera.app.os.OsHealth.behind("the Games tab (PC games)", Unit) {
             val l = com.lumera.app.os.PcLibrary.load(context, freshMs = if (demo) 0L else 10 * 60_000L)
             com.lumera.app.os.SteamArt.fetch(context, l.games.filter { !it.isFrontEnd }.take(12).map { it.title })
         }

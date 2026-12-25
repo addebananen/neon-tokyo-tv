@@ -232,7 +232,7 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
     DisposableEffect(Unit) { onDispose { Log.i("ClassicGames", "closed") } }
     // The boxes of what is shown, brought into the cache as the console is chosen
     LaunchedEffect(shown) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RetroLibrary.fetchArt(context, shown) }
+        com.lumera.app.os.OsHealth.behind("the classics' boxes", Unit) { RetroLibrary.fetchArt(context, shown) }
     }
     VeilsHome()
 
