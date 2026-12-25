@@ -9,6 +9,7 @@ import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
 import com.liskovsoft.youtubeapi.auth.V2.AuthService;
 import com.liskovsoft.googlecommon.common.models.auth.AccessToken;
+import com.liskovsoft.googlecommon.common.helpers.NeonEdition;
 import com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper;
 import com.liskovsoft.googlecommon.service.oauth.YouTubeAccount;
 import com.liskovsoft.youtubeapi.service.internal.YouTubeAccountManager;
@@ -16,6 +17,8 @@ import io.reactivex.Observable;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class YouTubeSignInService implements SignInService {
     private static final String TAG = YouTubeSignInService.class.getSimpleName();
@@ -24,12 +27,18 @@ public class YouTubeSignInService implements SignInService {
     private final YouTubeAccountManager mAccountManager;
     private String mCachedAuthorizationHeader;
     private long mCacheUpdateTime;
+    /** Neon Tokyo: open once the accounts kept on the device are read (on a thread of their own) */
+    private final CountDownLatch mAccountsRead = new CountDownLatch(1);
 
     private YouTubeSignInService() {
         mAccountManager = YouTubeAccountManager.instance(this);
 
         GlobalPreferences.setOnInit(() -> {
-            mAccountManager.init();
+            try {
+                mAccountManager.init();
+            } finally {
+                mAccountsRead.countDown();
+            }
             try {
                 updateAuthHeadersIfNeeded();
             } catch (Exception e) {
@@ -45,6 +54,19 @@ public class YouTubeSignInService implements SignInService {
         }
 
         return sInstance;
+    }
+
+    /**
+     * Neon Tokyo: waits, at most the time given, for the accounts kept on the device to be read.
+     * Asked before that, a signed-in owner looks like nobody.
+     */
+    public boolean awaitAccounts(long ms) {
+        try {
+            return mAccountsRead.await(ms, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     @Override
@@ -71,7 +93,16 @@ public class YouTubeSignInService implements SignInService {
         Account account = mAccountManager.getSelectedAccount();
         String refreshToken = account != null ? ((YouTubeAccount) account).getRefreshToken() : null;
         // get or create authorization on fly
-        mCachedAuthorizationHeader = createAuthorizationHeader(refreshToken);
+        try {
+            mCachedAuthorizationHeader = createAuthorizationHeader(refreshToken);
+        } catch (IllegalStateException e) {
+            // Neon Tokyo: the account's sign-in was withdrawn: the app is told which one
+            NeonEdition.OnSignInRefused listener = NeonEdition.onSignInRefused;
+            if (listener != null && account != null && NeonEdition.isRefused(e)) {
+                listener.refused(account);
+            }
+            throw e;
+        }
         syncWithRetrofit();
         mAccountManager.syncStorage();
     }

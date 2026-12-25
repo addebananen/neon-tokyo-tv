@@ -427,6 +427,7 @@ fun YtCard(
     val focusSink = LocalFocusSink.current
     val rowTypeNow = LocalYtRowType.current
     val listPageNow = LocalYtListPage.current
+    val accountRowNow = LocalYtAccountRow.current
     val lift by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lift")
     val channel = video.kind == YtVideo.Kind.Channel
     val width = if (vertical) Yt.ShortCard else if (square || channel) Yt.SquareCard else LocalYtCardWidth.current ?: Yt.CardWidth
@@ -488,7 +489,7 @@ fun YtCard(
             }
             // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
             // (with the TV's own playlist the card is shown in, when it is: function critic round 21)
-            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow, later = rowTypeNow == com.lumera.app.youtube.YtLocalLists.LATER_TYPE) } else Modifier)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow, later = rowTypeNow == com.lumera.app.youtube.YtLocalLists.LATER_TYPE, account = accountRowNow) } else Modifier)
             // Neon Tokyo OS: the corner video steps out of the way of the card in focus
             .ytFocusSpot(focused)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -749,7 +750,15 @@ fun YtCard(
         // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line
         val ownChannel = LocalYtOwnChannel.current
         val rowWordNow = LocalYtRowWord.current
+        // (Neon Tokyo OS: a followed channel with something new since it was last opened says so, as
+        // YouTube's own list of them does with its dot)
+        val news = com.lumera.app.os.NeonOs.active && channel && com.lumera.app.youtube.YtChannelNews.hasNews(video)
+        if (news) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp).graphicsLayer { translationY = 4.dp.toPx() * lift }) {
+            Box(Modifier.size(7.dp).background(Yt.Red, CircleShape))
+            Text("New videos", style = Yt.body(11.5.sp, Yt.Text, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        }
         val sub = when {
+            news -> ""
             channel -> video.subtitle
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
         }.let { line ->
@@ -934,7 +943,7 @@ fun YtRowView(
         // and the facts lines share a baseline, never a blank line under a row of one-line titles:
         // looks critic round 43, m-124/m-106)
         val rowLines = remember(row.title) { androidx.compose.runtime.mutableIntStateOf(1) }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtOwnChannel provides own, LocalYtRowLines provides rowLines, LocalYtPlaceRow provides row.title) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtAccountRow provides row.takeIf { it.list != null }, LocalYtOwnChannel provides own, LocalYtRowLines provides rowLines, LocalYtPlaceRow provides row.title) {
         // (Neon Tokyo OS: a card keeps its key whatever its place, a repeat counted apart, so a new
         // first card, a song just heard in Listen again, never takes the focus off the card in
         // it: function critic round 26)
@@ -1483,6 +1492,9 @@ internal val LocalYtRowLines = androidx.compose.runtime.staticCompositionLocalOf
 
 /** Neon Tokyo OS: the [YtRow.type] of the row a card stands in (one of the TV's own playlists says which). */
 internal val LocalYtRowType = androidx.compose.runtime.staticCompositionLocalOf { 0 }
+
+/** Neon Tokyo OS, signed in: the row of one of the account's lists a card stands in ([com.lumera.app.youtube.YtLists]). */
+internal val LocalYtAccountRow = androidx.compose.runtime.compositionLocalOf<com.lumera.app.youtube.YtRow?>(androidx.compose.runtime.referentialEqualityPolicy()) { null }
 
 /** Neon Tokyo OS: the card stands on its own list's page (its menu leaves out "Open"). */
 internal val LocalYtListPage = androidx.compose.runtime.staticCompositionLocalOf { false }

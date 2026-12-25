@@ -28,14 +28,14 @@ public class PlaylistService {
         Call<ActionResult> wrapper =
                 mPlaylistManager.editPlaylist(PlaylistApiHelper.getAddToPlaylistQuery(playlistId, videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        RetrofitHelper.act(wrapper); // ignore result
     }
 
     public void removeFromPlaylist(String playlistId, String videoId) {
         Call<ActionResult> wrapper =
                 mPlaylistManager.editPlaylist(PlaylistApiHelper.getRemoveFromPlaylistsQuery(playlistId, videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        RetrofitHelper.act(wrapper); // ignore result
     }
 
     public void renamePlaylist(String playlistId, String newName) {

@@ -66,7 +66,18 @@ internal object YtGuest {
         val ctx = context.applicationContext
         app = ctx
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (!p.getBoolean("on", false)) return
+        if (!p.getBoolean("on", false)) {
+            // (an evening that ended before the owner's account was found again: given back now; the box
+            // had taken the owner for signed out from then on, critic of the signed-in evening)
+            p.getString("who", null)?.let { who ->
+                turning = true
+                scope.launch { lock.withLock { try {
+                    if (YtEngine.who() == null) Log.i("NeonYouTube", "guest: the owner's account ${if (YtEngine.asAgain(who) != null) "back" else "not on this TV any more"}")
+                    p.edit().clear().apply()
+                } finally { turning = false } } }
+            }
+            return
+        }
         guests = true
         _on.value = true
         val over = p.getInt("boot", 0) != boots(ctx) || System.currentTimeMillis() - p.getLong("at", 0L) !in 0..LONGEST_MS
@@ -95,8 +106,9 @@ internal object YtGuest {
                 wipe(ctx)
                 YtSettings.get(ctx).forGuest()
                 val who = YtEngine.who()
-                // (written before the account goes: an app closed half way finds who to give it back to)
-                flag.edit().putBoolean("on", true).putString("who", who).putLong("at", System.currentTimeMillis()).putInt("boot", boots(ctx)).apply()
+                // (written before the account goes, and on the disk by then: an app closed half way, or a
+                // plug pulled, finds who to give it back to)
+                withContext(Dispatchers.IO) { flag.edit().putBoolean("on", true).putString("who", who).putLong("at", System.currentTimeMillis()).putInt("boot", boots(ctx)).commit() }
                 YtEngine.asNobody()
                 guests = true
                 turned()
@@ -107,8 +119,11 @@ internal object YtGuest {
                 guests = false
                 turned()
                 withContext(Dispatchers.IO) { YtAhead.turned(ctx, false) }
-                YtEngine.asAgain(flag.getString("who", null))
-                flag.edit().clear().apply()
+                // (who it was is forgotten only once they are back: [wake] tries again)
+                val who = flag.getString("who", null)
+                val back = who == null || YtEngine.asAgain(who) != null
+                flag.edit().clear().apply { if (!back) putString("who", who) }.apply()
+                if (!back) Log.w("NeonYouTube", "guest: the owner's account was not found, tried again at the next start")
                 wipe(ctx)
                 sleep?.let { r -> runCatching { ctx.unregisterReceiver(r) } }
                 sleep = null

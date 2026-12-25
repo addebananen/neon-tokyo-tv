@@ -99,9 +99,14 @@ object YtCardMenu {
     /** Neon Tokyo OS: the menu shows Share's code in its rows' place (Back goes back to the rows). */
     val sharing = MutableStateFlow(false)
 
-    fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false, later: Boolean = false) {
+    /** Neon Tokyo OS, signed in: the row or page of one of the account's lists the card was shown in. */
+    internal var account: com.lumera.app.youtube.YtRow? = null
+        private set
+
+    internal fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false, later: Boolean = false, account: com.lumera.app.youtube.YtRow? = null) {
         sharing.value = false
         this.later = later
+        this.account = account
         place = from
         onPage = page
         listKey = list
@@ -177,7 +182,17 @@ enum class CardAction {
     /** Neon Tokyo OS: an episode's card: the first one of its show, found on its channel ([com.lumera.app.youtube.YtSeries]). */
     FromFirst,
     /** ... and the page of all of them, in order ([com.lumera.app.youtube.YtShows]). */
-    Episodes
+    Episodes,
+    /** Neon Tokyo OS, signed in: a video taken out of the account's list it was shown in: Watch later, the likes, a playlist, the history. */
+    LeaveAccount,
+    /** Neon Tokyo OS, signed in: what has been seen to its end taken out of the account's Watch later. */
+    ClearAccount,
+    /** Neon Tokyo OS: a playlist's card played from its first, or mixed, all of it. */
+    CardPlay, CardShuffle,
+    /** Neon Tokyo OS, signed in: a playlist deleted, or someone else's let out of the library (asked twice). */
+    DropAccount,
+    /** Neon Tokyo OS, signed in: a channel's card followed on the account, or no longer. */
+    Subscribe
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -364,6 +379,10 @@ private fun actionsFor(
             // critic round 18)
             if (com.lumera.app.os.NeonOs.active && !signedIn && (video.channelId ?: video.id).startsWith("UC"))
                 add(CardAction.Follow to if (com.lumera.app.youtube.YtFollows.isFollowed(video.channelId ?: video.id) || com.lumera.app.youtube.YtFollows.byMusic(video.id) != null) "Stop following" else "Follow")
+            // (signed in, the account's own: critic of the signed-in evening found a followed channel's
+            // card with no way to let go of it)
+            if (com.lumera.app.os.NeonOs.active && signedIn && (video.channelId ?: video.id).startsWith("UC"))
+                add(CardAction.Subscribe to if ((video.channelId ?: video.id) in com.lumera.app.youtube.YtEngine.subscribedTo) "Unsubscribe" else "Subscribe")
             if (com.lumera.app.os.NeonOs.active && !com.lumera.app.youtube.YtGuest.on.value && page == null && (video.channelId ?: video.id).startsWith("UC"))
                 add(CardAction.Bell to if (com.lumera.app.youtube.YtBells.isSet(video.channelId ?: video.id)) "Stop telling me when live" else "Tell me when live")
             // (one turned down, as the Library's row shows them: let back from there; function critic round 40)
@@ -379,7 +398,19 @@ private fun actionsFor(
                 val n = com.lumera.app.youtube.YtLocalLists.listName(tvKey)?.take(32) ?: video.title.take(32)
                 if (com.lumera.app.youtube.YtLocalLists.items(tvKey).isNotEmpty()) add(CardAction.PlayList to "Play all")
                 add(CardAction.DropList to "Delete the playlist “$n”")
-            } else if (signedIn || (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.MusicListens.savedKey(video) != null)) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
+            } else {
+                val id = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtLists.idOf(video) else null
+                if (com.lumera.app.os.NeonOs.active && (video.raw != null || com.lumera.app.youtube.YtEngine.standIn != null)) {
+                    add(CardAction.CardPlay to "Play all")
+                    add(CardAction.CardShuffle to "Shuffle")
+                }
+                // (one of the account's own is deleted, someone else's kept there let go; Watch later
+                // and the likes are YouTube's own two, and stay)
+                if (signedIn && id != null && com.lumera.app.youtube.YtLists.fixed(id)) Unit
+                else if (signedIn && id != null && id in com.lumera.app.youtube.YtEngine.ownLists) add(CardAction.DropAccount to "Delete the playlist “${video.title.take(32)}”")
+                else if (signedIn && id != null && id in com.lumera.app.youtube.YtEngine.savedLists) add(CardAction.DropAccount to "Remove “${video.title.take(32)}” from your library")
+                else if (signedIn || (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.MusicListens.savedKey(video) != null)) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
+            }
         }
         else -> {
             add(CardAction.Play to "Play")
@@ -404,8 +435,19 @@ private fun actionsFor(
                 add(CardAction.PlayNext to "Play next")
                 add(CardAction.AddToQueue to "Add to queue")
             }
+            // (the account's own list it stands in: out of it from here; critic of the signed-in
+            // evening found no way out of Watch later on the TV)
+            val mine = YtCardMenu.account?.takeIf { signedIn && com.lumera.app.os.NeonOs.active && place == YtCardMenu.Place.Card }
+            val kept = mine?.list
             if (signedIn) {
-                add(CardAction.WatchLater to "Save to Watch later")
+                if (kept == com.lumera.app.youtube.YtLists.LATER) {
+                    add(CardAction.LeaveAccount to "Remove from Watch later")
+                    com.lumera.app.youtube.YtLists.watched(mine).size.takeIf { it > 0 }?.let { add(CardAction.ClearAccount to "Clear watched \u00B7 $it${if (mine.canGrow) "+" else ""}") }
+                } else {
+                    if (kept != null && !com.lumera.app.youtube.YtLists.fixed(kept) && kept in com.lumera.app.youtube.YtEngine.ownLists)
+                        add(CardAction.LeaveAccount to "Remove from “${com.lumera.app.youtube.YtEngine.ownLists[kept].orEmpty().ifBlank { mine.title }.take(32)}”")
+                    add(CardAction.WatchLater to "Save to Watch later")
+                }
                 add(CardAction.SaveToPlaylist to "Save to playlist")
             } else if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive) {
                 // (signed out, this TV's own Watch later: function critic round 18)
@@ -428,7 +470,9 @@ private fun actionsFor(
             // (out of Continue watching, signed in too, where only YouTube's site could: function critic round 46)
             if (com.lumera.app.os.NeonOs.active && place == YtCardMenu.Place.Card && video.id in com.lumera.app.youtube.YtLetGo.offered) add(CardAction.LetGo to "Remove from Continue watching")
             lessOf()
-            if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
+            // (what the history's own card says is about the history, not about what YouTube recommends)
+            if (kept == com.lumera.app.youtube.YtLists.HISTORY) { if (com.lumera.app.youtube.YtLists.canForget(video)) add(CardAction.LeaveAccount to "Remove from History") }
+            else if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
             // (Neon Tokyo OS, signed out: a video YouTube gave no way to turn down is turned down on
             // this TV, and one watched here can leave its history: function critic round 20)
             else if (com.lumera.app.os.NeonOs.active && !signedIn && video.kind == YtVideo.Kind.Video && video.playable) add(CardAction.NotInterested to "Not interested")
@@ -469,6 +513,7 @@ private fun actionsFor(
             // (a video liked here too, from Liked videos on this TV: function critic round 19)
             if (com.lumera.app.os.NeonOs.active && !signedIn && (com.lumera.app.youtube.MusicListens.isLiked(video.id) ||
                     com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.LIKED, video.id))) add(CardAction.Unlike to "Remove from Liked on this TV")
+            if (kept == com.lumera.app.youtube.YtLists.LIKES) add(CardAction.LeaveAccount to if (video.kind == YtVideo.Kind.Music) "Remove from Liked songs" else "Remove from Liked videos")
         }
     }
 }
@@ -793,7 +838,8 @@ fun CardMenuSheet(
                         // (Delete the playlist asks once more right here: the first OK says so on
                         // the row itself, a second deletes; function critic round 21 found the
                         // menu had to be opened again for the second ask)
-                        val shown = if (action == CardAction.DropList && dropArmed) "Press OK again to delete “" + label.substringAfter("“") else label
+                        val drops = action == CardAction.DropList || action == CardAction.DropAccount
+                        val shown = if (!drops || !dropArmed) label else if (label.startsWith("Remove")) "Press OK again to remove it" else "Press OK again to delete “" + label.substringAfter("“")
                         val fadeRow = action == CardAction.SongFade
                         PickRow(
                             if (sleepRow) PickItem(i, "Sleep timer", label.substringAfter(": ", "Off").replaceFirstChar { it.uppercase() })
@@ -803,14 +849,14 @@ fun CardMenuSheet(
                             // (in the pane no room kept for a chosen mark, which a menu never shows)
                             dot = paneWidth == null,
                             modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).let { if (action == CardAction.Share) it.focusRequester(shareRow) else it }.padding(horizontal = if (paneWidth != null) 12.dp else 10.dp)
-                                .let { m -> if (action == CardAction.DropList) m.onFocusChanged { if (!it.isFocused && dropArmed) dropArmed = false } else m }
+                                .let { m -> if (drops) m.onFocusChanged { if (!it.isFocused && dropArmed) dropArmed = false } else m }
                         ) {
                             when (action) {
                                 CardAction.SaveToPlaylist -> playlists = true
                                 CardAction.Share -> YtCardMenu.sharing.value = true
                                 CardAction.Sleep -> com.lumera.app.youtube.YtPlayback.sleepNext()
                                 CardAction.SongFade -> com.lumera.app.youtube.YtPlayback.songFadeNext(menuContext)
-                                CardAction.DropList -> if (dropArmed) onAction(v, action) else dropArmed = true
+                                CardAction.DropList, CardAction.DropAccount -> if (dropArmed) onAction(v, action) else dropArmed = true
                                 else -> onAction(v, action)
                             }
                         }

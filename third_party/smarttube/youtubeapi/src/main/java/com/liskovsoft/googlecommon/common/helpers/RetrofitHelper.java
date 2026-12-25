@@ -107,6 +107,29 @@ public class RetrofitHelper {
         return response != null ? response.body() : null;
     }
 
+    /**
+     * Neon Tokyo: an action whose answer nobody reads (a like, a save). The OS edition hears of a
+     * refusal as an error; otherwise it is let go without a word, as before.
+     */
+    public static <T> void act(Call<T> wrapper) {
+        if (!NeonEdition.os) {
+            get(wrapper);
+            return;
+        }
+
+        Response<T> response = getResponse(wrapper);
+
+        if (response == null) {
+            throw new IllegalStateException("No answer");
+        }
+
+        handleResponseErrors(response);
+
+        if (!response.isSuccessful()) {
+            throw new IllegalStateException("Refused: " + response.code());
+        }
+    }
+
     public static <T> Headers getHeaders(Call<T> wrapper) {
         Response<T> response = getResponse(wrapper);
 

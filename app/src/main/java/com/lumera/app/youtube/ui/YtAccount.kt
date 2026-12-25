@@ -101,8 +101,11 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     val scope = rememberCoroutineScope()
     // Settings are plain preferences; bumping this re-reads them on screen
     var rev by remember { mutableIntStateOf(0) }
-    val accounts = remember(account, rev) { YtEngine.allAccounts() }
+    val accounts = remember(account, rev, YtEngine.lost.collectAsState().value) { YtEngine.allAccounts() }
     val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
+    // (Neon Tokyo OS: the one Google signed out, until they sign in again: [YtEngine.lost])
+    val lostNow by YtEngine.lost.collectAsState()
+    val lost = lostNow.takeIf { !guest && account == null }
 
     // (Neon Tokyo OS: the page's heading stays put over its rows, which melt away under it and at
     // the screen's foot, the focused row held about half way down: the list ran cut flat at
@@ -153,6 +156,9 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 if (account?.avatar != null) {
                     AsyncImage(account.avatar, null, Modifier.size(72.dp).clip(CircleShape))
                     Spacer(Modifier.width(20.dp))
+                } else if (os && account == null && lost?.avatar != null) {
+                    AsyncImage(lost.avatar, null, Modifier.size(56.dp).clip(CircleShape), alpha = 0.7f)
+                    Spacer(Modifier.width(18.dp))
                 } else if (os && account == null) {
                     // (Neon Tokyo OS: signed out, a plain person in a disc beside a status line, not a
                     // second headline as large as the page's own: looks critic round 28, m-119)
@@ -162,8 +168,8 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                     Spacer(Modifier.width(18.dp))
                 }
                 Column {
-                    Text(account?.name?.ifBlank { null } ?: if (guest) "Guest" else osEn("Inte inloggad", "Not signed in"), style = if (os && account == null) Yt.body(22.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.SemiBold) else YtType.headline(30.sp))
-                    Text(account?.email?.ifBlank { null } ?: if (guest) "Nothing watched, liked or searched here is kept" else osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
+                    Text(account?.name?.ifBlank { null } ?: if (guest) "Guest" else if (lost != null) "${lost.name} is signed out" else osEn("Inte inloggad", "Not signed in"), style = if (os && account == null) Yt.body(22.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.SemiBold) else YtType.headline(30.sp))
+                    Text(account?.email?.ifBlank { null } ?: if (guest) "Nothing watched, liked or searched here is kept" else if (lost != null) "Google asked for a new sign-in. Your likes, lists and history are safe in your account" else osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
                 }
             }
         }
@@ -177,15 +183,18 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
         }
         if (os && on(AccountPart.Accounts) && (guest || account != null)) item(key = "guest") { guestRow() }
         if (!guest && on(AccountPart.Accounts)) item {
-            SettingRow(if (account == null) osEn("Logga in med Google", "Sign in with Google") else osEn("Lägg till ett konto", "Add an account"), osEn("Med en kod på youtube.com/activate", "With a code at youtube.com/activate"), accent = account == null, opens = true) {
+            SettingRow(if (lost != null) "Sign in again as ${lost.name}" else if (account == null) osEn("Logga in med Google", "Sign in with Google") else osEn("Lägg till ett konto", "Add an account"), osEn("Med en kod på youtube.com/activate", "With a code at youtube.com/activate"), accent = account == null, opens = true) {
                 model.push(YtScreen.SignIn)
             }
         }
         if (os && on(AccountPart.Accounts) && !guest && account == null) item(key = "guest") { guestRow() }
-        if (!guest && on(AccountPart.Accounts)) accounts.filter { !it.selected }.forEach { other ->
-            item(key = "acc-${other.email}") {
+        if (lost != null && on(AccountPart.Accounts)) item(key = "forget-lost") {
+            SettingRow("Take ${lost.name} off this TV", "Nothing in the account itself changes") { scope.launch { YtEngine.forgetLost(); rev++ } }
+        }
+        if (!guest && on(AccountPart.Accounts)) accounts.filter { !it.selected && it.key != lostNow?.key }.distinctBy { it.key }.forEach { other ->
+            item(key = "acc-${other.key}") {
                 SettingRow(osEn("Byt till ${other.name}", "Switch to ${other.name}"), other.email) {
-                    scope.launch { YtEngine.switchAccount(other.email); model.resetAll(); rev++ }
+                    scope.launch { YtEngine.switchAccount(other); model.resetAll(); rev++ }
                 }
             }
         }
@@ -414,7 +423,8 @@ fun YtSignInScreen(onDone: () -> Unit) {
         code = null; problem = null
         try {
             YtEngine.signInSteps().collect { step -> if (step is SignInStep.Code) code = step.code }
-            YtEngine.refreshAccount()
+            // (Neon Tokyo OS: Google said yes but not who: no sign-in to go on with, a new code)
+            if (YtEngine.refreshAccount() == null && com.lumera.app.os.NeonOs.active) error("no account came with the sign-in")
             onDone()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -425,6 +435,10 @@ fun YtSignInScreen(onDone: () -> Unit) {
         }
     }
 
+    // Neon Tokyo OS: as "Link with TV code" is laid out: the steps at the left, the code large in its
+    // own card at the right with the square to scan (it stood in Swedish and in another page's clothes;
+    // critic of the signed-in evening)
+    if (com.lumera.app.os.NeonOs.active) { OsSignIn(code, problem, qr); return }
     Box(Modifier.fillMaxSize()) {
         YtBackground()
         Row(Modifier.fillMaxSize().padding(horizontal = 96.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -447,6 +461,57 @@ fun YtSignInScreen(onDone: () -> Unit) {
                     ScanLine(Modifier.size(260.dp))
                 }
             }
+        }
+    }
+}
+
+/** Neon Tokyo OS: the sign-in page, on the sheets' keyline: what to do, and the code with its square. */
+@Composable
+private fun OsSignIn(code: String?, problem: String?, qr: android.graphics.Bitmap?) {
+    val again by YtEngine.lost.collectAsState()
+    Box(Modifier.fillMaxSize()) {
+        YtBackground()
+        Row(
+            Modifier.fillMaxSize().padding(start = com.lumera.app.launcher.Side, end = com.lumera.app.launcher.Side, top = 40.dp, bottom = 30.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(Modifier.weight(1f)) {
+                com.lumera.app.launcher.OsSheetTitle(again?.let { "Sign in again as ${it.name.take(28)}" } ?: "Sign in to YouTube")
+                Spacer(Modifier.height(20.dp))
+                Step(1, "Scan the square with your phone, or open youtube.com/activate on any screen")
+                Step(2, "Enter the code shown here")
+                Step(3, "Pick your Google account and press Allow")
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    "Your feed, subscriptions, playlists and liked music come with you, and what you watch here is in your history everywhere.",
+                    style = Yt.body(15.sp, Yt.Muted).copy(lineHeight = 21.sp)
+                )
+                problem?.let { Text(it, style = Yt.body(14.sp, Yt.Sun), modifier = Modifier.padding(top = 12.dp)) }
+            }
+            Spacer(Modifier.width(40.dp))
+            Column(
+                Modifier
+                    .padding(top = 56.dp)
+                    .width(440.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .border(1.dp, Yt.Line, RoundedCornerShape(26.dp))
+                    .padding(horizontal = 28.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (qr != null) Image(qr.asImageBitmap(), "youtube.com/activate", Modifier.size(168.dp).clip(RoundedCornerShape(16.dp)))
+                Spacer(Modifier.height(20.dp))
+                Box(Modifier.height(64.dp), contentAlignment = Alignment.Center) {
+                    AnimatedContent(code, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "code") { c ->
+                        if (c == null) NeonSpinner() else CodeTiles(c, room = 384.dp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(if (code == null) "Getting a code from YouTube\u2026" else "A new code comes by itself if this one runs out", style = Yt.body(13.sp, Yt.Muted))
+            }
+        }
+        Box(Modifier.align(Alignment.BottomStart).padding(start = com.lumera.app.launcher.Side, bottom = 24.dp)) {
+            com.lumera.app.launcher.SheetHint("Back", "Close")
         }
     }
 }
@@ -570,18 +635,21 @@ private fun Step(n: Int, text: String) {
 
 /** The code, one neon tile per letter, dropping in one after the other. */
 @Composable
-private fun CodeTiles(code: String) {
+private fun CodeTiles(code: String, room: androidx.compose.ui.unit.Dp? = null) {
+    // (Neon Tokyo OS: as large as the card has [room] for: eight letters, or nine in threes)
+    val letters = code.count { it != '-' && it != ' ' }.coerceAtLeast(1)
+    val tile = if (room == null) 38.dp else ((room - 6.dp * (code.length - 1) - 16.dp * (code.length - letters)) / letters).coerceIn(24.dp, 42.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         // Google's codes are up to 11 characters (ABC-DEF-GHI): sized so all fit beside the QR
         code.forEachIndexed { i, ch ->
             val drop = remember(code) { Animatable(0f) }
             LaunchedEffect(code) { delay(i * 70L); drop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 300f)) }
             if (ch == '-' || ch == ' ') {
-                Text("–", style = YtType.display(30.sp), modifier = Modifier.padding(horizontal = 2.dp).graphicsLayer { alpha = drop.value })
+                Text("–", style = YtType.display(if (room == null) 30.sp else 22.sp), modifier = Modifier.padding(horizontal = 2.dp).graphicsLayer { alpha = drop.value })
             } else {
                 Box(
                     Modifier
-                        .size(width = 38.dp, height = 54.dp)
+                        .size(width = tile, height = 54.dp)
                         .graphicsLayer { alpha = drop.value.coerceIn(0f, 1f); translationY = -30.dp.toPx() * (1 - drop.value) }
                         .clip(RoundedCornerShape(10.dp))
                         .background(Yt.Panel)

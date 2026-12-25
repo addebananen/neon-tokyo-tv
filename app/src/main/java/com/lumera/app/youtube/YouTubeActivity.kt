@@ -211,7 +211,7 @@ class YouTubeActivity : ComponentActivity() {
             YtEngine.refreshAccount()
             // (Neon Tokyo OS: the tabs as they last looked first: the fresh answers take their places)
             model.fromDisk?.join()
-            shownEmail = YtEngine.account.value?.email
+            shownEmail = YtEngine.account.value?.ident
             // (a guest's evening that ended as the app started: the owner's pages, read again)
             if (model.guestTurned()) model.resetAll()
             model.accountSeen(shownEmail)
@@ -223,14 +223,24 @@ class YouTubeActivity : ComponentActivity() {
             val account by YtEngine.account.collectAsState()
             val stack by model.stack.collectAsState()
             val top = stack.lastOrNull()
-            LaunchedEffect(account?.email) {
+            LaunchedEffect(account?.ident) {
                 // (a guest coming or going is taken care of whole, once both the account and what
                 // is kept have changed over)
                 if (NeonOs.active && (YtGuest.turning || model.guestTurned())) return@LaunchedEffect
                 // A different account (or signing in) means a different feed
-                if (shownEmail != UNSET && shownEmail != account?.email) model.resetAll()
-                shownEmail = account?.email
-                if (shownEmail != UNSET) model.accountSeen(account?.email)
+                if (shownEmail != UNSET && shownEmail != account?.ident) model.resetAll()
+                shownEmail = account?.ident
+                if (shownEmail != UNSET) model.accountSeen(account?.ident)
+            }
+
+            // (Neon Tokyo OS: Google took the box's sign-in back: said once, with where to put it right)
+            val lost by YtEngine.lost.collectAsState()
+            if (NeonOs.active) LaunchedEffect(lost?.key) {
+                val who = lost ?: return@LaunchedEffect
+                if (lostSaid == who.key || YtGuest.on.value) return@LaunchedEffect
+                delay(3_000)
+                lostSaid = who.key
+                model.toast("${who.name.ifBlank { who.email }.take(40)} is signed out. Sign in again under Account")
             }
 
             val open: OpenCard = { video, row, music -> openCard(video, row, music, plain = true) }
@@ -308,7 +318,7 @@ class YouTubeActivity : ComponentActivity() {
                         com.lumera.app.youtube.ui.YtKeepsPlace(places, screen.takeIf { NeonOs.active }, front = { screen == model.stack.value.lastOrNull() && pageAlone() }) {
                         when (screen) {
                             null -> Box(Modifier)
-                            is YtScreen.Grid -> YtGridScreen(model, screen, open)
+                            is YtScreen.Grid -> YtGridScreen(model, screen, open, onPlayList = { row, shuffle -> playList(row, shuffle) }, onDropList = { id, title -> dropAccountList(id, title) })
                             is YtScreen.Show -> com.lumera.app.youtube.ui.YtShowScreen(model, screen, open, play = { v, row, music -> openCard(v, row, music) })
                             is YtScreen.Channel -> YtChannelScreen(model, screen, open, onPlayAll = { videos, shuffle -> playVideos(videos, shuffle) })
                             YtScreen.Player -> YtPlayerScreen(
@@ -340,7 +350,12 @@ class YouTubeActivity : ComponentActivity() {
                                 }
                             )
                             YtScreen.SignIn -> YtSignInScreen(onDone = {
-                                model.pop(); model.tab.value = YtTab.Home; model.resetAll()
+                                // (Neon Tokyo OS: back to the page that asked, not to Home, with a word on who
+                                // it is now; critic of the signed-in evening)
+                                model.pop()
+                                if (!NeonOs.active) model.tab.value = YtTab.Home
+                                model.resetAll()
+                                if (NeonOs.active) YtEngine.account.value?.let { model.toast("Signed in as ${it.name.ifBlank { it.email }.take(40)}") }
                                 // (Neon Tokyo OS: the video that asked for an account is asked for again)
                                 if (NeonOs.active && YtPlayback.state.value.problem?.let { YtPlayback.wantsSignIn(it) } == true) YtPlayback.retry(this@YouTubeActivity)
                             })
@@ -488,7 +503,7 @@ class YouTubeActivity : ComponentActivity() {
 
     /** A guest came or went: the pages start over as theirs, or as the owner left them. */
     private fun guestTurned(guest: Boolean) {
-        shownEmail = YtEngine.account.value?.email
+        shownEmail = YtEngine.account.value?.ident
         if (!guest) {
             // (what they had open goes with them)
             mini.value = false
@@ -900,6 +915,32 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast(if (YtEngine.account.value != null) "$name can be recommended again here. Your YouTube account keeps its own choice" else "$name can be recommended again")
             }
             com.lumera.app.youtube.ui.CardAction.Episodes -> YtShows.around(video)?.let { openShow(it) }
+            com.lumera.app.youtube.ui.CardAction.CardPlay -> playListCard(video, shuffle = false)
+            com.lumera.app.youtube.ui.CardAction.CardShuffle -> playListCard(video, shuffle = true)
+            com.lumera.app.youtube.ui.CardAction.Subscribe -> lifecycleScope.launch {
+                val id = video.channelId ?: video.id
+                val on = id !in YtEngine.subscribedTo
+                val name = com.lumera.app.youtube.ui.nameCut(video.title)
+                model.toast(if (!YtEngine.subscribe(id, on)) "YouTube didn\u2019t take it, try again" else if (on) "Subscribed to $name" else "No longer subscribed to $name")
+            }
+            com.lumera.app.youtube.ui.CardAction.DropAccount -> com.lumera.app.youtube.YtLists.idOf(video)?.let { id -> dropAccountList(id, video.title) }
+            com.lumera.app.youtube.ui.CardAction.LeaveAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { row -> row.list?.let { list ->
+                lifecycleScope.launch {
+                    val lists = com.lumera.app.youtube.YtLists
+                    val ok = when (list) {
+                        lists.HISTORY -> YtEngine.forgetWatched(video).also { if (it) LocalResume.remove(video.id) }
+                        lists.LIKES -> YtEngine.like(video, false)
+                        else -> YtEngine.keepIn(list, video.id, false)
+                    }
+                    model.toast(if (!ok) "YouTube didn\u2019t take it, try again" else when (list) {
+                        lists.HISTORY -> "Removed from your YouTube history"
+                        lists.LIKES -> "No longer liked"
+                        lists.LATER -> "Removed from Watch later"
+                        else -> "Taken out of “${(YtEngine.ownLists[list] ?: row.title).take(40)}”"
+                    })
+                }
+            } }
+            com.lumera.app.youtube.ui.CardAction.ClearAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { clearWatched(it) }
             com.lumera.app.youtube.ui.CardAction.FromFirst -> {
                 model.toast("Finding the first one\u2026")
                 lifecycleScope.launch {
@@ -980,6 +1021,42 @@ class YouTubeActivity : ComponentActivity() {
             else -> "Not saved, try again"
         })
         return made != null
+    }
+
+    /** Neon Tokyo OS, signed in: the playlist [id], called [title], deleted or let out of the library (asked twice where it was picked). */
+    private fun dropAccountList(id: String, title: String) {
+        val own = id in YtEngine.ownLists
+        lifecycleScope.launch {
+            val ok = YtEngine.dropList(id)
+            android.util.Log.i("NeonYouTube", "playlist ${if (own) "deleted" else "let out of the library"}: ${if (ok) "taken" else "refused"}")
+            model.toast(if (!ok) "YouTube didn\u2019t take it, try again" else if (own) "“${title.take(40)}” deleted" else "“${title.take(40)}” is out of your library")
+        }
+    }
+
+    /**
+     * Neon Tokyo OS, signed in: what has been seen to its end taken out of the account's Watch later,
+     * the pages of it past the ones on screen too. One by one, as YouTube takes them, on the app's own
+     * scope: leaving YouTube doesn't stop it halfway.
+     */
+    private fun clearWatched(row: YtRow) {
+        if (clearJob?.isActive == true) { model.toast("The watched ones are being taken out"); return }
+        clearJob = saveScope.launch {
+            val gone = LinkedHashMap<String, YtVideo>()
+            var page: YtRow? = row
+            var pages = 0
+            while (page != null) {
+                com.lumera.app.youtube.YtLists.watched(page).forEach { gone[it.id] = it }
+                val now: YtRow = page
+                page = if (now.canGrow && pages++ < 10) runCatching { YtEngine.more(now) }.getOrNull() else null
+            }
+            if (gone.isEmpty()) return@launch
+            if (gone.size > 3) model.toast("Taking ${gone.size} watched videos out\u2026")
+            var out = 0
+            var refused = 0
+            for (v in gone.values) { if (YtEngine.keepIn(com.lumera.app.youtube.YtLists.LATER, v.id, false)) out++ else if (++refused >= 3) break }
+            android.util.Log.i("NeonYouTube", "watch later: $out of ${gone.size} watched taken out in ${pages + 1} pages")
+            model.toast(if (out == 0) "YouTube didn\u2019t take it, try again" else "${if (out == 1) "1 watched video" else "$out watched videos"} out of Watch later${if (refused > 0) ". YouTube kept the rest" else ""}")
+        }
     }
 
     /** Neon Tokyo OS: a TV playlist asked to be deleted, and when: a second ask within 5 s deletes it. */
@@ -1239,8 +1316,19 @@ class YouTubeActivity : ComponentActivity() {
                 model.searchQuery.value = video.title
                 model.openSearch(music = false)
                 model.search(video.title)
-            } else model.push(YtScreen.Channel(video.channelId ?: video.id, video.title, video.thumb))
-            YtVideo.Kind.Playlist -> model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST"), keep = (video.playlistId ?: video.id).takeIf { NeonOs.active && it.isNotBlank() }) { YtEngine.open(video) })
+            } else if (NeonOs.active && (video.channelId ?: video.id).isBlank()) openByKey(video)
+            else {
+                if (NeonOs.active && com.lumera.app.youtube.YtChannelNews.hasNews(video)) {
+                    com.lumera.app.youtube.YtChannelNews.opened[video.key] = true
+                    // (its new videos seen, as YouTube counts it, by the card's own page: the channel's isn't it)
+                    if (video.raw?.reloadPageKey != null) lifecycleScope.launch { runCatching { YtEngine.open(video) } }
+                }
+                model.push(YtScreen.Channel(video.channelId ?: video.id, video.title, video.thumb))
+            }
+            YtVideo.Kind.Playlist -> {
+                val list = if (NeonOs.active) com.lumera.app.youtube.YtLists.idOf(video) else null
+                model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST"), keep = (list ?: video.playlistId ?: video.id).takeIf { NeonOs.active && it.isNotBlank() }) { YtEngine.open(video)?.let { if (list != null) it.copy(list = list) else it } })
+            }
             else -> {
                 if (!video.playable) {
                     model.push(YtScreen.Grid(video.title, null) { YtEngine.open(video) })
@@ -1266,6 +1354,53 @@ class YouTubeActivity : ComponentActivity() {
                 }
                 playNow(video, row, asMusic)
             }
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: a followed channel's card with no id of its own, only YouTube's key to its
+     * videos: its page once those videos say whose they are, else the videos themselves.
+     */
+    private fun openByKey(card: YtVideo) {
+        val at = arrayOfNulls<YtScreen>(1)
+        val page = YtScreen.Grid(card.title, "CHANNEL") {
+            val row = YtEngine.open(card)
+            com.lumera.app.youtube.YtChannelNews.opened[card.key] = true
+            val id = row?.items.orEmpty().mapNotNull { v -> v.channelId?.takeIf { it.startsWith("UC") } }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+            val here = at[0]
+            if (id == null || here == null) row
+            else {
+                android.util.Log.i("NeonYouTube", "channel card without an id: its videos say $id")
+                model.swap(here, YtScreen.Channel(id, card.title, card.thumb))
+                // (this page leaves as it is, its rows never shown for the blink between)
+                kotlinx.coroutines.delay(2_000)
+                row
+            }
+        }
+        at[0] = page
+        model.push(page)
+    }
+
+    /**
+     * Neon Tokyo OS: a playlist's page or card played from its first or mixed, the rest of a long one
+     * read on behind it ([YtPlayback.readOn]): only the part on screen was mixed and played (critic of
+     * the signed-in evening, 25 Dec).
+     */
+    private fun playList(row: YtRow, shuffle: Boolean) {
+        val playable = row.items.filter { it.playable }
+        if (playable.isEmpty()) return
+        val music = playable.count { it.kind == YtVideo.Kind.Music } * 2 > playable.size
+        if (music) playAll(playable, shuffle) else playVideos(playable, shuffle, uploadsAfter = false, kept = keptQueue(playable.first(), false))
+        YtPlayback.readOn(row, shuffle)
+    }
+
+    /** ... from its card's menu, its page never opened. */
+    private fun playListCard(card: YtVideo, shuffle: Boolean) {
+        if (pageJob?.isActive == true) return
+        pageJob = lifecycleScope.launch {
+            val row = runCatching { YtEngine.open(card) }.getOrNull()
+            if (row == null || row.items.none { it.playable }) model.toast(if (row == null) "YouTube didn\u2019t send the playlist, try again" else "Nothing in it can be played")
+            else playList(row, shuffle)
         }
     }
 
@@ -1553,6 +1688,20 @@ class YouTubeActivity : ComponentActivity() {
         // Neon Tokyo OS test hooks: hours away from YouTube, music asleep behind Home, and what can't be played
         if (intent?.hasExtra("away_anew") == true && ciBox) { awayAnew = intent.getIntExtra("away_anew", 3 * 3600) * 1000L; intent.removeExtra("away_anew") }
         if (intent?.getBooleanExtra("night_away", false) == true && ciBox) { intent.removeExtra("night_away"); YtNight.test(away = true); moveTaskToBack(true) }
+        // Neon Tokyo OS test hooks: an account made up for the pages of a signed-in evening (`--es account_test
+        // "Mira Vale"`, with `--ez account_refuses true` its changes are refused; blank signs out), and one
+        // Google no longer takes (`--es account_lost "Mira Vale"`)
+        if (intent?.hasExtra("account_test") == true && ciBox) {
+            val name = intent.getStringExtra("account_test").orEmpty()
+            val refuses = intent.getBooleanExtra("account_refuses", false)
+            intent.removeExtra("account_test")
+            lifecycleScope.launch {
+                val s = YtEngine.standIn
+                if (s != null && s.account.name == name) { s.refuses = refuses; return@launch }
+                android.util.Log.i("NeonYouTube", "stand-in account: ${if (YtEngine.standInFor(name, refuses)) "ready" else "not made"}")
+            }
+        }
+        if (intent?.hasExtra("account_lost") == true && ciBox) { YtEngine.loseForTest(intent.getStringExtra("account_lost").orEmpty()); intent.removeExtra("account_lost") }
         if (intent?.getBooleanExtra("diary_test", false) == true && ciBox) {
             intent.removeExtra("diary_test")
             MusicDiary.test(model.music.value.rows.flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music && it.playable && it.id.length == 11 }.distinctBy { it.id })
@@ -2049,6 +2198,10 @@ class YouTubeActivity : ComponentActivity() {
     companion object {
         /** Neon Tokyo OS: the account's "Save queue" while it adds the songs one by one (a second ask meanwhile does nothing). */
         private var saveQueueJob: kotlinx.coroutines.Job? = null
+        /** Neon Tokyo OS: the account said to be signed out by Google, once each time the box starts. */
+        private var lostSaid: String? = null
+        /** Neon Tokyo OS: "Clear watched" on the account's Watch later at work. */
+        private var clearJob: kotlinx.coroutines.Job? = null
         private val saveScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
         const val EXTRA_TAB = "tab"

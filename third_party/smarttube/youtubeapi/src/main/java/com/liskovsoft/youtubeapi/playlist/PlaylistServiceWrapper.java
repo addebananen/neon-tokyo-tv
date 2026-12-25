@@ -3,6 +3,7 @@ package com.liskovsoft.youtubeapi.playlist;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.liskovsoft.googlecommon.common.helpers.NeonEdition;
 import com.liskovsoft.mediaserviceinterfaces.data.ItemGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
@@ -39,7 +40,10 @@ public class PlaylistServiceWrapper extends PlaylistService {
         try {
             super.createPlaylist(playlistName, videoId);
         } catch (IllegalStateException e) {
-            // NOP
+            // Neon Tokyo OS: said to whoever asked, not kept here as if YouTube had made it
+            if (NeonEdition.os) {
+                throw e;
+            }
         }
         
         createCachedPlaylist(playlistName, videoId);
@@ -175,7 +179,7 @@ public class PlaylistServiceWrapper extends PlaylistService {
         try {
             super.renamePlaylist(playlistId, newName);
         } catch (IllegalStateException e) {
-            if (Helpers.equals(e.getMessage(), "ErrorResponse: The caller does not have permission")) {
+            if (NeonEdition.os || Helpers.equals(e.getMessage(), "ErrorResponse: The caller does not have permission")) {
                 throw e;
             }
         }

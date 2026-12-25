@@ -2,6 +2,7 @@ package com.lumera.app.youtube
 
 import android.content.Context
 import android.util.Log
+import com.liskovsoft.googlecommon.common.helpers.NeonEdition
 import com.liskovsoft.mediaserviceinterfaces.ContentService
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService
 import com.liskovsoft.mediaserviceinterfaces.ServiceManager
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.rx2.asFlow
 import kotlinx.coroutines.rx2.awaitFirst
 import kotlinx.coroutines.rx2.awaitFirstOrNull
@@ -53,6 +55,15 @@ object YtEngine {
         if (ready) return
         synchronized(this) {
             if (ready) return
+            // (Neon Tokyo OS: before the engine asks anything: what YouTube refuses is told, and so is
+            // an account whose sign-in Google took back)
+            if (com.lumera.app.os.NeonOs.active) {
+                NeonEdition.os = true
+                val p = context.applicationContext.getSharedPreferences(LOST_PREFS, Context.MODE_PRIVATE)
+                lostPrefs = p
+                _lost.value = p.getString("name", null)?.let { YtAccount(it, p.getString("email", null).orEmpty(), p.getString("avatar", null), selected = false) }
+                NeonEdition.onSignInRefused = NeonEdition.OnSignInRefused { refused(it) }
+            }
             GlobalPreferences.instance(context.applicationContext)
             ready = true
         }
@@ -94,18 +105,112 @@ object YtEngine {
 
     /** Reads the signed-in account again, off the main thread. */
     suspend fun refreshAccount(): YtAccount? = io {
+        standIn?.let { s -> _account.value = s.account; return@io s.account }
+        accountsRead()
         val acc = runCatching { signIn.selectedAccount }.getOrNull()
         val value = acc?.takeUnless { it.isEmpty }?.let { YtAccount(it.name.orEmpty(), it.email.orEmpty(), it.avatarImageUrl) }
+        // (back in use: nothing is lost any more)
+        if (value != null && value.key == _lost.value?.key) setLost(null)
+        if (com.lumera.app.os.NeonOs.active && value?.key != _account.value?.key) { YtResume.turned(); ownLists = emptyMap(); savedLists = emptySet(); subscribedTo = emptySet() }
         _account.value = value
         value
     }
+
+    /**
+     * Neon Tokyo OS: the accounts kept on the box are read on a thread of the engine's own as it
+     * starts; asked before that thread was done, a signed-in owner was taken for nobody: a visit
+     * without their feeds, and the pages kept for them thrown away (critic of the signed-in evening).
+     */
+    private fun accountsRead() {
+        if (!com.lumera.app.os.NeonOs.active || !ready) return
+        val read = runCatching { (signIn as? com.liskovsoft.youtubeapi.service.YouTubeSignInService)?.awaitAccounts(ACCOUNTS_READ_MS) }.getOrNull()
+        if (read == false) Log.w(TAG, "the accounts on the box were not read in ${ACCOUNTS_READ_MS / 1000} s")
+    }
+
+    private const val ACCOUNTS_READ_MS = 5_000L
+
+    // ---- Neon Tokyo OS: a sign-in Google took back ----
+
+    private const val LOST_PREFS = "yt_signin_lost"
+    @Volatile private var lostPrefs: android.content.SharedPreferences? = null
+    private val _lost = MutableStateFlow<YtAccount?>(null)
+
+    /**
+     * The account Google no longer takes (a password changed, the TV removed from the account), or
+     * null. YouTube is asked as nobody meanwhile, so films and feeds go on, and the pages say who
+     * should sign in again: before, the TV called them signed in while every list, like and video
+     * failed (critic of the signed-in evening, 25 Dec).
+     */
+    val lost: StateFlow<YtAccount?> = _lost.asStateFlow()
+
+    private fun setLost(a: YtAccount?) {
+        _lost.value = a
+        lostPrefs?.edit()?.apply { if (a == null) clear() else putString("name", a.name).putString("email", a.email).putString("avatar", a.avatar) }?.apply()
+    }
+
+    private val own = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val refusing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Google refused [a]'s sign-in: asked once more, and set aside if it says the same. */
+    private fun refused(a: com.liskovsoft.mediaserviceinterfaces.oauth.Account) {
+        if (!refusing.compareAndSet(false, true)) return
+        own.launch {
+            try {
+                Log.w(TAG, "sign-in refused, asked again in ${REFUSED_AGAIN_MS / 1000} s")
+                kotlinx.coroutines.delay(REFUSED_AGAIN_MS)
+                fun inUse() = signIn.selectedAccount?.let { nameOf(it) } == nameOf(a)
+                if (!inUse()) return@launch
+                val again = runCatching { (signIn as? com.liskovsoft.youtubeapi.service.YouTubeSignInService)?.checkAuth() }.exceptionOrNull()
+                if (!NeonEdition.isRefused(again) || !inUse()) return@launch
+                Log.w("NeonYouTube", "sign-in: Google no longer takes the account, asked as nobody until they sign in again")
+                setLost(YtAccount(a.name.orEmpty(), a.email.orEmpty(), a.avatarImageUrl, selected = false))
+                signIn.selectAccount(null)
+                manager.invalidateCache()
+                refreshAccount()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "refused sign-in not set aside", e)
+            } finally {
+                refusing.set(false)
+            }
+        }
+    }
+
+    private const val REFUSED_AGAIN_MS = 4_000L
+
+    /** The account in [lost] taken off the box. */
+    suspend fun forgetLost() = io {
+        val who = _lost.value?.key ?: return@io
+        runCatching { signIn.accounts.orEmpty().firstOrNull { nameOf(it) == who }?.let { signIn.removeAccount(it) } }.onFailure { Log.w(TAG, "Lost account not removed", it) }
+        setLost(null)
+    }
+
+    /** Neon Tokyo OS, tests only: the account that stands in for one ([YtStandInAccount]); null on every real box. */
+    @Volatile internal var standIn: YtStandInAccount? = null
+        private set
+
+    /** For CI: signed in as [name], an account made up of what a search finds (blank: signed out again). */
+    internal suspend fun standInFor(name: String, refuses: Boolean): Boolean {
+        val s = name.takeIf { it.isNotBlank() }?.let { YtStandInAccount(it, refuses) }
+        if (s != null && !s.fill()) return false
+        standIn = s
+        ownLists = emptyMap(); savedLists = emptySet(); subscribedTo = emptySet()
+        refreshAccount()
+        return true
+    }
+
+    /** For CI, which has no account: [name] shown as one Google signed out (blank: none). */
+    fun loseForTest(name: String) = setLost(name.takeIf { it.isNotBlank() }?.let { YtAccount(it, "", null, selected = false) })
 
     fun allAccounts(): List<YtAccount> = runCatching {
         signIn.accounts.orEmpty().filterNot { it.isEmpty }.map { YtAccount(it.name.orEmpty(), it.email.orEmpty(), it.avatarImageUrl, it.isSelected) }
     }.getOrDefault(emptyList())
 
-    suspend fun switchAccount(email: String) = io {
-        signIn.accounts.orEmpty().firstOrNull { it.email == email }?.let { signIn.selectAccount(it) }
+    // (two channels of one Google account share an email: told apart by name too)
+    suspend fun switchAccount(to: YtAccount) = io {
+        accountsRead()
+        signIn.accounts.orEmpty().firstOrNull { nameOf(it) == to.key }?.let { signIn.selectAccount(it) }
         manager.invalidateCache()
         refreshAccount()
     }
@@ -115,16 +220,18 @@ object YtEngine {
     private fun nameOf(a: com.liskovsoft.mediaserviceinterfaces.oauth.Account): String = a.name.orEmpty() + "\u001F" + a.email.orEmpty()
 
     /** The account in use, as [asAgain] finds it back (null: none). */
-    suspend fun who(): String? = io { runCatching { signIn.selectedAccount?.takeUnless { it.isEmpty }?.let { nameOf(it) } }.getOrNull() }
+    suspend fun who(): String? = io { accountsRead(); runCatching { signIn.selectedAccount?.takeUnless { it.isEmpty }?.let { nameOf(it) } }.getOrNull() }
 
     /** YouTube asked as nobody from now on; the accounts stay on the box. */
     suspend fun asNobody() = io {
+        accountsRead()
         runCatching { signIn.selectAccount(null); manager.invalidateCache() }.onFailure { Log.w(TAG, "Account not set aside", it) }
         refreshAccount()
     }
 
-    /** The account [who] in use again (null: none was). */
-    suspend fun asAgain(who: String?) = io {
+    /** The account [who] in use again (null: none was). Null back: it was not found. */
+    suspend fun asAgain(who: String?): YtAccount? = io {
+        accountsRead()
         runCatching {
             if (who != null) signIn.accounts.orEmpty().firstOrNull { nameOf(it) == who }?.let { signIn.selectAccount(it) }
             manager.invalidateCache()
@@ -133,6 +240,7 @@ object YtEngine {
     }
 
     suspend fun signOut() = io {
+        standIn?.let { standIn = null; refreshAccount(); return@io }
         signIn.selectedAccount?.let { signIn.removeAccount(it) }
         manager.invalidateCache()
         refreshAccount()
@@ -156,7 +264,7 @@ object YtEngine {
     fun news(): Flow<List<YtRow>> = rows(content.newsObserve)
     fun sports(): Flow<List<YtRow>> = rows(content.sportsObserve)
     fun live(): Flow<List<YtRow>> = rows(content.liveObserve)
-    fun playlistRows(): Flow<List<YtRow>> = rows(content.playlistRowsObserve)
+    fun playlistRows(): Flow<List<YtRow>> = standIn?.playlistRows() ?: rows(content.playlistRowsObserve)
     fun channel(channelId: String): Flow<List<YtRow>> = rows(content.getChannelObserve(channelId))
     // (Neon Tokyo OS: a search waits SEARCH_S, not a page's 35 s: function critic round 11 met a
     // search that spun 71 s before it said anything)
@@ -301,10 +409,27 @@ object YtEngine {
     /** Neon Tokyo OS: a channel's videos in one of its [channelSorts] orders. */
     suspend fun channelSorted(sort: MediaGroup): YtRow? = group(content.continueGroupObserve(sort))
 
-    suspend fun subscriptions(): YtRow? = group(content.subscriptionsObserve)
-    suspend fun subscribedChannels(): YtRow? = group(content.subscribedChannelsByNewContentObserve)
-    suspend fun history(): YtRow? = group(content.historyObserve)
-    suspend fun playlists(): YtRow? = group(content.playlistsObserve)
+    suspend fun subscriptions(): YtRow? = standIn.let { s -> if (s != null) s.subscriptions() else group(content.subscriptionsObserve) }
+    suspend fun subscribedChannels(): YtRow? = standIn.let { s -> if (s != null) s.subscribedChannels() else group(content.subscribedChannelsByNewContentObserve) }.also { r ->
+        if (com.lumera.app.os.NeonOs.active && r != null) subscribedTo = r.items.mapNotNullTo(HashSet()) { (it.channelId ?: it.id).takeIf { id -> id.startsWith("UC") } }
+    }
+
+    /** Neon Tokyo OS: the channels the account follows, as last read (and as changed from this TV since). */
+    @Volatile var subscribedTo: Set<String> = emptySet()
+        private set
+
+    suspend fun history(): YtRow? {
+        val asked = System.currentTimeMillis()
+        return standIn.let { s -> if (s != null) s.history() else group(content.historyObserve) }.also { if (com.lumera.app.os.NeonOs.active) YtResume.read(it, asked) }
+    }
+    suspend fun playlists(): YtRow? = standIn.let { s -> if (s != null) s.playlists() else group(content.playlistsObserve) }.also { r ->
+        if (com.lumera.app.os.NeonOs.active && r != null) savedLists = r.items.mapNotNullTo(HashSet()) { YtLists.idOf(it) }
+    }
+
+    /** Neon Tokyo OS: every playlist in the account's library, its own and those saved there, as last read. */
+    @Volatile var savedLists: Set<String> = emptySet()
+        private set
+
     suspend fun shorts(): YtRow? = group(content.shortsObserve)
 
     /**
@@ -318,7 +443,7 @@ object YtEngine {
         Log.i("NeonYouTube", "live now: ${live.size} streams from ${rows.size} rows")
         if (live.size < 3) null else YtRow("Live now", live, null, 0)
     }
-    suspend fun open(item: YtVideo): YtRow? = group(content.getGroupObserve(item.raw))
+    suspend fun open(item: YtVideo): YtRow? = standIn?.open(item) ?: group(content.getGroupObserve(item.raw))
     suspend fun more(row: YtRow): YtRow? = row.raw?.let { group(content.continueGroupObserve(it)) }
 
     suspend fun suggestions(text: String): List<String> = io {
@@ -356,8 +481,9 @@ object YtEngine {
 
     /** Tells YouTube how far into [videoId] the account got, so history and resume match the YouTube app. */
     suspend fun saveProgress(videoId: String, positionSec: Float) = io {
-        runCatching { items.updateHistoryPositionObserve(videoId, positionSec).act().blockingSubscribe() }
+        runCatching { if (standIn == null) items.updateHistoryPositionObserve(videoId, positionSec).act().blockingSubscribe() }
             .onFailure { Log.w(TAG, "History not saved", it) }
+            .also { if (com.lumera.app.os.NeonOs.active) YtResume.sent(videoId, it.isSuccess) }
     }
 
     /**
@@ -368,22 +494,32 @@ object YtEngine {
     private fun actionItem(video: YtVideo): MediaItem? = video.raw
         ?: if (com.lumera.app.os.NeonOs.active && video.id.isNotEmpty()) com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem().apply { videoId = video.id } else null
 
+    /**
+     * Neon Tokyo OS: what was just changed on the account from this TV, once YouTube took it: the
+     * rows and pages that show it follow at once (what was saved or followed stood out of its row
+     * for up to twenty minutes; critic of the signed-in evening).
+     */
+    internal val changes = kotlinx.coroutines.flow.MutableSharedFlow<YtChange>(extraBufferCapacity = 32)
+
+    private fun Boolean.told(c: () -> YtChange): Boolean { if (this && com.lumera.app.os.NeonOs.active) changes.tryEmit(c()); return this }
+
     /** True when YouTube took it (signed out, or no answer: false). */
     suspend fun like(video: YtVideo, on: Boolean): Boolean = io {
-        runCatching { (if (on) items.setLikeObserve(actionItem(video)) else items.removeLikeObserve(actionItem(video))).act().blockingSubscribe() }
-            .onFailure { Log.w(TAG, "Like ${video.id} not taken", it) }.isSuccess
+        (standIn?.like(video, on) ?: runCatching { (if (on) items.setLikeObserve(actionItem(video)) else items.removeLikeObserve(actionItem(video))).act().blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Like ${video.id} not taken", it) }.isSuccess).told { YtChange.Liked(video, on) }
     }
 
     /** True when YouTube took it. */
     suspend fun subscribe(channelId: String, on: Boolean): Boolean = io {
-        runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).act().blockingSubscribe() }
-            .onFailure { Log.w(TAG, "Subscribe $channelId not taken", it) }.isSuccess
+        (standIn?.subscribe(channelId, on) ?: runCatching { (if (on) items.subscribeObserve(channelId) else items.unsubscribeObserve(channelId)).act().blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Subscribe $channelId not taken", it) }.isSuccess)
+            .also { if (it) subscribedTo = if (on) subscribedTo + channelId else subscribedTo - channelId }.told { YtChange.Subscribed(channelId, on) }
     }
 
     /** Neon Tokyo OS: a thumbs down (or taken back); a like and a dislike never stand together. True when YouTube took it. */
     suspend fun dislike(video: YtVideo, on: Boolean): Boolean = io {
         runCatching { (if (on) items.setDislikeObserve(actionItem(video)) else items.removeDislikeObserve(actionItem(video))).act().blockingSubscribe() }
-            .onFailure { Log.w(TAG, "Dislike ${video.id} not taken", it) }.isSuccess
+            .onFailure { Log.w(TAG, "Dislike ${video.id} not taken", it) }.isSuccess.told { YtChange.Liked(video, false) }
     }
 
     /** Neon Tokyo OS: the dislikes YouTube no longer shows, counted by Return YouTube Dislike (null: unknown). */
@@ -395,22 +531,26 @@ object YtEngine {
     /** The account's playlists, each marked if [videoId] is in it (Watch later first, as YouTube lists them). */
     /** Neon Tokyo OS: as [playlistsFor], null when YouTube didn't answer (not "none on this account"). */
     suspend fun playlistsOrNull(videoId: String): List<YtPlaylistSlot>? = io {
+        standIn?.let { s -> return@io s.slots(videoId).also { keepOwn(it) } }
         runCatching { items.getPlaylistsInfoObserve(videoId).off().awaitFirstOrNull().orEmpty() }
             .onFailure { Log.w(TAG, "No playlists for $videoId", it) }.getOrNull()
             ?.mapNotNull { p -> p.playlistId?.let { YtPlaylistSlot(it, p.title.orEmpty(), p.isSelected) } }
+            ?.also { keepOwn(it) }
     }
 
     suspend fun playlistsFor(videoId: String): List<YtPlaylistSlot> = io {
+        standIn?.let { s -> return@io s.slots(videoId).also { keepOwn(it) } }
         runCatching { items.getPlaylistsInfoObserve(videoId).off().awaitFirstOrNull().orEmpty() }
             .onFailure { Log.w(TAG, "No playlists for $videoId", it) }.getOrDefault(emptyList())
             .mapNotNull { p -> p.playlistId?.let { YtPlaylistSlot(it, p.title.orEmpty(), p.isSelected) } }
+            .also { keepOwn(it) }
     }
 
     /** Puts [videoId] in the playlist [playlistId] ("WL": Watch later), or takes it out. True when YouTube took it. */
     suspend fun keepIn(playlistId: String, videoId: String, on: Boolean): Boolean = io {
-        runCatching {
+        (standIn?.keepIn(playlistId, videoId, on) ?: runCatching {
             (if (on) items.addToPlaylistObserve(playlistId, videoId) else items.removeFromPlaylistObserve(playlistId, videoId)).act().blockingSubscribe()
-        }.onFailure { Log.w(TAG, "Playlist $playlistId not changed", it) }.isSuccess
+        }.onFailure { Log.w(TAG, "Playlist $playlistId not changed", it) }.isSuccess).told { YtChange.Listed(playlistId, videoId, on) }
     }
 
     /**
@@ -418,14 +558,38 @@ object YtEngine {
      * "New playlist" in Save (function critic round 14). True when YouTube made it.
      */
     suspend fun newPlaylist(name: String, videoId: String): Boolean = io {
-        runCatching { items.createPlaylistObserve(name, videoId).act().blockingSubscribe() }
-            .onFailure { Log.w(TAG, "Playlist \"$name\" not made", it) }.isSuccess
+        (standIn?.make(name, videoId) ?: runCatching { items.createPlaylistObserve(name, videoId).act().blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Playlist \"$name\" not made", it) }.isSuccess)
             .also { Log.i("NeonYouTube", "new playlist \"${name.take(40)}\" with $videoId: ${if (it) "made" else "refused"}") }
+            .told { YtChange.Lists }
+    }
+
+    /**
+     * Neon Tokyo OS: the account's own playlists by their ids, as YouTube last listed them for a video
+     * (Watch later among them); the Library's others are lists of someone else's saved there.
+     */
+    @Volatile var ownLists: Map<String, String> = emptyMap()
+        private set
+
+    private fun keepOwn(lists: List<YtPlaylistSlot>) { if (com.lumera.app.os.NeonOs.active && lists.isNotEmpty()) ownLists = lists.associate { it.id to it.title } }
+
+    /** Neon Tokyo OS: the account's own playlist [id] by another name. True when YouTube took it. */
+    suspend fun renameList(id: String, name: String): Boolean = io {
+        (standIn?.rename(id, name) ?: runCatching { items.renamePlaylistObserve(id, name).act().blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Playlist $id not renamed", it) }.isSuccess)
+            .also { if (it) ownLists = ownLists + (id to name) }.told { YtChange.Lists }
+    }
+
+    /** Neon Tokyo OS: the playlist [id] deleted, or, someone else's, let out of the library. True when YouTube took it. */
+    suspend fun dropList(id: String): Boolean = io {
+        (standIn?.drop(id) ?: runCatching { items.removePlaylistObserve(id).act().blockingSubscribe() }
+            .onFailure { Log.w(TAG, "Playlist $id not deleted", it) }.isSuccess)
+            .also { if (it) { ownLists = ownLists - id; savedLists = savedLists - id } }.told { YtChange.Dropped(id) }
     }
 
     /** Saves a whole playlist to the account's library. */
     suspend fun savePlaylist(item: YtVideo): Boolean {
-        item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).act().blockingSubscribe() }.isSuccess } }
+        item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).act().blockingSubscribe() }.isSuccess.also { if (it) YtLists.idOf(item)?.let { l -> savedLists = savedLists + l } }.told { YtChange.Lists } } }
         // Neon Tokyo OS: a YouTube Music card carries no engine item (function critic round 8: Save
         // always failed on them): its list's own id is saved, an album's being the list its Play
         // button plays (OLAK5uy_…), read from the album's page
@@ -433,12 +597,15 @@ object YtEngine {
         var id = (item.playlistId ?: item.id).removePrefix("VL")
         if (id.startsWith("MPREb_")) id = YtMusicApi.page(id)?.shuffleId?.removePrefix("VL") ?: return false
         if (id.isBlank() || id.startsWith("UC")) return false
-        val ok = io { runCatching { items.savePlaylistObserve(id).act().blockingSubscribe() }.isSuccess }
+        val ok = io { runCatching { items.savePlaylistObserve(id).act().blockingSubscribe() }.isSuccess.told { YtChange.Lists } }
         Log.i("NeonYouTube", "save to library: $id ${if (ok) "saved" else "refused"}")
         return ok
     }
 
     /** "Not interested": YouTube shows fewer like it. False when the card carries no way to say so. */
+    /** Neon Tokyo OS, signed in: [item], a card of the account's history, taken out of it. True when YouTube took it. */
+    suspend fun forgetWatched(item: YtVideo): Boolean = (standIn?.forget(item.id) ?: notInterested(item)).told { YtChange.Listed(YtLists.HISTORY, item.id, false) }
+
     suspend fun notInterested(item: YtVideo): Boolean = io {
         val token = item.raw?.feedbackToken ?: return@io false
         runCatching { items.markAsNotInterestedObserve(token).act().blockingSubscribe() }.isSuccess
@@ -558,11 +725,28 @@ object YtEngine {
     private const val ACTION_S = 15L
 }
 
+/** Neon Tokyo OS: a change made on the account from this TV ([YtEngine.changes]). */
+internal sealed interface YtChange {
+    data class Liked(val video: YtVideo, val on: Boolean) : YtChange
+    /** [videoId] put in the playlist [list] ("WL": Watch later), or taken out of it. */
+    data class Listed(val list: String, val videoId: String, val on: Boolean) : YtChange
+    data class Subscribed(val channelId: String, val on: Boolean) : YtChange
+    /** A playlist made, saved or renamed. */
+    data object Lists : YtChange
+    /** The playlist [list] deleted, or let out of the library. */
+    data class Dropped(val list: String) : YtChange
+}
+
 sealed interface SignInStep {
     data class Code(val code: String) : SignInStep
 }
 
-data class YtAccount(val name: String, val email: String, val avatar: String?, val selected: Boolean = true)
+data class YtAccount(val name: String, val email: String, val avatar: String?, val selected: Boolean = true) {
+    /** This account among the others: one Google account's channels share an email. */
+    val key: String get() = name + "\u001F" + email
+    /** What a change of account is told by. */
+    val ident: String get() = if (com.lumera.app.os.NeonOs.active) key else email
+}
 
 data class YtSegment(val startMs: Long, val endMs: Long, val category: String)
 
@@ -581,7 +765,9 @@ data class YtComment(
 data class YtRow(
     val title: String, val items: List<YtVideo>, val raw: MediaGroup?, val type: Int,
     /** Neon Tokyo OS: the row's place on the page, kept as a fresh answer takes over from the last one ([HomeRows.freshen]) */
-    val seat: String? = null
+    val seat: String? = null,
+    /** Neon Tokyo OS, signed in: the account's playlist whose videos these are ([YtLists]); null: none, or not known */
+    val list: String? = null
 ) {
     val canGrow: Boolean get() = raw?.nextPageKey != null
 
@@ -646,7 +832,9 @@ data class YtVideo(
 ) {
     enum class Kind { Video, Music, Channel, Playlist }
 
-    val key: String get() = "$kind:$id:${playlistId.orEmpty()}:$playlistIndex"
+    // (Neon Tokyo OS: a card with no id of its own, a page YouTube names by a key alone, is told by its
+    // title: a row of them shared one key, and all but one were dropped)
+    val key: String get() = if (id.isEmpty() && com.lumera.app.os.NeonOs.active) "$kind:~$title:${playlistId.orEmpty()}:$playlistIndex" else "$kind:$id:${playlistId.orEmpty()}:$playlistIndex"
     val playable: Boolean get() = (kind == Kind.Video || kind == Kind.Music) && id.isNotEmpty()
 
     /** A sharper picture than the card's for the big backdrop. */
@@ -658,7 +846,10 @@ data class YtVideo(
                 MediaItem.TYPE_CHANNEL -> Kind.Channel
                 MediaItem.TYPE_PLAYLIST -> Kind.Playlist
                 MediaItem.TYPE_MUSIC -> Kind.Music
-                else -> Kind.Video
+                // (Neon Tokyo OS: a followed channel's card, which the engine types as a list of videos)
+                // (with its own id or without: the few YouTube names by a key alone find it as they open)
+                else -> if (com.lumera.app.os.NeonOs.active && item.videoId == null && item.playlistId == null &&
+                    (item.channelId?.startsWith("UC") == true || (item.type == MediaGroup.TYPE_CHANNEL_UPLOADS && item.channelId == null))) Kind.Channel else Kind.Video
             }
             val id = item.videoId ?: item.channelId?.takeIf { kind == Kind.Channel } ?: item.playlistId?.takeIf { kind == Kind.Playlist } ?: ""
             // Neon Tokyo OS: a title reads as a title, without a tail of #tags (they stay in YouTube)

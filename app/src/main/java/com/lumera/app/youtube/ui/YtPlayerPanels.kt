@@ -111,6 +111,8 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
     // (Neon Tokyo OS: a list YouTube didn't send says so, with OK to ask again, not "no playlists
     // on this account"; function critic round 16)
     var failed by remember(videoId) { mutableStateOf(false) }
+    // (the list YouTube just refused the video for: said on it, not only the tick taken back again)
+    var refused by remember(videoId) { mutableStateOf<String?>(null) }
     LaunchedEffect(videoId, asked) {
         if (local) {
             val L = com.lumera.app.youtube.YtLocalLists
@@ -145,7 +147,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
         list == null -> listOf(PickItem(-1, "Finding your playlists…"))
         list.isEmpty() && failed -> listOf(PickItem(RETRY_PLAYLISTS, "Couldn\u2019t load your playlists", "OK to try again"))
         list.isEmpty() -> listOf(PickItem(-1, if (local) "No playlists on this TV yet" else "No playlists on this account yet"))
-        else -> list.mapIndexed { i, p -> PickItem(i, if (p.id == "WL") "Watch later" else p.title, if (p.has) "✓ Saved" else null) }
+        else -> list.mapIndexed { i, p -> PickItem(i, if (p.id == "WL") "Watch later" else p.title, if (p.id == refused && com.lumera.app.os.NeonOs.active) "Not taken, try again" else if (p.has) "✓ Saved" else null) }
     } + (if (com.lumera.app.os.NeonOs.active && list != null) listOf(PickItem(NEW_PLAYLIST, "New playlist", made)) else emptyList())
     PickSheet(if (local) "SAVE ON THIS TV" else "SAVE TO", items, items.first().key, active, back = back, dots = false) { i ->
         if (i == NEW_PLAYLIST) { naming = true; return@PickSheet }
@@ -153,6 +155,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
         val p = list?.getOrNull(i) ?: return@PickSheet
         val on = !p.has
         slots = list.map { if (it.id == p.id) it.copy(has = on) else it }
+        refused = null
         if (local && video != null) {
             val L = com.lumera.app.youtube.YtLocalLists
             L.set(if (p.id == "WL") L.WATCH_LATER else p.id, video, on)
@@ -161,7 +164,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
         }
         scope.launch {
             val ok = YtEngine.keepIn(p.id, videoId, on)
-            if (!ok) slots = slots?.map { if (it.id == p.id) it.copy(has = !on) else it }
+            if (!ok) { slots = slots?.map { if (it.id == p.id) it.copy(has = !on) else it }; refused = p.id }
             else onChanged(p.id, on)
         }
     }

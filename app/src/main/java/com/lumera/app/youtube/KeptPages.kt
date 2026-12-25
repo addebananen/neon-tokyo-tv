@@ -101,7 +101,7 @@ internal object KeptPages {
     private fun json(r: YtRow): JSONObject? {
         val cards = r.items.filter { opens(it) }.take(CARDS)
         if (cards.isEmpty()) return null
-        return JSONObject().put("t", r.title).put("k", r.type).put("fed", r.raw != null).put("c", JSONArray().apply { cards.forEach { put(toJson(it)) } })
+        return JSONObject().put("t", r.title).put("k", r.type).put("fed", r.raw != null).apply { r.list?.let { put("l", it) } }.put("c", JSONArray().apply { cards.forEach { put(toJson(it)) } })
     }
 
     fun toJson(v: YtVideo): JSONObject = JSONObject().put("i", v.id).put("t", v.title).put("s", v.subtitle).put("c", v.channel)
@@ -123,7 +123,7 @@ internal object KeptPages {
         val cards = (0 until c.length()).mapNotNull { i -> fromJson(c.getJSONObject(i)) }
         if (cards.isEmpty()) return null
         // (a row YouTube sent keeps a seat of its own, for the fresh one to sit down in: [HomeRows.freshen])
-        return YtRow(o.optString("t"), cards, null, o.optInt("k"), seat = if (o.optBoolean("fed")) "kept|${o.optString("t")}|$at" else null)
+        return YtRow(o.optString("t"), cards, null, o.optInt("k"), seat = if (o.optBoolean("fed")) "kept|${o.optString("t")}|$at" else null, list = o.optString("l").ifEmpty { null })
     }
 
     fun fromJson(o: JSONObject): YtVideo? {
