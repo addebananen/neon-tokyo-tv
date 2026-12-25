@@ -125,6 +125,7 @@ import com.lumera.app.youtube.YtSegment
 import com.lumera.app.youtube.YtSettings
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -1340,6 +1341,18 @@ private fun ControlDeck(
                             value = url
                             if (byId != null) now.channelId?.let { ChannelPictures.keep(it, url) }
                             android.util.Log.i("NeonYouTube", "player: channel picture for $bare from YouTube Music's artist")
+                        }
+                        // (and else YouTube's own search for the channel, its channel card of that very
+                        // name: a creator, not an artist, kept its letter all session though its page
+                        // had its face; looks critic round 40, m-72/m-104)
+                        if (value == null) {
+                            val found = kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { com.lumera.app.youtube.YtEngine.search(bare).first() }.getOrNull() }.orEmpty().flatMap { it.items }
+                            val chan = found.firstOrNull { it.kind == com.lumera.app.youtube.YtVideo.Kind.Channel && (it.id == now.channelId || it.channelId == now.channelId && now.channelId != null || it.title.trim().equals(bare, ignoreCase = true)) }
+                            chan?.thumb?.takeIf { it.isNotBlank() }?.let { url ->
+                                value = if (url.startsWith("//")) "https:$url" else url
+                                (now.channelId ?: chan.channelId ?: chan.id.takeIf { it.startsWith("UC") })?.let { ChannelPictures.keep(it, value!!) }
+                                android.util.Log.i("NeonYouTube", "player: channel picture for $bare from YouTube's search")
+                            }
                         }
                         if (value == null) letterOk = true
                     }
