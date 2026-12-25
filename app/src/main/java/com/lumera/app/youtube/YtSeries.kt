@@ -1,0 +1,161 @@
+package com.lumera.app.youtube
+
+import android.content.Context
+import android.util.Log
+import org.json.JSONObject
+
+/**
+ * Neon Tokyo OS: videos that are episodes of one thing, told by their titles ("Harbour Days Ep. 5",
+ * "S02E05", "Part 3", "#12", "(3/8)"), so the next one after an episode is the next episode, not
+ * what YouTube would like seen (gap critic, 25 Dec: a documentary in twelve parts went on with
+ * anything but part six).
+ */
+internal object YtSeries {
+    /**
+     * An episode as its title tells it. [show]: the words beside the number, "" when it stands alone;
+     * [others]: the title's other parts, one of which may name the show; [kind]: how it counts.
+     */
+    data class Episode(val show: String, val others: Set<String>, val kind: String, val season: Int, val number: Int) {
+        val order: Int get() = season * 10_000 + number
+    }
+
+    private val I = RegexOption.IGNORE_CASE
+    private val SEASON_EPISODE = Regex("""\bS(?:eason)?\s?(\d{1,2})\s?[:.,\-\u2013\u00B7]?\s?E(?:p(?:isode)?)?\.?\s?(\d{1,4})\b""", I)
+    private val CROSS = Regex("""\b(\d{1,2})x(\d{2,3})\b""")
+    private val WORD = Regex("""\b(episode|ep|part|pt|chapter|lesson|lecture|day|week|vol|volume|round|session|avsnitt|del|kapitel|folge|teil|cap[i\u00ED]tulo|\u00E9pisode|parte|partie)(?:\b\.?\s?#?\s?|(?=\d))(\d{1,4})\b""", I)
+    private val HASH = Regex("""(?:^|\s)#\s?(\d{1,4})\b""")
+    private val OF = Regex("""[(\[]\s?(\d{1,3})\s?/\s?(\d{1,3})\s?[)\]]""")
+    private val SEASON = Regex("""\b(?:season|series|s\u00E4song|staffel|temporada)\s?(\d{1,2})\b""", I)
+    /** Where one part of a title ends and the next begins. */
+    private val SPLIT = Regex("""\s*(?:[|\u2502\uFF5C\u2022\u00B7]|\s[-\u2013\u2014]\s|:\s|\s:)\s*""")
+    private val ONE_KIND = mapOf("ep" to "episode", "\u00E9pisode" to "episode", "avsnitt" to "episode", "folge" to "episode", "pt" to "part", "del" to "part", "teil" to "part", "parte" to "part", "partie" to "part",
+        "vol" to "volume", "kapitel" to "chapter", "cap\u00EDtulo" to "chapter", "capitulo" to "chapter")
+
+    private fun key(t: String): String = t.lowercase().filter { it.isLetterOrDigit() }
+
+    /** What [title] says of itself as an episode (null: nothing). */
+    fun of(title: String): Episode? {
+        if (title.isBlank()) return null
+        class Hit(val range: IntRange, val kind: String, val season: Int, val number: Int)
+        val hit = SEASON_EPISODE.find(title)?.let { Hit(it.range, "episode", it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
+            ?: CROSS.find(title)?.let { Hit(it.range, "episode", it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
+            ?: WORD.find(title)?.let { m -> m.groupValues[1].lowercase().let { w -> Hit(m.range, ONE_KIND[w] ?: w, 0, m.groupValues[2].toInt()) } }
+            ?: OF.find(title)?.takeIf { it.groupValues[1].toInt() in 1..it.groupValues[2].toInt() }?.let { Hit(it.range, "of ${it.groupValues[2]}", 0, it.groupValues[1].toInt()) }
+            ?: HASH.find(title)?.let { Hit(it.range, "#", 0, it.groupValues[1].toInt()) }
+            ?: return null
+        // (the number's own part of the title, and the rest of them)
+        val parts = ArrayList<IntRange>()
+        var from = 0
+        SPLIT.findAll(title).forEach { m -> if (m.range.first !in hit.range) { parts += from until m.range.first; from = m.range.last + 1 } }
+        parts += from until title.length
+        val mine = parts.firstOrNull { hit.range.first in it || hit.range.first + 1 in it } ?: return null
+        val seasonHit = SEASON.find(title)?.takeIf { hit.season == 0 }
+        // (what comes before the number names the show; only when nothing does, what comes after it)
+        val before = title.substring(mine.first, hit.range.first.coerceAtLeast(mine.first)).let { SEASON.replace(it, " ") }
+        val after = title.substring((hit.range.last + 1).coerceIn(mine.first, mine.last + 1), mine.last + 1)
+        val show = key(before).ifEmpty { if (hit.kind.startsWith("of")) key(after) else "" }
+        val others = parts.filter { it !== mine }.map { key(SEASON.replace(title.substring(it.first, it.last + 1), " ")) }.filter { it.length >= 3 }.toSet()
+        return Episode(show, others, hit.kind, if (hit.season > 0) hit.season else seasonHit?.groupValues?.get(1)?.toIntOrNull() ?: 0, hit.number)
+    }
+
+    /** Whether [a] and [b] are episodes of one thing; from [oneList] (a playlist, one show's page) their numbers alone say so. */
+    fun kin(a: Episode, b: Episode, oneList: Boolean = false): Boolean {
+        if (a.kind != b.kind) return false
+        if (a.show.isNotEmpty() && b.show.isNotEmpty()) return a.show == b.show || (oneList && a.others.any { it in b.others })
+        return oneList || a.others.any { it in b.others } || (a.show.isNotEmpty() && a.show in b.others) || (b.show.isNotEmpty() && b.show in a.others)
+    }
+
+    /** The episodes after [video] among [among], in order (empty: it is none, or its next one isn't there). */
+    fun after(video: YtVideo, among: List<YtVideo>, title: String = video.title, oneList: Boolean = false): List<YtVideo> {
+        val now = of(title) ?: return emptyList()
+        val rest = among.asSequence().filter { it.playable && !it.isShorts && !it.isLive && !it.isUpcoming && it.id != video.id }
+            .filter { oneList || video.channelId == null || it.channelId == null || it.channelId == video.channelId }
+            .mapNotNull { v -> of(v.title)?.takeIf { it.order > now.order && kin(now, it, oneList) }?.let { it to v } }
+            .sortedBy { it.first.order }.distinctBy { it.first.order }.toList()
+        // (the very next, or near enough that one is only missing; else these are other things)
+        val first = rest.firstOrNull()?.first ?: return emptyList()
+        val near = if (first.season == now.season) first.number - now.number <= 3 else first.season - now.season == 1 && first.number <= 3
+        return if (near) rest.map { it.second } else emptyList()
+    }
+
+    /** What to ask the channel for, to find the episode after [title]'s (null: it is none). */
+    fun query(title: String): String? {
+        val e = of(title) ?: return null
+        val hit = listOf(SEASON_EPISODE, CROSS, WORD, OF, HASH).firstNotNullOfOrNull { it.find(title) } ?: return null
+        val parts = title.split(SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
+        val mine = parts.firstOrNull { hit.value.trim() in it } ?: ""
+        val name = mine.substringBefore(hit.value.trim()).trim(' ', '-', '\u2013', '(', '[', ',').ifBlank { parts.filter { it != mine }.maxByOrNull { it.length }.orEmpty() }
+        val count = if (e.kind.startsWith("of") || e.kind == "#") "${e.number + 1}" else if (e.season > 0) "S${e.season} E${e.number + 1}" else "${e.kind} ${e.number + 1}"
+        return "${name.take(60)} $count".trim()
+    }
+
+    /** "Next episode" where [title] counts episodes, "Next part" where it counts parts. */
+    fun nextWord(title: String): String = when (of(title)?.kind) {
+        "part" -> "Next part"
+        "chapter" -> "Next chapter"
+        "lesson", "lecture" -> "Next lesson"
+        else -> "Next episode"
+    }
+
+    // ---- What comes after the episodes seen to their end, for Continue watching ----
+
+    private const val PREFS = "yt_series"
+    private const val KEY = "next"
+    private const val MAX = 30
+    private const val KEEP_MS = 45L * 24 * 3_600_000
+
+    private class Next(val video: YtVideo, val at: Long)
+    @Volatile private var app: Context? = null
+    private var cache: LinkedHashMap<String, Next>? = null
+
+    fun init(context: Context) { if (app == null) app = context.applicationContext }
+
+    private fun all(): LinkedHashMap<String, Next> {
+        cache?.let { return it }
+        val m = LinkedHashMap<String, Next>()
+        val ctx = app ?: return m
+        runCatching {
+            val o = JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "{}") ?: "{}")
+            o.keys().forEach { k -> o.getJSONObject(k).let { n -> KeptPages.fromJson(n.getJSONObject("v"))?.let { v -> m[k] = Next(v, n.optLong("at")) } } }
+        }
+        cache = m
+        return m
+    }
+
+    private fun persist() {
+        val ctx = app ?: return
+        val o = JSONObject().apply { all().forEach { (k, n) -> put(k, JSONObject().put("v", KeptPages.toJson(n.video)).put("at", n.at)) } }
+        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, o.toString()).apply() }
+    }
+
+    /** [video] seen to its end: [next] is what Continue watching offers in its place (null: that was the last). */
+    @Synchronized fun finished(video: YtVideo, next: YtVideo?) {
+        val ctx = app ?: return
+        if (!YtSettings.get(ctx).keepHistory) return
+        val e = of(video.title)
+        if (e == null && next == null) return
+        val m = all()
+        // (the end is saved more than once: already so, nothing to do)
+        if (next != null && m[next.id]?.let { System.currentTimeMillis() - it.at < 5 * 60_000L } == true) return
+        // (one place a show: what was offered of it before gives way)
+        val before = m.filterValues { n -> n.video.id == video.id || (next != null && e != null && n.video.channelId == video.channelId && of(n.video.title)?.let { kin(e, it) } == true) }.keys.toList()
+        if (next == null && before.isEmpty()) return
+        before.forEach { m.remove(it) }
+        if (next != null) m[next.id] = Next(next.copy(raw = null, watchedPercent = 0), System.currentTimeMillis())
+        while (m.size > MAX) m.remove(m.keys.first())
+        persist()
+        Log.i("NeonYouTube", if (next != null) "series: ${next.id} is next in Continue watching after ${video.id}" else "series: ${video.id} was the last of it")
+    }
+
+    /** What to go on with after the episodes seen to their end, the newest first, none begun or seen already. */
+    @Synchronized fun upNext(begun: Set<String>): List<YtVideo> {
+        val now = System.currentTimeMillis()
+        return all().values.filter { now - it.at < KEEP_MS && it.video.id !in begun && !LocalResume.seen(it.video.id) && it.video.id !in HomeRows.dropped }
+            .sortedByDescending { it.at }.take(3).map { it.video.copy(subtitle = nextWord(it.video.title)) }
+    }
+
+    @Synchronized fun clear() {
+        all().clear()
+        app?.let { runCatching { it.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() } }
+    }
+}

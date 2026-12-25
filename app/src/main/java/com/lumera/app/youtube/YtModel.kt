@@ -60,6 +60,13 @@ object HomeRows {
         return if (items.isEmpty()) null else history!!.copy(title = osEn("Fortsätt titta", "Continue watching"), items = items, raw = null)
     }
 
+    /** Neon Tokyo OS: [resume] with the next episodes of what was seen to its end here first ([YtSeries]). */
+    fun withNext(resume: YtRow?): YtRow? {
+        if (!com.lumera.app.os.NeonOs.active) return resume
+        val next = YtSeries.upNext(resume?.items.orEmpty().map { it.id }.toSet())
+        return if (next.isEmpty()) resume else (resume ?: YtRow(osEn("Fortsätt titta", "Continue watching"), emptyList(), null, 0)).let { it.copy(items = next + it.items) }
+    }
+
     /**
      * Neon Tokyo OS: whether [v], left part way, is something to go on with: never a song (a dinner's
      * music filled Continue watching with half-heard songs), nor one so short it starts over anyway
@@ -1043,7 +1050,7 @@ class YtModel(private val scope: CoroutineScope) {
         resumeJob?.cancel()
         resumeJob = scope.launch {
             delay(2_500)
-            val r = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull()) ?: return@launch
+            val r = HomeRows.withNext(HomeRows.resume(runCatching { YtEngine.history() }.getOrNull())) ?: return@launch
             // the same videos in the same order: nothing to redraw under the remote
             if (homeExtras.value.resume?.items?.map { it.id to it.watchedPercent } == r.items.map { it.id to it.watchedPercent }) return@launch
             homeExtras.update { it.copy(resume = pinned(it.resume, r), ready = true) }
@@ -1073,7 +1080,7 @@ class YtModel(private val scope: CoroutineScope) {
                         ?.let { r -> r.copy(title = osEn("Senaste från dina kanaler", "Latest from your subscriptions"), items = r.items.filter { !it.isShorts }.take(16), raw = null) }
                 } else null
                 val askedAt = System.currentTimeMillis()
-                val resume = HomeRows.resume(runCatching { YtEngine.history() }.getOrNull())
+                val resume = HomeRows.withNext(HomeRows.resume(runCatching { YtEngine.history() }.getOrNull()))
                 val latest = subs?.await()
                 // (Neon Tokyo OS: an answer that didn't come takes nothing away)
                 val lost = com.lumera.app.os.NeonOs.active && YtEngine.failedAt >= askedAt
@@ -1103,7 +1110,7 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** Neon Tokyo OS, signed out: "Continue watching" from the videos begun on this TV (null: none, or not the OS). */
     private fun localResume(): YtRow? = if (!com.lumera.app.os.NeonOs.active) null
-        else LocalResume.watching(60).filter { HomeRows.goesOn(it) }.take(20).takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Fortsätt titta", "Continue watching"), it, null, 0) }
+        else HomeRows.withNext(LocalResume.watching(60).filter { HomeRows.goesOn(it) }.take(20).takeIf { it.isNotEmpty() }?.let { YtRow(osEn("Fortsätt titta", "Continue watching"), it, null, 0) })
 
     private class StopFeed : kotlinx.coroutines.CancellationException("enough rows")
 

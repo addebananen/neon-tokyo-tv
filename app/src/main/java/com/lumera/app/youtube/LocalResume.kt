@@ -162,6 +162,7 @@ internal object LocalResume {
      */
     @Synchronized fun clearHistory() {
         load()
+        YtSeries.clear()
         hist.clear()
         finished.clear()
         places.clear()

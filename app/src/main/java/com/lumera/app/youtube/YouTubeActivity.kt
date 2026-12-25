@@ -92,6 +92,7 @@ class YouTubeActivity : ComponentActivity() {
         YtPlayback.warm()
         CoverArt.init(this)
         KeptPages.init(this)
+        YtSeries.init(this)
         YtPlayback.know(this)
         model = YtModel(lifecycleScope)
         // (Neon Tokyo OS: a phone that stops casting closes the video it sent: back to the page
@@ -1060,7 +1061,12 @@ class YouTubeActivity : ComponentActivity() {
         // (and a video played now keeps the videos queued by hand after it, as the songs are kept:
         // "Add to queue" then another video from Home lost the whole queue; function critic round 40)
         val own = keptQueue(video, asMusic)
-        YtPlayback.play(this, video, (own + queue).distinctBy { it.id }, asMusic, own = own.size)
+        // (an episode picked from a row or a playlist: the episodes after it follow in their own
+        // order, whatever way the row runs, a channel's newest first above all: gap critic, 25 Dec)
+        val oneList = row != null && row.items.size > 1 && row.items.all { it.playlistId != null && it.playlistId == video.playlistId }
+        if (NeonOs.active && !asMusic && row != null) YtPlayback.followSeries(video, row.items, oneList)
+        val episodes = if (NeonOs.active && !asMusic && fromList && queue.isNotEmpty()) YtSeries.after(video, row!!.items, oneList = oneList) else emptyList()
+        YtPlayback.play(this, video, (own + episodes + queue).distinctBy { it.id }, asMusic, own = own.size)
         model.push(if (asMusic) YtScreen.NowPlaying else YtScreen.Player)
     }
 

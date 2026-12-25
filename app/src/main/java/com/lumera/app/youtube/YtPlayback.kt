@@ -543,6 +543,15 @@ object YtPlayback {
         YtEngine.init(context)
         stopJob?.cancel()
         saveNow()
+        // (after the save, which asks what comes after the video left: a video outside the series ends it)
+        if (os) {
+            seriesJob?.cancel()
+            if (seriesAsked.firstOrNull()?.id == video.id) series = seriesAsked
+            seriesAsked = emptyList()
+        }
+        val episodes = if (os && !music) seriesAfter(video.id) else emptyList()
+        // (its last known episode looks for more of them afresh)
+        if (os && episodes.isEmpty()) series = emptyList()
         // (after the save: a stream left for another video kept its half minute and went into
         // History; reset before, it never did; function critic round 36)
         liveSince = 0L
@@ -566,7 +575,7 @@ object YtPlayback {
         _state.value = YtNowPlaying(
             video = video, music = music, loading = !continued,
             title = video.title, channel = video.channel, channelId = video.channelId,
-            upNext = queue, showVideo = !music, startedAsMusic = music, history = history,
+            upNext = if (episodes.isEmpty()) queue else (queue + episodes).distinctBy { it.id }, showVideo = !music, startedAsMusic = music, history = history,
             addedBy = keep.filterKeys { id -> id == video.id || queue.any { it.id == id } },
             queued = queue.size,
             qualityPick = qualityPick,
@@ -611,6 +620,7 @@ object YtPlayback {
         endCardTouched = null
         fetchDislikes(video)
         if (!music) fetchWatchLater(video)
+        if (os && !music && episodes.isEmpty() && !video.isLive && !video.isShorts) findEpisodes(video)
         // (Neon Tokyo OS: a song's radio asked for after 6 s even when its details never come, so the
         // music goes on past the queue when YouTube refuses them: the radio was asked only with the
         // details; function critic round 29)
@@ -2033,9 +2043,14 @@ object YtPlayback {
                 (kept + left.filterNot { it.id in keptIds }.shuffled()).take(60)
             } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) || it.id in nopeVideos || YtLocalLists.channelTurnedDown(it) }.take(if (musicRadioNow != null) 60 else 40)
                 .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
+            // (an episode is followed by the next one, whatever else YouTube would like seen; found
+            // among YouTube's own suggestions when the row it came from didn't hold it: gap critic, 25 Dec)
+            if (os && !s.songMode && s.video != null && series.isEmpty()) YtSeries.after(s.video.copy(channelId = meta.channelId ?: s.video.channelId), picks, title = meta.title?.takeIf { it.isNotBlank() } ?: s.video.title)
+                .takeIf { it.isNotEmpty() }?.let { series = listOf(s.video) + it }
+            val episodes = if (os && !s.songMode && s.video != null) seriesAfter(s.video.id) else emptyList()
             // (a video stepped back from stays first after what was queued by hand)
             val left = steppedBack?.takeIf { os && !s.songMode && it.first == s.video?.id }?.second
-            val radioNow = if (left != null) listOf(left) + radio.filterNot { it.id == left.id } else radio
+            val radioNow = (listOfNotNull(left) + episodes + radio).let { l -> if (left == null && episodes.isEmpty()) l else l.distinctBy { it.id } }
             val upNext = if (s.ownQueue) (s.upNext.take(s.queued) + radioNow.filterNot { r -> s.upNext.take(s.queued).any { it.id == r.id } }).take(200)
             else radioNow
             s.copy(
@@ -2074,6 +2089,57 @@ object YtPlayback {
             if (s.shuffled && !s.ownQueue) musicRadio.count { it.id !in heard && it.id != playing?.id } else musicRadioNow.count { it.id !in heard }
         }
         if (os && playing != null && !carried && _state.value.songMode && _state.value.queued < 5 && (musicRadioNow == null || radioLeft < 5)) fetchMusicRadio(playing, keepRest = true)
+    }
+
+    // ---- Neon Tokyo OS: a series, one episode after the other ([YtSeries]) ----
+
+    /** The episodes known of what plays, in order, the one playing among them (empty: it is none). */
+    @Volatile private var series: List<YtVideo> = emptyList()
+    private var seriesJob: Job? = null
+    /** The episodes of the video about to play, taken over once the last one's end has been kept. */
+    private var seriesAsked: List<YtVideo> = emptyList()
+
+    private fun seriesAfter(id: String): List<YtVideo> = series.indexOfFirst { it.id == id }.let { i -> if (i < 0) emptyList() else series.drop(i + 1) }
+
+    /** Whether [video] is the next episode of what plays: said so where it is offered. */
+    fun isNextEpisode(video: YtVideo?): Boolean = video != null && _state.value.video?.id?.let { seriesAfter(it).firstOrNull()?.id == video.id } == true
+
+    /**
+     * [video] is about to play from [row]: its episodes there, if it is one, follow it in their own
+     * order; asked before [play]. [oneList]: the row is one playlist, its numbers alone tell.
+     */
+    fun followSeries(video: YtVideo, row: List<YtVideo>, oneList: Boolean) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val after = YtSeries.after(video, row, oneList = oneList)
+        if (after.isEmpty()) return
+        seriesAsked = listOf(video) + after
+        Log.i("NeonYouTube", "series: ${after.size} episodes follow ${video.id}, ${after.first().id} next")
+    }
+
+    /**
+     * An episode opened from anywhere (Home, a search, a link): its next one looked up among the
+     * channel's own videos, once the details have named the channel.
+     */
+    private fun findEpisodes(video: YtVideo) {
+        seriesJob?.cancel()
+        seriesJob = scope.launch {
+            // (the details first: they may hold the next episode themselves, and the full title)
+            val s = kotlinx.coroutines.withTimeoutOrNull(12_000) { _state.first { it.video?.id != video.id || (it.channelId != null && detailsOf.value == video.id) } } ?: return@launch
+            if (s.video?.id != video.id || series.isNotEmpty()) return@launch
+            val title = video.title.ifBlank { s.title }
+            val ask = YtSeries.query(title) ?: YtSeries.query(s.title) ?: return@launch
+            val channel = s.channelId ?: return@launch
+            val hits = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { YtEngine.channelSearch(channel, ask) }.getOrNull() }?.items.orEmpty()
+            val now = video.copy(channelId = channel)
+            val after = YtSeries.after(now, hits, title = title).ifEmpty { YtSeries.after(now, hits, title = s.title) }
+            Log.i("NeonYouTube", "series: ${after.size} episodes after ${video.id} among ${hits.size} of its channel's for \"${ask.take(60)}\"")
+            if (after.isEmpty() || _state.value.video?.id != video.id || series.isNotEmpty()) return@launch
+            series = listOf(video) + after
+            _state.update { st ->
+                if (st.video?.id != video.id || st.songMode) st
+                else st.copy(upNext = (st.upNext.take(st.queued) + after + st.upNext.drop(st.queued)).distinctBy { it.id }, countdown = st.countdown.takeIf { st.queued > 0 || it?.next?.id == after.first().id })
+            }
+        }
     }
 
     /** Neon Tokyo OS: YouTube Music's radio running now: its seed song first, then its songs in order. */
@@ -4109,7 +4175,11 @@ object YtPlayback {
             val dur = player.duration
             val played = if (playedFor == id) playedMs else 0L
             val known = if (video.durationMs <= 0 && dur > 0) video.copy(durationMs = dur) else video
-            if (dur > 0 && pos >= dur - 20_000) LocalResume.finish(known, played) else LocalResume.put(known, pos, played)
+            if (dur > 0 && pos >= dur - 20_000) {
+                LocalResume.finish(known, played)
+                // (an episode seen to its end: the next one takes its place in Continue watching)
+                if (played >= 10_000L) YtSeries.finished(known, seriesAfter(id).firstOrNull())
+            } else LocalResume.put(known, pos, played)
         }
         // (a song's place is no place to go on from: [maybeKeepListen] tells YouTube it was heard)
         if (com.lumera.app.os.NeonOs.active && _state.value.songMode) return

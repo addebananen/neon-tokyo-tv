@@ -1232,6 +1232,24 @@ if [ ${#YTS[@]} -gt 0 ]; then
 fi
 record_end yt-motion
 
+# A series: an episode opened by its link alone is followed by the next one, found among its
+# channel's own videos, and the countdown says so (gap critic, 25 Dec). A numbered public course.
+if [ ${#YTS[@]} -gt 0 ]; then
+  ytn=$(yt_seen)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video O5nskjZ_GoI --es title "'Early Computing: Crash Course Computer Science #1'" --es channel "'CrashCourse'" > /dev/null 2>&1
+  standin_wait "$((ytn + 1))" 8
+  for i in $(seq 1 12); do yt_log | grep -qE "series: [0-9]+ episodes" && break; sleep 1; done
+  srb=$(yt_log | grep -c "over the video's end" || true)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 17000 > /dev/null 2>&1
+  for i in $(seq 1 40); do [ "$(yt_log | grep -c "over the video's end" || true)" -gt "${srb:-0}" ] && break; sleep 0.5; done
+  sleep 4
+  yshot yt-series-next
+  sleep 6
+  yt_log | grep -E "series: " | tail -n 5 > "$OUT/yt-series.txt" 2>&1 || true
+  grep -qE "series: [1-9][0-9]* episodes" "$OUT/yt-series.txt" || echo "::warning::An episode's next one was not found ($(tr '\n' ' ' < "$OUT/yt-series.txt" | cut -c1-200))"
+  key BACK; sleep 1
+fi
+
 # Shorts (step 5): three as a row of them plays them, the upright stand-in looping in the middle,
 # the Short's words beside it; Down goes to the next one
 ytn=$(yt_seen)

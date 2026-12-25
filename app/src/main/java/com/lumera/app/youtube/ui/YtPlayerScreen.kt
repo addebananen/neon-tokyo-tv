@@ -1692,7 +1692,7 @@ private fun ControlDeck(
                     }
                     CutText(
                         // (and names what comes: critic round 4 read a count to nothing)
-                        if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" + (now.countdown?.next?.title?.let { playerTitle(it) }?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
+                        if (earlyLeft >= 0) "▾  ${nextWord(now.countdown?.next)} in $earlyLeft s" + (now.countdown?.next?.title?.let { playerTitle(it) }?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
                         style = Yt.body(15.sp, Color.White, FontWeight.Medium)
                     )
                 }

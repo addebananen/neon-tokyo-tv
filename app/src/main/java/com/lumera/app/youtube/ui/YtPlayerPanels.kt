@@ -738,7 +738,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                     val wide = constraints.maxWidth
                     val twoLines = remember(title, wide) { measurer.measure(title, titleStyle, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = wide)).lineCount >= 2 }
                     Column {
-                        Text(if (twoLines && length != null) "UP NEXT  \u00B7  ${formatDuration(length)}" else "UP NEXT", style = YtType.eyebrow(11.sp), maxLines = 1)
+                        Text(if (twoLines && length != null) "${nextWord(v).uppercase()}  \u00B7  ${formatDuration(length)}" else nextWord(v).uppercase(), style = YtType.eyebrow(11.sp), maxLines = 1)
                         Spacer(Modifier.height(6.dp))
                         CutText(title, style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (facts.isNotBlank() && !twoLines) {
@@ -794,7 +794,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Up next", style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold))
+                    Text(nextWord(countdown.next), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold))
                     // (the ring already says the seconds: "Plays in 7 s" beside it said it twice, looks critic round 13)
                     // (what the seconds count to: the video's end, or the next one's start)
                     Text(if (passive) "Plays when this video ends" else "Starts on its own", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
@@ -940,7 +940,7 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
                     modifier = Modifier.width(80.dp).height(45.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (autoplayOff) "Autoplay is off  \u00B7  Up next" else "Up next", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                    Text(if (autoplayOff) "Autoplay is off  \u00B7  ${nextWord(nv)}" else nextWord(nv), style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
                     CutText(playerTitle(next), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // (its line kept from the start, empty while the details are asked, so the card
                     // never grows under the eye when they come; 13 sp: looks critic round 40)
@@ -1000,3 +1000,7 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
         }
     }
 }
+
+/** "Up next", or "Next episode" when [next] is the next one of the series that plays. */
+internal fun nextWord(next: com.lumera.app.youtube.YtVideo?): String =
+    if (next != null && com.lumera.app.youtube.YtPlayback.isNextEpisode(next)) com.lumera.app.youtube.YtSeries.nextWord(next.title) else "Up next"
