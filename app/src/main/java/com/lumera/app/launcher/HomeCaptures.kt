@@ -236,6 +236,7 @@ internal fun CaptureViewer(
     if (at > captures.size - 1) at = captures.size - 1
     // OK pressed once: the foot asks before the picture goes (OK again deletes, Back keeps it)
     var asking by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     // The answer lit while it asks: Keep first, so OK pressed twice by habit never loses a picture
     // (critic round 33: Delete was lit and OK said Delete); Left and Right choose
     var deleteLit by remember { mutableStateOf(false) }
@@ -297,8 +298,15 @@ internal fun CaptureViewer(
     }
     fun delete() {
         val c = captures.getOrNull(at) ?: return
+        // (OK twice: the second found the picture gone already and said it couldn't be deleted)
+        if (deleting) return
+        deleting = true
         scope.launch {
-            val gone = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
+            val gone = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
+            } finally {
+                deleting = false
+            }
             asking = false
             if (gone) {
                 android.util.Log.i("HomeCaptures", "deleted ${at + 1} of ${captures.size}")
