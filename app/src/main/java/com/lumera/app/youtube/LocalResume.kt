@@ -75,7 +75,9 @@ internal object LocalResume {
         if (!keeping()) return
         load()
         if (hist.lastOrNull() == video.id && cards.containsKey(video.id)) return
-        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+        // (kept as a video, not a LIVE card: by the time History is opened the stream has most
+        // likely ended; the player asks YouTube again either way; function critic round 32)
+        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, isLive = false)
         touch(video.id)
         persist()
         version.value++

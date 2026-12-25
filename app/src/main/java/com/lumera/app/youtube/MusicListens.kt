@@ -287,21 +287,41 @@ internal object MusicListens {
         seedsCache = key to first
         val arr = JSONArray()
         first.forEach { v -> arr.put(JSONObject().put("id", v.id).put("t", v.title).put("c", v.channel).put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs)) }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ACCOUNT_SEEDS, JSONObject().put("k", seedOwner(key)).put("s", arr).toString()).apply() }
+        // (Neon Tokyo OS: one slot for each of up to four accounts on the box, the newest first, so
+        // switching accounts keeps each one's; function critic round 32 found one slot overwritten)
+        runCatching {
+            val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val owner = seedOwner(key)
+            val was = runCatching { JSONObject(prefs.getString(ACCOUNT_SEEDS, "{}") ?: "{}").optJSONArray("all") }.getOrNull() ?: JSONArray()
+            val all = JSONArray().put(JSONObject().put("k", owner).put("s", arr))
+            for (i in 0 until was.length()) {
+                val o = was.optJSONObject(i) ?: continue
+                if (o.optString("k") != owner && all.length() < 4) all.put(o)
+            }
+            prefs.edit().putString(ACCOUNT_SEEDS, JSONObject().put("all", all).toString()).apply()
+        }
     }
 
-    /** Whose the kept seeds are, as stored: a hash of the account's key, never the key itself. */
-    private fun seedOwner(key: String) = "a" + Integer.toHexString(key.hashCode())
+    /**
+     * Whose the kept seeds are, as stored: the start of a SHA-256 of the account's key, never the
+     * key itself (function critic round 32 found a String hash, easy to match to an address).
+     */
+    private fun seedOwner(key: String): String = runCatching {
+        val d = java.security.MessageDigest.getInstance("SHA-256").digest(("neon-seeds:" + key).toByteArray(Charsets.UTF_8))
+        "s" + d.take(10).joinToString("") { "%02x".format(it) }
+    }.getOrDefault("s0")
 
     /** The songs [keepAccountSeeds] kept for the account [key] (none for another account). */
     fun accountSeeds(key: String?): List<YtVideo> {
         if (key == null) return emptyList()
         seedsCache?.let { (k, l) -> if (k == key) return l }
         val ctx = app ?: return emptyList()
-        val kept = runCatching {
-            val o = JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ACCOUNT_SEEDS, "{}") ?: "{}")
-            val arr = o.optJSONArray("s") ?: JSONArray()
-            (if (o.optString("k") == seedOwner(key)) key else "") to (0 until arr.length()).mapNotNull { i ->
+        val owner = seedOwner(key)
+        val songs = runCatching {
+            val all = JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ACCOUNT_SEEDS, "{}") ?: "{}").optJSONArray("all") ?: JSONArray()
+            val mine = (0 until all.length()).mapNotNull { all.optJSONObject(it) }.firstOrNull { it.optString("k") == owner } ?: return@runCatching null
+            val arr = mine.optJSONArray("s") ?: JSONArray()
+            (0 until arr.length()).mapNotNull { i ->
                 val e = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = e.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val title = e.optString("t").takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -313,9 +333,8 @@ internal object MusicListens {
                 )
             }
         }.getOrNull() ?: return emptyList()
-        if (kept.first != key) return emptyList()
-        seedsCache = kept
-        return kept.second
+        seedsCache = key to songs
+        return songs
     }
 
     /** [v] liked here ([on]) or taken back; liked, it is no longer disliked. */
@@ -453,7 +472,7 @@ internal object MusicListens {
         while (out.size < 20 && radios.any { i < it.size }) {
             radios.forEach { l ->
                 l.getOrNull(i)?.let { v ->
-                    val who = v.channel.ifBlank { v.id }
+                    val who = v.channel.substringBefore(" - Topic").trim().lowercase().ifBlank { v.id }
                     if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 }
                 }
             }
@@ -462,6 +481,10 @@ internal object MusicListens {
         // (YouTube Music's radios refused or thin, as when it answered the CI with 403: YouTube's
         // own picks for the same songs, music-length ones, stand in; function critic round 13)
         var from = "the radios"
+        // (a box that has heard one artist only: more of theirs allowed in the stand-ins, or three
+        // each never reached the row's six and no row came; function critic round 32)
+        val seedArtists = seeds.map { it.channel.substringBefore(" - Topic").trim().lowercase() }.filter { it.isNotBlank() }.distinct().size
+        val oneArtistCap = if (seedArtists < 2) 8 else 3
         if (out.size < 6) {
             Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios, YouTube's picks asked")
             val picks = kotlinx.coroutines.coroutineScope {
@@ -475,7 +498,7 @@ internal object MusicListens {
             }
             var j = 0
             while (out.size < 20 && picks.any { j < it.size }) {
-                picks.forEach { l -> l.getOrNull(j)?.let { v -> val who = v.channel.ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                picks.forEach { l -> l.getOrNull(j)?.let { v -> val who = v.channel.substringBefore(" - Topic").trim().lowercase().ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
                 j++
             }
             from = "YouTube's picks"
@@ -494,7 +517,7 @@ internal object MusicListens {
             }
             var k = 0
             while (out.size < 20 && found.any { k < it.size }) {
-                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = v.channel.ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = v.channel.substringBefore(" - Topic").trim().lowercase().ifBlank { v.id }; if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
                 k++
             }
             if (out.size >= 6) from = "YouTube Music's search for ${artists.joinToString { it.take(20) }}"

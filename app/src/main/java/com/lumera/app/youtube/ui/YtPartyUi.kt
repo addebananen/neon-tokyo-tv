@@ -104,7 +104,9 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     Text(
                         if (party?.scanOnly == true) "Phones that scan the QR add songs, Spotify links too."
                         else "Anyone with the code adds songs from their phone, Spotify links too.",
-                        style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
+                        // (Neon Tokyo OS: its two lines balanced, not three words left on the second:
+                        // looks critic round 32, m-137)
+                        style = Yt.body(14.sp, Yt.Muted).let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp)
                     )
                     party?.let { CodeCard(it, events = !os) } ?: Box(Modifier.fillMaxWidth().height(176.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 40.dp) }
                     // Neon Tokyo OS: what the party has been up to, in the room under the code (looks
@@ -185,7 +187,7 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                             // screen's safe edges: looks critic round 19, m-131)
                             else -> "Press OK to change a rule. Rules carry over to your next party, except Adding songs."
                         },
-                        style = Yt.body(13.sp, Yt.Muted), maxLines = 2,
+                        style = Yt.body(13.sp, Yt.Muted).let { if (com.lumera.app.os.NeonOs.active) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = 2,
                         // (Neon Tokyo OS: more room under it, before GUESTS: looks critic round 26 found the two crowded, m-136)
                         modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = if (com.lumera.app.os.NeonOs.active) 24.dp else 14.dp)
                     )

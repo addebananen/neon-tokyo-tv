@@ -122,6 +122,7 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .row .s { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; min-width: 0; }
 .row .s .a { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .row .s .k { flex: none; white-space: pre; }
+.row .s .sep { margin: 0 .3em 0 .26em; }
 .row .by, .npArtist .by { color: var(--sun); }
 .row .eta { color: var(--text); font-weight: 500; white-space: nowrap; }
 .row.mine { background: rgba(255,61,154,.10); }

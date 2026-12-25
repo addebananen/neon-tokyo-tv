@@ -79,6 +79,7 @@ class YouTubeActivity : ComponentActivity() {
         YtReminders.init(this)
         YtLocalLists.init(this)
         LocalResume.init(this)
+        com.lumera.app.youtube.ui.ChannelPictures.init(this)
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         com.lumera.app.os.NeonOs.fullScreen(this)
@@ -499,7 +500,26 @@ class YouTubeActivity : ComponentActivity() {
                     android.util.Log.i("NeonYouTube", "card menu: channel of ${video.id} ${id ?: "not said, searched by name"}")
                     if (model.stack.value != from || model.tab.value != fromTab) { android.util.Log.i("NeonYouTube", "card menu: channel of ${video.id} dropped, the viewer moved on"); return@launch }
                     if (id != null) model.push(YtScreen.Channel(id, who)) else { model.toast("Searching for $who"); bySearch() }
-                } else bySearch()
+                }
+                // (a song with no artist page of its own: YouTube Music's artist of that very name opens
+                // as its page, the search only when none is; function critic round 32)
+                else if (NeonOs.active && video.kind == YtVideo.Kind.Music) lifecycleScope.launch {
+                    val from = model.stack.value
+                    val fromTab = model.tab.value
+                    val bare = who.substringBefore(" - Topic").trim()
+                    // (said at once, as a video's channel is, and for "A & B", "A, B" or "A feat. B" the
+                    // first artist too: function critic round 33 found 6 s with no word, and joint
+                    // names never matched)
+                    model.toast("Opening $bare\u2026")
+                    val first = bare.split(Regex("\\s*(?:,|&|\\bfeat\\.?|\\bft\\.?|/)\\s*", RegexOption.IGNORE_CASE)).firstOrNull { it.isNotBlank() }?.trim() ?: bare
+                    val artists = kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.searchKind(bare, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
+                    val same = artists.firstOrNull { it.title.trim().equals(bare, ignoreCase = true) && it.id.startsWith("UC") }
+                        ?: artists.firstOrNull { first != bare && it.title.trim().equals(first, ignoreCase = true) && it.id.startsWith("UC") }
+                    android.util.Log.i("NeonYouTube", "card menu: artist page for $bare ${if (same != null) "found" else "not found, searched by name"}")
+                    if (model.stack.value != from || model.tab.value != fromTab) return@launch
+                    if (same != null) model.push(YtScreen.MusicPage(same.id, same.title)) else bySearch()
+                }
+                else bySearch()
             }
             com.lumera.app.youtube.ui.CardAction.NotInterested -> lifecycleScope.launch {
                 // (Neon Tokyo OS, signed out, a card YouTube gave no way to turn down: kept on this

@@ -617,7 +617,9 @@ fun YtCard(
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
                 if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
-                else if (osTitle && cutTitle == null && r.lineCount > 0) {
+                // (a Short's title too, upright in its tile: function and looks critics round 32 found
+                // a word cut midway and a comma before the dots there, m-91/m-92)
+                else if ((osTitle || (vertical && com.lumera.app.os.NeonOs.active)) && cutTitle == null && r.lineCount > 0) {
                     val last = minOf(r.lineCount, 2) - 1
                     if (r.isLineEllipsized(last)) cutAtWord(titleText, r.getLineStart(last), r.getLineEnd(last, visibleEnd = true))?.let { cutTitle = it }
                 }
@@ -655,6 +657,10 @@ fun YtCard(
                         .let { p -> if (rowWordNow != null && p.size > 1) p.filterNot { it.equals(rowWordNow, ignoreCase = true) } else p }
                         // a music list says what it is first, as its cover no longer does
                         .let { p -> if (square && video.kind == YtVideo.Kind.Playlist && !saysItsKind(video)) listOf(playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP")) + p else p }
+                        // (Neon Tokyo OS: the kind first, as YouTube Music writes it, so the name takes
+                        // the cut at its end, at a word: names were cut mid-word to keep "· Single";
+                        // looks critic round 33, m-110)
+                        .let { p -> if (com.lumera.app.os.NeonOs.active && p.size >= 2 && p.last().lowercase() in LIST_KINDS && p.first().lowercase() !in LIST_KINDS) listOf(p.last()) + p.dropLast(1) else p }
                 )
             }
             Text(
@@ -998,6 +1004,9 @@ internal fun CutText(
     )
 }
 
+/** The marks taken off a cut line's end before its dots, with the spaces round them. */
+private const val CUT_TRIM = "\u00B7-|,:;/&([\u3010.\u2013\u2014+\u300C\u300E"
+
 /**
  * Where a line cut with "…" at [end] (its last line from [lineStart]) should stop instead: at the
  * end of its last whole word, without the space, full stop, dash or bracket before the dots (looks
@@ -1014,25 +1023,58 @@ internal fun cutAtWord(text: String, lineStart: Int, end: Int): String? {
         val sp = (e - 1 downTo lineStart.coerceAtLeast(0) + 1).firstOrNull { text[it].isWhitespace() } ?: -1
         val lineLen = (e - lineStart).coerceAtLeast(1)
         if (sp > lineStart && e - sp <= maxOf(4, (lineLen * 2) / 5)) stop = sp
+        // (a cut inside a bracket's words ends before the bracket, the name whole, when that leaves
+        // a fair part of the line: "Name (Remastere…" read as broken; looks critic round 33, m-140)
+        else {
+            val open = text.lastIndexOfAny(charArrayOf('(', '[', '\u3010', '\uFF08'), e - 1)
+            val closed = open >= 0 && text.indexOfAny(charArrayOf(')', ']', '\u3011', '\uFF09'), open) in open until e
+            if (open > lineStart && !closed && open - lineStart >= maxOf(4, lineLen / 3)) stop = open
+        }
     }
-    val head = text.substring(0, stop).trimEnd().trimEnd('\u00B7', '-', '|', ',', ':', ';', '/', '&', '(', '[', '\u3010', '.', '\u2013', '\u2014', '+').trimEnd()
+    // (spaces and marks taken off together, so "Name, (" ends "Name…", not "Name,…": looks critic
+    // round 32 found a comma before the dots, m-91/m-92)
+    val head = text.substring(0, stop).trimEnd { it.isWhitespace() || it in CUT_TRIM }
     if (head.isEmpty()) return null
     // (cut mid-word with nowhere to go back to, and nothing to take off: as the line cut itself)
     if (!atSpace && stop == e && head.length == e) return null
     return head + "\u2026"
 }
 
+/** The kinds a music list's line names ("Album", "Single"…), kept when its line is shortened. */
+internal val LIST_KINDS = setOf("album", "single", "ep", "playlist")
+
 internal fun ytShorter(parts: List<String>): List<String> {
     if (parts.isEmpty()) return parts
+    // (Neon Tokyo OS, the kind first: the name after it gives way word by word; a name of one word
+    // that won't fit beside the kind shows alone, whole, the cover saying the rest; looks critic
+    // round 33, m-110)
+    if (parts.size == 2 && parts.first().lowercase() in LIST_KINDS && parts.last().lowercase() !in LIST_KINDS) {
+        val words = parts.last().trimEnd('\u2026').split(' ').filter { it.isNotEmpty() }
+        return if (words.size >= 2) listOf(parts.first(), words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026")
+        else listOf(parts.last())
+    }
     val first = parts.first()
     val joint = Regex("\\s+(and|&|feat\\.?|ft\\.)\\s+", RegexOption.IGNORE_CASE).find(first)
     if (joint != null && joint.range.first > 0 && first.length > 22) return listOf(first.substring(0, joint.range.first)) + parts.drop(1)
     // (a list's kind, "Single", "Album", "EP", stays: the name gives way word by word before it;
     // looks critic round 29 found "D-Man the…" with its kind gone)
-    val kinds = setOf("album", "single", "ep", "playlist")
+    val kinds = LIST_KINDS
     if (parts.size == 2 && parts.last().lowercase() in kinds && first.split(' ').size >= 2) {
         val words = first.split(' ')
         return listOf(words.dropLast(1).joinToString(" ").trimEnd(',', '&', '-', '|', ':', '\u00B7', ' ', '\u2026') + "\u2026", parts.last())
+    }
+    // (and a name of one word gives way letter by letter, never the kind: looks critic round 31
+    // found "ForeverSongs" alone where its line said Album, m-110)
+    if (com.lumera.app.os.NeonOs.active && parts.size == 2 && parts.last().lowercase() in kinds) {
+        val bare = first.trimEnd('\u2026')
+        val cut = maxOf(2, bare.length / 6)
+        // (while five letters or more of it stay: a name cut shorter reads as no name)
+        if (bare.length - cut >= 5) return listOf(bare.dropLast(cut).trimEnd() + "\u2026", parts.last())
+    }
+    // (a longer line gives up its last part that is not the kind first: the year before "Album")
+    if (com.lumera.app.os.NeonOs.active && parts.size > 2 && parts.any { it.lowercase() in kinds }) {
+        val drop = parts.indices.drop(1).lastOrNull { parts[it].lowercase() !in kinds }
+        if (drop != null) return parts.filterIndexed { i, _ -> i != drop }
     }
     if (parts.size > 1) return parts.dropLast(1)
     val words = first.split(' ')

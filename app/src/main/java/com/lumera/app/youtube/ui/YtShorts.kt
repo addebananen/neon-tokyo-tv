@@ -193,7 +193,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             LaunchedEffect(now.video?.id) {
                 // (asked again already at 2 s, as a name from the small answer comes quickly)
                 delay(2_000)
-                if (YtPlayback.state.value.let { it.title.isBlank() && it.channel.isBlank() }) YtPlayback.refreshDetails()
+                // (a Short whose name came with its card but not its channel is asked for too, so
+                // the channel's line comes: looks critic round 32 found a name alone, m-112)
+                if (YtPlayback.state.value.channel.isBlank()) YtPlayback.refreshDetails()
                 delay(4_000)
                 if (YtPlayback.state.value.let { it.title.isNotBlank() || it.channel.isNotBlank() }) return@LaunchedEffect
                 gaveUp = true
@@ -213,7 +215,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 Box(Modifier.padding(top = 16.dp).width(column * 0.9f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))
                 Box(Modifier.padding(top = 8.dp).width(column * 0.65f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f)))
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (channel.isNotBlank() || !now.channelAvatar.isNullOrBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!now.channelAvatar.isNullOrBlank()) {
                         AsyncImage(
                             now.channelAvatar, null, contentScale = ContentScale.Crop,
@@ -226,8 +228,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 CutText(
                     // (a closing emoji kept on its word's line, never alone on one: looks critic round 27, m-112)
                     playerTitle(title).let { if (com.lumera.app.os.NeonOs.active) it.replace(TRAILING_EMOJI, "\u00A0$1") else it },
-                    style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 4, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 12.dp)
+                    // (its lines balanced, no last word alone on one: looks critic round 32, m-112)
+                    style = Yt.body(18.sp, Yt.Text, FontWeight.Medium).let { if (com.lumera.app.os.NeonOs.active) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = if (channel.isBlank()) 0.dp else 12.dp)
                 )
             }
             val facts = listOfNotNull(now.views.ifBlank { null }, now.published.ifBlank { null }?.let { osDate(it) }).joinToString("  ·  ")
@@ -270,6 +273,17 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 ) { YtPlayback.toggleSubscribe() }
                 acts.onChannel?.let { DeckButton(Icons.Rounded.AccountCircle, "Channel", compact = true, disc = disc, named = true, onClick = it) }
                 acts.onMore?.let { DeckButton(Icons.Rounded.MoreHoriz, "More", compact = true, disc = disc, named = true, onClick = it) }
+            } else if (com.lumera.app.os.NeonOs.active) {
+                // (Neon Tokyo OS: the buttons' row's height kept at rest, the likes at its top, so the
+                // words above never jump when the buttons come: looks critic round 33, m-112/m-113)
+                val restDisc = if (now.channelId != null) 38.dp else 46.dp
+                Box(Modifier.height(18.dp + restDisc + 25.dp)) {
+                    if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
+                        Icon(Icons.Rounded.ThumbUp, null, tint = if (now.liked) Yt.Glow else Yt.Text, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(now.likeCount, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium))
+                    }
+                }
             } else if (now.likeCount.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 14.dp)) {
                 Icon(Icons.Rounded.ThumbUp, null, tint = if (now.liked) Yt.Glow else Yt.Text, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -278,11 +292,14 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         }
 
         // Left: the Shorts mark, and Up / Down
+        // (Neon Tokyo OS: gone under a sheet with the words at the right, the Short stepping left
+        // into their place: looks critic round 31, m-114)
         Column(
             Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = side - gap - column)
                 .width(column)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = words() } else Modifier)
                 .padding(bottom = 48.dp),
             horizontalAlignment = Alignment.End
         ) {
@@ -386,6 +403,7 @@ internal fun androidx.compose.foundation.layout.RowScope.LiveChatHead(replay: Bo
  */
 @Composable
 internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null) {
+    val chatContext = androidx.compose.ui.platform.LocalContext.current
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
     // (Neon Tokyo OS: the message pinned over the chat, on its own line at the panel's top, as
     // YouTube's TV app keeps it, not again and again among the messages: function critic round 20)
@@ -573,7 +591,15 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                     contentAlignment = Alignment.Center
                 ) {
                     Text(line.author.trimStart('@').take(1).uppercase(), style = Yt.body(if (big) 12.sp else 11.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
-                    AsyncImage(line.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                    // (Neon Tokyo OS: a picture that comes back all black, as YouTube sends for some
+                    // writers, gives the initial on its colour instead of a black disc: looks critic
+                    // round 31, m-103)
+                    var blankPhoto by remember(line.photo) { androidx.compose.runtime.mutableStateOf(false) }
+                    if (!blankPhoto) AsyncImage(
+                        if (os) coil.request.ImageRequest.Builder(chatContext).data(line.photo).size(64).allowHardware(false).build() else line.photo,
+                        null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
+                        onSuccess = { ok -> if (os && blankPicture(ok.result.drawable)) blankPhoto = true }
+                    )
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -620,4 +646,32 @@ private fun chatNameInk(role: String?): Color = when (role) {
     "moderator" -> Color(0xFF8AB4FF)
     "member" -> Color(0xFF5DD37A)
     else -> Color.White.copy(alpha = 0.66f)
+}
+
+/** True when a small picture is all but black: no pixel of it brighter than a deep grey. */
+internal fun blankPicture(d: android.graphics.drawable.Drawable): Boolean = runCatching {
+    val b = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@runCatching false
+    if (b.config == android.graphics.Bitmap.Config.HARDWARE) return@runCatching false
+    val small = android.graphics.Bitmap.createScaledBitmap(b, 8, 8, true)
+    var brightest = 0
+    for (y in 0 until 8) for (x in 0 until 8) {
+        val c = small.getPixel(x, y)
+        if ((c ushr 24) < 40) continue
+        val l = (((c shr 16) and 255) * 3 + ((c shr 8) and 255) * 6 + (c and 255)) / 10
+        if (l > brightest) brightest = l
+    }
+    brightest < 30
+}.getOrDefault(false)
+
+/**
+ * Neon Tokyo OS: how far an upright Short steps left so it stands in the middle of the room a list
+ * sheet at the right (440 dp wide, 55 dp off the edge) leaves, as much dark at either side of it
+ * (looks critic round 32 found 178 px at its left and 39 px to the sheet, m-114), never nearer the
+ * left edge than 24 dp.
+ */
+internal fun shortAsidePx(w: Float, h: Float, density: Float): Float {
+    if (w <= 0f || h <= 0f) return 0f
+    val frame = h * 9f / 16f
+    val want = (440f + 55f) * density / 2f
+    return want.coerceIn(0f, ((w - frame) / 2f - 24f * density).coerceAtLeast(0f))
 }

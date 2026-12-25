@@ -13,6 +13,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -520,8 +522,19 @@ private fun QueryBox(
                 if (query.isEmpty()) {
                     caret()
                     CutText(hint, style = Yt.body(18.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (com.lumera.app.os.NeonOs.active) {
+                    // (Neon Tokyo OS: a query longer than the box shows its end, the words being
+                    // typed, by the caret, its start passing out at the left: function critic
+                    // round 32 found the typed end hidden behind "…")
+                    val run = androidx.compose.foundation.rememberScrollState()
+                    LaunchedEffect(query, run.maxValue) { run.scrollTo(run.maxValue) }
+                    Text(
+                        query, style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 1, softWrap = false,
+                        modifier = Modifier.weight(1f, fill = false).horizontalScroll(run, enabled = false)
+                    )
+                    caret()
                 } else {
-                    CutText(
+                    Text(
                         query, style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
@@ -657,7 +670,12 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
         // (a suggestion too long for its line ends on its last whole word, no space before the dots:
         // looks critic round 31, m-107)
         var cut by remember(shown) { mutableStateOf<String?>(null) }
-        val body = cut ?: shown
+        // (focused, a line cut short runs on slowly to show the rest, as a focused song's name does
+        // in the Control Center: looks critic round 32 could not read the end of a long one, m-107)
+        // (also a line no word end could cut, a long Japanese one: function critic round 33)
+        var long by remember(shown) { mutableStateOf(false) }
+        val runs = os && focused && (cut != null || long)
+        val body = if (runs) shown else cut ?: shown
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
                 val bold = androidx.compose.ui.text.SpanStyle(fontWeight = if (at >= 0) FontWeight.Bold else FontWeight.Medium)
@@ -672,13 +690,25 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
                 append(body.substring(if (at >= 0) a1 else 0)); pop()
             },
             // (a line opening with a full-width bracket set flush with the others: looks critic round 26, m-106)
-            style = Yt.body(15.sp, ink).let { if (os && opensFullWidth(shown)) it.copy(fontFeatureSettings = "halt") else it }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            onTextLayout = { r -> if (os && cut == null && r.lineCount > 0 && r.isLineEllipsized(0)) cutAtWord(shown, 0, r.getLineEnd(0, visibleEnd = true))?.let { cut = it } }
+            style = Yt.body(15.sp, ink).let { if (os && opensFullWidth(shown)) it.copy(fontFeatureSettings = "halt") else it }, maxLines = 1,
+            overflow = if (runs) TextOverflow.Clip else TextOverflow.Ellipsis,
+            modifier = if (runs) Modifier.suggestionRuns() else Modifier,
+            onTextLayout = { r ->
+                if (os && cut == null && r.lineCount > 0 && r.isLineEllipsized(0)) { long = true; cutAtWord(shown, 0, r.getLineEnd(0, visibleEnd = true))?.let { cut = it } }
+            }
         )
     }
 }
 
 private val GAP_BEFORE_MARK = Regex("\\s+([:;,!?])")
+
+/** A focused suggestion's whole line running on slowly, from a pause, with a gap before it comes round. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Modifier.suggestionRuns(): Modifier = basicMarquee(
+    // (a pause each time round, the line's start read at rest: looks critic round 33)
+    iterations = Int.MAX_VALUE, initialDelayMillis = 1200, repeatDelayMillis = 1500,
+    spacing = androidx.compose.foundation.MarqueeSpacing(48.dp)
+)
 
 /** A result: a video or playlist card in the grid, or a channel across the whole width. */
 private sealed interface Hit {
