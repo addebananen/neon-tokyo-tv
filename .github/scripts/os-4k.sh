@@ -346,14 +346,19 @@ for _ in $(seq 1 20); do [ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed"
 sleep 2
 
 # Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
+# (the still is drawn only while the film isn't showing: once the relit film itself covers it, as in
+# run 729, its line never comes, so after the first look without one the rest wait 3 s,
+# not 20 s each, and it is no warning)
+tide_tries=40
+no_still() { [ "$tide_tries" -lt 40 ] || echo "the $1 still never showed: the film is on the screen, relit live"; tide_tries=6; }
 for look in night predawn dawn golden dusk winter sakura holiday newyear aurora moon; do
   seen0=$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$look" > /dev/null 2>&1
   # Until Home says the look's still is read and drawn, at most 20 s (run 50379615568's slower
   # emulator was still reading each one at 8 s, and nine shots showed the unlit painting), then
   # the crossfade: at 4K the emulator's software GPU draws a frame every second or two
-  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] && break; sleep 0.5; done
-  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] || echo "::warning::the $look still never showed"
+  for _ in $(seq 1 $tide_tries); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] || no_still "$look"
   if [ "$look" = night ]; then sleep 8; else sleep 5; fi
   shot "tide-$look"
 done
@@ -362,8 +367,8 @@ done
 clock_shot() {
   seen0=$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$1" > /dev/null 2>&1
-  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] && break; sleep 0.5; done
-  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] || echo "::warning::the $2 still never showed for $1"
+  for _ in $(seq 1 $tide_tries); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] || no_still "$2 ($1)"
   sleep 6
   shot "$3"
 }
