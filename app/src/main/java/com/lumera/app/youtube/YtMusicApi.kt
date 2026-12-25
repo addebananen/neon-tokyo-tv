@@ -205,7 +205,8 @@ object YtMusicApi {
                 (lengthMs <= 0 || s.durationMs <= 0 || kotlin.math.abs(s.durationMs - lengthMs) <= maxOf(20_000L, lengthMs / 8))
         }
         records[videoId] = hit?.id.orEmpty()
-        hit?.thumb?.takeIf { it.isNotBlank() }?.let { recordCovers[videoId] = YtMusicParse.sharper(it) }
+        // (kept as the song's cover wherever it shows, whichever ask found it: looks critic round 43)
+        hit?.thumb?.takeIf { it.isNotBlank() }?.let { YtMusicParse.sharper(it).let { c -> recordCovers[videoId] = c; CoverArt.given(videoId, c) } }
         Log.i(TAG, "record of $videoId: ${hit?.let { "${it.id} (${it.title} / ${it.channel})" } ?: "none found"}")
         return hit?.id
     }
@@ -218,7 +219,7 @@ object YtMusicApi {
      * all, stood at rest and on the deck (looks and function critics round 27, m-140). Null: none.
      */
     suspend fun recordCover(v: YtVideo): String? = withContext(Dispatchers.IO) {
-        recordCovers[v.id]?.let { return@withContext it }
+        recordCovers[v.id]?.let { CoverArt.given(v.id, it); return@withContext it }
         if (records[v.id] == "") return@withContext null
         runCatching { recordOf(v.id, v.title, v.channel, v.durationMs) }.getOrNull()
         // (kept as the song's cover everywhere, the queue, its menu and the cards too: Now Playing

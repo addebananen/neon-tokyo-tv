@@ -405,6 +405,29 @@ internal fun androidx.compose.foundation.layout.RowScope.LiveChatHead(replay: Bo
  * right, newest at the foot, each on a small pool of its own (the video is never dimmed as a
  * whole). Fetched only while it shows.
  */
+private val chatGlyphs by lazy { android.graphics.Paint() }
+
+/**
+ * Neon Tokyo OS: a chat message with something to read: a letter or digit (not a modifier mark), an
+ * emoji or a heart or star, most of them drawable by the TV's fonts.
+ */
+internal fun chatSaysSomething(t: String): Boolean {
+    var total = 0
+    var shown = 0
+    var i = 0
+    while (i < t.length) {
+        val cp = t.codePointAt(i)
+        i += Character.charCount(cp)
+        val type = Character.getType(cp)
+        val letter = Character.isLetterOrDigit(cp) && type != Character.MODIFIER_LETTER.toInt()
+        val sign = cp >= 0x1F000 || cp == 0x2764 || cp == 0x2665 || cp == 0x2B50 || cp == 0x2728
+        if (!letter && !sign) continue
+        total++
+        if (runCatching { chatGlyphs.hasGlyph(String(Character.toChars(cp))) }.getOrDefault(true)) shown++
+    }
+    return total > 0 && shown * 2 >= total
+}
+
 @Composable
 internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null, width: androidx.compose.ui.unit.Dp = 340.dp) {
     val chatContext = androidx.compose.ui.platform.LocalContext.current
@@ -438,7 +461,9 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         if ((line.text.isBlank() && (!os || (line.note == null && line.amount == null))) || lines.any { it.id == line.id && line.id.isNotEmpty() }) return
         // (Neon Tokyo OS: a message of a lone "." or "," takes a row and says nothing: one with no
         // letter, digit or emoji left out, unless it carries a note or an amount; looks critic round 42, m-103)
-        if (os && line.note == null && line.amount == null && line.text.none { c -> c.isLetterOrDigit() || Character.isSurrogate(c) || Character.getType(c) == Character.OTHER_SYMBOL.toInt() }) return
+        // (nor one of modifier marks only, or of signs the TV's fonts can't draw: two rows of such
+        // stood empty in run 732; looks critic round 43, m-103)
+        if (os && line.note == null && line.amount == null && !chatSaysSomething(line.text)) return
         lines.add(line)
         while (lines.size > 9) lines.removeAt(0)
     }

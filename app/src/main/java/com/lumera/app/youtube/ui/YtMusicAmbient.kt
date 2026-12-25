@@ -117,7 +117,15 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 ) {
                     // (a video's still a little larger than its frame, as Now Playing's is, so the marks
                     // old music videos carry in their corners stay outside it: looks critic round 28, m-140)
-                    AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (wide && com.lumera.app.os.NeonOs.active) { scaleX = 1.12f; scaleY = 1.12f } })
+                    // (the cover Now Playing already holds shown at once while this larger one loads:
+                    // the rest screen was caught on an empty plate; looks critic round 43, m-141)
+                    val restCtx = androidx.compose.ui.platform.LocalContext.current
+                    val restCover = remember(cover) {
+                        coil.request.ImageRequest.Builder(restCtx).data(cover)
+                            .apply { cover?.let { placeholderMemoryCacheKey(coil.memory.MemoryCache.Key(it)) } }
+                            .build()
+                    }
+                    AsyncImage(restCover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (wide && com.lumera.app.os.NeonOs.active) { scaleX = 1.12f; scaleY = 1.12f } })
                 }
                 Spacer(Modifier.width(56.dp))
                 // (Neon Tokyo OS: with the party's card, the words at least as tall as the cover, the

@@ -920,7 +920,9 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
             // (hqdefault, cropped to 16:9, before a list's mqdefault: a 4:3 video's mqdefault holds
             // side bars, hqdefault's bars are top and bottom and the crop takes them, as for the
             // ended still beside it; looks critic round 42, m-100)
-            val stills = remember(nv.id) { listOfNotNull(nv.wideThumb?.takeUnless { it.contains("mqdefault") }, "https://i.ytimg.com/vi/${nv.id}/hqdefault.jpg", nv.thumb, "https://i.ytimg.com/vi/${nv.id}/mqdefault.jpg").filter { it.isNotBlank() }.distinct() }
+            // (hqdefault first, before hq720 too, which pillarboxes a 4:3 video as mqdefault does; at
+            // 80 dp wide its size is plenty: looks critic round 43)
+            val stills = remember(nv.id) { listOfNotNull("https://i.ytimg.com/vi/${nv.id}/hqdefault.jpg", nv.wideThumb?.takeUnless { it.contains("mqdefault") }, nv.thumb, "https://i.ytimg.com/vi/${nv.id}/mqdefault.jpg").filter { it.isNotBlank() }.distinct() }
             var tried by remember(nv.id) { mutableStateOf(0) }
             // (the channel and length asked of the video's details when the list didn't carry them,
             // as the countdown card does: run 722's card said the length alone)

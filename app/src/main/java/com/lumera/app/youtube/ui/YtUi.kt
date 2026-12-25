@@ -631,6 +631,7 @@ fun YtCard(
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
         // the last two words kept together, as YouTube Music's own titles are)
         val osTitle = com.lumera.app.os.NeonOs.active && !vertical
+        val rowLines = LocalYtRowLines.current
         val ownName = LocalYtOwnChannel.current
         var plainTitle by remember(video.title) { mutableStateOf(false) }
         val cjkTitle = remember(video.title) { osTitle && video.title.any { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL } } }
@@ -692,9 +693,10 @@ fun YtCard(
             maxLines = if (vertical && !com.lumera.app.os.NeonOs.active) 1 else 2,
             // (Neon Tokyo OS: two lines kept for every title, so a row's facts lines share one
             // baseline whether a title took one line or two: looks critic round 42, m-90/m-94)
-            minLines = if (osTitle) 2 else 1,
+            minLines = if (osTitle) rowLines?.intValue?.coerceIn(1, 2) ?: 2 else 1,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
+                if (osTitle) rowLines?.let { rl -> val n = r.lineCount.coerceAtMost(2); if (n > rl.intValue) rl.intValue = n }
                 if (cutTitle != null && !cutPlain && !cjkTitle && (r.hasVisualOverflow || brokeInWord(r))) cutPlain = true
                 else if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
                 // (a Short's title too, upright in its tile: function and looks critics round 32 found
@@ -887,7 +889,11 @@ fun YtRowView(
         // round 23, m-95)
         val ownBefore = LocalYtOwnChannel.current
         val own = if (com.lumera.app.os.NeonOs.active && row.title.startsWith("More from ")) row.title.removePrefix("More from ").trim().ifBlank { null } ?: ownBefore else ownBefore
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtOwnChannel provides own) {
+        // (Neon Tokyo OS: the most lines a title in this row has taken, so every card keeps that many
+        // and the facts lines share a baseline, never a blank line under a row of one-line titles:
+        // looks critic round 43, m-124/m-106)
+        val rowLines = remember(row.title) { androidx.compose.runtime.mutableIntStateOf(1) }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtOwnChannel provides own, LocalYtRowLines provides rowLines) {
         // (Neon Tokyo OS: a card keeps its key whatever its place, a repeat counted apart, so a new
         // first card, a song just heard in Listen again, never takes the focus off the card in
         // it: function critic round 26)
@@ -1397,6 +1403,8 @@ internal val LocalYtOwnChannel = androidx.compose.runtime.staticCompositionLocal
  * cards' lines, where every card said it again ("Album · 2019" under "Albums": looks critic round 13).
  */
 internal val LocalYtRowWord = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+/** Neon Tokyo OS: the row's title line count, shared by its cards (none: a grid, which keeps two). */
+internal val LocalYtRowLines = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableIntState?> { null }
 
 /** Neon Tokyo OS: the [YtRow.type] of the row a card stands in (one of the TV's own playlists says which). */
 internal val LocalYtRowType = androidx.compose.runtime.staticCompositionLocalOf { 0 }
