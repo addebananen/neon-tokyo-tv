@@ -102,6 +102,11 @@ class TitleWordsTest {
     }
 
     @Test
+    fun aShortNameBeforeTheBracketStillLosesTheBracket() {
+        assertEquals("Lantern\u2026", cutAtWord("Lantern (From \"Night Bus Tapes\")", 0, 24))
+    }
+
+    @Test
     fun aBracketThatOpensTheLastLineGoesWhole() {
         // (the line above ends with the dots: looks critic round 34)
         val t = "Paper Lanterns at the Harbour (From the Night Bus Tapes)"
