@@ -31,7 +31,9 @@ SUMMARY="$OUT/HEALTH-p.md"
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
 # crashed the first ("already registered", the speed critic, round 7)
-ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 20 adb shell uiautomator dump "$@"; }
+# (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
+# and the screen before was then read as the one now)
+ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; }
 warn() { echo "::warning::$*"; echo "- WARN: $*" >> "$OUT/health-warnings.txt"; }
 md() { echo "$*" >> "$SUMMARY"; }
 # No key while the system's "isn't responding" dialog is up: the watcher answers it with Wait
@@ -229,10 +231,14 @@ total() { echo "$1" | sed -n 's/^TotalTime: //p' | head -n 1; }
 md "## Starts (ms to the first frame, am start -W)"
 md ""
 cold=""
+# (Android's own settings started cold just before each, as this runner's yardstick: Home's 1.0, 1.2
+# and 1.4 s in runs 745, 749 and 752 could not be told from three machines of different speed)
+yard=""; set_pkg=$(adb shell cmd package resolve-activity --brief -a android.settings.SETTINGS 2>/dev/null | tr -d '\r' | tail -n 1 | cut -d/ -f1)
 for i in 1 2 3; do
   # (another app in front first: Home force-stopped while it is in front is started again by the
   # system at once, and the start measured would be a warm one)
-  adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1; sleep 3
+  case "$set_pkg" in *.*) adb shell am force-stop "$set_pkg"; sleep 2 ;; esac
+  yard="$yard $(total "$(adb shell am start -W -a android.settings.SETTINGS 2>/dev/null | tr -d '\r')")"; sleep 3
   adb shell am force-stop "$PKG"; sleep 4
   r=$(start_home); echo "$r" > "$OUT/health-start-home-$i.txt"
   cold="$cold $(total "$r")$(echo "$r" | sed -n 's/^LaunchState: \(.*\)/ (\1)/p' | tr 'A-Z' 'a-z' | head -n 1)"
@@ -257,7 +263,7 @@ sed -n 1,16p "$OUT/health-home-trace.txt"
 md "- Skia programs linked at a cold Home (first 20 s): ${links:-?} (shaders compiled: ${shaders:-?}, trace lines: $(grep -c . /tmp/home-trace.txt || true))"
 adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1; sleep 3
 r=$(start_home); warm=$(total "$r")
-md "- Home cold:$cold · Home from another app (running): ${warm:-?}"
+md "- Home cold:$cold · Home from another app (running): ${warm:-?} · Android's own settings cold on this runner:$yard"
 # (the emulator draws in software: these budgets catch a step back, not the box's own numbers)
 # (twice the budget fails the run: the speed critic, round 5; runs on 851faba6 measured 81-120 ms)
 if [ "${warm:-0}" -gt 800 ] 2>/dev/null; then fail "Home from another app took ${warm} ms (budget 400 ms on the emulator, fails past 800)"

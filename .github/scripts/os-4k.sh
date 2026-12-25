@@ -21,7 +21,9 @@ case "$PART" in b) step=50 ;; c) step=100 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
 # crashed the first ("already registered", the speed critic, round 7)
-ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 20 adb shell uiautomator dump "$@"; }
+# (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
+# and the screen before was then read as the one now)
+ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; }
 shot() {
   step=$((step + 1))
   local name w; name=$(printf "%02d-%s" "$step" "$1")

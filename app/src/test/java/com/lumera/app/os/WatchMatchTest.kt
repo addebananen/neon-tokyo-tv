@@ -127,6 +127,9 @@ class WatchMatchTest {
     @Test
     fun `mixing keeps the order loose and the same for one seed`() {
         val titles = (0 until 100).map { t("$it") }
+        // (a long pile sorts whatever the draw: it threw now and then, and the room had no films)
+        val many = (0 until 400).map { titles[it % titles.size].copy(id = "tt$it") }
+        for (seed in 0L until 300L) assertEquals(many.size, WatchMatch.mix(many, seed).toSet().size)
         val one = WatchMatch.mix(titles, 7)
         assertEquals(one, WatchMatch.mix(titles, 7))
         assertNotEquals(one, WatchMatch.mix(titles, 8))

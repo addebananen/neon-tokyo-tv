@@ -41,7 +41,8 @@ internal object OsWarm {
                 // once started up to 80 threads beside Home's first frame, the speed critic, round 8)
                 File(app.dataDir, "shared_prefs").listFiles().orEmpty()
                     .filter { it.name.endsWith(".xml") && it.length() in 1..MAX_BYTES && it.name.removeSuffix(".xml") !in HOME_FIRST }
-                    .sortedByDescending { it.lastModified() }
+                    // (each file's time read once: one written meanwhile put the sort at odds with itself)
+                    .map { it to it.lastModified() }.sortedByDescending { it.second }.map { it.first }
                     .take(MAX_FILES)
                     .forEach { f -> runCatching { app.getSharedPreferences(f.name.removeSuffix(".xml"), Context.MODE_PRIVATE).all } }
             }

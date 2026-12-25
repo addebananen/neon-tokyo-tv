@@ -72,8 +72,11 @@ h_fresh
 hkey DPAD_CENTER; sleep 4
 h_shot cc-playing-video-paused
 # Down to "Sound output", OK: the Sound page; Back comes back to Now Playing on that row
+h_fresh
 hkey DPAD_DOWN DPAD_DOWN; sleep 3
 h_shot cc-playing-sound-focus
+# (the shot alone can outlast the idle close here, run 752: opened again, the row found again)
+h_at0=$H_AT; h_fresh; [ "$H_AT" = "$h_at0" ] || { hkey DPAD_DOWN DPAD_DOWN; sleep 3; }
 hkey DPAD_CENTER; sleep 6
 h_shot cc-playing-sound-page
 hkey BACK; sleep 5

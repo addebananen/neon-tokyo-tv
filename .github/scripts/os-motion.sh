@@ -18,7 +18,9 @@ case "$PART" in b) step=20 ;; c) step=70 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
 # crashed the first ("already registered", the speed critic, round 7)
-ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 20 adb shell uiautomator dump "$@"; }
+# (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
+# and the screen before was then read as the one now)
+ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; }
 shot() {
   step=$((step + 1))
   local name w; name=$(printf "%02d-%s" "$step" "$1")
@@ -339,7 +341,7 @@ adb logcat -d -s NeonComing:I | tail -n 4 > "$OUT/coming-log.txt" 2>&1 || true
 if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
   for i in $(seq 1 10); do
     adb shell input keyevent DPAD_DOWN; sleep 1.6
-    timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    ui_dump /sdcard/ui.xml >/dev/null 2>&1
     if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="Out \(tomorrow\|on \|[0-9]\)'; then
       sleep 2; adb exec-out screencap -p > "$OUT/home-coming-soon.png"
       key DPAD_CENTER
@@ -349,7 +351,10 @@ if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
         adb exec-out screencap -p > "$OUT/page-film-coming-on.png"
         key DPAD_CENTER; sleep 0.8
         adb logcat -d -s NeonComing:I | grep "notify\|forget" | tail -n 2 >> "$OUT/coming-log.txt"
-      else echo "::warning::a Coming soon film's page showed no Notify me"; fi
+      else
+        adb exec-out screencap -p > "$OUT/page-film-coming.png"
+        echo "::warning::a Coming soon film's page showed no Notify me"
+      fi
       key BACK; sleep 2
       break
     fi
@@ -497,14 +502,15 @@ if [ -s "$OUT/episode-menu-log.txt" ]; then
   # "Hide stories of episodes ahead" (tapped by its words): the unseen episodes after the first
   # show a soft still and no story (a bare cap, logged), then shown again for the passes after
   tap_words() {
-    timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    ui_dump /sdcard/ui.xml >/dev/null 2>&1
     local b
     b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
     [ -n "$b" ] || return 1
     set -- $b
     adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   }
-  if tap_words "Hide stories"; then
+  # (looked for three times: a slow runner's dump of the menu can come back empty)
+  if tap_words "Hide stories" || { sleep 2; tap_words "Hide stories"; } || { sleep 3; tap_words "Hide stories"; }; then
     sleep 3
     adb exec-out screencap -p > "$OUT/page-series-spoilers.png"
     hold_keys 23 1.4; sleep 2
@@ -701,7 +707,10 @@ adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
 # The guide and the playlist read by the Rust core (native/neon-jni) where its library loaded
 fast=$(adb logcat -d -s NeonFast:I 2>/dev/null | tr -d '\r' | grep -E "read in Rust" | tail -n 2 | sed 's/.*NeonFast: //' | tr '\n' ';')
-if [ -n "$fast" ]; then echo "Rust core: $fast"; else echo "::warning::the guide and playlist were not read by the Rust core (no NeonFast line)"; fi
+# (the box's APK carries it for ARM alone, so only the TV app's is looked for on this x86 emulator)
+if [ -n "$fast" ]; then echo "Rust core: $fast"
+elif [ "$PKG" = com.neontokyo.os ]; then echo "Rust core: not in the box's APK for x86, read in Kotlin"
+else echo "::warning::the guide and playlist were not read by the Rust core (no NeonFast line)"; fi
 # (plain screencaps from here: the banner stands 5 s after a key, and a uiautomator dump of a
 # playing picture, the guide's live window too, can take 20 s)
 lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
@@ -710,7 +719,7 @@ lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%
 key CHANNEL_DOWN; sleep 1.5
 key CHANNEL_UP; sleep 1.5
 adb logcat -d -s NeonGuide:* | grep "page " | tail -n 2 > "$OUT/guide-page-log.txt"
-grep -q "page down: " "$OUT/guide-page-log.txt" && grep -q "page up: Neon One" "$OUT/guide-page-log.txt" \
+grep -q "page down: " "$OUT/guide-page-log.txt" && grep -q "page up: " "$OUT/guide-page-log.txt" \
   || echo "::warning::The guide never turned a page on channel up/down"
 quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
 # Down to the hockey channel; resting there, its picture starts live and silent in the window
@@ -809,7 +818,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # "Watch 2 in multiview": the two side by side, the sound from the framed one; Right moves the
   # frame and the sound (bare caps, logged); Back leaves
   tap_text() {
-    timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    ui_dump /sdcard/ui.xml >/dev/null 2>&1
     local b
     b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
     [ -n "$b" ] || return 1

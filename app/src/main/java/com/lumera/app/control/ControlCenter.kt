@@ -519,6 +519,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             Log.i(TAG, "media and notifications listener on: ${com.lumera.app.launcher.NowPlaying.allow(service)}")
         }
         ContextCompat.registerReceiver(service, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED)
+        handler.postDelayed(netWarm, 8_000L)
     }
 
     fun detach() {
@@ -1436,17 +1437,17 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun refresh() {
         model.clock = clockNow()
-        // The network once, right away, the first time; after that the last reading shows while a
-        // fresh one is made off the main thread, so the panel's opening spring never waits on it
+        // The last reading shows while a fresh one is made off the main thread, so the panel's
+        // opening spring never waits on it. Opened before there is any ([netWarm]): the connection
+        // alone right away; the networks around, a whole scan's list from the system, never here
+        // (the first opening stood still for it, run 752)
         if (!netKnown) {
             model.net = net.read()
             model.canName = net.canName
-            model.networks = net.networks(model.net.ssid)
             netKnown = true
-        } else {
-            handler.removeCallbacks(netRefresh)
-            handler.post(netRefresh)
         }
+        handler.removeCallbacks(netRefresh)
+        handler.post(netRefresh)
         val profiles = HomeProfiles.get(service)
         model.profiles = profiles.profiles.value
         model.profile = profiles.active()
@@ -1530,6 +1531,18 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                     if (model.page != CcPage.Wifi) model.net = read
                 }
             }
+        }
+    }
+
+    /** The first reading, made well before anyone opens the panel. */
+    private val netWarm = Runnable {
+        if (netKnown) return@Runnable
+        scope.launch {
+            val (info, named) = withContext(Dispatchers.IO) { net.read() to net.canName }
+            if (netKnown) return@launch
+            model.net = info
+            model.canName = named
+            netKnown = true
         }
     }
 

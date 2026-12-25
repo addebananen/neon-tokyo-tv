@@ -82,7 +82,13 @@ object LocalName {
         // join on then: the name went unanswered until the next start)
         Thread({
             while (running && turn == mine) {
-                listen()
+                // (another network closes the socket whatever the listener is doing with it: it
+                // ends there and starts over on the new one)
+                try { listen() } catch (e: java.io.IOException) {
+                    answering = false
+                    runCatching { socket?.close() }
+                    if (running) Log.i(TAG, "started over: ${e.message}")
+                }
                 if (running && turn == mine) wait.await()
             }
         }, "NeonLocalName").apply { isDaemon = true }.start()
