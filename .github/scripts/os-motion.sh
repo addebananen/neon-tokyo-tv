@@ -1427,7 +1427,7 @@ else
 fi
 # The account page: what the TV keeps, paused or cleared there (function critic round 21)
 # (the tab opens with the rail in focus, open over the page: Right goes into the page first, as
-# run 628's shots showed the rail moving instead; four Downs reach Clear History, never pressed:
+# run 628's shots showed the rail moving instead; five Downs reach Clear History, never pressed:
 # a slip onto the switch above it would pause what the later steps count on)
 acc_before=$(yt_log | grep -c "account page shown" || true)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
@@ -1445,9 +1445,44 @@ if ! account_up; then
 fi
 key DPAD_RIGHT; sleep 1.5
 yshot yt-account
-key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
 yshot yt-account-tv
 screen_has "ON THIS TV" || echo "::warning::The YouTube account page showed no ON THIS TV settings"
+key BACK; sleep 1
+
+# Guest mode: its row under Sign in; Home then says so beside its name, the Library is empty of
+# the owner's History, and ending it brings that back (gap critic, 25 Dec: a guest's evening was
+# the owner's history the morning after)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
+sleep 3
+key DPAD_RIGHT; sleep 1
+key DPAD_DOWN; sleep 0.8
+key DPAD_CENTER
+for i in $(seq 1 15); do yt_log | grep -q "guest: has the TV" && break; sleep 1; done
+sleep 10
+yshot yt-guest-home
+if yt_log | grep -q "guest: has the TV"; then
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
+  sleep 5
+  yshot yt-guest-library
+  screen_has "History on this TV" && echo "::warning::The owner's History on this TV showed in guest mode"
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
+  sleep 3
+  key DPAD_RIGHT; sleep 1
+  yshot yt-guest-account
+  key DPAD_CENTER
+  for i in $(seq 1 15); do yt_log | grep -q "guest: gone" && break; sleep 1; done
+  sleep 6
+  yshot yt-guest-over
+  gl=$(yt_log | grep -c "library: " || true)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
+  sleep 5
+  { yt_log | grep -E "guest: "; yt_log | grep -E "library: " | tail -n +"$((gl + 1))"; } | tail -n 6 > "$OUT/yt-guest.txt" 2>&1 || true
+  grep -q "guest: gone" "$OUT/yt-guest.txt" || echo "::warning::Guest mode did not end from its row"
+  { grep -q "History on this TV" "$OUT/yt-guest.txt" || screen_has "History on this TV"; } || echo "::warning::After guest mode the owner's History on this TV did not come back"
+else
+  echo "::warning::Guest mode did not start from its row under Account"
+fi
 key BACK; sleep 1
 
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock

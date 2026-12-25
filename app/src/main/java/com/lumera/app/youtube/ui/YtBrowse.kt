@@ -119,6 +119,7 @@ typealias OpenCard = (video: YtVideo, row: YtRow?, music: Boolean) -> Unit
 @Composable
 fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifier = Modifier, onShorts: ((YtVideo, YtRow) -> Unit)? = null) {
     val tab by model.tab.collectAsState()
+    val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
     LaunchedEffect(tab) { model.ensure(tab) }
     Box(modifier.fillMaxSize()) {
         YtBackground()
@@ -156,13 +157,14 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
                     }) {
                     when (t) {
                         YtTab.Home -> FeedScreen(model, model.home, open, hero = true, music = false, empty = osEn("Inga videor just nu", "No videos right now"))
-                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions, or Follow a channel on its page"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
+                        YtTab.Subscriptions -> FeedScreen(model, model.subscriptions, open, hero = true, music = false, empty = osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions, or Follow a channel on its page"), onSignIn = if (account == null && !guest) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Music -> FeedScreen(model, model.music, open, hero = true, music = true, empty = osEn("Ingen musik just nu", "No music right now"))
-                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = if (com.lumera.app.os.NeonOs.active && account == null)
+                        YtTab.Library -> FeedScreen(model, model.library, open, hero = true, music = false, empty = if (guest) "Nothing here yet\nWhat a guest watches and likes shows here until they leave"
+                            else if (com.lumera.app.os.NeonOs.active && account == null)
                             // (signed out, what this TV keeps by itself comes first, Sign in after it: function critic round 19)
                             osEn("Inget sparat på TV:n än\nVideor du tittar på här, gillningar och Se senare hamnar här. Logga in för ditt YouTube-bibliotek",
                                 "Nothing kept on this TV yet\nVideos you watch here, your likes and Watch later show up here. Sign in for your YouTube library")
-                            else osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
+                            else osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), onSignIn = if (account == null && !guest) ({ model.push(com.lumera.app.youtube.YtScreen.SignIn) }) else null)
                         YtTab.Explore -> FeedScreen(model, model.explore, open, hero = true, music = false, empty = osEn("Inget att utforska just nu", "Nothing to explore right now"))
                         YtTab.Search -> YtSearch(model, open)
                         YtTab.Account -> YtAccountScreen(model, account)
@@ -463,6 +465,7 @@ private fun RailMusicButton(labels: () -> Float) {
 
 @Composable
 private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier, onSearchClick: () -> Unit = {}) {
+    val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "lit")
     val ink = androidx.compose.ui.graphics.lerp(if (selected) Yt.Glow else Yt.Muted, Color.Black, lit)
@@ -502,7 +505,7 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
             }
         }
         CutText(
-            if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: osEn("Logga in", "Sign in") else item.tab.label,
+            if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: if (guest) "Guest" else osEn("Logga in", "Sign in") else item.tab.label,
             style = Yt.body(15.sp, ink, if (selected) FontWeight.Bold else FontWeight.Medium),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -781,18 +784,21 @@ private val HEADER_H = 70.dp
 
 @Composable
 private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null, onNowPlaying: (() -> Unit)? = null, note: String? = null, onGoOn: ((YtVideo) -> Unit)? = null) {
+    // (a guest has the TV: said beside every tab's name)
+    val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
+    val said = note ?: if (guest) "Guest \u00B7 nothing is remembered" else null
     Row(
         // (Neon Tokyo OS: the search ends on the OS's right keyline, 55 dp in, as Home's buttons
         // do; round 38 found it at 1226 px, past every other right edge)
         Modifier.fillMaxWidth().height(HEADER_H).padding(start = Yt.Gutter, top = 20.dp, end = if (com.lumera.app.os.NeonOs.active) 55.dp else 40.dp),
         verticalAlignment = Alignment.Top
     ) {
-        if (note == null) Text(title, style = YtType.headline(22.sp), maxLines = 1, modifier = Modifier.weight(1f).padding(top = 6.dp))
+        if (said == null) Text(title, style = YtType.headline(22.sp), maxLines = 1, modifier = Modifier.weight(1f).padding(top = 6.dp))
         // (Neon Tokyo OS: the last visit's rows, shown while no fresh ones come, say so and from when,
         // on the name's own line)
         else Row(Modifier.weight(1f).padding(top = 6.dp, end = 16.dp)) {
             Text(title, style = YtType.headline(22.sp), maxLines = 1, modifier = Modifier.alignByBaseline())
-            Text(note, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp).weight(1f, fill = false).alignByBaseline())
+            Text(said, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp).weight(1f, fill = false).alignByBaseline())
         }
         // Music on (a song, or a video put to Lyssna): one press up from the rows takes you back to it
         val now by com.lumera.app.youtube.YtPlayback.state.collectAsState()

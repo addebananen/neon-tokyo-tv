@@ -33,12 +33,15 @@ internal object YtLocalLists {
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
+    /** Another's lists from now on, read when next asked for ([YtGuest]). */
+    fun turned() { cache.clear(); names = null; changes.value++ }
+
     /** The videos in list [key], newest first. */
     @Synchronized fun items(key: String): List<YtVideo> {
         cache[key]?.let { return it }
         val ctx = app ?: return emptyList()
         val list = runCatching {
-            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, "[]") ?: "[]")
+            val arr = JSONArray(YtGuest.prefs(ctx, PREFS).getString(key, "[]") ?: "[]")
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -136,7 +139,7 @@ internal object YtLocalLists {
     @Synchronized fun clear(key: String) {
         val ctx = app ?: return
         cache[key] = emptyList()
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(key).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(key).apply() }
         changes.value = changes.value + 1
     }
 
@@ -159,7 +162,7 @@ internal object YtLocalLists {
             arr.put(JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel).put("ci", v.channelId.orEmpty())
                 .put("th", v.thumb.orEmpty()).put("d", v.durationMs).put("sh", v.isShorts).put("m", v.kind == YtVideo.Kind.Music))
         }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(key, arr.toString()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(key, arr.toString()).apply() }
     }
 
     /**
@@ -200,7 +203,7 @@ internal object YtLocalLists {
         names?.let { return it }
         val ctx = app ?: return emptyList()
         val got = runCatching {
-            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NAMES, "[]") ?: "[]")
+            val arr = JSONArray(YtGuest.prefs(ctx, PREFS).getString(NAMES, "[]") ?: "[]")
             (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { o -> o.optString("k").takeIf { it.startsWith("p") }?.let { it to o.optString("n").ifBlank { "Playlist" } } } }
         }.getOrDefault(emptyList())
         names = got
@@ -219,7 +222,7 @@ internal object YtLocalLists {
         names = now
         val arr = JSONArray()
         now.forEach { (k, n) -> arr.put(JSONObject().put("k", k).put("n", n)) }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(NAMES, arr.toString()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(NAMES, arr.toString()).apply() }
         Log.i("NeonYouTube", "on this TV: new playlist '$name' ($key)")
         if (video != null) set(key, video, true) else changes.value = changes.value + 1
         return key
@@ -253,7 +256,7 @@ internal object YtLocalLists {
         cache.remove(key)
         val arr = JSONArray()
         now.forEach { (k, n) -> arr.put(JSONObject().put("k", k).put("n", n)) }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(NAMES, arr.toString()).remove(key).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(NAMES, arr.toString()).remove(key).apply() }
         Log.i("NeonYouTube", "on this TV: playlist $key let go")
         changes.value = changes.value + 1
     }
@@ -268,7 +271,7 @@ internal object YtLocalLists {
         names = now
         val arr = JSONArray()
         now.forEach { (k, v) -> arr.put(JSONObject().put("k", k).put("n", v)) }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(NAMES, arr.toString()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(NAMES, arr.toString()).apply() }
         Log.i("NeonYouTube", "on this TV: playlist $key renamed")
         changes.value = changes.value + 1
         return true

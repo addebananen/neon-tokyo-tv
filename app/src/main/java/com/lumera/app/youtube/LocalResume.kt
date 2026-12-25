@@ -226,11 +226,18 @@ internal object LocalResume {
         return places.containsKey(id) || id in finished
     }
 
+    /** Another's set from now on, read when next asked for ([YtGuest]). */
+    @Synchronized fun turned() {
+        places.clear(); cards.clear(); liveKeptAt.clear(); hist.clear(); finished.clear()
+        loaded = false
+        version.value++
+    }
+
     private fun load() {
         if (loaded) return
         // (marked read only once there is something to read: a read before init() would else
         // never load what is kept, and the next write would wipe it; function critic round 23)
-        val prefs = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE) ?: return
+        val prefs = app?.let { YtGuest.prefs(it, PREFS) } ?: return
         loaded = true
         prefs.getString(DONE, null)?.split(',')?.filter { it.isNotBlank() }?.let { finished.addAll(it) }
         runCatching {
@@ -265,6 +272,6 @@ internal object LocalResume {
             arr.put(org.json.JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel)
                 .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs).apply { if (v.badge == "WAS LIVE" || v.badge == "LIVE") put("b", v.badge); liveKeptAt[v.id]?.let { put("bt", it) } })
         }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
     }
 }

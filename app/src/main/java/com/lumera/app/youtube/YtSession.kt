@@ -44,12 +44,28 @@ internal object YtSession {
 
     fun init(context: Context) {
         if (app != null) return
-        val ctx = context.applicationContext
-        app = ctx
+        app = context.applicationContext
+        fromDisk()
+    }
+
+    /** Another's music from now on ([YtGuest]). */
+    fun turned() {
+        kept = null
+        tell()
+        fromDisk()
+    }
+
+    /** What a guest listened to, let go ([pre]: how a guest's names begin). */
+    fun wipe(context: Context, pre: String) { val f = File(context.filesDir, pre + FILE); io.launch { runCatching { f.delete() } } }
+
+    private fun fromDisk() {
+        val ctx = app ?: return
+        val name = YtGuest.key(FILE)
         io.launch {
-            val was = runCatching { File(ctx.filesDir, FILE).takeIf { it.isFile }?.let { read(JSONObject(it.readText())) } }
+            val was = runCatching { File(ctx.filesDir, name).takeIf { it.isFile }?.let { read(JSONObject(it.readText())) } }
                 .onFailure { Log.w("NeonYouTube", "session unreadable", it) }.getOrNull() ?: return@launch
-            val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (name != YtGuest.key(FILE)) return@launch
+            val p = YtGuest.prefs(ctx, PREFS)
             val place = if (p.getString("id", null) == was.song.id) p.getLong("ms", 0L) else 0L
             // (music begun meanwhile is the newer one)
             if (kept == null) kept = was.at(place)
@@ -65,9 +81,10 @@ internal object YtSession {
         val same = kept?.takeIf { it.song.id == k.song.id }?.placeMs ?: 0L
         kept = k.at(if (k.placeMs > 0L) k.placeMs else same)
         val ctx = app ?: return
+        val name = YtGuest.key(FILE)
         io.launch {
             runCatching {
-                val f = File(ctx.filesDir, FILE)
+                val f = File(ctx.filesDir, name)
                 val part = File(f.path + ".part")
                 part.writeText(json(k).toString())
                 if (!part.renameTo(f)) { f.delete(); part.renameTo(f) }
@@ -80,7 +97,7 @@ internal object YtSession {
     fun place(id: String, ms: Long) {
         val k = kept?.takeIf { it.song.id == id } ?: return
         kept = k.at(ms)
-        app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString("id", id)?.putLong("ms", ms)?.apply()
+        app?.let { YtGuest.prefs(it, PREFS) }?.edit()?.putString("id", id)?.putLong("ms", ms)?.apply()
     }
 
     /** Music plays now ([on]), or no longer does: what is offered follows. */
@@ -92,9 +109,10 @@ internal object YtSession {
     fun forget() {
         kept = null
         val ctx = app
-        if (ctx != null) io.launch {
-            runCatching { File(ctx.filesDir, FILE).delete() }
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        val name = YtGuest.key(FILE)
+        if (ctx != null) {
+            YtGuest.prefs(ctx, PREFS).edit().clear().apply()
+            io.launch { runCatching { File(ctx.filesDir, name).delete() } }
         }
         tell()
     }

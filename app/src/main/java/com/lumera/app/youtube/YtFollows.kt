@@ -33,12 +33,15 @@ internal object YtFollows {
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
+    /** Another's follows from now on, read when next asked for ([YtGuest]). */
+    fun turned() { cache = null; rowsKept = null; changes.value++ }
+
     /** The channels followed here, newest first. */
     fun all(): List<Followed> {
         cache?.let { return it }
         val ctx = app ?: return emptyList()
         val list = runCatching {
-            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]")
+            val arr = JSONArray(YtGuest.prefs(ctx, PREFS).getString(KEY, "[]") ?: "[]")
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.startsWith("UC") } ?: return@mapNotNull null
@@ -68,7 +71,7 @@ internal object YtFollows {
         cache = now
         val arr = JSONArray()
         now.forEach { f -> arr.put(JSONObject().put("id", f.id).put("n", f.name).put("th", f.thumb.orEmpty()).put("m", f.music.orEmpty())) }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(KEY, arr.toString()).apply() }
         changes.value = changes.value + 1
         // (the player's Follow for that channel's video says so too, wherever it was followed:
         // function critic round 18 found it stale after a follow from the channel's page)
@@ -90,7 +93,7 @@ internal object YtFollows {
         cache = now
         val arr = JSONArray()
         now.forEach { f -> arr.put(JSONObject().put("id", f.id).put("n", f.name).put("th", f.thumb.orEmpty()).put("m", f.music.orEmpty())) }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(KEY, arr.toString()).apply() }
         changes.value = changes.value + 1
         Log.i("NeonYouTube", "follows: music page $music tied to $id")
     }

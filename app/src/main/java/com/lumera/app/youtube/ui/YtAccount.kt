@@ -92,6 +92,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     // Settings are plain preferences; bumping this re-reads them on screen
     var rev by remember { mutableIntStateOf(0) }
     val accounts = remember(account, rev) { YtEngine.allAccounts() }
+    val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
 
     // (Neon Tokyo OS: the page's heading stays put over its rows, which melt away under it and at
     // the screen's foot, the focused row held about half way down: the list ran cut flat at
@@ -122,17 +123,27 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                     Spacer(Modifier.width(18.dp))
                 }
                 Column {
-                    Text(account?.name?.ifBlank { null } ?: osEn("Inte inloggad", "Not signed in"), style = if (os && account == null) Yt.body(22.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.SemiBold) else YtType.headline(30.sp))
-                    Text(account?.email?.ifBlank { null } ?: osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
+                    Text(account?.name?.ifBlank { null } ?: if (guest) "Guest" else osEn("Inte inloggad", "Not signed in"), style = if (os && account == null) Yt.body(22.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.SemiBold) else YtType.headline(30.sp))
+                    Text(account?.email?.ifBlank { null } ?: if (guest) "What is watched, heard, liked and searched is thrown away when the guest leaves or the box sleeps" else osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
                 }
             }
         }
-        item {
+        // Neon Tokyo OS: the TV lent out: nothing of the owner's shown, nothing of the guest's kept
+        // ([YtGuest]); and no account or history to reach for while it is
+        // (under the sign-in while no one has: that is what an empty YouTube asks for first)
+        val guestRow: @Composable () -> Unit = {
+            SettingRow(if (guest) "End guest mode" else "Guest mode", if (guest) "Your own YouTube comes back as you left it" else "For someone else on this TV: nothing they watch reaches your history or your picks", accent = guest) {
+                if (guest) com.lumera.app.youtube.YtGuest.end() else com.lumera.app.youtube.YtGuest.start()
+            }
+        }
+        if (os && (guest || account != null)) item(key = "guest") { guestRow() }
+        if (!guest) item {
             SettingRow(if (account == null) osEn("Logga in med Google", "Sign in with Google") else osEn("Lägg till ett konto", "Add an account"), osEn("Med en kod på youtube.com/activate", "With a code at youtube.com/activate"), accent = account == null, opens = true) {
                 model.push(YtScreen.SignIn)
             }
         }
-        accounts.filter { !it.selected }.forEach { other ->
+        if (os && !guest && account == null) item(key = "guest") { guestRow() }
+        if (!guest) accounts.filter { !it.selected }.forEach { other ->
             item(key = "acc-${other.email}") {
                 SettingRow(osEn("Byt till ${other.name}", "Switch to ${other.name}"), other.email) {
                     scope.launch { YtEngine.switchAccount(other.email); model.resetAll(); rev++ }
@@ -144,7 +155,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
         }
 
         // Neon Tokyo OS: the YouTube app on a phone plays here (Cast, or linked with the TV code)
-        if (com.lumera.app.os.NeonOs.active) {
+        if (com.lumera.app.os.NeonOs.active && !guest) {
             item { Group(osEn("MOBILEN", "YOUR PHONE")) }
             item {
                 val on = com.lumera.app.youtube.YtCast.isOn(context).also { rev }
@@ -159,7 +170,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
 
         // Neon Tokyo OS: what the TV keeps of what is watched and heard here, paused or let go, as
         // YouTube's own history settings have it (function critic round 21 found no way to either)
-        if (com.lumera.app.os.NeonOs.active) {
+        if (com.lumera.app.os.NeonOs.active && !guest) {
             item { Group("ON THIS TV") }
             item {
                 ToggleRow("Keep history on this TV", "Videos watched, songs heard and searches, for History, Listen again and Quick picks", settings.keepHistory.also { rev }) {

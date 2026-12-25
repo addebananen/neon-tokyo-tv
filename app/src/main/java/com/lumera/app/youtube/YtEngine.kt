@@ -56,6 +56,8 @@ object YtEngine {
             GlobalPreferences.instance(context.applicationContext)
             ready = true
         }
+        // (Neon Tokyo OS: a guest who had the TV before a restart, before anyone asks YouTube anything)
+        YtGuest.wake(context)
         // Fetches YouTube's player code and keys ahead (in the background, as SmartTube does at
         // start), so the first video does not wait for them
         // (Neon Tokyo OS: not in the box's first moments, when Home's film, glass and first frame
@@ -105,6 +107,28 @@ object YtEngine {
     suspend fun switchAccount(email: String) = io {
         signIn.accounts.orEmpty().firstOrNull { it.email == email }?.let { signIn.selectAccount(it) }
         manager.invalidateCache()
+        refreshAccount()
+    }
+
+    // ---- Neon Tokyo OS: guest mode ([YtGuest]) ----
+
+    private fun nameOf(a: com.liskovsoft.mediaserviceinterfaces.oauth.Account): String = a.name.orEmpty() + "\u001F" + a.email.orEmpty()
+
+    /** The account in use, as [asAgain] finds it back (null: none). */
+    suspend fun who(): String? = io { runCatching { signIn.selectedAccount?.takeUnless { it.isEmpty }?.let { nameOf(it) } }.getOrNull() }
+
+    /** YouTube asked as nobody from now on; the accounts stay on the box. */
+    suspend fun asNobody() = io {
+        runCatching { signIn.selectAccount(null); manager.invalidateCache() }.onFailure { Log.w(TAG, "Account not set aside", it) }
+        refreshAccount()
+    }
+
+    /** The account [who] in use again (null: none was). */
+    suspend fun asAgain(who: String?) = io {
+        runCatching {
+            if (who != null) signIn.accounts.orEmpty().firstOrNull { nameOf(it) == who }?.let { signIn.selectAccount(it) }
+            manager.invalidateCache()
+        }.onFailure { Log.w(TAG, "Account not taken back", it) }
         refreshAccount()
     }
 

@@ -350,6 +350,25 @@ class YtModel(private val scope: CoroutineScope) {
         var known = false
         /** Neon Tokyo OS: whose pages were read from the disk ([KeptPages.who]), until the account is known. */
         var diskWho: String? = null
+        /** Neon Tokyo OS: whether these feeds are a guest's ([YtGuest]); null until the first visit. */
+        var guest: Boolean? = null
+    }
+
+    /** Neon Tokyo OS: a guest came or went, and the feeds here are still the other's. */
+    fun guestTurned(): Boolean = com.lumera.app.os.NeonOs.active && Kept.guest != YtGuest.on.value
+
+    init {
+        // (a guest who came or went while YouTube was closed: nothing of the other's is shown)
+        if (com.lumera.app.os.NeonOs.active) {
+            if (Kept.guest != null && Kept.guest != YtGuest.on.value) {
+                listOf(Kept.home, Kept.music, Kept.library, Kept.subscriptions, Kept.explore, Kept.searchResults).forEach { it.value = Feed() }
+                Kept.homeExtras.value = HomeExtras()
+                Kept.musicMood.value = null
+                Kept.shownMood = null
+                Kept.known = false
+            }
+            Kept.guest = YtGuest.on.value
+        }
     }
 
     /** The account this visit found: kept feeds of another account are thrown away. */
@@ -391,7 +410,9 @@ class YtModel(private val scope: CoroutineScope) {
      * opens on its rows instead of on empty cards ([KeptPages]); the fresh answers take their places
      * as they come. The activity waits for this before it asks YouTube for anything.
      */
-    val fromDisk: Job? = if (!com.lumera.app.os.NeonOs.active) null else scope.launch {
+    val fromDisk: Job? = if (com.lumera.app.os.NeonOs.active) readDisk() else null
+
+    private fun readDisk(): Job = scope.launch {
         val started = android.os.SystemClock.uptimeMillis()
         fun take(tab: String, f: MutableStateFlow<Feed>, also: (KeptPages.Page) -> Unit = {}) = launch {
             if (f.value.rows.isNotEmpty() || f.value.loadedAt != 0L) return@launch
@@ -428,6 +449,8 @@ class YtModel(private val scope: CoroutineScope) {
                 val v = f.value
                 if (!ready || v.loading || v.rows.isEmpty() || v.loadedAt == 0L || v.note != null) return@collect
                 if (tab == "music" && Kept.musicMood.value != null) return@collect
+                // (never a guest's: the owner's stay on the disk for when they are back)
+                if (YtGuest.has() || YtGuest.turning || guestTurned()) return@collect
                 val x = homeExtras.value
                 val extras = if (tab == "home") listOf("resume" to x.resume, "shorts" to x.shorts, "subs" to x.subs, "live" to x.live).mapNotNull { (k, r) -> r?.let { k to it } }.toMap() else emptyMap()
                 val moods = if (tab == "music") Kept.musicMoods.value else emptyList()
@@ -694,7 +717,11 @@ class YtModel(private val scope: CoroutineScope) {
 
     private val jobs = HashMap<MutableStateFlow<Feed>, Job>()
 
-    fun push(screen: YtScreen) = stack.update { it.filterNot { s -> s == screen } + screen }
+    fun push(screen: YtScreen) {
+        // (a guest's sign-in would become the box's own account)
+        if (screen == YtScreen.SignIn && com.lumera.app.os.NeonOs.active && YtGuest.on.value) { toast("Guest mode is on: end it under Account to sign in"); return }
+        stack.update { it.filterNot { s -> s == screen } + screen }
+    }
     fun pop(): Boolean {
         val s = stack.value
         if (s.isEmpty()) return false
@@ -731,9 +758,19 @@ class YtModel(private val scope: CoroutineScope) {
         listOf(home, music, library, subscriptions, explore, searchResults).forEach { jobs[it]?.cancel(); it.value = Feed() }
         homeExtras.value = HomeExtras()
         // (another account's pages are never shown to this one: gone from the disk too)
-        if (com.lumera.app.os.NeonOs.active) KeptPages.clear()
+        // (but only set aside for a guest, and back at once after one)
+        val turned = guestTurned()
+        val os = com.lumera.app.os.NeonOs.active
+        if (os && !turned && !YtGuest.on.value) KeptPages.clear()
         musicMood.value = null
         shownMood = null
+        if (os && turned) {
+            Kept.guest = YtGuest.on.value
+            Kept.email = YtEngine.account.value?.email
+            Kept.diskWho = null
+            touched = false
+            if (Kept.guest == false) { scope.launch { readDisk().join(); ensure(tab.value) }; return }
+        }
         ensure(tab.value)
     }
 
@@ -1583,7 +1620,7 @@ class YtModel(private val scope: CoroutineScope) {
                 val own = runCatching { YtFollows.rows() }.getOrDefault(emptyList())
                 if (held && own.size < 2 && YtFollows.all().isNotEmpty()) { stays(subscriptions); return@launch }
                 subscriptions.value = Feed(if (held) freshen(subscriptions.value.rows, own) else own, loading = false, loadedAt = System.currentTimeMillis(),
-                    error = if (own.isEmpty()) "Sign in to see your subscriptions, or follow a channel from its page" else null)
+                    error = if (own.isNotEmpty()) null else if (YtGuest.on.value) "Channels a guest follows show here until they leave" else "Sign in to see your subscriptions, or follow a channel from its page")
                 return@launch
             }
             val channels = runCatching { YtEngine.subscribedChannels() }.getOrNull()?.copy(title = osEn("Dina kanaler", "Your channels"))
@@ -1606,6 +1643,7 @@ class YtModel(private val scope: CoroutineScope) {
      * never "Sign in" to someone who is (function critic round 10).
      */
     private fun emptyAccountNote(askedAt: Long, signIn: String, nothingYet: String): String = when {
+        com.lumera.app.os.NeonOs.active && YtGuest.on.value -> "Nothing here yet"
         !com.lumera.app.os.NeonOs.active || YtEngine.account.value == null -> signIn
         YtEngine.noAnswerAt >= askedAt -> "YouTube didn\u2019t answer. Try again"
         else -> nothingYet

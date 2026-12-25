@@ -4113,7 +4113,7 @@ object YtPlayback {
         MusicListens.add(v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }), weight)
         // (signed in, YouTube is told the song was heard, once and whole: each half minute's place in
         // it filled the account's Continue watching with half-played songs; gap critic, 25 Dec)
-        if (dur > 0) scope.launch { YtEngine.saveProgress(v.id, dur / 1000f) }
+        if (dur > 0 && !YtGuest.has()) scope.launch { YtEngine.saveProgress(v.id, dur / 1000f) }
     }
 
     // ---- Neon Tokyo OS: gapless music ----
@@ -4217,6 +4217,14 @@ object YtPlayback {
     private var playedMs = 0L
     private var playedTickAt = 0L
 
+    /** The place in what plays kept for its owner, before a guest takes over ([YtGuest]). */
+    suspend fun saveForGuest() {
+        if (_state.value.video == null) return
+        saveNow()
+        // (as the owner still: the account goes the next moment)
+        delay(500)
+    }
+
     private fun saveNow() {
         val player = exo ?: return
         val video = _state.value.video ?: return
@@ -4249,7 +4257,8 @@ object YtPlayback {
         // (a song's place is no place to go on from: [maybeKeepListen] tells YouTube it was heard;
         // the music itself is, on this box)
         if (com.lumera.app.os.NeonOs.active && _state.value.songMode) { YtSession.place(id, pos); return }
-        scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
+        // (a guest's is no one's: asked a moment later it could reach the account just taken back)
+        if (!YtGuest.has()) scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
     }
 
     private var suspended = false

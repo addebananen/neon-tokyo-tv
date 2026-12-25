@@ -46,6 +46,8 @@ internal object KeptPages {
     private fun file(tab: String): File? = app?.let { File(File(it.filesDir, DIR).apply { mkdirs() }, "$tab.json") }
 
     @Synchronized fun read(tab: String): Page? {
+        // (a guest is never shown the owner's: [YtGuest])
+        if (YtGuest.has()) return null
         val f = file(tab)?.takeIf { it.isFile } ?: return null
         return runCatching {
             val o = JSONObject(f.readText())

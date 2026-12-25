@@ -72,6 +72,7 @@ class YouTubeActivity : ComponentActivity() {
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        YtGuest.wake(this)
         com.lumera.app.os.OsSounds.init(this)
         com.lumera.app.os.OsAppLooks.load(this)
         MusicListens.init(this)
@@ -102,6 +103,7 @@ class YouTubeActivity : ComponentActivity() {
         applyIntent(intent)
         if (NeonOs.active) watchNetwork()
         if (NeonOs.active) lifecycleScope.launch { YtCast.stopped.collect { id -> castStopped(id) } }
+        if (NeonOs.active) lifecycleScope.launch { YtGuest.on.collect { if (model.ready && model.guestTurned()) guestTurned(it) } }
         // (Neon Tokyo OS: a premiere asked to be reminded of says so as it begins, here and in the
         // Control Center's notices: function critic round 17)
         // (the look itself runs for as long as the box's app does: function critic round 18)
@@ -160,10 +162,13 @@ class YouTubeActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             // Feeds wait for the account, so the first one fetched is already the right one
+            if (NeonOs.active) YtGuest.settled()
             YtEngine.refreshAccount()
             // (Neon Tokyo OS: the tabs as they last looked first: the fresh answers take their places)
             model.fromDisk?.join()
             shownEmail = YtEngine.account.value?.email
+            // (a guest's evening that ended as the app started: the owner's pages, read again)
+            if (model.guestTurned()) model.resetAll()
             model.accountSeen(shownEmail)
             model.ready = true
             model.ensure(model.tab.value)
@@ -174,6 +179,9 @@ class YouTubeActivity : ComponentActivity() {
             val stack by model.stack.collectAsState()
             val top = stack.lastOrNull()
             LaunchedEffect(account?.email) {
+                // (a guest coming or going is taken care of whole, once both the account and what
+                // is kept have changed over)
+                if (NeonOs.active && (YtGuest.turning || model.guestTurned())) return@LaunchedEffect
                 // A different account (or signing in) means a different feed
                 if (shownEmail != UNSET && shownEmail != account?.email) model.resetAll()
                 shownEmail = account?.email
@@ -385,6 +393,21 @@ class YouTubeActivity : ComponentActivity() {
     private var castVideo: String? = null
     /** Neon Tokyo OS: this screen was opened by a phone's cast, over whatever the TV showed. */
     private var openedByCast = false
+
+    /** A guest came or went: the pages start over as theirs, or as the owner left them. */
+    private fun guestTurned(guest: Boolean) {
+        shownEmail = YtEngine.account.value?.email
+        if (!guest) {
+            // (what they had open goes with them)
+            mini.value = false
+            miniGrowing.value = false
+            model.partySheet.value = false
+            while (model.pop()) Unit
+        }
+        model.tab.value = YtTab.Home
+        model.resetAll()
+        model.toast(if (guest) "Guest mode is on: nothing from now on is remembered" else "Guest mode is over: your own YouTube is back")
+    }
 
     private fun castStopped(id: String) {
         val cast = castVideo

@@ -110,12 +110,15 @@ internal object YtSeries {
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
+    /** Another's episodes from now on, read when next asked for ([YtGuest]). */
+    @Synchronized fun turned() { cache = null }
+
     private fun all(): LinkedHashMap<String, Next> {
         cache?.let { return it }
         val m = LinkedHashMap<String, Next>()
         val ctx = app ?: return m
         runCatching {
-            val o = JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "{}") ?: "{}")
+            val o = JSONObject(YtGuest.prefs(ctx, PREFS).getString(KEY, "{}") ?: "{}")
             o.keys().forEach { k -> o.getJSONObject(k).let { n -> KeptPages.fromJson(n.getJSONObject("v"))?.let { v -> m[k] = Next(v, n.optLong("at")) } } }
         }
         cache = m
@@ -125,7 +128,7 @@ internal object YtSeries {
     private fun persist() {
         val ctx = app ?: return
         val o = JSONObject().apply { all().forEach { (k, n) -> put(k, JSONObject().put("v", KeptPages.toJson(n.video)).put("at", n.at)) } }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, o.toString()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(KEY, o.toString()).apply() }
     }
 
     /** [video] seen to its end: [next] is what Continue watching offers in its place (null: that was the last). */
@@ -156,6 +159,6 @@ internal object YtSeries {
 
     @Synchronized fun clear() {
         all().clear()
-        app?.let { runCatching { it.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply() } }
+        app?.let { runCatching { YtGuest.prefs(it, PREFS).edit().clear().apply() } }
     }
 }

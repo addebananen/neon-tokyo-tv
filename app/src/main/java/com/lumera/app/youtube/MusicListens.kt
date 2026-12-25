@@ -68,7 +68,7 @@ internal object MusicListens {
         }
         // (each play counted per artist, so "most heard" means plays, not songs: function critic round 13)
         if (weight > 0) count(v, weight)
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).putString(TASTE, tasteJson()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(KEY, arr.toString()).putString(TASTE, tasteJson()).apply() }
         Log.i("NeonYouTube", "listen again: ${v.title.take(40)} kept, ${now.size} songs")
     }
 
@@ -83,10 +83,19 @@ internal object MusicListens {
         pagesCache = null
         picksRow = null
         heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).remove(PLAYS).remove(TASTE).remove(PICKS).remove(PAGES).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(KEY).remove(PLAYS).remove(TASTE).remove(PICKS).remove(PAGES).apply() }
         version++
         changes.value = version
         Log.i("NeonYouTube", "listen again: all heard songs let go")
+    }
+
+    /** Another's songs from now on, read when next asked for ([YtGuest]). */
+    @Synchronized fun turned() {
+        cache = null; savedCache = null; videoLists = emptySet(); nopeCache = null; likedCache = null; seedsCache = null
+        playsCache = null; pagesCache = null; picksRow = null; picksFor = null; picksAt = 0L; mixShown = emptyList()
+        heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
+        version++
+        changes.value = version
     }
 
     /** Neon Tokyo OS: the songs liked and disliked here let go (function critic round 21). */
@@ -94,7 +103,7 @@ internal object MusicListens {
         val ctx = app ?: return
         likedCache = emptyList()
         nopeCache = emptySet()
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(LIKED).remove(NOPE).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(LIKED).remove(NOPE).apply() }
         version++
         changes.value = version
     }
@@ -115,7 +124,7 @@ internal object MusicListens {
         val ctx = app ?: return emptyList()
         val videos = HashSet<String>()
         val list = runCatching {
-            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(SAVED, "[]") ?: "[]")
+            val arr = JSONArray(YtGuest.prefs(ctx, PREFS).getString(SAVED, "[]") ?: "[]")
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -183,7 +192,7 @@ internal object MusicListens {
                 .put("ty", if (YtMusicApi.pageTypeOf(v.id) == YtMusicParse.Type.Album) "al" else "pl")
                 .put("src", if (v.id in videoLists) "yt" else "ytm"))
         }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(SAVED, arr.toString()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(SAVED, arr.toString()).apply() }
         version++
         changes.value = version
         Log.i("NeonYouTube", "saved on this TV: ${card.title.take(40)} ${if (on) "kept" else "taken out"}, ${now.size} in all")
@@ -203,7 +212,7 @@ internal object MusicListens {
         nopeCache?.let { return it }
         val ctx = app ?: return emptySet()
         val set = runCatching {
-            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(NOPE, "[]") ?: "[]")
+            val arr = JSONArray(YtGuest.prefs(ctx, PREFS).getString(NOPE, "[]") ?: "[]")
             (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
         }.getOrDefault(emptySet())
         nopeCache = set
@@ -215,7 +224,7 @@ internal object MusicListens {
         val ctx = app ?: return
         val now = (if (on) listOf(v.id) + disliked().filter { it != v.id } else disliked().filter { it != v.id }).take(300)
         nopeCache = now.toSet()
-        val edit = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(NOPE, JSONArray(now).toString())
+        val edit = YtGuest.prefs(ctx, PREFS).edit().putString(NOPE, JSONArray(now).toString())
         if (on) {
             val songs = all()
             if (songs.any { it.id == v.id }) {
@@ -251,7 +260,7 @@ internal object MusicListens {
         likedCache?.let { return it }
         val ctx = app ?: return emptyList()
         val list = runCatching {
-            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(LIKED, "[]") ?: "[]")
+            val arr = JSONArray(YtGuest.prefs(ctx, PREFS).getString(LIKED, "[]") ?: "[]")
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -290,7 +299,7 @@ internal object MusicListens {
         // (Neon Tokyo OS: one slot for each of up to four accounts on the box, the newest first, so
         // switching accounts keeps each one's; function critic round 32 found one slot overwritten)
         runCatching {
-            val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val prefs = YtGuest.prefs(ctx, PREFS)
             val owner = seedOwner(key)
             val was = runCatching { JSONObject(prefs.getString(ACCOUNT_SEEDS, "{}") ?: "{}").optJSONArray("all") }.getOrNull() ?: JSONArray()
             val all = JSONArray().put(JSONObject().put("k", owner).put("s", arr))
@@ -318,7 +327,7 @@ internal object MusicListens {
         val ctx = app ?: return emptyList()
         val owner = seedOwner(key)
         val songs = runCatching {
-            val all = JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ACCOUNT_SEEDS, "{}") ?: "{}").optJSONArray("all") ?: JSONArray()
+            val all = JSONObject(YtGuest.prefs(ctx, PREFS).getString(ACCOUNT_SEEDS, "{}") ?: "{}").optJSONArray("all") ?: JSONArray()
             val mine = (0 until all.length()).mapNotNull { all.optJSONObject(it) }.firstOrNull { it.optString("k") == owner } ?: return@runCatching null
             val arr = mine.optJSONArray("s") ?: JSONArray()
             (0 until arr.length()).mapNotNull { i ->
@@ -349,7 +358,7 @@ internal object MusicListens {
             arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
                 .put("th", s.thumb.orEmpty()).put("d", s.durationMs))
         }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(LIKED, arr.toString()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(LIKED, arr.toString()).apply() }
         if (on && v.id in disliked()) dislike(v, false)
         version++
         changes.value = version
@@ -386,7 +395,7 @@ internal object MusicListens {
         // (written as songs play, read by the picks on another thread: function critic round 14)
         val m = java.util.concurrent.ConcurrentHashMap<String, Taste>()
         runCatching {
-            val prefs = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val prefs = app?.let { YtGuest.prefs(it, PREFS) }
             val kept = prefs?.getString(TASTE, null)
             if (kept != null) {
                 val o = JSONObject(kept)
@@ -425,7 +434,7 @@ internal object MusicListens {
         if (com.lumera.app.os.NeonOs.active && !YtSettings.get(ctx).keepHistory) return
         if (taste()[v.channel.ifBlank { v.id }] == null) return
         count(v, -DEALT)
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TASTE, tasteJson()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(TASTE, tasteJson()).apply() }
         Log.i("NeonYouTube", "taste: ${v.channel.take(24)} counts for less, skipped at once")
     }
 
@@ -436,7 +445,7 @@ internal object MusicListens {
         cache?.let { return it }
         val ctx = app ?: return emptyList()
         val list = runCatching {
-            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]")
+            val arr = JSONArray(YtGuest.prefs(ctx, PREFS).getString(KEY, "[]") ?: "[]")
             (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { song(it) } }
         }.getOrDefault(emptyList())
         cache = list
@@ -538,7 +547,7 @@ internal object MusicListens {
         val ctx = app ?: return
         duetsRead = true
         runCatching {
-            val o = JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("duets", "{}") ?: "{}")
+            val o = JSONObject(YtGuest.prefs(ctx, PREFS).getString("duets", "{}") ?: "{}")
             synchronized(duets) { o.keys().forEach { k -> if (k !in duets) duets[k] = o.optString(k) } }
         }
     }
@@ -550,7 +559,7 @@ internal object MusicListens {
         val fresh = synchronized(duets) { (duets.put(key, lead) != lead) }
         if (fresh) app?.let { ctx ->
             val json = synchronized(duets) { JSONObject().apply { duets.forEach { (k, v) -> put(k, v) } }.toString() }
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("duets", json).apply()
+            YtGuest.prefs(ctx, PREFS).edit().putString("duets", json).apply()
         }
     }
 
@@ -814,11 +823,11 @@ internal object MusicListens {
         val arr = JSONArray()
         row.items.forEach { v -> arr.put(JSONObject().put("id", v.id).put("t", v.title).put("c", v.channel).put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs)) }
         val o = JSONObject().put("k", picksFor.orEmpty()).put("at", picksAt).put("s", arr)
-        runCatching { app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString(PICKS, o.toString())?.apply() }
+        runCatching { app?.let { YtGuest.prefs(it, PREFS) }?.edit()?.putString(PICKS, o.toString())?.apply() }
     }
 
     private fun loadPicks() {
-        val o = runCatching { JSONObject(app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.getString(PICKS, null) ?: return) }.getOrNull() ?: return
+        val o = runCatching { JSONObject(app?.let { YtGuest.prefs(it, PREFS) }?.getString(PICKS, null) ?: return) }.getOrNull() ?: return
         val arr = o.optJSONArray("s") ?: return
         val songs = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { song(it) } }
         if (songs.size < 6) return
@@ -867,7 +876,7 @@ internal object MusicListens {
                 .put("ci", h.card.channelId.orEmpty()).put("th", h.card.thumb.orEmpty()).put("w", h.at)
                 .put("al", YtMusicApi.pageTypeOf(h.card.id) == YtMusicParse.Type.Album).put("s", JSONArray(h.songs.toList())))
         }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PAGES, arr.toString()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(PAGES, arr.toString()).apply() }
         Log.i("NeonYouTube", "listen again: ${page.type.name.lowercase()} ${page.title.take(40)} kept, ${now.size} pages")
     }
 
@@ -875,7 +884,7 @@ internal object MusicListens {
         pagesCache?.let { return it }
         val ctx = app ?: return emptyList()
         val list = runCatching {
-            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PAGES, "[]") ?: "[]")
+            val arr = JSONArray(YtGuest.prefs(ctx, PREFS).getString(PAGES, "[]") ?: "[]")
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null

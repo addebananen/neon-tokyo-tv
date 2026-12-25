@@ -99,8 +99,11 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
 
     /** What was searched for, newest first, as YouTube's own search lists it before you type. */
     var searchHistory: List<String>
-        get() = prefs.getString(KEY_HISTORY, "").orEmpty().split('\u001F').filter { it.isNotBlank() }
-        set(value) = prefs.edit().putString(KEY_HISTORY, value.take(MAX_HISTORY).joinToString("\u001F")).apply()
+        get() = prefs.getString(YtGuest.key(KEY_HISTORY), "").orEmpty().split('\u001F').filter { it.isNotBlank() }
+        set(value) = prefs.edit().putString(YtGuest.key(KEY_HISTORY), value.take(MAX_HISTORY).joinToString("\u001F")).apply()
+
+    /** What a guest searched for, let go ([YtGuest]; [pre]: how a guest's keys begin). */
+    fun wipeGuest(pre: String) = prefs.edit().remove(pre + KEY_HISTORY).apply()
 
     /**
      * Neon Tokyo OS: whether the TV keeps what is watched and heard here (History on this TV, the
