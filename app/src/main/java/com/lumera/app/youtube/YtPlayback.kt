@@ -2055,7 +2055,13 @@ object YtPlayback {
             )
         }
         // (a long queue of one's own, an album, needs no radio yet: asked for once it runs short)
-        if (os && playing != null && !carried && _state.value.songMode && _state.value.queued < 5 && (musicRadioNow == null || musicRadioNow.size < 5)) fetchMusicRadio(playing)
+        // (what is left of the radio counted as it plays: shuffled, the whole radio not yet played,
+        // not what follows the song in the radio's own order, which ran short after a song or two;
+        // function critic round 41)
+        val radioLeft = if (musicRadioNow == null) 0 else _state.value.let { s ->
+            if (s.shuffled && !s.ownQueue) { val heard = s.history.map { it.id }.toHashSet(); musicRadio.count { it.id !in heard && it.id != playing?.id } } else musicRadioNow.size
+        }
+        if (os && playing != null && !carried && _state.value.songMode && _state.value.queued < 5 && (musicRadioNow == null || radioLeft < 5)) fetchMusicRadio(playing)
     }
 
     /** Neon Tokyo OS: YouTube Music's radio running now: its seed song first, then its songs in order. */
@@ -2093,6 +2099,13 @@ object YtPlayback {
         musicRadioFor = video.id
         musicRadioJob?.cancel()
         musicRadioJobFor = video.id
+        // (Neon Tokyo OS: the radio running now, not yet played, stays ahead of the new one: a radio
+        // list (Your mix, an artist's Radio) lost its last songs to the new radio as it ran short;
+        // function critic round 41)
+        val keep: List<YtVideo> = if (!com.lumera.app.os.NeonOs.active || musicRadio.none { it.id == video.id }) emptyList() else _state.value.let { s0 ->
+            val heard = s0.history.map { it.id }.toHashSet()
+            (if (s0.shuffled && !s0.ownQueue) musicRadio else musicRadioAfter(video.id).orEmpty()).filterNot { it.id in heard || it.id == video.id }
+        }
         musicRadioJob = scope.launch {
             var songs = YtMusicApi.radio(video.id)
             var stand = false
@@ -2115,7 +2128,8 @@ object YtPlayback {
                 stand = true
             }
             // (what plays after the queue dealt in: the songs queued by hand first, then the radio)
-            fun deal(list: List<YtVideo>, blended: Int, mix: Boolean = false) {
+            fun deal(fresh: List<YtVideo>, blended: Int, mix: Boolean = false) {
+                val list = (keep + fresh).distinctBy { it.id }
                 if (!stand) musicRadio = listOf(video) + list
                 var used = false
                 _state.update { s ->
@@ -2132,6 +2146,7 @@ object YtPlayback {
                     else if (blended > 0) "music radio from ${video.id}: ${list.size} songs blended with $blended more guests' songs' radios (party mix)"
                     else if (stand) "music radio for ${video.id}: ${list.size} songs from a search for its artist and this TV's songs, YouTube Music's radio refused"
                     else "music radio from ${video.id}: ${list.size} songs from YouTube Music")
+                if (used && keep.isNotEmpty()) Log.i("NeonYouTube", "music radio: ${keep.size} songs of the radio before it kept ahead of the new one")
             }
             // (Neon Tokyo OS, a party with two or more guests' songs: what plays after the queue
             // blends the room, this song's radio taken in turn with the radios of the other guests'

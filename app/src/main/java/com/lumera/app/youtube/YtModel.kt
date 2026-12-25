@@ -712,8 +712,9 @@ class YtModel(private val scope: CoroutineScope) {
             val page = more?.let { m -> YtLocalLists.nope().takeIf { it.isNotEmpty() }?.let { nope -> m.copy(items = m.items.filter { it.id !in nope }) } ?: m }
                 ?.let { m -> if (com.lumera.app.os.NeonOs.active && droppedIds.isNotEmpty()) m.copy(items = m.items.filter { it.id !in droppedIds }) else m }
                 // (and without the channels turned down here: function critic round 40 found them back
-                // on a row's next page)
-                ?.let { m -> if (com.lumera.app.os.NeonOs.active && m.items.any { YtLocalLists.channelTurnedDown(it) }) m.copy(items = m.items.filterNot { YtLocalLists.channelTurnedDown(it) }) else m }
+                // on a row's next page; only in the recommending feeds, as the first page: the
+                // channel's own page, search and Subscriptions keep it; function critic round 41)
+                ?.let { m -> if (com.lumera.app.os.NeonOs.active && (feed === home || feed === explore || feed === music) && m.items.any { YtLocalLists.channelTurnedDown(it) }) m.copy(items = m.items.filterNot { YtLocalLists.channelTurnedDown(it) }) else m }
             feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(page) else it }) }
             // The Shorts fetched beside the home feed grow in their own place
             if (feed === home) homeExtras.update { x -> if (x.shorts?.raw === row.raw) x.copy(shorts = x.shorts!!.grownBy(page)) else x }
