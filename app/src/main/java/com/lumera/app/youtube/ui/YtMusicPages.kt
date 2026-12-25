@@ -522,9 +522,9 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
     val narrow = com.lumera.app.os.NeonOs.active && numbered && v.durationMs <= 0
     Row(
         modifier
-            // (an album's or playlist's rows capped too, at 880 dp: lengths 1,000 px from short titles
+            // (an album's or playlist's rows capped too, at 640 dp (880 was past the 866 dp they have): lengths 1,000 px from short titles
             // and a white plate across the screen; looks critic round 38, m-126)
-            .then(if (narrow) Modifier.widthIn(max = TOP_SONGS_W) else if (com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 880.dp) else Modifier)
+            .then(if (narrow) Modifier.widthIn(max = TOP_SONGS_W) else if (com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 640.dp) else Modifier)
             .fillMaxWidth()
             // (a few dp wider in focus, whatever the row's width: 1.5 % of a whole-width row moved
             // its number and title 9 dp off the others' line; run 435's album page)

@@ -2987,7 +2987,7 @@ object YtPlayback {
         // critic round 36)
         val endedNow = _state.value.video
         if (com.lumera.app.os.NeonOs.active && endedNow != null && endedNow.isLive && !endedNow.isShorts && !_state.value.songMode &&
-            liveSince > 0L && android.os.SystemClock.uptimeMillis() - liveSince >= 30_000L) {
+            liveSince > 0L && playedFor == endedNow.id && playedMs >= 30_000L) {
             lastSaveAt = System.currentTimeMillis()
             LocalResume.watchedLive(endedNow, ended = true)
         } else saveNow()
@@ -3606,6 +3606,8 @@ object YtPlayback {
                     // clock while the video stood still; function critic round 36)
                     if (com.lumera.app.os.NeonOs.active && _state.value.countdown?.early == true && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) {
                         _state.update { st -> st.countdown?.takeIf { it.early }?.let { st.copy(countdown = it.copy(at = it.at + 250L)) } ?: st }
+                        // (the wait never counted as played: function critic round 39)
+                        playedTickAt = 0L
                         delay(250)
                         continue
                     }
@@ -3765,7 +3767,9 @@ object YtPlayback {
             // (its time noted too, so the player's tick doesn't ask again four times a second:
             // function critic round 32)
             lastSaveAt = System.currentTimeMillis()
-            if (com.lumera.app.os.NeonOs.active && !video.isShorts && !_state.value.songMode && liveSince > 0L && android.os.SystemClock.uptimeMillis() - liveSince >= 30_000L) LocalResume.watchedLive(video, ended = _state.value.endedAlone && _state.value.video?.id == video.id, now = !player.isPlaying || inBackground)
+            // (half a minute really played, never the time since it began with pauses in it:
+            // function critic round 39)
+            if (com.lumera.app.os.NeonOs.active && !video.isShorts && !_state.value.songMode && liveSince > 0L && playedFor == video.id && playedMs >= 30_000L) LocalResume.watchedLive(video, ended = _state.value.endedAlone && _state.value.video?.id == video.id, now = !player.isPlaying || inBackground)
             return
         }
         val pos = player.currentPosition

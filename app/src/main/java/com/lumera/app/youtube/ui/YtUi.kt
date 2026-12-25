@@ -902,8 +902,11 @@ private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClic
                 .fillMaxWidth()
                 .aspectRatio(ratio)
                 .graphicsLayer { val z = 1f + 0.06f * lit; scaleX = z; scaleY = z }
+                // (Neon Tokyo OS: focused with the cards' own ring round its dark plate, never a white
+                // plate of its own: looks critic round 39 found it outside the cards' focus, m-118)
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier.ytFocusRing(Yt.GlowCore, Yt.CardCorner) { lit } else Modifier)
                 .clip(RoundedCornerShape(Yt.CardCorner))
-                .background(androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, lit))
+                .background(if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, 0.10f * lit) else androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, lit))
                 // (no rim at rest, a plate like a card's picture: beside a focused card its line read
                 // as a second focus ring; looks critic round 26, m-116)
                 .onFocusChanged { focused = it.isFocused }
@@ -911,7 +914,7 @@ private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClic
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            val ink = androidx.compose.ui.graphics.lerp(Yt.Text, Color(0xFF0F0F0F), lit)
+            val ink = if (com.lumera.app.os.NeonOs.active) Yt.Text else androidx.compose.ui.graphics.lerp(Yt.Text, Color(0xFF0F0F0F), lit)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("See all", style = Yt.body(17.sp, ink, FontWeight.SemiBold))
                 Text(count, style = Yt.body(13.sp, ink.copy(alpha = 0.66f)).copy(fontFeatureSettings = "tnum"))

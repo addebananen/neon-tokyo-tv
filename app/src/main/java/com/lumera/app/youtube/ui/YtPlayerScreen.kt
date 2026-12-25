@@ -1300,7 +1300,11 @@ private fun ControlDeck(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (who.isNotEmpty()) Text(who.take(1).uppercase(), style = Yt.body(20.sp, Color.White, FontWeight.SemiBold))
+                    // (Neon Tokyo OS: the initial only once no picture is coming, an empty dark disc
+                    // while one is asked or loading, so a letter never gives way to a face: looks
+                    // critic round 39, m-72/m-74)
+                    var letterOk by remember(now.video?.id, who) { mutableStateOf(!com.lumera.app.os.NeonOs.active) }
+                    if (who.isNotEmpty()) { if (letterOk) Text(who.take(1).uppercase(), style = Yt.body(20.sp, Color.White, FontWeight.SemiBold)) }
                     // (the title there and no channel: YouTube's mark, not an empty disc; looks critic round 10)
                     else if (now.title.isNotBlank()) Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(24.dp))
                     // (Neon Tokyo OS: the channel's picture over its initial, so a picture slow to
@@ -1312,7 +1316,8 @@ private fun ControlDeck(
                     // same channel's face showed on its page, m-72/m-104)
                     val pic by androidx.compose.runtime.produceState<String?>(null, now.video?.id, now.channelAvatar, who) {
                         value = now.channelAvatar ?: now.channelId?.let { ChannelPictures.of(it) }
-                        if (value != null || who.isBlank() || !com.lumera.app.os.NeonOs.active) return@produceState
+                        if (value != null) return@produceState
+                        if (who.isBlank() || !com.lumera.app.os.NeonOs.active) { letterOk = true; return@produceState }
                         // (asked at once, not after 1.5 s: the details' own picture, when it comes,
                         // starts this again and wins; looks critic round 34 found the letter there
                         // for seconds)
@@ -1330,11 +1335,12 @@ private fun ControlDeck(
                             if (byId != null) now.channelId?.let { ChannelPictures.keep(it, url) }
                             android.util.Log.i("NeonYouTube", "player: channel picture for $bare from YouTube Music's artist")
                         }
+                        if (value == null) letterOk = true
                     }
                     // (faded in over the letter, not swapped: looks critic round 33, m-72/m-74)
                     if (pic != null && com.lumera.app.os.NeonOs.active) AsyncImage(
                         coil.request.ImageRequest.Builder(LocalContext.current).data(pic).crossfade(200).build(), null,
-                        Modifier.matchParentSize().clip(CircleShape)
+                        Modifier.matchParentSize().clip(CircleShape), onError = { letterOk = true }
                     )
                 }
                 Spacer(Modifier.width(16.dp))
@@ -1593,7 +1599,11 @@ private fun ControlDeck(
                     // (8 dp lower, clear of the scrub thumb's halo over the line: looks critic round 19, m-74)
                     modifier = Modifier.padding(top = 8.dp).widthIn(max = 500.dp)
                         .graphicsLayer { alpha = hintIn }
-                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))
+                        // (the dark glass of the deck's Channel and Follow pills, rimmed, the words in
+                        // full white: pale white at 10 % was the deck's least readable words over
+                        // bright water; looks critic round 39, m-96)
+                        .clip(RoundedCornerShape(50)).background(Color(0x99101318))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                         // (one height with or without the next video's picture, so the deck doesn't
                         // jump as the count begins: looks critic round 15)
                         .height(30.dp)
@@ -1602,13 +1612,13 @@ private fun ControlDeck(
                         .clickable(remember { MutableInteractionSource() }, indication = null, enabled = now.upNext.isNotEmpty(), onClick = onUpNext)
                 ) {
                     if (nextThumb != null) {
-                        AsyncImage(nextThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(width = 40.dp, height = 23.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f)))
+                        AsyncImage(nextThumb, null, contentScale = ContentScale.Crop, modifier = Modifier.size(width = 40.dp, height = 23.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.08f)))
                         Spacer(Modifier.width(10.dp))
                     }
                     CutText(
                         // (and names what comes: critic round 4 read a count to nothing)
                         if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" + (now.countdown?.next?.title?.let { playerTitle(it) }?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
-                        style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium)
+                        style = Yt.body(15.sp, Color.White, FontWeight.Medium)
                     )
                 }
                 if (osDeck) Spacer(Modifier.weight(1f))

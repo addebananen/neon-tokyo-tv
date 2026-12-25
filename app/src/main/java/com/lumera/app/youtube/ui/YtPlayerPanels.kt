@@ -941,8 +941,12 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
             // gives none, one still in focus keeps its own though the others change; function
             // critics rounds 37 and 38)
             var litChip by remember { mutableStateOf<String?>(null) }
+            // (read here in the card's body, so a focus move recomposes it and the SideEffect below
+            // runs with the chip now lit: a read inside the SideEffect alone is not watched, and
+            // Play kept the chip lit at the last recomposition; function critic round 39)
+            val chip = litChip
             androidx.compose.runtime.SideEffect {
-                focusedAction?.set(0, when (litChip) {
+                focusedAction?.set(0, when (chip) {
                     "again" -> onAgain.takeIf { !live }
                     "next" -> onNext.takeIf { next != null }
                     "replay" -> onReplay?.takeIf { live }

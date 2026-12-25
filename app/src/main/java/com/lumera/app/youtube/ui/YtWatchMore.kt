@@ -509,8 +509,11 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
                 .osTrailingFade(GUTTER + 72.dp, clear = 14.dp) { state.canScrollForward }
         ) {
             itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
+                // (Neon Tokyo OS: titles cleaned as the player's, the chip's and the countdown's are,
+                // so the next video has one name everywhere: looks critic round 39, m-94)
+                val shown = remember(v) { if (com.lumera.app.os.NeonOs.active && v.kind != YtVideo.Kind.Playlist && v.kind != YtVideo.Kind.Channel) v.copy(title = playerTitle(v.title)) else v }
                 YtCard(
-                    v,
+                    shown,
                     onClick = { onPick(v) },
                     onFocused = {},
                     modifier = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier

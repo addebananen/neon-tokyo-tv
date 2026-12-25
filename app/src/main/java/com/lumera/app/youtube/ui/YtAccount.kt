@@ -279,7 +279,9 @@ fun SettingRow(title: String, subtitle: String?, accent: Boolean = false, enable
     Row(
         Modifier
             .fillMaxWidth()
-            .graphicsLayer { val s = 1f + 0.015f * f; scaleX = s; scaleY = s; alpha = if (enabled) 1f else 0.45f }
+            // (Neon Tokyo OS: not grown in focus, the white plate is the focus, as the track rows':
+            // grown, it stood 7 px past the page's keyline; looks critic round 39, m-120)
+            .graphicsLayer { val s = if (com.lumera.app.os.NeonOs.active) 1f else 1f + 0.015f * f; scaleX = s; scaleY = s; alpha = if (enabled) 1f else 0.45f }
             .clip(RoundedCornerShape(16.dp))
             .background(
                 when {

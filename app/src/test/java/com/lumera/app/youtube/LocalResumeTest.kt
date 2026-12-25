@@ -39,4 +39,21 @@ class LocalResumeTest {
         assertTrue(LocalResume.history().any { it.id == short.id })
         LocalResume.clearHistory()
     }
+
+    /** A look-in neither adds a card to Continue watching nor moves one to its front (function critic round 39). */
+    @Test
+    fun aLookInLeavesContinueWatchingsOrder() {
+        LocalResume.clearHistory()
+        val a = YtVideo("defghijklmn", "First video", "", "Someone", null, null, 600_000L, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+        val b = YtVideo("efghijklmno", "Second video", "", "Someone", null, null, 600_000L, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+        val c = YtVideo("fghijklmnop", "Third video", "", "Someone", null, null, 600_000L, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+        LocalResume.put(a, 120_000L, 40_000L)
+        LocalResume.put(b, 120_000L, 40_000L)
+        assertTrue(LocalResume.watching().map { it.id } == listOf(b.id, a.id))
+        LocalResume.put(a, 125_000L, 3_000L)
+        assertTrue(LocalResume.watching().map { it.id } == listOf(b.id, a.id))
+        LocalResume.put(c, 300_000L, 4_000L)
+        assertTrue(LocalResume.watching().none { it.id == c.id })
+        LocalResume.clearHistory()
+    }
 }

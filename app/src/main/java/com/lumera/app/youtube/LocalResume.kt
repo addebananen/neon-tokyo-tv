@@ -58,12 +58,18 @@ internal object LocalResume {
         // as YouTube's own paused history: function critic rounds 21 and 22)
         if (!keeping()) return
         load()
-        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
         // (a place past half a minute counts only with 10 s really played here: opened from
         // Continue watching or a link with a time and left at once, it went to History's top;
         // function critic round 38)
-        if ((posMs >= 30_000L && playedMs >= 10_000L) || watchedEnough(video, playedMs)) touch(video.id)
-        put(video.id, posMs)
+        val counts = (posMs >= 30_000L && playedMs >= 10_000L) || watchedEnough(video, playedMs)
+        // (a look-in neither adds a card to Continue watching nor moves one already there to its
+        // front: its place is only updated where it stands; function critic round 39)
+        if (!counts && !places.containsKey(video.id)) return
+        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+        if (counts) { touch(video.id); put(video.id, posMs); return }
+        places[video.id] = posMs
+        persist()
+        version.value++
     }
 
     /** Half a minute really played here, or half of a video shorter than a minute (function critic round 37). */
@@ -192,10 +198,12 @@ internal object LocalResume {
             cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
             touch(video.id)
         }
-        finish(video.id)
+        // (a video already in History, scrubbed to its last seconds, not moved back to its top:
+        // function critic round 39)
+        finish(video.id, move = playedMs >= 10_000L)
     }
 
-    @Synchronized fun finish(id: String) {
+    @Synchronized fun finish(id: String, move: Boolean = true) {
         load()
         places.remove(id)
         // (kept for the history, as watched whole, when it was watched here long enough to be in it;
@@ -203,7 +211,7 @@ internal object LocalResume {
         // (and not marked seen to its end at all while paused, so autoplay doesn't skip it later:
         // function critic round 23)
         if (!keeping()) { persist(); version.value++; return }
-        if (id !in hist) cards.remove(id) else touch(id)
+        if (id !in hist) cards.remove(id) else if (move) touch(id)
         finished.remove(id)
         finished.add(id)
         while (finished.size > 300) finished.remove(finished.first())

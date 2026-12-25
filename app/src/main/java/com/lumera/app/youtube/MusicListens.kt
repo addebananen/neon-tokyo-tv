@@ -434,12 +434,18 @@ internal object MusicListens {
     /** One artist's key everywhere in Quick picks: the name without " - Topic", any case. */
     // (Neon Tokyo OS: the lead artist, so "Mira Vale feat. Ola Berg", "MiraValeVEVO" and "Mira Vale"
     // count as one artist in the picks' seeds, counts and cap: function critic round 38)
-    internal fun artistKeyOf(name: String) = (if (com.lumera.app.os.NeonOs.active) leadArtist(name) else name.substringBefore(" - Topic")).trim().lowercase()
+    // (squeezed to letters and digits, so "One Republic" from a VEVO name and "OneRepublic - Topic"
+    // are one key: function critic round 39)
+    internal fun artistKeyOf(name: String) = if (com.lumera.app.os.NeonOs.active) leadArtist(name).lowercase().filter { it.isLetterOrDigit() } else name.substringBefore(" - Topic").trim().lowercase()
     private fun artistKey(v: YtVideo) = artistKeyOf(v.channel).ifBlank { v.id }
 
     // (feat and ft as whole words, "/" only with spaces round it: "Little Feat", "FTISLAND" and
     // "AC/DC" kept whole; function critic round 38)
     private val ARTIST_SPLIT = Regex("\\s*(?:,|&|\u00D7|\\+|\\s/\\s|\\bfeat\\b(?=\\.|\\s+\\S)\\.?|\\bft\\b(?=\\.|\\s+\\S)\\.?|\\bfeaturing\\b|\\s+(?:x|and|with|vs\\.?)\\s+)\\s*", RegexOption.IGNORE_CASE)
+    // (the lead artist cut off only where a guest is named, never at "&", "," "+" or "and", which
+    // band names hold: "Earth, Wind & Fire", "Simon & Garfunkel", "Florence + the Machine";
+    // function critic round 39)
+    private val LEAD_SPLIT = Regex("\\s*(?:\u00D7|\\s/\\s|\\bfeat\\b(?=\\.|\\s+\\S)\\.?|\\bft\\b(?=\\.|\\s+\\S)\\.?|\\bfeaturing\\b|\\s+(?:x|vs\\.?)\\s+)\\s*", RegexOption.IGNORE_CASE)
     private val ARTIST_TAIL = Regex("(?:\\s*-\\s*topic|vevo|\\s*official)$", RegexOption.IGNORE_CASE)
 
     /**
@@ -466,8 +472,8 @@ internal object MusicListens {
         if (vevo) n = n.dropLast(4).trim()
         n = n.replace(Regex("\\s+official$", RegexOption.IGNORE_CASE), "").trim()
         // (a VEVO channel's name written as one word: its words told by their capitals)
-        if (vevo && ' ' !in n) n = n.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
-        return n.split(ARTIST_SPLIT).firstOrNull { it.isNotBlank() }?.trim()?.ifBlank { null } ?: n
+        if (vevo && ' ' !in n) n = n.replace(Regex("(?<=[a-z]{2})(?=[A-Z][a-z])"), " ")
+        return n.split(LEAD_SPLIT).firstOrNull { it.isNotBlank() }?.trim()?.ifBlank { null } ?: n
     }
 
     internal fun sameArtist(a: String, b: String): Boolean = artistNames(a).let { x -> x.isNotEmpty() && artistNames(b).any { it in x } }
@@ -510,7 +516,8 @@ internal object MusicListens {
         // (YouTube Music's Songs search for the seeds' artists asked at the same time as the radios,
         // not after them and YouTube's picks, 12 s each: with the radios refused no row came before
         // the tab was left; function critic round 35)
-        val artists = seeds.map { it.channel.substringBefore(" - Topic").trim() }.filter { it.isNotBlank() }.distinct().take(4)
+        // (Neon Tokyo OS: searched by the lead artist's name, never "MiraValeVEVO": function critic round 39)
+        val artists = seeds.map { if (com.lumera.app.os.NeonOs.active) leadArtist(it.channel) else it.channel.substringBefore(" - Topic").trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase().filter { c -> c.isLetterOrDigit() } }.take(4)
         // (a child of this ask, so leaving the tab cancels it too, and started only 2 s in, or when
         // the radios came back thin: four searches ran on every rebuild while the radios filled the
         // row, in a scope nothing cancelled; function critic round 36)

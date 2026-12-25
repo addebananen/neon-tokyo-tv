@@ -1129,14 +1129,16 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.searchKind(artist, -1) }.getOrNull() }.orEmpty().flatMap { it.items }
         } else null
         // (with no answer, or none: more by the artist from that search, then the songs this TV knows)
-        suspend fun standIn(): List<com.lumera.app.youtube.YtRow> {
+        suspend fun standIn(wait: Boolean = true): List<com.lumera.app.youtube.YtRow> {
             val nope = com.lumera.app.youtube.MusicListens.disliked()
             val known = (com.lumera.app.youtube.MusicListens.liked() + com.lumera.app.youtube.MusicListens.all())
                 .filter { it.playable && it.id != v.id && it.id !in nope && it.kind != YtVideo.Kind.Playlist && it.kind != YtVideo.Kind.Channel }.distinctBy { it.id }
             val key = com.lumera.app.youtube.MusicListens.artistKeyOf(v.channel)
             val heardSame = if (artist.isBlank()) emptyList() else known.filter { com.lumera.app.youtube.MusicListens.artistKeyOf(it.channel) == key || com.lumera.app.youtube.MusicListens.sameArtist(v.channel, it.channel) }
             // (the artist's own songs only, never another take of the one playing: function critic round 36)
-            val searched = searchAsk?.await().orEmpty()
+            // (without waiting for a slow search when asked so: the TV's own songs at 3 s, the
+            // search's merged in when it lands; function critic round 39)
+            val searched = (if (wait || searchAsk?.isCompleted == true) searchAsk?.await() else null).orEmpty()
                 .filter { it.playable && it.kind == YtVideo.Kind.Music && !it.isLive && it.id != v.id && it.id !in nope && bare(it.title) != playing }
                 .filter { com.lumera.app.youtube.MusicListens.sameArtist(v.channel, it.channel) }
                 .filterNot { com.lumera.app.youtube.SongMatch.same(v.title, listOf(v.channel), it.title) }
@@ -1153,13 +1155,23 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         // critic round 37 found them held back until Related's first ask failed, up to 12 s)
         val early = if (NeonOs.active && searchAsk != null) launch {
             delay(3_000)
-            val local = standIn()
+            val searchDone = searchAsk.isCompleted
+            val local = standIn(wait = false)
             // (the songs this TV knows too when the search found none: function critic round 38)
             if (value == null && local.isNotEmpty()) {
                 android.util.Log.i("NeonYouTube", "related for ${v.id}: ${local.sumOf { it.items.size }} songs by the artist while Related is still asked")
                 stillAsking = true
                 fromTv = true
                 value = local
+            }
+            if (!searchDone) {
+                val fuller = standIn()
+                if ((value == null || stillAsking) && fuller.isNotEmpty()) {
+                    android.util.Log.i("NeonYouTube", "related for ${v.id}: ${fuller.sumOf { it.items.size }} songs with the search's while Related is still asked")
+                    stillAsking = true
+                    fromTv = true
+                    value = fuller
+                }
             }
         } else null
         var got = ask()
@@ -1247,7 +1259,11 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         else -> {
             // (Neon Tokyo OS: a section with more than eight opens whole in place, the focus on its
             // ninth: function critic round 6 found the rest of "You might also like" out of reach)
-            var whole by remember(list) { mutableStateOf(emptySet<Int>()) }
+            // (keyed on the songs, not the list: the lengths filled in a second later are the same
+            // songs, and an opened Show all closed and the focus went to the first row then;
+            // function critic round 39)
+            val songIds = list.flatMap { r -> r.items.map { it.id } }
+            var whole by remember(songIds) { mutableStateOf(emptySet<Int>()) }
             val ninth = remember { FocusRequester() }
             var opened by remember { mutableStateOf(-1) }
             // (Neon Tokyo OS: on the queue's own inset, its shelves' names as the pane's other
@@ -1260,7 +1276,7 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             // critic round 38)
             val firstRow = remember { FocusRequester() }
             val inside = remember { longArrayOf(0L, 0L) } // [0] = 1 while inside, [1] = when it left
-            LaunchedEffect(list) {
+            LaunchedEffect(songIds) {
                 if (!NeonOs.active) return@LaunchedEffect
                 kotlinx.coroutines.delay(60)
                 if (inside[0] == 1L || android.os.SystemClock.uptimeMillis() - inside[1] < 600) runCatching { firstRow.requestFocus() }
@@ -1365,7 +1381,11 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
         Column(Modifier.weight(1f)) {
             // (the title cleaned as the player's is, "(Official Video)" and the like left off, so a
             // cut keeps the song's own words: looks critic round 38, m-140)
-            CutText(com.lumera.app.launcher.keepLastWord(if (NeonOs.active && v.kind != YtVideo.Kind.Playlist && v.kind != YtVideo.Kind.Channel) playerTitle(v.title) else v.title), style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium))
+            // (on two balanced lines when one won't hold it, so a title in the narrow pane is read
+            // whole: looks critic round 39 found it cut with 150 px to spare, m-140)
+            CutText(com.lumera.app.launcher.keepLastWord(if (NeonOs.active && v.kind != YtVideo.Kind.Playlist && v.kind != YtVideo.Kind.Channel) playerTitle(v.title) else v.title),
+                style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium).let { if (NeonOs.active) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it },
+                maxLines = if (NeonOs.active) 2 else 1)
             val second = when (v.kind) {
                 YtVideo.Kind.Channel -> "Artist"
                 YtVideo.Kind.Playlist -> listOfNotNull(playlistWord(v).lowercase().replaceFirstChar { it.uppercase() }, v.channel.ifBlank { null }).joinToString("  \u00b7  ")
