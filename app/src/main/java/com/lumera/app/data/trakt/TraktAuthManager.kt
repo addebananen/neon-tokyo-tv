@@ -13,6 +13,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -36,6 +37,7 @@ class TraktAuthManager @Inject constructor(
         private const val KEY_ACCESS_TOKEN = "access_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_EXPIRES_AT = "expires_at"
+        private const val REFRESH_AGAIN_MS = 30_000L
     }
 
     private val prefs by lazy {
@@ -114,17 +116,15 @@ class TraktAuthManager @Inject constructor(
             .putString(profileKey(KEY_REFRESH_TOKEN, pid), response.refreshToken)
             .putLong(profileKey(KEY_EXPIRES_AT, pid), response.createdAt + response.expiresIn)
             .apply()
-        _isConnected.value = true
+        if (pid == activeProfileId()) _isConnected.value = true
     }
 
     fun getAccessToken(): String? {
         val token = prefs.getString(profileKey(KEY_ACCESS_TOKEN), null) ?: return null
         // Proactive expiry check: flag as needing refresh if within 60 seconds of expiry
         val expiresAt = prefs.getLong(profileKey(KEY_EXPIRES_AT), 0L)
-        if (expiresAt > 0 && System.currentTimeMillis() / 1000 >= expiresAt - 60) {
-            Log.d(TAG, "Token expired or expiring soon, needs refresh")
-            needsRefresh = true
-        }
+        needsRefresh = expiresAt > 0 && System.currentTimeMillis() / 1000 >= expiresAt - 60
+        if (needsRefresh) Log.d(TAG, "Token expired or expiring soon, needs refresh")
         return token
     }
 
@@ -132,16 +132,13 @@ class TraktAuthManager @Inject constructor(
     @Volatile var needsRefresh = false
         private set
 
-    private fun getRefreshToken(): String? = prefs.getString(profileKey(KEY_REFRESH_TOKEN), null)
-
-    private fun clearTokens() {
-        val pid = activeProfileId()
+    private fun clearTokens(pid: Int = activeProfileId()) {
         prefs.edit()
             .remove(profileKey(KEY_ACCESS_TOKEN, pid))
             .remove(profileKey(KEY_REFRESH_TOKEN, pid))
             .remove(profileKey(KEY_EXPIRES_AT, pid))
             .apply()
-        _isConnected.value = false
+        if (pid == activeProfileId()) _isConnected.value = false
     }
 
     /** Clear tokens for a specific profile (e.g., when deleting the profile). */
@@ -230,13 +227,26 @@ class TraktAuthManager @Inject constructor(
 
     // ── Token Refresh ──
 
+    private val refreshing = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var refreshFailedAt = 0L
+
     /**
-     * Refresh the access token using the stored refresh token.
-     * Returns the new access token, or null if refresh failed.
-     * Called by TraktAuthInterceptor on 401 responses.
+     * A new access token in place of [stale] (the one a request went out with), or null if there is
+     * none to be had. Called by TraktAuthInterceptor. One refresh at a time: a refresh token is good
+     * for one, and two requests that met an old token together both spent it. The second was told
+     * no, and that signed the profile out of Trakt.
      */
-    suspend fun refreshAccessToken(): String? {
-        val refreshToken = getRefreshToken() ?: return null
+    suspend fun refreshAccessToken(stale: String): String? = refreshing.withLock {
+        // (whoever waited here finds the token the one before it fetched)
+        val now = prefs.getString(profileKey(KEY_ACCESS_TOKEN), null) ?: return@withLock null
+        if (now != stale) return@withLock now
+        // (one that could not be reached is left alone for a while, not asked by every request)
+        if (refreshFailedAt != 0L && android.os.SystemClock.elapsedRealtime() - refreshFailedAt < REFRESH_AGAIN_MS) return@withLock null
+        fetchAccessToken(activeProfileId()).also { refreshFailedAt = if (it == null) android.os.SystemClock.elapsedRealtime() else 0L }
+    }
+
+    private suspend fun fetchAccessToken(profileId: Int): String? {
+        val refreshToken = prefs.getString(profileKey(KEY_REFRESH_TOKEN, profileId), null) ?: return null
         return try {
             val response = traktApi.refreshToken(
                 withClientSecret(
@@ -247,7 +257,8 @@ class TraktAuthManager @Inject constructor(
             )
             val body = response.body()
             if (response.isSuccessful && body != null) {
-                saveTokens(body)
+                // (to the profile that asked: another may be in use by the time it comes)
+                saveTokens(body, profileId)
                 needsRefresh = false
                 Log.i(TAG, "Token refreshed successfully")
                 body.accessToken
@@ -255,7 +266,7 @@ class TraktAuthManager @Inject constructor(
                 Log.w(TAG, "Token refresh failed: ${response.code()}")
                 if (response.code() == 401 || response.code() == 403) {
                     // Refresh token is also invalid — user needs to re-authenticate
-                    clearTokens()
+                    clearTokens(profileId)
                 }
                 null
             }
