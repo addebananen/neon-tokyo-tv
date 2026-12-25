@@ -2006,6 +2006,12 @@ object YtPlayback {
         }
     }
 
+    /** Neon Tokyo OS: the network is away: how many songs after this one are on the disk (null: it is here). */
+    private val _netAway = MutableStateFlow<Int?>(null)
+    val netAway: StateFlow<Int?> = _netAway
+    /** Counted anew ([songs]: how many of them, null: the network is back). */
+    fun netAway(songs: Int?) { _netAway.value = songs }
+
     /** How many of the songs coming up would play with no network (-1: no music plays, or not even this song to its end). */
     suspend fun readyAhead(): Int {
         val ctx = app ?: return -1
@@ -2033,6 +2039,7 @@ object YtPlayback {
         else { player.prepare(); player.playWhenReady = true }
         _state.update { if (it.video?.id == video.id) it.copy(loading = false, title = title, channel = artist) else it }
         Log.i("NeonYouTube", "ahead: ${video.id} plays from the disk, YouTube not asked")
+        if (!online()) _netAway.value = readyAhead().coerceAtLeast(0)
         applyMetadata(meta.await())
     }
 
@@ -3862,6 +3869,12 @@ object YtPlayback {
     val channelLetBack = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 4)
 
     /** Neon Tokyo OS: a few words in the player's and Now Playing's toast. */
+    /** Neon Tokyo OS: the evening "Play something" dealt, its videos in order. */
+    @Volatile private var evening: List<String> = emptyList()
+    fun evening(ids: List<String>) { evening = ids }
+    /** "Play something  ·  3 of 15" while one of them plays (null: anything else). */
+    fun eveningPlace(id: String?): String? = HomeLead.place(evening, id)
+
     fun say(text: String) {
         Log.i("NeonYouTube", "note: $text")
         _state.update { it.copy(note = text to System.currentTimeMillis()) }

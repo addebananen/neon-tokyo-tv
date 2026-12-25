@@ -44,11 +44,16 @@ internal val chatBesideOn = androidx.compose.runtime.mutableStateOf(true)
 /** Neon Tokyo OS: Shorts go on by themselves ([com.lumera.app.youtube.YtSettings.shortsFlow]). */
 internal val shortsFlowOn = androidx.compose.runtime.mutableStateOf(false)
 
-internal val BESIDE_LEFT = 32.dp
+// (on the pages' own keylines at both sides: looks critic round 44, m-106; the picture's foot then
+// clears the deck's large Pause, which stood 11 px into it, m-107)
+internal val BESIDE_LEFT = 56.dp
 internal val BESIDE_TOP = 36.dp
-internal val BESIDE_RIGHT = 28.dp
-internal val BESIDE_CHAT = 340.dp
+internal val BESIDE_RIGHT = 56.dp
+internal val BESIDE_CHAT = 320.dp
 private val BESIDE_GAP = 22.dp
+/** The picture beside its chat, on the OS's 960 dp screen. */
+internal val BESIDE_WIDTH = 506.dp
+internal val BESIDE_HEIGHT = 285.dp
 private val BESIDE_CORNER = 16.dp
 
 /** How large the picture stands beside its chat, of the screen's width. */
@@ -73,14 +78,15 @@ internal fun GraphicsLayerScope.intoPlace(aside: Float, shown: Float, deep: Floa
     clip = true
 }
 
-/** What plays, under the picture beside its chat, while the controls are away. */
+/** What plays, right under the picture beside its chat, while the controls are away. */
 @Composable
 internal fun BoxScope.BesideTitle(now: YtNowPlaying, shown: Boolean) {
     AnimatedVisibility(
         shown && now.title.isNotBlank(), enter = fadeIn(tween(260, delayMillis = 160)), exit = fadeOut(tween(120)),
-        modifier = Modifier.align(Alignment.BottomStart).padding(start = BESIDE_LEFT + 4.dp, bottom = 62.dp).width(526.dp)
+        // (24 dp under the picture's foot: far below it the words read as someone else's; looks critic round 44, m-106)
+        modifier = Modifier.align(Alignment.TopStart).padding(start = BESIDE_LEFT, top = BESIDE_TOP + BESIDE_HEIGHT + 24.dp).width(BESIDE_WIDTH)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.Top) {
             val who = now.channel.trim()
             Box(Modifier.size(48.dp).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who.ifBlank { "?" }), Color.Black, 0.3f)), contentAlignment = Alignment.Center) {
                 Text(who.take(1).uppercase(), style = Yt.body(20.sp, Color.White, FontWeight.SemiBold))
@@ -88,9 +94,9 @@ internal fun BoxScope.BesideTitle(now: YtNowPlaying, shown: Boolean) {
             }
             Spacer(Modifier.width(16.dp))
             Column {
-                CutText(playerTitle(now.title), style = YtType.headline(22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val line = listOf(who, now.views.trim()).filter { it.isNotEmpty() }.joinToString("  \u00B7  ")
-                if (line.isNotEmpty()) CutText(line, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                CutText(playerTitle(now.title), style = YtType.headline(22.sp).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val line = listOf(who, now.views.trim(), osDate(now.published).trim()).filter { it.isNotEmpty() }.joinToString("  \u00B7  ")
+                if (line.isNotEmpty()) CutText(line, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
             }
         }
     }

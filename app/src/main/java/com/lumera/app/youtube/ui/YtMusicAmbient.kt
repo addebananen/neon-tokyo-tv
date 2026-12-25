@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,14 +62,8 @@ import kotlin.math.sin
  */
 @Composable
 internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, tone: () -> Color, pos: () -> Long, dur: () -> Long) {
-    // (Neon Tokyo OS: the artist's picture asked for a while into their song, so it is there when the
-    // screen comes to rest)
+    // (their picture was asked for by Now Playing itself: [ArtistBehind])
     val artist = now.video?.takeIf { now.music }?.channelId
-    if (com.lumera.app.os.NeonOs.active) androidx.compose.runtime.LaunchedEffect(artist) {
-        if (artist == null) return@LaunchedEffect
-        kotlinx.coroutines.delay(15_000)
-        runCatching { com.lumera.app.youtube.ArtistPictures.of(artist) }
-    }
     AnimatedVisibility(shown, enter = fadeIn(tween(1200)), exit = fadeOut(tween(260))) {
         val drift = rememberInfiniteTransition(label = "ambient")
         val t by drift.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(48_000, easing = LinearEasing)), label = "drift")
@@ -161,15 +156,43 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         style = YtType.eyebrow(12.sp, Color.White.copy(alpha = 0.7f)), maxLines = 1
                     )
                     Spacer(Modifier.height(8.dp))
-                    CutText(
-                        playerTitle(now.title.ifBlank { video?.title.orEmpty() }), style = YtType.display(40.sp), maxLines = 2, overflow = TextOverflow.Ellipsis
-                    )
-                    CutText(
-                        now.channel.ifBlank { video?.channel.orEmpty() }, style = Yt.body(20.sp, Color.White.copy(alpha = 0.78f), FontWeight.Medium),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
-                    )
+                    // (Neon Tokyo OS: the song's name large as the rest comes and as a new song begins,
+                    // then small, the room given to the words being sung, large enough to sing from:
+                    // looks critic round 44 found them at 26 sp under a 40 sp name, m-164)
+                    val timed = words?.takeIf { it.synced && it.lines.isNotEmpty() }
+                    var settled by remember(video?.id) { androidx.compose.runtime.mutableStateOf(false) }
+                    androidx.compose.runtime.LaunchedEffect(video?.id) { kotlinx.coroutines.delay(8_000); settled = true }
+                    val sing = com.lumera.app.os.NeonOs.active && timed != null && settled && !partyOn
+                    val name: @Composable (Boolean) -> Unit = { small ->
+                        Column(Modifier.fillMaxWidth()) {
+                            CutText(
+                                playerTitle(now.title.ifBlank { video?.title.orEmpty() }), style = YtType.display(if (small) 22.sp else 40.sp), maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis
+                            )
+                            CutText(
+                                now.channel.ifBlank { video?.channel.orEmpty() }, style = Yt.body(if (small) 15.sp else 20.sp, Color.White.copy(alpha = 0.78f), FontWeight.Medium),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (small) 2.dp else 6.dp)
+                            )
+                        }
+                    }
+                    if (com.lumera.app.os.NeonOs.active) androidx.compose.animation.AnimatedContent(
+                        sing, transitionSpec = {
+                            (fadeIn(tween(520, 160)) togetherWith fadeOut(tween(260))) using androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(620) }
+                        }, label = "restName"
+                    ) { small -> name(small) } else name(false)
+                    if (sing && timed != null) {
+                        val at by remember(timed) { derivedStateOf { timed.lines.indexOfLast { it.atMs <= pos() + 250 } } }
+                        Spacer(Modifier.height(24.dp))
+                        // (one height whatever the line's own, so nothing under it moves as the song goes)
+                        androidx.compose.animation.AnimatedContent(
+                            at, modifier = Modifier.fillMaxWidth().height(222.dp), contentAlignment = Alignment.TopStart,
+                            transitionSpec = {
+                                (fadeIn(tween(300, 60)) + androidx.compose.animation.slideInVertically(tween(420)) { it / 7 }) togetherWith
+                                    (fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically(tween(300)) { -it / 9 }) using null
+                            }, label = "restWords"
+                        ) { i -> SungWords(timed, i) }
+                    } else
                     // The line being sung, the next one after it, dimmed
-                    words?.takeIf { it.synced && it.lines.isNotEmpty() }?.let { l ->
+                    timed?.let { l ->
                         val at by remember(l) { derivedStateOf { l.lines.indexOfLast { it.atMs <= pos() + 250 } } }
                         val line = l.lines.getOrNull(at)?.text.orEmpty()
                         val next = l.lines.getOrNull(at + 1)?.text.orEmpty()
@@ -224,6 +247,77 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             if (!com.lumera.app.os.NeonOs.active) {
                 val party by com.lumera.app.youtube.YtParty.info.collectAsState()
                 party?.let { p -> RestPartyCard(p, Modifier.align(Alignment.BottomEnd).padding(end = 64.dp, bottom = 30.dp)) }
+            }
+        }
+    }
+}
+
+/** Neon Tokyo OS: the line being sung, large, and the two after it, for the resting screen. */
+@Composable
+private fun SungWords(l: YtLyrics, at: Int) {
+    val line = l.lines.getOrNull(at)?.text.orEmpty()
+    // (a pause's three dots, and the words before the first line is sung)
+    val gapNow = lyricGap(line)
+    val after = (at + 1..at + 4).mapNotNull { l.lines.getOrNull(it)?.text }.filter { !lyricGap(it) }.take(2)
+    Column(Modifier.fillMaxWidth()) {
+        val start = if (line.length <= 44) 34 else if (line.length <= 74) 29 else if (line.length <= 110) 24 else 20
+        // (a step smaller while it would take more than two rows, never cut)
+        var size by remember(line) { androidx.compose.runtime.mutableIntStateOf(start) }
+        Text(
+            if (gapNow) "\u2022  \u2022  \u2022" else line,
+            style = Yt.body(size.sp, Color.White, FontWeight.Bold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading, lineHeight = (size * 1.18f).sp),
+            maxLines = 3, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { r -> if (r.lineCount > 2 && size > 20) size -= 3 }
+        )
+        after.forEachIndexed { i, t ->
+            CutText(
+                t, style = Yt.body(20.sp, Color.White.copy(alpha = if (i == 0) 0.5f else 0.28f), FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading, lineHeight = 25.sp),
+                maxLines = if (i == 0) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (i == 0) 16.dp else 10.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: [artist]'s wide picture behind Now Playing's cover, melting into the night to the
+ * left, under the song's name and before the queue's pane. Asked for a moment into their song, once
+ * an artist. [shown]: whether it has room (a video's wide picture fills it).
+ */
+@Composable
+internal fun ArtistBehind(artist: String?, active: Boolean, shown: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val url by produceState<String?>(artist?.let { com.lumera.app.youtube.ArtistPictures.known(it) }, artist, active) {
+        value = artist?.let { com.lumera.app.youtube.ArtistPictures.known(it) }
+        if (artist == null || value != null || !active) return@produceState
+        kotlinx.coroutines.delay(1_500)
+        value = runCatching { com.lumera.app.youtube.ArtistPictures.of(artist) }.getOrNull()
+    }
+    androidx.compose.animation.Crossfade(url.takeIf { shown }, animationSpec = tween(900), label = "artistBehind") { u ->
+        if (u == null) return@Crossfade
+        var came by remember(u) { androidx.compose.runtime.mutableStateOf(false) }
+        val shownBy by androidx.compose.animation.core.animateFloatAsState(if (came) 1f else 0f, tween(1_100), label = "artistBehindIn")
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.padding(start = 176.dp).width(528.dp).height(344.dp)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; alpha = 0.78f * shownBy }
+                    .drawWithContent {
+                        drawContent()
+                        // (clear of the pane, whose glass begins at 576 dp)
+                        drawRect(
+                            Brush.horizontalGradient(0f to Color.Transparent, 0.2f to Color.Black.copy(alpha = 0.7f), 0.32f to Color.Black, 0.58f to Color.Black, 0.74f to Color.Black.copy(alpha = 0.42f), 0.86f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                        drawRect(
+                            Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.16f to Color.Black, 0.52f to Color.Black, 0.84f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
+            ) {
+                AsyncImage(
+                    remember(u) { coil.request.ImageRequest.Builder(context).data(u).size(1440, 600).precision(coil.size.Precision.INEXACT).build() },
+                    null, contentScale = ContentScale.Crop, onSuccess = { if (!came) android.util.Log.i("NeonYouTube", "now playing: the artist's picture behind the cover"); came = true },
+                    modifier = Modifier.fillMaxSize().graphicsLayer { val s = 1.06f - 0.06f * shownBy; scaleX = s; scaleY = s }
+                )
             }
         }
     }

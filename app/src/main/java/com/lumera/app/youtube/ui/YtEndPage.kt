@@ -3,7 +3,6 @@ package com.lumera.app.youtube.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,8 +46,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -81,7 +79,7 @@ internal fun endPicks(count: YtVideo?, upNext: List<YtVideo>): Pair<YtVideo?, Li
 /**
  * Neon Tokyo OS: a video that ended, as a page of its own (gap critic, 25 Dec: a small card in the
  * corner of a frozen last frame): the next video large, its picture melting into the page from the
- * right, its seconds counting down in a ring on it, Play now in focus; under it four more to pick
+ * right, Play now in focus, its seconds counting down in the button itself; under it four more to pick
  * from. Going down to them stops the count: nothing starts under a choice being made. With no next
  * video the one that ended stands there, with Play again and More videos.
  *
@@ -169,7 +167,6 @@ internal fun BoxScope.YtEndPage(
         // The page's own night, lit in the hero's colour, as the browse page is
         WatchMoreBackdrop(hero) { 1f }
         Hero(hero, dim = next == null, shown = { pageIn.value })
-        if (count != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 100.dp, end = 222.dp)) { SecondsRing({ left }, count.lengthMs) }
 
         // What ended, small on the page's first line
         if (next != null) Row(Modifier.padding(start = 56.dp, top = 36.dp).width(520.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -207,7 +204,24 @@ internal fun BoxScope.YtEndPage(
             Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val lead = when { next != null -> "next"; live && onReplay != null -> "replay"; !live -> "again"; else -> "more" }
                 fun at(name: String) = (if (lead == name) Modifier.focusRequester(first) else Modifier).tells(name)
-                if (next != null) TextChip("Play now", lit = true, icon = Icons.Rounded.PlayArrow, modifier = at("next")) { onNext() }
+                // (the count in the button it presses, which fills as the seconds go: a ring stood on the
+                // picture, away from what it was about; looks critic round 44, m-100)
+                val seconds by remember(count) { derivedStateOf { if (count == null) 0 else kotlin.math.ceil(left * count.lengthMs / 1000f).toInt().coerceAtLeast(1) } }
+                if (next != null) TextChip(if (count != null) "Play now  \u00B7  $seconds" else "Play now", lit = true, icon = Icons.Rounded.PlayArrow, modifier = at("next").then(if (count != null) Modifier.drawWithContent {
+                    drawContent()
+                    // (the plate stands 18 dp over the chip's foot and grows a little in focus)
+                    val foot = 18.dp.toPx()
+                    val h = size.height - foot
+                    val grow = if (litNow == "next") 1.06f else 1f
+                    val w = size.width * grow
+                    val plate = androidx.compose.ui.graphics.Path().apply {
+                        addRoundRect(androidx.compose.ui.geometry.RoundRect(
+                            androidx.compose.ui.geometry.Rect(Offset((size.width - w) / 2f, h * (1f - grow) / 2f), Size(w, h * grow)),
+                            androidx.compose.ui.geometry.CornerRadius(h * grow / 2f)
+                        ))
+                    }
+                    clipPath(plate) { drawRect(if (litNow == "next") Yt.Red.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.16f), Offset((size.width - w) / 2f, h * (1f - grow) / 2f), Size(w * (1f - left), h * grow)) }
+                } else Modifier)) { onNext() }
                 if (!live) TextChip("Play again", lit = lead == "again", icon = Icons.Rounded.Replay, modifier = at("again")) { onAgain() }
                 if (live && onReplay != null) TextChip("Watch from the start", lit = lead == "replay", icon = Icons.Rounded.Replay, modifier = at("replay")) { onReplay() }
                 if (count != null) TextChip("Cancel", modifier = at("cancel")) { runCatching { first.requestFocus() }; onCancel() }
@@ -271,25 +285,5 @@ private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float) {
             // (YouTube's grey "no picture" is 120 x 90: the next still)
             onSuccess = { s -> if (s.result.drawable.intrinsicWidth == 120 && tried < stills.lastIndex) tried++ }
         )
-    }
-}
-
-/** The seconds to the next video, large in a ring that runs out, on a soft dark pool. */
-@Composable
-private fun SecondsRing(left: () -> Float, lengthMs: Long) {
-    // (never "0" in an empty ring at its last instant)
-    val seconds by remember(lengthMs) { derivedStateOf { kotlin.math.ceil(left() * lengthMs / 1000f).toInt().coerceAtLeast(1) } }
-    Box(
-        Modifier.size(150.dp).drawBehind { drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.66f), 0.62f to Color.Black.copy(alpha = 0.46f), 1f to Color.Transparent)) },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(Modifier.size(88.dp)) {
-            val w = 5.dp.toPx()
-            val box = Size(size.width - w, size.height - w)
-            val at = Offset(w / 2, w / 2)
-            drawArc(Color.White.copy(alpha = 0.24f), 0f, 360f, false, at, box, style = Stroke(w))
-            drawArc(Yt.Red, -90f, 360f * left(), false, at, box, style = Stroke(w, cap = StrokeCap.Round))
-        }
-        Text("$seconds", style = Yt.body(32.sp, Color.White, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"))
     }
 }

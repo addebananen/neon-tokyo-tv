@@ -114,6 +114,7 @@ class YtMusicParseTest {
         assertEquals(YtMusicParse.Type.Song, under.type)
         assertEquals(248_000L, under.durationMs)
         assertEquals("Queen • Hot Space • 1981", under.subtitle)
+        assertEquals("Hot Space \u00B7 1981", under.record)
         assertEquals("https://lh3.googleusercontent.com/x=w544-h544-l90-rj", under.thumb)
         val video = songs[2]
         assertEquals(YtMusicParse.Type.Video, video.type)
@@ -137,6 +138,16 @@ class YtMusicParseTest {
         assertEquals(listOf("SONG1"), songs.map { it.videoId })
         assertEquals(YtMusicParse.Type.Song, songs[0].type)
         assertEquals("VIDEO1", swapped["SONG1"])
+    }
+
+    @Test
+    fun theRecordIsSaidOnceAfterTheArtist() {
+        assertEquals("Harbour Days  \u00B7  1984", YtMusicParse.recordLine("Harbour Days \u00B7 1984", "Paper Lanterns"))
+        assertEquals("Harbour Days", YtMusicParse.recordLine("Harbour Days", "Paper Lanterns"))
+        // a single is named as its song: the year alone, or nothing
+        assertEquals("1984", YtMusicParse.recordLine("Paper Lanterns (Deluxe) \u00B7 1984", "Paper Lanterns"))
+        assertEquals(null, YtMusicParse.recordLine("Paper Lanterns", "Paper Lanterns"))
+        assertEquals(null, YtMusicParse.recordLine(null, "Paper Lanterns"))
     }
 
     @Test

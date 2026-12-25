@@ -61,6 +61,7 @@ import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import androidx.compose.material.icons.rounded.PlayArrow
 
 /**
  * Neon Tokyo OS: a YouTube Music page. An album or a playlist as a music app shows one: its
@@ -152,7 +153,7 @@ private fun factsOf(page: YtMusicApi.MusicPage): String {
     val total = page.songs.sumOf { it.durationMs }
     val count = page.songs.size
     return (listOfNotNull(page.artist.ifBlank { null }) + parts +
-        listOfNotNull(if (count > 0) "$count ${if (count == 1) "song" else "songs"}" else null, if (total > 0) "${(total + 30_000) / 60_000} min" else null))
+        listOfNotNull(if (count > 0) "$count ${if (count == 1) "song" else "songs"}" else null, if (total > 0) ((total + 30_000) / 60_000).let { m -> if (m >= 60 && com.lumera.app.os.NeonOs.active) "${m / 60} h ${m % 60} min" else "$m min" } else null))
         .distinct().joinToString("  ·  ")
 }
 
@@ -212,7 +213,7 @@ private fun AlbumPage(
                         // (the room the cover leaves under the words, so the buttons end on its foot)
                         if (osHead) Spacer(Modifier.weight(1f))
                         if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TextChip("▶  Play", lit = true, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, false) }
+                            TextChip("Play", lit = true, icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, false) }
                             TextChip("Shuffle") { onPlay(page.songs, true) }
                             // (Neon Tokyo OS: the album's or playlist's own radio, and Save, as YouTube
                             // Music's header has them: function critic round 9 found Play and Shuffle alone)
@@ -386,7 +387,7 @@ private fun ArtistPage(
                             // (Neon Tokyo OS: Play plays the artist's top songs in their order, and All
                             // songs opens every one of them: function critic round 6 found Shuffle and
                             // Radio the only ways to play an artist, and the five songs the end of it)
-                            if (com.lumera.app.os.NeonOs.active) TextChip("\u25B6  Play", lit = true, modifier = Modifier.focusRequester(first)) {
+                            if (com.lumera.app.os.NeonOs.active) TextChip("Play", lit = true, icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow, modifier = Modifier.focusRequester(first)) {
                                 android.util.Log.i("NeonYouTube", "artist play ${page.id}: ${page.songs.size} songs")
                                 onPlay(page.songs, false)
                             }

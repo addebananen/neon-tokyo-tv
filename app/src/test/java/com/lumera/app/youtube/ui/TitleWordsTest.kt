@@ -86,6 +86,11 @@ class TitleWordsTest {
         assertEquals("17 Dec 2026", osDate("Dec 17, 2026", today))
         assertEquals("25 Oct 2009", osDate("Published on Oct 25, 2009", today))
         assertEquals("3 hours ago", osDate("3 hours ago", today))
+        // a stream still on: since when
+        assertEquals("Live since 19 Aug 2026", osDate("Started streaming on Aug 19, 2026", today))
+        assertEquals("Live since today", osDate("Started streaming on Dec 24, 2026", today))
+        assertEquals("Started 1d ago", osDate("Started streaming on Dec 23, 2026", today))
+        assertTrue(osDate("Started streaming 3 hours ago", today).let { it.startsWith("Started 3") && it.endsWith("ago") })
     }
 
     @Test

@@ -915,10 +915,14 @@ ytn=$(yt_seen)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
 sleep 6
 # ("Hold OK for more" once a card has been rested on, the first three visits: gap critic, 25 Dec)
+# (it stands in a card's own line: with a large card leading Home, one step down to the first row)
+holdlead=0
+for i in $(seq 1 8); do yt_log | grep -qE "home leads with (Resume|Next|Live|New|Pick)" && { holdlead=1; key DPAD_DOWN; break; }; yt_log | grep -q "hold hint shown" && break; sleep 1; done
 for i in $(seq 1 14); do yt_log | grep -q "hold hint shown" && break; sleep 1; done
 sleep 1
 yshot yt-hold-hint
 yt_log | grep -q "hold hint shown" || echo "::warning::The first visit's hint about holding OK never showed"
+[ "$holdlead" = 1 ] && { key DPAD_UP; sleep 0.8; }
 record yt-motion 175
 key DPAD_DOWN
 quick DPAD_RIGHT DPAD_RIGHT
@@ -1919,6 +1923,9 @@ sleep 3
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1
 sleep 7
 yshot ytm-rest
+# (8 s in, a song with timed words gives its room to them: its name small, the line sung large)
+sleep 6
+yshot ytm-rest-words
 yt_log | grep "artist picture: " | tail -n 3 > "$OUT/ytm-rest-picture.txt" 2>&1 || true
 grep -q "artist picture: found" "$OUT/ytm-rest-picture.txt" || echo "::warning::The resting screen has no artist's picture behind the words"
 # (a media key wakes it and acts at once: Pause pauses, the shot shows it woken; Play plays on

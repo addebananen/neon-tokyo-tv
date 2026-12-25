@@ -246,7 +246,7 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
             }, onSearchClick = { if (com.lumera.app.os.NeonOs.active) model.openSearch(music = model.searchMusic.value) else model.openSearch() },
                 musicSearch = model.searchMusic.collectAsState().value)
         }
-        if (com.lumera.app.os.NeonOs.active) HoldHint(model, away = railOpen || tab == YtTab.Search || tab == YtTab.Account, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
+        if (com.lumera.app.os.NeonOs.active) HoldHint(model, away = railOpen || tab == YtTab.Search || tab == YtTab.Account)
         MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })
     }
 }
@@ -255,12 +255,14 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
 private const val HOLD_HINTS = 3
 
 /**
- * Neon Tokyo OS: "Hold OK for more", once a card has been rested on for a moment, on the first
+ * Neon Tokyo OS: "Hold OK: play next, save", on the card's own line of facts ([holdHintOn]; a pill
+ * at the page's foot lay over the row below, far from the card it meant: looks critic round 44,
+ * m-71), once a card has been rested on for a moment, on the first
  * three visits or until a card's menu has been opened (gap critic, 25 Dec: Play next, Watch later
  * and Don't recommend live behind a hold that nothing on the screen told of).
  */
 @Composable
-private fun HoldHint(model: YtModel, away: Boolean, modifier: Modifier) {
+private fun HoldHint(model: YtModel, away: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val settings = remember { com.lumera.app.youtube.YtSettings.get(context) }
     var done by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(settings.cardMenuKnown || settings.holdHints >= HOLD_HINTS) }
@@ -270,7 +272,8 @@ private fun HoldHint(model: YtModel, away: Boolean, modifier: Modifier) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(menu != null) { if (menu != null && !settings.cardMenuKnown) { settings.cardMenuKnown = true; done = true; shown = false } }
     LaunchedEffect(at?.id, hidden, done) {
-        if (done || hidden || at == null) { shown = false; return@LaunchedEffect }
+        // (a card's own line says it, so not while the large card leads, whose buttons hold too)
+        if (done || hidden || at == null || model.focusedRow == "lead") { shown = false; return@LaunchedEffect }
         if (!shown) { delay(2_500); shown = true }
     }
     LaunchedEffect(shown) {
@@ -280,12 +283,7 @@ private fun HoldHint(model: YtModel, away: Boolean, modifier: Modifier) {
         delay(7_000)
         done = true
     }
-    androidx.compose.animation.AnimatedVisibility(shown, modifier, enter = androidx.compose.animation.fadeIn(tween(260)) + slideInVertically(tween(320)) { it / 3 }, exit = androidx.compose.animation.fadeOut(tween(220))) {
-        Box(
-            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(Yt.Panel.copy(alpha = 0.96f))
-                .padding(horizontal = 16.dp, vertical = 9.dp)
-        ) { com.lumera.app.launcher.SheetHint("Hold OK", "More for this one") }
-    }
+    androidx.compose.runtime.DisposableEffect(shown) { holdHintOn.value = shown; onDispose { holdHintOn.value = false } }
 }
 
 private val RailClosed = 84.dp
@@ -1094,7 +1092,7 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                 val asMusic = playable.count { it.kind == YtVideo.Kind.Music } > playable.size / 2
                 Row(Modifier.padding(start = gridGutter, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (playable.size > 1) {
-                        TextChip(osEn("▶  Spela allt", "▶  Play all"), lit = true) { open(playable.first(), r!!.copy(items = playable), asMusic) }
+                        TextChip(if (com.lumera.app.os.NeonOs.active) "Play all" else osEn("▶  Spela allt", "▶  Play all"), lit = true, icon = if (com.lumera.app.os.NeonOs.active) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null) { open(playable.first(), r!!.copy(items = playable), asMusic) }
                         // (Neon Tokyo OS: "Shuffle" in words alone, as the channel's and the albums' are: the
                         // small mark sat low beside it, looks critic round 18, m-90)
                         TextChip(if (com.lumera.app.os.NeonOs.active) "Shuffle" else osEn("⤮  Blanda", "⤮  Shuffle")) { val mixed = playable.shuffled(); open(mixed.first(), r!!.copy(items = mixed), asMusic) }

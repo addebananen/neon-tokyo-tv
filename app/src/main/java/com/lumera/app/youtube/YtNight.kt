@@ -242,7 +242,7 @@ internal object YtNight {
         fun clock(ms: Long): String { val t = ms / 1000; return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%d:%02d".format(t / 60, t % 60) }
         val name = com.lumera.app.youtube.ui.playerTitle(from.title)
         back = from to fromMs
-        show(Card(Kind.Where, "Fell asleep?", if (from.id == now.id) "The last key was pressed at ${clock(fromMs)}" else "The last key was pressed at ${clock(fromMs)} in $name", listOf("Back to ${clock(fromMs)}", "Go on from here")))
+        show(Card(Kind.Where, "Fell asleep?", if (from.id == now.id) "You were last here at ${clock(fromMs)}" else "You were last here at ${clock(fromMs)} in $name", listOf("Back to ${clock(fromMs)}", if (from.id == now.id) "Go on from ${clock(at)}" else "Go on from here")))
     }
 
     private var back: Pair<YtVideo, Long>? = null

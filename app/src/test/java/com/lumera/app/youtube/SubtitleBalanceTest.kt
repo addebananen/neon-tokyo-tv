@@ -71,6 +71,21 @@ class SubtitleBalanceTest {
     }
 
     @Test
+    fun aCaptionNeverLeavesALineToTheView() {
+        val fits = { s: String -> s.length <= 30 }
+        // as sent while each line fits; broken anew, evenly, when one doesn't
+        assertEquals("Paper lanterns\nover the bay", com.lumera.app.youtube.ui.captionLines("Paper lanterns\nover the bay", fits))
+        val b = com.lumera.app.youtube.ui.captionLines("Mira walked all the way down to the harbour\nand back", fits)
+        assertTrue("each fits: $b", b.split('\n').all { it.length <= 30 })
+        assertEquals("Mira walked all the way down to the harbour and back", b.replace('\n', ' '))
+        // past three lines too, and two people's lines stay apart
+        val long = "alpha bravo charlie delta ".repeat(6).trim()
+        assertTrue(com.lumera.app.youtube.ui.captionLines(long, fits).split('\n').all { it.length <= 30 })
+        val talk = com.lumera.app.youtube.ui.captionLines("- Did the ferry leave already this evening?\n- Yes", fits)
+        assertTrue("the answer on its own line: $talk", talk.endsWith("\n- Yes"))
+    }
+
+    @Test
     fun oneLongWordIsLeftAlone() {
         val t = "x".repeat(50)
         assertEquals(t, balancedLine(t, 30))

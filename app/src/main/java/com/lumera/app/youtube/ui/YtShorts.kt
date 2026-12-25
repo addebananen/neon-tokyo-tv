@@ -121,6 +121,16 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         val side = (maxWidth - frame) / 2
         // (a Short that is not upright leaves no dark at its sides: then nothing is drawn over it)
         if (side < 170.dp) return@BoxWithConstraints
+        // (Neon Tokyo OS: a soft copy of its own still across each side, out of focus, under the
+        // wash: two thirds of the screen stood near black; looks critic round 44, m-122)
+        if (com.lumera.app.os.NeonOs.active && thumb != null) androidx.compose.animation.Crossfade(thumb, animationSpec = androidx.compose.animation.core.tween(700), label = "shortsSides") { t ->
+            Box(Modifier.fillMaxSize()) {
+                val soft = remember(t) { coil.request.ImageRequest.Builder(context).data(t).size(9, 16).precision(coil.size.Precision.EXACT).build() }
+                listOf(Alignment.CenterStart, Alignment.CenterEnd).forEach { at ->
+                    AsyncImage(soft, null, contentScale = ContentScale.Crop, modifier = Modifier.align(at).width(side).fillMaxHeight().graphicsLayer { alpha = 0.34f })
+                }
+            }
+        }
         Box(Modifier.fillMaxSize().drawBehind {
             val w = side.toPx()
             val c = tone.copy(alpha = 0.26f)
@@ -309,7 +319,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         ) {
             // (as wide as the hints under it, so the mark and the keys share one left edge: looks
             // critic round 38, m-101)
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = if (com.lumera.app.os.NeonOs.active) Modifier.width(112.dp) else Modifier) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = if (com.lumera.app.os.NeonOs.active) Modifier.width(SHORTS_HINT) else Modifier) {
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(Yt.Red))
                 Spacer(Modifier.width(8.dp))
                 Text("SHORTS", style = YtType.eyebrow(12.sp, Yt.Text))
@@ -325,6 +335,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
     }
 }
 
+/** Neon Tokyo OS: the mark and the two keys at a Short's left, no wider than their longest word, so they end as near the video as the words at its right begin (looks critic round 44, m-122). */
+private val SHORTS_HINT = 92.dp
+
 /** Neon Tokyo OS: the emoji (and their joiners) a title ends with, and the gap before them. */
 private val TRAILING_EMOJI = Regex("""\s+((?:[\p{So}\p{Sk}\uFE0F\u200D]|[\uD800-\uDBFF][\uDC00-\uDFFF])+)\s*$""")
 
@@ -337,7 +350,7 @@ private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, la
         // (the key first, then the word, as every other hint in the OS, the two keys in one column:
         // looks critic round 37, m-101)
         Row(
-            Modifier.graphicsLayer { alpha = if (shown) 1f else 0f }.padding(vertical = 3.dp).width(112.dp),
+            Modifier.graphicsLayer { alpha = if (shown) 1f else 0f }.padding(vertical = 3.dp).width(SHORTS_HINT),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {

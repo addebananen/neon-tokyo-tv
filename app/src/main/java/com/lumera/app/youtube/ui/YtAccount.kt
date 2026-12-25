@@ -163,7 +163,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 }
                 Column {
                     Text(account?.name?.ifBlank { null } ?: if (guest) "Guest" else osEn("Inte inloggad", "Not signed in"), style = if (os && account == null) Yt.body(22.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.SemiBold) else YtType.headline(30.sp))
-                    Text(account?.email?.ifBlank { null } ?: if (guest) "What is watched, heard, liked and searched is thrown away when the guest leaves or the box sleeps" else osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
+                    Text(account?.email?.ifBlank { null } ?: if (guest) "Nothing watched, liked or searched here is kept" else osEn("Logga in för dina rekommendationer, prenumerationer och din musik", "Sign in for your recommendations, subscriptions and music"), style = Yt.body(15.sp, Yt.Muted))
                 }
             }
         }
@@ -257,7 +257,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
         if (on(AccountPart.Playback)) {
         item {
             val current = YtSettings.QUALITIES.firstOrNull { it.first == settings.maxHeight.also { rev } } ?: YtSettings.QUALITIES.first()
-            SettingRow(osEn("Högsta kvalitet", "Highest quality"), current.second) {
+            SettingRow(osEn("Högsta kvalitet", "Highest quality"), if (com.lumera.app.os.NeonOs.active) null else current.second, value = current.second) {
                 val i = YtSettings.QUALITIES.indexOf(current)
                 settings.maxHeight = YtSettings.QUALITIES[(i + 1) % YtSettings.QUALITIES.size].first
                 YtPlayback.applySettings(context)
@@ -324,7 +324,7 @@ private fun Group(text: String) {
 }
 
 @Composable
-fun SettingRow(title: String, subtitle: String?, accent: Boolean = false, enabled: Boolean = true, trailing: (@Composable () -> Unit)? = null, opens: Boolean = false, onClick: () -> Unit) {
+fun SettingRow(title: String, subtitle: String?, accent: Boolean = false, enabled: Boolean = true, trailing: (@Composable () -> Unit)? = null, opens: Boolean = false, value: String? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "row")
     Row(
@@ -352,6 +352,9 @@ fun SettingRow(title: String, subtitle: String?, accent: Boolean = false, enable
             if (!subtitle.isNullOrBlank()) Text(subtitle, style = Yt.body(13.sp, if (focused) Color(0xFF555555) else Yt.Muted), maxLines = 2)
         }
         trailing?.invoke()
+        // (Neon Tokyo OS: what it is set to at the right, OK stepping to the next, as in the player's
+        // settings: looks critic round 44, m-137)
+        if (value != null && com.lumera.app.os.NeonOs.active) Text("$value  \u203A", style = Yt.body(15.sp, if (focused) Color.Black.copy(alpha = 0.7f) else Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(start = 12.dp))
         // (Neon Tokyo OS: a row that opens a page of its own says so with "›", as the player's
         // sheets' rows do: looks critic round 30 found Sign in and Link with TV code without it)
         if (trailing == null && opens && com.lumera.app.os.NeonOs.active) Text("\u203A", style = Yt.body(22.sp, if (focused) Color.Black.copy(alpha = 0.7f) else Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(start = 12.dp))

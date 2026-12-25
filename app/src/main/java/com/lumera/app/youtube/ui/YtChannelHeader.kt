@@ -50,6 +50,7 @@ import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.PlayArrow
 
 /**
  * Neon Tokyo OS: a channel's head, as YouTube's own apps have it: its round picture, its name, how
@@ -216,7 +217,7 @@ internal fun ChannelHeader(
                     // (Neon Tokyo OS: Play all only once there is something to play: on a page that
                     // never came it took the focus and did nothing; function critic round 10)
                     if (videos.isNotEmpty() || !com.lumera.app.os.NeonOs.active) Box(Modifier.focusRequester(play)) {
-                        TextChip("\u25B6  Play all", lit = true) { if (videos.isNotEmpty()) onPlayAll(videos, false) }
+                        TextChip("Play all", lit = true, icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow) { if (videos.isNotEmpty()) onPlayAll(videos, false) }
                     }
                     if (videos.size > 1) TextChip("Shuffle") { onPlayAll(videos, true) }
                     val on = subscribed

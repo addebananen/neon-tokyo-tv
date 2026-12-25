@@ -34,7 +34,9 @@ object YtMusicParse {
         /** The song's place on its album (1, 2, …), 0 when not given. */
         val index: Int = 0,
         /** The album the song is on, where the item links it (its MPRE… page). */
-        val albumId: String? = null
+        val albumId: String? = null,
+        /** ... and its name, with its year where the item says it ("Harbour Days · 1984"). */
+        val record: String? = null
     )
 
     /** A shelf; [moreId] is the page its title or "See all" leads to (an artist's every song), if any. */
@@ -271,7 +273,7 @@ object YtMusicParse {
         val (artist, artistId) = artistOf(rest)
         val index = text(r.obj("index")).trim().toIntOrNull() ?: 0
         return Item(title, cleanSubtitle(words, time), biggestThumb(r["thumbnail"]), videoId, browseId, type, artist, artistId, time?.let { msOf(it) } ?: 0L, index,
-            albumId = if (videoId != null) albumOf(rest) else null)
+            albumId = if (videoId != null) albumOf(rest) else null, record = if (videoId != null) recordOf(rest) else null)
     }
 
     /** The top result of a search: a card of its own shape. */
@@ -347,6 +349,29 @@ object YtMusicParse {
         b.str("browseId")?.takeIf { type == "MUSIC_PAGE_TYPE_ALBUM" }
     }
 
+    /** The album's name as its run says it, and the year standing after it. */
+    private fun recordOf(runs: List<Pair<String, JsonObject?>>): String? {
+        val at = runs.indexOfFirst { albumOf(listOf(it)) != null }
+        if (at < 0) {
+            // (a radio's song whose album has no page: "Mira Vale • Harbour Days • 1984")
+            val parts = runs.joinToString("") { it.first }.split(" \u2022 ").map { it.trim() }.filter { it.isNotEmpty() }
+            return if (parts.size >= 3 && YEAR.matches(parts.last())) "${parts[parts.size - 2]} \u00B7 ${parts.last()}" else null
+        }
+        val name = runs[at].first.trim().takeIf { it.isNotEmpty() } ?: return null
+        val year = runs.drop(at + 1).firstNotNullOfOrNull { r -> r.first.trim().takeIf { YEAR.matches(it) } }
+        return if (year == null) name else "$name \u00B7 $year"
+    }
+    private val YEAR = Regex("(?:19|20)\\d{2}")
+
+    /** [record] as Now Playing says it after the artist: nothing twice where the record is named as its song. */
+    fun recordLine(record: String?, title: String): String? {
+        val r = record?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val name = r.substringBeforeLast(" \u00B7 ", r)
+        val year = r.substringAfterLast(" \u00B7 ", "").takeIf { YEAR.matches(it) }
+        fun bare(s: String) = s.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]"), "").filter { it.isLetterOrDigit() }
+        return if (bare(name) == bare(title)) year else if (year != null) "$name  \u00B7  $year" else r
+    }
+
     /** "Song • Queen • A Night at the Opera • 5:55" → "Queen • A Night at the Opera": the time shows on its own. */
     private fun cleanSubtitle(words: String, time: String?): String {
         var parts = words.split(" • ").map { it.trim() }.filter { it.isNotEmpty() }
@@ -374,7 +399,7 @@ object YtMusicParse {
                     val song = w.arr("counterpart")?.firstNotNullOfOrNull { c -> c.obj()?.obj("counterpartRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) } }
                         ?.takeIf { it.type == Type.Song }
                     if (primary != null && primary.type != Type.Song && song != null) {
-                        out += song.copy(albumId = song.albumId ?: primary.albumId)
+                        out += song.copy(albumId = song.albumId ?: primary.albumId, record = song.record ?: primary.record)
                         if (song.videoId != null && primary.videoId != null) swapped?.put(song.videoId, primary.videoId)
                     } else primary?.let { out += it }
                     false
@@ -404,7 +429,7 @@ object YtMusicParse {
         val time = text(r["lengthText"]).trim().takeIf { TIME.matches(it) }
         return Item(title, cleanSubtitle(runs.joinToString("") { it.first }.trim(), time), biggestThumb(r["thumbnail"]), videoId, null,
             typeOf(null, videoId, nav, null), artist.ifBlank { text(r["shortBylineText"]).trim() }, artistId, time?.let { msOf(it) } ?: 0L,
-            albumId = albumOf(runs))
+            albumId = albumOf(runs), record = recordOf(runs))
     }
 
     /**

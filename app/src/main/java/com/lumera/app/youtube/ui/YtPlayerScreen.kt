@@ -719,17 +719,23 @@ fun YtPlayerScreen(
         // (the words as sent, kept, so a panel that narrows their room breaks them again at once:
         // looks critic round 13 found "sideways." alone on a second line beside a panel, m-82)
         val cuesSent = remember { arrayOfNulls<List<androidx.media3.common.text.Cue>>(1) }
+        val capPaint = remember { android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
         fun rebalance(sv: androidx.media3.ui.SubtitleView, sent: List<androidx.media3.common.text.Cue>, always: Boolean) {
             val room = sv.width - sv.paddingLeft - sv.paddingRight
             val px = androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * (capApplied[0].takeIf { it > 0f } ?: 1f) * sv.height
             if (room <= 0 || px <= 0f || sent.isEmpty()) return
-            val fits = (room / (0.48f * px)).toInt()
+            // (measured in the words' own letters, less what media3 keeps at the text's sides: a guess
+            // by the letter's mean width let the view break a line itself; looks critic round 44, m-108)
+            capPaint.textSize = px
+            capPaint.typeface = captionFace(sv.context)
             var changed = false
             val cues = sent.map { c ->
                 val t = c.text?.toString() ?: return@map c
                 // (each line with a narrow no-break space at both ends, so the words' dark box keeps
                 // some room at its sides as at its top and foot: looks critic round 38, m-78)
-                val b = balancedLine(t.replace("\u202F\u202F", ""), fits - 2).split('\n').joinToString("\n") { line -> if (line.isBlank()) line else "\u202F\u202F" + line.trim() + "\u202F\u202F" }
+                val wide = room * (c.size.takeIf { it > 0f && it != androidx.media3.common.text.Cue.DIMEN_UNSET } ?: 1f) - 0.27f * px - 4f
+                val b = captionLines(t.replace("\u202F\u202F", "")) { l -> capPaint.measureText("\u202F\u202F$l\u202F\u202F") <= wide }
+                    .split('\n').joinToString("\n") { line -> if (line.isBlank()) line else "\u202F\u202F" + line + "\u202F\u202F" }
                 if (b == t) c else { changed = true; c.buildUpon().setText(b).build() }
             }
             if (changed || always) sv.setCues(cues)
@@ -947,7 +953,7 @@ fun YtPlayerScreen(
         AnimatedVisibility(
             seekBubble != null && !controls, enter = fadeIn(tween(90)), exit = fadeOut(tween(260)),
             // (in the middle of the picture, also when it stepped back for its chat)
-            modifier = Modifier.align(Alignment.Center).then(if (chatAside && !browseShown) Modifier.offset(x = (-179).dp, y = (-83).dp) else Modifier)
+            modifier = Modifier.align(Alignment.Center).then(if (chatAside && !browseShown) Modifier.offset(x = (-171).dp, y = (-91).dp) else Modifier)
         ) {
             val d = seekBubble ?: 0
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -977,7 +983,7 @@ fun YtPlayerScreen(
         val column = Modifier.align(Alignment.TopEnd).padding(end = BESIDE_RIGHT, top = if (controls) 92.dp else BESIDE_TOP, bottom = if (controls) 214.dp else 36.dp).fillMaxHeight()
         if (os) BesideTitle(now, chatAside && !controls && !browseShown && menu == null)
         if (os && chat != null && chatShown(now) && !browseShown && menu == null) {
-            LiveChat(chat, if (chatAside) column else Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else if (os) 36.dp else 48.dp), compact = controls && !chatAside, watching = now.views,
+            LiveChat(chat, if (chatAside) column else Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else if (os) 36.dp else 48.dp), compact = controls && !chatAside, watching = if (chatAside) "" else now.views,
                 replayAt = if (chatIsReplay(now)) ({ player.currentPosition }) else null,
                 // (the player's sheets' own 440 dp: looks critic round 40 counted four panel widths)
                 width = if (chatAside) BESIDE_CHAT else 440.dp, tall = chatAside)
@@ -1237,6 +1243,21 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: a video that ended, as a page of its own: the next one large, counting down
         // or waiting for Play now, five more under it (or Play again and more videos with none)
         val endCount = now.countdown?.takeIf { os && !it.early }
+        // (its pictures fetched in the video's last seconds, so the page comes whole: the next one's
+        // still and the cards came in one by one; looks critic round 44, m-100)
+        if (os) LaunchedEffect(now.video?.id) {
+            while (true) {
+                delay(2_000)
+                val d = player.duration
+                if (d > 30_000 && !now.shorts && d - player.currentPosition < 16_000) break
+            }
+            val s = YtPlayback.state.value
+            val (next, cards) = endPicks(s.countdown?.next, s.upNext)
+            val loader = coil.Coil.imageLoader(context)
+            (listOfNotNull(next?.let { "https://i.ytimg.com/vi/${it.id}/maxresdefault.jpg" }) + cards.mapNotNull { it.thumb?.takeIf { t -> t.isNotBlank() } }).forEach { url ->
+                loader.enqueue(coil.request.ImageRequest.Builder(context).data(url).memoryCachePolicy(coil.request.CachePolicy.DISABLED).build())
+            }
+        }
         if (os && !browseShown && now.problem == null && (endCount != null || (now.endedAlone && now.countdown == null && !controls && menu == null)))
             YtEndPage(
                 now, endCount, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay,
@@ -1498,6 +1519,10 @@ private fun ControlDeck(
                 // (beside its chat the words end inside the picture they stand on; run 748, m-107)
                 val narrow = os && chatBesideOn.value && !now.shorts && now.chatKey != null && chatShown(now)
                 if (!os || titleIn > 0f) Column((if (narrow) Modifier.widthIn(max = 430.dp) else Modifier).then(pool)) {
+                    // (dealt by Home's "Play something": which of the evening's it is; looks critic
+                    // round 44 found nothing saying it was picked, m-120)
+                    val dealt = if (os) remember(now.video?.id) { com.lumera.app.youtube.YtPlayback.eveningPlace(now.video?.id) } else null
+                    if (dealt != null) Text(dealt.uppercase(), style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.78f)), maxLines = 1, modifier = Modifier.padding(bottom = 3.dp))
                     CutText(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                     val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).map { if (os) it.trim() else it }.filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                     // the channel alone is already worth reading: dimmed only a little until the views and date come
@@ -1982,26 +2007,47 @@ internal fun balancedLine(text: String, fits: Int): String {
     if (fits < 12 || '\n' in text) return text
     val flat = text.trim()
     if (flat.length <= fits || flat.length > fits * 3) return text
+    return evenLines(flat) { it.length <= fits } ?: text
+}
+
+/** [flat] on two even lines, or three, each of which [holds]; null when no break does it. */
+private fun evenLines(flat: String, holds: (String) -> Boolean): String? {
     val spaces = flat.indices.filter { flat[it] == ' ' }
-    if (spaces.isEmpty()) return text
+    val n = flat.length
+    spaces.filter { holds(flat.substring(0, it)) && holds(flat.substring(it + 1)) }
+        .minByOrNull { breakCost(flat, it, n / 2) }?.let { return flat.substring(0, it) + "\n" + flat.substring(it + 1) }
     // (Neon Tokyo OS: past two lines' worth, three even lines, never two long ones over a short
     // third: looks critic round 15 found the large captions so)
-    if (flat.length > fits * 2) {
-        val n = flat.length
-        val firsts = spaces.filter { it <= fits }.sortedBy { breakCost(flat, it, n / 3) }
-        for (c0 in firsts) {
-            val c1 = spaces.filter { it > c0 + 1 && it - c0 - 1 <= fits && n - it - 1 <= fits }
-                .minByOrNull { breakCost(flat, it, n * 2 / 3) } ?: continue
-            val lines = listOf(flat.substring(0, c0), flat.substring(c0 + 1, c1), flat.substring(c1 + 1))
-            if (lines.any { it.isBlank() }) continue
-            return lines.joinToString("\n")
-        }
-        return text
+    for (c0 in spaces.filter { holds(flat.substring(0, it)) }.sortedBy { breakCost(flat, it, n / 3) }) {
+        val c1 = spaces.filter { it > c0 + 1 && holds(flat.substring(c0 + 1, it)) && holds(flat.substring(it + 1)) }
+            .minByOrNull { breakCost(flat, it, n * 2 / 3) } ?: continue
+        val lines = listOf(flat.substring(0, c0), flat.substring(c0 + 1, c1), flat.substring(c1 + 1))
+        if (lines.none { it.isBlank() }) return lines.joinToString("\n")
     }
-    // (a break that leaves a line still too long is no better than the view's own)
-    val best = spaces.filter { it in 1..fits && flat.length - it - 1 <= fits }
-        .minByOrNull { breakCost(flat, it, flat.length / 2) } ?: return text
-    return flat.substring(0, best) + "\n" + flat.substring(best + 1)
+    return null
+}
+
+/**
+ * Neon Tokyo OS: the lines a caption stands in, each one measured in the caption's own letters
+ * ([holds]): as sent while they all fit, else broken evenly ([evenLines]), and where no even break
+ * does it filled line by line, so the view never wraps one itself: its own break had no room at the
+ * box's edges (looks critic round 44, m-108).
+ */
+internal fun captionLines(text: String, holds: (String) -> Boolean): String {
+    val sent = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+    if (sent.isEmpty() || sent.all(holds)) return sent.joinToString("\n")
+    // (two people's lines, each on its dash, stay apart; one sentence sent on several is broken anew)
+    val talk = sent.size > 1 && sent.count { it.first() in "-\u2013\u2014" } >= 2
+    return (if (talk) sent else listOf(sent.joinToString(" "))).joinToString("\n") { flat -> if (holds(flat)) flat else evenLines(flat, holds) ?: filled(flat, holds) }
+}
+
+private fun filled(flat: String, holds: (String) -> Boolean): String {
+    val out = ArrayList<String>()
+    for (w in flat.split(' ').filter { it.isNotEmpty() }) {
+        val on = out.lastOrNull()?.let { "$it $w" }
+        if (on != null && holds(on)) out[out.lastIndex] = on else out += w
+    }
+    return out.joinToString("\n")
 }
 
 /** What ends a phrase: a line may end on it. */
@@ -2981,6 +3027,12 @@ internal fun playerTitle(raw: String): String = raw.replace(bracketTag, "").trim
 
 /** Neon Tokyo OS: YouTube's "Published on Oct 25, 2009" as "25 Oct 2009", the way dates read in the OS. */
 internal fun osDate(published: String, today: java.time.LocalDate = java.time.LocalDate.now()): String {
+    // (a stream still on: since when, short; looks critic round 44, m-107)
+    if (published.startsWith("Started streaming ")) {
+        val since = osDate(published.removePrefix("Started streaming ").removePrefix("on ").trim(), today)
+        val short = com.lumera.app.youtube.HomeRows.shortAge(since).let { if (it != since) "$it ago" else it }
+        return if (short == "Today") "Live since today" else if (short.endsWith(" ago")) "Started $short" else "Live since $short"
+    }
     val bare = published.removePrefix("Published on ").removePrefix("Premiered ").removePrefix("Streamed live on ").trim()
     val m = Regex("^([A-Z][a-z]{2}) (\\d{1,2}), (\\d{4})$").find(bare) ?: return bare
     // (a date in the last week said the way the cards say it, "1 day ago", so a Short from

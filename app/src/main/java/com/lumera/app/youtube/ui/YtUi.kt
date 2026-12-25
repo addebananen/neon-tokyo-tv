@@ -89,6 +89,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
 /** Where a card reports that it took focus, so focus can come back to it after the player closes. */
+/** Neon Tokyo OS: the card in focus says what holding OK on it does (the first visits: YtBrowse's HoldHint). */
+internal val holdHintOn = androidx.compose.runtime.mutableStateOf(false)
 val LocalFocusSink = androidx.compose.runtime.staticCompositionLocalOf<(FocusRequester) -> Unit> { {} }
 /** False while a screen (a video, the music, a channel) covers the tabs: loops under it pause. */
 val LocalTabsShown = androidx.compose.runtime.compositionLocalOf { true }
@@ -149,7 +151,8 @@ object Yt {
     val CardWidth = 176.dp
     val SquareCard = 132.dp
     val ShortCard = 100.dp
-    val CardGap = 14.dp
+    // (Neon Tokyo OS: the focus's ring stood 4 px from the next card; looks critic round 44, m-145)
+    val CardGap = if (com.lumera.app.os.NeonOs.active) 18.dp else 14.dp
     val CardCorner = 12.dp
 
     /** The springs every focus change uses: quick to arrive, a touch of give, no wobble. */
@@ -761,7 +764,10 @@ fun YtCard(
             // (and a line that can give up nothing more ends at a word, without an open bracket
             // before its dots: looks critic round 36 found "Neon City Pop (…", m-108)
             var cutSub by remember(subLine) { mutableStateOf<String?>(null) }
-            Text(
+            // (Neon Tokyo OS: the first visits' word of what holding OK does, on the card it is about)
+            val hinted = com.lumera.app.os.NeonOs.active && focused && holdHintOn.value
+            if (hinted) Text("Hold OK: play next, save", style = Yt.body(11.5.sp, Color.White, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { translationY = 4.dp.toPx() * lift })
+            else Text(
                 cutSub ?: subLine,
                 style = Yt.body(11.5.sp, Yt.Muted),
                 maxLines = 1,
@@ -911,7 +917,7 @@ fun YtRowView(
             modifier = Modifier.focusRestorer()
                 .osLeadingFade(clearUntil = gutter - Yt.CardGap, opaqueAt = gutter - 5.dp)
                 .osTrailingFade(gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
-            contentPadding = PaddingValues(start = gutter, end = gutter, top = 8.dp, bottom = 8.dp),
+            contentPadding = PaddingValues(start = gutter, end = gutter, top = if (com.lumera.app.os.NeonOs.active) 12.dp else 8.dp, bottom = 8.dp), // (the ring clear of the row's name over it: looks critic round 44, m-171)
             horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
         ) {
             // (Neon Tokyo OS: Right at the row's end stays there, as on YouTube's TV app: run 636's

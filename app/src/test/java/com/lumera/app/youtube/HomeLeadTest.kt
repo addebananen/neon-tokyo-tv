@@ -122,4 +122,12 @@ class HomeLeadTest {
         assertEquals("2 videos, about 24 min", HomeLead.dealt(listOf(v("a"), v("b"))))
         assertEquals("1 video, about 12 min", HomeLead.dealt(listOf(v("a"))))
     }
+
+    @Test
+    fun theEveningSaysWhereItIs() {
+        assertEquals("Play something  \u00B7  2 of 3", HomeLead.place(listOf("a", "b", "c"), "b"))
+        assertNull(HomeLead.place(listOf("a", "b"), "z"))
+        assertNull(HomeLead.place(listOf("a"), "a"))
+        assertNull(HomeLead.place(listOf("a", "b"), null))
+    }
 }

@@ -119,6 +119,10 @@ internal object HomeLead {
     }
 
     /** "15 videos, about 4 h": what was dealt, said as it begins. */
+    /** Where [id] stands in the evening dealt, as the player says it over its name. */
+    fun place(evening: List<String>, id: String?): String? =
+        evening.indexOf(id).takeIf { it >= 0 && evening.size > 1 }?.let { "Play something  \u00B7  ${it + 1} of ${evening.size}" }
+
     fun dealt(run: List<YtVideo>): String {
         val min = (run.sumOf { it.durationMs } + 30_000L) / 60_000L
         return (if (run.size == 1) "1 video" else "${run.size} videos") + if (min < 90) ", about $min min" else ", about ${(min + 30) / 60} h"

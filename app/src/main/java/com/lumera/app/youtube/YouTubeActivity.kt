@@ -981,6 +981,7 @@ class YouTubeActivity : ComponentActivity() {
             if (run.isEmpty()) model.toast("Nothing new to play just now") else {
                 // (what one queued by hand stays, after the first: function critic round 44)
                 playVideos(run, shuffle = false, uploadsAfter = false, kept = keptQueue(run.first(), asMusic = false))
+                YtPlayback.evening(run.map { it.id })
                 YtPlayback.say(HomeLead.dealt(run))
             }
             return
@@ -1302,7 +1303,7 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.hasExtra("yt_offline") == true && ciBox) {
             YtPlayback.testOffline = intent.getBooleanExtra("yt_offline", false)
             intent.removeExtra("yt_offline")
-            if (YtPlayback.testOffline) lifecycleScope.launch { offlineSaid() }
+            if (YtPlayback.testOffline) lifecycleScope.launch { offlineSaid() } else YtPlayback.netAway(null)
         }
         // Neon Tokyo OS test hook: Now Playing's pane on the song's words (the CI's lyrics shot)
         if (intent?.getBooleanExtra("lyrics", false) == true && ciBox) {
@@ -1511,6 +1512,7 @@ class YouTubeActivity : ComponentActivity() {
                     // (until the network is checked to reach the internet, up to 10 s: asked again
                     // before it was, a song failed once more and was skipped; function critic round 13)
                     if (com.lumera.app.os.NeonOs.active) { for (i in 0 until 10) { delay(1_000); if (YtPlayback.onlineNow()) break } } else delay(1_500)
+                    if (YtPlayback.onlineNow()) YtPlayback.netAway(null)
                     if (model.refreshIfFailed(model.tab.value)) android.util.Log.i("NeonYouTube", "network back: ${model.tab.value} loads again")
                     model.networkBack.tryEmit(Unit)
                     YtPlayback.networkBack()
@@ -1530,6 +1532,10 @@ class YouTubeActivity : ComponentActivity() {
         val n = YtPlayback.readyAhead()
         if (n < 0) return
         android.util.Log.i("NeonYouTube", "offline: $n songs after this one are on the disk")
+        YtPlayback.netAway(n)
+        // (over the music itself its time line says it, for as long as it lasts: the toast lay on the
+        // cover for two seconds, then nothing did; looks critic round 44, m-166)
+        if (model.stack.value.lastOrNull() == YtScreen.NowPlaying) return
         model.toast(when (n) { 0 -> "No connection. This song plays on"; 1 -> "No connection. This song and the next play on"; else -> "No connection. This song and the next $n play on" })
     }
 

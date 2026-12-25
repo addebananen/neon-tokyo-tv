@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -63,11 +64,13 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
             Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .fillMaxWidth(0.62f)
+                // (as wide as a whole 16:9 picture of the card's height: wider, a fifth of it was cut
+                // at the top and the foot, lettering and faces; looks critic round 44, m-117)
+                .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
                 .drawWithContent {
                     drawContent()
                     // the picture melts into the card where the words begin
-                    drawRect(Brush.horizontalGradient(0f to Yt.Raised, 0.12f to Yt.Raised.copy(alpha = 0.92f), 0.55f to Yt.Raised.copy(alpha = 0.18f), 0.8f to Color.Transparent))
+                    drawRect(Brush.horizontalGradient(0f to Yt.Raised, 0.08f to Yt.Raised.copy(alpha = 0.86f), 0.3f to Yt.Raised.copy(alpha = 0.22f), 0.5f to Color.Transparent))
                     drawRect(Brush.verticalGradient(0.7f to Color.Transparent, 1f to Yt.Raised.copy(alpha = 0.45f)))
                 }
         ) {
