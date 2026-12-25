@@ -850,7 +850,20 @@ fi
 adb logcat -G 16M > /dev/null 2>&1 || true
 # Plain screencaps while something plays (a uiautomator dump waits for an idle screen that a playing
 # video never gives, up to 20 s, and the controls are gone by then)
-yshot() { step=$((step + 1)); timeout 30 adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; ycrash "$1"; }
+yshot() { step=$((step + 1)); timeout 30 adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; ycrash "$1"; yt_wire "$1"; true; }
+# (run 713: by the Explore step the box's adb link was new, the pids started low again, and every
+# song after it was "Can't play this song" with the stand-in's port gone; each shot now gives the
+# port back, starts the stand-in's server and the live log again if they stopped, and says so)
+yt_wire() {
+  local up
+  up=$(timeout 10 adb shell cut -d. -f1 /proc/uptime 2> /dev/null | tr -dc '0-9')
+  if [ -n "$up" ] && [ -n "${YT_UP:-}" ] && [ "$up" -lt "$YT_UP" ]; then echo "::warning::the box started again by the YouTube step $1 (up ${up} s)"; fi
+  [ -n "$up" ] && YT_UP=$up
+  [ -n "${YT_LIVE_PID:-}" ] && yt_live_on
+  [ -n "${YSRV:-}" ] || return 0
+  kill -0 "$YSRV" 2> /dev/null || { python3 "$(dirname "$0")/yt-serve.py" ytstandin 8091 > /dev/null 2>&1 & YSRV=$!; echo "the stand-in's server started again"; }
+  timeout 10 adb reverse --list 2> /dev/null | grep -q "tcp:8091" || { timeout 10 adb reverse tcp:8091 tcp:8091 > /dev/null 2>&1; echo "the stand-in's port given to the box again"; }
+}
 # (run 615: the Library closed the app, a later step's logcat -c wiped the crash, and the run went
 # green with a launcher shot; each YouTube shot now looks for a crash since the last one and fails)
 ycrash() {
@@ -868,12 +881,25 @@ ycrash() {
 YT_LIVE="$OUT/.yt-live.log"
 adb logcat -T 1 -s NeonYouTube:I > "$YT_LIVE" 2> /dev/null & YT_LIVE_PID=$!
 # (and started again, adding on, should it have stopped)
-yt_live_on() { kill -0 "$YT_LIVE_PID" 2> /dev/null && return 0; adb logcat -T 1 -s NeonYouTube:I >> "$YT_LIVE" 2> /dev/null & YT_LIVE_PID=$!; echo "the YouTube steps' live log started again"; }
+# (the ring's lines from while it was stopped go in first, and no line is written twice, so the
+# stand-in's plays are still counted once each)
+yt_live_on() {
+  kill -0 "$YT_LIVE_PID" 2> /dev/null && return 0
+  { cat "$YT_LIVE" 2> /dev/null; timeout 20 adb logcat -d -s NeonYouTube:I 2> /dev/null; } | awk '!seen[$0]++' > "$YT_LIVE.n" && mv "$YT_LIVE.n" "$YT_LIVE"
+  adb logcat -T 1 -s NeonYouTube:I 2> /dev/null | awk -v f="$YT_LIVE" 'BEGIN { while ((getline l < f) > 0) seen[l] = 1 } !seen[$0]++ { print; fflush() }' >> "$YT_LIVE" &
+  YT_LIVE_PID=$!
+  echo "the YouTube steps' live log started again"
+}
 yt_seen() { grep -c 'stand-in for' "$YT_LIVE" 2> /dev/null || true; }
 # (and the steps' own checks read it too, each at once where a dump of the ring took seconds)
-yt_log() { cat "$YT_LIVE" 2> /dev/null || true; }
+# (run 713: the live reader stopped after the Explore step and every check after it read an old
+# file; a stopped reader now adds a dump of the ring, each line once, in the order it came)
+yt_log() {
+  if kill -0 "$YT_LIVE_PID" 2> /dev/null; then cat "$YT_LIVE" 2> /dev/null || true; return 0; fi
+  { cat "$YT_LIVE" 2> /dev/null; timeout 20 adb logcat -d -s NeonYouTube:I 2> /dev/null; } | awk '!seen[$0]++' || true
+}
 # Waits until the stand-in plays the [n]th time (its log line), then a moment for the first frames
-standin_wait() { local i; yt_live_on; for i in $(seq 1 40); do [ "$(yt_seen)" -ge "$1" ] && { sleep "${2:-3}"; return 0; }; sleep 1; done; echo "::warning::the YouTube stand-in never played ($1)"; return 1; }
+standin_wait() { local i; yt_wire wait; for i in $(seq 1 40); do [ "$(yt_seen)" -ge "$1" ] && { sleep "${2:-3}"; return 0; }; sleep 1; done; echo "::warning::the YouTube stand-in never played ($1)"; return 1; }
 ytn=$(yt_seen)
 
 # YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
