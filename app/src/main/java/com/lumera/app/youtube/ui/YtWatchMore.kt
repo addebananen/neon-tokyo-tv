@@ -265,7 +265,7 @@ internal fun BoxScope.WatchMore(
         val frameH = maxHeight * mix(FRAME_BIG, FRAME_SMALL, d)
         val top = mix(FRAME_TOP_BIG.value, FRAME_TOP_SMALL.value, d).dp
         NowPlayingInfo(
-            now, pos, dur, compact = d > 0.5f,
+            now, pos, dur, compact = d > 0.5f, channelFade = (1f - d * 2f).coerceIn(0f, 1f),
             modifier = Modifier
                 .padding(start = GUTTER, top = top)
                 .width(w - GUTTER - FRAME_RIGHT - frameW - 32.dp)
@@ -277,7 +277,7 @@ internal fun BoxScope.WatchMore(
 }
 
 @Composable
-private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, compact: Boolean, modifier: Modifier) {
+private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, compact: Boolean, modifier: Modifier, channelFade: Float = 1f) {
     val soft = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 12f)
     // (looks critic round 35, m-94: the corner over the words stood empty beside the frame's top;
     // the channel's face and name now stand there, on the frame's top line, and leave the line
@@ -287,7 +287,9 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
     val channelUp = !compact && who.isNotEmpty() && playerTitle(now.title).length <= 48
     Column(modifier, verticalArrangement = Arrangement.Bottom) {
         if (channelUp) {
-            WatchChannel(now, who, soft)
+            // (it fades as the frame shrinks, gone by the time the words step down: it popped
+            // away half way; looks critic round 36)
+            Box(Modifier.graphicsLayer { alpha = channelFade }) { WatchChannel(now, who, soft) }
             Spacer(Modifier.weight(1f))
         }
         Text(osEn("SPELAS NU", "NOW PLAYING"), style = YtType.eyebrow(11.sp).copy(color = Color.White.copy(alpha = 0.72f), shadow = soft))
