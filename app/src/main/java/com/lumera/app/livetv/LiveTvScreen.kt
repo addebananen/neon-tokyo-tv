@@ -1274,7 +1274,7 @@ fun LiveTvScreen(
                             // channel only when it is another, critic film round 52)
                             val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)} \u2013 ${hhmm(o.stop)}" +
                                 (if (!here) "  \u00B7  ${c.name}" else "") + (osStartsIn(o.start, tMenu)?.let { "  \u00B7  $it" } ?: "")
-                            add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set$CHOICE_ON_FOCUS" + "OK takes it off" else "$CHOICE_ON_FOCUS" + "OK reminds you of this one"}" to {
+                            add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set$CHOICE_ON_FOCUS" + "OK takes it off" else "$CHOICE_ON_FOCUS" + "OK Remind"}" to {
                                 val on = LiveReminders.toggle(LiveReminders.Reminder(c.id, c.name, o.title, o.start))
                                 android.util.Log.i("NeonLive", "also on: ${o.title} ${hhmm(o.start)} on ${c.name}, reminder ${if (on) "set" else "off"}")
                                 Unit
@@ -2305,7 +2305,10 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
     // (a second line shown on the line in focus only lets the line be one line tall without it:
     // held at two lines' height, the bell floated under "Today 14:10", critic film round 32)
     val onFocusOnly = below?.startsWith(CHOICE_ON_FOCUS) == true
-    val twoLines = below != null && (!onFocusOnly || focused)
+    // (and now never grown: the key's words stand at the line's right end in focus, as a value
+    // stands on a value line; grown to two lines in focus, each Down traded 20 px between two
+    // lines, the jump the season row had, critic film round 54)
+    val twoLines = below != null && !onFocusOnly
     val rowHeight by androidx.compose.animation.core.animateDpAsState(if (twoLines) 56.dp else 42.dp, androidx.compose.animation.core.tween(150), label = "choiceRowHeight")
     // (grown to two lines in focus, it is brought into view again at its new height: scrolled to
     // at one line's, its foot lay under the menu's foot fade, critic film round 37)
@@ -2349,7 +2352,34 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         // (a value line's words between ‹ ›: the chevrons say Left and Right step it, faint at
         // rest, full in focus, as the Settings value rows of the OS)
         val head: @Composable () -> Unit = {
-            if (!step) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!step && onFocusOnly && below != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                val hint = below.removePrefix(CHOICE_ON_FOCUS)
+                val hintOk = hint.startsWith("OK ")
+                Row(
+                    Modifier
+                        .padding(start = 10.dp)
+                        .graphicsLayer { alpha = lit }
+                        .semantics(mergeDescendants = true) { contentDescription = "$hint this airing" },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (hintOk) {
+                        Box(
+                            Modifier
+                                .height(22.dp)
+                                .background(ink.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                .border(1.dp, ink.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("OK", color = ink.copy(alpha = 0.85f), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                        Spacer(Modifier.width(7.dp))
+                    }
+                    Text(if (hintOk) hint.removePrefix("OK ") else hint, color = ink.copy(alpha = 0.7f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                }
+            }
+            else if (!step) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // (a named value, "Keep\tLast 10": the name on the menu's line, the value at the right
             // between its chevrons, as a TV's settings rows; at rest the chevrons go, the value
             // stays where it is)
@@ -2394,13 +2424,13 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
             fun okCap() {
                 Box(
                     Modifier
-                        .height(18.dp)
+                        .height(20.dp)
                         .background(ink.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
                         .border(1.dp, ink.copy(alpha = 0.18f), RoundedCornerShape(5.dp))
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("OK", color = ink.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text("OK", color = ink.copy(alpha = 0.85f), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.width(6.dp))
             }

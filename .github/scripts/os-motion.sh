@@ -999,7 +999,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # menu once more takes it back, so none comes up over the walk's later steps
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
-  if focus_seek "reminds you of this one" DPAD_DOWN 24; then
+  if focus_seek "Remind this airing" DPAD_DOWN 24; then
     adb exec-out screencap -p > "$OUT/live-also-on.png"
     key DPAD_CENTER; sleep 1.5
     hold_keys 23 1.4; sleep 1.5

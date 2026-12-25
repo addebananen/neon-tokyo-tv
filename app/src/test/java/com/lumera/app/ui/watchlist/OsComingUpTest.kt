@@ -51,5 +51,7 @@ class OsComingUpTest {
         val out = OsUpcoming("b", OsUpcoming.Kind.OUT, "y", java.time.LocalDate.of(2027, 1, 8).atStartOfDay(zone).toInstant().toEpochMilli(), "Out")
         assertEquals("Fri 8 Jan", osUpcomingWhen(out, now, zone))
         assertEquals("Recording now", osUpcomingWhen(today.copy(kind = OsUpcoming.Kind.RECORDING), now, zone))
+        // (an airing that knows its end says it as a range)
+        assertEquals("Today 15:00 \u2013 16:30", osUpcomingWhen(today.copy(stop = today.at + 90 * 60_000L), now, zone))
     }
 }

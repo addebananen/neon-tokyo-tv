@@ -863,9 +863,13 @@ private fun DetailsScreenBody(
                             val leftMs = state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
                             // (Neon Tokyo OS: one separator through the whole line, as Home's hero)
                             if (com.lumera.app.os.NeonOs.active) MetaDot(textColor)
+                            // (OS: while the On TV button has the focus, the airing's own times:
+                            // "Ends at 20:02" beside "On TV tonight 18:22" read as the airing's
+                            // end, critic film round 54; Play's end again as the focus leaves)
+                            val airs = osOnTvAirs.value?.takeIf { com.lumera.app.os.NeonOs.active && osHoldWho.value in OS_ON_TV_HOLDS }
                             Text(
-                                text = (if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
-                                    "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) },
+                                text = airs ?: ((if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
+                                    "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) }),
                                 // (Neon Tokyo OS: the line's own size, quieter, not a size smaller, round 5)
                                 // (OS: brighter and on a soft shadow: the line's far end stands on the backdrop's
                                 // bright part, where 72 % grey read at about 3:1, critic film round 21)
@@ -1713,6 +1717,9 @@ private val osHoldWho = androidx.compose.runtime.mutableStateOf(OS_HOLD_SOURCES)
 /** [osHoldWho] for a button whose hold opens the sources ("Hold to see all N sources"). */
 private const val OS_HOLD_SOURCES = "\u0000sources"
 
+/** The On TV button's airing, "Airs 18:22 – 19:52", for the meta line while that button has the focus. */
+private val osOnTvAirs = androidx.compose.runtime.mutableStateOf<String?>(null)
+
 /** What a hold on the On TV button does, by its state: [osHoldWho]'s words while it has the focus. */
 private val OS_ON_TV_HOLDS = setOf("Hold to record or remind", "Hold to cancel or remind", "Hold to stop recording")
 
@@ -1881,6 +1888,12 @@ private fun OsOnTvButton(title: String) {
     var menu by remember { mutableStateOf(false) }
     // (what the hold does now: after Record it cancels, critic film round 49)
     val holdWords = if (recording) "Hold to stop recording" else if (recSet) "Hold to cancel or remind" else "Hold to record or remind"
+    // (its times for the meta line, said while this button has the focus)
+    val airsWords = if (onNow) "On now until ${com.lumera.app.livetv.hhmm(show.stop)}" else "Airs ${com.lumera.app.livetv.hhmm(show.start)} \u2013 ${com.lumera.app.livetv.hhmm(show.stop)}"
+    androidx.compose.runtime.DisposableEffect(airsWords) {
+        osOnTvAirs.value = airsWords
+        onDispose { if (osOnTvAirs.value == airsWords) osOnTvAirs.value = null }
+    }
     // (the page opened from this airing in Live TV: the focus here, not on Play, so the hint
     // offers the airing the viewer came from, critic film round 53)
     val onTvFocus = remember { FocusRequester() }

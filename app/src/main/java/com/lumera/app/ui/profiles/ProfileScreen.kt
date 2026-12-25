@@ -701,22 +701,27 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
     // the neon start stood on a plain blur, a page of another app, critic film round 53)
     Box(Modifier.fillMaxSize()) {
     if (initialName.isEmpty()) {
+        // (the girl in the light further right, clear of the keys: 5 px off their edge she read as
+        // part of the block, critic film round 54)
         Image(
             painter = painterResource(com.lumera.app.R.drawable.home_style_deepblue),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = 1.4f
-                scaleY = 1.4f
-                translationX = size.width * 0.18f
+                scaleX = 1.7f
+                scaleY = 1.7f
+                translationX = size.width * 0.31f
             }
         )
         Box(
             Modifier.fillMaxSize().drawBehind {
                 drawRect(Color(0xB3040A1C))
-                drawRect(Brush.radialGradient(listOf(Color(0x66040A1C), Color.Transparent), center = center, radius = size.minDimension * 0.75f))
+                drawRect(Brush.radialGradient(listOf(Color(0x8C040A1C), Color.Transparent), center = center, radius = size.minDimension * 0.75f))
             }
         )
+        // (and the name the welcome lit, small at the top left: the step stood on its own, a page
+        // of no app, critic film round 54)
+        OsNeonWordmarkSmall(Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 40.dp))
     }
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -1389,6 +1394,25 @@ fun AvatarGridItem(
         )
     }
 }
+}
+
+/** The wordmark small, for a corner: the same glass tube and halo, caps about 18 px. */
+@Composable
+private fun OsNeonWordmarkSmall(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tube = remember {
+        runCatching {
+            androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf")))
+        }.getOrNull()
+    }
+    val base = androidx.compose.ui.text.TextStyle(
+        fontFamily = tube ?: com.lumera.app.ui.theme.KanitFamily,
+        fontSize = 17.sp,
+        letterSpacing = 3.sp,
+        color = Color(0xFFF4FBFF).copy(alpha = 0.92f),
+        shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF).copy(alpha = 0.8f), blurRadius = 12f)
+    )
+    Text("NEON TOKYO", style = base, maxLines = 1, softWrap = false, modifier = modifier)
 }
 
 /**

@@ -302,6 +302,7 @@ internal fun OsMultiview(
                         val x by androidx.compose.animation.core.animateDpAsState(spot.x.dp, glide, label = "mvX")
                         val y by androidx.compose.animation.core.animateDpAsState(spot.y.dp, glide, label = "mvY")
                         val w by androidx.compose.animation.core.animateDpAsState(spot.w.dp, glide, label = "mvW")
+                        val hh by androidx.compose.animation.core.animateDpAsState(spot.h.dp, glide, label = "mvH")
                         val t = System.currentTimeMillis()
                         Column(Modifier.offset(x = x, y = y).width(w)) {
                             // (a match on: its score after its name, as the channel list has it,
@@ -317,6 +318,7 @@ internal fun OsMultiview(
                                 sound = i == soundAt,
                                 onDead = { onDead(i) },
                                 modifier = Modifier.fillMaxWidth(),
+                                ratio = if (hh.value > 1f) w.value / hh.value else 16f / 9f,
                                 // (three or more: the letters on every tile, and the time left on
                                 // none, the line at each tile's foot shows it: one side tile said
                                 // "57 min left" and its neighbour nothing, critic film round 51)
@@ -424,7 +426,7 @@ private fun MultiviewAddTile(focused: Boolean, hint: String, modifier: Modifier)
 }
 
 /** Where a multiview picture stands, in dp from the pictures' area's top left, and whether its lines go under it. */
-internal data class MultiviewSpot(val x: Float, val y: Float, val w: Float, val info: Boolean)
+internal data class MultiviewSpot(val x: Float, val y: Float, val w: Float, val info: Boolean, val h: Float = w * 9f / 16f)
 
 /** Every picture's height under its lines (the bar and "1 h left · Next …"). */
 private const val MV_INFO = 42f
@@ -449,11 +451,13 @@ internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float,
         // (lines under the stacked one too when it stands alone and has the room)
         val smallInfo = k == 1
         fun bigFor(s: Float) = (full - MV_GAP - s).let { b -> if (h(b) + MV_INFO > zone) (zone - MV_INFO) * 16f / 9f else b }
-        // (two stacked: no taller than the big picture, their foot on its foot: at 276 the column
-        // stood 13 px below the big picture's frame, critic film round 53)
-        if (k == 2) while (small > 120f && k * h(small) + (k - 1) * MV_GAP > h(bigFor(small))) small -= 2f
         val big = bigFor(small)
-        val stack = k * h(small) + (k - 1) * MV_GAP + if (smallInfo) MV_INFO else 0f
+        // (two stacked: the big picture and the column as they stand with one, the two tiles
+        // sharing the big picture's height, top and foot level with it: at 276 wide and 16:9 the
+        // column stood 13 px below the frame (round 53), and narrowed to fit, the big picture
+        // jumped as a channel was added and the column's caption was cut, critic film round 54)
+        val tileH = if (k == 2) (h(big) - MV_GAP) / 2f else h(small)
+        val stack = k * tileH + (k - 1) * MV_GAP + if (smallInfo) MV_INFO else 0f
         val block = maxOf(h(big) + MV_INFO, stack)
         val x0 = (full - (big + MV_GAP + small)) / 2f
         val y0 = zoneTop + (zone - block) / 2f
@@ -461,12 +465,12 @@ internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float,
         // (the stack's foot on the big picture's, their lines level: hung from the top, the
         // column under a lone small picture stood black, a quarter of the screen, critic film
         // round 36)
-        val pictures = k * h(small) + (k - 1) * MV_GAP
+        val pictures = k * tileH + (k - 1) * MV_GAP
         val stackTop = maxOf(y0, y0 + h(big) - pictures)
         var j = 0
         return List(n) { i ->
             if (i == main) MultiviewSpot(x0, y0, big, true)
-            else MultiviewSpot(x0 + big + MV_GAP, stackTop + (j++) * (h(small) + MV_GAP), small, smallInfo)
+            else MultiviewSpot(x0 + big + MV_GAP, stackTop + (j++) * (tileH + MV_GAP), small, smallInfo, tileH)
         }
     }
     if (n <= 2) {
@@ -599,6 +603,8 @@ private fun MultiviewTile(
     left: String? = null,
     score: String? = null,
     share: Float? = null,
+    /** The tile's width over its height: 16:9, a little wider for two stacked beside the big one. */
+    ratio: Float = 16f / 9f,
     /** Every tile of the layout names its channel by its letters ("HL", "N1"), three or more. */
     lettersOnly: Boolean = false
 ) {
@@ -656,7 +662,7 @@ private fun MultiviewTile(
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
-            .aspectRatio(16f / 9f)
+            .aspectRatio(ratio)
             .graphicsLayer { alpha = 0.72f + 0.28f * lit }
             .clip(shape)
             .background(Color(0xFF050B1E))
@@ -664,9 +670,12 @@ private fun MultiviewTile(
     ) {
         // (no picture: the one card for it, the guide window's, its letters over what is on,
         // critic film round 39)
+        // (the channel by its name too, before what is on, cut at the programme's end: with the
+        // foot's label gone, "N1" alone named it, where the guide's card says "Neon One", critic
+        // film round 54)
         if (failed) OsNoPicture(
             letters = osChannelLetters(channel.name),
-            name = onNow ?: channel.name,
+            name = if (onNow != null) "${channel.name}  \u00B7  $onNow" else channel.name,
             big = true,
             modifier = Modifier.fillMaxSize().padding(bottom = 26.dp)
         )

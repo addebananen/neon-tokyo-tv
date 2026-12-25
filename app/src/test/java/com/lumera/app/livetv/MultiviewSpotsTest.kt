@@ -10,7 +10,7 @@ class MultiviewSpotsTest {
 
     private fun fits(spots: List<MultiviewSpot>) {
         for (s in spots) {
-            val h = s.w * 9f / 16f + if (s.info) 42f else 0f
+            val h = s.h + if (s.info) 42f else 0f
             assertTrue("x ${s.x} w ${s.w}", s.x >= -0.01f && s.x + s.w <= full + 0.01f)
             assertTrue("y ${s.y} h $h", s.y >= -0.01f && s.y + h <= tall + 0.01f)
         }
@@ -48,9 +48,14 @@ class MultiviewSpotsTest {
             val s = multiviewSpots(3, featured = true, framed = framed, full = full, tall = tall)
             val big = s[framed]
             val side = s.filterIndexed { i, _ -> i != framed }
-            val bigFoot = big.y + big.w * 9f / 16f
-            assertTrue(side.all { it.y >= big.y - 0.01f })
-            assertEquals(bigFoot, side.maxOf { it.y + it.w * 9f / 16f }, 0.01f)
+            val bigFoot = big.y + big.h
+            // (top and foot level with the big picture, and the big picture as it stands with one
+            // stacked beside it, so adding a channel moves nothing)
+            assertEquals(big.y, side.minOf { it.y }, 0.01f)
+            assertEquals(bigFoot, side.maxOf { it.y + it.h }, 0.01f)
+            val one = multiviewSpots(2, featured = true, framed = 0, full = full, tall = tall)
+            assertEquals(one[0].w, big.w, 0.01f)
+            assertEquals(one[1].x, side[0].x, 0.01f)
             fits(s)
         }
     }

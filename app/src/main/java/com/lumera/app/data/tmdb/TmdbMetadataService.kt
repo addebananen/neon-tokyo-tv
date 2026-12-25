@@ -458,12 +458,12 @@ class TmdbMetadataService @Inject constructor(
                 r to (score[r.id] ?: 0.0) + 1.2 * shared(r.genreIds) + known + liked + offGenre
             }
             .sortedByDescending { it.second }
-        // (an old chapter of another franchise sinks: Star Wars: Episode III, picked by TMDB twice
-        // over for its genres, stood among Villeneuve's films for Dune: Part Two, critic film round
-        // 53; the first picks' own pages asked once, in one go, for the franchise they are in)
-        val ownYear = (details?.releaseDate ?: details?.firstAirDate)?.take(4)?.toIntOrNull()
+        // (a chapter of another franchise sinks, not by the title's makers: Star Wars: Episode
+        // III, picked by TMDB twice over for its genres, stood among Villeneuve's films for Dune:
+        // Part Two (critic film round 53), then X-Men: Days of Future Past, ten years old, round
+        // 54; the first picks' own pages asked once, in one go, for the franchise they are in)
         val ownSaga = details?.belongsToCollection?.id
-        val sunk: Set<Int> = if (tv || ownYear == null) emptySet() else firstPass
+        val sunk: Set<Int> = if (tv) emptySet() else firstPass
             .asSequence()
             .map { it.first }
             .filter { it.id !in leading && (it.mediaType == null || it.mediaType == "movie") }
@@ -471,8 +471,6 @@ class TmdbMetadataService @Inject constructor(
             .toList()
             .map { r ->
                 async {
-                    val year = r.releaseDate?.take(4)?.toIntOrNull() ?: return@async null
-                    if (kotlin.math.abs(year - ownYear) <= 15) return@async null
                     val saga = runCatching { tmdbApi.getMovieDetails(r.id, apiKey, language).body()?.belongsToCollection?.id }.getOrNull()
                     r.id.takeIf { saga != null && saga != ownSaga }
                 }

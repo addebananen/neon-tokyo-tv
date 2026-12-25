@@ -534,7 +534,9 @@ fun PlayerScreen(
                 val u = playbackController.uiState.value
                 if (u.durationMs > 0L) com.lumera.app.livetv.leftOf((u.durationMs - u.positionMs).coerceAtLeast(0L)) else null
             },
-            paused = { !playbackController.uiState.value.isPlaying }
+            // (paused by the viewer, not a moment's buffering: "II Tokyo Nights" stood over a film
+            // that played on, critic film round 54)
+            paused = { !playbackController.uiState.value.playWhenReady }
         )
     }
 }

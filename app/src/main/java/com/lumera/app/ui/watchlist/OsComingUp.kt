@@ -67,7 +67,9 @@ internal data class OsUpcoming(
     val where: String,
     val channelId: String? = null,
     val id: String? = null,
-    val type: String? = null
+    val type: String? = null,
+    /** Where it ends, for an airing that knows it: said as a range, "Tonight 19:52 – 20:37". */
+    val stop: Long? = null
 ) {
     enum class Kind { RECORDING, RECORD, REMIND, OUT }
 }
@@ -89,7 +91,7 @@ internal fun osUpcoming(
     recordings.filter { (it.state == LiveRecordings.SCHEDULED || it.state == LiveRecordings.RECORDING) && it.stop > now }.forEach { r ->
         out += OsUpcoming(
             "rec:${r.id}", if (r.state == LiveRecordings.RECORDING) OsUpcoming.Kind.RECORDING else OsUpcoming.Kind.RECORD,
-            r.title, r.start, r.channelName, channelId = r.channelId
+            r.title, r.start, r.channelName, channelId = r.channelId, stop = r.stop
         )
     }
     val recorded = recordings.map { it.channelId to it.start }.toSet()
@@ -131,7 +133,11 @@ internal fun osUpcomingWhen(u: OsUpcoming, now: Long, zone: ZoneId = ZoneId.syst
         else -> at.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH))
     }
     if (u.kind == OsUpcoming.Kind.OUT) return day
-    return "$day ${at.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.ROOT))}"
+    val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.ROOT)
+    // (with its end where it is known, as the Recordings list says the same airing: the tile gave
+    // the start alone, critic film round 54)
+    val end = u.stop?.takeIf { it > u.at }?.let { " \u2013 " + java.time.Instant.ofEpochMilli(it).atZone(zone).format(hm) } ?: ""
+    return "$day ${at.format(hm)}$end"
 }
 
 /**
@@ -229,7 +235,9 @@ private fun ComingUpTile(
                 val extra = kotlin.math.round(p.width * (lift - 1f)).toInt().coerceAtLeast(0)
                 layout(p.width + extra, p.height) { p.place(if (first) 0 else extra / 2, 0) }
             }
-            .width(250.dp)
+            // (wide enough for the whole airing, "Tonight 18:22 – 19:52 · Cinema Blue · in 1 h 6
+            // min": at 250 dp "in …" never fitted and the row stood half empty, critic film round 54)
+            .width(344.dp)
             .height(96.dp)
             .graphicsLayer {
                 scaleX = lift; scaleY = lift
