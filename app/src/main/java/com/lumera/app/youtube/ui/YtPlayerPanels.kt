@@ -898,7 +898,20 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
         // the thing Play now starts, not as more of the note: looks critic round 31, m-100)
         // (while YouTube is still asked what comes next: said here, the card's buttons working
         // meanwhile; function and looks critics round 32)
-        if (finding && next == null) Text("Finding what\u2019s next\u2026", style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
+        // (Neon Tokyo OS: in the next video's own shape, its still and lines breathing where they
+        // will stand, so the card keeps its size when the next video comes; a lone line read as
+        // the card's end: looks critic round 40, m-100)
+        if (finding && next == null && com.lumera.app.os.NeonOs.active) Row(verticalAlignment = Alignment.CenterVertically) {
+            val breath = loadingBreath()
+            Box(Modifier.width(80.dp).height(45.dp).graphicsLayer { alpha = breath.value }.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Finding what\u2019s next\u2026", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                Box(Modifier.padding(top = 5.dp).fillMaxWidth(0.72f).height(12.dp).graphicsLayer { alpha = breath.value }.clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.09f)))
+                Box(Modifier.padding(top = 7.dp).fillMaxWidth(0.4f).height(10.dp).graphicsLayer { alpha = breath.value }.clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.06f)))
+            }
+        }
+        else if (finding && next == null) Text("Finding what\u2019s next\u2026", style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
         // (Neon Tokyo OS: the next video as a small card of its own, its still, name, channel and
         // length, so Play now says what it starts as the countdown card does: looks critic round 38)
         else if (next != null && nextVideo != null && com.lumera.app.os.NeonOs.active) {
