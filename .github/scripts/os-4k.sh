@@ -207,7 +207,7 @@ anr_watch() {
 }
 anr_watch &
 ANR_WATCH=$!
-trap 'kill $ANR_WATCH 2>/dev/null' EXIT
+trap 'kill $ANR_WATCH ${FAULTS_PID:-} 2>/dev/null' EXIT
 # The emulator runs with a 3840x2160 skin; the SK3 UI density on top (Neon Tokyo OS module sets 640)
 adb shell wm size reset
 adb shell wm size 3840x2160
@@ -231,6 +231,8 @@ adb shell setprop log.tag.NeonGlassPanes D > /dev/null 2>&1 || true
 
 # Home as Neon Tokyo OS opens it: Deep Blue, NeonGlass on
 adb logcat -c
+. "$(dirname "$0")/os-faults.sh"
+faults_follow
 # A big log, so the early lines (glass, tide) are still there at the checks after many sounds and dumps
 adb logcat -G 16M > /dev/null 2>&1 || true
 # Deep Blue's light: the shaders compiled, the set look and the clock's looks followed
@@ -1775,6 +1777,8 @@ fi
 # setup above; it numbers its own shots and starts Home itself
 own_part="$(dirname "$0")/os-4k-$PART.sh"
 if [ "$PART" != all ] && [ -f "$own_part" ]; then . "$own_part"; fi
+
+faults_judge
 
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then).
 # The crash buffer as well as the main log: a long pass rolls an early crash out of the main one

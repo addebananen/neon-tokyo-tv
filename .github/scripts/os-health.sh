@@ -99,7 +99,7 @@ heap_bitmaps() {
     # (a picture held bigger than the screen is never drawn bigger than it: run 729 held four
     # hockey crests, SVGs asked no size, at 1920 px square, 14 MB each, in the image cache)
     awk '/^ *[0-9.]+ MB +[0-9]+x[0-9]+/ { split($3, d, "x"); if (d[1] * d[2] > 1920 * 1080) print }' "$OUT/health-bitmaps.txt" \
-      | head -n 3 | while IFS= read -r l; do warn "a picture held bigger than the screen (1920x1080): $(echo "$l" | sed 's/^ *//' | cut -c1-240)"; done
+      | head -n 3 | while IFS= read -r l; do fail "a picture held bigger than the screen (1920x1080): $(echo "$l" | sed 's/^ *//' | cut -c1-240)"; done
   else
     warn "the bitmap list could not be made (Shark or javac missing)"
   fi
@@ -284,7 +284,7 @@ fi
 key DPAD_CENTER
 if ! wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40; then
   adb exec-out screencap -p > "$OUT/health-films-first.png"
-  warn "the film app showed no rows at its first start (health-films-first.png)"
+  fail "the film app showed no rows at its first start (health-films-first.png)"
 fi
 # (its screen finished behind Home, so a new one is made in the process that runs: a real warm
 # start, not a task brought to the front with no time of its own, the speed critic, round 8. A

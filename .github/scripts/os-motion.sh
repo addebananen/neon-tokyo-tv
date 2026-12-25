@@ -84,7 +84,9 @@ anr_watch() {
 }
 anr_watch &
 ANR_WATCH=$!
-trap 'kill $ANR_WATCH 2>/dev/null' EXIT
+trap 'kill $ANR_WATCH ${FAULTS_PID:-} 2>/dev/null' EXIT
+. "$(dirname "$0")/os-faults.sh"
+faults_follow
 
 # --- Motion (the new Apple-style movement of the OS app), recorded at 1080p -----------------
 # The same 960x540 dp layout as the SK3's 4K at a quarter of the pixels, so the emulator's
@@ -827,6 +829,21 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     adb exec-out screencap -p > "$OUT/live-multiview-right.png"
     adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 8 > "$OUT/live-multiview-log.txt"
     grep -q "multiview: playing" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview showed no picture"
+    # Home pressed over it: its players let go of their decoders and their sound (the speed critic,
+    # round 13: they played on behind Home for good), and play again once it is back
+    if grep -q "multiview: playing" "$OUT/live-multiview-log.txt"; then
+      n0=$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")
+      key HOME
+      for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonLive:* | grep -c "player rests")" -ge 2 ] && break; sleep 0.5; done
+      rests=$(adb logcat -d -s NeonLive:* | grep -c "player rests")
+      sleep 2
+      adb shell dumpsys audio 2>/dev/null | tr -d '\r' | grep -E "AudioPlaybackConfiguration.*state:started" > "$OUT/live-multiview-behind.txt" || true
+      echo "players that rested behind Home: $rests" | tee -a "$OUT/live-multiview-behind.txt"
+      [ "$rests" -ge 2 ] || fail "Live TV's multiview kept playing behind Home ($rests of 2 players let go)"
+      adb shell am start -W -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
+      for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")" -gt "$n0" ] && break; sleep 0.5; done
+      [ "$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")" -gt "$n0" ] || echo "::warning::the multiview did not play again as the film app came back"
+    fi
     key BACK; sleep 2
   else
     echo "::warning::no Add to multiview in the channel menu"
@@ -1688,6 +1705,7 @@ adb logcat -d -b events 2>/dev/null | grep -E "am_anr|am_proc_died|am_kill|am_cr
 if [ -s "$OUT/yt-process.txt" ]; then echo "::warning::The OS app's process was stopped during the YouTube steps: $(head -2 "$OUT/yt-process.txt" | tr '\n' ' ' | cut -c1-220)"; fi
 fi
 
+faults_judge
 
 # The OS app's own journal (OsHealth: its crashes and ends, which a step's logcat -c can't clear)
 adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null \
