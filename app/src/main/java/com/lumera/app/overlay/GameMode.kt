@@ -42,11 +42,12 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             if (game == pkg) return
             val first = game == null
             // the time on the game before, as another takes the front
-            game?.let { OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
+            game?.let { addTime(it) }
             if (!first) OsGames.since = android.os.SystemClock.elapsedRealtime()
             game = pkg
             OsGames.inFront = pkg
             if (first) OsGames.since = android.os.SystemClock.elapsedRealtime()
+            hear(true)
             apply(announce = first)
             // Instant replay keeps the last half minute of it from now on; not of a PC's stream,
             // whose 4K HDR picture mirrored again weighs on the box and records washed out (the
@@ -109,7 +110,8 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         GameBar.wentAway()
         // (a classic game left: its saves copied out of RetroArch's own data, beside the games)
         game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" }?.let { com.lumera.app.os.RetroLibrary.backupSaves(context, it) }
-        game?.let { if (OsGames.since > 0L) OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
+        hear(false)
+        game?.let { addTime(it) }
         if (game != null) GameClips.gameChanged(context, null)
         game = null
         OsGames.inFront = null
@@ -117,6 +119,37 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         OsGames.playing = null
         OsGames.lightAll(context)
         if (unhold()) Log.i(TAG, "off")
+    }
+
+    private fun addTime(pkg: String) {
+        if (OsGames.since > 0L) OsGames.addPlay(context, pkg, android.os.SystemClock.elapsedRealtime() - OsGames.since)
+    }
+
+    // The screen off with the game still in front (the box put to sleep from it) isn't play: its time
+    // is added as the screen goes and runs on from the wake. A night of it was "Played 10 h this week",
+    // and past a day the evening's own play was lost with it (the speed critic, round 16)
+    private val screen = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: android.content.Intent) {
+            val pkg = game ?: return
+            if (intent.action == android.content.Intent.ACTION_SCREEN_OFF) {
+                addTime(pkg)
+                OsGames.since = 0L
+            } else if (OsGames.since == 0L) OsGames.since = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+    private var hearing = false
+
+    /** Follows the screen while a game is in front. */
+    private fun hear(on: Boolean) {
+        if (on == hearing) return
+        hearing = on
+        runCatching {
+            if (on) androidx.core.content.ContextCompat.registerReceiver(
+                context, screen,
+                android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF).apply { addAction(android.content.Intent.ACTION_SCREEN_ON) },
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+            ) else context.unregisterReceiver(screen)
+        }.onFailure { Log.w(TAG, "the screen can't be followed: ${it.message}") }
     }
 
     private fun unhold(): Boolean {

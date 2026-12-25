@@ -642,7 +642,7 @@ class HomeViewModel @Inject constructor(
                     logo = enrichment.logo,
                     description = enrichment.description,
                     releaseInfo = enrichment.releaseInfo,
-                    imdbRating = enrichment.rating?.let { String.format("%.1f", it) },
+                    imdbRating = enrichment.rating?.let { String.format(java.util.Locale.US, "%.1f", it) },
                     runtime = enrichment.runtimeMinutes?.let { "${it}m" },
                     genres = enrichment.genres.ifEmpty { null }
                 )

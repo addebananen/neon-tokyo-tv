@@ -800,6 +800,9 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun closeNow() {
         CcShown.on = false
+        // (the panel was gone, but Settings and the number keys stayed swallowed after a Power off
+        // from here, until something else opened it: the speed critic, round 16)
+        model.poweringOff = false
         stopOpening()
         model.still = null
         shortcutPage = null

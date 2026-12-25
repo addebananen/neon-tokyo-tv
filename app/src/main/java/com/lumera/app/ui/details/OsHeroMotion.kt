@@ -25,6 +25,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 /** Whether a player is on the screen (a film or a trailer): then no title page plays its trailer behind it. */
 object OsPlayerOnScreen {
@@ -113,6 +114,8 @@ internal fun OsHeroMotion(youtubeKey: String?, active: Boolean, keys: androidx.c
         }
         delay(REST_MS)
         val u = url ?: runCatching { com.lumera.app.data.trailer.YouTubeExtractor().extractPlaybackSource(youtubeKey)?.videoUrl }.getOrNull()
+        // (a key pressed meanwhile starts this over: a cancelled look-up isn't "no trailer")
+        ensureActive()
         if (u.isNullOrBlank()) {
             unplayable = true
             android.util.Log.i("NeonFilm", "hero trailer: none found")

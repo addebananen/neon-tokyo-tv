@@ -921,9 +921,7 @@ object RetroLibrary {
     private fun keepScene(context: Context, game: Game, raw: ByteArray) {
         val small = scaled(raw, 720) ?: return
         runCatching {
-            val f = sceneFile(context, game)
-            f.parentFile?.mkdirs()
-            f.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            com.lumera.app.data.WholeFile.write(sceneFile(context, game)) { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
         scenes.put(game.path, small.asImageBitmap())
         Log.i(TAG, "scene for ${game.name} (${small.width}x${small.height})")
@@ -969,7 +967,8 @@ object RetroLibrary {
         scenes.get(game.path)?.let { return it }
         val f = sceneFile(context, game)
         if (!f.exists()) return null
-        val image = runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.asImageBitmap() ?: return null
+        // (a file no picture comes out of, cut by a power cut: fetched again)
+        val image = runCatching { BitmapFactory.decodeFile(f.path) }.onSuccess { if (it == null) f.delete() }.getOrNull()?.asImageBitmap() ?: return null
         scenes.put(game.path, image)
         return image
     }
@@ -982,7 +981,7 @@ object RetroLibrary {
         arts.get(game.path)?.let { return it }
         val own = artFile(context, game)
         if (!own.exists()) return null
-        val image = runCatching { BitmapFactory.decodeFile(own.path) }.getOrNull()?.asImageBitmap() ?: return null
+        val image = runCatching { BitmapFactory.decodeFile(own.path) }.onSuccess { if (it == null) own.delete() }.getOrNull()?.asImageBitmap() ?: return null
         arts.put(game.path, image)
         return image
     }
@@ -1021,11 +1020,7 @@ object RetroLibrary {
         fun keep(game: Game, raw: ByteArray?) {
             val small = raw?.let { scaled(it, ART_PX) }
             if (small == null) { missing += game.path; return }
-            val own = artFile(context, game)
-            runCatching {
-                own.parentFile?.mkdirs()
-                own.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            }
+            runCatching { com.lumera.app.data.WholeFile.write(artFile(context, game)) { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
             arts.put(game.path, small.asImageBitmap())
             came++
         }
@@ -1113,7 +1108,7 @@ object RetroLibrary {
     private fun nameAs(context: Context, path: String, name: String) {
         val all = namedAs(context) + (path to name)
         namedAs = all
-        runCatching { namesFile(context).writeText(all.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
+        runCatching { com.lumera.app.data.WholeFile.text(namesFile(context), all.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
         Log.i(TAG, "${path.substringAfterLast('/')} is called $name")
     }
 

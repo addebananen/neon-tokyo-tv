@@ -144,19 +144,19 @@ object LiveTv {
             describe(e)
         }
         if (problem != null) return@withContext problem
-        secure?.edit()?.clear()?.apply {
-            when (source) {
-                is IptvSource.Xtream -> putString("kind", "xtream").putString("server", source.server.trim())
-                    .putString("user", source.username.trim()).putString("pass", source.password)
-                is IptvSource.M3u -> putString("kind", "m3u").putString("url", source.url.trim()).putString("epg", source.epgUrl.trim())
-            }
-        }?.commit()
-        dir.listFiles()?.forEach { it.delete() }
-        VodLibrary.forget()
-        prefs?.edit()?.remove("channels.at")?.remove("guide.at")?.apply()
-        _guide.value = emptyMap()
-        // A new service: its own channels are tuned in, not the old ones kept on screen meanwhile
-        _state.value = State.Loading
+        synchronized(keeping) {
+            era++
+            secure?.edit()?.clear()?.apply {
+                when (source) {
+                    is IptvSource.Xtream -> putString("kind", "xtream").putString("server", source.server.trim())
+                        .putString("user", source.username.trim()).putString("pass", source.password)
+                    is IptvSource.M3u -> putString("kind", "m3u").putString("url", source.url.trim()).putString("epg", source.epgUrl.trim())
+                }
+            }?.commit()
+            forgetKept()
+            // A new service: its own channels are tuned in, not the old ones kept on screen meanwhile
+            _state.value = State.Loading
+        }
         null
     }
 
@@ -165,13 +165,31 @@ object LiveTv {
         // The keystore and a big service's files are slow, so they are cleared off the main thread
         withContext(NonCancellable + Dispatchers.IO) {
             init(context)
-            secure?.edit()?.clear()?.commit()
-            dir.listFiles()?.forEach { it.delete() }
-            VodLibrary.forget()
-            prefs?.edit()?.remove("channels.at")?.remove("guide.at")?.apply()
+            synchronized(keeping) {
+                era++
+                secure?.edit()?.clear()?.commit()
+                forgetKept()
+                _state.value = State.Empty
+            }
         }
+    }
+
+    // Goes up as the service is changed or removed. A load under way for the last one then keeps and
+    // shows nothing more: a service removed while its channels were being fetched anew came back,
+    // with its sign-in in their addresses on the disk (the speed critic, round 16)
+    @Volatile private var era = 0
+    private val keeping = Any()
+
+    /** Runs [keep] unless the service has changed since [at]; whether it did. */
+    private inline fun ifStill(at: Int, keep: () -> Unit): Boolean = synchronized(keeping) {
+        if (era == at) { keep(); true } else false
+    }
+
+    private fun forgetKept() {
+        dir.listFiles()?.forEach { it.delete() }
+        VodLibrary.forget()
+        prefs?.edit()?.remove("channels.at")?.remove("guide.at")?.apply()
         _guide.value = emptyMap()
-        _state.value = State.Empty
     }
 
     // ---- Channels and guide ----
@@ -215,49 +233,55 @@ object LiveTv {
         withContext(Dispatchers.IO) {
             letGoOfTheGuide()
             init(context)
+            val at = era
             val source = source(context)
             if (source == null) {
-                _state.value = State.Empty
+                ifStill(at) { _state.value = State.Empty }
                 return@withContext
             }
             val keptIndex = (state.value as? State.Ready)?.index?.takeIf { it.channels.isNotEmpty() }
                 ?: readChannels().takeIf { it.isNotEmpty() }?.let { ChannelIndex.build(it) }
                 ?: ChannelIndex.EMPTY
             val kept = keptIndex.channels
-            if (_guide.value.isEmpty()) readGuide()?.let { _guide.value = it }
+            if (_guide.value.isEmpty()) readGuide()?.let { g -> ifStill(at) { _guide.value = g } }
             guideLetGo = false
             val now = System.currentTimeMillis()
             val channelsAt = prefs?.getLong("channels.at", 0L) ?: 0L
             val stale = force || kept.isEmpty() || now - channelsAt > CHANNELS_FRESH_MS
             var index = keptIndex
             if (stale) {
-                _state.value = if (kept.isEmpty()) State.Loading else State.Ready(keptIndex, refreshing = true)
+                ifStill(at) { _state.value = if (kept.isEmpty()) State.Loading else State.Ready(keptIndex, refreshing = true) }
                 try {
                     val started = System.currentTimeMillis()
                     val fetched = fetchChannels(source)
                     if (fetched.channels.isEmpty()) {
-                        _state.value = State.Failed("The service sent no live channels", keptIndex)
+                        ifStill(at) { _state.value = State.Failed("The service sent no live channels", keptIndex) }
                         return@withContext
                     }
                     _progress.value = "Sorting ${count(fetched.channels.size)} channels"
                     index = ChannelIndex.build(fetched.channels)
-                    writeChannels(fetched.channels)
-                    prefs?.edit()?.putLong("channels.at", now)?.putString("guide.url", fetched.guideUrl)?.apply()
+                    val still = ifStill(at) {
+                        writeChannels(fetched.channels)
+                        prefs?.edit()?.putLong("channels.at", now)?.putString("guide.url", fetched.guideUrl)?.apply()
+                    }
+                    if (!still) return@withContext
                     Log.i(TAG, "${fetched.channels.size} channels in ${index.groups.size} groups, ready in ${System.currentTimeMillis() - started} ms")
                 } catch (e: Throwable) {
                     // An OutOfMemoryError too: a list too big for the TV must not take the app down
                     Log.w(TAG, "Channels could not be fetched: ${e.javaClass.simpleName}")
-                    _state.value = if (kept.isNotEmpty()) State.Ready(keptIndex)
-                    else State.Failed(if (e is Exception) describe(e) else TOO_BIG)
+                    ifStill(at) {
+                        _state.value = if (kept.isNotEmpty()) State.Ready(keptIndex)
+                        else State.Failed(if (e is Exception) describe(e) else TOO_BIG)
+                    }
                     return@withContext
                 } finally {
                     _progress.value = null
                 }
             }
             val channels = index.channels
-            _state.value = State.Ready(index)
+            if (!ifStill(at) { _state.value = State.Ready(index) }) return@withContext
             val guideAt = prefs?.getLong("guide.at", 0L) ?: 0L
-            if (stale || _guide.value.isEmpty() || now - guideAt > GUIDE_FRESH_MS) refreshGuide(source, channels)
+            if (stale || _guide.value.isEmpty() || now - guideAt > GUIDE_FRESH_MS) refreshGuide(source, channels, at)
         }
     }
 
@@ -293,7 +317,7 @@ object LiveTv {
         }
     }
 
-    private fun refreshGuide(source: IptvSource, channels: List<IptvChannel>) {
+    private fun refreshGuide(source: IptvSource, channels: List<IptvChannel>, at: Int) {
         val url = prefs?.getString("guide.url", null)?.takeIf { it.isNotBlank() }
             ?: (source as? IptvSource.Xtream)?.let { XtreamApi.guideUrl(it) }
             ?: return
@@ -306,9 +330,12 @@ object LiveTv {
                 XmlTvParser.parse(unzipped(stream), wanted, now - GUIDE_BEHIND_MS, now + GUIDE_AHEAD_MS, detailUntil = now + GUIDE_DETAIL_MS)
             }
             if (guide.isEmpty()) return
-            _guide.value = guide
-            writeGuide(guide)
-            prefs?.edit()?.putLong("guide.at", now)?.apply()
+            val still = ifStill(at) {
+                _guide.value = guide
+                writeGuide(guide)
+                prefs?.edit()?.putLong("guide.at", now)?.apply()
+            }
+            if (!still) return
             Log.i(TAG, "Guide for ${guide.size} channels, ${guide.values.sumOf { it.size }} programmes, in ${System.currentTimeMillis() - started} ms")
         } catch (e: Throwable) {
             // A guide too big for the TV leaves the channels without one rather than closing the app

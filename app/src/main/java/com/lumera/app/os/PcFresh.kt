@@ -64,7 +64,7 @@ object PcFresh {
             val list = File(into, "applist/${pc.uuid}")
             val before = runCatching { if (list.isFile) list.readText() else null }.getOrNull()
             if (before != xml) {
-                runCatching { list.parentFile?.mkdirs(); list.writeText(xml) }.onSuccess { changed++ }
+                runCatching { com.lumera.app.data.WholeFile.text(list, xml) }.onSuccess { changed++ }
             }
             // (the covers of games Moonlight had none for: one the PC was asked for since)
             val folder = File(into, "boxart/${pc.uuid}")
@@ -75,7 +75,7 @@ object PcFresh {
                 if (File(own, "boxart/${pc.uuid}/${a.id}.png").let { it.isFile && it.length() > 0 }) continue
                 val bytes = get(base, "appasset", "appid=${a.id}&AssetType=2&AssetIdx=0", pc, id) ?: continue
                 if (bytes.size < 64) continue
-                runCatching { folder.mkdirs(); f.writeBytes(bytes) }
+                runCatching { com.lumera.app.data.WholeFile.write(f) { it.write(bytes) } }
                 art++
             }
             Log.i(TAG, "${pc.name}: ${apps.size} games asked of the PC" + if (before != xml) " (changed)" else "")

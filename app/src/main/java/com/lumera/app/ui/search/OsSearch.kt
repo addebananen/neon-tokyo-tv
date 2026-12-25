@@ -1626,20 +1626,23 @@ internal object VoiceSearch {
     }.getOrDefault(false).also { kept = it }
 }
 
-/** The last searches that led somewhere (a title or video opened), newest first, five at most. */
+/** The last searches of a profile that led somewhere (a title or video opened), newest first, five at most. */
 internal object RecentSearches {
     private fun prefs(c: android.content.Context) = c.applicationContext.getSharedPreferences("os_search", android.content.Context.MODE_PRIVATE)
+    // (each profile's own: another profile saw them before the speed critic's round 16)
+    private fun key(c: android.content.Context) =
+        "recent." + c.applicationContext.getSharedPreferences("profile_configuration_prefs", android.content.Context.MODE_PRIVATE).getInt("last_active_profile_id", 0)
     fun list(c: android.content.Context): List<String> =
-        prefs(c).getString("recent", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        prefs(c).getString(key(c), "").orEmpty().split('\n').filter { it.isNotBlank() }
     fun add(c: android.content.Context, query: String) {
         val q = query.trim()
         if (q.length < 2) return
         val l = (listOf(q) + list(c).filterNot { it.equals(q, ignoreCase = true) }).take(5)
-        prefs(c).edit().putString("recent", l.joinToString("\n")).apply()
+        prefs(c).edit().putString(key(c), l.joinToString("\n")).apply()
     }
     fun remove(c: android.content.Context, query: String) {
         val l = list(c).filterNot { it.equals(query.trim(), ignoreCase = true) }
-        prefs(c).edit().putString("recent", l.joinToString("\n")).apply()
+        prefs(c).edit().putString(key(c), l.joinToString("\n")).apply()
     }
 }
 

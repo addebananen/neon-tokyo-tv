@@ -153,8 +153,7 @@ object SteamArt {
         val k = minOf(1f, maxW / b.width.toFloat(), maxH / b.height.toFloat())
         val small = if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) else b
         return runCatching {
-            to.parentFile?.mkdirs()
-            to.outputStream().use { small.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (png) 100 else 88, it) }
+            com.lumera.app.data.WholeFile.write(to) { small.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (png) 100 else 88, it) }
             true
         }.getOrDefault(false)
     }

@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
@@ -605,11 +606,13 @@ class YtModel(private val scope: CoroutineScope) {
             } else null
             val own = if (signedIn && mood == null) launch {
                 val all = runCatching { YtEngine.playlists() }.getOrNull()
+                ensureActive()
                 val card = HomeRows.liked(all)
                 playlists = all?.let { p -> p.copy(title = osEn("Dina spellistor", "Your playlists"), items = p.items.filterNot { it === card }) }?.takeIf { it.items.isNotEmpty() }
                 publish(true)
                 if (card != null) {
                     val row = runCatching { YtEngine.open(card) }.getOrNull()
+                    ensureActive()
                     if (row != null) {
                         liked = row.copy(title = if (HomeRows.isMusicLikes(card)) osEn("Gillade låtar", "Liked songs") else osEn("Gillade videor", "Liked videos"))
                     } else {
@@ -631,6 +634,9 @@ class YtModel(private val scope: CoroutineScope) {
                         }
                     }
                 }.getOrDefault(emptyList())
+                // (another mood picked meanwhile: a cancelled ask isn't one that sent nothing. It put
+                // the last mood's chip back over the new one: the speed critic, round 16)
+                ensureActive()
                 ytmCame = true
                 if (mood == null && YtMusicApi.moods.isNotEmpty()) musicMoods.value = YtMusicApi.moods
                 // (a mood that didn't come keeps the shelves on screen and its chip goes back:
@@ -650,7 +656,7 @@ class YtModel(private val scope: CoroutineScope) {
                     rows = (rows + chunk).distinctBy { r -> r.title + r.items.firstOrNull()?.key }
                     publish(true)
                 }
-            }.onFailure { Log.w(tag, "Music failed", it) }
+            }.onFailure { ensureActive(); Log.w(tag, "Music failed", it) }
             own?.join()
             ytm?.join()
             holdOff?.cancel()
@@ -668,9 +674,12 @@ class YtModel(private val scope: CoroutineScope) {
         jobs[library] = scope.launch {
             val askedAt = System.currentTimeMillis()
             val rows = mutableListOf<YtRow>()
+            // (a switch of account cancels this: nothing of the last account's is put on after it)
             runCatching { YtEngine.history() }.getOrNull()?.let { rows += it.copy(title = osEn("Historik", "History")) }
+            ensureActive()
             library.value = Feed(rows.toList(), loading = true, loadedAt = System.currentTimeMillis())
             runCatching { YtEngine.playlists() }.getOrNull()?.let { rows += it.copy(title = osEn("Spellistor", "Playlists")) }
+            ensureActive()
             library.value = Feed(rows.toList(), loading = true, loadedAt = System.currentTimeMillis())
             runCatching {
                 YtEngine.playlistRows().collect { chunk ->
@@ -678,6 +687,7 @@ class YtModel(private val scope: CoroutineScope) {
                     library.value = Feed(rows.distinctBy { it.title }.take(16), loading = true, loadedAt = System.currentTimeMillis())
                 }
             }
+            ensureActive()
             library.value = Feed(rows.distinctBy { it.title }.take(16), loading = false, loadedAt = System.currentTimeMillis(),
                 error = if (rows.isEmpty()) emptyAccountNote(askedAt, osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), "Nothing in your library yet") else null)
         }
@@ -690,6 +700,7 @@ class YtModel(private val scope: CoroutineScope) {
             val askedAt = System.currentTimeMillis()
             val channels = runCatching { YtEngine.subscribedChannels() }.getOrNull()?.copy(title = osEn("Dina kanaler", "Your channels"))
             val videos = runCatching { YtEngine.subscriptions() }.getOrNull()
+            ensureActive()
             // The newest videos, cut into rows of six so the D-pad can walk them like the home feed
             val chunks = videos?.items.orEmpty().chunked(6).mapIndexed { i, part ->
                 YtRow(if (i == 0) osEn("Senaste från dina kanaler", "Latest from your channels") else "", part, if (i == videos!!.items.chunked(6).lastIndex) videos.raw else null, videos.type)

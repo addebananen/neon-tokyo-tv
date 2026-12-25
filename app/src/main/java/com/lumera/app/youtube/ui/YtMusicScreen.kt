@@ -154,6 +154,7 @@ private const val REST_AFTER_MS = 45_000L
  * The moving parts (record, floor) only run while music plays and are drawn in their own layers,
  * so the rest of the screen is never redrawn by them.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit, onPartyOptions: () -> Unit = {}, onOpen: (YtVideo) -> Unit = {}) {
     val context = LocalContext.current

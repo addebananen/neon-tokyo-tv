@@ -520,7 +520,7 @@ private class PitchSpec(private val keyline: Float, private val pitch: Float) : 
 }
 
 /** A row's name over a row of cards that glides along under the focus. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Section(title: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     // Room round the tiles for a focused tile's glow, as on the other tabs

@@ -257,7 +257,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
                     if (_videoPlaybackActive.value) {
-                        airPlayVideoPlayer.setPlaying(true)
+                        setVideoPlaying(true)
                         return
                     }
                     _setPlaying(true)
@@ -682,6 +682,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     fun setVideoPlaying(playing: Boolean) {
+        if (playing) _takeFocus()
         airPlayVideoPlayer.setPlaying(playing)
     }
 
@@ -714,6 +715,8 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         _videoPlaybackActive.value = false
         airPlayVideoPlayer.stop()
         if (!_audioOnly.value) mediaSession?.isActive = false
+        // (Neon Tokyo: a video that came with no sound session of its own gives the sound back here)
+        if (!_playing.value && !_mirroringActive.value) _leaveFocus()
         log(message)
     }
 
@@ -758,6 +761,9 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         _videoPlaybackSize.value = null
         _videoTitle.value = ""
         _videoPlaybackActive.value = true
+        // (Neon Tokyo: the video's sound and the phone's silent session beside it are one owner of the
+        // sound. The player asked for it on its own, and each paused the other: the speed critic, round 16)
+        _takeFocus()
         airPlayVideoPlayer.play(location, startPositionSeconds)
         // claim media-button routing for keys that arrive as media-session events
         mediaSession?.isActive = true
@@ -769,6 +775,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     override fun onVideoRate(rate: Float) {
+        if (rate > 0f) _takeFocus()
         airPlayVideoPlayer.setRate(rate)
     }
 
@@ -788,7 +795,10 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
                 // (something on the box plays now: the phone is asked to pause its music)
                 if (change == AudioManager.AUDIOFOCUS_LOSS) {
                     _focusHeld = false
-                    if (_audioOnly.value && _connectionCount.value > 0 && _playing.value) {
+                    if (_videoPlaybackActive.value) {
+                        log("sound: something else plays, the video is paused")
+                        airPlayVideoPlayer.setPlaying(false)
+                    } else if (_audioOnly.value && _connectionCount.value > 0 && _playing.value) {
                         log("sound: something else plays, the sender is asked to pause")
                         _setPlaying(false)
                         dacpController?.pause()
@@ -798,6 +808,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             .build()
     }
     @Volatile private var _focusHeld = false
+    @Volatile private var _pausedAt = 0L
 
     private fun _takeFocus() {
         if (_focusHeld) return
@@ -1009,6 +1020,11 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         _durationMs.value = durMs
         _progressBaseMs = posMs
         _progressBaseTime = SystemClock.elapsedRealtime()
+        // (Neon Tokyo: play pressed on the phone after a pause takes the sound back. Not within two
+        // seconds of it, which is late news from before the pause, nor for the silence beside a video)
+        if (!_playing.value && !_videoPlaybackActive.value && _connectionCount.value > 0 &&
+            SystemClock.elapsedRealtime() - _pausedAt > 2_000
+        ) _takeFocus()
         _playing.value = true
         _updatePlaybackState()
         _refreshDacpPlayer()
@@ -1071,6 +1087,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     private fun _setPlaying(playing: Boolean) {
         // (Neon Tokyo: going on again after something else took the sound takes it back)
         if (playing && _connectionCount.value > 0) _takeFocus()
+        val wasPlaying = _playing.value
         _playing.value = playing
         _refreshDacpPlayer()
         if (playing) {
@@ -1078,6 +1095,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             _progressBaseMs = _positionMs.value
             _progressBaseTime = SystemClock.elapsedRealtime()
         } else {
+            if (wasPlaying) _pausedAt = SystemClock.elapsedRealtime()
             // freeze position
             _positionMs.value = currentPositionMs()
             _progressBaseTime = 0
