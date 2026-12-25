@@ -73,4 +73,24 @@ class YtSeriesTest {
         assertEquals("The Ferry: Harbour Days #2", osTitle("The Ferry: Harbour Days #2 #harbour #ferry2go"))
         assertEquals("Fog over the pier", osTitle("Fog over the pier #4k #2morrow"))
     }
+
+    @Test
+    fun theFirstOfTheShowIsFoundFromAnyOfIt() {
+        assertTrue(YtSeries.hasFirst("Harbour Days Ep. 5 - The Ferry"))
+        assertTrue(YtSeries.hasFirst("Harbour Days S02E01"))
+        assertFalse(YtSeries.hasFirst("Harbour Days Ep. 1 - Rope"))
+        assertFalse(YtSeries.hasFirst("A day at the harbour"))
+        assertEquals("Harbour Days episode 1", YtSeries.firstQuery("Harbour Days Ep. 5 - The Ferry"))
+        assertEquals("Harbour Days S1 E1", YtSeries.firstQuery("Harbour Days S02E05 The Ferry"))
+        assertEquals("Harbour Days 1", YtSeries.firstQuery("The Ferry: Harbour Days #12"))
+        assertNull(YtSeries.firstQuery("Harbour Days Ep. 1 - Rope"))
+        val five = v("5", "Harbour Days Ep. 5 - The Ferry")
+        val row = listOf(v("6", "Harbour Days Ep. 6 - The Lighthouse"), v("2", "Harbour Days Ep. 2 - Tide"), v("o", "Kitchen Days Ep. 1"), v("1", "Harbour Days Ep. 1 - Rope"), five)
+        assertEquals("1", YtSeries.first(five, row)?.id)
+        // The second is not the first, and another channel's first is not this one's
+        assertNull(YtSeries.first(five, row.filter { it.id != "1" }))
+        assertNull(YtSeries.first(five, listOf(v("1", "Harbour Days Ep. 1 - Rope", channel = "UCother"))))
+        assertEquals("Start from the first episode", YtSeries.firstWord("Harbour Days Ep. 5"))
+        assertEquals("Start from the first part", YtSeries.firstWord("Building a boat, part 3"))
+    }
 }

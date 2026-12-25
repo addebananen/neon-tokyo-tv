@@ -3823,6 +3823,19 @@ object YtPlayback {
         if (s.shorts) { if (_state.value.upNext.isNotEmpty()) app?.let { next(it, skipped = true) } else hold() }
     }
 
+    /** Neon Tokyo OS: the player's More: the first episode of what plays, in its place (it goes on through the rest). */
+    fun fromFirst(context: Context) {
+        val s = _state.value
+        val v = s.video ?: return
+        say("Finding the first one\u2026")
+        scope.launch {
+            val title = v.title.takeIf { YtSeries.hasFirst(it) } ?: s.title
+            val first = YtSeries.findFirst(v.copy(channelId = v.channelId ?: s.channelId), title)
+            if (_state.value.video?.id != v.id) return@launch
+            if (first == null) say("The first one wasn\u2019t found on the channel") else playInMode(context, first)
+        }
+    }
+
     /** Neon Tokyo OS: a channel let back from the player's More: the rows are made again. */
     val channelLetBack = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 4)
 

@@ -755,6 +755,13 @@ class YouTubeActivity : ComponentActivity() {
                 // function critic round 41)
                 model.toast(if (YtEngine.account.value != null) "$name can be recommended again here. Your YouTube account keeps its own choice" else "$name can be recommended again")
             }
+            com.lumera.app.youtube.ui.CardAction.FromFirst -> {
+                model.toast("Finding the first one\u2026")
+                lifecycleScope.launch {
+                    val first = YtSeries.findFirst(video)
+                    if (first != null) openCard(first, null, false) else model.toast("The first one wasn\u2019t found on the channel")
+                }
+            }
             com.lumera.app.youtube.ui.CardAction.Restore -> {
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, false)
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.DISLIKED, video, false)
@@ -1268,6 +1275,8 @@ class YouTubeActivity : ComponentActivity() {
             val left = intent.getIntExtra("seek_left", 2_500).toLong().also { intent.removeExtra("seek_left") }
             YtPlayback.playerOrNull?.let { p -> if (p.duration > left + 2_500) p.seekTo(p.duration - left) }
         }
+        // Neon Tokyo OS test hook: the player's More, "Start from the first episode"
+        if (intent?.getBooleanExtra("from_first", false) == true && ciBox) { intent.removeExtra("from_first"); YtPlayback.fromFirst(this) }
         // Neon Tokyo OS test hook: hours with no key pressed (the CI's shot of "Still watching?")
         if (intent?.hasExtra("bedtime") == true && ciBox) { YtNight.testBedtime = intent.getBooleanExtra("bedtime", false); intent.removeExtra("bedtime") }
         if (intent?.getBooleanExtra("night_test", false) == true && ciBox) { intent.removeExtra("night_test"); YtNight.test() }

@@ -79,13 +79,39 @@ internal object YtSeries {
     }
 
     /** What to ask the channel for, to find the episode after [title]'s (null: it is none). */
-    fun query(title: String): String? {
-        val e = of(title) ?: return null
+    fun query(title: String): String? = of(title)?.let { ask(title, it, it.season, it.number + 1) }
+
+    /** Whether [title] is an episode with others before it, so its first can be gone to. */
+    fun hasFirst(title: String): Boolean = of(title)?.let { it.number > 1 || it.season > 1 } == true
+
+    /** What to ask the channel for, to find the first episode of what [title] is one of (null: it is none, or the first itself). */
+    fun firstQuery(title: String): String? = of(title)?.takeIf { hasFirst(title) }?.let { ask(title, it, if (it.season > 0) 1 else 0, 1) }
+
+    /** The first episode of what [video] is one of, among [among] (null: it isn't there). */
+    fun first(video: YtVideo, among: List<YtVideo>, title: String = video.title): YtVideo? {
+        val now = of(title) ?: return null
+        return among.asSequence().filter { it.playable && !it.isShorts && !it.isLive && !it.isUpcoming && it.id != video.id }
+            .filter { video.channelId == null || it.channelId == null || it.channelId == video.channelId }
+            .mapNotNull { v -> of(v.title)?.takeIf { it.number <= 1 && it.season <= 1 && it.order < now.order && kin(now, it) }?.let { it to v } }
+            .minByOrNull { it.first.order }?.second
+    }
+
+    /** The first episode of what [video] is one of, looked for on its channel (null: not found, or no answer). */
+    suspend fun findFirst(video: YtVideo, title: String = video.title): YtVideo? {
+        val ask = firstQuery(title) ?: return null
+        val channel = video.channelId ?: runCatching { YtEngine.metadata(video) }.getOrNull()?.channelId ?: return null
+        val hits = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { YtEngine.channelSearch(channel, ask) }.getOrNull() }?.items.orEmpty()
+        val found = first(video.copy(channelId = channel), hits, title)
+        Log.i("NeonYouTube", "series: the first of ${video.id} is ${found?.id ?: "not"} among ${hits.size} of its channel's for \"${ask.take(60)}\"")
+        return found
+    }
+
+    private fun ask(title: String, e: Episode, season: Int, number: Int): String? {
         val hit = listOf(SEASON_EPISODE, CROSS, WORD, OF, HASH).firstNotNullOfOrNull { it.find(title) } ?: return null
         val parts = title.split(SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
         val mine = parts.firstOrNull { hit.value.trim() in it } ?: ""
         val name = mine.substringBefore(hit.value.trim()).trim(' ', '-', '\u2013', '(', '[', ',').ifBlank { parts.filter { it != mine }.maxByOrNull { it.length }.orEmpty() }
-        val count = if (e.kind.startsWith("of") || e.kind == "#") "${e.number + 1}" else if (e.season > 0) "S${e.season} E${e.number + 1}" else "${e.kind} ${e.number + 1}"
+        val count = if (e.kind.startsWith("of") || e.kind == "#") "$number" else if (season > 0) "S$season E$number" else "${e.kind} $number"
         return "${name.take(60)} $count".trim()
     }
 
@@ -96,6 +122,9 @@ internal object YtSeries {
         "lesson", "lecture" -> "Next lesson"
         else -> "Next episode"
     }
+
+    /** "Start from the first episode", or part, chapter, lesson, as [title] counts. */
+    fun firstWord(title: String): String = "Start from the first " + nextWord(title).removePrefix("Next ")
 
     // ---- What comes after the episodes seen to their end, for Continue watching ----
 

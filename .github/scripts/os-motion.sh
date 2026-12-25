@@ -1259,6 +1259,12 @@ if [ ${#YTS[@]} -gt 0 ]; then
   sleep 6
   yt_log | grep -E "series: " | tail -n 5 > "$OUT/yt-series.txt" 2>&1 || true
   grep -qE "series: [1-9][0-9]* episodes" "$OUT/yt-series.txt" || echo "::warning::An episode's next one was not found ($(tr '\n' ' ' < "$OUT/yt-series.txt" | cut -c1-200))"
+  # (and from the second episode back to the first, as the player's More offers it)
+  sleep 6
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez from_first true > /dev/null 2>&1
+  for i in $(seq 1 14); do yt_log | grep -q "series: the first of" && break; sleep 1; done
+  yt_log | grep -E "series: the first of" | tail -n 2 >> "$OUT/yt-series.txt" 2>&1 || true
+  grep -qE "series: the first of [^ ]+ is O5nskjZ_GoI" "$OUT/yt-series.txt" || echo "::warning::The first episode was not found from a later one ($(tail -n 1 "$OUT/yt-series.txt" | cut -c1-200))"
   key BACK; sleep 1
 fi
 

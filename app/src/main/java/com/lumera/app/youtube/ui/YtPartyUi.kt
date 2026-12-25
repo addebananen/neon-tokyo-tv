@@ -165,6 +165,14 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit, onKeep: (List<c
                         modifier = Modifier.height(if (os) 40.dp else 44.dp).onFocusChanged { if (it.isFocused) ruleFocused = 4 else if (ruleFocused == 4) ruleFocused = -1 }) {
                         YtParty.setGuestPause(p?.guestPause != true)
                     }
+                    // Neon Tokyo OS: the fade Now Playing's menu has, where the night is set up
+                    if (os) {
+                        val fade by com.lumera.app.youtube.YtPlayback.songFadeSeconds.collectAsState()
+                        PickRow(PickItem(5, "Fade between songs", if (fade == 0) "Off" else "$fade s"), on = false, more = false, dot = false,
+                            modifier = Modifier.height(40.dp).onFocusChanged { if (it.isFocused) ruleFocused = 5 else if (ruleFocused == 5) ruleFocused = -1 }) {
+                            com.lumera.app.youtube.YtPlayback.songFadeNext(context)
+                        }
+                    }
                     // Who gets in: the typed code (it knocks, the TV lets it in) or the QR alone
                     var joinFocused by remember { mutableStateOf(false) }
                     PickRow(PickItem(3, "Joining", if (p?.scanOnly == true) "QR only" else "Code or QR"), on = false, more = false, dot = false,
@@ -181,6 +189,7 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit, onKeep: (List<c
                             ruleFocused == 1 -> "Guests\u2019 songs play in the order they come."
                             ruleFocused == 4 && p?.guestPause == true -> "Any guest pauses and plays the music from their phone."
                             ruleFocused == 4 -> "Phones can\u2019t pause; the remote still can."
+                            ruleFocused == 5 -> "One song fades out as the next comes in, never inside an album. OK steps through 3, 6 and 10 s."
                             // (Adding songs is for tonight only, not kept for the next party, and
                             // says so only while it has focus: function critic round 16)
                             ruleFocused == 2 && p?.paused != true -> "Guests add songs from their phones. OK closes it for this party."

@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -290,6 +291,7 @@ fun YtSearch(
             )
             Spacer(Modifier.height(10.dp))
             val showingHistory = query.isBlank()
+            val guestNow by com.lumera.app.youtube.YtGuest.on.collectAsState()
             val lines = if (showingHistory) history.take(6) else suggestions
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (showingHistory && lines.isNotEmpty()) item(key = "h") {
@@ -297,6 +299,11 @@ fun YtSearch(
                 }
                 itemsIndexed(lines, key = { _, s -> (if (showingHistory) "h:" else "s:") + s }) { _, s ->
                     SuggestionLine(s, if (showingHistory) Icons.Rounded.History else Icons.Rounded.Search, query) { go(s) }
+                }
+                // Neon Tokyo OS: what a phone can do here, told where the typing is slow (gap critic,
+                // 25 Dec: the phone's keyboard and Cast were there and nobody would find them)
+                if (com.lumera.app.os.NeonOs.active && showingHistory && channel == null && !guestNow) item(key = "phone") {
+                    SuggestionLine("Send from your phone", Icons.Rounded.Smartphone, "") { model.push(com.lumera.app.youtube.YtScreen.LinkPhone) }
                 }
                 if (showingHistory && lines.isNotEmpty()) item(key = "clear") {
                     SuggestionLine(osEn("Rensa sökhistoriken", "Clear search history"), Icons.Rounded.Clear, "", muted = true) {

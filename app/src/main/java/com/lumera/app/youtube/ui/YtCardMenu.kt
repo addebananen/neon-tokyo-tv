@@ -159,7 +159,9 @@ enum class CardAction {
     /** Neon Tokyo OS: a card of the TV's own playlist played from its first (the Library's row of them). */
     PlayList,
     /** Neon Tokyo OS: the card's channel never recommended on this TV, or let back (function critic round 39). */
-    NotChannel, RestoreChannel
+    NotChannel, RestoreChannel,
+    /** Neon Tokyo OS: an episode's card: the first one of its show, found on its channel ([com.lumera.app.youtube.YtSeries]). */
+    FromFirst
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -347,6 +349,9 @@ private fun actionsFor(
         }
         else -> {
             add(CardAction.Play to "Play")
+            // (Neon Tokyo OS: an episode met in the middle of its show: gap critic, 25 Dec)
+            if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive && !video.isShorts && com.lumera.app.youtube.YtSeries.hasFirst(video.title))
+                add(CardAction.FromFirst to com.lumera.app.youtube.YtSeries.firstWord(video.title))
             add(CardAction.Listen to "Listen (sound only)")
             // (Neon Tokyo OS: with nothing playing too, then starting it, a video as a video:
             // function critic round 15 found a video's queue rows missing until something played)

@@ -165,6 +165,7 @@ private const val MORE_CHAT_PLACE = 109
 private const val MORE_NO_COMMENTS = 104
 private const val MORE_NOT_INTERESTED = 106
 private const val MORE_NOT_CHANNEL = 107
+private const val MORE_FROM_FIRST = 110
 /** Neon Tokyo OS: the settings' Autoplay switch (a key past the menus', as the More sheet's switches are). */
 private const val SET_AUTOPLAY = 103
 /** Neon Tokyo OS: the settings' sleep timer row, OK stepping through its times (function critic round 15). */
@@ -1098,6 +1099,7 @@ fun YtPlayerScreen(
                     MORE_NO_COMMENTS -> if (YtPlayback.detailsOf.value != now.video?.id) YtPlayback.refreshDetails()
                     MORE_NOT_INTERESTED -> { YtPlayback.notInterested(); closeMenu() }
                     MORE_NOT_CHANNEL -> { YtPlayback.notChannel(); closeMenu() }
+                    MORE_FROM_FIRST -> { YtPlayback.fromFirst(context); closeMenu() }
                     else -> openMenu(Menu.values()[key], fromSettings = true)
                 }
             }
@@ -1598,7 +1600,8 @@ private fun ControlDeck(
                         ) { YtPlayback.sleepNext() }
                     }
                     DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked, disc = side) { YtPlayback.toggleLike() }
-                    DeckButton(Icons.Rounded.Headphones, osEn("Lyssna", "Listen"), disc = side, onClick = onListen)
+                    // (what it does in its own words: "Listen" alone was never pressed; gap critic, 25 Dec)
+                    DeckButton(Icons.Rounded.Headphones, osEn("Lyssna", "Sound only"), disc = side, onClick = onListen)
                     // Neon Tokyo OS: the subtitles button's place is held from the first frame, so the
                     // buttons beside it never shift when the video's subtitles become known
                     val ccIn by animateFloatAsState(if (now.captions.isNotEmpty()) 1f else 0f, tween(200), label = "ccIn")
@@ -2483,6 +2486,10 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
     val rows = buildList {
         add(PickItem(Menu.Description.ordinal, "Description", listOf(now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString("  ·  ").ifBlank { null }))
         if (now.chapters.isNotEmpty()) add(PickItem(Menu.Chapters.ordinal, "Chapters", "${now.chapters.size}"))
+        // (an episode met in the middle of its show: gap critic, 25 Dec)
+        val counted = now.video?.title?.takeIf { com.lumera.app.youtube.YtSeries.hasFirst(it) } ?: now.title
+        if (com.lumera.app.os.NeonOs.active && !now.music && !now.shorts && now.video?.isLive == false && com.lumera.app.youtube.YtSeries.hasFirst(counted))
+            add(PickItem(MORE_FROM_FIRST, com.lumera.app.youtube.YtSeries.firstWord(counted), toggle = true))
         if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
         // (always named, saying why when there are none to open: looks critic round 13 found More
         // two rows long, the comments gone without a word)
