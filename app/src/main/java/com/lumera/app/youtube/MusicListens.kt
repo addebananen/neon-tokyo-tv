@@ -466,7 +466,26 @@ internal object MusicListens {
      * "RickAstleyVEVO" gives "Rick Astley", "Mira Vale - Topic" gives "Mira Vale", "Mira Vale feat.
      * Ola Berg" gives "Mira Vale" (function critic round 38 found "More by RickAstleyVEVO").
      */
+    /**
+     * Neon Tokyo OS: duets as YouTube Music links them ("A & B" with a link for each), the whole
+     * written name (squeezed) to its lead: a name split at "&" or "," only where YouTube Music
+     * showed two artists, never a band's (function critic round 40).
+     */
+    private val duets = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 400
+    }
+
+    internal fun learnDuet(written: String, lead: String) {
+        val key = written.lowercase().filter { it.isLetterOrDigit() }
+        if (key.length < 4 || lead.isBlank() || key == lead.lowercase().filter { it.isLetterOrDigit() }) return
+        synchronized(duets) { duets[key] = lead }
+    }
+
     internal fun leadArtist(name: String): String {
+        if (com.lumera.app.os.NeonOs.active) {
+            val key = name.substringBefore(" - Topic").lowercase().filter { it.isLetterOrDigit() }
+            synchronized(duets) { duets[key] }?.let { return it }
+        }
         var n = name.substringBefore(" - Topic").trim()
         val vevo = n.endsWith("VEVO", ignoreCase = true) && n.length > 4
         if (vevo) n = n.dropLast(4).trim()

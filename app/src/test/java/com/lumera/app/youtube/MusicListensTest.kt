@@ -44,4 +44,14 @@ class MusicListensTest {
         assertEquals(MusicListens.artistKeyOf("Mira Vale"), MusicListens.artistKeyOf("Mira Vale feat. Ola Berg"))
         assertFalse(MusicListens.artistKeyOf("Earth, Wind & Fire") == MusicListens.artistKeyOf("Earth"))
     }
+
+    /** A duet YouTube Music linked as two artists counts as its lead's; a band stays whole (round 40). */
+    @Test
+    fun aLinkedDuetCountsAsItsLead() {
+        if (!com.lumera.app.os.NeonOs.active) return
+        MusicListens.learnDuet("Mira Vale & Ola Berg", "Mira Vale")
+        assertEquals("Mira Vale", MusicListens.leadArtist("Mira Vale & Ola Berg"))
+        assertEquals(MusicListens.artistKeyOf("Mira Vale"), MusicListens.artistKeyOf("Mira Vale & Ola Berg - Topic"))
+        assertEquals("Paper & Lanterns", MusicListens.leadArtist("Paper & Lanterns"))
+    }
 }

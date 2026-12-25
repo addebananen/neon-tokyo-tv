@@ -318,11 +318,19 @@ object YtMusicParse {
 
     /** The first run that leads to an artist's page, else the first plain name after a type word. */
     private fun artistOf(runs: List<Pair<String, JsonObject?>>): Pair<String, String?> {
-        for ((t, nav) in runs) {
-            val b = nav?.obj("browseEndpoint") ?: continue
+        // (Neon Tokyo OS: two or more artists linked one after another, "A & B" or "A, B": learnt as
+        // a duet led by A, so the same names written as one channel elsewhere count as A's; a band
+        // with "&" in its name is one link and stays whole; function critic round 40)
+        val linked = runs.mapIndexedNotNull { i, (t, nav) ->
+            val b = nav?.obj("browseEndpoint") ?: return@mapIndexedNotNull null
             val type = b.obj("browseEndpointContextSupportedConfigs")?.obj("browseEndpointContextMusicConfig")?.str("pageType")
-            if (type == "MUSIC_PAGE_TYPE_ARTIST" || type == "MUSIC_PAGE_TYPE_USER_CHANNEL") return t.trim() to b.str("browseId")
+            if (type == "MUSIC_PAGE_TYPE_ARTIST" || type == "MUSIC_PAGE_TYPE_USER_CHANNEL") Triple(i, t.trim(), b.str("browseId")) else null
         }
+        if (linked.size >= 2) {
+            val between = runs.subList(linked.first().first, linked.last().first + 1).joinToString("") { it.first }
+            if (between.length <= 120 && '\u2022' !in between) MusicListens.learnDuet(between, linked.first().second)
+        }
+        linked.firstOrNull()?.let { return it.second to it.third }
         val words = runs.map { it.first.trim() }.filter { it.isNotEmpty() && it != "•" && it != "&" && it != "," }
         val name = words.firstOrNull { it.lowercase() !in TYPE_WORDS && !TIME.matches(it) && !it.matches(Regex("""^\d{4}$""")) && !it.endsWith(" views") && !it.endsWith(" plays") }
         return (name ?: "") to null
