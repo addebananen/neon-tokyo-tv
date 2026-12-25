@@ -82,8 +82,14 @@ internal object LocalResume {
 
     private const val HIST = "hist"
     private val hist = LinkedHashSet<String>()
+    /** When each was last watched (wall clock), for the search that finds it again ([OwnSearch]). */
+    private val seenAt = HashMap<String, Long>()
+
+    /** When [id] was last watched here (0: not known, watched before the times were kept). */
+    @Synchronized fun whenSeen(id: String): Long { load(); return seenAt[id] ?: 0L }
 
     private fun touch(id: String) {
+        seenAt[id] = System.currentTimeMillis()
         hist.remove(id)
         hist.add(id)
         while (hist.size > MAX) hist.remove(hist.first())
@@ -168,6 +174,7 @@ internal object LocalResume {
         places.clear()
         cards.clear()
         liveKeptAt.clear()
+        seenAt.clear()
         persist()
         version.value++
     }
@@ -239,7 +246,7 @@ internal object LocalResume {
 
     /** Another's set from now on, read when next asked for ([YtGuest]). */
     @Synchronized fun turned() {
-        places.clear(); cards.clear(); liveKeptAt.clear(); hist.clear(); finished.clear()
+        places.clear(); cards.clear(); liveKeptAt.clear(); hist.clear(); finished.clear(); seenAt.clear()
         loaded = false
         version.value++
     }
@@ -264,6 +271,7 @@ internal object LocalResume {
                     kind = YtVideo.Kind.Video, playlistId = null, playlistIndex = 0, raw = null
                 )
                 o.optLong("bt").takeIf { it > 0L }?.let { liveKeptAt[id] = it }
+                o.optLong("w").takeIf { it > 0L }?.let { seenAt[id] = it }
             }
         }
         prefs.getString(HIST, null)?.split(',')?.filter { it.isNotBlank() }?.let { hist.addAll(it) }
@@ -281,7 +289,7 @@ internal object LocalResume {
         val arr = org.json.JSONArray()
         cards.values.forEach { v ->
             arr.put(org.json.JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel)
-                .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs).apply { if (v.badge == "WAS LIVE" || v.badge == "LIVE") put("b", v.badge); liveKeptAt[v.id]?.let { put("bt", it) } })
+                .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs).apply { if (v.badge == "WAS LIVE" || v.badge == "LIVE") put("b", v.badge); liveKeptAt[v.id]?.let { put("bt", it) }; seenAt[v.id]?.let { put("w", it) } })
         }
         runCatching { YtGuest.prefs(ctx, PREFS).edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
     }

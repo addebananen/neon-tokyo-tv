@@ -866,6 +866,23 @@ class YtModel(private val scope: CoroutineScope) {
         channelResults.value = Feed()
     }
 
+    /** Neon Tokyo OS: YouTube Music's songs for a video search that names some, by its words ([search]). */
+    val searchSongs = MutableStateFlow<Pair<String, YtRow>?>(null)
+    private var songsJob: Job? = null
+
+    /** The songs [q] names, one row among the videos: YouTube's own answer leads with a song's video, live takes and covers. */
+    private fun songsFor(q: String) {
+        songsJob?.cancel()
+        if (searchSongs.value?.first != q) searchSongs.value = null
+        if (q.length < 3) return
+        songsJob = scope.launch {
+            val row = runCatching { YtMusicApi.searchKind(q, -1) }.getOrNull()?.firstOrNull() ?: return@launch
+            if (!OwnSearch.musical(q, row.items)) return@launch
+            Log.i("NeonYouTube", "search: ${row.items.size} songs beside the videos for \"${q.take(40)}\"")
+            searchSongs.value = q to YtRow("Songs", row.items.take(12), null, 0)
+        }
+    }
+
     fun search(query: String) {
         val q = query.trim()
         // (Neon Tokyo OS: YouTube Music's chips are below 0, only while the search is the music's)
@@ -879,6 +896,7 @@ class YtModel(private val scope: CoroutineScope) {
         val forMusic = com.lumera.app.os.NeonOs.active && filter <= 0 && searchMusic.value
         // (a filter starts the answer afresh: the last one's cards would stand under the new chips)
         if (filterChanged) searchResults.value = Feed()
+        if (com.lumera.app.os.NeonOs.active) { if (!forMusic && filter == 0) songsFor(q) else { songsJob?.cancel(); searchSongs.value = null } }
         load(searchResults, maxRows = 12) {
             if (!forMusic) YtEngine.search(q, filter)
             else if (filter < 0) kotlinx.coroutines.flow.flow {
@@ -905,6 +923,8 @@ class YtModel(private val scope: CoroutineScope) {
     /** The field emptied: no results either, as on YouTube. */
     fun clearSearch() {
         jobs[searchResults]?.cancel()
+        songsJob?.cancel()
+        searchSongs.value = null
         searchedFor = ""
         searchResults.value = Feed()
     }

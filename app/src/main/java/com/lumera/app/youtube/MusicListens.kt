@@ -438,6 +438,9 @@ internal object MusicListens {
         Log.i("NeonYouTube", "taste: ${v.channel.take(24)} counts for less, skipped at once")
     }
 
+    /** When [id] was last heard here (0: not known). */
+    fun whenHeard(id: String): Long = heardAt[id] ?: 0L
+
     /** Heard here as a song lately (its place in a video's Continue watching means nothing). */
     fun heard(id: String): Boolean = all().any { it.id == id }
 

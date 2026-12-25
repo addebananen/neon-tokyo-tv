@@ -135,6 +135,18 @@ internal object KeptPages {
             o.optBoolean("live"), o.optBoolean("soon"), o.optBoolean("sh"), kind, text("p"), if (o.has("pi")) o.optInt("pi") else -1, null)
     }
 
+    /** The day [at] was, as one says it after "Watched": "today", "yesterday", "Tuesday", "3 Dec", "3 Dec 2025". */
+    fun dayWas(at: Long, now: Long = System.currentTimeMillis(), zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
+        fun format(p: String, t: Long = at) = java.text.SimpleDateFormat(p, java.util.Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(t))
+        fun day(t: Long) = Math.floorDiv(t + zone.getOffset(t), 24 * 3_600_000L)
+        return when (day(now) - day(at)) {
+            0L -> "today"
+            1L -> "yesterday"
+            in 2L..6L -> format("EEEE")
+            else -> if (format("yyyy") == format("yyyy", now)) format("d MMM") else format("d MMM yyyy")
+        }
+    }
+
     /** When [at] was, as one says it: "at 19:40", "yesterday at 19:40", "on Tuesday at 19:40", "on 3 Dec". */
     fun whenWas(at: Long, now: Long = System.currentTimeMillis(), zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
         fun format(p: String) = java.text.SimpleDateFormat(p, java.util.Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(at))

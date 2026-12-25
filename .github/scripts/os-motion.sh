@@ -1506,6 +1506,19 @@ else
 fi
 key BACK; sleep 1
 
+# The search remembers this TV: the latest watched here before a letter is typed, and what the
+# words find among it before YouTube's own answer (gap critic, 25 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab search > /dev/null 2>&1
+sleep 5
+yshot yt-search-remembers
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'big buck'" > /dev/null 2>&1
+sleep 12
+yshot yt-search-found-here
+yt_log | grep -E "search: [0-9]+ " | tail -n 6 > "$OUT/yt-search-own.txt" 2>&1 || true
+grep -q "Watched here" "$OUT/yt-search-own.txt" || echo "::warning::The empty search did not show what was watched here"
+grep -q "From this TV" "$OUT/yt-search-own.txt" || echo "::warning::A search for a video watched here did not find it on this TV"
+key BACK; sleep 1; key BACK; sleep 1
+
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words
 # (started afresh: the video player above stays open over a plain new intent; a fresh start forgets

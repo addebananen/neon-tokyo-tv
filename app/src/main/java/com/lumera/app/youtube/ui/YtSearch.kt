@@ -124,12 +124,6 @@ fun YtSearch(
     val feed = if (channel != null) model.channelResults else model.searchResults
     val results by feed.collectAsState()
     fun runSearch(q: String) { if (channel != null) model.searchChannel(channel.channelId, channel.title, q) else model.search(q) }
-    // (Neon Tokyo OS: the corner video small while results are on the page: they run under it)
-    if (com.lumera.app.os.NeonOs.active) {
-        val any = results.rows.isNotEmpty()
-        val me = remember { Any() }
-        androidx.compose.runtime.DisposableEffect(any) { YtFocusSpot.holdSmall(me, any); onDispose { YtFocusSpot.holdSmall(me, false) } }
-    }
 
     fun setQuery(q: String) {
         query = q
@@ -178,6 +172,31 @@ fun YtSearch(
         if (q.length < 2) return@LaunchedEffect
         delay(650)
         runSearch(q)
+    }
+
+    // Neon Tokyo OS: what was watched and heard on this TV: the latest before a letter is typed,
+    // and what the words find among it before YouTube's own answer ([OwnSearch])
+    var own by remember { mutableStateOf(emptyList<YtRow>()) }
+    if (com.lumera.app.os.NeonOs.active && channel == null) {
+        val musicNow by model.searchMusic.collectAsState()
+        val filterNow by model.searchFilter.collectAsState()
+        val kept by com.lumera.app.youtube.LocalResume.version.collectAsState()
+        val heard by com.lumera.app.youtube.MusicListens.changes.collectAsState()
+        // (a search's own finds stay as they were while one of them is watched and come back from)
+        LaunchedEffect(query, musicNow, filterNow, if (query.isBlank()) kept to heard else null) {
+            val q = query.trim()
+            own = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { if (q.isEmpty()) com.lumera.app.youtube.OwnSearch.recent(musicNow) else if (filterNow != 0) emptyList() else listOfNotNull(com.lumera.app.youtube.OwnSearch.find(q, musicNow)) }.getOrDefault(emptyList())
+            }
+            if (own.isNotEmpty()) android.util.Log.i("NeonYouTube", "search: ${own.joinToString { r -> "${r.items.size} ${r.title}" }} for \"${q.take(40)}\"")
+        }
+    }
+    val songs by model.searchSongs.collectAsState()
+    // (Neon Tokyo OS: the corner video small while results are on the page: they run under it)
+    if (com.lumera.app.os.NeonOs.active) {
+        val any = results.rows.isNotEmpty() || own.isNotEmpty()
+        val me = remember { Any() }
+        androidx.compose.runtime.DisposableEffect(any) { YtFocusSpot.holdSmall(me, any); onDispose { YtFocusSpot.holdSmall(me, false) } }
     }
 
     // A chosen search (a suggestion, a past search, the voice, the system keyboard's Search) goes
@@ -315,7 +334,9 @@ fun YtSearch(
                     open = openResult,
                     onFocused = { model.focused.value = it },
                     onNeedMore = { model.more(feed, it) },
-                    onRetry = if (com.lumera.app.os.NeonOs.active) ({ runSearch(query) }) else null
+                    onRetry = if (com.lumera.app.os.NeonOs.active) ({ runSearch(query) }) else null,
+                    own = own,
+                    songs = if (channel == null) songs?.takeIf { it.first == query.trim() }?.second else null
                 )
                 // (Neon Tokyo OS: a search that failed for the network asks again when it returns)
                 if (com.lumera.app.os.NeonOs.active) LaunchedEffect(query) {
@@ -742,21 +763,43 @@ private fun SearchResults(
     open: OpenCard,
     onFocused: (YtVideo) -> Unit,
     onNeedMore: (YtRow) -> Unit,
-    onRetry: (() -> Unit)? = null
+    onRetry: (() -> Unit)? = null,
+    /** Neon Tokyo OS: what this TV remembers: before anything is typed, or what the words find of it */
+    own: List<YtRow> = emptyList(),
+    /** Neon Tokyo OS: the songs the words name, a row among the videos */
+    songs: YtRow? = null
 ) {
     val hits = remember(results.rows) { hits(results.rows) }
     val grid = rememberLazyGridState()
+    // One of this TV's rows, or the songs, across the grid and its own way to the side
+    val shelf: @Composable (YtRow, Boolean, FocusRequester?) -> Unit = { row, square, first ->
+        androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides 6.dp) {
+            YtRowView(row, onOpen = { v, r -> open(v, r, v.kind == YtVideo.Kind.Music) }, onFocused = onFocused, onNeedMore = {}, square = square, firstRequester = first)
+        }
+    }
+    fun allSongs(r: YtRow) = r.items.all { it.kind == YtVideo.Kind.Music }
     // New words, new answer: back to its top (a next page keeps the first hit, so it stays put)
-    LaunchedEffect(hits.firstOrNull()?.video?.key) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
+    // (and to this TV's own finds, when they come over an answer already there)
+    LaunchedEffect(hits.firstOrNull()?.video?.key, if (query.isBlank()) null else own.firstOrNull()?.title) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
     val state = when {
-        hits.isNotEmpty() -> 0
+        hits.isNotEmpty() || (own.isNotEmpty() && query.isNotBlank() && results.error == null && results.loading) -> 0
         results.loading -> 1
+        query.isBlank() && own.isNotEmpty() -> 4
         query.isBlank() -> 2
         else -> 3
     }
     AnimatedContent(state, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "results") { s ->
         when (s) {
             1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+            // (nothing typed yet: the latest watched and heard here, to find again without a word)
+            4 -> YtRowsPivot(at = 24.dp) {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    Modifier.fillMaxSize().ytFootFade { true },
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    items(own.size, key = { own[it].title }) { i -> shelf(own[i], allSongs(own[i]), if (i == 0) firstRequester else null) }
+                }
+            }
             2 -> Column(Modifier.fillMaxSize().padding(top = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Rounded.Search, null, tint = Yt.Faint, modifier = Modifier.size(56.dp))
                 Text(osEn("Skriv med fjärrkontrollen, eller säg det", "Type with the remote, or say it"), style = Yt.body(18.sp, Yt.Text, FontWeight.Medium), modifier = Modifier.padding(top = 14.dp))
@@ -785,17 +828,22 @@ private fun SearchResults(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    itemsIndexed(
-                        hits,
-                        key = { i, h -> "${h.video.key}#$i" },
-                        span = { _, h -> if (h is Hit.Channel) GridItemSpan(maxLineSpan) else GridItemSpan(1) }
-                    ) { i, h ->
+                    // (Neon Tokyo OS: found among what was watched and heard here, first)
+                    val mine = if (query.isBlank()) emptyList() else own
+                    mine.forEachIndexed { n, r -> item(key = "own:${r.title}", span = { GridItemSpan(maxLineSpan) }) { shelf(r, allSongs(r), if (n == 0) firstRequester else null) } }
+                    if (hits.isEmpty()) item(key = "wait", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() } }
+                    // (the songs after YouTube's first two lines, whole lines on both sides of them)
+                    var cells = 0
+                    var upTo = 0
+                    while (upTo < hits.size && (cells < 6 || cells % 3 != 0)) { cells += if (hits[upTo] is Hit.Channel) 3 - cells % 3 else 1; upTo++ }
+                    val cut = if (songs != null && !sleeves) upTo else hits.size
+                    val one: @Composable (Int, Hit) -> Unit = { i, h ->
                         // near the end, YouTube's next page of results
                         if (i >= hits.size - 6) {
                             val grow = results.rows.firstOrNull { it.canGrow }
                             if (grow != null) LaunchedEffect(grow.items.size) { onNeedMore(grow) }
                         }
-                        val m = if (i == 0) Modifier.focusRequester(firstRequester) else Modifier
+                        val m = if (i == 0 && mine.isEmpty()) Modifier.focusRequester(firstRequester) else Modifier
                         when (h) {
                             is Hit.Channel -> ChannelHit(h.video, m) { open(h.video, h.row, false) }
                             is Hit.Card -> YtCard(
@@ -807,6 +855,19 @@ private fun SearchResults(
                                 fill = true
                             )
                         }
+                    }
+                    itemsIndexed(
+                        hits.subList(0, cut),
+                        key = { i, h -> "${h.video.key}#$i" },
+                        span = { _, h -> if (h is Hit.Channel) GridItemSpan(maxLineSpan) else GridItemSpan(1) }
+                    ) { i, h -> one(i, h) }
+                    if (cut < hits.size || (songs != null && !sleeves)) {
+                        songs?.let { r -> item(key = "songs", span = { GridItemSpan(maxLineSpan) }) { shelf(r, true, null) } }
+                        itemsIndexed(
+                            hits.subList(cut, hits.size),
+                            key = { i, h -> "${h.video.key}#${cut + i}" },
+                            span = { _, h -> if (h is Hit.Channel) GridItemSpan(maxLineSpan) else GridItemSpan(1) }
+                        ) { i, h -> one(cut + i, h) }
                     }
                 }
             }
