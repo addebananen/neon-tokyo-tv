@@ -117,6 +117,14 @@ class YtSettings private constructor(private val own: SharedPreferences, private
         get() = prefs.getBoolean("card_menu_known", false)
         set(value) = prefs.edit().putBoolean("card_menu_known", value).apply()
 
+    /** Neon Tokyo OS: how often the bar of what plays has said that Play/Pause held opens it, and whether it has been. */
+    var playHoldHints: Int
+        get() = prefs.getInt("play_hold_hints", 0)
+        set(value) = prefs.edit().putInt("play_hold_hints", value).apply()
+    var playHoldKnown: Boolean
+        get() = prefs.getBoolean("play_hold_known", false)
+        set(value) = prefs.edit().putBoolean("play_hold_known", value).apply()
+
     /** Neon Tokyo OS: the chat in a column beside the picture (off: over its right side). */
     var chatBeside: Boolean
         get() = prefs.getBoolean("chat_beside", true)

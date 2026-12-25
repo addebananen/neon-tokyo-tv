@@ -170,7 +170,7 @@ class YouTubeActivity : ComponentActivity() {
                 // (someone turning the sound up or down is awake, though the key itself goes to the TV)
                 val sound = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: Intent?) { YtNight.volume() } }
                 androidx.core.content.ContextCompat.registerReceiver(this@YouTubeActivity, sound, android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
-                try { while (true) { delay(5_000); YtNight.tick() } } finally {
+                try { while (true) { delay(5_000); YtNight.tick(); idleToMusic() } } finally {
                     runCatching { unregisterReceiver(sound) }
                     YtNight.left(awake = getSystemService(android.os.PowerManager::class.java)?.isInteractive != false)
                 }
@@ -1380,6 +1380,8 @@ class YouTubeActivity : ComponentActivity() {
         // Neon Tokyo OS test hook: hours with no key pressed (the CI's shot of "Still watching?")
         if (intent?.hasExtra("bedtime") == true && ciBox) { YtNight.testBedtime = intent.getBooleanExtra("bedtime", false); intent.removeExtra("bedtime") }
         if (intent?.getBooleanExtra("night_test", false) == true && ciBox) { intent.removeExtra("night_test"); YtNight.test() }
+        // Neon Tokyo OS test hook: the tab as if it had been left alone while music plays
+        if (intent?.getBooleanExtra("idle_tab", false) == true && ciBox) { intent.removeExtra("idle_tab"); idleToMusic(0L) }
         // Neon Tokyo OS test hook: the box as if its network had gone, or come back (the music read ahead)
         if (intent?.hasExtra("yt_offline") == true && ciBox) {
             YtPlayback.testOffline = intent.getBooleanExtra("yt_offline", false)
@@ -1516,10 +1518,69 @@ class YouTubeActivity : ComponentActivity() {
         com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) {
             // (the dark screen's first key, or the answer to "Still watching?": theirs before anyone's)
             if (NeonOs.active && YtNight.key(it, this)) return@around true
+            if (NeonOs.active && ::model.isInitialized && playKey(it)) return@around true
             // (what is in focus from now on was chosen: a fresh answer leaves it there)
             if (it.action == android.view.KeyEvent.ACTION_DOWN && ::model.isInitialized) model.touched = true
             super.dispatchKeyEvent(it)
         }
+
+    // ---- Neon Tokyo OS: one way back to what plays, from wherever one is ----
+
+    private var playHeld: kotlinx.coroutines.Job? = null
+    private var playJumped = false
+
+    /**
+     * Play/Pause held half a second goes to what plays: a song's Now Playing, or the corner's video on
+     * the whole screen (gap critic, 25 Dec: four presses from deep in a page). Pressed shortly it plays
+     * and pauses as ever, as the key comes up; on the player and Now Playing themselves at once.
+     */
+    private fun playKey(e: android.view.KeyEvent): Boolean {
+        if (e.keyCode != android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return false
+        if (e.action == android.view.KeyEvent.ACTION_DOWN) {
+            if (e.repeatCount > 0) {
+                if (playHeld != null && e.isLongPress) { playHeld?.cancel(); playHeld = null; toPlaying("held") }
+                return playHeld != null || playJumped
+            }
+            playHeld?.cancel()
+            playHeld = null
+            playJumped = false
+            val top = model.stack.value.lastOrNull()
+            if (YtPlayback.state.value.video == null || top == YtScreen.Player || top == YtScreen.NowPlaying || top == YtScreen.SignIn) return false
+            playHeld = lifecycleScope.launch { delay(500); playHeld = null; toPlaying("held") }
+            return true
+        }
+        if (playJumped) { playJumped = false; return true }
+        val held = playHeld ?: return false
+        held.cancel()
+        playHeld = null
+        super.dispatchKeyEvent(android.view.KeyEvent.changeAction(e, android.view.KeyEvent.ACTION_DOWN))
+        super.dispatchKeyEvent(e)
+        return true
+    }
+
+    private fun toPlaying(why: String) {
+        val s = YtPlayback.state.value
+        if (s.video == null) return
+        if (why == "held") { playJumped = true; YtSettings.get(this).playHoldKnown = true }
+        com.lumera.app.youtube.ui.YtCardMenu.close()
+        model.partySheet.value = false
+        model.pendingAdd.value = null
+        android.util.Log.i("NeonYouTube", "to what plays ($why): ${if (s.music) "Now Playing" else if (mini.value) "the corner video grows" else "the player"}")
+        when {
+            mini.value && !s.music -> growMini()
+            s.music -> { model.popTo { it == YtScreen.NowPlaying }; model.push(YtScreen.NowPlaying) }
+            else -> { model.popTo { it == YtScreen.Player }; model.push(YtScreen.Player) }
+        }
+    }
+
+    /** Music playing and a tab left alone for a minute and a half: Now Playing comes by itself, as on Apple TV; Back is the tab again. */
+    private fun idleToMusic(after: Long = 90_000L) {
+        val s = YtPlayback.state.value
+        if (!s.music || s.video == null || YtPlayback.playerOrNull?.isPlaying != true || YtNight.quiet() < after) return
+        if (model.stack.value.isNotEmpty() || model.tab.value == YtTab.Search || model.partySheet.value || model.pendingAdd.value != null) return
+        if (YtNight.card.value != null || YtNight.dark.value || com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) return
+        toPlaying("left alone")
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

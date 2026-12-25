@@ -647,6 +647,20 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
         onDispose { player?.removeListener(l) }
     }
     val v = now.video
+    // (Neon Tokyo OS: the first few times, what holding the remote's Play/Pause does, on the bar's
+    // own second line for a moment)
+    var tip by remember { mutableStateOf(false) }
+    val tabsShown = LocalTabsShown.current
+    if (com.lumera.app.os.NeonOs.active) androidx.compose.runtime.LaunchedEffect(v != null && now.music && tabsShown) {
+        tip = false
+        val settings = com.lumera.app.youtube.YtSettings.get(context)
+        if (v == null || !now.music || !tabsShown || settings.playHoldKnown || settings.playHoldHints >= 3) return@LaunchedEffect
+        kotlinx.coroutines.delay(2_500)
+        settings.playHoldHints++
+        tip = true
+        kotlinx.coroutines.delay(8_000)
+        tip = false
+    }
     AnimatedVisibility(v != null && now.music, modifier = modifier, enter = fadeIn() + slideInHorizontally { it / 2 }, exit = fadeOut()) {
         var focused by remember { mutableStateOf(false) }
         val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "mini")
@@ -666,7 +680,8 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 CutText(now.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(now.channel, style = Yt.body(12.sp, Yt.Muted), maxLines = 1)
+                if (tip) Text("Hold Play/Pause to open", style = Yt.body(12.sp, Yt.Text, FontWeight.Medium), maxLines = 1)
+                else Text(now.channel, style = Yt.body(12.sp, Yt.Muted), maxLines = 1)
             }
             QueueBadge(now.queued, Modifier.padding(end = 8.dp))
             Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Yt.Text, modifier = Modifier.padding(end = 10.dp).size(26.dp))

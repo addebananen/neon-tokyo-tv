@@ -2078,6 +2078,14 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
     yshot ytm-your-mix
     yt_log | grep "music leads with" | tail -n 3 >> "$OUT/ytm-session.txt" 2>&1 || true
     grep -q "music leads with Mix" "$OUT/ytm-session.txt" || echo "::warning::Your mix did not lead the music tab while the music played"
+    # (Play/Pause held goes to what plays from the tab; left alone, Now Playing comes by itself)
+    adb shell input keyevent --longpress MEDIA_PLAY_PAUSE; sleep 2.5
+    yshot ytm-held-play
+    yt_log | grep -q "to what plays (held): Now Playing" || echo "::warning::Play/Pause held on the music tab did not open Now Playing"
+    key BACK; sleep 1.5
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez idle_tab true > /dev/null 2>&1; sleep 2
+    yt_log | grep -q "to what plays (left alone): Now Playing" || echo "::warning::A tab left alone with music playing did not give way to Now Playing"
+    key BACK; sleep 1.5
     # (with the network away the songs on the disk stand first, what needs it stands back)
     adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline true > /dev/null 2>&1; sleep 4
     yshot ytm-offline-row

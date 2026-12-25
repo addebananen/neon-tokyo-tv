@@ -81,6 +81,8 @@ internal object YtNight {
     private var turnsOff = true
 
     private fun idle() = SystemClock.elapsedRealtime() - keyAt
+    /** How long since a key, or the sound turned, while YouTube is in front. */
+    fun quiet(): Long = idle()
     /** Late enough for the sleep timer to stand among the player's buttons. */
     fun bedtime(): Boolean = testBedtime || isBedtime(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
     @Volatile var testBedtime = false
