@@ -364,6 +364,18 @@ object LiveRecordings {
     /** Free room on the box for recordings, in GB (one decimal), or null when it can't be read. */
     fun freeGb(): String? = folder()?.usableSpace?.let { String.format(java.util.Locale.ROOT, "%.1f", it / 1_073_741_824.0) }
 
+    /**
+     * About how many hours more the free room keeps, at the rate the kept recordings came in (2 GB
+     * an hour before there are any): "5.2 GB free" said nothing to a viewer, critic film round 46.
+     */
+    fun roomHours(): Int? {
+        val free = folder()?.usableSpace ?: return null
+        val done = list.filter { it.state == DONE && it.bytes > 0 && it.stop > it.start }
+        val perHour = done.takeIf { it.isNotEmpty() }?.let { d -> d.sumOf { it.bytes } * 3_600_000.0 / d.sumOf { it.stop - it.start } }
+            ?.takeIf { it > 50_000_000.0 } ?: 2_147_483_648.0
+        return (free / perHour).toInt()
+    }
+
     private fun folder(): File? {
         val c = app ?: return null
         val base = c.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: c.filesDir

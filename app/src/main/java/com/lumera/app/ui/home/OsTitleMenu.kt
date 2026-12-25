@@ -103,7 +103,9 @@ internal fun OsTitleMenuSheet(
             onDismiss()
             onOpen(item)
         })
-        add(MenuAction(if (film) "Go to the film" else "Go to the series", Icons.Rounded.Info) {
+        // ("About the film", as the Live TV menu names the same page: two names for one action,
+        // critic film round 46)
+        add(MenuAction(if (film) "About the film" else "About the series", Icons.Rounded.Info) {
             onDismiss()
             onOpen(item)
         })

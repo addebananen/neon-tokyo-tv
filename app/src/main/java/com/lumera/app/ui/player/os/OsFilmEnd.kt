@@ -265,7 +265,11 @@ internal fun OsFilmEnd(
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                 contentPadding = PaddingValues(start = PlayerEdge, end = PlayerEdge)
             ) {
-                itemsIndexed(items.take(10), key = { _, it -> it.tmdbId }) { i, item ->
+                // (the ones out at home first, then those still to come or in cinemas only, with
+                // their chip: "Dune: Part Three" stood among them as if it played, critic film
+                // round 46)
+                val shown = items.take(10).sortedBy { com.lumera.app.os.OsComingSoon.rowChip(it.releaseDate, film = it.type == "movie") != null }
+                itemsIndexed(shown, key = { _, it -> it.tmdbId }) { i, item ->
                     // (Up from any poster: the rating, "Like it" first)
                     val up = if (onRate != null) Modifier.focusProperties { this.up = like } else Modifier
                     EndPoster(item, up.then(if (i == 0) Modifier.focusRequester(first) else Modifier), onFocused = { picked = item }) { onOpen(item) }
@@ -303,6 +307,27 @@ private fun EndPoster(item: TmdbMetaPreview, modifier: Modifier, onFocused: () -
                     maxLines = 3,
                     modifier = Modifier.align(Alignment.Center).padding(8.dp)
                 )
+            }
+            // A title not out at home says so, as the title page's rows do ("In cinemas")
+            val notOut = remember(item.releaseDate, item.type) { com.lumera.app.os.OsComingSoon.rowChip(item.releaseDate, film = item.type == "movie") }
+            if (notOut != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(5.dp)
+                        .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
+                        .border(1.dp, Color.White.copy(alpha = if (focused) 0.95f else 0.6f), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text(notOut, color = Color.White, style = androidx.tv.material3.MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         // (no name under each poster: the one in focus is named whole in the column on the right,

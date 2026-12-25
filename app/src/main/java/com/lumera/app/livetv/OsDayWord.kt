@@ -2,7 +2,7 @@ package com.lumera.app.livetv
 
 /**
  * When a recording is, in the guide's words: "Tonight" (still to come today from 17:00), "Today"
- * (before it, or already past),
+ * (before it, or already past), "This morning" / "This evening" (ahead of a small-hours now),
  * "Tomorrow", "Yesterday", the weekday within the week, else [far] ("Thu 31 Dec").
  */
 // [lateNight]: by the TV day, 05:00 to 05:00: tomorrow's small hours are tonight's, "Tonight
@@ -27,6 +27,20 @@ internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zon
             tvGap == 0 && night && small -> "Earlier tonight"
             tvGap == 0 && small && at < now -> "Yesterday"
             tvGap == 0 -> "Today"
+            // (ahead of a small-hours now, the calendar's own day: the morning about to come is
+            // "This morning", not the next TV day's "Tomorrow": at 04:26 "Tomorrow 05:04" stood
+            // beside "Starts in 38 min", critic film round 46)
+            small && at >= now -> {
+                val gap = Math.round((day(at) - day(now)) / 86_400_000.0).toInt()
+                when {
+                    gap == 0 && hour < 12 -> "This morning"
+                    gap == 0 && hour < 17 -> "Today"
+                    gap == 0 -> "This evening"
+                    gap == 1 -> "Tomorrow"
+                    gap in 2..6 -> java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(at))
+                    else -> far.apply { timeZone = zone }.format(java.util.Date(at))
+                }
+            }
             tvGap == 1 -> "Tomorrow"
             tvGap == -1 -> "Yesterday"
             tvGap in -6..6 -> java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(at))
@@ -61,7 +75,9 @@ internal fun osGuideDayWord(at: Long, now: Long, zone: java.util.TimeZone = java
     val hour = java.util.Calendar.getInstance(zone).apply { timeInMillis = at }.get(java.util.Calendar.HOUR_OF_DAY)
     // (this evening's times stand alone, as before; its small hours say "Tonight")
     return when (word) {
-        "Today", "Earlier tonight" -> null
+        // (and the hours just ahead of a small-hours now: "Tomorrow · from 06:00" at 04:25,
+        // critic film round 46)
+        "Today", "Earlier tonight", "This morning", "This evening" -> null
         "Tonight" -> if (hour < 5) "Tonight" else null
         else -> word
     }

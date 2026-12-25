@@ -180,6 +180,13 @@ object OsComingSoon {
     /** Before a card's chip: it stands at the poster's top, not on its foot where the title art is (an invisible mark). */
     const val TOP = "\u2063"
 
+    /**
+     * Search results' chips by id, [rowChip] from TMDB's first day ("" for one that's out): a
+     * search's "Dune: Part Three", in cinemas only, had no chip where its page's rows did, critic
+     * film round 46.
+     */
+    val searchChips = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
     /** The card's corner: "Tomorrow", "Friday", "13 Feb"; to cinemas "Cinemas tomorrow", "Cinemas Fri", "Cinemas 13 Feb". */
     fun badge(date: LocalDate, today: LocalDate = LocalDate.now(), cinema: Boolean = false): String {
         val days = ChronoUnit.DAYS.between(today, date)

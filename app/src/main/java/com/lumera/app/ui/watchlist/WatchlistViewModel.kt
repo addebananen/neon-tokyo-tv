@@ -71,10 +71,30 @@ class WatchlistViewModel @Inject constructor(
     /** Takes a title out of the history, every episode of a series with it: the rows it fed forget it too. */
     fun forget(w: OsWatched) {
         viewModelScope.launch(Dispatchers.IO) {
+            // (its rows kept a moment, for the notice's Undo: one hold cleared a title for good
+            // with no way back, critic film round 46)
+            val rows = runCatching { w.ids.mapNotNull { dao.getHistoryItem(it) } }.getOrDefault(emptyList())
             runCatching { w.ids.forEach { dao.deleteHistoryItem(it) } }
+            forgotten.value = OsForgotten(w.item.name, rows)
             android.util.Log.i("NeonWatched", "forgot ${w.item.name} (${w.ids.size})")
         }
     }
+
+    /** The title the last hold cleared, while its Undo stands; null once kept or undone. */
+    val forgotten = kotlinx.coroutines.flow.MutableStateFlow<OsForgotten?>(null)
+
+    /** Puts the last cleared title back in the history, as it was. */
+    fun undoForget() {
+        val f = forgotten.value ?: return
+        forgotten.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { dao.insertHistoryRows(f.rows) }
+            android.util.Log.i("NeonWatched", "undo: ${f.name} back (${f.rows.size})")
+        }
+    }
+
+    /** The notice went: the title stays cleared. */
+    fun keepForgotten() { forgotten.value = null }
 
     /**
      * Resolve poster from addons for items missing one (e.g., pulled from Trakt).
@@ -106,6 +126,9 @@ private fun WatchlistEntity.toMetaItem(released: String? = null) = MetaItem(
     poster = poster,
     released = released
 )
+
+/** A title just cleared from Watched lately: its name, and its history rows as they were. */
+data class OsForgotten(val name: String, val rows: List<com.lumera.app.data.model.WatchHistoryEntity>)
 
 /** A title in the history: [item] as the rows show it, when it was last watched, and its rows' ids. */
 data class OsWatched(val item: MetaItem, val at: Long, val ids: List<String>, val done: Boolean)

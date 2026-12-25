@@ -1359,12 +1359,16 @@ fun LiveTvScreen(
         // ("1 set · 1 every time" over one row read as two recordings: the airings set, and how
         // many of them come from a rule, in one part, critic film round 27)
         val followed = set.count { LiveRecordings.follows(it.channelId, it.title) }
+        // (the rules as rules, "1 every-time rule", and only what no rule sets "to record": "1 set,
+        // every time" read as a riddle, critic film round 45, "1 to record, every time" as a
+        // fragment, round 46)
+        val rules = LiveRecordings.rules.size
+        val ruleWords = rules.takeIf { it > 0 }?.let { if (it == 1) "1 every-time rule" else "$it every-time rules" }
         val setWords = when {
-            set.isEmpty() -> LiveRecordings.rules.size.takeIf { it > 0 }?.let { if (it == 1) "1 rule, nothing on yet" else "$it rules, nothing on yet" }
-            // ("1 to record, every time": "1 set, every time" read as a riddle, critic film round 45)
-            followed == set.size -> "${set.size} to record, every time"
-            followed > 0 -> "${set.size} to record, $followed every time"
-            else -> "${set.size} to record"
+            set.isEmpty() -> ruleWords?.let { "$it, nothing on yet" }
+            ruleWords == null -> "${set.size} to record"
+            followed == set.size -> ruleWords
+            else -> "${set.size - followed} to record  \u00B7  $ruleWords"
         }
         ChoiceDialog(
             title = "Recordings",
@@ -1372,7 +1376,9 @@ fun LiveTvScreen(
                 count(now.size, "recording"),
                 count(kept.size + watched.size, "kept"),
                 setWords,
-                LiveRecordings.freeGb()?.let { "$it GB free" }
+                // (the room as time, "room for about 3 h": "5.2 GB free" told a viewer nothing,
+                // critic film round 46)
+                LiveRecordings.roomHours()?.let { h -> if (h >= 1) "room for about $h h" else "almost full" }
             ).joinToString("  ·  "),
             choices = buildList<Pair<String, () -> Unit>> {
                 fun group(head: String, rows: List<LiveRecordings.Recording>, line: (LiveRecordings.Recording) -> Pair<Char, String>) {

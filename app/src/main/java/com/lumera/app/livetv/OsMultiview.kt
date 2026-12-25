@@ -308,7 +308,8 @@ internal fun OsMultiview(
                                 sound = i == soundAt,
                                 onDead = { onDead(i) },
                                 modifier = Modifier.fillMaxWidth(),
-                                left = if (!spot.info) onNowShow?.let { leftOf(it.stop - t) } else null
+                                left = if (!spot.info) onNowShow?.let { leftOf(it.stop - t) } else null,
+                                share = if (!spot.info) onNowShow?.let { p -> ((t - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1L)).coerceIn(0f, 1f) } else null
                             )
                             // (under a picture with room below it: how far it has got and what
                             // comes next, where the screen stood empty, critic film round 23)
@@ -351,7 +352,9 @@ internal fun OsMultiview(
         ) {
             // (one order in every state, OK second: with the Add tile in focus ▶II came before OK
             // and "Move the sound" stood on a tile with no sound, critic film round 45)
-            com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", if (onAddTile) "Move" else "Move the sound")
+            // ("Move" alone where the framed one takes no sound: the Add tile, or a picture that
+            // does not play, critic film round 46)
+            com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", if (onAddTile || channels.getOrNull(framed)?.id in dead) "Move" else "Move the sound")
             com.lumera.app.os.OsKeyHint("OK", if (onAddTile) "Add a channel" else "Watch it alone")
             PlayPauseHint(if (featured) "Grid" else "Big picture")
             if (onAddTile) Unit
@@ -532,22 +535,22 @@ private fun MultiviewStrip(
                     val show = guide[c.epgId]?.firstOrNull { it.isOn(now) }
                     Column(Modifier.weight(1f)) {
                         Text("${c.number}  \u00B7  ${c.name}", color = if (on) Color(0xFF0A1530) else Color.White.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        // (the time left in a slot of its own at the end, the name cut before it:
-                        // "58 min l…" kept the name and lost the time, critic film round 39)
-                        if (show != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                            val grey = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f)
-                            // (cut at a whole word, the guide's way: "Shibuya After …" stood with a
-                            // space before the dots, critic film round 45)
-                            OsGuideTitle(show.title, color = grey, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.weight(1f))
-                            Spacer(Modifier.width(6.dp))
-                            // ("58 min left", as everywhere: "58 min" read as a running time,
-                            // critic film round 44)
-                            Text(leftOf(show.stop - now), color = grey, fontSize = 12.sp, maxLines = 1, softWrap = false)
-                        }
+                        val grey = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f)
+                        // (the programme's name on a line of its own, cut at a whole word, the
+                        // guide's way: beside the time left "Shibuya After…" lost "Dark", critic
+                        // film rounds 45 and 46)
+                        if (show != null) OsGuideTitle(show.title, color = grey, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.fillMaxWidth())
                         if (show != null) {
-                            Spacer(Modifier.height(4.dp))
-                            Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) Color(0x220A1530) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(1.dp))) {
-                                Box(Modifier.fillMaxWidth(show.progress(now)).height(2.dp).background(if (on) Color(0xFF0B8FB8) else com.lumera.app.ui.components.NeonPalette.Cyan, RoundedCornerShape(1.dp)))
+                            Spacer(Modifier.height(3.dp))
+                            // (the time left at the end of how far in, in a slot of its own: "58 min
+                            // l…" kept the name and lost the time, critic film round 39; "58 min
+                            // left", as everywhere, round 44)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f).height(2.dp).background(if (on) Color(0x220A1530) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(1.dp))) {
+                                    Box(Modifier.fillMaxWidth(show.progress(now)).height(2.dp).background(if (on) Color(0xFF0B8FB8) else com.lumera.app.ui.components.NeonPalette.Cyan, RoundedCornerShape(1.dp)))
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(leftOf(show.stop - now), color = grey, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -567,7 +570,7 @@ private fun MultiviewStrip(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean, sound: Boolean, onDead: () -> Unit, modifier: Modifier, left: String? = null, score: String? = null) {
+private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean, sound: Boolean, onDead: () -> Unit, modifier: Modifier, left: String? = null, score: String? = null, share: Float? = null) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -697,8 +700,17 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                     val leftPx = left?.let { measurer.measure(it, leftStyle, softWrap = false, maxLines = 1).size.width + leftGapPx } ?: 0
                     fun fit(spare: Int) = osCaptionFit(channel.name, programme) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - spare - 2 }
                     val withLeft = fit(leftPx)
-                    if (left == null || programme == null || withLeft != channel.name) withLeft to (left != null)
-                    else fit(0).let { alone -> if (alone != channel.name) alone to false else withLeft to true }
+                    // (the channel's name gives way before the time left or the programme's end: on a
+                    // small live picture "Hockey Live · SHL: Luleå – Frölunda" left no room for
+                    // "33 min left", which every picture-less tile said, critic film round 46)
+                    val alone = programme?.takeIf { p -> left != null && measurer.measure(p, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - leftPx - 2 }
+                    when {
+                        left == null || programme == null -> withLeft to (left != null)
+                        withLeft == "${channel.name}  \u00B7  $programme" -> withLeft to true
+                        alone != null -> alone to true
+                        withLeft != channel.name -> withLeft to true
+                        else -> fit(0).let { bare -> if (bare != channel.name) bare to false else withLeft to true }
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -749,6 +761,17 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 tint = Color.White.copy(alpha = 0.55f),
                 modifier = Modifier.size(16.dp)
             )
+        }
+        // (a picture with no lines under it: how far what is on has got, along its foot, as the
+        // two-picture layout's bar under it says, critic film round 46)
+        if (share != null) Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(Color.White.copy(alpha = 0.18f))
+        ) {
+            Box(Modifier.fillMaxWidth(share).height(2.dp).background(Color.White.copy(alpha = if (framed) 0.92f else 0.62f)))
         }
     }
 }

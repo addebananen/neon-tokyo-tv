@@ -151,8 +151,26 @@ fun WatchlistScreen(
     LaunchedEffect(upcoming.size) { if (upcoming.isNotEmpty()) android.util.Log.i("NeonFilm", "coming up: ${upcoming.size}, first ${upcoming.first().title}") }
     val comingUpFirst = remember { FocusRequester() }
 
+    // Neon Tokyo OS: a title just cleared from Watched lately, and OK to undo it while its notice
+    // stands, 6 s (one hold cleared it for good with no way back, critic film round 46)
+    val forgotten by viewModel.forgotten.collectAsState()
+    LaunchedEffect(forgotten) { if (forgotten != null) { kotlinx.coroutines.delay(6_000L); viewModel.keepForgotten() } }
+    var undoKeyUp by remember { mutableStateOf(false) }
+
     androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalWatchedIds provides watchedIds) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+        val n = e.nativeKeyEvent
+        val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
+        when {
+            !ok -> false
+            forgotten != null && n.action == android.view.KeyEvent.ACTION_DOWN -> {
+                if (n.repeatCount == 0) { viewModel.undoForget(); undoKeyUp = true }
+                true
+            }
+            undoKeyUp && n.action == android.view.KeyEvent.ACTION_UP -> { undoKeyUp = false; true }
+            else -> false
+        }
+    }) {
         if (com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty() && !showWatched && upcoming.isEmpty()) {
             // (OS: the empty list as the list with only Watched lately has it, at the top left
             // under WATCHLIST, one headline and one pill: centred here and top left there, the two
@@ -471,6 +489,29 @@ fun WatchlistScreen(
                         onForget = { viewModel.forget(it) }
                     )
                 }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = forgotten != null,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it / 2 },
+            exit = androidx.compose.animation.fadeOut(),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = topPadding, end = 48.dp)
+        ) {
+            var shownName by remember { mutableStateOf("") }
+            forgotten?.let { shownName = it.name }
+            Row(
+                Modifier
+                    .background(Color(0xF00A1426), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.1f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.widthIn(max = 300.dp)) {
+                    Text("Cleared from Watched lately", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f), maxLines = 1)
+                    Text(shownName, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(18.dp))
+                com.lumera.app.os.OsKeyHint("OK", "Undo")
             }
         }
     }

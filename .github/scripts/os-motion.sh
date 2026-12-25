@@ -1310,6 +1310,11 @@ PY
   adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
   adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
   grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
+  # ... and OK while its notice stands (6 s) puts it back: Undo (a bare cap, and the log)
+  key DPAD_CENTER; sleep 2
+  adb exec-out screencap -p > "$OUT/film-watched-undo.png"
+  adb logcat -d -s NeonWatched:* | grep "undo:" | tail -n 1 >> "$OUT/watched-log.txt"
+  grep -q "undo: " "$OUT/watched-log.txt" || echo "::warning::OK on the Watched lately notice undid nothing"
   # The film home's "On TV now": after its first row, what is on across the test channels (the
   # match first), a tile in focus and the hero saying the programme; OK tunes the channel (bare
   # caps, and the log). Down from the first row, or Up from a row further down
@@ -1367,6 +1372,7 @@ PY
   grep -q "playing in the corner" "$OUT/corner-log.txt" || echo "::warning::the player's In the corner button never put the film in the corner"
   grep -q "corner film: full screen" "$OUT/corner-log.txt" || echo "::warning::Play/Pause never brought the corner film back full screen"
   grep -q "stopped (Back held)" "$OUT/corner-log.txt" || echo "::warning::Back held never stopped the corner film"
+  grep -q "notice stopped at" "$OUT/corner-log.txt" || echo "::warning::the stopped corner film said nothing of where it stood"
   key BACK; sleep 1
   adb reverse --remove tcp:8090 > /dev/null 2>&1
   kill "$SRV" 2> /dev/null

@@ -2125,6 +2125,8 @@ class MainActivity : ComponentActivity() {
                         com.lumera.app.ui.components.PosterFlightLayer()
                         // Neon Tokyo OS: the lights go down before a film
                         com.lumera.app.ui.motion.LightsOutLayer()
+                        // (and where a corner film stopped by Back held stood, for 4 s)
+                        if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.player.os.OsMiniStopped()
                         if (view == "player" || osMini.on) {
                             if (!osMini.on) com.lumera.app.ui.motion.FreeKeys()
                             if (selectedVideoUrl.isBlank() && torrentProgress == null) {
@@ -2706,6 +2708,7 @@ class MainActivity : ComponentActivity() {
                                     // (stopped in the corner: what it was started with, the page shown stays)
                                     val snap = miniSnap.takeIf { osMini.on }
                                     miniSnap = null
+                                    if (snap != null) osMini.saidStopped(sessionResult.positionMs, sessionResult.isCompleted)
                                     val endedUrl = snap?.videoUrl ?: selectedVideoUrl
                                     val endedId = snap?.playbackId ?: selectedPlaybackId
                                     // (a kept Live TV recording remembers where it was left)

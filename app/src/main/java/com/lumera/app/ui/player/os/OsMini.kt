@@ -16,7 +16,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -136,6 +138,25 @@ object OsMini {
         return false
     }
 
+    /**
+     * Where the film stood when Back held stopped it in the corner ("0:58"), for the notice that
+     * says its place is kept; null when there is none to show. [stoppedAt] starts its 4 s.
+     */
+    var stopped by mutableStateOf<String?>(null)
+        private set
+    var stoppedAt by mutableStateOf(0L)
+        private set
+
+    /** The corner film ended: say where, and that Continue watching keeps it (not for a film seen to its end). */
+    fun saidStopped(positionMs: Long, completed: Boolean) {
+        if (completed || positionMs <= 0L) return
+        stopped = com.lumera.app.livetv.clockOf(positionMs)
+        stoppedAt = System.currentTimeMillis()
+        android.util.Log.i("NeonMoments", "corner film: notice stopped at $stopped")
+    }
+
+    internal fun clearStopped() { stopped = null }
+
     /** The corner's place and size on the 960 x 540 dp screen: a third of it, top right. */
     internal const val SCALE = 1f / 3f
     internal val RIGHT = 48.dp
@@ -183,7 +204,7 @@ internal fun BoxScope.OsMiniShadow(k: Float) {
  * comes to the corner and after any key, then leave the picture alone.
  */
 @Composable
-internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float = { 0f }) {
+internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float = { 0f }, left: () -> String? = { null }, paused: () -> Boolean = { false }) {
     // (the keys: on arrival, and again for 4 s after any key the box gets)
     val poke = OsMini.poke
     var keysOn by remember { mutableStateOf(true) }
@@ -236,12 +257,30 @@ internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float
                 }
                 Spacer(Modifier.height((8f * keysK).dp))
             }
-            Text(
-                title,
-                style = LocalTextStyle.current.merge(TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            // (its name, then how long is left, and a pause mark while it waits: at rest the corner
+            // said only "Tokyo Nights" over a hairline, critic film round 46)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (tick >= 0 && paused()) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Pause, contentDescription = "Paused", tint = Color.White, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(5.dp))
+                }
+                Text(
+                    title,
+                    style = LocalTextStyle.current.merge(TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                val rest = if (tick >= 0) left() else null
+                if (rest != null) {
+                    Text(
+                        "  \u00B7  $rest",
+                        style = LocalTextStyle.current.merge(TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.75f), fontFeatureSettings = "tnum")),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
         // (how far in: a 3 px line at the picture's very foot, as the player's own bar)
         Box(
@@ -259,3 +298,38 @@ internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float
     }
 }
 
+
+/**
+ * Where the corner film stood when Back held stopped it, for 4 s where the corner was: "Stopped at
+ * 0:58 · In Continue watching" (the corner went with no word of whether the film kept its place,
+ * critic film round 46).
+ */
+@Composable
+fun OsMiniStopped() {
+    val at = OsMini.stopped ?: return
+    LaunchedEffect(OsMini.stoppedAt) {
+        delay(4_000)
+        OsMini.clearStopped()
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = OsMini.TOP, end = OsMini.RIGHT)
+                .background(Color(0xF00A1426), RoundedCornerShape(16.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+        ) {
+            Text(
+                "Stopped at $at",
+                style = LocalTextStyle.current.merge(TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f), fontFeatureSettings = "tnum")),
+                maxLines = 1
+            )
+            Text(
+                "Its place is kept in Continue watching",
+                style = LocalTextStyle.current.merge(TextStyle(fontSize = 12.sp, lineHeight = 16.sp, color = Color.White.copy(alpha = 0.62f))),
+                maxLines = 1
+            )
+        }
+    }
+}

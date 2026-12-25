@@ -524,10 +524,18 @@ fun PlayerScreen(
                 }
             }
         )
-        if (miniK > 0.001f) OsMiniStrip(miniK, pauseInfo.title) {
-            val u = playbackController.uiState.value
-            if (u.durationMs > 0L) u.positionMs.toFloat() / u.durationMs else 0f
-        }
+        if (miniK > 0.001f) OsMiniStrip(
+            miniK, pauseInfo.title,
+            progress = {
+                val u = playbackController.uiState.value
+                if (u.durationMs > 0L) u.positionMs.toFloat() / u.durationMs else 0f
+            },
+            left = {
+                val u = playbackController.uiState.value
+                if (u.durationMs > 0L) com.lumera.app.livetv.leftOf((u.durationMs - u.positionMs).coerceAtLeast(0L)) else null
+            },
+            paused = { !playbackController.uiState.value.isPlaying }
+        )
     }
 }
 

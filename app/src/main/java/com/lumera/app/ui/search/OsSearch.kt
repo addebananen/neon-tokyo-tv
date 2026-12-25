@@ -549,6 +549,13 @@ internal fun OsSearch(
                     viewModel.ageOf(first)
                     android.util.Log.i("OsSearch", "top result ${first.name}: ${fullHit?.genres?.firstOrNull()} · imdb ${fullHit?.imdbRating} · story ${!fullHit?.description.isNullOrBlank()}")
                 }
+                // (and whether this year's titles are out at home yet, for their posters' chips)
+                val resultIds = if (searching) state.results.take(15).map { it.id } else emptyList()
+                LaunchedEffect(resultIds) {
+                    if (resultIds.isEmpty()) return@LaunchedEffect
+                    kotlinx.coroutines.delay(400)
+                    state.results.take(15).forEach { viewModel.notOutOf(it) }
+                }
                 if (searching && otherPeople.isNotEmpty()) {
                     OsPeopleHits(otherPeople) { p ->
                         android.util.Log.i("OsSearch", "open person ${p.name}")
@@ -1378,6 +1385,8 @@ private fun OsPosterCell(
             posterUrl = m.poster,
             onClick = { onClick(m) },
             isWatched = m.id in watchedIds,
+            // (one not out at home says so at its top, as the title page's rows do: "In cinemas")
+            badge = com.lumera.app.os.OsComingSoon.searchChips[m.id]?.takeIf { it.isNotEmpty() }?.let { com.lumera.app.os.OsComingSoon.TOP + it },
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)

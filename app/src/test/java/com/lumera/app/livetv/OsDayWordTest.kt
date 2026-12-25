@@ -13,11 +13,18 @@ class OsDayWordTest {
     private val now = t("2026-12-24 01:17")
 
     @Test fun theSmallHoursAreTonightsTillFive() {
-        // (one TV day, 05:00 to 05:00: at 01:17 the night is still tonight, the evening to come
-        // tomorrow's, critic film round 42)
+        // (one TV day, 05:00 to 05:00: at 01:17 the night is still tonight, critic film round 42)
         assertEquals("Tonight", osDayWord(t("2026-12-24 02:40"), now, far, zone))
-        assertEquals("Tomorrow", osDayWord(t("2026-12-24 05:13"), now, far, zone))
-        assertEquals("Tomorrow", osDayWord(t("2026-12-24 21:00"), now, far, zone))
+    }
+
+    @Test fun aheadOfTheSmallHoursTheCalendarsDay() {
+        // (at 04:26 "Tomorrow 05:04" stood beside "Starts in 38 min", critic film round 46)
+        assertEquals("This morning", osDayWord(t("2026-12-24 05:13"), now, far, zone))
+        assertEquals("Today", osDayWord(t("2026-12-24 13:00"), now, far, zone))
+        assertEquals("This evening", osDayWord(t("2026-12-24 21:00"), now, far, zone))
+        assertEquals("Tomorrow", osDayWord(t("2026-12-25 07:00"), now, far, zone))
+        assertEquals(null, osGuideDayWord(t("2026-12-24 05:04"), t("2026-12-24 04:26"), zone))
+        assertEquals("Tomorrow", osGuideDayWord(t("2026-12-25 06:00"), t("2026-12-24 04:26"), zone))
     }
 
     @Test fun pastMidnightTheEveningIsEarlierTonight() {
