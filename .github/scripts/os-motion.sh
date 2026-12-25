@@ -7,14 +7,15 @@ APK="$1"
 OUT="$2"
 PKG=com.neontokyo.os
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
-# their own, so the whole pass takes as long as its longest part): all, or a, b, c
+# their own, so the whole pass takes as long as its longest part): all, or a, b, c (YouTube),
+# m (YouTube Music and the party; until run 766 the end of c, which ran past its forty minutes)
 PART="${3:-all}"
 want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
-case "$PART" in b) step=20 ;; c) step=70 ;; esac
+case "$PART" in b) step=20 ;; c) step=70 ;; m) step=179 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
 # crashed the first ("already registered", the speed critic, round 7)
@@ -824,7 +825,7 @@ fi
 key HOME; sleep 2
 fi
 
-if want c; then
+if want c || want m; then
 # The box is marked for the YouTube test hooks that change what plays or who is at a party (the
 # app ignores them on any other box: its YouTube screen is exported)
 adb shell setprop debug.neon.ci 1 > /dev/null 2>&1 || true
@@ -910,6 +911,7 @@ yt_log() {
 standin_wait() { local i; yt_wire wait; for i in $(seq 1 40); do [ "$(yt_seen)" -ge "$1" ] && { sleep "${2:-3}"; return 0; }; sleep 1; done; echo "::warning::the YouTube stand-in never played ($1)"; return 1; }
 ytn=$(yt_seen)
 
+if want c; then
 # YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
 # while you browse (Back), then growing back (Up from the top of the page)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
@@ -1732,6 +1734,15 @@ grep -q "Watched here" "$OUT/yt-search-own.txt" || echo "::warning::The empty se
 grep -q "From this TV" "$OUT/yt-search-own.txt" || echo "::warning::A search for a video watched here did not find it on this TV"
 key BACK; sleep 1; key BACK; sleep 1
 
+fi
+
+if want m; then
+# (on a runner of its own: Home seen once first, for its page on the disk and the stand-in's first play)
+if [ "$PART" = m ]; then
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  for i in $(seq 1 20); do yt_log | grep -q "home leads with" && break; sleep 1; done
+  sleep 6
+fi
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words
 # (started afresh: the video player above stays open over a plain new intent; a fresh start forgets
@@ -2210,6 +2221,7 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   key BACK; sleep 1; key BACK; sleep 1
 else
   echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"
+fi
 fi
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 [ -n "${YT_LIVE_PID:-}" ] && { kill "$YT_LIVE_PID" 2> /dev/null; rm -f "$YT_LIVE"; }

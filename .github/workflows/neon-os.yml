@@ -10,8 +10,8 @@ on:
         description: "4K parts to run, comma-separated (a,b,c or a thread's own letter), or none"
         default: a,b,c
       motion:
-        description: "Motion parts to run, comma-separated, or none"
-        default: a,b,c
+        description: "Motion parts to run, comma-separated (a,b,c,m), or none"
+        default: a,b,c,m
       module:
         description: "Build the Magisk module"
         type: boolean
@@ -81,14 +81,14 @@ jobs:
             done
             echo "[$out]"
           }
-          k=a,b,c; m=a,b,c; mod=false
+          k=a,b,c; m=a,b,c,m; mod=false
           [ "$BRANCH" = claude/project-thread-a33w5v ] && mod=true
           # The health pass (part p): on the OS branch and the speed/bugs branch; others ask for it
           # with health:yes in the tag (or the dispatch's input)
           h=false
           case "$BRANCH" in claude/project-thread-a33w5v|claude/project-thread-m8yh7o) h=true ;; esac
           if [ "$EVENT" = workflow_dispatch ]; then
-            k="${IN_4K:-a,b,c}"; m="${IN_MOTION:-a,b,c}"; mod="${IN_MODULE:-true}"
+            k="${IN_4K:-a,b,c}"; m="${IN_MOTION:-a,b,c,m}"; mod="${IN_MODULE:-true}"
             case "${IN_HEALTH:-auto}" in yes|true) h=true ;; no|false) h=false ;; esac
           else
             tag=$(printf '%s' "$MSG" | grep -o '\[os-ci [^]]*\]' | head -n 1 | tr -d '[]' || true)
@@ -390,13 +390,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-  # The motion pass in three parts side by side: Home's shelves, the switcher and the zoom; the
-  # film app, search, the guide and the player; YouTube and YouTube Music
+  # The motion pass in four parts side by side: Home's shelves, the switcher and the zoom; the
+  # film app, search, the guide and the player; YouTube; YouTube Music and the party
   motion:
     needs: [plan, apk]
     if: needs.plan.outputs.motion != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # (run 766's YouTube part met forty with a third of it left: split in two, and room for a slow box)
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -439,10 +440,10 @@ jobs:
           || ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=s=960x540:r=24:d=360" -f lavfi -i "sine=d=360" \
             -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -c:a aac "film/Tokyo Nights.mp4"
           ls -la film
-      # YouTube sends no video streams to a cloud address: part c plays a stand-in instead (Adrian's
+      # YouTube sends no video streams to a cloud address: parts c and m play a stand-in instead (Adrian's
       # Ice Lake and Deep Blue films, with a storyboard and English subtitles; yt-standin.sh)
       - name: YouTube stand-in for the player
-        if: matrix.part == 'c'
+        if: matrix.part == 'c' || matrix.part == 'm'
         continue-on-error: true
         run: bash .github/scripts/yt-standin.sh ytstandin
       - name: Motion pass
