@@ -201,7 +201,10 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
             })
             val shortsScope = rememberCoroutineScope()
             val shortsJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
-            YtRail(tab, account, onOpen = { railOpen = it }, onPick = { picked ->
+            // (Neon Tokyo OS: a red dot on Subscriptions while one of one's channels streams)
+            val homeMore by model.homeExtras.collectAsState()
+            val onesLive = com.lumera.app.os.NeonOs.active && homeMore.subs?.items?.any { it.isLive } == true
+            YtRail(tab, account, live = onesLive, onOpen = { railOpen = it }, onPick = { picked ->
                 // Neon Tokyo OS: Search from the music (its tab, or with Now Playing open) searches
                 // YouTube Music first, as the music tab's own pill does; asked as the tab is left,
                 // by focus or by OK alike (function critic round 7: by focus it kept the last
@@ -287,7 +290,7 @@ private val railItems = listOf(
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit, onSearchClick: () -> Unit, musicSearch: Boolean = false) {
+private fun YtRail(selected: YtTab, account: YtAccount?, live: Boolean = false, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit, onSearchClick: () -> Unit, musicSearch: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     // Coming into the rail lands on the tab you are on, never on Search just because it is on top
     val requesters = remember { railItems.associate { it.tab to FocusRequester() } }
@@ -339,7 +342,7 @@ private fun YtRail(selected: YtTab, account: YtAccount?, onOpen: (Boolean) -> Un
         }
         Spacer(Modifier.height(18.dp))
         railItems.filter { it.tab != YtTab.Account && ((it.tab != YtTab.Shorts && it.tab != YtTab.Explore) || com.lumera.app.os.NeonOs.active) }.forEach { item ->
-            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick)
+            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick, dot = live && item.tab == YtTab.Subscriptions)
         }
         Spacer(Modifier.weight(1f))
         RailMusicButton(labels)
@@ -464,7 +467,7 @@ private fun RailMusicButton(labels: () -> Float) {
 }
 
 @Composable
-private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier, onSearchClick: () -> Unit = {}) {
+private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier, onSearchClick: () -> Unit = {}, dot: Boolean = false) {
     val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "lit")
@@ -503,6 +506,11 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
                 // bolt, which read as a setting or power: looks critic round 26)
                 Icon(if (com.lumera.app.os.NeonOs.active && item.tab == YtTab.Shorts) ShortsGlyph else item.icon, null, tint = ink, modifier = Modifier.size(24.dp))
             }
+            // (on the icon's shoulder, with a rim of the night so it stands clear of the icon)
+            if (dot) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 6.dp).size(11.dp).drawBehind {
+                drawCircle(Yt.Night)
+                drawCircle(Yt.Red, size.minDimension / 2f - 1.5.dp.toPx())
+            })
         }
         CutText(
             if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: if (guest) "Guest" else osEn("Logga in", "Sign in") else item.tab.label,

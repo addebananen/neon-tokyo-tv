@@ -41,6 +41,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -429,7 +433,10 @@ internal fun chatSaysSomething(t: String): Boolean {
 }
 
 @Composable
-internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null, width: androidx.compose.ui.unit.Dp = 340.dp) {
+internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null, width: androidx.compose.ui.unit.Dp = 340.dp,
+    /** Neon Tokyo OS: a column of its own, as tall as it is given: the messages fill it from its foot ([YtChatBeside]) */
+    tall: Boolean = false
+) {
     val chatContext = androidx.compose.ui.platform.LocalContext.current
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
     // (Neon Tokyo OS: the message pinned over the chat, on its own line at the panel's top, as
@@ -465,7 +472,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         // stood empty in run 732; looks critic round 43, m-103)
         if (os && line.note == null && line.amount == null && !chatSaysSomething(line.text)) return
         lines.add(line)
-        while (lines.size > 9) lines.removeAt(0)
+        while (lines.size > (if (os) 24 else 9)) lines.removeAt(0)
     }
     LaunchedEffect(chatKey, replayAt != null) {
         if (replayAt == null) {
@@ -595,14 +602,18 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         // nine lines climbed over the title and the clock)
         // (Neon Tokyo OS: the messages as rows of one column on one pool, its width fixed, not a
         // pile of bubbles each as wide as its words: looks critic round 16, m-102)
+        // (the column's: the newest at its foot, the older ones up and out under the head)
         if (lines.isNotEmpty()) Column(
-            Modifier.fillMaxWidth(),
+            if (tall) Modifier.weight(1f).fillMaxWidth().clipToBounds().drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(0f to Yt.Panel, 1f to Yt.Panel.copy(alpha = 0f), endY = 44.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 44.dp.toPx()))
+            }.wrapContentHeight(Alignment.Bottom, unbounded = true) else Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(if (os) 0.dp else 6.dp)
         ) {
         // (Neon Tokyo OS: the panel's messages as big as the comments', six at a time: looks critic
         // round 26 read the chat as the smallest words in the app, m-102)
         val big = os && !compact
-        lines.takeLast(if (compact) 4 else if (big) 6 else 7).forEach { line ->
+        lines.takeLast(if (compact) 4 else if (tall) 16 else if (big) 6 else 7).forEach { line -> androidx.compose.runtime.key(line.id) {
             // (Neon Tokyo OS: a Super Chat on a pool of its own colour, its amount first: function
             // critic round 20 found Super Chats, memberships and badges all read as plain lines)
             val paid = if (os && line.color != 0L) Color(line.color.toInt()) else null
@@ -667,7 +678,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 // stickers dropped as empty lines)
                 if (os && line.sticker != null) AsyncImage(line.sticker, null, contentScale = ContentScale.Fit, modifier = Modifier.padding(start = 8.dp).size(if (compact) 32.dp else 40.dp))
             }
-        }
+        } }
         }
     }
 }

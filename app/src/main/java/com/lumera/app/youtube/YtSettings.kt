@@ -75,6 +75,11 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("live_chat", true)
         set(value) = prefs.edit().putBoolean("live_chat", value).apply()
 
+    /** Neon Tokyo OS: the chat in a column beside the picture (off: over its right side). */
+    var chatBeside: Boolean
+        get() = prefs.getBoolean("chat_beside", true)
+        set(value) = prefs.edit().putBoolean("chat_beside", value).apply()
+
     /**
      * Neon Tokyo OS: a finished stream's chat replay shows beside it; off unless turned on, as
      * YouTube's TV app has it (function critic round 22: it shared the live chat's switch and

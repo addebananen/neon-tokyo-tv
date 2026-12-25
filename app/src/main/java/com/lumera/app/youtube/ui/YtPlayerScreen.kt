@@ -160,6 +160,7 @@ private val SHORT_ASIDE_MENUS = setOf(Menu.Settings, Menu.Quality, Menu.Speed, M
 private const val MORE_DISLIKE = 100
 private const val MORE_WATCH_LATER = 101
 private const val MORE_CHAT = 102
+private const val MORE_CHAT_PLACE = 109
 private const val MORE_NO_COMMENTS = 104
 private const val MORE_NOT_INTERESTED = 106
 private const val MORE_NOT_CHANNEL = 107
@@ -656,8 +657,6 @@ fun YtPlayerScreen(
             }
             .focusable()
     ) {
-        // (Neon Tokyo OS: the video's own colours round its frame while browsing)
-        if (os && browseShown) WatchMoreBackdrop(now.video) { browseIn.value }
         // Neon Tokyo OS: a subtitle too long for one line breaks near its middle, two even lines,
         // never a long line over one lone word (looks critic round 8). The player's own view hands
         // the words over first; this listener, added after it, hands them over again re-broken.
@@ -682,6 +681,14 @@ fun YtPlayerScreen(
             if (id != null && (asksOverFor == id || failedFor == id)) { delay(8_000); value = true }
         }
         val chatWaiting = os && now.chatKey == null && now.video?.isLive == true && liveChatOn.value && detailsCame != now.video?.id && !chatGone
+        // Neon Tokyo OS: a live video steps back to the left for its chat's own column ([YtChatBeside]),
+        // whole again for the end's card, a problem's page and a Short
+        val chatAside = os && chatBesideOn.value && !now.shorts && now.problem == null && now.countdown == null && !now.endedAlone && ((now.chatKey != null && chatShown(now)) || chatWaiting)
+        val asideIn = animateFloatAsState(if (chatAside) 1f else 0f, tween(460, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "chatAside")
+        val asideShown by remember { derivedStateOf { asideIn.value > 0f } }
+        if (os) LaunchedEffect(chatAside) { if (chatAside) android.util.Log.i("YtPlayer", "chat: beside the picture") }
+        // (Neon Tokyo OS: the video's own colours round its frame while browsing, and beside its chat)
+        if (os && (browseShown || asideShown)) WatchMoreBackdrop(now.video) { maxOf(browseIn.value, asideIn.value) }
         val shortAside by animateFloatAsState(
             if (os && now.shorts && !browseShown && menu in SHORT_ASIDE_MENUS) 1f else 0f,
             tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "shortAside"
@@ -749,7 +756,8 @@ fun YtPlayerScreen(
                     val short = now.shorts
                     // (a Short's words sized to its narrow upright picture: looks critic round 6 found
                     // three lines of the full size covering most of it)
-                    val size = capScale * (if (short) 0.62f else 1f)
+                    // (and larger in a picture that stepped back for its chat, so they read as before)
+                    val size = capScale * (if (short) 0.62f else if (chatAside) 1.22f else 1f)
                     if (capApplied[0] != size) {
                         capApplied[0] = size
                         sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * size)
@@ -772,6 +780,8 @@ fun YtPlayerScreen(
                     // 24 and 26, m-79. Not over a sheet so tall it would push them to the top.)
                     val overSheet = os && !short && menu == Menu.Captions && captionSheetH > 0 && captionSheetH < 0.62f * h
                     val panelW = when {
+                        // (beside its chat the picture has its words to itself; a sheet stands over the chat)
+                        chatAside && !browseShown -> 0f
                         // (a Short that stepped aside from a list sheet keeps its words on itself: the
                         // sheet's width as well as the Short's own sides left them no room, and none
                         // were drawn; function critic round 32, m-114)
@@ -861,13 +871,13 @@ fun YtPlayerScreen(
                     // (Neon Tokyo OS: at rest the words' foot on the OS's 36 dp line, the panels' and
                     // the Skip intro pill's: three foot lines stood in one frame; looks critic round 31,
                     // m-76/m-82/m-86)
-                    val lift = if (overSheet) sheetLift else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) (if (os) -0.09f * h else -0.06f * h) else if (os) -36f * dp else -0.05f * h
+                    val lift = if (chatAside && !browseShown) (if (controls) -64f else -30f) * dp else if (overSheet) sheetLift else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) (if (os) -0.09f * h else -0.06f * h) else if (os) -36f * dp else -0.05f * h
                     if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
                 }
             },
             modifier = Modifier.fillMaxSize().then(
                 if (os) Modifier.graphicsLayer {
-                    intoWatchFrame(browseIn.value, deepIn.value)
+                    intoPlace(asideIn.value, browseIn.value, deepIn.value)
                     if (shortAside > 0f) translationX -= shortAside * shortAsidePx(size.width, size.height, density)
                 } else Modifier
             )
@@ -878,7 +888,7 @@ fun YtPlayerScreen(
         AnimatedVisibility(waiting && now.problem == null, enter = fadeIn(tween(120)), exit = fadeOut(tween(420))) {
             // (Neon Tokyo OS: on the video's own frame when the page below has drawn it in, so the
             // ring stands in the video's middle, not the screen's: looks critic round 10, m-91)
-            Box(Modifier.fillMaxSize().then(if (os) Modifier.graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) } else Modifier), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().then(if (os) Modifier.graphicsLayer { intoPlace(asideIn.value, browseIn.value, deepIn.value) } else Modifier), contentAlignment = Alignment.Center) {
                 // (Neon Tokyo OS: the picture plainly there, round 28 read the waiting player as
                 // ~90 % dark under the controls' own scrims)
                 val osWait = com.lumera.app.ui.motion.NeonMotion.enabled
@@ -902,7 +912,7 @@ fun YtPlayerScreen(
             if (buffering) { delay(if (os) 900L else 0L); value = true }
         }
         if (!waiting && stalled && !(controls && com.lumera.app.ui.motion.NeonMotion.enabled)) {
-            if (os) Box(Modifier.fillMaxSize().graphicsLayer { intoWatchFrame(browseIn.value, deepIn.value) }, contentAlignment = Alignment.Center) {
+            if (os) Box(Modifier.fillMaxSize().graphicsLayer { intoPlace(asideIn.value, browseIn.value, deepIn.value) }, contentAlignment = Alignment.Center) {
                 // (drawn larger as the frame shrinks it, so it lands near its full-screen size)
                 NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
             }
@@ -912,7 +922,8 @@ fun YtPlayerScreen(
         // Seek bubble when skipping with the D-pad and no controls showing
         AnimatedVisibility(
             seekBubble != null && !controls, enter = fadeIn(tween(90)), exit = fadeOut(tween(260)),
-            modifier = Modifier.align(Alignment.Center)
+            // (in the middle of the picture, also when it stepped back for its chat)
+            modifier = Modifier.align(Alignment.Center).then(if (chatAside && !browseShown) Modifier.offset(x = (-179).dp, y = (-83).dp) else Modifier)
         ) {
             val d = seekBubble ?: 0
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -937,12 +948,15 @@ fun YtPlayerScreen(
         if (os) ResumedNote(now.resumedFrom.takeIf { now.asking == null && !controls && menu == null && !browseShown && now.problem == null }, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 36.dp))
 
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
+        // (in a column of its own beside the picture, clear of the clock and the deck while they show)
         val chat = now.chatKey
+        val column = Modifier.align(Alignment.TopEnd).padding(end = BESIDE_RIGHT, top = if (controls) 92.dp else BESIDE_TOP, bottom = if (controls) 214.dp else 36.dp).fillMaxHeight()
+        if (os) BesideTitle(now, chatAside && !controls && !browseShown && menu == null)
         if (os && chat != null && chatShown(now) && !browseShown && menu == null) {
-            LiveChat(chat, Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else if (os) 36.dp else 48.dp), compact = controls, watching = now.views,
+            LiveChat(chat, if (chatAside) column else Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else if (os) 36.dp else 48.dp), compact = controls && !chatAside, watching = now.views,
                 replayAt = if (chatIsReplay(now)) ({ player.currentPosition }) else null,
                 // (the player's sheets' own 440 dp: looks critic round 40 counted four panel widths)
-                width = 440.dp)
+                width = if (chatAside) BESIDE_CHAT else 440.dp, tall = chatAside)
         }
         // (a live video with its chat on whose details haven't come: the chat's place says so, as the
         // description does, never a bare picture; looks critic round 28, m-102)
@@ -955,7 +969,7 @@ fun YtPlayerScreen(
             val asksOver = com.lumera.app.youtube.YtPlayback.liveAsksOver.collectAsState().value == now.video?.id
             Column(
                 // (on the foot line every panel at the lower right keeps, 36 dp: looks critic round 29)
-                Modifier.align(Alignment.BottomEnd).padding(end = 55.dp, bottom = if (controls) 210.dp else 36.dp).width(440.dp)
+                (if (chatAside) column.width(BESIDE_CHAT) else Modifier.align(Alignment.BottomEnd).padding(end = 55.dp, bottom = if (controls) 210.dp else 36.dp).width(440.dp))
                     .clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.985f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp)).padding(horizontal = 22.dp, vertical = 16.dp)
             ) {
@@ -967,7 +981,7 @@ fun YtPlayerScreen(
                 if (!failed) {
                     val breath = loadingBreath()
                     Column(Modifier.padding(top = 4.dp, bottom = 12.dp).graphicsLayer { alpha = breath.value }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        (if (controls) listOf(0.62f, 0.8f) else listOf(0.62f, 0.8f, 0.48f)).forEach { w ->
+                        (if (chatAside) listOf(0.62f, 0.8f, 0.48f, 0.7f, 0.9f, 0.55f, 0.75f) else if (controls) listOf(0.62f, 0.8f) else listOf(0.62f, 0.8f, 0.48f)).forEach { w ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(24.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
                                 Spacer(Modifier.width(10.dp))
@@ -1063,6 +1077,11 @@ fun YtPlayerScreen(
                     MORE_WATCH_LATER -> YtPlayback.toggleWatchLater()
                     // (a switch: on or off, and back to the video, as the stats are)
                     MORE_CHAT -> { toggleChat(context, now); closeMenu() }
+                    MORE_CHAT_PLACE -> {
+                        chatBesideOn.value = !chatBesideOn.value
+                        com.lumera.app.youtube.YtSettings.get(context).chatBeside = chatBesideOn.value
+                        closeMenu()
+                    }
                     MORE_NO_COMMENTS -> if (YtPlayback.detailsOf.value != now.video?.id) YtPlayback.refreshDetails()
                     MORE_NOT_INTERESTED -> { YtPlayback.notInterested(); closeMenu() }
                     MORE_NOT_CHANNEL -> { YtPlayback.notChannel(); closeMenu() }
@@ -2449,6 +2468,7 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
             else -> "Loading\u2026"
         }, toggle = true, cycles = now.video?.id != detailsFor))
         if (now.chatKey != null) add(PickItem(MORE_CHAT, if (chatIsReplay(now)) "Chat replay" else "Live chat", if (chatShown(now)) "On" else "Off", toggle = true))
+        if (com.lumera.app.os.NeonOs.active && now.chatKey != null && chatShown(now)) add(PickItem(MORE_CHAT_PLACE, "Chat\u2019s place", if (chatBesideOn.value) "Beside the picture" else "Over the picture", toggle = true))
         // (the link as a QR for a phone, as YouTube's own Share)
         if (now.video != null) add(PickItem(Menu.Share.ordinal, "Share"))
         if (signedIn) add(PickItem(Menu.Playlists.ordinal, "Save to playlist"))

@@ -1278,6 +1278,15 @@ if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 20; else sle
 sleep 4
 yshot yt-live-chat
 yt_log | grep -E "live search|live chat" | tail -n 6 > "$OUT/yt-live-chat.txt" 2>&1 || true
+# (the chat in its own column beside the picture, the deck under both; then over the picture, as
+# More's "Chat's place" has it: gap critic, 25 Dec)
+adb logcat -d -s YtPlayer:I | grep -q "chat: beside the picture" || echo "::warning::The live chat did not stand beside the picture"
+key DPAD_DOWN; sleep 1.5
+yshot yt-live-chat-deck
+sleep 6
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat_over true > /dev/null 2>&1; sleep 3
+yshot yt-live-chat-over
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat_over false > /dev/null 2>&1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat false > /dev/null 2>&1
 key BACK; sleep 1.5
 # A channel's page: its head (picture, name, subscribers, Play all, Shuffle, Subscribe), then its rows

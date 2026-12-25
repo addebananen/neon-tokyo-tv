@@ -1227,10 +1227,16 @@ class YouTubeActivity : ComponentActivity() {
             chatRead = true
             com.lumera.app.youtube.ui.liveChatOn.value = YtSettings.get(this).liveChat
             com.lumera.app.youtube.ui.chatReplayOn.value = YtSettings.get(this).chatReplay
+            com.lumera.app.youtube.ui.chatBesideOn.value = YtSettings.get(this).chatBeside
         }
         if (intent?.hasExtra("chat") == true && ciBox) {
             com.lumera.app.youtube.ui.liveChatOn.value = intent.getBooleanExtra("chat", false)
             intent.removeExtra("chat")
+        }
+        // Neon Tokyo OS test hook: the chat over the picture, or beside it again (not kept)
+        if (intent?.hasExtra("chat_over") == true && ciBox) {
+            com.lumera.app.youtube.ui.chatBesideOn.value = !intent.getBooleanExtra("chat_over", false)
+            intent.removeExtra("chat_over")
         }
         // Neon Tokyo OS test hook: Autoplay off or on again (the CI's end card: function critic round 31
         // found no step meeting it)
