@@ -198,6 +198,8 @@ enum class CardAction {
     ClearAccount,
     /** Neon Tokyo OS: a playlist's card played from its first, or mixed, all of it. */
     CardPlay, CardShuffle,
+    /** Neon Tokyo OS: a playlist's card given another name, the account's or this TV's own. */
+    RenameList,
     /** Neon Tokyo OS, signed in: a playlist deleted, or someone else's let out of the library (asked twice). */
     DropAccount,
     /** Neon Tokyo OS, signed in: a channel's card followed on the account, or no longer. */
@@ -406,6 +408,7 @@ private fun actionsFor(
             if (tvKey != null) {
                 val n = com.lumera.app.youtube.YtLocalLists.listName(tvKey)?.take(32) ?: video.title.take(32)
                 if (com.lumera.app.youtube.YtLocalLists.items(tvKey).isNotEmpty()) add(CardAction.PlayList to "Play all")
+                if (com.lumera.app.youtube.YtLocalLists.listName(tvKey) != null) add(CardAction.RenameList to "Rename")
                 add(CardAction.DropList to "Delete the playlist “$n”")
             } else {
                 val id = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtLists.idOf(video) else null
@@ -416,7 +419,7 @@ private fun actionsFor(
                 // (one of the account's own is deleted, someone else's kept there let go; Watch later
                 // and the likes are YouTube's own two, and stay)
                 if (signedIn && id != null && com.lumera.app.youtube.YtLists.fixed(id)) Unit
-                else if (signedIn && id != null && id in com.lumera.app.youtube.YtEngine.ownLists) add(CardAction.DropAccount to "Delete the playlist “${video.title.take(32)}”")
+                else if (signedIn && id != null && id in com.lumera.app.youtube.YtEngine.ownLists) { add(CardAction.RenameList to "Rename"); add(CardAction.DropAccount to "Delete the playlist “${video.title.take(32)}”") }
                 // (only once it is known which are the account's own)
                 else if (signedIn && id != null && com.lumera.app.youtube.YtEngine.ownLists.isNotEmpty() && id in com.lumera.app.youtube.YtEngine.savedLists) add(CardAction.DropAccount to "Remove “${video.title.take(32)}” from your library")
                 else if (signedIn || (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.MusicListens.savedKey(video) != null)) add(CardAction.SaveToLibrary to savedLabel(video, signedIn))
@@ -456,7 +459,8 @@ private fun actionsFor(
                 } else {
                     if (kept != null && !com.lumera.app.youtube.YtLists.fixed(kept) && kept in com.lumera.app.youtube.YtEngine.ownLists)
                         add(CardAction.LeaveAccount to "Remove from “${com.lumera.app.youtube.YtEngine.ownLists[kept].orEmpty().ifBlank { mine.title }.take(32)}”")
-                    add(CardAction.WatchLater to "Save to Watch later")
+                    // (kept there already, from here or as the Library has it: out of it; critics, round 47)
+                    add(CardAction.WatchLater to if (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtLists.has(com.lumera.app.youtube.YtLists.LATER, video.id)) "Remove from Watch later" else "Save to Watch later")
                 }
                 add(CardAction.SaveToPlaylist to "Save to playlist")
             } else if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive) {

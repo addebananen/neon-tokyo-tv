@@ -1325,7 +1325,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yt_log | grep -E "show: |your series: |because you watched: |home leads with" | tail -n 12 > "$OUT/yt-shows.txt" 2>&1 || true
   grep -qE "show: ([5-9]|[1-9][0-9]+) episodes" "$OUT/yt-shows.txt" || echo "::warning::A show's page found fewer than five of its episodes ($(grep "show: " "$OUT/yt-shows.txt" | tail -n 1 | cut -c1-160))"
   grep -qE "your series: [1-9]" "$OUT/yt-shows.txt" || echo "::warning::A show begun and seen to an episode's end is not among Your series"
-  grep -qE "because you watched: [1-9]" "$OUT/yt-shows.txt" || echo "::warning::Home has no row from what was watched ($(grep "because you" "$OUT/yt-shows.txt" | tail -n 1 | cut -c1-160))"
+  # (YouTube's own suggestions may hold nothing about the same: no row then, on purpose)
+  grep -qE "because you watched: ([1-9]|.*too few fit)" "$OUT/yt-shows.txt" || echo "::warning::Home has no row from what was watched ($(grep "because you" "$OUT/yt-shows.txt" | tail -n 1 | cut -c1-160))"
   # (Play with nothing playing starts the card in focus; held, with nothing in focus asked for, what
   # one was in the middle of goes on; function critic round 46: it did nothing at all)
   key MEDIA_PLAY_PAUSE; sleep 8
@@ -1445,6 +1446,7 @@ if ! grep -qE "\(Albums\): [1-9]" "$OUT/yt-search.txt"; then echo "::warning::Yo
 # Shorts, OK goes straight into the Shorts player as YouTube's TV app does
 # (and the restart opens on Home as it last looked, read from the disk, before YouTube has answered:
 # gap critic, 25 Dec found every cold start on empty cards)
+menusaid=$(yt_log | grep -cE "menu: (open|shut)" || true)
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
 ytn=$(yt_seen)
 sleep 2.5
@@ -1455,7 +1457,8 @@ grep -qE "home from disk: [1-9]" "$OUT/yt-from-disk.txt" || echo "::warning::Hom
 # What Home leads with, large at its top, and "Play something" beside it: an evening dealt from the
 # page, one video after another (gap critic, 25 Dec: a grid of equal cards gave no answer to "what now?")
 yshot yt-home-lead
-yt_log | grep -E "menu: (open|shut)" | tail -n 1 | grep -q "menu: open" && echo "::warning::The menu lay open over Home after the start, the focus in the page"
+# (of this start only: run 776 read the word the one before it left)
+yt_log | grep -E "menu: (open|shut)" | tail -n "+$((menusaid + 1))" | tail -n 1 | grep -q "menu: open" && echo "::warning::The menu lay open over Home after the start, the focus in the page"
 # (a card rested on plays YouTube's own few seconds of it: gap critic, 25 Dec)
 key DPAD_DOWN; sleep 6
 yshot yt-preview
@@ -2285,6 +2288,21 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   key DPAD_DOWN; sleep 1
   if card_menu "Delete the playlist" 6 DPAD_RIGHT; then
     sleep 0.6; yshot yt-in-playlist-menu
+    # (another name from the card: the sheet keeps the focus while it is typed, and the card has it at once)
+    if menu_pick "Rename"; then
+      n=$(yt_log | grep -c "focus: nothing had it" || true)
+      key DPAD_CENTER; sleep 3
+      adb shell input text "2" > /dev/null 2>&1; sleep 0.8
+      yshot yt-in-rename
+      [ "$(yt_log | grep -c "focus: nothing had it" || true)" -gt "$n" ] && echo "::warning::The page under it took the focus from the playlist's new name"
+      key 66; sleep 2.5
+      yt_log | grep -q "has another name" || { key DPAD_DOWN; sleep 0.5; key DPAD_CENTER; sleep 2; }
+      yt_log | grep -q "has another name" || echo "::warning::A playlist could not be given another name from its card"
+      yshot yt-in-renamed
+      card_menu "Delete the playlist" 3 DPAD_RIGHT || echo "::warning::The playlist's card had not the focus after its new name"
+    else
+      echo "::warning::A playlist of the account's own had no Rename in its card's menu ($(menu_rows | cut -c1-200))"
+    fi
     key BACK; sleep 0.8; key DPAD_CENTER; sleep 5
     yshot yt-in-playlist-page
     { screen_has "Delete playlist" && screen_has "Rename"; } || echo "::warning::A playlist of the account's own had no Rename or Delete on its page"
@@ -2326,7 +2344,10 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
   yshot yt-in-account
   # (the account's own history, paused and let go from the TV: asked twice)
-  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.6; key DPAD_RIGHT; sleep 0.6; key DPAD_RIGHT; sleep 1.2
+  for i in 1 2 3 4; do
+    yt_log | grep -oE "account: (Accounts|Phone|History|Playback|Skipping)$" | tail -n 1 | grep -q History && break
+    key DPAD_RIGHT; sleep 1
+  done
   key DPAD_DOWN; sleep 0.8
   yshot yt-in-history
   key DPAD_CENTER; sleep 1; key DPAD_DOWN; sleep 0.5; key DPAD_CENTER; sleep 0.8
@@ -2373,8 +2394,10 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   yta --es account_test "''"; sleep 3
   # (and one signed out by Google: said once, and where to sign in again)
   yta --es account_lost "'Mira Vale'"; sleep 2
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
   yshot yt-in-lost
   yta --es tab library; sleep 5
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
   yshot yt-in-lost-library
   yta --es account_lost "''"; sleep 1
 else

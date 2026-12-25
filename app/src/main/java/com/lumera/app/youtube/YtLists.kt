@@ -20,8 +20,34 @@ internal object YtLists {
         return YtRow("All channels", channels.distinctBy { it.channelId ?: it.id.ifEmpty { it.key } }.sortedWith(compareBy(by) { v: YtVideo -> v.title.trim() }), null, CHANNELS_TYPE)
     }
 
-    /** Past this much of it, a video counts as watched ("Clear watched"). */
+    /** The Library's rows as they were last read, signed in ([YtModel]); none signed out. */
+    @Volatile var library: () -> List<YtRow> = { emptyList() }
+    /** Kept in or taken out of a list here since: "WL/videoId" to whether it is in it, and when. */
+    private val since = java.util.concurrent.ConcurrentHashMap<String, Pair<Boolean, Long>>()
+
+    /** [list] of the account has [video], as far as is known here: what was changed on this TV, else the Library's row of it. */
+    fun has(list: String, video: String): Boolean = since["$list/$video"]?.first ?: library().any { r -> r.list == list && r.items.any { it.id == video } }
+
+    internal fun changed(c: YtChange) {
+        if (c is YtChange.Listed) since["${c.list}/${c.videoId}"] = c.on to System.currentTimeMillis()
+        if (c is YtChange.Dropped) since.keys.removeAll { it.startsWith(c.list + "/") }
+    }
+
+    /** The Library as YouTube has it [askedAt]: what was changed here a while before that is in it, as is what a phone changed since. */
+    fun read(askedAt: Long) { since.entries.removeAll { it.value.second < askedAt - 60_000L } }
+
+    /** Another account's from now on. */
+    fun turned() = since.clear()
+
+    /** Past this much of it, a video counts as watched ([over]). */
     const val WATCHED = 90
+
+    /**
+     * Whether a video [lengthMs] long (0: not known) seen to [percent] is over: one rule for Continue
+     * watching, the place it begins from, Home's lead and "Clear watched" (they had four; critics,
+     * round 47). A long film's last tenth is a quarter of an hour: over only with six minutes left.
+     */
+    fun over(percent: Int, lengthMs: Long): Boolean = percent >= 95 || (percent >= WATCHED && (lengthMs <= 0L || lengthMs * (100 - percent) / 100 <= 6 * 60_000L))
 
     /** The id of the playlist [card] stands for ("PL…", "WL"), however YouTube wrote it on the card; null: none. */
     fun idOf(card: YtVideo): String? =
@@ -73,14 +99,19 @@ internal object YtLists {
         return when (c) {
             is YtChange.Listed -> if (row.list == c.list && !c.on) without(c.videoId) else row
             is YtChange.Liked -> if (row.list == LIKES && !c.on) without(c.video.id) else row
-            is YtChange.Dropped -> if (row.list == c.list) null else row
+            is YtChange.Dropped -> if (row.list == c.list) null else if (row.items.none { idOf(it) == c.list }) row else row.copy(items = row.items.filterNot { idOf(it) == c.list })
+            is YtChange.Renamed -> {
+                val its = row.items.any { idOf(it) == c.list && it.title != c.name }
+                if (row.list != c.list && !its) row
+                else row.copy(title = if (row.list == c.list) c.name else row.title, items = if (its) row.items.map { if (idOf(it) == c.list) it.copy(title = c.name) else it } else row.items)
+            }
             is YtChange.Subscribed -> if (row.type == CHANNELS_TYPE && !c.on && row.items.any { (it.channelId ?: it.id) == c.channelId }) row.copy(items = row.items.filterNot { (it.channelId ?: it.id) == c.channelId }) else row
             YtChange.Lists -> row
         }
     }
 
     /** What of [row] has been seen to its end. */
-    fun watched(row: YtRow?): List<YtVideo> = row?.items.orEmpty().filter { it.playable && it.watchedPercent >= WATCHED }
+    fun watched(row: YtRow?): List<YtVideo> = row?.items.orEmpty().filter { it.playable && over(it.watchedPercent, it.durationMs) }
 }
 
 /** Neon Tokyo OS, signed in: the followed channels with something new, as YouTube's own list marks them. */

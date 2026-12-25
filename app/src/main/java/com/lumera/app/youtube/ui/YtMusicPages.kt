@@ -136,6 +136,7 @@ fun YtMusicPageScreen(
         // (Neon Tokyo OS: on Home's keyline, a page of its own)
         androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides if (com.lumera.app.os.NeonOs.active) YtPageGutter else Yt.Gutter) {
         when {
+            loading && page == null && com.lumera.app.os.NeonOs.active && eyebrowOf(screen.id, null) != "ARTIST" -> AlbumWaiting(screen.title, eyebrowOf(screen.id, null))
             loading && page == null -> Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
                 SectionTitle(screen.title, eyebrowOf(screen.id, null), Modifier.padding(start = LocalYtGutter.current, bottom = 18.dp))
                 YtSkeletonRows(square = true)

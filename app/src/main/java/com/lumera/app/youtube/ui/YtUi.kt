@@ -1130,6 +1130,44 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
     }
 }
 
+/** Neon Tokyo OS: an account with no picture of its own: its first letter in a quiet colour that is always its own. */
+@Composable
+internal fun InitialDisc(name: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val letter = remember(name) { name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "\u2022" }
+    val ground = remember(name) { DISCS[(name.trim().lowercase().hashCode() and 0x7FFFFFFF) % DISCS.size] }
+    Box(modifier.size(size).background(ground, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+        // (in the disc's middle by its letter alone: no line height of its own)
+        Text(letter, style = Yt.body((size.value * 0.46f).sp, Color.White, FontWeight.SemiBold).copy(lineHeight = (size.value * 0.5f).sp), maxLines = 1)
+    }
+}
+private val DISCS = listOf(Color(0xFF7A4A9E), Color(0xFF2F6F8F), Color(0xFF8A5A2B), Color(0xFF3E7A56), Color(0xFF9A3F5C), Color(0xFF4A5BA8))
+
+/** Neon Tokyo OS: an album's or playlist's page while it is on its way: its cover, its words and its songs' lines where they come to stand. */
+@Composable
+internal fun AlbumWaiting(title: String, eyebrow: String) {
+    val glow by rememberInfiniteTransition(label = "albumWaiting").animateFloat(
+        0.45f, 0.8f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow"
+    )
+    val soft = Modifier.graphicsLayer { alpha = glow; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+    @Composable fun bar(w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, m: Modifier = Modifier) =
+        Box(m.then(soft).size(w, h).background(Color(0x1AFFFFFF), RoundedCornerShape(h / 2)))
+    Column(Modifier.fillMaxSize().padding(top = 44.dp, start = LocalYtGutter.current, end = LocalYtGutter.current)) {
+        Row(Modifier.padding(bottom = 22.dp)) {
+            Box(soft.size(208.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(14.dp)))
+            Spacer(Modifier.width(28.dp))
+            Column(Modifier.height(208.dp)) {
+                Text(eyebrow, style = YtType.eyebrow(11.sp))
+                if (title.isNotBlank()) CutText(title, style = YtType.headline(30.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                else bar(300.dp, 24.dp, Modifier.padding(top = 10.dp))
+                bar(220.dp, 11.dp, Modifier.padding(top = 14.dp))
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(96, 88, 80, 72).forEach { bar(it.dp, 43.dp) } }
+            }
+        }
+        repeat(6) { i -> bar(listOf(280, 220, 250, 190, 160, 210)[i].dp, 11.dp, Modifier.padding(start = 20.dp, top = 13.dp, bottom = 13.dp)) }
+    }
+}
+
 /** Neon Tokyo OS: what a YouTube card shows while its picture is on the way. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean, mark: Color = Color.White.copy(alpha = 0.1f), cut: Color = Yt.Raised, glyph: Boolean = true) {
     drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), 0f, size.height * 0.7f))

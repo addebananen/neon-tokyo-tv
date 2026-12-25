@@ -37,7 +37,7 @@ internal object HomeLead {
             r.items.filter { ok(it) && !it.isLive }.forEach { v ->
                 val at = seenAt(v.id)
                 if (next(v)) return Lead(Kind.Next, v, v.subtitle.ifBlank { "Next episode" }, listOf(named(v.channel), lasts(v)).filter { it.isNotEmpty() }.joinToString("  \u00B7  "), r)
-                if (v.watchedPercent in 1..94 && (at == 0L || now - at < LATELY_MS)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
+                if (v.watchedPercent >= 1 && !YtLists.over(v.watchedPercent, v.durationMs) && (at == 0L || now - at < LATELY_MS)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
             }
         }
         // (from last week's page off the disk, before a fresh one came, "3 hours ago" led as new)
@@ -80,7 +80,7 @@ internal object HomeLead {
         val n = row.items.size
         val min = (row.items.sumOf { it.durationMs } + 30_000L) / 60_000L
         return Lead(Kind.Disk, YtVideo.bare(YtAhead.CARD, if (n == 1) "1 song is on this TV" else "$n songs are on this TV"), "No network",
-            "Plays without it" + if (min >= 2) "  \u00B7  about " + (if (min >= 90) "${(min + 30) / 60} h" else "$min min") else "", row)
+            (if (n == 1) "It plays" else "They play") + " without the internet" + if (min >= 2) "  \u00B7  about " + (if (min >= 90) "${(min + 30) / 60} h" else "$min min") else "", row)
     }
 
     /** A count with nothing said of what it counts ("22M"), as the cards' own lines have it; never a year. */

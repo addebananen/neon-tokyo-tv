@@ -78,18 +78,20 @@ internal object YtResume {
 
     /**
      * The place of the three: [theirs] (the history's) before the [card]'s; this TV's own [here] when
-     * it is the newer, or the same place said exactly. In its last seconds, or 95 % in, a video begins
+     * it is the newer, or the same place said exactly. In its last seconds, or [YtLists.over], a video begins
      * from its start.
      */
     fun pick(lengthMs: Long, card: Told, theirs: Told?, here: Long?, hereNewer: Boolean): Long {
         fun ms(t: Told?): Long? = when {
             t == null -> null
-            t.percent > 94 -> if (lengthMs > 0L) lengthMs else 0L
+            YtLists.over(t.percent, lengthMs) -> if (lengthMs > 0L) lengthMs else 0L
             t.sec > 0 -> t.sec * 1000L
             t.percent >= 3 && lengthMs > 0L -> lengthMs * t.percent / 100
             else -> null
         }
         val account = ms(theirs) ?: ms(card)
+        val left = here
+        @Suppress("NAME_SHADOWING") val here = left?.let { if (lengthMs > 0L && YtLists.over((it * 100 / lengthMs).toInt(), lengthMs)) lengthMs else it }
         // (a share of the length alone is only right to a percent or two of it)
         val exact = (theirs?.takeIf { ms(it) != null } ?: card).sec > 0
         val near = if (exact) NEAR_MS else maxOf(NEAR_MS, lengthMs / 40)

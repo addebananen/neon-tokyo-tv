@@ -37,7 +37,7 @@ const WORDS = {
     addFirst: 'Lägg till den första låten!', toTv: 'Ansluter till TV:n…', skipAsk: (t) => `Hoppa över ”${t}”?`,
     add: 'Lägg till', songAway: 'TV:n är inte ansluten. Låten skickas när den är tillbaka', songLater: 'Ingen anslutning just nu. Låten skickas så fort den är tillbaka',
     plays: (t) => `Spelas härnäst: ${t}`, sent: (t) => `Skickad: ${t}`, queuedAt: (p, t) => `${T.inQueue(p)}: ${t}`, playingNow: (t) => `Spelas nu: ${t}`,
-    searching: 'Söker…', noAnswer: 'TV:n svarade inte. Är den på?', ytNoAnswer: 'YouTube svarade inte.', listGone: 'Listan finns inte kvar på TV:n.', addAll: (n) => (n > 25 ? 'Lägg till de 25 första' : `Lägg till alla ${n}`), addingAll: 'Lägger till…', allIn: 'Tillagda', tryAgain: 'Försök igen', noHits: 'Inga träffar', slowSearch: 'Lugn, lugn! Vänta en stund innan du söker igen.', emptyQueue: 'Kön är tom. Sök och lägg till något!', thenYt: 'Sen spelar YouTube', openYtm: 'YouTube Music ↗', openYtmLong: 'Öppna låten i YouTube Music',
+    searching: 'Söker…', noAnswer: 'TV:n svarade inte. Är den på?', ytNoAnswer: 'YouTube svarade inte.', listGone: 'Listan finns inte kvar på TV:n.', addAll: (n) => (n > 25 ? 'Lägg till de 25 första' : `Lägg till alla ${n}`), addMore: (n) => `Lägg till ${n} till`, addingAll: 'Lägger till…', allIn: 'Tillagda', tryAgain: 'Försök igen', noHits: 'Inga träffar', slowSearch: 'Lugn, lugn! Vänta en stund innan du söker igen.', emptyQueue: 'Kön är tom. Sök och lägg till något!', thenYt: 'Sen spelar YouTube', openYtm: 'YouTube Music ↗', openYtmLong: 'Öppna låten i YouTube Music',
     loading: 'Hämtar…', emptyList: 'Tom spellista', libHint: 'TV:ns gillade låtar och spellistor visas här när värden är inloggad.', liked: 'Gillade låtar', again: 'Spelat på TV:n', songs: (n) => `${n} låtar`,
     noLink: 'Ingen länk hittades', onlyLinks: 'Bara Spotify- och YouTube-länkar', linkAway: 'TV:n är inte ansluten. Länken skickas när den är tillbaka',
     linkLater: 'Skickas så fort anslutningen är tillbaka', linkSent: 'Skickad till TV:n…', pasteHere: 'Klistra in länken i rutan', lockBanner: 'Värden har pausat nya låtar en stund',
@@ -60,7 +60,7 @@ const WORDS = {
     addFirst: 'Add the first song!', toTv: 'Connecting to the TV…', skipAsk: (t) => `Skip “${t}”?`,
     add: 'Add', songAway: 'The TV is offline. The song goes out when it’s back', songLater: 'No connection right now. The song goes out as soon as it’s back',
     plays: (t) => `Plays next: ${t}`, sent: (t) => `Sent: ${t}`, queuedAt: (p, t) => `${T.inQueue(p)}: ${t}`, playingNow: (t) => `Playing now: ${t}`,
-    searching: 'Searching…', noAnswer: 'The TV didn’t answer. Is it on?', ytNoAnswer: 'YouTube didn’t answer.', listGone: 'That list isn’t on the TV any more.', addAll: (n) => (n > 25 ? 'Add the first 25' : `Add all ${n}`), addingAll: 'Adding…', allIn: 'Added', tryAgain: 'Try again', noHits: 'No results', slowSearch: 'Easy! Wait a moment before searching again.', emptyQueue: 'The queue is empty. Search and add something!', thenYt: 'Then YouTube plays', openYtm: 'YouTube Music ↗', openYtmLong: 'Open the song in YouTube Music',
+    searching: 'Searching…', noAnswer: 'The TV didn’t answer. Is it on?', ytNoAnswer: 'YouTube didn’t answer.', listGone: 'That list isn’t on the TV any more.', addAll: (n) => (n > 25 ? 'Add the first 25' : `Add all ${n}`), addMore: (n) => `Add ${n} more`, addingAll: 'Adding…', allIn: 'Added', tryAgain: 'Try again', noHits: 'No results', slowSearch: 'Easy! Wait a moment before searching again.', emptyQueue: 'The queue is empty. Search and add something!', thenYt: 'Then YouTube plays', openYtm: 'YouTube Music ↗', openYtmLong: 'Open the song in YouTube Music',
     loading: 'Loading…', emptyList: 'Empty playlist', libHint: 'The TV’s liked songs and playlists show here when the host is signed in.', liked: 'Liked songs', again: 'Played on the TV', songs: (n) => `${n} songs`,
     noLink: 'No link found', onlyLinks: 'Only Spotify and YouTube links', linkAway: 'The TV is offline. The link goes out when it’s back',
     linkLater: 'Goes out as soon as the connection is back', linkSent: 'Sent to the TV…', pasteHere: 'Paste the link in the box', lockBanner: 'The host paused adding songs for now',
@@ -622,7 +622,7 @@ function onReply(m) {
     // (already there: in, so ✓; held back by the host or the limit: the + comes back)
     if ((m.k === 'already' || m.k === 'playing') && m.id) settle(m.id, true);
     if (m.k === 'slow' || m.k === 'paused') [...waiting.keys()].forEach((id) => settle(id, false));
-    if (['allin', 'allthere', 'slow', 'paused', 'listgone', 'ytaway'].includes(m.k)) allDone(m.k === 'allin' || m.k === 'allthere');
+    if (['allin', 'allthere', 'slow', 'paused', 'listgone', 'ytaway'].includes(m.k)) allDone(m.k === 'allin' || m.k === 'allthere', Number(m.left) || 0);
     // (each of them this phone's, with its × in the queue)
     if (m.k === 'allin' && Array.isArray(m.ids)) { m.ids.forEach((id) => mine.add(id)); saveMine(); renderQueue(); buzz(25); }
     if (m.k === 'unqueued' && m.id) { mine.delete(m.id); saveMine(); }
@@ -655,7 +655,7 @@ function renderRules() {
   // While the guests take turns, "Play next" would only wait its turn: the sheet doesn't offer it
   $('shNext').hidden = !!state?.turns;
   $('shTurns').hidden = !state?.turns;
-  document.querySelectorAll('.addAll').forEach((b) => { if (allBtn?.b !== b && !b.dataset.in) b.disabled = !!state?.lock; });
+  dressAlls();
   document.querySelectorAll('.add').forEach((b) => { if (!b.classList.contains('done') && !b.classList.contains('sending')) b.disabled = !!state?.lock; });
 }
 
@@ -770,34 +770,49 @@ function drawList(a, got, back, again) {
     $('results').append(n); return;
   }
   if (!got.length) { const n = document.createElement('li'); n.className = 'emptyNote'; n.textContent = T.emptyList; $('results').append(n); return; }
+  if (allBtn?.id !== a.id) allHow.delete(a.id);
   addAllBtn($('results'), a.id, got.length);
   shown = got;
   got.forEach((s, j) => $('results').append(songRow(s, j, { add: true })));
 }
 // ---- A whole list at once (TVs that say they take one) ----
+// (the ask still out: its list and its timer; and what came of the last one for each list, so a list
+// drawn again while it is open, as the TV hears another song, keeps what its button said)
 let allBtn = null;
+const allHow = new Map();
+function dressAll(b) {
+  const id = b.dataset.list, how = allHow.get(id), asking = allBtn?.id === id;
+  b.textContent = asking ? T.addingAll : how?.in ? T.allIn : how?.left ? T.addMore(Math.min(25, how.left)) : T.addAll(Number(b.dataset.n));
+  b.disabled = asking || !!how?.in || !!state?.lock;
+}
+const dressAlls = () => document.querySelectorAll('.addAll').forEach(dressAll);
 function addAllBtn(list, id, n) {
-  if (!state?.all || !id || n < 2) return;
+  // (the liked songs and those played lately, "@…": only a TV that knows them so)
+  if (!state?.all || !id || n < 2 || (id[0] === '@' && state.all < 2)) return;
   const li = document.createElement('li'); li.className = 'allRow';
-  li.innerHTML = `<button class="addAll">${esc(T.addAll(n))}</button>`;
+  li.innerHTML = '<button class="addAll"></button>';
   const b = li.querySelector('.addAll');
-  b.disabled = !!state?.lock;
+  b.dataset.list = id; b.dataset.n = n;
+  dressAll(b);
   b.onclick = async () => {
     const how = await room?.send('addall', { id }, 20000);
     if (!how) return;
     buzz();
     if (how === 'tv-away' || how === 'later') { toast(T.noAnswer); return; }
-    b.disabled = true; b.textContent = T.addingAll; allBtn = { b, n };
-    setTimeout(() => { if (allBtn?.b === b) allDone(false); }, 20000);
+    clearTimeout(allBtn?.timer);
+    const asked = allBtn = { id };
+    asked.timer = setTimeout(() => { if (allBtn === asked) allDone(false); }, 20000);
+    dressAlls();
   };
   list.append(li);
 }
-function allDone(taken) {
+function allDone(taken, left = 0) {
   if (!allBtn) return;
-  const { b, n } = allBtn; allBtn = null;
-  b.textContent = taken ? T.allIn : T.addAll(n);
-  if (taken) b.dataset.in = '1';
-  b.disabled = taken || !!state?.lock;
+  const { id, timer } = allBtn; allBtn = null;
+  clearTimeout(timer);
+  // (more of it than one go takes: the next ones; no answer leaves it as it was)
+  if (taken) allHow.set(id, left > 0 ? { left } : { in: true });
+  dressAlls();
 }
 // (the results on screen keep saying what the TV is doing with them: a song queued from another
 // phone reads "nr 2", a song that has played is offered again; only the rows that changed are
@@ -886,12 +901,13 @@ function redrawLibOpen() {
   const items = libOpen.kind === 'liked' ? lib?.liked : lib?.again;
   if (!Array.isArray(items)) return;
   const pane = $('libList').closest('.pane'), at = pane?.scrollTop || 0;
-  renderLib({ title: libOpen.title, items }, libOpen.kind);
+  renderLib({ title: libOpen.title, id: '@' + libOpen.kind, items }, libOpen.kind);
   if (pane) pane.scrollTop = at;
 }
 // (opening a list is a step the phone's own Back takes back, as an album's is: function critic round 26)
 function openLib(sub, kind) {
   if (!libOpen) { history.pushState({ lib: true }, '', location.href); backs.push('lib'); }
+  if (sub?.id && allBtn?.id !== sub.id) allHow.delete(sub.id);
   renderLib(sub, kind);
 }
 function closeLib() { if (history.state?.lib && backs[backs.length - 1] === 'lib') history.back(); else { dropBack('lib'); renderLib(); } }
@@ -932,8 +948,8 @@ function renderLib(sub, kind) {
     const key = p.again ? 'again' : p.liked ? 'liked' : (p.id || p.t);
     b.innerHTML = `<img loading="lazy" alt="" src="${esc(p.th || '')}" data-name="${esc(p.t)}" data-key="${esc(key)}"><b>${esc(p.t)}</b><span>${esc(p.s || '')}</span>`;
     b.onclick = async function open() {
-      if (p.liked) { openLib({ title: p.t, items: lib.liked }, 'liked'); return; }
-      if (p.again) { openLib({ title: p.t, items: lib.again }, 'again'); return; }
+      if (p.liked) { openLib({ title: p.t, id: '@liked', items: lib.liked }, 'liked'); return; }
+      if (p.again) { openLib({ title: p.t, id: '@again', items: lib.again }, 'again'); return; }
       openLib({ title: p.t }, 'list');
       const items = await ask('list', { id: p.id });
       if ($('libTitle').textContent === p.t) renderLib({ title: p.t, id: p.id, items: Array.isArray(items) ? items : [], note: items === 'slow' ? T.slowSearch : items === 'gone' ? T.listGone : items === 'noanswer' ? T.ytNoAnswer : items == null ? T.noAnswer : null, again: (items === 'noanswer' || items == null) ? open : null });

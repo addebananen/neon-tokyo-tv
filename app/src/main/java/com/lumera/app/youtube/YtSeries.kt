@@ -22,7 +22,7 @@ internal object YtSeries {
     private val I = RegexOption.IGNORE_CASE
     private val SEASON_EPISODE = Regex("""\bS(?:eason)?\s?(\d{1,2})\s?[:.,\-\u2013\u00B7]?\s?E(?:p(?:isode)?)?\.?\s?(\d{1,4})\b""", I)
     private val CROSS = Regex("""\b(\d{1,2})x(\d{2,3})\b""")
-    private val WORD = Regex("""\b(episode|ep|part|pt|chapter|lesson|lecture|day|week|vol|volume|round|session|avsnitt|del|kapitel|folge|teil|cap[i\u00ED]tulo|\u00E9pisode|parte|partie)(?:\b\.?\s?#?\s?|(?=\d))(\d{1,4})\b""", I)
+    private val WORD = Regex("""\b(episode|ep|part|pt|chapter|lesson|lecture|day|week|round|session|avsnitt|del|kapitel|folge|teil|cap[i\u00ED]tulo|\u00E9pisode|parte|partie)(?:\b\.?\s?#?\s?|(?=\d))(\d{1,4})\b""", I)
     private val HASH = Regex("""(?:^|\s)#\s?(\d{1,4})\b""")
     private val OF = Regex("""[(\[]\s?(\d{1,3})\s?/\s?(\d{1,3})\s?[)\]]""")
     private val SEASON = Regex("""\b(?:season|series|s\u00E4song|staffel|temporada)\s?(\d{1,2})\b""", I)

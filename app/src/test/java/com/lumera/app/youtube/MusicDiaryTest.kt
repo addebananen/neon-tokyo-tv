@@ -47,6 +47,8 @@ class MusicDiaryTest {
         // a song heard over and over is one song
         assertTrue(MusicDiary.evenings((0 until 20).map { MusicDiary.Play(song(it % 3), fri + it * 4 * min, 1) }, sat).isEmpty())
         assertTrue(MusicDiary.evenings(emptyList(), sat).isEmpty())
+        // (a party's songs, or what played to a sleeping room, are no evening of one's own)
+        assertEquals(listOf(fri), MusicDiary.evenings(sitting(fri, 9) + sitting(sun, 12, first = 20).map { it.copy(weight = 0) }, sun + 10 * hour).map { it.from })
         assertEquals(1, MusicDiary.evenings(plays, sun + 10 * hour, max = 1).size)
     }
 

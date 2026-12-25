@@ -49,6 +49,38 @@ class YtListsTest {
     }
 
     @Test
+    fun aFilmsLastQuarterOfAnHourIsNotItsEnd() {
+        assertTrue(YtLists.over(90, 20 * min))
+        assertTrue(YtLists.over(92, 0L))
+        assertTrue(!YtLists.over(89, 20 * min))
+        assertTrue(!YtLists.over(91, 180 * min))
+        assertTrue(YtLists.over(95, 180 * min))
+        // (left twelve minutes from its end, it goes on there)
+        assertEquals(180 * min * 93 / 100, YtResume.pick(180 * min, YtResume.Told(0, 93), null, null, hereNewer = false))
+    }
+
+    @Test
+    fun whatWasPutInAListHereIsKnownAtOnce() {
+        YtLists.turned()
+        YtLists.library = { listOf(YtRow("Watch later", listOf(v("1")), null, 0, list = YtLists.LATER)) }
+        assertTrue(YtLists.has(YtLists.LATER, "1"))
+        assertTrue(!YtLists.has(YtLists.LATER, "2"))
+        YtLists.changed(YtChange.Listed(YtLists.LATER, "2", true))
+        YtLists.changed(YtChange.Listed(YtLists.LATER, "1", false))
+        assertTrue(YtLists.has(YtLists.LATER, "2"))
+        assertTrue(!YtLists.has(YtLists.LATER, "1"))
+        // (read a moment later YouTube may not have it yet; read well after, the Library is right)
+        YtLists.read(System.currentTimeMillis() + 5_000)
+        assertTrue(!YtLists.has(YtLists.LATER, "1"))
+        YtLists.read(System.currentTimeMillis() + 10 * 60_000)
+        assertTrue(YtLists.has(YtLists.LATER, "1"))
+        assertTrue(!YtLists.has(YtLists.LATER, "2"))
+        YtLists.turned()
+        assertTrue(YtLists.has(YtLists.LATER, "1"))
+        YtLists.library = { emptyList() }
+    }
+
+    @Test
     fun theRestOfAListComesBehindItsFirstPage() {
         val s = YtNowPlaying(video = v("1"), upNext = listOf(v("2"), v("3"), v("r1"), v("5")), queued = 2)
         val now = YtLists.withMore(s, listOf(v("1"), v("3"), v("4"), v("5")), mixed = false, hand = emptySet())
@@ -102,6 +134,8 @@ class YtListsTest {
         assertEquals(0L, YtResume.pick(60 * min, YtResume.Told(0, 0), null, null, hereNewer = false))
         assertEquals(0L, YtResume.pick(60 * min, YtResume.Told(0, 0), null, 60 * min - 5_000, hereNewer = false))
         assertEquals(30 * min, YtResume.pick(60 * min, YtResume.Told(0, 50), null, null, hereNewer = false))
+        // (left here in its last minutes: over by the same rule, so from the start)
+        assertEquals(0L, YtResume.pick(40 * min, YtResume.Told(0, 0), null, 37 * min, hereNewer = true))
         // (its second said too, in the end titles: begun again all the same)
         assertEquals(0L, YtResume.pick(60 * min, YtResume.Told(3_500, 97), null, null, hereNewer = false))
     }
@@ -115,6 +149,13 @@ class YtListsTest {
         assertEquals(1, YtLists.after(later.copy(list = YtLists.LIKES), YtChange.Liked(v("1"), on = false))!!.items.size)
         assertNull(YtLists.after(later.copy(list = a), YtChange.Dropped(a)))
         assertSame(later, YtLists.after(later, YtChange.Dropped(a)))
+        // (a row of playlists' cards: the one that went goes, the one renamed has its new name)
+        val cards = YtRow("Playlists", listOf(card("Harbour Days", a), card("Paper Lanterns", b)), null, 0)
+        assertEquals(listOf("Paper Lanterns"), YtLists.after(cards, YtChange.Dropped(a))!!.items.map { it.title })
+        assertEquals(listOf("Harbour Nights", "Paper Lanterns"), YtLists.after(cards, YtChange.Renamed(a, "Harbour Nights"))!!.items.map { it.title })
+        assertEquals("Playlists", YtLists.after(cards, YtChange.Renamed(a, "Harbour Nights"))!!.title)
+        assertEquals("Harbour Nights", YtLists.after(later.copy(list = a), YtChange.Renamed(a, "Harbour Nights"))!!.title)
+        assertSame(later, YtLists.after(later, YtChange.Renamed(a, "Harbour Nights")))
     }
 
     @Test

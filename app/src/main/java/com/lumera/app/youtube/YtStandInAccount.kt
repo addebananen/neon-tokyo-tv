@@ -1,6 +1,7 @@
 package com.lumera.app.youtube
 
 import android.util.Log
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
@@ -21,6 +22,7 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
     private val seen = ArrayList<YtVideo>()
     private val channels = ArrayList<YtVideo>()
     private val fresh = HashSet<String>()
+    private val faces = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val news = ArrayList<YtVideo>()
     @Volatile private var everything = emptyList<YtVideo>()
 
@@ -32,7 +34,13 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
                 rows.flatMap { it.items }.filter { it.playable && !it.isShorts && !it.isLive && !it.isUpcoming && it.durationMs > 200_000 }.forEach { v -> found.putIfAbsent(v.id, v.copy(raw = null, watchedPercent = 0, playlistId = null)) }
             }
         }
-        val all = found.values.toList()
+        // (a signed-out search says whose a video is by its name alone: asked for, ten of them, so
+        // there are channels to follow; run 776 had none)
+        val whose = kotlinx.coroutines.coroutineScope {
+            found.values.filter { it.channel.isNotBlank() && it.channelId?.startsWith("UC") != true }.distinctBy { it.channel }.take(10)
+                .map { v -> async { v.channel to runCatching { YtEngine.metadata(v) }.getOrNull() } }.map { it.await() }
+        }.mapNotNull { (name, m) -> m?.channelId?.takeIf { it.startsWith("UC") }?.let { id -> m?.authorImageUrl?.let { faces[id] = it }; name to id } }.toMap()
+        val all = found.values.map { v -> whose[v.channel]?.let { v.copy(channelId = it) } ?: v }
         everything = all
         if (all.size < 24) { Log.w("NeonYouTube", "stand-in account: only ${all.size} videos found"); return false }
         // (every fourth of them for each, so no two rows are the same)
@@ -54,7 +62,7 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
         return true
     }
 
-    private fun channel(of: YtVideo) = YtVideo(of.channelId!!, of.channel, "", of.channel, of.channelId, of.thumb, 0, null, 0, false, false, false, YtVideo.Kind.Channel, null, -1, null)
+    private fun channel(of: YtVideo) = YtVideo(of.channelId!!, of.channel, "", of.channel, of.channelId, faces[of.channelId!!] ?: of.thumb, 0, null, 0, false, false, false, YtVideo.Kind.Channel, null, -1, null)
 
     fun hasNews(channel: String): Boolean = channel in fresh
 

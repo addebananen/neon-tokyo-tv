@@ -77,6 +77,8 @@ object YtShows {
     // (marks a card's line begins with, never a channel's name: a show's page was headed "CC"; critics round 46)
     private val MARKS = setOf("CC", "4K", "8K", "HD", "HDR", "LIVE", "NEW")
 
+    private fun isMark(name: String) = name.trim().uppercase() in MARKS
+
     /** Whose [videos] are: the name most of them give (null: none does). */
     fun channelOf(videos: List<YtVideo>): String? =
         videos.map { it.channel.trim() }.filter { it.isNotEmpty() && it.uppercase() !in MARKS }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
@@ -149,14 +151,25 @@ object YtShows {
         runCatching { YtGuest.prefs(ctx, PREFS).edit().clear().apply() }
     }
 
-    /** Home's row of them (null with fewer than two: Continue watching holds that one already). */
-    fun row(): YtRow? = now().takeIf { it.size >= least }?.let { l -> YtRow(ROW, l.map { card(it) }, null, 0, seat = "series") }
+    /**
+     * Home's row of them (null with fewer than two: Continue watching holds that one already). Where
+     * Continue watching ([going]) has one of the shows, both are at the same episode: they said two
+     * different ones side by side (critics, round 47, m-109).
+     */
+    fun row(going: List<YtVideo> = emptyList()): YtRow? = now().takeIf { it.size >= least }?.let { l -> YtRow(ROW, l.map { card(withGoing(it, going)) }, null, 0, seat = "series") }
+
+    /** [s] at the episode [going] has of it. */
+    internal fun withGoing(s: Show, going: List<YtVideo>): Show {
+        val last = s.known.lastOrNull() ?: return s
+        val v = going.firstOrNull { g -> g.id == s.on?.id } ?: going.firstOrNull { g -> s.known.any { it.id == g.id } || (counts(g) && YtSeries.oneShow(g, last)) } ?: return s
+        return s.copy(on = v, begun = v.watchedPercent > 0)
+    }
 
     /** A show as a card: its name, whose it is, and which episode is on. */
     fun card(s: Show): YtVideo {
         val on = s.on ?: s.known.last()
         return YtVideo.bare(s.id).copy(
-            title = s.name, channel = s.channel, channelId = s.channelId, thumb = on.thumb ?: "https://i.ytimg.com/vi/${on.id}/hqdefault.jpg",
+            title = s.name, channel = s.channel.takeUnless(::isMark).orEmpty(), channelId = s.channelId, thumb = on.thumb ?: "https://i.ytimg.com/vi/${on.id}/hqdefault.jpg",
             subtitle = if (s.on == null) UP_TO_DATE else if (s.begun) HomeLead.left(on) else if (YtSeries.isNew(on.id)) YtSeries.newWord(on.title) else YtSeries.nextWord(on.title),
             badge = YtSeries.label(on.title)?.uppercase(), watchedPercent = if (s.begun) on.watchedPercent else 0, kind = YtVideo.Kind.Playlist
         )
@@ -173,7 +186,7 @@ object YtShows {
         val g = listOf(e to v) + LocalResume.history(200).filter { it.id != v.id && counts(it) && sameChannel(it, v) }
             .mapNotNull { x -> YtSeries.of(x.title)?.takeIf { YtSeries.kin(e, it) }?.let { it to x } }
         val name = YtSeries.name(g.map { it.second.title }).takeIf(::says) ?: return null
-        return Show(name, channelOf(g.map { it.second }) ?: v.channel, v.channelId, inOrder(g), v, !LocalResume.done(v.id))
+        return Show(name, channelOf(g.map { it.second }) ?: v.channel.takeUnless(::isMark).orEmpty(), v.channelId, inOrder(g), v, !LocalResume.done(v.id))
     }
 
     /** Whether [title] is an episode of something with a name, so a page of them can be opened. */

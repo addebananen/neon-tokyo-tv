@@ -65,6 +65,8 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
     val context = androidx.compose.ui.platform.LocalContext.current
     // (what Home leads with is what is most likely played: its streams are asked for as it shows)
     androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(1_200); com.lumera.app.youtube.YtPlayback.warm(v) }
+    // (three buttons reach past the words: the picture comes clear of them further on; critics, round 47, m-139)
+    val far = if (goOn != null && onSomething != null) 0.17f else 0f
     LeadFrame(lead, v.title.let { playerTitle(it) }, picture = {
         // (its large still, then the ones every video has, as the card's own do)
         val stills = remember(v.id) { listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
@@ -81,7 +83,7 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
                 .drawWithContent {
                     drawContent()
                     // the picture melts into the card where the words begin
-                    drawRect(Brush.horizontalGradient(0f to Yt.Raised, 0.08f to Yt.Raised.copy(alpha = 0.86f), 0.3f to Yt.Raised.copy(alpha = 0.22f), 0.5f to Color.Transparent))
+                    drawRect(Brush.horizontalGradient(0f to Yt.Raised, 0.08f + far to Yt.Raised.copy(alpha = 0.86f), 0.3f + far to Yt.Raised.copy(alpha = 0.22f), 0.5f + far to Color.Transparent))
                     drawRect(Brush.verticalGradient(0.7f to Color.Transparent, 1f to Yt.Raised.copy(alpha = 0.45f)))
                 }
         ) {
@@ -156,26 +158,29 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable B
     Box(
         Modifier
             .padding(start = LocalYtGutter.current, end = 55.dp, top = 2.dp, bottom = 4.dp)
-            .graphicsLayer { alpha = dim }
             .fillMaxWidth()
             .height(212.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(Yt.Raised)
     ) {
-        picture()
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim }) { picture() }
         // (as much over the words as the chips carry under them, so what is seen stands in the
         // card's middle: 28 px over it and 42 under, run 751's m-126)
         Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 12.dp, top = 18.dp).fillMaxWidth(words)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            val back = Modifier.graphicsLayer { alpha = dim; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
+            Row(back, verticalAlignment = Alignment.CenterVertically) {
                 if (lead.kind == HomeLead.Kind.Live) Box(Modifier.padding(end = 8.dp).width(8.dp).height(8.dp).drawBehind { drawCircle(Yt.Red) })
                 Text(lead.why.uppercase(), style = YtType.eyebrow(11.sp), maxLines = 1)
             }
-            CutText(title, style = YtType.headline(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            CutText(title, style = YtType.headline(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = back.padding(top = 8.dp))
             // (what holding OK does, in its place the first visits, as on a card in a row)
-            if (hint != null) Text(hint, style = Yt.body(14.sp, Color.White, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 6.dp))
-            else if (lead.facts.isNotBlank()) FactsText(lead.facts, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(top = 6.dp))
+            if (hint != null) Text(hint, style = Yt.body(14.sp, Color.White, FontWeight.Medium), maxLines = 1, modifier = back.padding(top = 6.dp))
+            else if (lead.facts.isNotBlank()) FactsText(lead.facts, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), modifier = back.padding(top = 6.dp))
             // (three of them reach over the picture's faded edge rather than squeeze one another)
-            Row(Modifier.padding(top = 16.dp).wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(12.dp), content = buttons)
+            Row(Modifier.padding(top = 16.dp).wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // (the one in focus as bright as anywhere: it is where one is; critics, round 47)
+                androidx.compose.runtime.CompositionLocalProvider(LeadDim provides { dim }) { buttons() }
+            }
         }
         // How far one got, along the card's foot
         if (v.watchedPercent in 1..99 && (lead.kind == HomeLead.Kind.Resume || lead.kind == HomeLead.Kind.Session)) Box(
@@ -187,18 +192,24 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable B
     }
 }
 
+/** How far the lead card stands back ([LeadFrame]). */
+private val LeadDim = androidx.compose.runtime.staticCompositionLocalOf<() -> Float> { { 1f } }
+
 /** One of the lead card's buttons; the [last] one keeps Right from leaving for another row. */
 @Composable
 private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onHold: (() -> Unit)? = null, onLit: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     val sink = LocalFocusSink.current
     val self = remember { FocusRequester() }
+    val dim = LeadDim.current
+    var here by remember { mutableStateOf(false) }
     TextChip(
         text, lit = requester != null, icon = icon,
         modifier = Modifier
+            .graphicsLayer { alpha = if (here) 1f else dim(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .focusRequester(self)
             .then(if (last) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
-            .onFocusChanged { onLit(it.isFocused); if (it.isFocused) { sink(self); onFocused() } }
+            .onFocusChanged { here = it.isFocused; onLit(it.isFocused); if (it.isFocused) { sink(self); onFocused() } }
             .then(if (onHold != null) Modifier.holdForMenu(onHold) else Modifier),
         onClick = onClick
     )

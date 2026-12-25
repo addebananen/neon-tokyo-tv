@@ -305,6 +305,7 @@ object YtParty {
         app?.getSharedPreferences("neon_party", Context.MODE_PRIVATE)?.edit()?.clear()?.apply()
         guests.clear()
         owner.clear()
+        given.clear()
         lists.clear()
         againSent = -1
         listsSent = -1
@@ -589,6 +590,7 @@ object YtParty {
                 likedSent = now.size
                 likedSentKey = key
                 likedSentAt = System.currentTimeMillis()
+                likedOut = now.take(LIKED_SENT_MAX)
                 val o = JSONObject(base.toString()).put("liked", JSONArray().apply { now.take(LIKED_SENT_MAX).forEach { put(song(it)) } })
                 lastLib = o
                 scope?.launch { send("lib", o, retained = true) }
@@ -648,8 +650,8 @@ object YtParty {
             if (i.turns) o.put("turns", true)
             if (i.guestPause) o.put("gp", true)
             o.put("unq", 1)
-            // (and takes a whole list at once: "addall")
-            o.put("all", 1)
+            // (and takes a whole list at once: "addall"; 2: its liked songs and those played lately too)
+            o.put("all", 2)
         }
         val text = o.toString()
         // The position moves every time; skip sending when nothing but that changed recently
@@ -697,6 +699,7 @@ object YtParty {
                     isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
                 )
             }.take(20) else emptyList()
+            likedOut = likedHere
             if (again.isEmpty() && likedHere.isEmpty() && savedHere.isEmpty() && ownHere.isEmpty()) return
             val o = JSONObject().put("v", 1).put("again", JSONArray().apply { again.forEach { put(song(it)) } })
                 .put("liked", JSONArray().apply { likedHere.forEach { put(song(it)) } })
@@ -731,6 +734,7 @@ object YtParty {
                 ?: all.filter { com.lumera.app.youtube.HomeRows.looksLikeMusic(it) }
         }
         likedFromList = fromList
+        likedOut = likedSongs.take(LIKED_SENT_MAX)
         // (Neon Tokyo OS: up to 200, and sent again as the music tab reads more: function critic round 27)
         likedNarrowed = NeonOs.active && !(likedCard != null && com.lumera.app.youtube.HomeRows.isMusicLikes(likedCard))
         likedSent = likedSongs.size
@@ -761,6 +765,8 @@ object YtParty {
     @Volatile private var likesSeen = -1
     @Volatile private var likeChangedAt = 0L
     private const val LIKED_SENT_MAX = 200
+    /** The liked songs as the phones have them, for one of them to queue whole. */
+    @Volatile private var likedOut: List<YtVideo> = emptyList()
 
     private val LIKED = Regex("liked music|gillad musik|gillade låtar|liked songs|liked videos|gillade videor|videor jag gillar", RegexOption.IGNORE_CASE)
 
@@ -933,18 +939,21 @@ object YtParty {
                 // another in the guest's own turns (function critic round 46: twelve presses)
                 if (!NeonOs.active) return
                 if (paused()) { note(g, "paused", "Värden har pausat nya låtar en stund", "The host paused adding songs for now"); return }
-                val pl = lists[m.optString("id")] ?: run { note(g, "listgone", "Listan finns inte kvar på TV:n", "That list isn't on the TV any more"); return }
+                // (the TV's own two, the liked songs and what was played lately, as the phones have them: "@liked", "@again")
+                val ready = when (m.optString("id")) { "@liked" -> likedOut; "@again" -> MusicListens.all().take(40); else -> null }
+                val pl = if (ready != null) null else lists[m.optString("id")] ?: run { note(g, "listgone", "Listan finns inte kvar på TV:n", "That list isn't on the TV any more"); return }
                 // (a list weighs as five songs of a guest's twenty-five in ten minutes)
                 val nowMs = System.currentTimeMillis()
                 while (guest.adds.isNotEmpty() && nowMs - guest.adds.first() > 600_000) guest.adds.removeFirst()
                 if (guest.adds.size > 20) { note(g, "slow", "Lugn, lugn! Vänta en stund innan du lägger till fler.", "Easy! Wait a little before adding more."); return }
                 repeat(5) { guest.adds.addLast(nowMs) }
-                val songs = songsIn(pl)?.filter { it.playable && !it.isLive && ID.matches(it.id) }?.distinctBy { it.id }
+                val songs = (ready ?: songsIn(pl!!))?.filter { it.playable && !it.isLive && ID.matches(it.id) }?.distinctBy { it.id }
                 // (YouTube's silence isn't the guest's doing)
                 if (songs == null) { repeat(5) { guest.adds.remove(nowMs) }; note(g, "ytaway", "YouTube svarade inte, försök igen", "YouTube didn't answer, try again"); return }
                 if (_info.value == null || !guests.containsKey(g)) return
                 if (paused()) { note(g, "paused", "Värden har pausat nya låtar en stund", "The host paused adding songs for now"); return }
-                addAll(ctx, g, songs.take(LIST_MOST).map { it.copy(kind = YtVideo.Kind.Music) }, name, pl.title)
+                val title = pl?.title ?: if (m.optString("id") == "@liked") osEn("Gillade låtar", "Liked songs") else osEn("Spelat på TV:n", "Played on the TV")
+                addAll(ctx, g, songs.map { it.copy(kind = YtVideo.Kind.Music) }, name, title)
             }
             "unqueue" -> {
                 // Neon Tokyo OS: a guest takes back a song of their own that hasn't played yet
@@ -1047,6 +1056,9 @@ object YtParty {
         else if (pl.raw == null && NeonOs.active) runCatching { withTimeoutOrNull(10_000) { YtMusicApi.page(pl.id) } }.getOrNull()?.songs
         else runCatching { withTimeoutOrNull(10_000) { YtEngine.open(pl) } }.getOrNull()?.items
 
+    /** Neon Tokyo OS: what each phone has put in from whole lists at this party: asked for more, the ones played since don't come round again. */
+    private val given = HashMap<String, HashSet<String>>()
+
     /** How many songs of one list a guest puts in the queue at once. */
     private const val LIST_MOST = 25
 
@@ -1054,16 +1066,22 @@ object YtParty {
     private fun addAll(ctx: Context, g: String, songs: List<YtVideo>, name: String, title: String) {
         val before = YtPlayback.state.value
         val there = (before.upNext.take(before.queued).map { it.id } + listOfNotNull(before.video?.id)).toHashSet()
-        val new = songs.filter { it.id !in there }
+        // (those already there first out, then the next twenty-five: asked again, a long list came to
+        // nothing once its first ones were in; critics, round 47)
+        // (nor what this phone put in before and has played: the list goes on where it was, and from
+        // its top once all of it has been in)
+        val had = given.getOrPut(g) { HashSet() }
+        val out = songs.filter { it.id !in there }.let { l -> l.filter { it.id !in had }.ifEmpty { l } }
+        val new = out.take(LIST_MOST)
         if (new.isEmpty()) { note(g, "allthere", "Alla låtarna ligger redan i kön", "All of its songs are already in the queue"); return }
-        new.forEach { owner[it.id] = g }
+        new.forEach { owner[it.id] = g; had += it.id }
         val turns = _info.value?.turns == true
         if (!YtPlayback.startAll(ctx, new, name)) new.forEach { v ->
             val at = if (turns) turnSlot(g, name) else null
             if (at != null) YtPlayback.enqueueAt(ctx, v, at, name) else YtPlayback.enqueue(ctx, v, next = false, by = name)
         }
         Log.i("NeonYouTube", "party: $name added ${new.size} songs from a list" + if (turns) ", in turns" else "")
-        note(g, "allin", "${new.size} låtar i kön", "${new.size} songs in the queue", JSONObject().put("n", new.size).put("ids", JSONArray(new.map { it.id })))
+        note(g, "allin", "${new.size} låtar i kön", "${new.size} songs in the queue", JSONObject().put("n", new.size).put("left", out.size - new.size).put("ids", JSONArray(new.map { it.id })))
         event(osEn("$name la till ${new.size} låtar från ${title.take(32)}", "$name added ${if (new.size == 1) "1 song" else "${new.size} songs"} from ${title.take(32)}"))
         updateGuests()
         publishState(force = true)

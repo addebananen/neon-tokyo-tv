@@ -275,6 +275,8 @@ fun YtPlayerScreen(
     // The panel open over the video, and whether it was reached through the gear's settings
     // (Back then steps up to them) or straight from a button (Back goes to the controls)
     var menu by remember { mutableStateOf<Menu?>(null) }
+    /** "Intro skipped" stands at the foot. */
+    var skipSaid by remember { mutableStateOf(false) }
     // (Neon Tokyo OS: a page saying the video can't play closes what was open over the video: run
     // 548's captions panel stood through it, looks critic round 12)
     val problemNow = now.problem != null
@@ -959,7 +961,8 @@ fun YtPlayerScreen(
                     // (and with the deck away, the "Skip intro" pill at the foot: the words stay on
                     // their own line, kept clear of the pill at both sides, not lifted over it;
                     // looks critic round 24, m-86)
-                    val pillAtFoot = os && now.asking != null && !controls && menu == null && !browseShown
+                    // (and "Intro skipped", which stands on the same line at the left: critics, round 47, m-131)
+                    val pillAtFoot = os && (now.asking != null || skipSaid) && !controls && menu == null && !browseShown
                     // (214 dp beside a chip of the moment, the chip's 190 and 24 of air: Large words
                     // ended 10 px from "Play next now"; looks critic round 39, m-97/m-88)
                     val chipSide = if (panelW != 0f) 0 else if (momentChip) (214f * dp).toInt() else if (pillAtFoot) (205f * dp).toInt() else 0
@@ -1105,7 +1108,7 @@ fun YtPlayerScreen(
         // words as Now Playing's; away while the deck, which has Undo skip, or a panel shows: looks
         // critic round 8 found it top right with the deck's chip bottom left, and over the comments)
         // (and kept away while the end's card shows, never beside it: looks critic round 17, m-99)
-        if (os) SkipToast(now, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 36.dp), hidden = controls || menu != null || browseShown || now.countdown != null, shortWords = true, fromStart = true)
+        if (os) SkipToast(now, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 36.dp), hidden = controls || menu != null || browseShown || now.countdown != null, shortWords = true, fromStart = true, onShown = { skipSaid = it })
         else SkipToast(now, Modifier.align(Alignment.TopEnd).padding(start = 36.dp, end = 36.dp, bottom = 36.dp, top = 36.dp))
         // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
         // "Skip intro" first in focus; OK there skips it)
@@ -2610,7 +2613,9 @@ fun SkipToast(
     /** Neon Tokyo OS: the two words ("Intro skipped") at the full size */
     shortWords: Boolean = compact,
     /** Neon Tokyo OS: slides in from the left, for a place at the left */
-    fromStart: Boolean = false
+    fromStart: Boolean = false,
+    /** Neon Tokyo OS: told as it comes and goes, for what else stands on its line */
+    onShown: (Boolean) -> Unit = {}
 ) {
     var shown by remember { mutableStateOf<String?>(null) }
     // (the words kept while it slides away: run 585 caught a pill of the mark alone as it went, m-97)
@@ -2619,7 +2624,8 @@ fun SkipToast(
         val s = now.skipped ?: return@LaunchedEffect
         if (System.currentTimeMillis() - s.second > 3000) return@LaunchedEffect
         shown = if (com.lumera.app.os.NeonOs.active) (if (shortWords) osSkippedShort(s.first) else osSkipped(s.first)) else osEn("Hoppade över ", "Skipped ") + (YtSettings.CATEGORIES[s.first] ?: s.first)
-        delay(2600)
+        onShown(true)
+        try { delay(2600) } finally { onShown(false) }
         shown = null
     }
     AnimatedVisibility(

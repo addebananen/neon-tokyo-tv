@@ -598,6 +598,8 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             if (item.tab == YtTab.Account && account?.avatar != null) {
                 AsyncImage(account.avatar, null, Modifier.size(26.dp).clip(CircleShape))
+            } else if (com.lumera.app.os.NeonOs.active && item.tab == YtTab.Account && account != null) {
+                InitialDisc(account.name.ifBlank { account.email }, 26.dp)
             } else {
                 // (Neon Tokyo OS: Shorts with a glyph of its own, a tall frame that plays, not the
                 // bolt, which read as a setting or power: looks critic round 26)
@@ -610,7 +612,7 @@ private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, a
             })
         }
         CutText(
-            if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: if (guest) "Guest" else osEn("Logga in", "Sign in") else item.tab.label,
+            if (item.tab == YtTab.Account) account?.name?.takeIf { it.isNotBlank() } ?: if (guest) "Guest" else if (lostAccount() != null) "Sign in again" else osEn("Logga in", "Sign in") else item.tab.label,
             style = Yt.body(15.sp, ink, if (selected) FontWeight.Bold else FontWeight.Medium),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -765,7 +767,8 @@ fun FeedScreen(
     val menuNow by YtCardMenu.shown.collectAsState()
     val partyNow by model.partySheet.collectAsState()
     val addNow by model.pendingAdd.collectAsState()
-    val uncovered = !com.lumera.app.os.NeonOs.active || (tabsShown && menuNow == null && !partyNow && addNow == null)
+    val nameNow by model.renaming.collectAsState()
+    val uncovered = !com.lumera.app.os.NeonOs.active || (tabsShown && menuNow == null && !partyNow && addNow == null && nameNow == null)
     androidx.activity.compose.BackHandler(enabled = deep && uncovered) {
         scope.launch {
             list.animateScrollToItem(0)
@@ -858,12 +861,12 @@ fun FeedScreen(
     Column(Modifier.fillMaxSize()) {
         when {
             (state.rows.isEmpty() && state.loading) || (holding && state.rows.isNotEmpty()) -> {
-                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note ?: if (offline) "Offline" else null, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null)
+                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note ?: if (offline) "Offline" else null, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null, onSignIn = { model.push(com.lumera.app.youtube.YtScreen.SignIn) })
                 if (moodsShown) MoodChips(model)
                 YtSkeletonRows(square = music)
             }
             state.rows.isEmpty() -> {
-                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note ?: if (offline) "Offline" else null, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null)
+                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note ?: if (offline) "Offline" else null, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null, onSignIn = { model.push(com.lumera.app.youtube.YtScreen.SignIn) })
                 if (moodsShown) MoodChips(model)
                 // (signed out, the way in comes first: the empty account tab's own note is an error
                 // too, and it stood with a Try again that could only fail again; function critic round 11)
@@ -894,7 +897,7 @@ fun FeedScreen(
                 verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
-                if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note ?: if (offline) "Offline" else null, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null) }
+                if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note ?: if (offline) "Offline" else null, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null, onSignIn = { model.push(com.lumera.app.youtube.YtScreen.SignIn) }) }
                 if (moodsShown) item(key = "moods") { Box(Modifier.awayDim(offline)) { MoodChips(model, moodsFirst) } }
                 if (lead != null) item(key = "lead") {
                     if (lead.kind == com.lumera.app.youtube.HomeLead.Kind.Session || lead.kind == com.lumera.app.youtube.HomeLead.Kind.Mix || lead.kind == com.lumera.app.youtube.HomeLead.Kind.Disk) {
@@ -992,7 +995,7 @@ fun FeedScreen(
                         Icon(Icons.Rounded.AccountCircle, null, tint = Yt.Text.copy(alpha = 0.55f), modifier = Modifier.padding(top = 1.dp).size(30.dp))
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.widthIn(max = 600.dp)) {
-                            val lost = com.lumera.app.youtube.YtEngine.lost.collectAsState().value
+                            val lost = lostAccount()
                             Text(if (lost != null) "${lost.name.ifBlank { "Your account" }} is signed out" else "Your YouTube library comes with signing in", style = Yt.body(16.sp, Yt.Text, FontWeight.Medium))
                             Text(if (lost != null) "Google asked for a new sign-in. Your playlists, liked videos and history are back with it" else "Playlists, liked videos and history from any screen, plus what\u2019s saved on this TV", style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 2.dp))
                             // (reached from the rows only: Right from the menu's Library, level with it, landed
@@ -1018,11 +1021,24 @@ fun FeedScreen(
  */
 private val HEADER_H = 70.dp
 
+/** Neon Tokyo OS: the account Google signed out, while no one is signed in since and no guest has the TV. */
 @Composable
-private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null, onNowPlaying: (() -> Unit)? = null, note: String? = null, onGoOn: ((YtVideo) -> Unit)? = null) {
+private fun lostAccount(): com.lumera.app.youtube.YtAccount? {
+    if (!com.lumera.app.os.NeonOs.active) return null
+    val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
+    val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
+    val lost by com.lumera.app.youtube.YtEngine.lost.collectAsState()
+    return lost?.takeIf { account == null && !guest }
+}
+
+@Composable
+private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null, onNowPlaying: (() -> Unit)? = null, note: String? = null, onGoOn: ((YtVideo) -> Unit)? = null, onSignIn: (() -> Unit)? = null) {
     // (a guest has the TV: said beside every tab's name)
     val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
-    val said = note ?: if (guest) "Guest \u00B7 forgotten when you leave" else null
+    // (and an account Google signed out, with the way back in at the top of every tab: it was said
+    // under a short Library only, and Home looked like a stranger's with no word why; critics, round 47)
+    val lost = lostAccount()
+    val said = note ?: if (guest) "Guest \u00B7 forgotten when you leave" else if (lost != null) "${lost.name.ifBlank { "Your account" }.take(32)} is signed out" else null
     // (what needs a network stands back while there is none, as the cards do: critics, round 46)
     val away = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtPlayback.offline.collectAsState().value
     Row(
@@ -1053,6 +1069,10 @@ private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? =
                 HeaderPill(Icons.Rounded.GraphicEq, "Back to your music") { onGoOn(card) }
                 Spacer(Modifier.width(12.dp))
             }
+        }
+        if (lost != null && onSignIn != null) {
+            Box(Modifier.awayDim(away)) { HeaderPill(Icons.Rounded.AccountCircle, "Sign in again", onClick = onSignIn) }
+            Spacer(Modifier.width(12.dp))
         }
         if (onParty != null) {
             Box(Modifier.awayDim(away)) { HeaderPill(Icons.Rounded.Celebration, osEn("Lyssna tillsammans", "Listen together"), onClick = onParty) }
@@ -1271,6 +1291,12 @@ fun YtGridScreen(
             }
         }
     }
+    // (a page of playlists' cards: one renamed or deleted, from its menu or its own page)
+    if (com.lumera.app.os.NeonOs.active && account != null && accountList == null) LaunchedEffect(screen) {
+        com.lumera.app.youtube.YtEngine.changes.collect { c ->
+            if (c is com.lumera.app.youtube.YtChange.Renamed || c is com.lumera.app.youtube.YtChange.Dropped) row?.let { r -> com.lumera.app.youtube.YtLists.after(r, c)?.let { now -> if (now !== r) row = now } }
+        }
+    }
     // (every channel followed: one let go of from its menu here goes from the page)
     val channelPage = com.lumera.app.os.NeonOs.active && row?.type == com.lumera.app.youtube.YtLists.CHANNELS_TYPE
     if (channelPage) LaunchedEffect(screen, account == null) {
@@ -1340,7 +1366,10 @@ fun YtGridScreen(
             // page says "12 songs": looks critic round 27 found the grid page with no count, m-118)
             val countNote = row?.takeIf { com.lumera.app.os.NeonOs.active && !it.canGrow && it.items.isNotEmpty() && it.items.all { v -> v.playable } }?.let { r0 ->
                 val songs = r0.items.count { it.kind == YtVideo.Kind.Music } > r0.items.size / 2
-                "${r0.items.size} " + if (songs) (if (r0.items.size == 1) "SONG" else "SONGS") else (if (r0.items.size == 1) "VIDEO" else "VIDEOS")
+                // (and how long all of it is, once every one of them says so)
+                val whole = if (r0.items.size > 1 && r0.items.all { it.durationMs > 0L }) (r0.items.sumOf { it.durationMs } + 30_000L) / 60_000L else 0L
+                "${r0.items.size} " + (if (songs) (if (r0.items.size == 1) "SONG" else "SONGS") else (if (r0.items.size == 1) "VIDEO" else "VIDEOS")) +
+                    when { whole < 2L -> ""; whole < 60L -> "  \u00B7  $whole MIN"; whole % 60L == 0L -> "  \u00B7  ${whole / 60L} H"; else -> "  \u00B7  ${whole / 60L} H ${whole % 60L} MIN" }
             }
                 ?: row?.takeIf { channelPage }?.let { "${it.items.size} ${if (it.items.size == 1) "CHANNEL" else "CHANNELS"}" }
             val eyebrowShown = if (countNote != null) listOfNotNull(screen.eyebrow, countNote).joinToString("  \u00B7  ") else screen.eyebrow
@@ -1366,7 +1395,9 @@ fun YtGridScreen(
                         var armed by remember(listKey) { mutableStateOf(false) }
                         // (the ask lapses after a few seconds or when the focus leaves: function critic round 22)
                         LaunchedEffect(armed) { if (armed) { delay(4_000); armed = false } }
-                        TextChip(if (armed) "Press OK again to delete" else "Delete playlist",
+                        // (set apart from the others, in the red of what can't be taken back: critics, round 47)
+                        Spacer(Modifier.width(10.dp))
+                        TextChip(if (armed) "Press OK again to delete" else "Delete playlist", danger = true,
                             modifier = (if (listEmpty) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (!it.isFocused && armed) armed = false }) {
                             if (armed) {
                                 com.lumera.app.youtube.YtLocalLists.dropList(listKey)
@@ -1379,7 +1410,8 @@ fun YtGridScreen(
                         if (ownList) TextChip("Rename", modifier = Modifier.focusRequester(renameChip)) { renaming = true }
                         var armed by remember(accountList) { mutableStateOf(false) }
                         LaunchedEffect(armed) { if (armed) { delay(4_000); armed = false } }
-                        TextChip(if (armed) (if (ownList) "Press OK again to delete" else "Press OK again to remove") else if (ownList) "Delete playlist" else "Remove from library",
+                        Spacer(Modifier.width(10.dp))
+                        TextChip(if (armed) (if (ownList) "Press OK again to delete" else "Press OK again to remove") else if (ownList) "Delete playlist" else "Remove from library", danger = ownList,
                             modifier = (if (listEmpty) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (!it.isFocused && armed) armed = false }) {
                             if (armed) { armed = false; onDropList(accountList, called ?: screen.title, ownList) } else armed = true
                         }
@@ -1462,11 +1494,30 @@ fun YtGridScreen(
     }
 }
 
+/** Neon Tokyo OS: a playlist renamed from its card, over the tab it stands on; [onDone] gives the focus back. */
+@Composable
+internal fun RenameOver(model: YtModel, onDone: () -> Unit) {
+    val card = model.renaming.collectAsState().value ?: return
+    val scope = rememberCoroutineScope()
+    val tvKey = com.lumera.app.youtube.YtLocalLists.keyOfCard(card.id)
+    RenameSheet(tvKey?.let { com.lumera.app.youtube.YtLocalLists.listName(it) } ?: card.title) { name ->
+        model.renaming.value = null
+        if (name != null && name != card.title) {
+            if (tvKey != null) model.toast(if (com.lumera.app.youtube.YtLocalLists.rename(tvKey, name)) "Renamed on this TV" else "Not renamed, try again")
+            else com.lumera.app.youtube.YtLists.idOf(card)?.let { id ->
+                model.rename(id, name)
+            }
+        }
+        onDone()
+    }
+}
+
 /** Neon Tokyo OS: a TV playlist's new name, typed over its page (OK on Done, Back leaves it as it was). */
 @Composable
 private fun RenameSheet(was: String, onDone: (String?) -> Unit) {
     var name by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(was, androidx.compose.ui.text.TextRange(was.length))) }
     val field = remember { FocusRequester() }
+    val doneChip = remember { FocusRequester() }
     var typing by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler { onDone(null) }
     LaunchedEffect(Unit) { delay(120); runCatching { field.requestFocus() } }
@@ -1487,7 +1538,10 @@ private fun RenameSheet(was: String, onDone: (String?) -> Unit) {
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(Yt.Red),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { typing = it.isFocused },
+                // (the arrows stay on the sheet: they went on to the page under it)
+                modifier = Modifier.fillMaxWidth().focusRequester(field)
+                    .focusProperties { up = FocusRequester.Cancel; left = FocusRequester.Cancel; right = FocusRequester.Cancel; down = doneChip }
+                    .onFocusChanged { typing = it.isFocused },
                 decorationBox = { inner ->
                     Box(
                         Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
@@ -1499,8 +1553,8 @@ private fun RenameSheet(was: String, onDone: (String?) -> Unit) {
                 }
             )
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextChip("Done", lit = name.text.isNotBlank()) { done() }
-                TextChip("Cancel") { onDone(null) }
+                TextChip("Done", lit = name.text.isNotBlank(), modifier = Modifier.focusRequester(doneChip).focusProperties { up = field; left = FocusRequester.Cancel; down = FocusRequester.Cancel }) { done() }
+                TextChip("Cancel", modifier = Modifier.focusProperties { up = field; right = FocusRequester.Cancel; down = FocusRequester.Cancel }) { onDone(null) }
             }
         }
     }

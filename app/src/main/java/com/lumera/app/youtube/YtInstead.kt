@@ -17,14 +17,19 @@ internal object YtInstead {
     /** Two lengths that can be one film's: within a twentieth of each other. */
     internal fun asLong(a: Long, b: Long): Boolean = a > 0 && b > 0 && kotlin.math.abs(a - b) <= maxOf(a, b) / 20
 
+    /** ... and two that can be takes of one song or cuts of one film: neither twice the other. */
+    private fun akin(a: Long, b: Long): Boolean = a <= 0 || b <= 0 || maxOf(a, b) < 2 * minOf(a, b)
+
     /**
      * The [MANY] to offer for [video] (called [title], by [channel]): of what a search [found], another
-     * upload of the same length and name first, then of [next] and what else was found.
+     * upload of the same length and name first, then two of its name near enough in length (a remaster,
+     * a live take, a longer cut; never a trailer), then of [next] and what else was found.
      */
     fun pick(video: YtVideo, title: String, channel: String, found: List<YtVideo>, next: List<YtVideo>, seen: (String) -> Boolean): List<YtVideo> {
         fun ok(v: YtVideo) = v.id != video.id && v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isUpcoming && v.title.isNotBlank()
         val all = found.filter(::ok)
-        val same = all.filter { asLong(it.durationMs, video.durationMs) && SongMatch.same(title, listOf(channel, it.channel), it.title) }.take(2)
+        val named = all.filter { SongMatch.same(title, listOf(channel, it.channel), it.title) }
+        val same = named.filter { asLong(it.durationMs, video.durationMs) }.take(2).let { l -> l + named.filter { it !in l && akin(it.durationMs, video.durationMs) }.take(2) }
         val rest = next.filter(::ok).sortedBy { seen(it.id) } + all.filterNot { seen(it.id) }
         return (same + rest).distinctBy { it.id }.take(MANY)
     }

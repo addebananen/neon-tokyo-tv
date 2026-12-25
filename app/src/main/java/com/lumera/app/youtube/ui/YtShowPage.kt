@@ -88,7 +88,7 @@ internal fun YtShowScreen(
     val row = remember(whole, season) { if (season == null) whole else whole.copy(items = whole.items.filter { v -> YtSeries.of(v.title)?.season.let { it == season || (it == 0 && season == seasons.first()) } }) }
     val items = row.items
     DisposableEffect(whole) { YtCardMenu.episodes = whole.items; onDispose { YtCardMenu.episodes = emptyList() } }
-    val channel = remember(whole) { YtShows.channelOf(whole.items) ?: show.channel.trim() }
+    val channel = remember(whole) { YtShows.channelOf(whole.items + show.known) ?: "" }
     val at = items.indexOfFirst { it.id == on?.id }.coerceAtLeast(0)
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = at)
     val here = remember { FocusRequester() }
@@ -134,7 +134,7 @@ internal fun YtShowScreen(
                 val first = whole.items.firstOrNull()
                 // (one button whatever it says, so the focus stays on it as the last episode ends)
                 (on ?: first)?.let { v ->
-                    TextChip("${if (on == null) "Play again from" else if (v.watchedPercent in 1..94) "Continue" else "Play"} ${said(v.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { play(v, whole, false) }
+                    TextChip("${if (on == null) "Play again from" else if (v.watchedPercent >= 1 && !com.lumera.app.youtube.YtLists.over(v.watchedPercent, v.durationMs)) "Continue" else "Play"} ${said(v.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { play(v, whole, false) }
                 }
                 if (on != null && first != null && first.id != on.id) TextChip("Start from ${said(first.title)}") { play(first, whole, false) }
             }

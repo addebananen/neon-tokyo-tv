@@ -148,7 +148,9 @@ internal object MusicDiary {
     private const val SITTING = 8
 
     /** The sittings in [plays] with music enough to play again, the newest first; not the one going on [now]. */
-    internal fun evenings(plays: List<Play>, now: Long, max: Int = 10): List<Evening> {
+    // (without what a party's guests put on, or what played to a sleeping room: critics, round 47)
+    internal fun evenings(all: List<Play>, now: Long, max: Int = 10): List<Evening> {
+        val plays = all.filter { it.weight > 0 }
         val out = ArrayList<Evening>()
         var from = 0
         for (i in 1..plays.size) {

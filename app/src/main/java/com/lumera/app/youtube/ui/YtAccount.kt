@@ -120,6 +120,9 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     val kept = if (os && account != null) com.lumera.app.youtube.YtLocalLists.changes.collectAsState().value + com.lumera.app.youtube.MusicListens.changes.collectAsState().value + com.lumera.app.youtube.YtFollows.changes.collectAsState().value else 0
     val waiting = remember(account?.key, guest, moving == null, kept) { if (os && account != null && !guest && moving == null) com.lumera.app.youtube.YtMoveIn.now() else null }
 
+    // (the corner video stood over the rows' switches and values, those at the page's foot never seen;
+    // run 776: they end beside it)
+    val corner = os && model.corner.collectAsState().value
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     // (said once it is on screen: the CI walk reads it when the screen's text can't be read)
     if (os) androidx.compose.runtime.LaunchedEffect(Unit) { android.util.Log.i("NeonYouTube", "account page shown") }
@@ -162,15 +165,22 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     }
     val listMod = if (os) Modifier.weight(1f).graphicsLayer { alpha = partIn.value; translationY = (1f - partIn.value) * 10.dp.toPx() }.accountFades({ list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }, { list.canScrollForward }) else Modifier.weight(1f)
     val body: @Composable () -> Unit = {
-    LazyColumn(state = list, modifier = listMod, contentPadding = PaddingValues(start = Yt.Gutter, end = 160.dp, top = if (os) 8.dp else 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(state = list, modifier = listMod, contentPadding = PaddingValues(start = Yt.Gutter, end = if (corner) 346.dp else 160.dp, top = if (os) 8.dp else 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (on(AccountPart.Accounts)) item {
             if (!os) Text(osEn("KONTO", "ACCOUNT"), style = YtType.eyebrow(12.sp))
             Row(Modifier.padding(top = if (os) 0.dp else 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (account?.avatar != null) {
                     AsyncImage(account.avatar, null, Modifier.size(72.dp).clip(CircleShape))
                     Spacer(Modifier.width(20.dp))
+                } else if (os && account != null) {
+                    // (one with no picture of its own: its letter, where the others have their face)
+                    InitialDisc(account.name.ifBlank { account.email }, 72.dp)
+                    Spacer(Modifier.width(20.dp))
                 } else if (os && account == null && lost?.avatar != null) {
                     AsyncImage(lost.avatar, null, Modifier.size(56.dp).clip(CircleShape), alpha = 0.7f)
+                    Spacer(Modifier.width(18.dp))
+                } else if (os && lost != null) {
+                    InitialDisc(lost.name.ifBlank { lost.email }, 56.dp, Modifier.graphicsLayer { alpha = 0.7f })
                     Spacer(Modifier.width(18.dp))
                 } else if (os && account == null) {
                     // (Neon Tokyo OS: signed out, a plain person in a disc beside a status line, not a

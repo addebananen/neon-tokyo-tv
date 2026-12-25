@@ -60,7 +60,24 @@ internal object OwnSearch {
             (x.length >= 2 && y.length >= 2 && x[0] == y[1] && x[1] == y[0] && x.drop(2) == y.drop(2))
     }
 
-    private class Kept(val video: YtVideo, val at: Long, val word: String)
+    private class Kept(val video: YtVideo, val at: Long, val word: String, val account: Boolean = false)
+
+    /**
+     * Signed in, what the account has: its history, Watch later, likes and playlists, as the Library
+     * last read them, and the playlists by their names (critics, round 47: a film saved on the phone
+     * was found among all of YouTube, not first).
+     */
+    private fun theirs(music: Boolean): List<Kept> = YtLists.library().flatMap { r ->
+        val word = when {
+            r.list == YtLists.HISTORY -> "Watched before"
+            r.list == YtLists.LATER -> "In Watch later"
+            r.list == YtLists.LIKES -> "Liked"
+            r.list != null -> "In ${r.title.take(32)}"
+            r.items.all { it.kind == YtVideo.Kind.Playlist } -> "Playlist"
+            else -> return@flatMap emptyList<Kept>()
+        }
+        r.items.filter { (it.playable || it.kind == YtVideo.Kind.Playlist) && (!music || HomeRows.looksLikeMusic(it)) }.map { Kept(it, 0L, word, account = true) }
+    }
 
     private fun watched(): List<Kept> = LocalResume.history(200).map { Kept(it, LocalResume.whenSeen(it.id), "Watched") }
 
@@ -93,13 +110,13 @@ internal object OwnSearch {
     fun find(q: String, music: Boolean): YtRow? {
         if (!enough(plain(q))) return null
         val songs = heard()
-        val all = if (music) songs else { val w = watched(); w + songs + later(w.mapTo(HashSet()) { it.video.id }) }
+        val all = (if (music) songs else { val w = watched(); w + songs + later(w.mapTo(HashSet()) { it.video.id }) }) + theirs(music)
         // (and what it nearly says, when nothing here says it)
         fun hits(loose: Boolean) = all.mapNotNull { k -> finds(q, k.video.title, k.video.channel, loose).takeIf { it > 0 }?.let { it to k } }
         val found = hits(false).ifEmpty { hits(true) }
             .sortedWith(compareByDescending<Pair<Int, Kept>> { it.first }.thenByDescending { it.second.at })
-            .map { it.second }.distinctBy { it.video.id }.take(ROW)
-        return if (found.isEmpty()) null else YtRow(if (music) "Heard here" else "From this TV", found.map { it.card() }, null, 0)
+            .map { it.second }.distinctBy { it.video.id.ifEmpty { it.video.key } }.take(ROW)
+        return if (found.isEmpty()) null else YtRow(if (found.any { it.account }) "From your library" else if (music) "Heard here" else "From this TV", found.map { it.card() }, null, 0)
     }
 
     /** Whether [songs] (YouTube Music's answer to [q]) are what was asked for: the words are in one of the first. */

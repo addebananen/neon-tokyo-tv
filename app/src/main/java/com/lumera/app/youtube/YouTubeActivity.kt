@@ -426,6 +426,7 @@ class YouTubeActivity : ComponentActivity() {
                         val asked by com.lumera.app.youtube.ui.YtCardMenu.shown.collectAsState()
                         com.lumera.app.youtube.ui.CardMenuSheet(asked, scrim = top != YtScreen.Player) { v, a -> cardAction(v, a) }
                     }
+                    if (NeonOs.active) Box(sheetBack) { com.lumera.app.youtube.ui.RenameOver(model) { lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } } } }
                     val partyOpen by model.partySheet.collectAsState()
                     LaunchedEffect(partyOpen) { if (partyOpen && YtParty.info.value == null) YtParty.start(this@YouTubeActivity) }
                     Box(sheetBack) {
@@ -460,7 +461,7 @@ class YouTubeActivity : ComponentActivity() {
     private var keyUnderSaid = 0L
 
     /** Nothing stands over the page in front: no sheet, no night card, no other window. */
-    private fun pageAlone(): Boolean = hasWindowFocus() && model.pendingAdd.value == null && !model.partySheet.value &&
+    private fun pageAlone(): Boolean = hasWindowFocus() && model.pendingAdd.value == null && !model.partySheet.value && model.renaming.value == null &&
         com.lumera.app.youtube.ui.YtCardMenu.shown.value == null && YtNight.card.value == null && !YtNight.dark.value
 
     /** Neon Tokyo OS: a key went to the feed under a screen: the focus was left there (runs 422, 435). */
@@ -478,7 +479,7 @@ class YouTubeActivity : ComponentActivity() {
             keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) keyUnderScreen("key $keyCode (no screen)")
         // Up that no page used (focus already at the top) brings the corner video back
         if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0 && mini.value &&
-            model.pendingAdd.value == null && !model.partySheet.value
+            model.pendingAdd.value == null && !model.partySheet.value && model.renaming.value == null
         ) {
             growMini()
             return true
@@ -560,6 +561,7 @@ class YouTubeActivity : ComponentActivity() {
         val now by YtPlayback.state.collectAsState()
         val on = mini.value && now.video != null && !now.music &&
             top != YtScreen.Player && top != YtScreen.NowPlaying && top != YtScreen.SignIn && top != YtScreen.LinkPhone && top != YtScreen.MoveIn
+        LaunchedEffect(on) { model.corner.value = on }
         LaunchedEffect(mini.value, now.video == null, now.music) {
             if (mini.value && (now.video == null || now.music)) { mini.value = false; miniGrowing.value = false }
         }
@@ -659,9 +661,10 @@ class YouTubeActivity : ComponentActivity() {
                 if (YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(on)
                 model.toast(if (on) "Saved to Watch later on this TV" else "Taken out of Watch later on this TV")
             } else lifecycleScope.launch {
-                val ok = YtEngine.keepIn("WL", video.id, true)
-                if (ok && YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(true)
-                model.toast(if (ok) "Saved to Watch later" else "YouTube didn't save it, try again")
+                val on = !(NeonOs.active && YtLists.has(YtLists.LATER, video.id))
+                val ok = YtEngine.keepIn("WL", video.id, on)
+                if (ok && YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(on)
+                model.toast(if (!ok) "YouTube didn't ${if (on) "save it" else "take it"}, try again" else if (on) "Saved to Watch later" else "Removed from Watch later")
             }
             com.lumera.app.youtube.ui.CardAction.ClearWatched -> YtLocalLists.clearWatched().let { n -> if (n > 0) model.toast(if (n == 1) "1 watched video cleared" else "$n watched videos cleared") }
             // (Neon Tokyo OS: a YouTube Music song's singer opens as YouTube Music's artist page)
@@ -943,6 +946,7 @@ class YouTubeActivity : ComponentActivity() {
                 val name = com.lumera.app.youtube.ui.nameCut(video.title)
                 model.toast(if (!YtEngine.subscribe(id, on)) "YouTube didn\u2019t take it, try again" else if (on) "Subscribed to $name" else "No longer subscribed to $name")
             }
+            com.lumera.app.youtube.ui.CardAction.RenameList -> model.renaming.value = video
             com.lumera.app.youtube.ui.CardAction.DropAccount -> com.lumera.app.youtube.YtLists.idOf(video)?.let { id -> dropAccountList(id, video.title, own = id in YtEngine.ownLists) }
             com.lumera.app.youtube.ui.CardAction.LeaveAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { row -> row.list?.let { list ->
                 lifecycleScope.launch {
@@ -1781,6 +1785,7 @@ class YouTubeActivity : ComponentActivity() {
             "search" -> model.tab.value = YtTab.Search
             "explore" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Explore
             "library" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Library
+            "subscriptions" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Subscriptions
             "account" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Account
         }
         // Neon Tokyo OS test hook: a search with a filter (`--es yt_search "city pop|Live"`)
@@ -1940,7 +1945,7 @@ class YouTubeActivity : ComponentActivity() {
             }
             val top = model.stack.value.lastOrNull()
             if (top == YtScreen.Player || top == YtScreen.NowPlaying || top == YtScreen.SignIn || top == YtScreen.LinkPhone || top == YtScreen.MoveIn ||
-                model.partySheet.value || model.pendingAdd.value != null || com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) return false
+                model.partySheet.value || model.pendingAdd.value != null || model.renaming.value != null || com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) return false
             playHeld?.cancel()
             playFresh = true
             playJumped = false
@@ -2000,6 +2005,7 @@ class YouTubeActivity : ComponentActivity() {
         com.lumera.app.youtube.ui.YtCardMenu.close()
         model.partySheet.value = false
         model.pendingAdd.value = null
+        model.renaming.value = null
         android.util.Log.i("NeonYouTube", "to what plays ($why): ${if (s.music) "Now Playing" else if (mini.value) "the corner video grows" else "the player"}")
         when {
             mini.value && !s.music -> growMini()
@@ -2012,7 +2018,7 @@ class YouTubeActivity : ComponentActivity() {
     private fun idleToMusic(after: Long = 90_000L) {
         val s = YtPlayback.state.value
         if (!s.music || s.video == null || YtPlayback.playerOrNull?.isPlaying != true || YtNight.quiet() < after) return
-        if (model.stack.value.isNotEmpty() || model.tab.value == YtTab.Search || model.partySheet.value || model.pendingAdd.value != null) return
+        if (model.stack.value.isNotEmpty() || model.tab.value == YtTab.Search || model.partySheet.value || model.pendingAdd.value != null || model.renaming.value != null) return
         if (YtNight.card.value != null || YtNight.dark.value || com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) return
         toPlaying("left alone")
     }

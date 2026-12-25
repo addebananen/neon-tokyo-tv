@@ -38,6 +38,10 @@ class HomeLeadTest {
         assertEquals("Ola Berg", bylineName(line))
         assertEquals("Ola Berg", bylineName("Ola Berg \u2022 Ola Berg \u2022 12K views"))
         assertEquals("Paper Lanterns | Harbour Days", bylineName("Paper Lanterns | Harbour Days"))
+        // (what the card is marked with is no one's name)
+        assertEquals("Ola Berg", bylineName("CC \u2022 Ola Berg \u2022 12K views"))
+        assertEquals("Ola Berg", bylineName("4K \u2022 Ola Berg"))
+        assertEquals("", bylineName("CC"))
         val half = v("r", 50, min = 28, channel = line)
         assertEquals("Ola Berg  \u00B7  14 min left", lead(listOf(row("Recommended", v("a"))), HomeExtras(resume = row("Continue watching", half)))!!.facts)
     }
@@ -133,7 +137,7 @@ class HomeLeadTest {
         val l = HomeLead.onDisk(songs, null) { true }
         assertEquals(HomeLead.Kind.Disk, l.kind)
         assertEquals("2 songs are on this TV", l.video.title)
-        assertEquals("Plays without it  \u00B7  about 9 min", l.facts)
+        assertEquals("They play without the internet  \u00B7  about 9 min", l.facts)
         // (nothing of the row is left out for it)
         assertEquals(2, HomeLead.rest(listOf(songs), l).single().second.items.size)
         // (a mix that would need the network gives way)

@@ -56,6 +56,9 @@ class YtPassedTest {
         val next = listOf(v("n1"), v("n2"), gone)
         val got = YtInstead.pick(gone, gone.title, gone.channel, listOf(gone, short, copy), next) { false }
         assertEquals(listOf(copy.id, next[0].id, next[1].id, short.id), got.map { it.id })
+        // (a longer cut of it goes before what is only next)
+        val cut = v("cut", "Harbour Days", 70, "Mira Vale")
+        assertEquals(listOf(copy.id, cut.id, next[0].id, next[1].id), YtInstead.pick(gone, gone.title, gone.channel, listOf(gone, short, cut, copy), next) { false }.map { it.id })
         // (those seen already come after the others)
         assertEquals(listOf(next[1].id, next[0].id), YtInstead.pick(gone, gone.title, gone.channel, emptyList(), next) { it == next[0].id }.map { it.id })
         assertTrue(YtInstead.asLong(3_000_000L, 3_100_000L))

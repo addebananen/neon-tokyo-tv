@@ -100,6 +100,20 @@ class YtShowsTest {
     }
 
     @Test
+    fun aShowStandsWhereContinueWatchingHasIt() {
+        val show = YtShows.of(listOf(six, five), emptyList()) { it == "five" }.single()
+        assertEquals("six", show.on!!.id)
+        // (gone back to the one before it)
+        val back = YtShows.withGoing(show, listOf(v("other", "The boat"), five.copy(watchedPercent = 12)))
+        assertEquals("five", back.on!!.id)
+        assertTrue(back.begun)
+        val next = YtShows.withGoing(show, listOf(seven))
+        assertEquals("seven", next.on!!.id)
+        assertFalse(next.begun)
+        assertEquals(show, YtShows.withGoing(show, listOf(v("other", "The boat"))))
+    }
+
+    @Test
     fun homePutsThemWhereTheyBelong() {
         fun row(t: String, id: String) = YtRow(t, listOf(v(id, id)), null, 0)
         val feed = listOf(row("A", "a"), row("B", "b"), row("C", "c"), row("D", "d"))

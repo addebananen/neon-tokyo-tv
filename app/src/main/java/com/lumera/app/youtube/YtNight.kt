@@ -105,9 +105,16 @@ internal object YtNight {
                 val s = YtPlayback.state.value
                 val alone = if (YtParty.info.value == null) idle() else minOf(idle(), YtParty.quietFor())
                 if (!nightDue(alone, p.currentPosition, soon || nightNow(), song = true, live = false)) continue
-                // (with nothing to ask with, no key was seen either: the music is left alone)
+                // (with nothing to ask with, no key pressed elsewhere on the box was seen either: the
+                // music has the night's twice three hours, then it fades unasked; critics, round 47)
                 val box = com.lumera.app.overlay.NeonOverlayService.current
-                if (box == null) { if (soon) Log.i("NeonYouTube", "night: nothing to ask with over the box"); continue }
+                if (box == null) {
+                    if (!mute) { mute = true; Log.i("NeonYouTube", "night: nothing to ask with over the box, no key for ${alone / 60_000} min") }
+                    if (alone < UNASKED_MS) continue
+                    Log.i("NeonYouTube", "night: the music fades (nothing to ask with)")
+                    YtPlayback.fadeToPause()
+                    continue
+                }
                 Log.i("NeonYouTube", "night: asked over the box after ${alone / 60_000} min with no key")
                 val asked = SystemClock.elapsedRealtime()
                 box.showBanner(
@@ -133,6 +140,10 @@ internal object YtNight {
     }
     /** The CI's: looked at every five seconds, at any hour. */
     private var soon = false
+    /** Said once that there is nothing to ask with. */
+    private var mute = false
+    /** Music no one can be asked about stops after this long with no key. */
+    private const val UNASKED_MS = 6 * 3_600_000L
     /** How long since a key, or the sound turned, while YouTube is in front. */
     fun quiet(): Long = idle()
     /** Late enough for the sleep timer to stand among the player's buttons. */

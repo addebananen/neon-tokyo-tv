@@ -17,7 +17,8 @@ internal object YtHabits {
     @Volatile private var app: Context? = null
     /** Channel id to its speed ("s") and language ("c"), the last changed last. */
     private var kept: LinkedHashMap<String, Habit>? = null
-    private data class Habit(val speed: Float?, val lang: String?)
+    /** [langAt]: when the language was last picked by hand (a speed picked since says nothing of it). */
+    private data class Habit(val speed: Float?, val lang: String?, val langAt: Long = 0L)
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
 
@@ -28,7 +29,7 @@ internal object YtHabits {
         app?.let { ctx ->
             runCatching {
                 val o = JSONObject(YtGuest.prefs(ctx, PREFS).getString(KEY, "{}") ?: "{}")
-                o.keys().forEach { k -> o.getJSONObject(k).let { h -> m[k] = Habit(h.optDouble("s", 0.0).toFloat().takeIf { it > 0f }, if (h.has("c")) h.getString("c") else null) } }
+                o.keys().forEach { k -> o.getJSONObject(k).let { h -> m[k] = Habit(h.optDouble("s", 0.0).toFloat().takeIf { it > 0f }, if (h.has("c")) h.getString("c") else null, h.optLong("t", 0L)) } }
             }
         }
         kept = m
@@ -41,7 +42,10 @@ internal object YtHabits {
     @Synchronized fun speed(channel: String?, speed: Float) = change(channel) { it.copy(speed = speed.takeIf { s -> s != 1f }) }
 
     /** [channel]'s videos are seen with subtitles in [lang] from now on ("": without). */
-    @Synchronized fun captions(channel: String?, lang: String) = change(channel) { it.copy(lang = lang) }
+    @Synchronized fun captions(channel: String?, lang: String) = change(channel) { it.copy(lang = lang, langAt = System.currentTimeMillis()) }
+
+    /** What the two channels last set by hand were both set to (null: they differ, or there is but one). */
+    @Synchronized fun agreed(): String? = all().values.filter { it.lang != null }.sortedBy { it.langAt }.map { it.lang }.takeLast(2).takeIf { it.size == 2 && it[0] == it[1] }?.first()
 
     private fun change(channel: String?, to: (Habit) -> Habit) {
         val id = channel?.takeIf { it.isNotBlank() } ?: return
@@ -54,7 +58,7 @@ internal object YtHabits {
         while (m.size > MAX) m.remove(m.keys.first())
         val ctx = app ?: return
         val o = JSONObject()
-        m.forEach { (k, h) -> o.put(k, JSONObject().apply { h.speed?.let { put("s", it.toDouble()) }; h.lang?.let { put("c", it) } }) }
+        m.forEach { (k, h) -> o.put(k, JSONObject().apply { h.speed?.let { put("s", it.toDouble()) }; h.lang?.let { put("c", it); put("t", h.langAt) } }) }
         runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(KEY, o.toString()).apply() }
     }
 }

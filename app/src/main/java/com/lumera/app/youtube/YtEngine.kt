@@ -127,7 +127,7 @@ object YtEngine {
         val value = acc?.takeUnless { it.isEmpty }?.let { YtAccount(it.name.orEmpty(), it.email.orEmpty(), it.avatarImageUrl) }
         // (back in use: nothing is lost any more)
         if (value != null && value.key == _lost.value?.key) setLost(null)
-        if (com.lumera.app.os.NeonOs.active && value?.key != _account.value?.key) { YtResume.turned(); ownLists = emptyMap(); savedLists = emptySet(); subscribedTo = null }
+        if (com.lumera.app.os.NeonOs.active && value?.key != _account.value?.key) { YtResume.turned(); YtLists.turned(); ownLists = emptyMap(); savedLists = emptySet(); subscribedTo = null }
         _account.value = value
         value
     }
@@ -542,6 +542,7 @@ object YtEngine {
         is YtChange.Subscribed -> "$channelId ${if (on) "followed" else "no longer followed"}"
         is YtChange.Dropped -> "$list gone"
         YtChange.Lists -> "its playlists changed"
+        is YtChange.Renamed -> "$list has another name"
     }
 
     /** True when YouTube took it (signed out, or no answer: false). */
@@ -618,7 +619,7 @@ object YtEngine {
     suspend fun renameList(id: String, name: String): Boolean = io {
         (standIn?.rename(id, name) ?: runCatching { items.renamePlaylistObserve(id, name).act().blockingSubscribe() }
             .onFailure { Log.w(TAG, "Playlist $id not renamed", it) }.isSuccess)
-            .also { if (it) ownLists = ownLists + (id to name) }.told { YtChange.Lists }
+            .also { if (it) ownLists = ownLists + (id to name) }.told { YtChange.Renamed(id, name) }
     }
 
     /**
@@ -800,8 +801,10 @@ internal sealed interface YtChange {
     /** [videoId] put in the playlist [list] ("WL": Watch later), or taken out of it. */
     data class Listed(val list: String, val videoId: String, val on: Boolean) : YtChange
     data class Subscribed(val channelId: String, val on: Boolean) : YtChange
-    /** A playlist made, saved or renamed. */
+    /** A playlist made or saved. */
     data object Lists : YtChange
+    /** The playlist [list] is called [name] from now on. */
+    data class Renamed(val list: String, val name: String) : YtChange
     /** The playlist [list] deleted, or let out of the library. */
     data class Dropped(val list: String) : YtChange
 }

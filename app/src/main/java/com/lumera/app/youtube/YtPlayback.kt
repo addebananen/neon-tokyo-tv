@@ -750,6 +750,7 @@ object YtPlayback {
         )
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
         speedPickedOn = null
+        captionPickedOn = null
         // (a stream seen live has nothing ahead of it to run into)
         player.setPlaybackSpeed(if (music || (os && video.isLive)) 1f else speedFor(video.channelId))
         setVideoShown(!music)
@@ -987,7 +988,8 @@ object YtPlayback {
         val source = standInSource(context, video, sub, music)
         val board = sub.board?.let { url -> YtStoryboard(sub.boardEachMs, 5, 5, 160, 90) { n -> if (n == 0) url else null } }
         val captions = if (sub.vtt != null && !music) listOf(YtCaption("English", "en", false)) else emptyList()
-        captionsWanted = if (captions.isNotEmpty() && settings.captionLang.equals("en", true)) 0 else -1
+        // (as over YouTube's own: the channel's habit first)
+        captionsWanted = if (captions.isNotEmpty() && (YtHabits.captionsOf(video.channelId) ?: settings.captionLang).equals("en", true)) 0 else -1
         val start = sentStart?.let { (id, ms) -> sentStart = null; ms.takeIf { id == video.id } } ?: 0L
         levelTo(0.5f, false)
         streamKind = "CI stand-in film (local MP4)"
@@ -1007,6 +1009,10 @@ object YtPlayback {
             )
         }
     }
+
+    /** The picture the system's own cards show of [video] (a phone's, the box's notification): a song's square cover when it is known, not the wide still of its video. */
+    private fun artOf(video: YtVideo): Uri = Uri.parse(
+        (if (com.lumera.app.os.NeonOs.active && _state.value.songMode) CoverArt.known(video) else null) ?: "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg")
 
     /** The CI stand-in's film as [video]'s source (its id kept, so the player can tell the songs apart). */
     private fun standInSource(context: Context, video: YtVideo, sub: StandIn, music: Boolean): MediaSource {
@@ -1136,13 +1142,14 @@ object YtPlayback {
         }
         if (startSec > 0) return startSec * 1000L
         val pct = video.watchedPercent
-        if (pct in 3..94 && lengthMs > 0) return lengthMs * pct / 100
+        if (pct >= 3 && !(if (com.lumera.app.os.NeonOs.active) YtLists.over(pct, lengthMs) else pct > 94) && lengthMs > 0) return lengthMs * pct / 100
         // (Neon Tokyo OS: where it was left on this box, when YouTube keeps no place, as signed
         // out: a long video only, never a song, and not in its last 20 s; function critic round 12)
         // (not on the CI's stand-in clip: its steps count on each video opening where YouTube says)
         if (com.lumera.app.os.NeonOs.active && standIn == null && video.kind != YtVideo.Kind.Music && !_state.value.songMode && !video.isShorts && lengthMs > 180_000) {
             val kept = LocalResume.get(video.id)
-            if (kept != null && kept > 10_000 && kept < lengthMs - 20_000) {
+            // (over by the same rule as everywhere: begun again, not at its last minutes; code critic r56)
+            if (kept != null && kept > 10_000 && kept < lengthMs - 20_000 && !YtLists.over((kept * 100 / lengthMs).toInt(), lengthMs)) {
                 Log.i("NeonYouTube", "start: ${video.id} goes on from ${kept / 1000} s, where it was left on this box")
                 return kept
             }
@@ -1265,9 +1272,16 @@ object YtPlayback {
     fun selectCaption(context: Context, index: Int) {
         val captions = _state.value.captions
         val lang = captions.getOrNull(index)?.lang?.substringBefore('-').orEmpty()
-        YtSettings.get(context).captionLang = lang
+        val s = _state.value
+        val os = com.lumera.app.os.NeonOs.active
+        val own = os && !s.songMode && s.channelId != null
+        if (own) YtHabits.captions(s.channelId, lang)
+        // (picked before it is known whose it is: kept once it is; over a song's video it is that song's)
+        else if (os && !s.songMode) captionPickedOn = s.video?.let { it.id to lang }
+        // (Neon Tokyo OS: the channel's own choice; every video's once two channels running were set to
+        // the same: subtitles for one foreign channel came on over everything after it; critics, round 47)
+        if (!os || own && YtHabits.agreed() == lang) YtSettings.get(context).captionLang = lang
         if (lang.isNotEmpty() && com.lumera.app.os.NeonOs.active) YtSettings.get(context).captionLast = lang
-        if (com.lumera.app.os.NeonOs.active && !_state.value.songMode) YtHabits.captions(_state.value.channelId, lang)
         captionsWanted = if (index in captions.indices) index else -1
         exo?.let { applyCaptionChoice(it.currentTracks) }
     }
@@ -1309,6 +1323,8 @@ object YtPlayback {
     private var lastPlayedAt = 0L
     /** The video whose speed was picked while it played: its channel's own no longer changes it. */
     private var speedPickedOn: String? = null
+    /** Neon Tokyo OS: subtitles picked over a video whose channel wasn't known yet: the video and the language. */
+    private var captionPickedOn: Pair<String, String>? = null
     /** The channel whose speed was said last. */
     private var speedSaidOn: String? = null
 
@@ -1324,7 +1340,10 @@ object YtPlayback {
     /** Neon Tokyo OS: [video]'s channel is known: its speed, said when it is the channel's and not the evening's. */
     private fun channelSpeed(video: YtVideo, channel: String?) {
         val s = _state.value
-        if (!com.lumera.app.os.NeonOs.active || s.video?.id != video.id || s.songMode || video.isLive || speedPickedOn == video.id) return
+        if (!com.lumera.app.os.NeonOs.active || s.video?.id != video.id || s.songMode || video.isLive) return
+        // (picked before it was known whose it is: kept now)
+        captionPickedOn?.takeIf { it.first == video.id && channel != null }?.let { captionPickedOn = null; YtHabits.captions(channel, it.second) }
+        if (speedPickedOn == video.id) { speedSaidOn = channel; YtHabits.speed(channel, s.speed); return }
         val own = YtHabits.speedOf(channel) ?: return
         if (s.speed != own) { exo?.setPlaybackSpeed(own); _state.update { it.copy(speed = own) } }
         // (once an evening for each channel in a row, not over every episode)
@@ -1333,13 +1352,16 @@ object YtPlayback {
 
     /** Plays videos at [value] (0.25-2), from now and for the next ones in this sitting. */
     fun setSpeed(value: Float, picked: Boolean = true) {
-        speed = value.coerceIn(0.25f, 2f)
-        if (picked && com.lumera.app.os.NeonOs.active) _state.value.let { s ->
-            if (s.video != null && !s.songMode && !s.video.isLive) { speedPickedOn = s.video.id; YtHabits.speed(s.channelId, speed) }
-        }
-        exo?.setPlaybackSpeed(speed)
-        _state.update { it.copy(speed = speed) }
-        Log.i("NeonYouTube", "speed $speed")
+        val to = value.coerceIn(0.25f, 2f)
+        val s = _state.value
+        // (Neon Tokyo OS: a video's speed is its channel's from now on, not the evening's: a talk set to
+        // 1.5 sent the next channel's film off at 1.5 too; critics, round 47)
+        if (picked && com.lumera.app.os.NeonOs.active && s.video != null && !s.songMode) {
+            if (!s.video.isLive) { speedPickedOn = s.video.id; speedSaidOn = s.channelId; YtHabits.speed(s.channelId, to) }
+        } else if (!picked || !com.lumera.app.os.NeonOs.active || s.video == null) speed = to
+        exo?.setPlaybackSpeed(to)
+        _state.update { it.copy(speed = to) }
+        Log.i("NeonYouTube", "speed $to")
     }
 
     /** Picks the picture quality by hand ([height] class), or Auto with 0. Applies at once. */
@@ -2535,7 +2557,7 @@ object YtPlayback {
         val artist = CoverRules.keepSong(_state.value.channel, song.artist)
         val item = MediaItem.Builder().setMediaId(video.id).setUri(song.uri).setMediaMetadata(
             MediaMetadata.Builder().setTitle(title.ifBlank { video.title }).setArtist(artist.ifBlank { video.channel })
-                .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${video.id}/hqdefault.jpg")).build()
+                .setArtworkUri(artOf(video)).build()
         ).build()
         levelTo(song.loudness, settings.evenLoudness)
         streamKind = "read ahead, from the disk"
@@ -2564,7 +2586,7 @@ object YtPlayback {
                 MediaMetadata.Builder()
                     .setTitle(formats.title ?: video.title)
                     .setArtist(formats.author ?: video.channel)
-                    .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"))
+                    .setArtworkUri(artOf(video))
                     .build()
             )
         val kind = when {
@@ -2604,6 +2626,8 @@ object YtPlayback {
     private fun applyMetadata(meta: MediaItemMetadata?) {
         meta ?: return
         _state.value.video?.id?.let { detailsOf.value = it }
+        // (whose video it is comes with the details alone: its speed and its subtitles then)
+        if (com.lumera.app.os.NeonOs.active && _state.value.channelId == null && meta.channelId != null) _state.value.video?.let { channelSpeed(it, meta.channelId) }
         // (Neon Tokyo OS: the channel's picture kept for its page, which may never get one itself)
         if (com.lumera.app.os.NeonOs.active) meta.channelId?.let { id -> meta.authorImageUrl?.takeIf { it.isNotBlank() }?.let { com.lumera.app.youtube.ui.ChannelPictures.keep(id, it) } }
         val suggestions = meta.suggestions.orEmpty()
@@ -4878,7 +4902,7 @@ object YtPlayback {
             is YtChange.Liked -> if (s.video?.id == c.video.id && s.liked != c.on) s.copy(liked = c.on, disliked = if (c.on) false else s.disliked) else s
             is YtChange.Listed -> if (c.list == "WL" && s.video?.id == c.videoId && s.inWatchLater != c.on) s.copy(inWatchLater = c.on) else s
             is YtChange.Subscribed -> if (s.channelId == c.channelId && s.subscribed != c.on) s.copy(subscribed = c.on) else s
-            YtChange.Lists, is YtChange.Dropped -> s
+            YtChange.Lists, is YtChange.Dropped, is YtChange.Renamed -> s
         }
     }
 
