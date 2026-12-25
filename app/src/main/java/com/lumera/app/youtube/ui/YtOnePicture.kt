@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
@@ -117,9 +118,14 @@ internal fun YtPictureLayer() {
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
-    // (a decoder that never says its first frame is on: the player takes it as shown once it plays)
+    // (another video asked for: black until its own first frame, the last one's picture stood on while
+    // its streams were fetched. And a decoder that never says its first frame is on: the player takes
+    // it as shown once it plays, not for sound alone)
     LaunchedEffect(player) {
-        YtPlayback.firstFrame.collectLatest { if (it != null) { delay(400); YtPicture.drawn = true } }
+        YtPlayback.firstFrame.collectLatest {
+            if (it == null) YtPicture.drawn = false
+            else { delay(400); if (player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) YtPicture.drawn = true }
+        }
     }
     AndroidView(
         factory = { ctx ->

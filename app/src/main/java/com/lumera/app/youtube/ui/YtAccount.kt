@@ -275,7 +275,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             // (asked each time unless one of the three is always wanted: gap critic 2, 25 Dec)
             item {
                 val pick = YtSettings.PICKS.firstOrNull { it.first == settings.onPick.also { rev } } ?: YtSettings.PICKS.first()
-                SettingRow("Picking something while music plays", "A party always asks", value = pick.second) {
+                SettingRow("Picking while something plays", "A party always asks", value = pick.second) {
                     settings.onPick = YtSettings.PICKS[(YtSettings.PICKS.indexOf(pick) + 1) % YtSettings.PICKS.size].first
                     rev++
                 }

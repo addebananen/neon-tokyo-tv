@@ -216,7 +216,7 @@ class YouTubeActivity : ComponentActivity() {
                 if (shownEmail != UNSET) model.accountSeen(account?.email)
             }
 
-            val open: OpenCard = { video, row, music -> openCard(video, row, music) }
+            val open: OpenCard = { video, row, music -> openCard(video, row, music, plain = true) }
 
             CompositionLocalProvider(LocalFocusSink provides { model.lastFocus = it }, com.lumera.app.youtube.ui.LocalTabsShown provides (top == null)) {
                 Box(Modifier.fillMaxSize()) {
@@ -244,6 +244,7 @@ class YouTubeActivity : ComponentActivity() {
                         .focusGroup(),
                         onShorts = { v, row -> playNow(v, row, false) }
                     )
+                    if (NeonOs.active) MiniLanding()
                     // Neon Tokyo OS: a page under another keeps its place, the card one left it from too
                     val places = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     if (NeonOs.active) com.lumera.app.youtube.ui.YtPlacesOf(places, stack)
@@ -254,7 +255,9 @@ class YouTubeActivity : ComponentActivity() {
                             // frame of the change, a stutter going into and out of a video
                             if (targetState == YtScreen.Player || initialState == YtScreen.Player) {
                                 // (Neon Tokyo OS: under a card's picture on its way in, the night closes round it quickly)
-                                fadeIn(tween(if (com.lumera.app.youtube.ui.YtFlight.flight != null) 130 else 180)) togetherWith fadeOut(tween(140))
+                                // (and the page the corner video grew over goes at once: the picture covers it already)
+                                fadeIn(tween(if (com.lumera.app.youtube.ui.YtFlight.flight != null) 130 else 180)) togetherWith
+                                    fadeOut(if (NeonOs.active && miniLanded.value) androidx.compose.animation.core.snap() else tween(140))
                             } else {
                                 (fadeIn(tween(220)) + scaleIn(tween(320), initialScale = 0.96f)) togetherWith
                                     (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f))
@@ -269,7 +272,7 @@ class YouTubeActivity : ComponentActivity() {
                         when (screen) {
                             null -> Box(Modifier)
                             is YtScreen.Grid -> YtGridScreen(model, screen, open)
-                            is YtScreen.Show -> com.lumera.app.youtube.ui.YtShowScreen(model, screen, open)
+                            is YtScreen.Show -> com.lumera.app.youtube.ui.YtShowScreen(model, screen, open, play = { v, row, music -> openCard(v, row, music) })
                             is YtScreen.Channel -> YtChannelScreen(model, screen, open, onPlayAll = { videos, shuffle -> playVideos(videos, shuffle) })
                             YtScreen.Player -> YtPlayerScreen(
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
@@ -294,8 +297,7 @@ class YouTubeActivity : ComponentActivity() {
                                     val s = YtPlayback.state.value
                                     if (NeonOs.active && v.playable && !v.isLive && YtMusicApi.pageOf(v) == null && v.kind != YtVideo.Kind.Channel &&
                                         v.kind != YtVideo.Kind.Playlist && s.video != null && s.video.id != v.id) {
-                                        pendingAsMusic = true
-                                        model.pendingAdd.value = v to null
+                                        placePick(v, null, asMusic = true, plain = true)
                                     } else openCard(v, null, true)
                                 }
                             )
@@ -488,12 +490,20 @@ class YouTubeActivity : ComponentActivity() {
                 model.push(YtScreen.Player)
             }, preferUp = top is YtScreen.Channel, inRail = top == null)
         }
-        // (the picture stays whole over the page it grew from while the player comes in under it: the
-        // page used to show through for a moment)
-        if (miniLanded.value) {
-            LaunchedEffect(Unit) { delay(240); miniLanded.value = false }
-            Box(Modifier.fillMaxSize().pictureWindow())
-        }
+    }
+
+    /**
+     * Neon Tokyo OS: the corner video has grown to the whole screen: its picture stays whole over
+     * the tabs, under the player, which comes in with its own words; the page used to show through
+     * for a moment. (A video still loading or stopped on a problem has no picture to keep.)
+     */
+    @androidx.compose.runtime.Composable
+    private fun MiniLanding() {
+        if (!miniLanded.value) return
+        LaunchedEffect(Unit) { delay(240); miniLanded.value = false }
+        val now by YtPlayback.state.collectAsState()
+        val seen by YtPlayback.firstFrame.collectAsState()
+        if (now.problem == null && seen != null && seen == now.video?.id && com.lumera.app.youtube.ui.YtPicture.drawn) Box(Modifier.fillMaxSize().pictureWindow())
     }
 
     /** The corner video back to the whole screen (Up from the top of a page, or picked again). */
@@ -1013,7 +1023,8 @@ class YouTubeActivity : ComponentActivity() {
             ?.let { openShow(it) } ?: YtPlayback.say("No other episodes were found")
     }
 
-    private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
+    /** [plain]: OK on a card, which Account's "Picking while something plays" is about; a menu's Play or a button's always plays. */
+    private fun openCard(video: YtVideo, row: YtRow?, music: Boolean, plain: Boolean = false) {
         // (its page begins with the picture and the words the card has: [YtPagesKept])
         if (NeonOs.active && !video.playable) YtPagesKept.saw(video)
         if (NeonOs.active && video.id == MusicListens.MIX_SHUFFLED) { cardAction(YtVideo.bare(MusicListens.MIX_ID), com.lumera.app.youtube.ui.CardAction.PageShuffle); return }
@@ -1151,21 +1162,29 @@ class YouTubeActivity : ComponentActivity() {
                 // ...and so does a new video while one plays in the corner: Spela nu or Spela härnäst
                 val cornerPlays = mini.value && !s.music && s.video != null
                 if ((s.music || cornerPlays) && s.video != null && s.video.id != video.id && !video.isLive && model.stack.value.lastOrNull() != YtScreen.NowPlaying) {
-                    // (Neon Tokyo OS: asked, unless Account's "When something plays" says what a pick
-                    // does; with a party on it is always asked, a guest's song is never cut off by itself)
-                    val does = if (NeonOs.active && YtParty.info.value == null) YtSettings.get(this).onPick else "ask"
-                    if (does != "ask") android.util.Log.i("NeonYouTube", "pick: $does, as set")
-                    when (does) {
-                        "now" -> { playNow(video, row, asMusic); return }
-                        "next" -> { YtPlayback.enqueue(this, video, next = true); model.toast("Plays next  \u00B7  hold OK to play it now"); return }
-                        "last" -> { YtPlayback.enqueue(this, video, next = false); model.toast("Added to queue  \u00B7  #${YtPlayback.state.value.queued}"); return }
-                    }
-                    pendingAsMusic = asMusic
-                    model.pendingAdd.value = video to row
+                    placePick(video, row, asMusic, plain)
                     return
                 }
                 playNow(video, row, asMusic)
             }
+        }
+    }
+
+    /**
+     * [video] picked while something else plays: asked where it goes.
+     * (Neon Tokyo OS: unless Account's "Picking while something plays" says so already. With a party
+     * on it is always asked, a guest's song is never cut off by itself, and so it is over something
+     * paused, where a card that only joined a queue would look like nothing happened.)
+     */
+    private fun placePick(video: YtVideo, row: YtRow?, asMusic: Boolean, plain: Boolean) {
+        val set = if (NeonOs.active && YtParty.info.value == null && YtPlayback.isPlaying()) YtSettings.get(this).onPick else "ask"
+        val does = if (set != "ask" && !plain) "now" else set
+        if (does != "ask") android.util.Log.i("NeonYouTube", "pick: $does, as set")
+        when (does) {
+            "now" -> playNow(video, row, asMusic)
+            "next" -> { YtPlayback.enqueue(this, video, next = true); model.toast("Plays next  \u00B7  hold OK to play it now") }
+            "last" -> { YtPlayback.enqueue(this, video, next = false); model.toast("Added to queue  \u00B7  #${YtPlayback.state.value.queued}") }
+            else -> { pendingAsMusic = asMusic; model.pendingAdd.value = video to row }
         }
     }
 

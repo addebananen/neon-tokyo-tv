@@ -55,7 +55,11 @@ internal val LocalYtTitleAs = androidx.compose.runtime.staticCompositionLocalOf<
  * are found ([YtShows.find]), the card in focus staying where it is.
  */
 @Composable
-internal fun YtShowScreen(model: YtModel, screen: YtScreen.Show, open: OpenCard) {
+internal fun YtShowScreen(
+    model: YtModel, screen: YtScreen.Show, open: OpenCard,
+    /** the head's own buttons: they play, whatever a card picked while something plays does */
+    play: OpenCard = open
+) {
     val show = screen.show
     DisposableEffect(Unit) { YtFocusSpot.holdSmall(show, true); onDispose { YtFocusSpot.holdSmall(show, false) } }
     var looking by remember(show.id) { mutableStateOf(!YtShows.complete(show)) }
@@ -116,9 +120,9 @@ internal fun YtShowScreen(model: YtModel, screen: YtScreen.Show, open: OpenCard)
                 val first = items.firstOrNull()
                 // (one button whatever it says, so the focus stays on it as the last episode ends)
                 (on ?: first)?.let { v ->
-                    TextChip("${if (on == null) "Play again from" else if (v.watchedPercent in 1..94) "Continue" else "Play"} ${said(v.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { open(v, row, false) }
+                    TextChip("${if (on == null) "Play again from" else if (v.watchedPercent in 1..94) "Continue" else "Play"} ${said(v.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { play(v, row, false) }
                 }
-                if (on != null && first != null && first.id != on.id) TextChip("Start from ${said(first.title)}") { open(first, row, false) }
+                if (on != null && first != null && first.id != on.id) TextChip("Start from ${said(first.title)}") { play(first, row, false) }
             }
             CompositionLocalProvider(LocalYtTitleAs provides titleAs, LocalYtOwnChannel provides show.channel.trim().ifEmpty { null }) {
                 LazyVerticalGrid(

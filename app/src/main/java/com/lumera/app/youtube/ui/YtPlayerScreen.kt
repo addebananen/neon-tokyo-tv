@@ -846,6 +846,8 @@ fun YtPlayerScreen(
             sv.setBottomPaddingFraction(0.07f)
         }
         if (os) {
+            // (come here with another video on its way: never over the last one's picture, not for a frame)
+            remember { if (YtPlayback.firstFrame.value == null) YtPicture.drawn = false; true }
             ShowsPicture { frame() }
             Box(Modifier.fillMaxSize().graphicsLayer { frame() }.pictureWindow())
             AndroidView(
