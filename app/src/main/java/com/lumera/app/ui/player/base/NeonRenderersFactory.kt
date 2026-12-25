@@ -33,7 +33,7 @@ internal class NeonRenderersFactory(
 
     init {
         // Neon Tokyo OS: the box's hardware decoders first, Android's software ones last
-        if (com.lumera.app.os.NeonOs.active) setMediaCodecSelector(com.lumera.app.os.DecoderManager.selector)
+        if (com.lumera.app.os.NeonOs.osPlayer) setMediaCodecSelector(com.lumera.app.os.DecoderManager.selector)
     }
 
     override fun buildTextRenderers(
