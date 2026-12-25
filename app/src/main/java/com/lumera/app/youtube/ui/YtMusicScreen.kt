@@ -1131,7 +1131,7 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         } else null
         // (Neon Tokyo OS: and the songs of artists like this one, from the artist page's "Fans might
         // also like", asked beside them: the stand-in was one artist alone; function critic round 40)
-        val similarAsk = if (NeonOs.active && artist.isNotBlank()) async {
+        val similarAsk: kotlinx.coroutines.Deferred<List<YtVideo>>? = if (NeonOs.active && artist.isNotBlank()) async {
             kotlinx.coroutines.withTimeoutOrNull(20_000) { runCatching { com.lumera.app.youtube.YtMusicApi.similarSongs(artist, v.channelId) }.getOrNull() }.orEmpty()
         } else null
         // (with no answer, or none: more by the artist from that search, then the songs this TV knows)

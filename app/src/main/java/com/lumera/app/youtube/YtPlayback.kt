@@ -2244,8 +2244,8 @@ object YtPlayback {
         // (the artists like it asked beside the search, on the playback's own scope, so an answer
         // after the wait below is still kept for the next time; function critic round 40)
         val lead = MusicListens.leadArtist(video.channel)
-        val similarAsk = if (lead.isBlank() || !com.lumera.app.os.NeonOs.active) null else scope.async {
-            runCatching { YtMusicApi.similarSongs(lead, video.channelId) }.getOrDefault(emptyList())
+        val similarAsk: kotlinx.coroutines.Deferred<List<YtVideo>>? = if (lead.isBlank() || !com.lumera.app.os.NeonOs.active) null else scope.async {
+            runCatching { YtMusicApi.similarSongs(lead, video.channelId) }.getOrDefault(emptyList<YtVideo>())
         }
         val searched = if (artist.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(12_000) {
             runCatching { YtMusicApi.searchKind(artist, -1) }.getOrNull()
