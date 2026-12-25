@@ -239,6 +239,9 @@ class YouTubeActivity : ComponentActivity() {
                         .focusGroup(),
                         onShorts = { v, row -> playNow(v, row, false) }
                     )
+                    // Neon Tokyo OS: a page under another keeps its place, the card one left it from too
+                    val places = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                    if (NeonOs.active) com.lumera.app.youtube.ui.YtPlacesOf(places, stack)
                     AnimatedContent(
                         top,
                         transitionSpec = {
@@ -257,6 +260,7 @@ class YouTubeActivity : ComponentActivity() {
                     ) { screen ->
                         // Only the screen coming in keeps focus; one fading out lets it go
                         val arriving = screen == top
+                        com.lumera.app.youtube.ui.YtKeepsPlace(places, screen.takeIf { NeonOs.active }) {
                         when (screen) {
                             null -> Box(Modifier)
                             is YtScreen.Grid -> YtGridScreen(model, screen, open)
@@ -304,6 +308,7 @@ class YouTubeActivity : ComponentActivity() {
                                 onRadio = { v -> YtPlayback.startRadio(this@YouTubeActivity, v); model.push(YtScreen.NowPlaying) },
                                 onRadioList = { songs -> mini.value = false; miniGrowing.value = false; YtPlayback.playRadioList(this@YouTubeActivity, songs); model.push(YtScreen.NowPlaying) }
                             )
+                        }
                         }
                     }
                     // Neon Tokyo OS: the picked card's picture on its way to the whole screen
@@ -997,6 +1002,8 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
+        // (its page begins with the picture and the words the card has: [YtPagesKept])
+        if (NeonOs.active && !video.playable) YtPagesKept.saw(video)
         if (NeonOs.active && video.id == MusicListens.MIX_SHUFFLED) { cardAction(YtVideo.bare(MusicListens.MIX_ID), com.lumera.app.youtube.ui.CardAction.PageShuffle); return }
         // Neon Tokyo OS: "Your mix" plays the Quick picks through, the radio going on after them
         if (NeonOs.active && video.id == MusicListens.MIX_ID) {
@@ -1111,7 +1118,7 @@ class YouTubeActivity : ComponentActivity() {
                 model.openSearch(music = false)
                 model.search(video.title)
             } else model.push(YtScreen.Channel(video.channelId ?: video.id, video.title, video.thumb))
-            YtVideo.Kind.Playlist -> model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST")) { YtEngine.open(video) })
+            YtVideo.Kind.Playlist -> model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST"), keep = (video.playlistId ?: video.id).takeIf { NeonOs.active && it.isNotBlank() }) { YtEngine.open(video) })
             else -> {
                 if (!video.playable) {
                     model.push(YtScreen.Grid(video.title, null) { YtEngine.open(video) })
@@ -1284,6 +1291,11 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.hasExtra("flight_hold") == true && ciBox) {
             com.lumera.app.youtube.ui.YtFlight.holdAt = intent.getIntExtra("flight_hold", 100).coerceIn(1, 100) / 100f
             intent.removeExtra("flight_hold")
+        }
+        // (a music page is some seconds in coming: `--ei page_hold 8`, 0 as they come)
+        if (intent?.hasExtra("page_hold") == true && ciBox) {
+            YtPagesKept.holdForTest = intent.getIntExtra("page_hold", 0).coerceIn(0, 30) * 1000L
+            intent.removeExtra("page_hold")
         }
         // (and Shorts' band stops part of the way: `--ei band_hold 45`)
         if (intent?.hasExtra("band_hold") == true && ciBox) {
@@ -1494,7 +1506,7 @@ class YouTubeActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val hit = YtMusicApi.search(words).flatMap { it.items }.firstOrNull { YtMusicApi.pageOf(it) == type }
                 android.util.Log.i("NeonYtMusic", "$extra '$words': ${hit?.id ?: "nothing found"}")
-                if (hit != null) model.push(YtScreen.MusicPage(hit.id, hit.title))
+                if (hit != null) { YtPagesKept.saw(hit); model.push(YtScreen.MusicPage(hit.id, hit.title)) }
             }
         }
         // Neon Tokyo OS test hook: Shorts as a row of them would play (`--es shorts "id|id|id"`)

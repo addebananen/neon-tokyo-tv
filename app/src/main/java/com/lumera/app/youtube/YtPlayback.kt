@@ -351,6 +351,7 @@ object YtPlayback {
     private var prefetchJob: Job? = null
     /** Neon Tokyo OS: the next Short asked for ahead, and when. */
     private var nextShortAsked: Pair<String, Long> = "" to 0L
+    private var nextShortAsks = 0
     /** Neon Tokyo OS: whose streams [prefetchJob] is asking for. */
     private var prefetchFor: String? = null
 
@@ -1866,7 +1867,7 @@ object YtPlayback {
         val short = com.lumera.app.os.NeonOs.active && s.shorts
         val clock = android.os.SystemClock.elapsedRealtime()
         if (short) {
-            if (!player.isPlaying || player.currentPosition < 500 || standIn != null && !warmForTest || nextShortAsked.let { it.first == next.id && clock - it.second < 30_000L }) return
+            if (!player.isPlaying || player.currentPosition < 500 || standIn != null && !warmForTest || nextShortAsked.let { it.first == next.id && (clock - it.second < 30_000L || nextShortAsks >= 3) }) return
             // (one gone back from: its streams are still at hand)
             if (warmed[next.id]?.let { System.currentTimeMillis() - it.at < 20 * 60_000L } == true) return
         } else {
@@ -1876,6 +1877,7 @@ object YtPlayback {
         val ctx = app ?: return
         if (s.queued == 0 && !goesOn(ctx, s)) return
         if (short) {
+            nextShortAsks = if (nextShortAsked.first == next.id) nextShortAsks + 1 else 1
             nextShortAsked = next.id to clock
             Log.i("NeonYouTube", "shorts: asks for the next one's streams, ${next.id}")
         }

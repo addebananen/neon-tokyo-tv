@@ -109,7 +109,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.aspectRatio
 
 /** Opens a card: plays a video or song, or goes into a channel or playlist. */
 typealias OpenCard = (video: YtVideo, row: YtRow?, music: Boolean) -> Unit
@@ -1061,14 +1063,53 @@ private fun SearchPill(onClick: () -> Unit, music: Boolean = false) {
 /** The eyebrow of a Library row's own page (its See all). */
 private const val LIBRARY_PAGE = "LIBRARY"
 
+/** Neon Tokyo OS: the pages of an artist's records, square as their shelves are. */
+private val SLEEVES = Regex("^(albums?|singles?|eps?)\\b", RegexOption.IGNORE_CASE)
+
+/** Neon Tokyo OS: a list on its way: its cards as breathing shapes where they will stand. */
+@Composable
+private fun WaitingGrid(gutter: androidx.compose.ui.unit.Dp, sleeves: Boolean) {
+    val breath = loadingBreath()
+    Column(Modifier.fillMaxSize().padding(start = gutter, end = gutter, top = 12.dp), verticalArrangement = Arrangement.spacedBy(26.dp)) {
+        repeat(3) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                repeat(if (sleeves) 5 else 4) { c ->
+                    Box(Modifier.weight(1f).aspectRatio(if (sleeves) 0.78f else 1.28f).drawBehind {
+                        val a = 0.5f + 0.5f * breath.value
+                        val h = if (sleeves) size.width else size.width * 9f / 16f
+                        val line = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
+                        drawRoundRect(Color.White, size = androidx.compose.ui.geometry.Size(size.width, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(Yt.CardCorner.toPx()), alpha = 0.09f * a)
+                        drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(0f, h + 11.dp.toPx()), androidx.compose.ui.geometry.Size(size.width * floatArrayOf(0.86f, 0.7f, 0.8f, 0.62f, 0.76f)[c % 5], 10.dp.toPx()), line, alpha = 0.1f * a)
+                        drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(0f, h + 28.dp.toPx()), androidx.compose.ui.geometry.Size(size.width * 0.44f, 8.dp.toPx()), line, alpha = 0.07f * a)
+                    })
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     // (Neon Tokyo OS: on the line every page without the rail has, 55 dp: looks critic round 26 measured 54 px against 75, m-118)
     val gridGutter = if (com.lumera.app.os.NeonOs.active) YtPageGutter else Yt.Gutter
-    var row by remember(screen) { mutableStateOf<YtRow?>(null) }
+    // (Neon Tokyo OS: a list something was opened from stands as it stood, one opened again is there
+    // at once: [YtPagesKept])
+    val place = LocalYtPlace.current
+    val kept = remember(screen) { if (com.lumera.app.os.NeonOs.active) screen.stood?.takeIf { place?.back == true } ?: screen.keep?.let { com.lumera.app.youtube.YtPagesKept.list(it) } else null }
+    var row by remember(screen) { mutableStateOf(kept?.page as? YtRow) }
+    val readAt = remember(screen) { longArrayOf(kept?.at ?: 0L) }
+    if (com.lumera.app.os.NeonOs.active) androidx.compose.runtime.DisposableEffect(screen) {
+        onDispose {
+            row?.takeIf { it.items.isNotEmpty() }?.let { r ->
+                val now = com.lumera.app.youtube.YtPagesKept.Kept(readAt[0], r)
+                screen.stood = now
+                screen.keep?.let { com.lumera.app.youtube.YtPagesKept.keep(it, now) }
+            }
+        }
+    }
     // The page being fetched: the last eight cards each asked for it, up to eight times at once
     var paging by remember(screen) { mutableStateOf<String?>(null) }
-    var loading by remember(screen) { mutableStateOf(true) }
+    var loading by remember(screen) { mutableStateOf(row == null) }
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     // (Neon Tokyo OS: the corner video small on a playlist's page too: its grid runs under the
@@ -1085,8 +1126,14 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
         model.networkBack.collect { if (row == null && !loading) attempt++ }
     }
     LaunchedEffect(screen, attempt) {
-        loading = true
-        row = runCatching { screen.load() }.getOrNull()
+        // (what the TV keeps itself is read again, at no cost: a card may have gone meanwhile)
+        val own = row?.let { it.raw == null && (screen.library || screen.grows != null || com.lumera.app.youtube.YtLocalLists.keyOfType(it.type) != null) } == true
+        if (attempt == 0 && kept != null && !own && com.lumera.app.youtube.YtPagesKept.fresh(kept, place?.back == true, list = true)) return@LaunchedEffect
+        if (row == null) loading = true
+        val got = runCatching { screen.load() }.getOrNull()
+        if (!isActive) return@LaunchedEffect
+        if (got != null || row == null) row = got
+        if (got != null) readAt[0] = System.currentTimeMillis()
         loading = false
     }
     // (Neon Tokyo OS: one of the TV's own playlists: read again as it changes, and the page let go
@@ -1128,7 +1175,8 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
     val listEmpty = listKey != null && row?.items?.isEmpty() == true
     var renaming by remember(screen) { mutableStateOf(false) }
     val renameChip = remember { FocusRequester() }
-    LaunchedEffect(row != null) { if (row != null) runCatching { delay(60); first.requestFocus() } }
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    LaunchedEffect(row != null) { if (row != null) place.settle(first, 60) { gridState.scrollToItem(0) } }
     // (Neon Tokyo OS: a card taken out of the TV's own list hands the focus to the one that came
     // into its place, or to Delete playlist once none is left: function critic round 22 found the
     // focus lost with the last card)
@@ -1196,6 +1244,7 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                 }
             }
             when {
+                r == null && loading && com.lumera.app.os.NeonOs.active -> WaitingGrid(gridGutter, sleeves = SLEEVES.containsMatchIn(screen.title))
                 r == null && loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
                 r == null && com.lumera.app.os.NeonOs.active -> RetryNote("Couldn\u2019t load this right now") { attempt++ }
                 r == null -> EmptyNote(osEn("Det här gick inte att hämta just nu", "Couldn't load this right now"))
@@ -1208,7 +1257,6 @@ fun YtGridScreen(model: YtModel, screen: YtScreen.Grid, open: OpenCard) {
                     val music = (r.items.count { it.kind == YtVideo.Kind.Music } > r.items.size / 2 &&
                         !(com.lumera.app.os.NeonOs.active && WIDE_MUSIC.containsMatchIn(screen.title) && r.items.count { it.thumb?.contains("ytimg.com") == true } > r.items.size / 2)) ||
                         (com.lumera.app.os.NeonOs.active && r.items.isNotEmpty() && r.items.all { it.kind == YtVideo.Kind.Playlist && it.thumb?.contains("googleusercontent.com") == true })
-                    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                     LazyVerticalGrid(
                         state = gridState,
                         // (Neon Tokyo OS: rows scrolled up melt under the page's head, never sliced
@@ -1313,7 +1361,15 @@ private fun RenameSheet(was: String, onDone: (String?) -> Unit) {
 /** A channel: its avatar and name, then its shelves (videos, playlists, live) as rows. */
 @Composable
 fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, onPlayAll: (List<YtVideo>, Boolean) -> Unit = { _, _ -> }) {
-    val feed = remember(screen) { MutableStateFlow(Feed(loading = true)) }
+    // (Neon Tokyo OS: come back to from one of its videos it stands as it stood; opened again it is
+    // there at once, read afresh behind it when it has been a while: [YtPagesKept])
+    val place = LocalYtPlace.current
+    val kept = remember(screen) { if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtPagesKept.channel(screen.channelId) else null }
+    val keptPage = kept?.page as? com.lumera.app.youtube.YtPagesKept.Channel
+    val readAt = remember(screen) { longArrayOf(kept?.at ?: 0L) }
+    // (its orders and its uploads' stand-in belong to that reading: afresh with it)
+    val still = kept != null && remember(screen) { com.lumera.app.youtube.YtPagesKept.fresh(kept, place?.back == true) }
+    val feed = remember(screen) { MutableStateFlow(if (keptPage != null) Feed(keptPage.rows, loadedAt = 1) else Feed(loading = true)) }
     val scope = rememberCoroutineScope()
     // (Neon Tokyo OS: the corner video small on a channel: its rows run under the corner whatever
     // has the focus, its head's buttons too; looks critic round 14, m-102/103)
@@ -1327,6 +1383,9 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
         model.networkBack.collect { if (feed.value.rows.isEmpty() && !feed.value.loading) attempt++ }
     }
     LaunchedEffect(screen, attempt) {
+        if (attempt == 0 && kept != null && com.lumera.app.youtube.YtPagesKept.fresh(kept, place?.back == true)) return@LaunchedEffect
+        // (behind the one that stands there: it takes its place whole, or not at all)
+        val quiet = attempt == 0 && keptPage != null
         if (attempt > 0) feed.value = Feed(loading = true)
         val rows = mutableListOf<YtRow>()
         val reader = launch {
@@ -1335,7 +1394,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                 val flow = com.lumera.app.youtube.YtEngine.channel(screen.channelId)
                 (if (com.lumera.app.os.NeonOs.active) flow.takeWhile { rows.size < 16 } else flow).collect { chunk ->
                     rows += chunk
-                    feed.value = Feed(rows.toList().take(16), loading = true, loadedAt = 1)
+                    if (!quiet) feed.value = Feed(rows.toList().take(16), loading = true, loadedAt = 1)
                     if (rows.size >= 16) return@collect
                 }
             }
@@ -1355,8 +1414,14 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
                 android.util.Log.w("NeonYouTube", "channel ${screen.channelId}: nothing in ${patience / 1000} s${if (attempt == 0) ", asked again" else ""}")
             }
         }
+        if (quiet) {
+            if (!gaveUp) reader.join()
+            if (isActive && rows.isNotEmpty()) { feed.value = Feed(rows.toList().take(16), loadedAt = 1); readAt[0] = System.currentTimeMillis() }
+            return@LaunchedEffect
+        }
         if (gaveUp && attempt == 0) { attempt++; return@LaunchedEffect }
         if (!gaveUp) reader.join()
+        if (rows.isNotEmpty()) readAt[0] = System.currentTimeMillis()
         feed.value = feed.value.copy(loading = false, error = if (rows.isEmpty()) osEn("Kanalen gick inte att öppna", "Couldn't open the channel") else null)
         // (Neon Tokyo OS: the channel's own titles, for its search's suggestions: function critic
         // round 17 found it suggesting what all of YouTube searches for)
@@ -1369,7 +1434,7 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     // (asked at 3 s beside the page, and again with Try again; once shown it stays first and the
     // page's own rows come in under it, never swapped out from under the focus: function critic
     // round 11)
-    var uploads by remember(screen) { mutableStateOf<YtRow?>(null) }
+    var uploads by remember(screen) { mutableStateOf<YtRow?>(keptPage?.uploads?.takeIf { still }) }
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen, attempt) {
         if (uploads != null) return@LaunchedEffect
         delay(3_000)
@@ -1398,9 +1463,13 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
     val first = remember { FocusRequester() }
     // Neon Tokyo OS: the channel's videos sorted as YouTube's own page offers (Latest, Popular,
     // Oldest): the chosen order takes the Videos row's place (function critic rounds 6 and 7)
-    var sorts by remember(screen) { mutableStateOf<List<Pair<String, com.liskovsoft.mediaserviceinterfaces.data.MediaGroup>>>(emptyList()) }
-    var sortPick by remember(screen) { mutableStateOf(0) }
-    var sorted by remember(screen) { mutableStateOf<YtRow?>(null) }
+    var sorts by remember(screen) { mutableStateOf<List<Pair<String, com.liskovsoft.mediaserviceinterfaces.data.MediaGroup>>>(keptPage?.sorts?.takeIf { still }.orEmpty()) }
+    // (the order picked is this visit's: a channel opened again starts on its latest)
+    var sortPick by remember(screen) { mutableStateOf(keptPage?.pick?.takeIf { place?.back == true } ?: 0) }
+    var sorted by remember(screen) { mutableStateOf<YtRow?>(keptPage?.sorted?.takeIf { place?.back == true }) }
+    if (com.lumera.app.os.NeonOs.active) androidx.compose.runtime.DisposableEffect(screen) {
+        onDispose { if (feed.value.rows.isNotEmpty()) com.lumera.app.youtube.YtPagesKept.keep(screen.channelId, com.lumera.app.youtube.YtPagesKept.Channel(feed.value.rows, uploads, sorts, sortPick, sorted), readAt[0]) }
+    }
     var sorting by remember(screen) { mutableStateOf(false) }
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen, attempt) {
         if (sorts.isNotEmpty()) return@LaunchedEffect

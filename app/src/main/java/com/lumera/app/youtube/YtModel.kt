@@ -330,8 +330,13 @@ sealed interface YtScreen {
         val title: String, val eyebrow: String?, val library: Boolean = false,
         /** Neon Tokyo OS: read again on each of its values (a page that grows while it is read) */
         val grows: kotlinx.coroutines.flow.Flow<*>? = null,
+        /** Neon Tokyo OS: what its list is kept under when it is opened again ([YtPagesKept]) */
+        val keep: String? = null,
         val load: suspend () -> YtRow?
-    ) : YtScreen
+    ) : YtScreen {
+        /** Neon Tokyo OS: the list as it stood when something opened over it. */
+        @Volatile internal var stood: YtPagesKept.Kept? = null
+    }
     /** Neon Tokyo OS: a show's page, its episodes in order ([YtShows]). */
     data class Show(val show: YtShows.Show) : YtScreen
     /** A channel's page; [avatar] is the picture the card that opened it showed (Neon Tokyo OS header). */
@@ -401,6 +406,7 @@ class YtModel(private val scope: CoroutineScope) {
             if (Kept.guest != null && Kept.guest != YtGuest.on.value) {
                 listOf(Kept.home, Kept.music, Kept.library, Kept.subscriptions, Kept.explore, Kept.searchResults).forEach { it.value = Feed() }
                 Kept.homeExtras.value = HomeExtras()
+                YtPagesKept.clear()
                 Kept.musicMood.value = null
                 Kept.shownMood = null
                 Kept.known = false
@@ -849,6 +855,7 @@ class YtModel(private val scope: CoroutineScope) {
     fun resetAll() {
         listOf(home, music, library, subscriptions, explore, searchResults).forEach { jobs[it]?.cancel(); it.value = Feed() }
         homeExtras.value = HomeExtras()
+        YtPagesKept.clear()
         // (another account's pages are never shown to this one: gone from the disk too)
         // (but only set aside for a guest, and back at once after one)
         val turned = guestTurned()

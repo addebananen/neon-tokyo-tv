@@ -1710,7 +1710,13 @@ adb logcat -d -s NeonYouTube:I NeonYtMusic:I 2>/dev/null | grep -E "music mood|h
 grep -qE "home \([^)]+\): [1-9]" "$OUT/ytm-mood.txt" || echo "::warning::A YouTube Music mood chip brought no shelves"
 # Step 4b: YouTube Music's own pages: an album (its songs in order beside its cover, Play and
 # Shuffle) and an artist (top songs, albums, singles, videos), found by search
+# (held on its way for the first shot: its card's cover and name in their places, the songs shapes)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei page_hold 8 > /dev/null 2>&1; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_album "'a night at the opera queen'" > /dev/null 2>&1
+for i in $(seq 1 14); do adb logcat -d -s NeonYtMusic:I | grep -q "ytm_album 'a night" && break; sleep 0.5; done
+sleep 2.5
+shot ytm-page-opens; ycrash ytm-page-opens
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei page_hold 0 > /dev/null 2>&1
 sleep 9
 shot ytm-album; ycrash ytm-album
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
@@ -1727,7 +1733,10 @@ yt_log | grep -E "artist shuffle" | tail -n 1 > "$OUT/ytm-artist-shuffle.txt" 2>
 grep -qE "artist shuffle .*: ([6-9]|[1-9][0-9]+) songs" "$OUT/ytm-artist-shuffle.txt" || echo "::warning::The artist's Shuffle played no more than the page's own songs"
 yt_log | grep -E "artist: (a|the) wide picture" | tail -n 2 > "$OUT/ytm-artist-hero.txt" 2>&1 || true
 grep -q "artist: a wide picture" "$OUT/ytm-artist-hero.txt" || echo "::warning::The artist's page has no wide picture across its top"
-key BACK; sleep 1.5
+key BACK; sleep 2
+# (Back from the music lands on the button it was started from, the page as it stood: gap critic 2's ninth move)
+yt_log | grep -E "page: (back on|.* read ahead)" | tail -n 4 > "$OUT/ytm-back.txt" 2>&1 || true
+grep -q "page: back on .*Shuffle" "$OUT/ytm-back.txt" || echo "::warning::Back from the artist's music did not land where it was started ($(tr '\n' ' ' < "$OUT/ytm-back.txt" | cut -c1-160))"
 # (the top songs stand three beside three under the picture, which stays: Down, then Right to the fourth)
 key DPAD_DOWN DPAD_RIGHT; sleep 1.5
 shot ytm-artist-down; ycrash ytm-artist-down

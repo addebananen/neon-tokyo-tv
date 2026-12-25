@@ -2422,6 +2422,7 @@ fun TextChip(
         // (one line always: a chip squeezed by its row wrapped into a two-line pill; looks critic round 35)
         maxLines = 1, softWrap = !os,
         modifier = modifier
+            .keepsPlace("chip $text")
             .then(if (picked) Modifier.drawBehind {
                 drawCircle(Color.White, 2.5.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height - 18.dp.toPx() + 8.dp.toPx()), alpha = 1f - 0.4f * f)
             } else Modifier)

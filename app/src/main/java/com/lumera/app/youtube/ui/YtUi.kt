@@ -474,6 +474,7 @@ fun YtCard(
     } else Yt.Raised
     Column(
         modifier
+            .keepsPlace(video.key)
             .then(if (fill) Modifier.fillMaxWidth() else Modifier.width(width))
             // (each part dimmed as it is drawn, no buffer of the card's own size: it cut the focus's ring)
             .then(if (needsNet || dimmed) Modifier.graphicsLayer { alpha = dim.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha } else Modifier)
@@ -575,6 +576,10 @@ fun YtCard(
             // Neon Tokyo OS: a video's card rested on asks for its streams, so OK starts it at once
             if (com.lumera.app.os.NeonOs.active && !square && !channel && video.playable) LaunchedEffect(focused, video.id) {
                 if (focused) { delay(700); com.lumera.app.youtube.YtPlayback.warm(video) }
+            }
+            // (and an album's, a playlist's or an artist's card for its page)
+            if (com.lumera.app.os.NeonOs.active && !video.playable) LaunchedEffect(focused, video.id) {
+                if (focused) { delay(700); com.lumera.app.youtube.YtPagesKept.warm(video) }
             }
             // Neon Tokyo OS: a video's card rested on plays YouTube's own few seconds of it
             if (com.lumera.app.os.NeonOs.active && !square && !vertical && !channel && !squareArt && video.kind == YtVideo.Kind.Video) MovingStill(video, focused)
@@ -925,7 +930,7 @@ fun YtRowView(
         // and the facts lines share a baseline, never a blank line under a row of one-line titles:
         // looks critic round 43, m-124/m-106)
         val rowLines = remember(row.title) { androidx.compose.runtime.mutableIntStateOf(1) }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtOwnChannel provides own, LocalYtRowLines provides rowLines) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot, LocalYtRowWord provides (if (com.lumera.app.os.NeonOs.active) rowWord(row.title) else null), LocalYtRowType provides row.type, LocalYtOwnChannel provides own, LocalYtRowLines provides rowLines, LocalYtPlaceRow provides row.title) {
         // (Neon Tokyo OS: a card keeps its key whatever its place, a repeat counted apart, so a new
         // first card, a song just heard in Listen again, never takes the focus off the card in
         // it: function critic round 26)

@@ -116,7 +116,11 @@ fun YtSearch(
     val context = LocalContext.current
     val settings = remember { YtSettings.get(context) }
     // Kept in the model too: coming back to Search shows what you searched for above its results
-    var query by remember { mutableStateOf(if (channel != null) "" else model.searchQuery.value) }
+    // (a channel's search is its page's own: Back from a video of its is back to what was searched)
+    val place = LocalYtPlace.current
+    val inChannel = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val everywhere = remember { mutableStateOf(model.searchQuery.value) }
+    var query by (if (channel != null) inChannel else everywhere)
     var suggestions by remember { mutableStateOf(emptyList<String>()) }
     var history by remember { mutableStateOf(if (channel != null) emptyList() else settings.searchHistory) }
     var symbols by remember { mutableStateOf(false) }
@@ -135,7 +139,7 @@ fun YtSearch(
     // Neon Tokyo OS: words searched from outside the keys (a link, the CI's hook) show in the field
     if (com.lumera.app.os.NeonOs.active && channel == null) LaunchedEffect(Unit) { model.searchQuery.collect { if (it != query) query = it } }
     // (a channel's search starts empty: the last channel's results are gone)
-    if (channel != null) LaunchedEffect(channel.channelId) { model.clearChannelSearch() }
+    if (channel != null) LaunchedEffect(channel.channelId) { if (query.isBlank()) model.clearChannelSearch() }
 
     // The keyboard remembers the key you left, so coming back from the results lands on it
     val keyRequesters = remember { List(KEY_COUNT) { FocusRequester() } }
@@ -147,7 +151,7 @@ fun YtSearch(
     // focus. Just passing over Search in the menu leaves the focus in the menu.
     val ask by model.searchFocus.collectAsState()
     LaunchedEffect(ask) {
-        if (channel != null) { delay(180); focusKeyboard(); return@LaunchedEffect }
+        if (channel != null) { place.settle(keyRequesters[lastKey], 180); return@LaunchedEffect }
         if (ask != 0L && System.nanoTime() - ask < 2_000_000_000L) { delay(180); focusKeyboard() }
     }
 
@@ -795,7 +799,14 @@ private fun SearchResults(
     fun allSongs(r: YtRow) = r.items.all { it.kind == YtVideo.Kind.Music }
     // New words, new answer: back to its top (a next page keeps the first hit, so it stays put)
     // (and to this TV's own finds, when they come over an answer already there)
-    LaunchedEffect(hits.firstOrNull()?.video?.key, if (query.isBlank()) null else own.firstOrNull()?.title) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
+    // (come back to, the answer is the same one: it stays where it stood)
+    var answer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(hits.firstOrNull()?.video?.key, if (query.isBlank()) null else own.firstOrNull()?.title) {
+        val now = "${hits.firstOrNull()?.video?.key}|${if (query.isBlank()) null else own.firstOrNull()?.title}"
+        if (now == answer) return@LaunchedEffect
+        answer = now
+        if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0)
+    }
     // (words typed and not asked for yet are waited for, not said to have found nothing)
     val waiting = results.loading || (!asked && query.trim().length >= 2)
     val state = when {

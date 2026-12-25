@@ -129,7 +129,8 @@ internal fun ChannelHeader(
         Log.i("NeonYouTube", "channel ${screen.title}: ${subscribers ?: "no count"}, subscribed=$subscribed")
     }
     val play = remember { FocusRequester() }
-    LaunchedEffect(videos.isNotEmpty()) { runCatching { delay(120); play.requestFocus() } }
+    val place = LocalYtPlace.current
+    LaunchedEffect(videos.isNotEmpty()) { place.settle(play, 120) }
     val shown by animateFloatAsState(if (avatar != null) 1f else 0f, tween(400), label = "avatar")
     // (Neon Tokyo OS: the channel's banner over its head, as YouTube's own apps have it, faded in
     // from the right half so the name and buttons stay on the night: looks critic round 25)
