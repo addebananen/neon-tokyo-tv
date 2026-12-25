@@ -308,7 +308,8 @@ abstract class OsManifestPermissions : DefaultTask() {
  */
 abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisitorFactory<com.android.build.api.instrumentation.InstrumentationParameters.None> {
     override fun isInstrumentable(classData: com.android.build.api.instrumentation.ClassData): Boolean =
-        classData.className.startsWith("com.lumera.app.") && classData.className != "com.lumera.app.os.OsFocus"
+        classData.className.startsWith("com.lumera.app.") && classData.className != "com.lumera.app.os.OsFocus" &&
+            !classData.className.startsWith("com.lumera.app.os.OsDialog")
 
     override fun createClassVisitor(
         classContext: com.android.build.api.instrumentation.ClassContext,
@@ -321,6 +322,10 @@ abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisito
     }
 
     class Calls(next: org.objectweb.asm.MethodVisitor) : org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
+        private companion object {
+            const val DIALOG = "(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V"
+        }
+
         // (a class reader names every try before the first instruction)
         private val tries = ArrayList<Pair<org.objectweb.asm.Label, org.objectweb.asm.Label>>()
         private val open = ArrayList<Pair<org.objectweb.asm.Label, org.objectweb.asm.Label>>()
@@ -340,6 +345,9 @@ abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisito
         override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
             if (open.isEmpty() && owner == "androidx/compose/ui/focus/FocusRequester" && name == "requestFocus" && descriptor == "()V") {
                 super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsFocus", "request", "(Landroidx/compose/ui/focus/FocusRequester;)V", false)
+            } else if (owner == "androidx/compose/ui/window/AndroidDialog_androidKt" && name == "Dialog" && descriptor == DIALOG) {
+                // (a sheet's window has its own way for the keys, past the activity's: OsDialog guards it)
+                super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsDialogKt", "OsDialog", DIALOG, false)
             } else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
         }
     }
