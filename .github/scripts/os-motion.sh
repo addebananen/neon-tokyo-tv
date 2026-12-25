@@ -899,6 +899,10 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # left alone they go after five seconds: the video and nothing over it
   sleep 7
   yshot yt-clear
+  # the remote's own Play key on a playing video keeps it playing, only Play/Pause toggles (TV
+  # remotes over HDMI-CEC send them apart; function critic rounds 34 and 35)
+  adb shell input keyevent 126; sleep 2
+  yt_log | grep -q "remote play: kept playing" || echo "::warning::The remote's Play key on a playing video did not keep it playing ($(yt_log | grep -E "remote (play|pause)" | tail -n 2 | tr '\n' ' ' | cut -c1-200))"
 else
   sleep 16
   for i in 1 2 3; do

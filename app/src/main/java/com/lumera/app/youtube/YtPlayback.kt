@@ -3403,6 +3403,7 @@ object YtPlayback {
      */
     fun resume() {
         val player = exo ?: return
+        Log.i("NeonYouTube", "remote play: ${if (player.isPlaying) "kept playing" else "plays"}")
         if (com.lumera.app.os.NeonOs.active && hasEnded()) { app?.let { if (!playAtEnd(it) && _state.value.video?.isLive == true) say("The stream is over") }; return }
         if (com.lumera.app.os.NeonOs.active && _state.value.endedAlone && _state.value.video?.isLive == true && player.playbackState != Player.STATE_READY) return
         if (com.lumera.app.os.NeonOs.active && _state.value.problem != null && !_state.value.loading && !player.isPlaying) { app?.let { retry(it) }; return }
@@ -3412,7 +3413,7 @@ object YtPlayback {
     }
 
     /** Pauses, never plays (the remote's own Pause key, a guest's pause). */
-    fun hold() { exo?.pause() }
+    fun hold() { exo?.let { Log.i("NeonYouTube", "remote pause: ${if (it.isPlaying || it.playWhenReady) "paused" else "kept paused"}"); it.pause() } }
 
     /** Neon Tokyo OS: how many likes and unlikes were made on this TV with an account (the party reads Liked music again on a change). */
     @Volatile var likesMadeHere = 0
