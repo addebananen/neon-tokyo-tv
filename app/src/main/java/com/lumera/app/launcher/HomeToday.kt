@@ -283,6 +283,7 @@ private fun rememberHockey(on: Boolean): HockeyState? {
     LaunchedEffect(on, lifecycle, version) {
         if (!on) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var retry = 15_000L
             while (true) {
                 val team = HomeHockey.team(context)
                 val games = HomeHockey.games(context)
@@ -295,7 +296,15 @@ private fun rememberHockey(on: Boolean): HockeyState? {
                 val now = System.currentTimeMillis()
                 val hot = games?.any { it.live(now) || (it.coming && it.start - now in 0..15 * 60_000L) } == true
                 // Each minute while a game is on for a fresh score, else now and then
-                delay(if (hot) HomeHockey.LIVE_FRESH_MS else 15 * 60_000L)
+                // (Neon Tokyo OS: a fetch that failed is tried again soon, as the forecast's is: at
+                // boot Home is up before the network)
+                if (com.lumera.app.os.NeonOs.active && !hot && HomeHockey.stale(context)) {
+                    delay(retry)
+                    retry = (retry * 2).coerceAtMost(15 * 60_000L)
+                } else {
+                    retry = 15_000L
+                    delay(if (hot) HomeHockey.LIVE_FRESH_MS else 15 * 60_000L)
+                }
             }
         }
     }

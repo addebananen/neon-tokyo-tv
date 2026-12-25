@@ -132,6 +132,9 @@ internal object HomeHockey {
         return fetched
     }
 
+    /** Whether [games] has only old ones to give: the last fetch failed, or there was none yet. */
+    fun stale(context: Context, now: Long = System.currentTimeMillis()): Boolean = kept(context)?.let { now - it.second >= FRESH_MS } ?: true
+
     @Volatile private var warmed = false
 
     /**
