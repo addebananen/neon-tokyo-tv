@@ -113,7 +113,7 @@ object YtParty {
     private val knocks = HashMap<String, Long>()
     private var app: Context? = null
 
-    private class Guest(var name: String, var seen: Long, val adds: ArrayDeque<Long> = ArrayDeque())
+    private class Guest(var name: String, var seen: Long, val adds: ArrayDeque<Long> = ArrayDeque(), var asked: String = "")
     private val guests = LinkedHashMap<String, Guest>()
     /**
      * Neon Tokyo OS: who queued each song, by the phone's own id (video id -> guest id). Names
@@ -155,6 +155,7 @@ object YtParty {
 
     fun start(context: Context): Info? {
         _info.value?.let { return it }
+        if (NeonOs.active) YtPlayback.partyChanged()
         val ctx = context.applicationContext
         app = ctx
         val code = roomCode(ctx)
@@ -211,6 +212,7 @@ object YtParty {
     }
 
     fun stop() {
+        if (NeonOs.active) YtPlayback.partyChanged()
         watched?.removeListener(playerWatch)
         watched = null
         val c = clients
@@ -693,9 +695,12 @@ object YtParty {
         if (g.isEmpty()) return
         // Neon Tokyo OS: someone the host took out of the party is told so, and nothing more
         if (g in removed) { if (m.optString("op") == "hello") reply(g, JSONObject().put("op", "removed")); return }
-        val name = m.optString("n").trim().take(24).ifEmpty { osEn("Gäst", "Guest") }
-        val guest = guests.getOrPut(g) { Guest(name, 0) }
+        val askedName = m.optString("n").trim().take(24).ifEmpty { osEn("Gäst", "Guest") }
+        val guest = guests.getOrPut(g) { Guest(askedName, 0) }
         val isNew = guest.seen == 0L
+        // (Neon Tokyo OS: two phones with one name, both "Guest" when left blank, told apart as
+        // "Guest" and "Guest 2": their songs, turns and rows ran together; function critic round 41)
+        val name = if (NeonOs.active) uniqueName(g, askedName, guest, isNew) else askedName
         guest.name = name
         guest.seen = System.currentTimeMillis()
         lastActivityAt = guest.seen
@@ -924,6 +929,20 @@ object YtParty {
         if (NeonOs.active) owner[videoId] ?: s.addedBy[videoId]?.let { "n:$it" } else s.addedBy[videoId]
 
     private fun ownerKey(g: String, name: String): String = if (NeonOs.active) g else name
+
+    /** Neon Tokyo OS: the name [asked] by phone [g], numbered when another guest in already has it; kept while it asks the same. */
+    private fun uniqueName(g: String, asked: String, guest: Guest, isNew: Boolean): String {
+        if (!isNew && guest.asked == asked && guest.name.isNotBlank()) return guest.name
+        guest.asked = asked
+        val taken = guests.filter { it.key != g && it.value.seen > 0L }.values.map { it.name.lowercase() }.toHashSet()
+        if (asked.lowercase() !in taken) return asked
+        var n = 2
+        while ("$asked $n".lowercase() in taken) n++
+        return "$asked $n"
+    }
+
+    /** Neon Tokyo OS: which phone queued [videoId] (its id), null for the TV's own or before the OS kept ids. */
+    fun guestKeyOf(videoId: String): String? = if (NeonOs.active) owner[videoId] else null
 
     /** At most 25 songs per guest per ten minutes, so nobody floods the queue. */
     /** Neon Tokyo OS: links looked up for one phone: 30 in ten minutes, never two at once within 3 s. */

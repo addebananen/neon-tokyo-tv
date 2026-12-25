@@ -2161,7 +2161,11 @@ object YtPlayback {
             deal(songs, 0)
             if (seeds.isNotEmpty()) {
                 val others = kotlinx.coroutines.coroutineScope {
-                    seeds.map { id -> async { kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { YtMusicApi.radio(id) }.getOrNull() }.orEmpty() } }
+                    // (with YouTube Music's radio refused, each seed's own stand-in radio: asking its
+                    // radio of the same YouTube Music only failed again; function critic round 41)
+                    seeds.map { id -> async { kotlinx.coroutines.withTimeoutOrNull(if (stand) 14_000 else 8_000) {
+                        if (stand) songById(id)?.let { runCatching { standInRadio(it) }.getOrNull() } else runCatching { YtMusicApi.radio(id) }.getOrNull()
+                    }.orEmpty() } }
                         .map { it.await() }
                 }.filter { it.size >= 3 }
                 if (others.isNotEmpty() && _state.value.video?.id == video.id) {
@@ -2187,13 +2191,28 @@ object YtPlayback {
      */
     private val partyLatest = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
 
+    /** A song this playback knows by its id: playing, to come, played, or heard on this TV. */
+    private fun songById(id: String): YtVideo? {
+        val s = _state.value
+        return s.video?.takeIf { it.id == id } ?: s.upNext.firstOrNull { it.id == id } ?: s.history.firstOrNull { it.id == id }
+            ?: (MusicListens.liked() + MusicListens.all()).firstOrNull { it.id == id }
+    }
+
+    /** Neon Tokyo OS: a party started or ended: the guests' latest songs let go, so one party's never seeds the next's blend. */
+    fun partyChanged() { partyLatest.clear() }
+
     /** A guest's song came in: kept as their latest, and a second guest's first song re-blends what plays after the queue. */
     private fun partySongCame(video: YtVideo, by: String) {
         if (!com.lumera.app.os.NeonOs.active) return
-        val newGuest = !partyLatest.containsKey(by)
-        partyLatest[by] = video.id to android.os.SystemClock.uptimeMillis()
+        // (each guest by their phone, not their name: two phones named alike are two guests;
+        // function critic round 41)
+        val who = YtParty.guestKeyOf(video.id) ?: "n:$by"
+        val newGuest = !partyLatest.containsKey(who)
+        partyLatest[who] = video.id to android.os.SystemClock.uptimeMillis()
         val s = _state.value
         val playing = s.video ?: return
+        // (a song played at once is the song playing: play() asks its radio already)
+        if (playing.id == video.id) return
         if (newGuest && partyLatest.size >= 2 && s.songMode && YtParty.info.value != null) {
             Log.i("NeonYouTube", "party mix: a song from a new guest, what plays after the queue blended again")
             musicRadioFor = null
@@ -2208,7 +2227,7 @@ object YtPlayback {
     private fun partyBlendSeeds(video: YtVideo): List<String> {
         if (YtParty.info.value == null) { partyLatest.clear(); return emptyList() }
         if (partyLatest.size < 2) return emptyList()
-        val mine = _state.value.addedBy[video.id] ?: partyLatest.entries.firstOrNull { it.value.first == video.id }?.key
+        val mine = YtParty.guestKeyOf(video.id) ?: _state.value.addedBy[video.id]?.let { "n:$it" } ?: partyLatest.entries.firstOrNull { it.value.first == video.id }?.key
         return partyLatest.entries.filter { it.key != mine && it.value.first != video.id }
             .sortedByDescending { it.value.second }.take(2).map { it.value.first }
     }
@@ -2362,7 +2381,10 @@ object YtPlayback {
         var queue = s.upNext.drop(1).take(left)
         // Neon Tokyo OS: with repeat on for the queue, the song that ends goes round to its back
         val current = s.video
-        if (com.lumera.app.os.NeonOs.active && !skipped && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
+        // (at a party a guest's song is played once: their songs went round for ever, ahead of the
+        // songs still to come from the others; function critic round 41)
+        val guestsSong = current != null && YtParty.info.value != null && s.addedBy[current.id] != null
+        if (com.lumera.app.os.NeonOs.active && !skipped && !guestsSong && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
             queue = queue + current
         }
         // Neon Tokyo OS: the radio after the songs queued by hand goes on with the next song, at

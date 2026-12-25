@@ -272,14 +272,20 @@ private fun GuestRow(person: YtParty.Person) {
     // to come" alike; looks critic round 40, m-137)
     val os = com.lumera.app.os.NeonOs.active
     val now by com.lumera.app.youtube.YtPlayback.state.collectAsState()
-    val next = if (!os) null else remember(now.upNext, now.queued, now.addedBy, person.name) {
-        now.upNext.take(now.queued).withIndex().firstOrNull { now.addedBy[it.value.id] == person.name }
+    // (by the guest's phone, their name only for a song queued before ids were kept: two guests
+    // named alike read each other's song; function critic round 41)
+    val next = if (!os) null else remember(now.upNext, now.queued, now.addedBy, person.id, person.name) {
+        now.upNext.take(now.queued).withIndex().firstOrNull { YtParty.guestKeyOf(it.value.id)?.let { g -> g == person.id } ?: (now.addedBy[it.value.id] == person.name) }
     }
     val note = when {
         armed -> "OK again removes them"
+        // (in words, never "#2 · +1", which read as code on a TV: looks critic round 41)
         next != null -> {
-            val t = playerTitle(next.value.title).let { if (it.length > 26) it.take(25).trimEnd(' ', ',', '-', '\u00B7') + "\u2026" else it }
-            "$t  \u00B7  #${next.index + 1}" + if (person.songs > 1) "  \u00B7  +${person.songs - 1}" else ""
+            val place = when (next.index) { 0 -> "next up"; 1 -> "2nd in line"; 2 -> "3rd in line"; else -> "${next.index + 1}th in line" }
+            val t = playerTitle(next.value.title).let { full ->
+                if (full.length <= 22) full else full.take(21).let { c -> c.lastIndexOf(' ').takeIf { it >= 12 }?.let { c.take(it) } ?: c }.trimEnd(' ', ',', '-', '\u00A0', '\u2060', '\u00B7') + "\u2026"
+            }
+            "$t  \u00B7  $place" + if (person.songs > 1) "  \u00B7  ${person.songs - 1} more" else ""
         }
         person.songs == 1 -> "1 song to come"
         person.songs > 1 -> "${person.songs} songs to come"
