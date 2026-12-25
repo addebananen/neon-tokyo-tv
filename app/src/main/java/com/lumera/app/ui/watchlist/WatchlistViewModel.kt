@@ -75,7 +75,7 @@ class WatchlistViewModel @Inject constructor(
             // with no way back, critic film round 46)
             val rows = runCatching { w.ids.mapNotNull { dao.getHistoryItem(it) } }.getOrDefault(emptyList())
             runCatching { w.ids.forEach { dao.deleteHistoryItem(it) } }
-            forgotten.value = OsForgotten(w.item.name, rows)
+            forgotten.value = OsForgotten(w.item.id, w.item.name, rows)
             android.util.Log.i("NeonWatched", "forgot ${w.item.name} (${w.ids.size})")
         }
     }
@@ -87,11 +87,15 @@ class WatchlistViewModel @Inject constructor(
     fun undoForget() {
         val f = forgotten.value ?: return
         forgotten.value = null
+        restored.value = f.id
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { dao.insertHistoryRows(f.rows) }
             android.util.Log.i("NeonWatched", "undo: ${f.name} back (${f.rows.size})")
         }
     }
+
+    /** The title Undo just put back, for the focus to go to it; null once it has. */
+    val restored = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     /** The notice went: the title stays cleared. */
     fun keepForgotten() { forgotten.value = null }
@@ -128,7 +132,7 @@ private fun WatchlistEntity.toMetaItem(released: String? = null) = MetaItem(
 )
 
 /** A title just cleared from Watched lately: its name, and its history rows as they were. */
-data class OsForgotten(val name: String, val rows: List<com.lumera.app.data.model.WatchHistoryEntity>)
+data class OsForgotten(val id: String, val name: String, val rows: List<com.lumera.app.data.model.WatchHistoryEntity>)
 
 /** A title in the history: [item] as the rows show it, when it was last watched, and its rows' ids. */
 data class OsWatched(val item: MetaItem, val at: Long, val ids: List<String>, val done: Boolean)
@@ -161,7 +165,21 @@ internal fun osWatchedWhen(at: Long, now: Long, zone: java.time.ZoneId = java.ti
     return when {
         ago <= 0L && small && (hour >= 17 || hour < 5) -> "Earlier tonight"
         ago <= 0L && small -> "Yesterday"
-        ago <= 0L -> "Today"
+        // (looking back from past 05:00, the calendar's own day, as Recordings says it: "Today
+        // 04:36", the evening before "Last night", critic film round 47)
+        !small -> {
+            val date = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+            val nowDate = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+            val back = java.time.temporal.ChronoUnit.DAYS.between(date, nowDate)
+            when {
+                back <= 0L -> "Today"
+                back == 1L && hour >= 17 -> "Last night"
+                back == 1L -> "Yesterday"
+                back < 7L -> date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+                date.year == nowDate.year -> "${date.dayOfMonth} ${date.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}"
+                else -> "${date.dayOfMonth} ${date.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)} ${date.year}"
+            }
+        }
         ago == 1L -> "Yesterday"
         ago < 7L -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
         day.year == today.year -> "${day.dayOfMonth} ${day.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}"

@@ -20,4 +20,11 @@ class OsCaptionFitTest {
 
     @Test
     fun noProgrammeTheChannel() = assertEquals("Neon One", osCaptionFit("Neon One", null, upTo(5)))
+
+    @Test
+    fun theProgrammeAloneCutAtAWholeWord() {
+        assertEquals("SHL: Luleå\u2026", osProgrammeFit("SHL: Luleå – Frölunda", upTo(12)))
+        assertEquals("SHL: Luleå – Frölunda", osProgrammeFit("SHL: Luleå – Frölunda", upTo(30)))
+        assertEquals(null, osProgrammeFit("SHL: Luleå – Frölunda", upTo(5)))
+    }
 }

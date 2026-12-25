@@ -1366,7 +1366,7 @@ PY
   adb exec-out screencap -p > "$OUT/player-corner-full.png"
   sleep 5
   corner; sleep 3.5
-  hold_keys 4 1.2; sleep 2.5
+  hold_keys 4 1.2; sleep 1.5
   adb exec-out screencap -p > "$OUT/player-corner-stopped.png"
   adb logcat -d -s NeonMoments:I | grep "corner film" | tail -n 10 > "$OUT/corner-log.txt"
   grep -q "playing in the corner" "$OUT/corner-log.txt" || echo "::warning::the player's In the corner button never put the film in the corner"

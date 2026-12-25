@@ -318,12 +318,17 @@ fun LumeraCard(
                             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (isFocused) 0.95f else 0.6f), RoundedCornerShape(7.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
+                        // (on one line, a step smaller on a narrow poster: a search cell's "In
+                        // cinemas" wrapped and showed "In" alone, critic film round 46)
+                        var chipStep by remember(badge) { mutableStateOf(0) }
                         Text(
                             badge.removePrefix(com.lumera.app.os.OsComingSoon.TOP),
                             color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.let { s -> if (chipStep > 0) s.copy(fontSize = s.fontSize * (1f - 0.08f * chipStep), letterSpacing = 0.sp) else s },
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            onTextLayout = { r -> if (r.hasVisualOverflow && chipStep < 3) chipStep++ }
                         )
                     }
                 }

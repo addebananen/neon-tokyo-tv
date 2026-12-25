@@ -154,6 +154,7 @@ fun WatchlistScreen(
     // Neon Tokyo OS: a title just cleared from Watched lately, and OK to undo it while its notice
     // stands, 6 s (one hold cleared it for good with no way back, critic film round 46)
     val forgotten by viewModel.forgotten.collectAsState()
+    val restoredId by viewModel.restored.collectAsState()
     LaunchedEffect(forgotten) { if (forgotten != null) { kotlinx.coroutines.delay(6_000L); viewModel.keepForgotten() } }
     var undoKeyUp by remember { mutableStateOf(false) }
 
@@ -486,7 +487,10 @@ fun WatchlistScreen(
                         // first, and the rail stays shut, critic film round 37)
                         upRequester = if (upcoming.isNotEmpty()) comingUpFirst else if (movies.isNotEmpty() || series.isNotEmpty()) entryRequester else null,
                         onOpen = onMovieClick,
-                        onForget = { viewModel.forget(it) }
+                        onForget = { viewModel.forget(it) },
+                        // (after Undo the focus to the title put back, critic film round 47)
+                        focusId = restoredId,
+                        onFocusedId = { viewModel.restored.value = null }
                     )
                 }
             }
@@ -495,22 +499,21 @@ fun WatchlistScreen(
             visible = forgotten != null,
             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it / 2 },
             exit = androidx.compose.animation.fadeOut(),
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = topPadding, end = 48.dp)
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = topPadding - 6.dp, end = 48.dp)
         ) {
             var shownName by remember { mutableStateOf("") }
             forgotten?.let { shownName = it.name }
+            // (one line, clear of the page's own words and button: two lines covered "Browse
+            // popular films", critic film round 47)
             Row(
                 Modifier
-                    .background(Color(0xF00A1426), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.1f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                    .background(Color(0xF00A1426), androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .border(1.dp, Color.White.copy(alpha = 0.1f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .padding(start = 16.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.widthIn(max = 300.dp)) {
-                    Text("Cleared from Watched lately", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f), maxLines = 1)
-                    Text(shownName, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.width(18.dp))
+                Text("Cleared $shownName", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
+                Spacer(Modifier.width(14.dp))
                 com.lumera.app.os.OsKeyHint("OK", "Undo")
             }
         }
@@ -570,7 +573,10 @@ private fun OsWatchedRow(
     entryRequester: FocusRequester?,
     upRequester: FocusRequester? = null,
     onOpen: (MetaItem) -> Unit,
-    onForget: (OsWatched) -> Unit
+    onForget: (OsWatched) -> Unit,
+    /** A title to put the focus on once it is in the row (one Undo put back), then [onFocusedId]. */
+    focusId: String? = null,
+    onFocusedId: () -> Unit = {}
 ) {
     val now = remember { System.currentTimeMillis() }
     var focusedAt by remember { mutableStateOf(-1) }
@@ -584,6 +590,14 @@ private fun OsWatchedRow(
     // one left the row empty, the focus fell to the rail's profile and the key's release opened
     // "Who's watching?", critic film round 28; held, the card dims to say it is going)
     var going by remember { mutableStateOf<OsWatched?>(null) }
+    LaunchedEffect(list, focusId) {
+        val i = focusId?.let { id -> list.indexOfFirst { it.item.id == id } } ?: -1
+        if (i >= 0 && i < requesters.size) {
+            kotlinx.coroutines.delay(80)
+            runCatching { requesters[i].requestFocus() }
+            onFocusedId()
+        }
+    }
     LaunchedEffect(list) {
         val at = refocus ?: return@LaunchedEffect
         refocus = null

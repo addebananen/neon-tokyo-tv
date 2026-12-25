@@ -19,6 +19,8 @@ class OsWatchedTest {
         assertEquals("Yesterday", osWatchedWhen(at(2026, 12, 23, 12), now, zone))
         assertEquals("Yesterday", osWatchedWhen(at(2026, 12, 22), now, zone))
         assertEquals("Today", osWatchedWhen(at(2026, 12, 24, 12), at(2026, 12, 24, 15), zone))
+        assertEquals("Today", osWatchedWhen(at(2026, 12, 24, 4), at(2026, 12, 24, 6), zone))
+        assertEquals("Last night", osWatchedWhen(at(2026, 12, 23, 22), at(2026, 12, 24, 15), zone))
         assertEquals("Monday", osWatchedWhen(at(2026, 12, 21), now, zone))
         assertEquals("2 Dec", osWatchedWhen(at(2026, 12, 2), now, zone))
         assertEquals("20 Dec 2025", osWatchedWhen(at(2025, 12, 20), now, zone))

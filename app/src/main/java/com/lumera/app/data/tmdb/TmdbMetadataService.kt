@@ -359,7 +359,11 @@ class TmdbMetadataService @Inject constructor(
             backdrop = buildImageUrl(backdropPath, "w1280"),
             description = overview?.takeIf { it.isNotBlank() },
             releaseInfo = releaseDate?.take(4) ?: firstAirDate?.take(4),
-            rating = voteAverage
+            rating = voteAverage,
+            // (its whole first day, so a row knows one not out at home yet: the OS's ranked "More
+            // like this" gave none, and "Dune: Part Three" stood at the film end with no chip,
+            // critic film round 46)
+            releaseDate = releaseDate ?: firstAirDate
         )
     }
 

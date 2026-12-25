@@ -300,7 +300,7 @@ internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float
 
 
 /**
- * Where the corner film stood when Back held stopped it, for 4 s where the corner was: "Stopped at
+ * Where the corner film stood when Back held stopped it, for 6 s where the corner was: "Stopped at
  * 0:58 · In Continue watching" (the corner went with no word of whether the film kept its place,
  * critic film round 46).
  */
@@ -308,7 +308,7 @@ internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float
 fun OsMiniStopped() {
     val at = OsMini.stopped ?: return
     LaunchedEffect(OsMini.stoppedAt) {
-        delay(4_000)
+        delay(6_000)
         OsMini.clearStopped()
     }
     Box(Modifier.fillMaxSize()) {

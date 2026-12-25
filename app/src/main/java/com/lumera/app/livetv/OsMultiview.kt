@@ -703,7 +703,9 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                     // (the channel's name gives way before the time left or the programme's end: on a
                     // small live picture "Hockey Live · SHL: Luleå – Frölunda" left no room for
                     // "33 min left", which every picture-less tile said, critic film round 46)
-                    val alone = programme?.takeIf { p -> left != null && measurer.measure(p, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - leftPx - 2 }
+                    // (whole, else cut at a whole word: in a side column "Hockey Live · SHL: Luleå…"
+                    // still left no room for the time, critic film round 47)
+                    val alone = if (left != null && programme != null) osProgrammeFit(programme) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - leftPx - 2 } else null
                     when {
                         left == null || programme == null -> withLeft to (left != null)
                         withLeft == "${channel.name}  \u00B7  $programme" -> withLeft to true
@@ -764,12 +766,14 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
         }
         // (a picture with no lines under it: how far what is on has got, along its foot, as the
         // two-picture layout's bar under it says, critic film round 46)
+        // (inside the frame on the framed one: under the white frame it went, critic film round 47)
         if (share != null) Box(
             Modifier
                 .align(Alignment.BottomStart)
+                .padding(start = if (framed) 14.dp else 0.dp, end = if (framed) 14.dp else 0.dp, bottom = if (framed) 5.dp else 0.dp)
                 .fillMaxWidth()
                 .height(2.dp)
-                .background(Color.White.copy(alpha = 0.18f))
+                .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(1.dp))
         ) {
             Box(Modifier.fillMaxWidth(share).height(2.dp).background(Color.White.copy(alpha = if (framed) 0.92f else 0.62f)))
         }
@@ -809,6 +813,18 @@ private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean, hidden:
         overflow = TextOverflow.Ellipsis
     )
     }
+}
+
+/** The programme alone, as [osCaptionFit] cuts it: whole, else cut at a whole word ("SHL: Luleå…"), else null. */
+internal fun osProgrammeFit(programme: String, fits: (String) -> Boolean): String? {
+    if (fits(programme)) return programme
+    val words = programme.split(' ').filter { it.isNotBlank() }
+    for (k in words.size - 1 downTo 1) {
+        val part = words.take(k).joinToString(" ").trimEnd(' ', '\u2013', '\u2014', '-', ':', ',', ';', '\u00B7')
+        if (part.count { it.isLetterOrDigit() } < 6) continue
+        if (fits("$part\u2026")) return "$part\u2026"
+    }
+    return null
 }
 
 /**

@@ -62,7 +62,12 @@ class OsDayWordTest {
 
     @Test fun neighbours() {
         assertEquals("Tomorrow", osDayWord(t("2026-12-25 20:00"), noon, far, zone))
-        assertEquals("Yesterday", osDayWord(t("2026-12-23 23:40"), noon, far, zone))
+        assertEquals("Last night", osDayWord(t("2026-12-23 23:40"), noon, far, zone))
+        assertEquals("Yesterday", osDayWord(t("2026-12-23 12:00"), noon, far, zone))
+        // (looking back from past 05:00, the calendar's day: a match on air since 04:36 is
+        // today's, critic film round 47)
+        assertEquals("Today", osDayWord(t("2026-12-25 04:36"), t("2026-12-25 05:52"), far, zone))
+        assertEquals("Last night", osDayWord(t("2026-12-24 22:10"), t("2026-12-25 05:52"), far, zone))
     }
 
     @Test fun anotherDayOnlyWhenItIsOne() {

@@ -25,6 +25,19 @@ internal fun osDayWord(at: Long, now: Long, far: java.text.SimpleDateFormat, zon
             // "Tonight" where Watched lately said "Today" of the same evening, critic film round 39)
             tvGap == 0 && night && at >= now -> "Tonight"
             tvGap == 0 && night && small -> "Earlier tonight"
+            // (looking back from past 05:00, the calendar's own day: "Today 04:36" for a match on
+            // air now, which "Yesterday 04:36" called a day gone, critic film round 47; the evening
+            // before is "Last night")
+            !small && at < now -> {
+                val gap = Math.round((day(at) - day(now)) / 86_400_000.0).toInt()
+                when {
+                    gap == 0 -> "Today"
+                    gap == -1 && hour >= 17 -> "Last night"
+                    gap == -1 -> "Yesterday"
+                    gap in -6..-2 -> java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(at))
+                    else -> far.apply { timeZone = zone }.format(java.util.Date(at))
+                }
+            }
             tvGap == 0 && small && at < now -> "Yesterday"
             tvGap == 0 -> "Today"
             // (ahead of a small-hours now, the calendar's own day: the morning about to come is
