@@ -315,6 +315,7 @@ object YtPlayback {
         warmTimes.addLast(now)
         warmJob?.cancel()
         warmFor = video.id
+        Log.i("NeonYouTube", "warm: ${video.id} asked for, its card is rested on")
         warmJob = scope.launch {
             val f = runCatching { YtEngine.formats(video.id) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             val good = f != null && !f.isUnplayable && f.containsMedia() && !f.isLive && fullQuality(f)
@@ -348,6 +349,16 @@ object YtPlayback {
         return warmed.remove(id)?.takeIf { System.currentTimeMillis() - it.at < 20 * 60_000L }?.formats
     }
     private var prefetchJob: Job? = null
+    /** Neon Tokyo OS: the next Short asked for ahead, and when. */
+    private var nextShortAsked: Pair<String, Long> = "" to 0L
+    /** Neon Tokyo OS: whose streams [prefetchJob] is asking for. */
+    private var prefetchFor: String? = null
+
+    /** Neon Tokyo OS: [id]'s streams on their way already are waited for, three seconds at most, not asked for a second time. */
+    private suspend fun prefetchLands(id: String) {
+        if (!com.lumera.app.os.NeonOs.active || prefetchFor != id) return
+        prefetchJob?.takeIf { it.isActive }?.let { j -> if (kotlinx.coroutines.withTimeoutOrNull(3_000L) { j.join() } == null) j.cancel() }
+    }
 
     /** Keeps the media session (Neon Home's now-playing card, the remote's media keys) alive while there is something to play. */
     private var sessionLink: ListenableFuture<MediaController>? = null
@@ -585,6 +596,7 @@ object YtPlayback {
         val repeatNow = if (os && music) musicRepeat else YtRepeat.Off
         // (Shorts stay Shorts while what plays is one; any other video ends the run of them)
         if (!video.isShorts) shortsMode = false
+        turnDue = null
         // (a next video turned down once is offered again the next time anything plays)
         countdownRefusedFor = null
         problemCode = null
@@ -654,6 +666,7 @@ object YtPlayback {
         loadJob?.cancel()
         // (another card's streams still on their way hold up this one's: the engine asks for one at a time)
         if (warmFor != video.id) warmJob?.cancel()
+        if (os && prefetchFor != video.id) prefetchJob?.cancel()
         if (!continued) { _firstFrame.value = null; askedAt = android.os.SystemClock.uptimeMillis(); askedWarm = false }
         skippedOnce.clear()
         recoverJob?.cancel()
@@ -757,10 +770,17 @@ object YtPlayback {
                 _state.update { it.copy(segments = segments.await()) }
                 return@launch
             }
+            if (!continued) prefetchLands(video.id)
             val formats = continuedFormats
                 ?: takePrefetched(video.id)?.also { askedWarm = true; Log.i("NeonYouTube", "prefetched streams for ${video.id}") }
                 ?: takeWarmed(video.id)?.also { askedWarm = true; Log.i("NeonYouTube", "warm: ${video.id} starts from what its card asked for") }
                 ?: fetchFormats(video)
+            // (a Short left can be come back to with Up: its streams are kept a while)
+            if (shortsNow && formats != null && !formats.isUnplayable && formats.containsMedia() && fullQuality(formats)) {
+                warmed.remove(video.id)
+                warmed[video.id] = Prefetched(video.id, formats, System.currentTimeMillis())
+                while (warmed.size > 4) warmed.remove(warmed.keys.first())
+            }
             if (formats == null || formats.isUnplayable || !formats.containsMedia()) {
                 // (Neon Tokyo OS: a song read ahead plays though YouTube didn't answer for it now)
                 if (os && music && !continued) withContext(Dispatchers.IO) { YtAhead.whole(context, video.id) }?.let { song ->
@@ -1830,6 +1850,8 @@ object YtPlayback {
     private fun takePrefetched(id: String): MediaItemFormatInfo? {
         val p = prefetched
         prefetched = null
+        // (Up on a Short: the next one's streams wait for Down again)
+        if (p != null && p.id != id && shortsMode && com.lumera.app.os.NeonOs.active) warmed[p.id] = p
         return p?.takeIf { it.id == id && System.currentTimeMillis() - it.at < 20 * 60_000L }?.formats
     }
 
@@ -1839,13 +1861,31 @@ object YtPlayback {
         val next = s.upNext.firstOrNull() ?: return
         // (streams read ahead early in the song, then hours of pause: asked for afresh)
         if (next.isLive || prefetched?.let { it.id == next.id && System.currentTimeMillis() - it.at < 20 * 60_000L } == true || prefetchJob?.isActive == true || recoverJob?.isActive == true) return
-        val duration = player.duration
-        if (duration == C.TIME_UNSET || duration <= 0 || duration - player.currentPosition > 25_000) return
+        // (Neon Tokyo OS: a Short may be left at any moment: the next one's streams half a second in,
+        // asked for once in half a minute while YouTube doesn't give them)
+        val short = com.lumera.app.os.NeonOs.active && s.shorts
+        val clock = android.os.SystemClock.elapsedRealtime()
+        if (short) {
+            if (!player.isPlaying || player.currentPosition < 500 || standIn != null && !warmForTest || nextShortAsked.let { it.first == next.id && clock - it.second < 30_000L }) return
+            // (one gone back from: its streams are still at hand)
+            if (warmed[next.id]?.let { System.currentTimeMillis() - it.at < 20 * 60_000L } == true) return
+        } else {
+            val duration = player.duration
+            if (duration == C.TIME_UNSET || duration <= 0 || duration - player.currentPosition > 25_000) return
+        }
         val ctx = app ?: return
         if (s.queued == 0 && !goesOn(ctx, s)) return
+        if (short) {
+            nextShortAsked = next.id to clock
+            Log.i("NeonYouTube", "shorts: asks for the next one's streams, ${next.id}")
+        }
+        prefetchFor = next.id
         prefetchJob = scope.launch {
             val f = runCatching { YtEngine.formats(next.id) }.getOrNull() ?: return@launch
-            if (!f.isUnplayable && f.containsMedia() && fullQuality(f)) prefetched = Prefetched(next.id, f, System.currentTimeMillis())
+            if (!f.isUnplayable && f.containsMedia() && fullQuality(f)) {
+                prefetched = Prefetched(next.id, f, System.currentTimeMillis())
+                if (short) withContext(Dispatchers.IO) { knock(f) }
+            }
         }
     }
 
@@ -3523,8 +3563,27 @@ object YtPlayback {
         moreShortsIfLow()
     }
 
+    /**
+     * Neon Tokyo OS: the player's screen showing one Short leave for another (1 down, -1 up): it
+     * takes the leaving one's last picture, then calls back for the other to start ([ShortsBand]).
+     */
+    @Volatile var shortsTurn: ((way: Int, to: YtVideo, go: () -> Unit) -> Unit)? = null
+    private class Turn(val go: () -> Unit)
+    private var turnDue: Turn? = null
+
+    private fun turnTo(way: Int, to: YtVideo, go: () -> Unit) {
+        val show = shortsTurn
+        if (show == null || !_state.value.shorts) { go(); return }
+        val turn = Turn(go)
+        turnDue = turn
+        // (never one that was overtaken: another press, or Back out of the player)
+        show(way, to) { if (turnDue === turn) { turnDue = null; go() } }
+    }
+
     /** Neon Tokyo OS: Down on a Short: the next one (more come from YouTube's Shorts as the row runs out). */
     fun nextShort(context: Context) {
+        // (a press on the heels of another: that one's Short first, then the one after it)
+        turnDue?.let { turnDue = null; it.go() }
         val s = _state.value
         val nextOne = s.upNext.take(s.queued).firstOrNull()
         if (nextOne == null) {
@@ -3536,19 +3595,24 @@ object YtPlayback {
             moreShortsIfLow()
             return
         }
-        playInMode(context, nextOne, s.upNext.drop(1).take(s.queued - 1))
-        Log.i("NeonYouTube", "shorts: next ${nextOne.id}")
-        moreShortsIfLow()
+        turnTo(1, nextOne) {
+            playInMode(context, nextOne, _state.value.let { st -> st.upNext.take(st.queued).filter { it.id != nextOne.id } })
+            Log.i("NeonYouTube", "shorts: next ${nextOne.id}")
+            moreShortsIfLow()
+        }
     }
 
     /** Neon Tokyo OS: Up on a Short: the one before, or this one from its start when it was the first. */
     fun previousShort(context: Context) {
-        val s = _state.value
-        val back = s.history.firstOrNull()?.takeIf { it.isShorts }
+        turnDue?.let { turnDue = null; it.go() }
+        val back = _state.value.history.firstOrNull()?.takeIf { it.isShorts }
         if (back == null) { exo?.seekTo(0); return }
-        playInMode(context, back, listOfNotNull(s.video) + s.upNext.take(s.queued))
-        _state.update { it.copy(history = s.history.drop(1)) }
-        Log.i("NeonYouTube", "shorts: back to ${back.id}")
+        turnTo(-1, back) {
+            val s = _state.value
+            playInMode(context, back, listOfNotNull(s.video) + s.upNext.take(s.queued))
+            _state.update { it.copy(history = s.history.filter { v -> v.id != back.id }) }
+            Log.i("NeonYouTube", "shorts: back to ${back.id}")
+        }
     }
 
     private fun moreShortsIfLow() {
@@ -4076,7 +4140,7 @@ object YtPlayback {
             Log.i("NeonYouTube", "not interested in ${v.id}: ${if (ok) "taken" else if (local) "kept on this TV" else "refused"}")
             say(if (ok) "Got it: fewer like this" else if (local) "Got it: it won\u2019t show on this TV again" else "YouTube didn\u2019t take it, try again")
             if (ok || local) notWanted.tryEmit(v.id)
-            if ((ok || local) && _state.value.shorts && _state.value.video?.id == v.id && _state.value.upNext.isNotEmpty()) app?.let { next(it, skipped = true) }
+            if ((ok || local) && _state.value.shorts && _state.value.video?.id == v.id && _state.value.queued > 0) app?.let { nextShort(it) }
         }
     }
 
@@ -4116,7 +4180,7 @@ object YtPlayback {
         }
         // (a Short steps on; with none left after its channel went, it stops rather than loop: function
         // critic round 43)
-        if (s.shorts) { if (_state.value.upNext.isNotEmpty()) app?.let { next(it, skipped = true) } else hold() }
+        if (s.shorts) { if (_state.value.queued > 0) app?.let { nextShort(it) } else hold() }
     }
 
     /** Neon Tokyo OS: the player's More: the first episode of what plays, in its place (it goes on through the rest). */
@@ -4470,6 +4534,7 @@ object YtPlayback {
     }
 
     private fun forget() {
+        turnDue = null
         stopJob?.cancel()
         saveNow()
         loadJob?.cancel()

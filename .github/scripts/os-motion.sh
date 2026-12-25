@@ -1307,11 +1307,20 @@ ytn=$(yt_seen)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es shorts "'jNQXAC9IVRw|9bZkp7q19f0|kJQP7kiw5Fk'" > /dev/null 2>&1
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else sleep 12; fi
 yshot yt-shorts
+# (the band part of the way between two of them, held for the shot; the next one's streams asked for
+# while the first plays: gap critic 2's seventh move)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei band_hold 45 --ez warm_test true > /dev/null 2>&1; sleep 1.5
 key DPAD_DOWN
+for i in $(seq 1 30); do yt_log | grep -q "shorts: band held at" && break; sleep 0.4; done
+sleep 0.4
+yshot yt-shorts-band
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei band_hold 100 --ez warm_test false > /dev/null 2>&1
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else sleep 10; fi
 yshot yt-shorts-next
 key BACK; sleep 1.5
-yt_log | grep -E "shorts" | tail -n 8 > "$OUT/yt-shorts.txt" 2>&1 || true
+yt_log | grep -E "shorts" | tail -n 12 > "$OUT/yt-shorts.txt" 2>&1 || true
+grep -q "shorts: band held at" "$OUT/yt-shorts.txt" || echo "::warning::Down on a Short did not turn the band ($(tr '\n' ' ' < "$OUT/yt-shorts.txt" | cut -c1-200))"
+grep -q "asks for the next one's streams" "$OUT/yt-shorts.txt" || echo "::warning::The next Short's streams were not asked for ahead"
 
 # A live video's chat (step 5): a 24/7 live stream's page and chat are YouTube's own (the stand-in
 # plays in place of its picture); the chat floats at the right, each line on a pool of its own

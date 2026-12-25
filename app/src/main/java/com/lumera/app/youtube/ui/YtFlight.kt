@@ -147,7 +147,8 @@ internal fun YtFlightLayer() {
 internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
     val context = LocalContext.current
     val card = YtFlight.last?.takeIf { it.id == id }
-    val small = card?.url ?: thumb
+    // (a Short that came with no picture: the upright middle of the still every video has)
+    val small = card?.url ?: thumb?.takeIf { it.isNotBlank() } ?: if (upright) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
     Box(Modifier.fillMaxSize()) {
         if (small != null) {
             val request = remember(id, small) {

@@ -228,6 +228,14 @@ fun YtPlayerScreen(
     val nextUp = now.upNext.firstOrNull()
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(nextUp?.id) {
         val v = nextUp ?: return@LaunchedEffect
+        // (a Short can be left at once, and its still is what the band brings in; the one after it too)
+        if (now.shorts) {
+            delay(250)
+            now.upNext.take(3).mapNotNull { it.thumb?.takeIf { t -> t.isNotBlank() } }.forEach { url ->
+                coil.Coil.imageLoader(context.applicationContext).enqueue(coil.request.ImageRequest.Builder(context.applicationContext).data(url).build())
+            }
+            return@LaunchedEffect
+        }
         delay(1_500)
         val loader = coil.Coil.imageLoader(context.applicationContext)
         listOfNotNull(v.wideThumb, v.thumb, "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg").filter { it.isNotBlank() }.distinct().take(3).forEach { url ->
@@ -259,7 +267,7 @@ fun YtPlayerScreen(
     // it until a moment after ([OpeningStill], [PlayerHead])
     val firstFrame by YtPlayback.firstFrame.collectAsState()
     val switching by YtPlayback.switching.collectAsState()
-    val framed = !os || now.shorts || !now.showVideo || firstFrame == now.video?.id && switching != now.video?.id
+    val framed = !os || !now.showVideo || firstFrame == now.video?.id && switching != now.video?.id
     var opening by remember { mutableStateOf(os && !controls && !now.shorts) }
     LaunchedEffect(now.video?.id, now.loading) { if (os && now.loading && !now.shorts && !controls && !browse) opening = true }
     // The panel open over the video, and whether it was reached through the gear's settings
@@ -768,6 +776,15 @@ fun YtPlayerScreen(
             tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "shortAside"
         )
         val subRef = remember { arrayOfNulls<androidx.media3.ui.SubtitleView>(1) }
+        // Neon Tokyo OS: Shorts on one long band: each leaves with its last picture as the next comes in
+        val surfaceRef = remember { arrayOfNulls<android.view.SurfaceView>(1) }
+        val bandScope = androidx.compose.runtime.rememberCoroutineScope()
+        val band = remember { ShortsBand(bandScope) }
+        if (os) androidx.compose.runtime.DisposableEffect(band) {
+            val turn: (Int, YtVideo, () -> Unit) -> Unit = { way, to, go -> band.turn(way, YtPlayback.state.value.video, to, surfaceRef[0], go) }
+            YtPlayback.shortsTurn = turn
+            onDispose { if (YtPlayback.shortsTurn === turn) YtPlayback.shortsTurn = null }
+        }
         // (the words as sent, kept, so a panel that narrows their room breaks them again at once:
         // looks critic round 13 found "sideways." alone on a second line beside a panel, m-82)
         val cuesSent = remember { arrayOfNulls<List<androidx.media3.common.text.Cue>>(1) }
@@ -811,6 +828,7 @@ fun YtPlayerScreen(
                 (android.view.LayoutInflater.from(ctx).inflate(com.lumera.app.R.layout.yt_player_view, null) as PlayerView).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     subRef[0] = subtitleView
+                    surfaceRef[0] = videoSurfaceView as? android.view.SurfaceView
                     // Subtitles as on YouTube's TV app: white on a soft dark box, in the mode's own type
                     subtitleView?.apply {
                         setStyle(androidx.media3.ui.CaptionStyleCompat(
@@ -1112,8 +1130,10 @@ fun YtPlayerScreen(
                 onComments = if (now.commentsKey != null) ({ shortsActs = false; openMenu(Menu.Comments) }) else null,
                 onChannel = now.channelId?.let { id -> { onChannel(id, now.channel) } },
                 onMore = { shortsActs = false; openMenu(Menu.More) }
-            )
+            ),
+            way = { band.way }
         )
+        if (os && now.shorts) ShortsBandLayer(band)
 
         // Neon Tokyo OS: the stats sit at the top left while the controls are away (the title is there with them)
         AnimatedVisibility(

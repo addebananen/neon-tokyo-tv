@@ -65,6 +65,7 @@ import com.lumera.app.youtube.YtNowPlaying
 import com.lumera.app.youtube.YtPlayback
 import kotlinx.coroutines.delay
 import androidx.compose.ui.text.withStyle
+import androidx.compose.animation.togetherWith
 
 /**
  * Neon Tokyo OS: what a key shows beside a Short, in place of the long video's deck: Like,
@@ -177,7 +178,11 @@ internal fun ShortsSurround(now: YtNowPlaying, player: Player, aside: () -> Floa
  * before (Up) and after (Down). A thin line under the video runs with it as it loops.
  */
 @Composable
-internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = Modifier, acts: ShortsActs? = null, words: () -> Float = { 1f }) {
+internal fun ShortsInfo(
+    now: YtNowPlaying, player: Player, modifier: Modifier = Modifier, acts: ShortsActs? = null, words: () -> Float = { 1f },
+    /** which way the band last turned: 1 down, -1 up, 0 not yet ([ShortsBand]): the words go with it */
+    way: () -> Int = { 0 }
+) {
     // The video's own shape and how far it is, read five times a second while this shows
     var aspect by remember { mutableFloatStateOf(9f / 16f) }
     var done by remember { mutableFloatStateOf(0f) }
@@ -227,10 +232,23 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         // Right: who made it, its words, its likes
         // (Neon Tokyo OS: gone while a sheet from its More stands over them, the colour kept: they
         // showed through the sheet's glass beside its rows; looks critic round 21, m-113)
+        // (the words go the band's way, the next one's coming in behind the ones that leave)
+        androidx.compose.animation.AnimatedContent(
+            now, contentKey = { it.video?.id }, contentAlignment = Alignment.BottomStart, label = "shortsWords",
+            modifier = Modifier.align(Alignment.BottomStart).offset(x = side + frame + gap),
+            transitionSpec = {
+                val w = way()
+                val still = com.lumera.app.os.OsAccess.still || w == 0
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, delayMillis = 90)) +
+                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(360, delayMillis = 40, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) { h -> if (still) 0 else w * h / 5 })
+                    .togetherWith(
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
+                            androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { h -> if (still) 0 else -w * h / 8 }
+                    ).using(null)
+            }
+        ) { now ->
         Column(
             Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = side + frame + gap)
                 // (Neon Tokyo OS: the words end on the safe line too, where the buttons under them end:
                 // looks critic round 27 found the title running to x1223, m-111)
                 .width(if (com.lumera.app.os.NeonOs.active) column - 20.dp else column)
@@ -346,6 +364,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 Spacer(Modifier.width(8.dp))
                 Text(now.likeCount, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium))
             }
+        }
         }
 
         // Left: the Shorts mark, and Up / Down

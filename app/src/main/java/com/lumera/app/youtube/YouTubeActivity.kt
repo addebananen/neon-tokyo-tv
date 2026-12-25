@@ -1285,6 +1285,11 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.YtFlight.holdAt = intent.getIntExtra("flight_hold", 100).coerceIn(1, 100) / 100f
             intent.removeExtra("flight_hold")
         }
+        // (and Shorts' band stops part of the way: `--ei band_hold 45`)
+        if (intent?.hasExtra("band_hold") == true && ciBox) {
+            com.lumera.app.youtube.ui.ShortsBand.holdAt = intent.getIntExtra("band_hold", 100).coerceIn(1, 100) / 100f
+            intent.removeExtra("band_hold")
+        }
         if (intent?.hasExtra("warm_test") == true && ciBox) {
             YtPlayback.warmForTest = intent.getBooleanExtra("warm_test", false)
             intent.removeExtra("warm_test")
