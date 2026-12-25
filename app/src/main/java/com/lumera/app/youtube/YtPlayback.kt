@@ -3765,7 +3765,7 @@ object YtPlayback {
             // (its time noted too, so the player's tick doesn't ask again four times a second:
             // function critic round 32)
             lastSaveAt = System.currentTimeMillis()
-            if (com.lumera.app.os.NeonOs.active && !video.isShorts && !_state.value.songMode && liveSince > 0L && android.os.SystemClock.uptimeMillis() - liveSince >= 30_000L) LocalResume.watchedLive(video, ended = _state.value.endedAlone && _state.value.video?.id == video.id)
+            if (com.lumera.app.os.NeonOs.active && !video.isShorts && !_state.value.songMode && liveSince > 0L && android.os.SystemClock.uptimeMillis() - liveSince >= 30_000L) LocalResume.watchedLive(video, ended = _state.value.endedAlone && _state.value.video?.id == video.id, now = !player.isPlaying || inBackground)
             return
         }
         val pos = player.currentPosition

@@ -692,7 +692,9 @@ fun YtPlayerScreen(
             var changed = false
             val cues = sent.map { c ->
                 val t = c.text?.toString() ?: return@map c
-                val b = balancedLine(t, fits)
+                // (each line with a narrow no-break space at both ends, so the words' dark box keeps
+                // some room at its sides as at its top and foot: looks critic round 38, m-78)
+                val b = balancedLine(t.replace("\u202F\u202F", ""), fits - 2).split('\n').joinToString("\n") { line -> if (line.isBlank()) line else "\u202F\u202F" + line.trim() + "\u202F\u202F" }
                 if (b == t) c else { changed = true; c.buildUpon().setText(b).build() }
             }
             if (changed || always) sv.setCues(cues)
@@ -1167,7 +1169,7 @@ fun YtPlayerScreen(
                 still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }, live = now.video?.isLive == true,
                 finding = now.findingNext,
                 onReplay = if (now.video?.isLive == true && replayFor == now.video?.id) ({ YtPlayback.watchReplay(context) }) else null,
-                focusedAction = endCardLit)
+                focusedAction = endCardLit, nextVideo = now.upNext.firstOrNull()?.takeIf { it.title.isNotBlank() })
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
         if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }

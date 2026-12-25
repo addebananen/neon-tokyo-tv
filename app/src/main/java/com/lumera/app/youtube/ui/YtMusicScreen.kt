@@ -1363,7 +1363,9 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
             modifier = Modifier.size(44.dp).clip(if (artist) CircleShape else RoundedCornerShape(6.dp)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            CutText(com.lumera.app.launcher.keepLastWord(v.title), style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium))
+            // (the title cleaned as the player's is, "(Official Video)" and the like left off, so a
+            // cut keeps the song's own words: looks critic round 38, m-140)
+            CutText(com.lumera.app.launcher.keepLastWord(if (NeonOs.active && v.kind != YtVideo.Kind.Playlist && v.kind != YtVideo.Kind.Channel) playerTitle(v.title) else v.title), style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium))
             val second = when (v.kind) {
                 YtVideo.Kind.Channel -> "Artist"
                 YtVideo.Kind.Playlist -> listOfNotNull(playlistWord(v).lowercase().replaceFirstChar { it.uppercase() }, v.channel.ifBlank { null }).joinToString("  \u00b7  ")

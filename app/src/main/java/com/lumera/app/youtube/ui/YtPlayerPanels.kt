@@ -71,6 +71,7 @@ import com.lumera.app.youtube.YtCountdown
 import com.lumera.app.youtube.YtEngine
 import com.lumera.app.youtube.YtNowPlaying
 import com.lumera.app.youtube.YtPlaylistSlot
+import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -848,7 +849,7 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
  * last frame isn't left alone once a note has gone (function and looks critics round 28, m-98/m-99).
  */
 @Composable
-internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, next: String? = null, autoplayOff: Boolean = false, onNext: () -> Unit = {}, still: String? = null, live: Boolean = false, finding: Boolean = false, onReplay: (() -> Unit)? = null, focusedAction: Array<(() -> Unit)?>? = null) {
+internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, next: String? = null, autoplayOff: Boolean = false, onNext: () -> Unit = {}, still: String? = null, live: Boolean = false, finding: Boolean = false, onReplay: (() -> Unit)? = null, focusedAction: Array<(() -> Unit)?>? = null, nextVideo: YtVideo? = null) {
     val first = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { repeat(12) { if (has) return@LaunchedEffect; runCatching { first.requestFocus() }; delay(50) } }
@@ -896,6 +897,24 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
         // (while YouTube is still asked what comes next: said here, the card's buttons working
         // meanwhile; function and looks critics round 32)
         if (finding && next == null) Text("Finding what\u2019s next\u2026", style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
+        // (Neon Tokyo OS: the next video as a small card of its own, its still, name, channel and
+        // length, so Play now says what it starts as the countdown card does: looks critic round 38)
+        else if (next != null && nextVideo != null && com.lumera.app.os.NeonOs.active) {
+            val nv = nextVideo
+            val stills = remember(nv.id) { listOfNotNull(nv.wideThumb, nv.thumb, "https://i.ytimg.com/vi/${nv.id}/mqdefault.jpg").filter { it.isNotBlank() }.distinct() }
+            var tried by remember(nv.id) { mutableStateOf(0) }
+            val facts = listOfNotNull(nv.channel.takeIf { it.isNotBlank() }, nv.durationMs.takeIf { it > 0 }?.let { formatDuration(it) }).joinToString(" \u00B7 ")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(stills.getOrNull(tried), null, contentScale = ContentScale.Crop, onError = { if (tried < stills.size - 1) tried++ },
+                    modifier = Modifier.width(80.dp).height(45.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (autoplayOff) "Autoplay is off \u00B7 Up next" else "Up next", style = Yt.body(12.sp, Yt.Muted), maxLines = 1)
+                    CutText(playerTitle(next), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (facts.isNotBlank()) CutText(facts, style = Yt.body(12.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
         else if (next != null && com.lumera.app.os.NeonOs.active) Text(
             androidx.compose.ui.text.buildAnnotatedString {
                 append(if (autoplayOff) "Autoplay is off. Up next: " else "Up next: ")

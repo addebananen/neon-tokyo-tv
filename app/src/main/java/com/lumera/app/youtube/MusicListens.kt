@@ -432,7 +432,9 @@ internal object MusicListens {
      * songs heard, or when the radios bring under six. (Function critic rounds 11 and 12.)
      */
     /** One artist's key everywhere in Quick picks: the name without " - Topic", any case. */
-    internal fun artistKeyOf(name: String) = name.substringBefore(" - Topic").trim().lowercase()
+    // (Neon Tokyo OS: the lead artist, so "Mira Vale feat. Ola Berg", "MiraValeVEVO" and "Mira Vale"
+    // count as one artist in the picks' seeds, counts and cap: function critic round 38)
+    internal fun artistKeyOf(name: String) = (if (com.lumera.app.os.NeonOs.active) leadArtist(name) else name.substringBefore(" - Topic")).trim().lowercase()
     private fun artistKey(v: YtVideo) = artistKeyOf(v.channel).ifBlank { v.id }
 
     // (feat and ft as whole words, "/" only with spaces round it: "Little Feat", "FTISLAND" and

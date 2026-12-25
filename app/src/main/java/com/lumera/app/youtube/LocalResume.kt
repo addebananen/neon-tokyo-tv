@@ -87,7 +87,7 @@ internal object LocalResume {
      * A live stream watched here half a minute or more: in History on this TV, with no place to go
      * on from (a stream has none; function critic round 31 found streams never kept).
      */
-    @Synchronized fun watchedLive(video: YtVideo, ended: Boolean = false) {
+    @Synchronized fun watchedLive(video: YtVideo, ended: Boolean = false, now: Boolean = false) {
         if (!keeping()) return
         load()
         val badge = if (ended) "WAS LIVE" else "LIVE"
@@ -96,9 +96,11 @@ internal object LocalResume {
             // (and written now and then, so a stream watched for hours keeps its last time over a
             // restart: function critic round 37 found it moved on in memory alone)
             if (badge == "LIVE" && cards[video.id]?.badge == "LIVE") {
-                val now = System.currentTimeMillis()
-                liveKeptAt[video.id] = now
-                if (now - livePersistAt > 10 * 60_000L) { livePersistAt = now; persist() }
+                val at = System.currentTimeMillis()
+                liveKeptAt[video.id] = at
+                // (and at once on a pause or a step away from the player, so a stream paused and
+                // left keeps the time it was left at: function critic round 38)
+                if (now || at - livePersistAt > 10 * 60_000L) { livePersistAt = at; persist() }
             }
             return
         }

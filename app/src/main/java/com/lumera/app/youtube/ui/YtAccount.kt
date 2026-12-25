@@ -244,10 +244,11 @@ private fun Modifier.accountFades(top: () -> Boolean, foot: () -> Boolean): Modi
     .drawWithContent {
         drawContent()
         if (top()) {
-            val h = 40.dp.toPx().coerceAtMost(size.height / 2)
-            // (a clear 16 dp under the heading, then 24 dp of fade: a row half faded right under
-            // "Account" read as a card stuck to it; looks critic round 36, m-121)
-            drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h), size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            val h = 56.dp.toPx().coerceAtMost(size.height / 2)
+            // (a clear 16 dp under the heading, then 40 dp of fade: a row half faded right under
+            // "Account" read as a card stuck to it; looks critic round 36, m-121; 24 dp of fade
+            // still left its second line readable, round 38)
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.29f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h), size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }
         if (foot()) {
             val h = 64.dp.toPx().coerceAtMost(size.height / 2)
