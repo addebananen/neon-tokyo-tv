@@ -721,7 +721,10 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
         )
         // (and the name the welcome lit, small at the top left: the step stood on its own, a page
         // of no app, critic film round 54)
-        OsNeonWordmarkSmall(Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 40.dp))
+        // (on the welcome's own line, 96 dp, where the big NEON TOKYO stood a step before, so it
+        // reads as the same mark gone to the corner: at 64 it lined up with nothing, critic film
+        // round 55)
+        OsNeonWordmarkSmall(Modifier.align(Alignment.TopStart).padding(start = 96.dp, top = 40.dp))
     }
     Column(
         modifier = Modifier.fillMaxSize(),

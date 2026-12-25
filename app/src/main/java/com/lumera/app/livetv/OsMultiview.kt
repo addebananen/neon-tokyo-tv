@@ -325,7 +325,6 @@ internal fun OsMultiview(
                                 // (and in the big picture with two: "Neon One" beside "HL" there,
                                 // critic film round 52)
                                 left = if (!spot.info && channels.size < 3 && !featured) onNowShow?.let { leftOf(it.stop - t) } else null,
-                                lettersOnly = channels.size >= 3 || featured,
                                 share = if (!spot.info) onNowShow?.let { p -> ((t - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1L)).coerceIn(0f, 1f) } else null
                             )
                             // (under a picture with room below it: how far it has got and what
@@ -604,9 +603,7 @@ private fun MultiviewTile(
     score: String? = null,
     share: Float? = null,
     /** The tile's width over its height: 16:9, a little wider for two stacked beside the big one. */
-    ratio: Float = 16f / 9f,
-    /** Every tile of the layout names its channel by its letters ("HL", "N1"), three or more. */
-    lettersOnly: Boolean = false
+    ratio: Float = 16f / 9f
 ) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
@@ -738,7 +735,10 @@ private fun MultiviewTile(
                 // (once one tile of the layout needs the letters, every tile has them: "HL" beside
                 // "Neon One" and "Tokyo Nights" in one grid read as three kinds of name, critic film
                 // round 51)
-                val channelName = if (lettersOnly) osChannelLetters(channel.name) else channel.name
+                // (the full name on every tile again, the programme cut first: with the no-picture
+                // tiles saying "Neon One · City Lights Quiz", the live one's "HL" was the odd one,
+                // critic film round 55; the letters only where the name and six letters won't fit)
+                val channelName = channel.name
                 val (words, showLeft) = remember(channelName, programme, scoreWords, scoreLive, left, room) {
                     val scorePx = scoreWords?.let { measurer.measure(it, pillStyle, softWrap = false, maxLines = 1).size.width + pillExtraPx } ?: 0
                     val leftPx = left?.let { measurer.measure(it, leftStyle, softWrap = false, maxLines = 1).size.width + leftGapPx } ?: 0
@@ -758,14 +758,14 @@ private fun MultiviewTile(
                     fun fits(text: String, spare: Int) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - spare - 2
                     fun lettersWhole(spare: Int) = programme?.let { "$letters  \u00B7  $it" }?.takeIf { fits(it, spare) }
                     fun lettersCut(spare: Int) = programme?.let { p -> osProgrammeFit(p) { fits("$letters  \u00B7  $it", spare) } }?.let { "$letters  \u00B7  $it" }
+                    fun nameCut(spare: Int) = programme?.let { p -> osProgrammeFit(p) { fits("$channelName  \u00B7  $it", spare) } }?.let { "$channelName  \u00B7  $it" }
                     val whole = "$channelName  \u00B7  ${programme.orEmpty()}"
                     when {
                         programme == null -> withLeft to (left != null)
                         left != null && fits(whole, leftPx) -> whole to true
-                        left == null && fits(whole, 0) -> whole to false
-                        left != null && lettersWhole(leftPx) != null -> lettersWhole(leftPx)!! to true
+                        fits(whole, 0) -> whole to false
+                        nameCut(0) != null -> nameCut(0)!! to false
                         lettersWhole(0) != null -> lettersWhole(0)!! to false
-                        left != null && lettersCut(leftPx) != null -> lettersCut(leftPx)!! to true
                         lettersCut(0) != null -> lettersCut(0)!! to false
                         else -> channelName to (left != null)
                     }
@@ -828,7 +828,9 @@ private fun MultiviewTile(
         if (share != null) Box(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = if (framed) 14.dp else 0.dp, end = if (framed) 14.dp else 0.dp, bottom = if (framed) 5.dp else 0.dp)
+                // (on the tile's inner edge in both: framed, it stood 16 px in from the sides
+                // while the others ran to the rim, critic film round 55)
+                .padding(start = if (framed) 3.dp else 0.dp, end = if (framed) 3.dp else 0.dp, bottom = if (framed) 3.dp else 0.dp)
                 .fillMaxWidth()
                 .height(2.dp)
                 .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(1.dp))

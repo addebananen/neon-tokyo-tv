@@ -2033,11 +2033,17 @@ internal fun ChoiceDialog(
                 // menu's head, as a TV's sticky list heads do: "Play the recording" and "Record"
                 // lost what they act on once "NOW · FOOTBALL TONIGHT" had gone up, critic film
                 // round 30)
-                val headAt = remember(choices) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+                // (kept while the menu keeps its number of lines, not by the list: its actions are
+                // new lambdas at each recomposition, so the places were dropped while the menu stood
+                // open (a recording's line changing, a page found), and a line that did not move is
+                // never placed again to give its place back: the NOW head went with nothing pinned
+                // for it, critic film round 55's x-live-recording-menu)
+                val lineWords = choices.size
+                val headAt = remember(lineWords) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
                 // (and where each line stands, so the head pinned is the one of the first line seen
                 // whole: the last head gone up was pinned over no lines of its own, its section
                 // gone and the next one's head coming up under it, critic film round 36)
-                val rowAt = remember(choices) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+                val rowAt = remember(lineWords) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
                 val lines = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                 val menuDensity = androidx.compose.ui.platform.LocalDensity.current
                 // (scrolled on, a line comes to rest whole under the top fade, 42 dp down, so under a
@@ -2051,8 +2057,8 @@ internal fun ChoiceDialog(
                 // to the section's first line, its head pinned over it, so no head stands over half
                 // its lines with the rest gone up under it ("NEXT · SHL STUDIO" over "Remind me",
                 // Record gone), critic film round 52)
-                val rowH = remember(choices) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
-                var focusedRow by remember(choices) { mutableStateOf(-1) }
+                val rowH = remember(lineWords) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+                var focusedRow by remember(lineWords) { mutableStateOf(-1) }
                 val footReservePx = with(menuDensity) { 64.dp.toPx() }
                 LaunchedEffect(focusedRow) {
                     val r = focusedRow
@@ -2069,7 +2075,7 @@ internal fun ChoiceDialog(
                     if (bottom > target + view - footReservePx) return@LaunchedEffect
                     if (kotlin.math.abs(linesScroll.value - target) > 2) linesScroll.animateScrollTo(target)
                 }
-                val pinned by remember(choices) {
+                val pinned by remember(lineWords) {
                     androidx.compose.runtime.derivedStateOf {
                         val y = linesScroll.value
                         if (y <= 0) null else {
@@ -2140,7 +2146,8 @@ internal fun ChoiceDialog(
                                 // head showed there under its pinned copy)
                                 .graphicsLayer {
                                     val y = linesScroll.value
-                                    alpha = if (pinned == index || (y > 0 && (headAt[index] ?: Int.MAX_VALUE) - y < reservePx - headClearPx)) 0f else 1f
+                                    // (never gone with no head pinned in its place)
+                                    alpha = if (pinned == index || (pinned != null && y > 0 && (headAt[index] ?: Int.MAX_VALUE) - y < reservePx - headClearPx)) 0f else 1f
                                 }
                         )
                         return@forEachIndexed
@@ -2356,12 +2363,22 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                 // (the key's words only while in focus, so the lines at rest keep their whole width:
                 // "Tonight 23:30 – 00:00 · in 5 h 14 …" was cut for a hint not shown; in focus
                 // "· in …" gives way first, critic film round 54's shots)
+                // (first to whole hours, "in 5 h", then off: never a line ending in "…", critic
+                // film round 55)
                 val soonCut = "  \u00B7  in "
-                var soonOff by remember(words) { mutableStateOf(false) }
-                val shownWords = if (focused && soonOff && words.contains(soonCut)) words.substringBeforeLast(soonCut) else words
+                val soonShort = remember(words) {
+                    if (!words.contains(soonCut)) words
+                    else words.substringBeforeLast(soonCut) + soonCut + Regex("""^(\d+ h) \d+ min$""").replace(words.substringAfterLast(soonCut), "$1")
+                }
+                var soonStep by remember(words) { mutableStateOf(0) }
+                val shownWords = if (!focused || !words.contains(soonCut)) words else when (soonStep) {
+                    0 -> words
+                    1 -> soonShort
+                    else -> words.substringBeforeLast(soonCut)
+                }
                 Text(
                     shownWords, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    onTextLayout = { if (focused && !soonOff && it.hasVisualOverflow && words.contains(soonCut)) soonOff = true }
+                    onTextLayout = { if (focused && soonStep < 2 && it.hasVisualOverflow && words.contains(soonCut)) soonStep = if (soonStep == 0 && soonShort != words) 1 else 2 }
                 )
                 val hint = below.removePrefix(CHOICE_ON_FOCUS)
                 val hintOk = hint.startsWith("OK ")

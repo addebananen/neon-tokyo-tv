@@ -800,7 +800,9 @@ fun LiveTvPlayer(
                 ChoiceDialog(
                     title = p.title,
                     subtitle = "$whenWords \u2013 ${hhmm(p.stop)}  \u00B7  ${channel.name}" + (osStartsIn(p.start, now)?.let { "  \u00B7  $it" } ?: ""),
-                    logo = channel.logo.takeIf { it.isNotBlank() },
+                    // (the channel's tile, its letters with no logo, as every Live TV menu's head has it:
+                    // none here and in the other Record/Remind menu, critic film round 55)
+                    logo = channel.logo,
                     logoName = channel.name,
                     choices = buildList<Pair<String, () -> Unit>> {
                         if (recSet) add("Cancel recording" to {

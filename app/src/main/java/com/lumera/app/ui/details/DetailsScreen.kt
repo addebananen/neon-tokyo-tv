@@ -841,6 +841,10 @@ private fun DetailsScreenBody(
                             )
                         }
                     }
+                    // (OS: the time item last on the line, so moving between Play and On TV
+                    // changes the line's end only: "Ends at" / "Airs" mid-line pushed the IMDb
+                    // badge 38 px each way, critic film round 55)
+                    var osTimeItem: String? = null
                     runtimeMin?.takeIf { osSeasons == 0 && !(com.lumera.app.os.NeonOs.active && currentMovie.type == "series") }?.let {
                         MetaDot(textColor)
                         val hours = it / 60
@@ -861,15 +865,15 @@ private fun DetailsScreenBody(
                         if (currentMovie.type == "movie" && it in 20..400 && !notOut) {
                             // A film already started ends when what is left of it has played
                             val leftMs = state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
-                            // (Neon Tokyo OS: one separator through the whole line, as Home's hero)
-                            if (com.lumera.app.os.NeonOs.active) MetaDot(textColor)
                             // (OS: while the On TV button has the focus, the airing's own times:
                             // "Ends at 20:02" beside "On TV tonight 18:22" read as the airing's
                             // end, critic film round 54; Play's end again as the focus leaves)
                             val airs = osOnTvAirs.value?.takeIf { com.lumera.app.os.NeonOs.active && osHoldWho.value in OS_ON_TV_HOLDS }
-                            Text(
-                                text = airs ?: ((if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
-                                    "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) }),
+                            val timeWords = airs ?: ((if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
+                                "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) })
+                            if (com.lumera.app.os.NeonOs.active) osTimeItem = timeWords
+                            else Text(
+                                text = timeWords,
                                 // (Neon Tokyo OS: the line's own size, quieter, not a size smaller, round 5)
                                 // (OS: brighter and on a soft shadow: the line's far end stands on the backdrop's
                                 // bright part, where 72 % grey read at about 3:1, critic film round 21)
@@ -892,6 +896,19 @@ private fun DetailsScreenBody(
                                 shadow = if (com.lumera.app.os.NeonOs.active) Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f) else null
                             ),
                             color = textColor.copy(alpha = 0.95f)
+                        )
+                    }
+                    osTimeItem?.let { words ->
+                        // (Neon Tokyo OS: one separator through the whole line, as Home's hero)
+                        MetaDot(textColor)
+                        // (brighter and on a soft shadow: the line's far end stands on the backdrop's
+                        // bright part, where 72 % grey read at about 3:1, critic film round 21)
+                        Text(
+                            text = words,
+                            style = MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f), fontWeight = FontWeight.Medium),
+                            color = Color.White.copy(alpha = 0.84f),
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 2.dp)
                         )
                     }
                 }
@@ -1925,7 +1942,9 @@ private fun OsOnTvButton(title: String) {
         // (and how long until it, as every menu's airing line ends, critic film round 52)
         subtitle = "${if (onNow) "On now, until ${com.lumera.app.livetv.hhmm(show.stop)}" else "$whenWords \u2013 ${com.lumera.app.livetv.hhmm(show.stop)}"}  \u00B7  ${channel.name}" +
             (if (onNow) "" else com.lumera.app.livetv.osStartsIn(show.start, System.currentTimeMillis())?.let { "  \u00B7  $it" } ?: ""),
-        logo = channel.logo.takeIf { it.isNotBlank() },
+        // (the channel's tile, its letters with no logo, as every Live TV menu's head has it:
+        // none here and in the other Record/Remind menu, critic film round 55)
+        logo = channel.logo,
         logoName = channel.name,
         choices = buildList<Pair<String, () -> Unit>> {
             if (recSet) add((if (recording) "Stop recording" else "Cancel recording") to {

@@ -635,6 +635,9 @@ internal fun OsSearch(
                             // rule the page kept, critic film round 53)
                             (if (n == 1) "Type 2 more letters" else "Type 1 more letter") + " to search for \u201C${state.query.trim()}\u201D"
                         },
+                        // (on the head's line: under it, the posters dropped 28 px at the first
+                        // letter and rose again at the third, critic film round 55)
+                        noteBeside = true,
                         // (none under a wish: "funny" brought "2 Hours of BrewStew" and fail clips
                         // under the comedies it was read as, critic film round 34)
                         tube = if (searching && state.wish.isEmpty()) tube else emptyList(), onTube = ::openTube,
@@ -1222,6 +1225,8 @@ private fun OsResults(
     title: String?,
     /** A grey line under [title]: "Nothing found for “…”". */
     note: String? = null,
+    /** [note] on the head's own line, right of [title], so the grid under it stays where it was. */
+    noteBeside: Boolean = false,
     tube: List<com.lumera.app.youtube.YtVideo> = emptyList(),
     onTube: (com.lumera.app.youtube.YtVideo) -> Unit = {},
     entryRequester: FocusRequester,
@@ -1316,7 +1321,11 @@ private fun OsResults(
             }
         } else if (!title.isNullOrBlank()) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                Column {
+                if (noteBeside && !note.isNullOrBlank()) Row(Modifier.fillMaxWidth()) {
+                    Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline())
+                    Spacer(Modifier.width(18.dp))
+                    Text(note, fontFamily = GlassFamily, fontSize = 14.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline().weight(1f, fill = false))
+                } else Column {
                     Text(title, fontFamily = GlassFamily, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // (what was not found, on a grey line of its own and whole: after the head
                     // it was cut to "nothing found for “funny 90s films …", critic film round 30)
