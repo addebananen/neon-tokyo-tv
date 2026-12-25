@@ -181,7 +181,10 @@ internal fun OsLiveBanner(
                     // Looking ahead: when it is on, how long until, and what it is
                     later != null -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${hhmm(later.start)} – ${hhmm(later.stop)}", style = words(15.sp, Color.White.copy(alpha = 0.8f)))
+                            // (with its day, "Tonight 02:42 – 04:12", as the guide's head and its
+                            // menu say it, critic film round 44)
+                            val dayWord = osDayWord(later.start, now, java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH))
+                            Text("$dayWord ${hhmm(later.start)} – ${hhmm(later.stop)}", style = words(15.sp, Color.White.copy(alpha = 0.8f)))
                             Spacer(Modifier.width(14.dp))
                             Text(startsIn(later.start - now), style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium))
                         }

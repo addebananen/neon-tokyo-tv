@@ -1010,23 +1010,28 @@ class TmdbMetadataService @Inject constructor(
         preferred.forEach { region ->
             val rating = byRegion[region]?.releaseDates.orEmpty()
                 .mapNotNull { it.certification?.trim() }
-                .firstOrNull { it.isNotBlank() }
+                .firstOrNull { it.isNotBlank() && !osUnrated(it) }
             if (!rating.isNullOrBlank()) return rating
         }
         return countries.asSequence()
             .flatMap { it.releaseDates.orEmpty().asSequence() }
             .mapNotNull { it.certification?.trim() }
-            .firstOrNull { it.isNotBlank() }
+            .firstOrNull { it.isNotBlank() && !osUnrated(it) }
     }
+
+    // Neon Tokyo OS: "NR" (not rated yet) is no rating: beside "In cinemas 8 Jan" its box read as
+    // a verdict, critic film round 44; left out as the IMDb badge is
+    private fun osUnrated(rating: String): Boolean =
+        com.lumera.app.os.NeonOs.active && rating.uppercase(Locale.US) in setOf("NR", "UR", "NOT RATED", "UNRATED")
 
     private fun selectTvAgeRating(ratings: List<TmdbTvContentRatingItem>, normalizedLanguage: String): String? {
         val preferred = preferredRegions(normalizedLanguage)
         val byRegion = ratings.associateBy { it.iso31661?.uppercase(Locale.US) }
         preferred.forEach { region ->
             val rating = byRegion[region]?.rating?.trim()
-            if (!rating.isNullOrBlank()) return rating
+            if (!rating.isNullOrBlank() && !osUnrated(rating)) return rating
         }
-        return ratings.mapNotNull { it.rating?.trim() }.firstOrNull { it.isNotBlank() }
+        return ratings.mapNotNull { it.rating?.trim() }.firstOrNull { it.isNotBlank() && !osUnrated(it) }
     }
 
     companion object {

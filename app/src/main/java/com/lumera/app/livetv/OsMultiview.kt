@@ -536,7 +536,9 @@ private fun MultiviewStrip(
                             val grey = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f)
                             Text(show.title, color = grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Spacer(Modifier.width(6.dp))
-                            Text(leftOf(show.stop - now).removeSuffix(" left"), color = grey, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                            // ("58 min left", as everywhere: "58 min" read as a running time,
+                            // critic film round 44)
+                            Text(leftOf(show.stop - now), color = grey, fontSize = 12.sp, maxLines = 1, softWrap = false)
                         }
                         if (show != null) {
                             Spacer(Modifier.height(4.dp))
@@ -681,18 +683,26 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 // (with no picture the middle names the programme, so the foot the channel alone)
                 val programme = if (picture < 0.5f && onNow != null) null else onNow
                 val room = constraints.maxWidth
-                val words = remember(channel.name, programme, scoreWords, scoreLive, room) {
+                // (one caption in every layout, "Channel · Programme" and the score, the time left
+                // at the end only where it fits after them: in the grid the time took the room and
+                // the programme went, critic film round 44)
+                val leftStyle = style.merge(androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal))
+                val leftGapPx = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.roundToPx() }
+                val (words, showLeft) = remember(channel.name, programme, scoreWords, scoreLive, left, room) {
                     val scorePx = scoreWords?.let { measurer.measure(it, pillStyle, softWrap = false, maxLines = 1).size.width + pillExtraPx } ?: 0
-                    osCaptionFit(channel.name, programme) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room - scorePx }
+                    val leftPx = left?.let { measurer.measure(it, leftStyle, softWrap = false, maxLines = 1).size.width + leftGapPx } ?: 0
+                    fun fit(spare: Int) = osCaptionFit(channel.name, programme) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - spare - 2 }
+                    val withLeft = fit(leftPx)
+                    if (left == null || programme == null || withLeft != channel.name) withLeft to (left != null)
+                    else fit(0).let { alone -> if (alone != channel.name) alone to false else withLeft to true }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         words,
                         color = Color.White.copy(alpha = 0.9f),
                         style = style,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (scoreWords != null) {
                         Spacer(Modifier.width(8.dp))
@@ -711,17 +721,18 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                             Text(scoreWords, color = Color.White.copy(alpha = 0.92f), style = pillStyle, maxLines = 1, softWrap = false)
                         }
                     }
+                    // (a small picture with no lines under it says how long is left at its
+                    // caption's end: with three, the small ones lost the line they had with two,
+                    // critic film round 38)
+                    if (showLeft && left != null) {
+                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.weight(1f))
+                        Text(left, color = Color.White.copy(alpha = 0.62f), style = leftStyle, maxLines = 1, softWrap = false)
+                    }
                 }
             }
-            // (a small picture with no lines under it says how long is left at its caption's end:
-            // with three, the small ones lost the line they had with two, critic film round 38)
-            if (left != null) {
-                Spacer(Modifier.width(8.dp))
-                Text(left, color = Color.White.copy(alpha = 0.62f), fontSize = 12.sp, maxLines = 1, softWrap = false)
-                Spacer(Modifier.width(8.dp))
-            }
             // (the speaker in a slot of its own: it touched the score's last digit, critic film round 40)
-            if (left == null && (sound || (framed && failed))) Spacer(Modifier.width(10.dp))
+            if (sound || (framed && failed)) Spacer(Modifier.width(10.dp))
             if (sound) Icon(
                 Icons.AutoMirrored.Rounded.VolumeUp,
                 contentDescription = "Sound",

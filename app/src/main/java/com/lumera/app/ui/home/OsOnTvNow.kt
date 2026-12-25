@@ -112,7 +112,9 @@ internal object OsOnTvFocus {
 private fun TileScore(score: com.lumera.app.livetv.OsLiveScore.Score, ink: Color, size: Int = 14) {
     Row(
         Modifier
-            .background(ink.copy(alpha = 0.12f), RoundedCornerShape(50))
+            // (navy, as every other score pill, focused or not: slate glass here and pale grey on
+            // the white plate, the red dot lost on both, critic film round 44)
+            .background(Color(0xE60A1426), RoundedCornerShape(50))
             .padding(horizontal = 9.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -127,7 +129,7 @@ private fun TileScore(score: com.lumera.app.livetv.OsLiveScore.Score, ink: Color
             fontSize = size.sp,
             lineHeight = (size + 4).sp,
             fontWeight = FontWeight.Bold,
-            color = ink,
+            color = Color.White.copy(alpha = 0.94f),
             maxLines = 1,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
         )
