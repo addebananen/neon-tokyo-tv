@@ -646,6 +646,8 @@ fun FeedScreen(
     LaunchedEffect(showing) {
         if (showing && model.lastFocus == null) runCatching { delay(120); if (model.stack.value.isEmpty()) first.requestFocus() }
     }
+    // (the card to go back to went while a screen was over the page: the first one instead)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.focusLost.collect { delay(40); runCatching { first.requestFocus() } } }
     // (Neon Tokyo OS: before the first key, a fresh answer that brings another first card takes the
     // focus to it: nothing was chosen yet)
     val firstCard = state.rows.firstOrNull()?.items?.firstOrNull()?.key
@@ -660,12 +662,12 @@ fun FeedScreen(
     Column(Modifier.fillMaxSize()) {
         when {
             (state.rows.isEmpty() && state.loading) || (holding && state.rows.isNotEmpty()) -> {
-                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note)
+                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null)
                 if (moodsShown) MoodChips(model)
                 YtSkeletonRows(square = music)
             }
             state.rows.isEmpty() -> {
-                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note)
+                if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null)
                 if (moodsShown) MoodChips(model)
                 // (signed out, the way in comes first: the empty account tab's own note is an error
                 // too, and it stood with a Try again that could only fail again; function critic round 11)
@@ -692,7 +694,7 @@ fun FeedScreen(
                 verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {
                 // The tab's name and the search scroll away with the rows, so going down shows more of them
-                if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note) }
+                if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null) }
                 if (moodsShown) item(key = "moods") { MoodChips(model, moodsFirst) }
                 itemsIndexed(state.rows, key = { i, _ -> rowKeys[i] }) { i, row ->
                     val squareRow = musicSquare(music, row)
@@ -778,7 +780,7 @@ fun FeedScreen(
 private val HEADER_H = 70.dp
 
 @Composable
-private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null, onNowPlaying: (() -> Unit)? = null, note: String? = null) {
+private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? = null, onNowPlaying: (() -> Unit)? = null, note: String? = null, onGoOn: ((YtVideo) -> Unit)? = null) {
     Row(
         // (Neon Tokyo OS: the search ends on the OS's right keyline, 55 dp in, as Home's buttons
         // do; round 38 found it at 1226 px, past every other right edge)
@@ -797,6 +799,15 @@ private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? =
         if (onNowPlaying != null && now.music && now.video != null) {
             HeaderPill(Icons.Rounded.GraphicEq, osEn("Spelas nu", "Now playing"), onNowPlaying)
             Spacer(Modifier.width(12.dp))
+        }
+        // (Neon Tokyo OS: the music a video took over from, one press away for the rest of the
+        // evening; on the music tab its card says it)
+        else if (onGoOn != null && onParty == null) {
+            val back by com.lumera.app.youtube.YtSession.offer.collectAsState()
+            back?.takeIf { com.lumera.app.youtube.YtSession.fresh() }?.let { card ->
+                HeaderPill(Icons.Rounded.GraphicEq, "Back to your music") { onGoOn(card) }
+                Spacer(Modifier.width(12.dp))
+            }
         }
         if (onParty != null) {
             HeaderPill(Icons.Rounded.Celebration, osEn("Lyssna tillsammans", "Listen together"), onParty)

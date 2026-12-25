@@ -419,7 +419,7 @@ class YtModel(private val scope: CoroutineScope) {
     }
 
     /** A row this TV makes itself, as it is now rather than as it was kept. */
-    private fun ownNow(r: YtRow): YtRow = if (r.title == osEn("Lyssna igen", "Listen again")) runCatching { MusicListens.row() }.getOrNull() ?: r else r
+    private fun ownNow(r: YtRow): YtRow = if (r.title == osEn("Lyssna igen", "Listen again")) runCatching { YtSession.lead(MusicListens.row()) }.getOrNull() ?: r else r
 
     /** Each tab written to the disk a moment after its answer settles, for [fromDisk]. */
     private fun keepOnDisk() {
@@ -457,6 +457,8 @@ class YtModel(private val scope: CoroutineScope) {
             // (later changes only: the first value comes while this model is still being made)
             MusicListens.changes.drop(1).collect { listenAgainNow(); libraryNow() }
         }
+        // (the way back to the music comes and goes as it stops and plays)
+        if (com.lumera.app.os.NeonOs.active) scope.launch { YtSession.offer.drop(1).collect { listenAgainNow() } }
         // (a channel followed or let go here: the Subscriptions tab reads afresh on its next visit)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             YtFollows.changes.drop(1).collect { subscriptions.update { it.copy(loadedAt = 0L) } }
@@ -566,7 +568,12 @@ class YtModel(private val scope: CoroutineScope) {
                 else -> f
             }
         }
-        val row = MusicListens.row() ?: return
+        // (led by the way back to the music last played, while none plays: [YtSession])
+        val row = YtSession.lead(MusicListens.row())
+        if (row == null) {
+            music.update { f -> f.copy(rows = f.rows.filterNot { it.title == osEn("Lyssna igen", "Listen again") && it.raw == null }) }
+            return
+        }
         music.update { f ->
             val at = f.rows.indexOfFirst { it.title == row.title }
             when {
@@ -678,6 +685,9 @@ class YtModel(private val scope: CoroutineScope) {
         }
         if (places.isNotEmpty()) droppedFrom[id] = places
     }
+
+    /** Neon Tokyo OS: the card the focus was to go back to is gone: the page's first takes it. */
+    val focusLost = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     /** The card that had focus before a screen opened on top, to give it back afterwards. */
     var lastFocus: FocusRequester? = null
@@ -1213,7 +1223,7 @@ class YtModel(private val scope: CoroutineScope) {
                     // where YouTube Music has its own: see MusicListens; with Quick picks of the
                     // box's own on top, right under them, the two that are the listener's together)
                     // (signed out it leads the tab, so it doesn't wait for YouTube Music: function critic round 23)
-                    val again = if (com.lumera.app.os.NeonOs.active && (ytmCame || YtEngine.account.value == null)) MusicListens.row() else null
+                    val again = if (com.lumera.app.os.NeonOs.active && (ytmCame || YtEngine.account.value == null)) YtSession.lead(MusicListens.row()) else null
                     // (Neon Tokyo OS: the albums and playlists saved on this TV, signed out, right
                     // after Listen again: function critic round 17 found them some 13 rows down)
                     val saved = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) MusicListens.savedRow() else null

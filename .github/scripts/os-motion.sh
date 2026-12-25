@@ -1786,7 +1786,7 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   # (the box's Quick picks come a little after the tab: waited for, so the step down doesn't
   # land on a row they then push away; function critic round 20, m-138)
   qp=$(yt_log | grep -c "quick picks:" || true)
-  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
   sleep 8
   for i in $(seq 1 20); do [ "$(yt_log | grep -c 'quick picks:' || true)" -gt "$qp" ] && break; sleep 1; done
   sleep 2
@@ -1798,6 +1798,20 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   # (the radios the picks come from: run 563's YouTube Music answered "next" with 403 Forbidden)
   adb logcat -d -s NeonYtMusic:I | grep -E "radio from|next: HTTP|next failed" | tail -n 4 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
   grep -qE "quick picks: [0-9]+ songs from (the radios|YouTube.s picks|YouTube Music.s search)" "$OUT/ytm-listen-again.txt" || echo "::warning::No Quick picks from the songs heard ($(grep "quick picks" "$OUT/ytm-listen-again.txt" | tail -n 1 | cut -c1-160))"
+  # (the way back to the music leads the row after the restart: OK on it plays the song from its
+  # place with its queue; gap critic, 25 Dec found a queue gone with every restart)
+  grep -q "session from disk" "$YT_LIVE" || echo "::warning::The music last played was not kept over the restart"
+  if screen_has "Go on: "; then
+    ytn=$(yt_seen)
+    key DPAD_CENTER
+    if [ ${#YTS[@]} -gt 0 ]; then standin_wait "$((ytn + 1))" 5; else sleep 8; fi
+    yshot ytm-go-on
+    yt_log | grep -E "session" | tail -n 4 > "$OUT/ytm-session.txt" 2>&1 || true
+    grep -q "session: goes on with" "$OUT/ytm-session.txt" || echo "::warning::OK on the way back to the music did not go on with it"
+    key BACK; sleep 1
+  else
+    echo "::warning::The music tab after a restart did not offer the way back to the music"
+  fi
   key BACK; sleep 1; key BACK; sleep 1
 else
   echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"

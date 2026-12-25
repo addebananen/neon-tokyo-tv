@@ -93,6 +93,7 @@ class YouTubeActivity : ComponentActivity() {
         CoverArt.init(this)
         KeptPages.init(this)
         YtSeries.init(this)
+        if (NeonOs.active) YtSession.init(this)
         YtPlayback.know(this)
         model = YtModel(lifecycleScope)
         // (Neon Tokyo OS: a phone that stops casting closes the video it sent: back to the page
@@ -140,7 +141,7 @@ class YouTubeActivity : ComponentActivity() {
                     model.refreshResume()
                 }
                 if (model.pop()) {
-                    lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+                    lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
                     return
                 }
                 if (model.tab.value != YtTab.Home) { model.tab.value = YtTab.Home; return }
@@ -303,7 +304,7 @@ class YouTubeActivity : ComponentActivity() {
                     Box(sheetBack) {
                         com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = {
                             model.partySheet.value = false
-                            lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+                            lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
                         })
                     }
                     val toast by model.toast.collectAsState()
@@ -400,7 +401,7 @@ class YouTubeActivity : ComponentActivity() {
         if (alone) { finish(); return }
         model.popTo { it == YtScreen.Player }
         model.refreshResume()
-        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
     }
 
     /** The corner video, in its own scope so what plays is read only here (OS app only). */
@@ -445,7 +446,7 @@ class YouTubeActivity : ComponentActivity() {
         // row) itself; the feed's last card under it would pull the focus into the hidden feed
         // first (run 326: More's menu closed onto Play, so Right went to Next)
         if (NeonOs.active && model.stack.value.lastOrNull() == YtScreen.NowPlaying) return
-        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
     }
 
     /** Neon Tokyo OS: a video (not a song) asked into the queue while nothing plays at all. */
@@ -648,7 +649,10 @@ class YouTubeActivity : ComponentActivity() {
                 YtLocalLists.dropList(key)
                 model.toast("“${name.take(40)}” deleted from this TV")
             } }
-            com.lumera.app.youtube.ui.CardAction.Forget -> {
+            com.lumera.app.youtube.ui.CardAction.Forget -> if (NeonOs.active && video.id == YtSession.CARD) {
+                YtSession.forget()
+                model.toast("That music is let go")
+            } else {
                 LocalResume.remove(video.id)
                 model.toast("Removed from History on this TV")
             }
@@ -863,7 +867,7 @@ class YouTubeActivity : ComponentActivity() {
 
     private fun closeAddSheet() {
         model.pendingAdd.value = null
-        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() } }
+        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
     }
 
     private fun choose(choice: QueueChoice) {
@@ -901,6 +905,13 @@ class YouTubeActivity : ComponentActivity() {
             miniGrowing.value = false
             YtPlayback.playMix(this, songs)
             model.push(YtScreen.NowPlaying)
+            return
+        }
+        // Neon Tokyo OS: the way back to the music as it was left, its queue and its place with it
+        if (NeonOs.active && video.id == YtSession.CARD) {
+            mini.value = false
+            miniGrowing.value = false
+            if (YtPlayback.goOn(this)) model.push(YtScreen.NowPlaying) else model.toast("That music is no longer on this TV")
             return
         }
         // Neon Tokyo OS: an artist's mix from "Mixed for you": one of their songs heard here and its

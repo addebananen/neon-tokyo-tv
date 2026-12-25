@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -2469,7 +2471,70 @@ object YtPlayback {
     fun onlineNow(): Boolean = online()
 
     /** Neon Tokyo OS: the box known before anything plays, so [onlineNow] can tell. */
-    fun know(context: Context) { if (app == null) app = context.applicationContext }
+    fun know(context: Context) {
+        if (app == null) app = context.applicationContext
+        if (com.lumera.app.os.NeonOs.active) watchSession()
+    }
+
+    // ---- Neon Tokyo OS: the music kept as it is, to go back to ([YtSession]) ----
+
+    private var sessionWatch: Job? = null
+
+    /** Each new song or change to its queue kept a moment later, while music plays. */
+    private fun watchSession() {
+        if (sessionWatch != null) return
+        sessionWatch = scope.launch {
+            _state.distinctUntilChanged { a, b ->
+                a.video?.id == b.video?.id && a.songMode == b.songMode && a.upNext === b.upNext && a.queued == b.queued &&
+                    a.shuffled == b.shuffled && a.repeat == b.repeat && a.addedBy === b.addedBy
+            }.collectLatest { s ->
+                YtSession.playing(s.songMode && s.video != null)
+                if (!s.songMode || s.video == null) return@collectLatest
+                delay(3_000)
+                sessionNow()?.let { YtSession.keep(it) }
+            }
+        }
+    }
+
+    private fun sessionNow(): YtSession.Kept? {
+        val s = _state.value
+        val v = s.video?.takeIf { s.songMode && s.problem == null } ?: return null
+        return YtSession.Kept(
+            song = v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }, durationMs = if (v.durationMs > 0) v.durationMs else exo?.duration?.takeIf { it > 0 } ?: 0L),
+            upNext = s.upNext.take(100), queued = s.queued.coerceAtMost(100), hand = synchronized(byHand) { byHand.toSet() }, addedBy = s.addedBy,
+            radio = musicRadio.take(100), radioFor = musicRadioFor, heard = synchronized(radioHeard) { radioHeard.toList() }.takeLast(300), mix = mixSeedsNow,
+            repeat = s.repeat, shuffled = s.shuffled, order = unshuffled?.take(300), party = YtParty.info.value?.code, at = System.currentTimeMillis()
+        )
+    }
+
+    /**
+     * The music as it was left ([YtSession]): the song from its place, the queue, the radio and the
+     * modes; a party's room opened again with it, where it still stands, so its guests' phones find
+     * their songs waiting. False: there is nothing to go back to.
+     */
+    fun goOn(context: Context): Boolean {
+        val k = YtSession.now() ?: return false
+        val party = k.party != null && (YtParty.info.value?.code == k.party || (YtParty.info.value == null && YtParty.stillOpen(context, k.party)))
+        if (party && YtParty.info.value == null) YtParty.start(context)
+        musicShuffle = k.shuffled
+        musicRepeat = k.repeat
+        musicRadio = k.radio
+        musicRadioFor = k.radioFor
+        mixSeedsNow = k.mix
+        synchronized(byHand) { byHand.clear(); byHand.addAll(k.hand) }
+        synchronized(radioHeard) { radioHeard.clear(); radioHeard.addAll(k.heard) }
+        // (not its last seconds, where it would end as it opened)
+        val place = k.placeMs.takeIf { it > 5_000 && (k.song.durationMs <= 0 || it < k.song.durationMs - 15_000) } ?: 0L
+        if (place > 0L) startAt(k.song.id, place)
+        play(context, k.song, k.upNext.take(k.queued), music = true, fresh = false)
+        unshuffled = k.order
+        _state.update { s ->
+            if (s.video?.id != k.song.id) s
+            else s.copy(upNext = k.upNext, queued = k.queued, addedBy = if (party) k.addedBy else emptyMap())
+        }
+        Log.i("NeonYouTube", "session: goes on with ${k.song.id} at ${place / 1000} s, ${k.queued} queued, ${k.upNext.size} after it${if (party) ", the party with it" else ""}")
+        return true
+    }
 
     /** Whether the box has a network that reaches the internet now (true when it can't be told). */
     private fun online(): Boolean {
@@ -4181,8 +4246,9 @@ object YtPlayback {
                 if (played >= 10_000L) YtSeries.finished(known, seriesAfter(id).firstOrNull())
             } else LocalResume.put(known, pos, played)
         }
-        // (a song's place is no place to go on from: [maybeKeepListen] tells YouTube it was heard)
-        if (com.lumera.app.os.NeonOs.active && _state.value.songMode) return
+        // (a song's place is no place to go on from: [maybeKeepListen] tells YouTube it was heard;
+        // the music itself is, on this box)
+        if (com.lumera.app.os.NeonOs.active && _state.value.songMode) { YtSession.place(id, pos); return }
         scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
     }
 

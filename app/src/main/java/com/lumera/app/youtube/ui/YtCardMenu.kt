@@ -236,6 +236,8 @@ private fun actionsFor(
 ): List<Pair<CardAction, String>> = buildList {
     // (Neon Tokyo OS: "Your mix" is played, nothing more: no page, channel or list of YouTube's)
     if (video.id == com.lumera.app.youtube.MusicListens.MIX_ID) { add(CardAction.Play to "Play your mix"); add(CardAction.PageShuffle to "Shuffle your mix"); return@buildList }
+    // (the way back to the music: gone on with, or let go)
+    if (video.id == com.lumera.app.youtube.YtSession.CARD) { add(CardAction.Play to "Go on listening"); add(CardAction.Forget to "Let it go"); return@buildList }
     // (an artist's mix from "Mixed for you" likewise: function critic round 42)
     if (video.id.startsWith(com.lumera.app.youtube.MusicListens.ARTIST_MIX)) { add(CardAction.Play to "Play mix"); return@buildList }
     val singer = artistOf(video)

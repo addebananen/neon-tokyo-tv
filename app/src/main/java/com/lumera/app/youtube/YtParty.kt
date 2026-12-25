@@ -346,6 +346,11 @@ object YtParty {
         clients.forEach { runCatching { publishRaw(it, "$lobbyBase/to/$g", bytes, retained = false) } }
     }
 
+    /** Neon Tokyo OS: whether the room [code] can be opened again as it was (not ended, and within its hours). */
+    fun stillOpen(context: Context, code: String): Boolean = context.getSharedPreferences("neon_party", Context.MODE_PRIVATE).let { p ->
+        p.getString("code", null) == code && System.currentTimeMillis() - p.getLong("made", 0) < TimeUnit.HOURS.toMillis(ROOM_HOURS)
+    }
+
     /** The same room for 12 hours, even if the app restarts in between; a new one after. */
     private fun roomCode(ctx: Context): String {
         val prefs = ctx.getSharedPreferences("neon_party", Context.MODE_PRIVATE)
