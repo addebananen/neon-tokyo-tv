@@ -115,6 +115,7 @@ class YouTubeActivity : ComponentActivity() {
         applyIntent(intent)
         if (NeonOs.active) watchNetwork()
         if (NeonOs.active) lifecycleScope.launch { YtCast.stopped.collect { id -> castStopped(id) } }
+        if (NeonOs.active) lifecycleScope.launch { YtMoveIn.said.collect { model.toast(it) } }
         if (NeonOs.active) lifecycleScope.launch { YtGuest.on.collect { if (model.ready && model.guestTurned()) guestTurned(it) } }
         // (Neon Tokyo OS: a premiere asked to be reminded of says so as it begins, here and in the
         // Control Center's notices: function critic round 17)
@@ -356,10 +357,25 @@ class YouTubeActivity : ComponentActivity() {
                                 if (!NeonOs.active) model.tab.value = YtTab.Home
                                 model.resetAll()
                                 if (NeonOs.active) YtEngine.account.value?.let { model.toast("Signed in as ${it.name.ifBlank { it.email }.take(40)}") }
+                                // (and what was saved on this TV before is asked about, never over what
+                                // plays: it stands under Account too)
+                                if (model.stack.value.lastOrNull().let { it != YtScreen.Player && it != YtScreen.NowPlaying } && YtMoveIn.asks(this@YouTubeActivity)) model.push(YtScreen.MoveIn)
                                 // (Neon Tokyo OS: the video that asked for an account is asked for again)
                                 if (NeonOs.active && YtPlayback.state.value.problem?.let { YtPlayback.wantsSignIn(it) } == true) YtPlayback.retry(this@YouTubeActivity)
                             })
                             YtScreen.LinkPhone -> com.lumera.app.youtube.ui.YtLinkPhoneScreen()
+                            YtScreen.MoveIn -> com.lumera.app.youtube.ui.YtMoveInPage(
+                                onMove = {
+                                    YtMoveIn.start()
+                                    model.pop()
+                                    if (YtMoveIn.at.value != null) model.toast("Moving it to your account. You can go on watching")
+                                },
+                                onKeep = {
+                                    YtMoveIn.keepsHere(this@YouTubeActivity)
+                                    model.pop()
+                                    model.toast("It stays on this TV. Move it any time under Account")
+                                }
+                            )
                             // (on the night the channel's page stands on, not the window's bare purple:
                             // looks critic round 10, m-101)
                             is YtScreen.ChannelSearch -> Box(Modifier.fillMaxSize()) {
@@ -539,7 +555,7 @@ class YouTubeActivity : ComponentActivity() {
     private fun MiniCorner(top: YtScreen?) {
         val now by YtPlayback.state.collectAsState()
         val on = mini.value && now.video != null && !now.music &&
-            top != YtScreen.Player && top != YtScreen.NowPlaying && top != YtScreen.SignIn && top != YtScreen.LinkPhone
+            top != YtScreen.Player && top != YtScreen.NowPlaying && top != YtScreen.SignIn && top != YtScreen.LinkPhone && top != YtScreen.MoveIn
         LaunchedEffect(mini.value, now.video == null, now.music) {
             if (mini.value && (now.video == null || now.music)) { mini.value = false; miniGrowing.value = false }
         }
@@ -1701,11 +1717,18 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.hasExtra("account_test") == true && ciBox) {
             val name = intent.getStringExtra("account_test").orEmpty()
             val refuses = intent.getBooleanExtra("account_refuses", false)
+            val moves = intent.getBooleanExtra("account_moves", false)
             intent.removeExtra("account_test")
             lifecycleScope.launch {
                 val s = YtEngine.standIn
                 if (s != null && s.account.name == name) { s.refuses = refuses; return@launch }
-                android.util.Log.i("NeonYouTube", "stand-in account: ${if (YtEngine.standInFor(name, refuses)) "ready" else "not made"}")
+                val made = YtEngine.standInFor(name, refuses)
+                android.util.Log.i("NeonYouTube", "stand-in account: ${if (made) "ready" else "not made"}")
+                // (`--ez account_moves true`: with things saved on this TV before, asked about as after a real sign-in)
+                if (made && moves) {
+                    YtEngine.standIn?.leaveOnThisTv()
+                    if (YtMoveIn.asks(this@YouTubeActivity)) model.push(YtScreen.MoveIn)
+                }
             }
         }
         if (intent?.hasExtra("account_lost") == true && ciBox) { YtEngine.loseForTest(intent.getStringExtra("account_lost").orEmpty()); intent.removeExtra("account_lost") }
@@ -1912,7 +1935,7 @@ class YouTubeActivity : ComponentActivity() {
                 return playFresh
             }
             val top = model.stack.value.lastOrNull()
-            if (top == YtScreen.Player || top == YtScreen.NowPlaying || top == YtScreen.SignIn || top == YtScreen.LinkPhone ||
+            if (top == YtScreen.Player || top == YtScreen.NowPlaying || top == YtScreen.SignIn || top == YtScreen.LinkPhone || top == YtScreen.MoveIn ||
                 model.partySheet.value || model.pendingAdd.value != null || com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) return false
             playHeld?.cancel()
             playFresh = true

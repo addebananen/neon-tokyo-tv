@@ -319,7 +319,7 @@ internal object MusicListens {
      * Whose the kept seeds are, as stored: the start of a SHA-256 of the account's key, never the
      * key itself (function critic round 32 found a String hash, easy to match to an address).
      */
-    private fun seedOwner(key: String): String = runCatching {
+    internal fun seedOwner(key: String): String = runCatching {
         val d = java.security.MessageDigest.getInstance("SHA-256").digest(("neon-seeds:" + key).toByteArray(Charsets.UTF_8))
         "s" + d.take(10).joinToString("") { "%02x".format(it) }
     }.getOrDefault("s0")

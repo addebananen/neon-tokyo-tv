@@ -616,6 +616,7 @@ object YtEngine {
 
     /** Saves a whole playlist to the account's library. */
     suspend fun savePlaylist(item: YtVideo): Boolean {
+        standIn?.let { s -> return s.save(item).told { YtChange.Lists } }
         item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).act().blockingSubscribe() }.isSuccess.also { if (it) YtLists.idOf(item)?.let { l -> savedLists = savedLists + l } }.told { YtChange.Lists } } }
         // Neon Tokyo OS: a YouTube Music card carries no engine item (function critic round 8: Save
         // always failed on them): its list's own id is saved, an album's being the list its Play

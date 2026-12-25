@@ -22,6 +22,7 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
     private val channels = ArrayList<YtVideo>()
     private val fresh = HashSet<String>()
     private val news = ArrayList<YtVideo>()
+    @Volatile private var everything = emptyList<YtVideo>()
 
     /** Reads what it is made of. False: the searches brought too little. */
     suspend fun fill(): Boolean {
@@ -32,6 +33,7 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
             }
         }
         val all = found.values.toList()
+        everything = all
         if (all.size < 24) { Log.w("NeonYouTube", "stand-in account: only ${all.size} videos found"); return false }
         // (every fourth of them for each, so no two rows are the same)
         fun every(n: Int, max: Int) = all.filterIndexed { i, _ -> i % 4 == n }.take(max).toMutableList()
@@ -43,14 +45,16 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
             lists["PLstandin0harbourdays"] = Listed("Harbour Days", true, every(3, 9))
             lists["PLstandin0paperlanterns"] = Listed("Paper Lanterns", false, every(0, 7).asReversed().toMutableList())
             all.filter { it.channelId?.startsWith("UC") == true && it.channel.isNotBlank() }.distinctBy { it.channelId }.take(12).forEachIndexed { i, v ->
-                channels += YtVideo(v.channelId!!, v.channel, "", v.channel, v.channelId, v.thumb, 0, null, 0, false, false, false, YtVideo.Kind.Channel, null, -1, null)
-                if (i < 3) fresh += v.channelId
+                channels += channel(v)
+                if (i < 3) fresh += v.channelId!!
             }
             news += all.filter { v -> channels.any { it.id == v.channelId } }.take(30)
         }
         Log.i("NeonYouTube", "stand-in account: ${all.size} videos, ${channels.size} channels, ${lists.size} playlists")
         return true
     }
+
+    private fun channel(of: YtVideo) = YtVideo(of.channelId!!, of.channel, "", of.channel, of.channelId, of.thumb, 0, null, 0, false, false, false, YtVideo.Kind.Channel, null, -1, null)
 
     fun hasNews(channel: String): Boolean = channel in fresh
 
@@ -68,11 +72,24 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
     @Synchronized fun slots(video: String): List<YtPlaylistSlot> = lists.filter { it.value.own && it.key != YtLists.LIKES }.map { (id, l) -> YtPlaylistSlot(id, l.title, l.items.any { it.id == video }) }
 
     private inline fun takes(does: () -> Unit): Boolean { if (!refuses) synchronized(this) { does() }; return !refuses }
-    private fun known(id: String): YtVideo = (seen + news + lists.values.flatMap { it.items }).firstOrNull { it.id == id } ?: YtVideo.bare(id)
+    private fun known(id: String): YtVideo = (seen + news + lists.values.flatMap { it.items } + everything).firstOrNull { it.id == id } ?: YtVideo.bare(id)
 
     fun keepIn(list: String, id: String, on: Boolean) = takes { lists[list]?.items?.let { l -> l.removeAll { it.id == id }; if (on) l.add(0, known(id)) } }
     fun like(v: YtVideo, on: Boolean) = takes { lists[YtLists.LIKES]?.items?.let { l -> l.removeAll { it.id == v.id }; if (on) l.add(0, v) } }
-    fun subscribe(id: String, on: Boolean) = takes { if (!on) { channels.removeAll { it.id == id }; news.removeAll { it.channelId == id } } }
+    fun subscribe(id: String, on: Boolean) = takes {
+        channels.removeAll { it.id == id }
+        if (!on) news.removeAll { it.channelId == id } else everything.firstOrNull { it.channelId == id }?.let { channels.add(0, channel(it)) }
+    }
+    fun save(card: YtVideo) = takes { YtLists.idOf(card)?.let { lists[it] = Listed(card.title, false, ArrayList()) } }
+
+    /** Saved on this TV as if before the sign-in, of videos the account has nothing to do with: what [YtMoveIn] is to move. */
+    fun leaveOnThisTv() {
+        val free = everything.filter { v -> synchronized(this) { seen.none { it.id == v.id } && lists.values.none { l -> l.items.any { it.id == v.id } } } }
+        free.take(4).forEach { YtLocalLists.set(YtLocalLists.WATCH_LATER, it, true) }
+        free.drop(4).take(3).forEach { YtLocalLists.set(YtLocalLists.LIKED, it, true) }
+        free.drop(7).take(3).let { if (it.isNotEmpty()) YtLocalLists.newListOf("Slow evenings", it) }
+        free.filter { v -> v.channelId?.startsWith("UC") == true && channels.none { it.id == v.channelId } }.distinctBy { it.channelId }.take(2).forEach { if (!YtFollows.isFollowed(it.channelId)) YtFollows.toggle(it.channelId!!, it.channel, it.thumb) }
+    }
     fun forget(id: String) = takes { seen.removeAll { it.id == id } }
     fun rename(list: String, name: String) = takes { lists[list]?.title = name }
     fun drop(list: String) = takes { lists.remove(list) }

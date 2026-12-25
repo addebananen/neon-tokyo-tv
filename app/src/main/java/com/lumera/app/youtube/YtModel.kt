@@ -391,6 +391,8 @@ sealed interface YtScreen {
     data object SignIn : YtScreen
     /** Neon Tokyo OS: the code for "Link with TV code" in a phone's YouTube app. */
     data object LinkPhone : YtScreen
+    /** Neon Tokyo OS: just signed in, with things saved on this TV before: are they to go to the account ([YtMoveIn])? */
+    data object MoveIn : YtScreen
     /** Neon Tokyo OS: a search in one channel's videos, from its page. */
     data class ChannelSearch(val channelId: String, val title: String) : YtScreen
     /** Neon Tokyo OS: a YouTube Music page: an album, a playlist or an artist ([YtMusicApi]). */

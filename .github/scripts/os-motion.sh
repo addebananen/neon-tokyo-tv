@@ -2312,6 +2312,34 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   yta --es tab account; sleep 5
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
   yshot yt-in-account
+  # (another one signs in, with things saved on this TV before: asked where they are to be, kept here,
+  # then moved from Account after all, one by one, till none is left)
+  n=$(yt_log | grep -c "stand-in account: ready" || true)
+  yta --es account_test "'Ola Berg'" --ez account_moves true
+  for i in $(seq 1 50); do [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$n" ] && break; sleep 1; done
+  sleep 3
+  yshot yt-in-move
+  if yt_log | grep -q "move in: asked"; then
+    key DPAD_DOWN; sleep 0.6; key DPAD_CENTER; sleep 1.5
+    yshot yt-in-move-kept
+    key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1
+    for i in 1 2 3; do key DPAD_DOWN; sleep 0.4; done
+    yshot yt-in-move-row
+    key DPAD_CENTER; sleep 1.6
+    yshot yt-in-moving
+    for i in $(seq 1 25); do yt_log | grep -q "move in: .* taken" && break; sleep 1; done
+    sleep 1; yshot yt-in-moved
+    m=$(yt_log | grep "move in: .* taken" | tail -n 1 | sed 's/.*move in: //')
+    case "$m" in
+      "") echo "::warning::What was saved on this TV was never moved to the account (the row under Account not reached?)" ;;
+      *) [ "$(echo "$m" | cut -d' ' -f1)" = "$(echo "$m" | cut -d' ' -f3)" ] || echo "::warning::Not all that was saved on this TV went to the account: $m" ;;
+    esac
+    yta --es tab library; sleep 6
+    key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
+    yshot yt-in-moved-library
+  else
+    echo "::warning::Signed in with things saved on this TV before, it was not asked where they are to be"
+  fi
   yta --es account_test "''"; sleep 3
   # (and one signed out by Google: said once, and where to sign in again)
   yta --es account_lost "'Mira Vale'"; sleep 2
@@ -2322,7 +2350,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
 else
   echo "::warning::The account made for the test never came ($(yt_log | grep "stand-in account" | tail -n 1 | cut -c1-200))"
 fi
-yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched" | tail -n 60 > "$OUT/yt-in.txt" 2>&1 || true
+yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched|move in: " | tail -n 90 > "$OUT/yt-in.txt" 2>&1 || true
 fi
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 [ -n "${YT_LIVE_PID:-}" ] && { kill "$YT_LIVE_PID" 2> /dev/null; rm -f "$YT_LIVE"; }

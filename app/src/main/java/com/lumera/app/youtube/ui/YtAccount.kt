@@ -111,6 +111,13 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     // the screen's foot, the focused row held about half way down: the list ran cut flat at
     // both ends; looks critic round 23)
     val os = com.lumera.app.os.NeonOs.active
+    // (Neon Tokyo OS: what was saved on this TV before the sign-in, to go to the account when asked
+    // for: [YtMoveIn]; its row stays once it has all gone, with the focus on it)
+    val moving by com.lumera.app.youtube.YtMoveIn.at.collectAsState()
+    var moved by remember(account?.key) { mutableStateOf(false) }
+    if (moving != null) androidx.compose.runtime.SideEffect { moved = true }
+    val waiting = remember(account?.key, guest, moving == null) { if (os && account != null && !guest && moving == null) com.lumera.app.youtube.YtMoveIn.now() else null }
+
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     // (said once it is on screen: the CI walk reads it when the screen's text can't be read)
     if (os) androidx.compose.runtime.LaunchedEffect(Unit) { android.util.Log.i("NeonYouTube", "account page shown") }
@@ -195,6 +202,30 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             item(key = "acc-${other.key}") {
                 SettingRow(osEn("Byt till ${other.name}", "Switch to ${other.name}"), other.email) {
                     scope.launch { YtEngine.switchAccount(other); model.resetAll(); rev++ }
+                }
+            }
+        }
+        if (os && !guest && account != null && on(AccountPart.Accounts) && (moving != null || moved || (waiting?.size ?: 0) > 0)) item(key = "move-in") {
+            val m = moving
+            val left = waiting?.size ?: 0
+            // (one row throughout, so the focus stays on it as what it says changes)
+            SettingRow(
+                when {
+                    m != null -> if (m.stopping) "Stopping\u2026" else "Moving to your account  \u00B7  ${m.done} of ${m.of}"
+                    left > 0 -> if (moved) "Move the rest to your account" else "Move what\u2019s saved on this TV to your account"
+                    else -> "All that was saved here is in your account"
+                },
+                when {
+                    m != null -> "OK stops it: what hasn\u2019t been moved stays on this TV"
+                    left > 0 -> waiting?.lines()?.joinToString("  \u00B7  ") { (n, what) -> "$n $what" }
+                    else -> "See it in your Library"
+                },
+                opens = m == null && left == 0
+            ) {
+                when {
+                    m != null -> com.lumera.app.youtube.YtMoveIn.stop()
+                    left > 0 -> com.lumera.app.youtube.YtMoveIn.start()
+                    else -> model.tab.value = com.lumera.app.youtube.YtTab.Library
                 }
             }
         }
