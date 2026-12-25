@@ -217,7 +217,7 @@ internal fun ChannelHeader(
                     // (Neon Tokyo OS: Play all only once there is something to play: on a page that
                     // never came it took the focus and did nothing; function critic round 10)
                     if (videos.isNotEmpty() || !com.lumera.app.os.NeonOs.active) Box(Modifier.focusRequester(play)) {
-                        TextChip("Play all", lit = true, icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow) { if (videos.isNotEmpty()) onPlayAll(videos, false) }
+                        TextChip(if (com.lumera.app.os.NeonOs.active) "Play all" else "\u25B6  Play all", lit = true, icon = if (com.lumera.app.os.NeonOs.active) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null) { if (videos.isNotEmpty()) onPlayAll(videos, false) }
                     }
                     if (videos.size > 1) TextChip("Shuffle") { onPlayAll(videos, true) }
                     val on = subscribed

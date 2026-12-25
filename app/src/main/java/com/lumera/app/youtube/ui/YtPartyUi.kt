@@ -62,7 +62,11 @@ import kotlinx.coroutines.delay
  * with their songs still to come).
  */
 @Composable
-internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit, onKeep: (List<com.lumera.app.youtube.YtVideo>) -> Unit = {}) {
+internal fun OsPartySheet(
+    visible: Boolean, onClose: () -> Unit,
+    /** Its songs kept as a playlist: whether they are (or are being saved) */
+    onKeep: (List<com.lumera.app.youtube.YtVideo>) -> Boolean = { false }
+) {
     val party by YtParty.info.collectAsState()
     val over by YtParty.over.collectAsState()
     LaunchedEffect(visible) { if (!visible && over != null) { delay(400); YtParty.overSeen() } }
@@ -276,7 +280,7 @@ private val RULE_ROW = 35.dp
 
 /** Neon Tokyo OS: the party is over: its songs' covers in a row, and the way to keep them as a playlist. */
 @Composable
-private fun PartyOver(over: YtParty.Over, onKeep: () -> Unit, onClose: () -> Unit) {
+private fun PartyOver(over: YtParty.Over, onKeep: () -> Boolean, onClose: () -> Unit) {
     val keep = remember { FocusRequester() }
     var has by remember { mutableStateOf(false) }
     // (kept: the same sheet says so and where they are, before it goes: looks critic round 44, m-170)
@@ -302,7 +306,7 @@ private fun PartyOver(over: YtParty.Over, onKeep: () -> Unit, onClose: () -> Uni
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (kept) TextChip("Done", lit = true, modifier = Modifier.focusRequester(keep), onClick = onClose)
             else {
-                TextChip("Keep it as a playlist", lit = true, modifier = Modifier.focusRequester(keep)) { onKeep(); kept = true }
+                TextChip("Keep it as a playlist", lit = true, modifier = Modifier.focusRequester(keep)) { if (onKeep()) kept = true }
                 TextChip("Done", onClick = onClose)
             }
         }

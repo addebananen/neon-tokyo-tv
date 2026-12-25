@@ -165,9 +165,7 @@ fun YtSearch(
             model.channelTitles[channel.channelId].orEmpty().filter { t -> val l = t.lowercase(); words.all { it in l } }
                 .map { t -> withoutOwnName(t, channel.title).take(60) }.distinct().take(6)
         } else emptyList()
-        // (and none at all once its results stand at the right, where those same titles are whole:
-        // looks critic round 44, m-112)
-        suggestions = if (com.lumera.app.os.NeonOs.active && channel != null) (if (query.trim().length < 2) own else emptyList()) else if (own.size >= 6) own else (own + YtEngine.suggestions(query).filter { s -> own.none { it.equals(s, true) } }).take(6)
+        suggestions = if (own.size >= 6 || (com.lumera.app.os.NeonOs.active && channel != null)) own else (own + YtEngine.suggestions(query).filter { s -> own.none { it.equals(s, true) } }).take(6)
     }
     // ...and so do the results, once you stop typing for a moment
     LaunchedEffect(query) {
@@ -294,7 +292,9 @@ fun YtSearch(
             Spacer(Modifier.height(10.dp))
             val showingHistory = query.isBlank()
             val guestNow by com.lumera.app.youtube.YtGuest.on.collectAsState()
-            val lines = if (showingHistory) history.take(6) else suggestions
+            // (a channel's own titles only until its results stand at the right, where the same ones are
+            // whole: looks critic round 44, m-112)
+            val lines = if (showingHistory) history.take(6) else if (com.lumera.app.os.NeonOs.active && channel != null && results.rows.isNotEmpty()) emptyList() else suggestions
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (showingHistory && lines.isNotEmpty()) item(key = "h") {
                     Text(osEn("SENASTE SÖKNINGAR", "RECENT SEARCHES"), style = YtType.eyebrow(10.sp), modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))

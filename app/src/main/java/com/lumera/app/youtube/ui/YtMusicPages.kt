@@ -213,7 +213,7 @@ private fun AlbumPage(
                         // (the room the cover leaves under the words, so the buttons end on its foot)
                         if (osHead) Spacer(Modifier.weight(1f))
                         if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TextChip("Play", lit = true, icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, false) }
+                            TextChip(if (osHead) "Play" else "\u25B6  Play", lit = true, icon = if (osHead) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, false) }
                             TextChip("Shuffle") { onPlay(page.songs, true) }
                             // (Neon Tokyo OS: the album's or playlist's own radio, and Save, as YouTube
                             // Music's header has them: function critic round 9 found Play and Shuffle alone)

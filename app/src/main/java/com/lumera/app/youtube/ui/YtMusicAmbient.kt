@@ -63,13 +63,15 @@ import kotlin.math.sin
 @Composable
 internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, tone: () -> Color, pos: () -> Long, dur: () -> Long) {
     // (their picture was asked for by Now Playing itself: [ArtistBehind])
-    val artist = now.video?.takeIf { now.music }?.channelId
+    val artist = (now.video?.channelId ?: now.channelId)?.takeIf { now.music }
     AnimatedVisibility(shown, enter = fadeIn(tween(1200)), exit = fadeOut(tween(260))) {
         val drift = rememberInfiniteTransition(label = "ambient")
         val t by drift.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(48_000, easing = LinearEasing)), label = "drift")
         val breathe by drift.animateFloat(1f, 1.025f, infiniteRepeatable(tween(6_000), RepeatMode.Reverse), label = "breathe")
         val video = now.video
         val words by produceState<YtLyrics?>(null, video?.id) {
+            // (the last song's words gone at once, never large over the next one's name)
+            value = null
             value = video?.let { runCatching { LyricsFinder.find(it, now.title, now.channel) }.getOrNull() }
         }
         Box(
@@ -163,6 +165,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     var settled by remember(video?.id) { androidx.compose.runtime.mutableStateOf(false) }
                     androidx.compose.runtime.LaunchedEffect(video?.id) { kotlinx.coroutines.delay(8_000); settled = true }
                     val sing = com.lumera.app.os.NeonOs.active && timed != null && settled && !partyOn
+                    androidx.compose.runtime.LaunchedEffect(sing) { if (sing) android.util.Log.i("NeonYouTube", "rest: the words large") }
                     val name: @Composable (Boolean) -> Unit = { small ->
                         Column(Modifier.fillMaxWidth()) {
                             CutText(

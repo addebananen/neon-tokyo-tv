@@ -1419,7 +1419,8 @@ key DPAD_CENTER; sleep 1.8
 yshot yt-shorts-more
 # "Play one after another" is its second row: on, a Short that ends goes on to the next by itself
 key DPAD_DOWN DPAD_CENTER; sleep 1
-key BACK; sleep 1
+# (More closed, then the Short's own buttons: while they are up a Short stays)
+key BACK; sleep 1; key BACK; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 4000 > /dev/null 2>&1
 sleep 9
 yt_log | grep -E "shorts: (one after|each loop|.* over, on by itself|next )" | tail -n 4 > "$OUT/yt-shorts-flow.txt" 2>&1 || true
@@ -1468,11 +1469,11 @@ else
   echo "::warning::Hours with no key did not ask Still watching"
 fi
 yt_log | grep "night: " | tail -n 8 > "$OUT/yt-night.txt" 2>&1 || true
-# After ten in the evening the sleep timer stands among the player's buttons, right after Next: OK
+# After ten in the evening the sleep timer stands among the player's buttons, left of Previous: OK
 # sets 15 min, five more step it round to off (gap critic, 25 Dec)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez bedtime true > /dev/null 2>&1; sleep 1
 key DPAD_CENTER; sleep 1.2
-key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.8
+key DPAD_LEFT; sleep 0.5; key DPAD_LEFT; sleep 0.8
 key DPAD_CENTER; sleep 1
 yshot yt-bedtime
 yt_log | grep "sleep timer: " | tail -n 1 > "$OUT/yt-bedtime.txt" 2>&1 || true
@@ -1480,7 +1481,7 @@ if grep -q "sleep timer: 15 min" "$OUT/yt-bedtime.txt"; then
   for i in 1 2 3 4 5; do key DPAD_CENTER; sleep 0.3; done; sleep 0.8
   yt_log | grep "sleep timer: " | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer did not step round to off from the deck"
 else
-  echo "::warning::In the evening the sleep timer did not stand after Next on the deck"
+  echo "::warning::In the evening the sleep timer did not stand before Previous on the deck"
 fi
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez bedtime false > /dev/null 2>&1
 key BACK; sleep 1
@@ -1923,9 +1924,6 @@ sleep 3
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1
 sleep 7
 yshot ytm-rest
-# (8 s in, a song with timed words gives its room to them: its name small, the line sung large)
-sleep 6
-yshot ytm-rest-words
 yt_log | grep "artist picture: " | tail -n 3 > "$OUT/ytm-rest-picture.txt" 2>&1 || true
 grep -q "artist picture: found" "$OUT/ytm-rest-picture.txt" || echo "::warning::The resting screen has no artist's picture behind the words"
 # (a media key wakes it and acts at once: Pause pauses, the shot shows it woken; Play plays on
@@ -1961,6 +1959,13 @@ key DPAD_CENTER; sleep 0.8; key DPAD_CENTER; sleep 2
 yshot ytm-party-over
 key DPAD_CENTER; sleep 2
 yshot ytm-party-kept
+# (Done; then the rest with no party on: 8 s in, a song with timed words gives its room to them, its
+# name small and the line sung large; the first key only wakes it)
+key DPAD_CENTER; sleep 1.5
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1; sleep 14
+yshot ytm-rest-words
+yt_log | grep -q "rest: the words large" || echo "::warning::At rest a song with timed words did not give them the room"
+key DPAD_UP; sleep 1
 yt_log | grep -E "party over: |on this TV: 'Party" | tail -n 3 > "$OUT/ytm-party-over.txt" 2>&1 || true
 grep -q "party over: [1-9]" "$OUT/ytm-party-over.txt" || echo "::warning::Ending the party from its sheet offered no songs to keep"
 grep -q "on this TV: 'Party" "$OUT/ytm-party-over.txt" || echo "::warning::The party's songs were not kept as a playlist on this TV"

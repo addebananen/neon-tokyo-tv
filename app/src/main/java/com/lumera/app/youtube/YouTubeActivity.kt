@@ -797,17 +797,17 @@ class YouTubeActivity : ComponentActivity() {
      * Neon Tokyo OS: [songs] kept as a playlist called after [what] and the day: the account's own,
      * private, when signed in, else this TV's. [word] names them in the toasts.
      */
-    private fun keepAsPlaylist(songs: List<YtVideo>, what: String, word: String) {
+    private fun keepAsPlaylist(songs: List<YtVideo>, what: String, word: String): Boolean {
         val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date())
         // (signed in: a new private playlist of the account's, the first song in it as it is
         // made, the rest added one by one; function critic round 24)
         if (YtEngine.account.value != null) {
-            if (saveQueueJob?.isActive == true) return
+            if (saveQueueJob?.isActive == true) { model.toast("One playlist is still being saved"); return false }
             // (the time in its name, and the new one found as the list that wasn't there before:
             // two saves on one day found the first one's list; function critic round 25)
             val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
             val name = "$what, $day $time"
-            val first = songs.firstOrNull() ?: return
+            val first = songs.firstOrNull() ?: return false
             // (on the app's own scope, not this screen's: leaving YouTube while 200 songs go in
             // one by one cut the list short; function critic round 27)
             saveQueueJob = saveScope.launch {
@@ -832,7 +832,7 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast(if (id == null && songs.size > 1) "Saved \u201C$name\u201D with its first song: YouTube didn\u2019t say where the rest go"
                     else "Saved as \u201C$name\u201D in your playlists: ${if (kept == 1) "1 song" else "$kept songs"}")
             }
-            return
+            return true
         }
         val made = com.lumera.app.youtube.YtLocalLists.newListOf("$what, $day", songs)
         val kept = made?.let { com.lumera.app.youtube.YtLocalLists.items(it.first).size } ?: 0
@@ -841,6 +841,7 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.YtLocalLists.lists().size >= com.lumera.app.youtube.YtLocalLists.MAX_LISTS -> "This TV keeps ${com.lumera.app.youtube.YtLocalLists.MAX_LISTS} playlists: delete one first"
             else -> "Not saved, try again"
         })
+        return made != null
     }
 
     /** Neon Tokyo OS: a TV playlist asked to be deleted, and when: a second ask within 5 s deletes it. */
@@ -1122,6 +1123,7 @@ class YouTubeActivity : ComponentActivity() {
     private fun playVideos(videos: List<YtVideo>, shuffle: Boolean, uploadsAfter: Boolean = true, kept: List<YtVideo> = emptyList()) {
         val list = if (shuffle) videos.shuffled() else videos
         val first = list.firstOrNull() ?: return
+        YtPlayback.evening(emptyList())
         mini.value = false
         miniGrowing.value = false
         // (in order, the first plays as part of the channel's uploads list, UU…: once the row's
@@ -1151,6 +1153,8 @@ class YouTubeActivity : ComponentActivity() {
         // (and a video played now keeps the videos queued by hand after it, as the songs are kept:
         // "Add to queue" then another video from Home lost the whole queue; function critic round 40)
         val own = keptQueue(video, asMusic)
+        // (picked by itself, it is no longer one of the evening "Play something" dealt)
+        YtPlayback.evening(emptyList())
         // (an episode picked from a row or a playlist: the episodes after it follow in their own
         // order, whatever way the row runs, a channel's newest first above all: gap critic, 25 Dec)
         val oneList = row != null && row.items.size > 1 && row.items.all { it.playlistId != null && it.playlistId == video.playlistId }
@@ -1505,6 +1509,11 @@ class YouTubeActivity : ComponentActivity() {
                     delay(3_000)
                     if (!YtPlayback.onlineNow()) offlineSaid()
                 }
+            }
+            // (and back, whenever it is checked to reach the internet: a router that took longer than
+            // the ten seconds below left "Offline" up for good; code critic, 25 Dec)
+            override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                if (YtPlayback.netAway.value != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) && YtPlayback.onlineNow()) YtPlayback.netAway(null)
             }
             override fun onAvailable(network: android.net.Network) {
                 if (skip) { skip = false; return }

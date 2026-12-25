@@ -91,6 +91,10 @@ import kotlinx.coroutines.flow.filter
 /** Where a card reports that it took focus, so focus can come back to it after the player closes. */
 /** Neon Tokyo OS: the card in focus says what holding OK on it does (the first visits: YtBrowse's HoldHint). */
 internal val holdHintOn = androidx.compose.runtime.mutableStateOf(false)
+/** A card whose menu has Play next and a playlist to save to, and whose own line has room to say so. */
+internal fun holdHintFits(v: YtVideo): Boolean =
+    v.playable && !v.isShorts && (v.channel.isNotBlank() || v.subtitle.isNotBlank()) &&
+        v.id != com.lumera.app.youtube.MusicListens.MIX_ID && v.id != com.lumera.app.youtube.YtSession.CARD && !v.id.startsWith(com.lumera.app.youtube.MusicListens.ARTIST_MIX)
 val LocalFocusSink = androidx.compose.runtime.staticCompositionLocalOf<(FocusRequester) -> Unit> { {} }
 /** False while a screen (a video, the music, a channel) covers the tabs: loops under it pause. */
 val LocalTabsShown = androidx.compose.runtime.compositionLocalOf { true }
@@ -765,7 +769,7 @@ fun YtCard(
             // before its dots: looks critic round 36 found "Neon City Pop (…", m-108)
             var cutSub by remember(subLine) { mutableStateOf<String?>(null) }
             // (Neon Tokyo OS: the first visits' word of what holding OK does, on the card it is about)
-            val hinted = com.lumera.app.os.NeonOs.active && focused && holdHintOn.value
+            val hinted = com.lumera.app.os.NeonOs.active && focused && holdHintOn.value && holdHintFits(video)
             if (hinted) Text("Hold OK: play next, save", style = Yt.body(11.5.sp, Color.White, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { translationY = 4.dp.toPx() * lift })
             else Text(
                 cutSub ?: subLine,

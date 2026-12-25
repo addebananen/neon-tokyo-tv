@@ -270,15 +270,18 @@ private fun HoldHint(model: YtModel, away: Boolean) {
     val at by model.focused.collectAsState()
     val hidden = away || !LocalTabsShown.current
     var shown by remember { mutableStateOf(false) }
+    var counted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(menu != null) { if (menu != null && !settings.cardMenuKnown) { settings.cardMenuKnown = true; done = true; shown = false } }
     LaunchedEffect(at?.id, hidden, done) {
-        // (a card's own line says it, so not while the large card leads, whose buttons hold too)
-        if (done || hidden || at == null || model.focusedRow == "lead") { shown = false; return@LaunchedEffect }
+        // (a card's own line says it, so not while the large card leads, whose buttons hold too, nor
+        // on a card with no such line or none of those moves: a Short, a channel, a mix)
+        if (done || hidden || model.focusedRow == "lead" || at?.let { holdHintFits(it) } != true) { shown = false; return@LaunchedEffect }
         if (!shown) { delay(2_500); shown = true }
     }
     LaunchedEffect(shown) {
         if (!shown) return@LaunchedEffect
-        settings.holdHints++
+        // (once a visit, however often the focus comes and goes within it)
+        if (!counted) { counted = true; settings.holdHints++ }
         android.util.Log.i("NeonYouTube", "hold hint shown (${settings.holdHints})")
         delay(7_000)
         done = true

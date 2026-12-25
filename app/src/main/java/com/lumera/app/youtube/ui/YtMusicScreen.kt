@@ -294,6 +294,8 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     LaunchedEffect(away != null, video?.id, now.upNext.size) {
         if (away == null) return@LaunchedEffect
         delay(400)
+        // (back while this screen was away and nothing heard of it)
+        if (YtPlayback.onlineNow()) { YtPlayback.netAway(null); return@LaunchedEffect }
         val n = YtPlayback.readyAhead()
         if (n >= 0 && YtPlayback.netAway.value != null) YtPlayback.netAway(n)
     }
@@ -338,7 +340,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
         if (tone != null) ArtWash { tone.value }
         // Neon Tokyo OS: the artist's own wide picture behind the cover, out into the empty third
         // beside it (looks critic round 44); a video's own wide picture fills that room itself
-        if (NeonOs.active) ArtistBehind(video?.takeIf { now.music }?.channelId, active, shown = cover?.contains("ytimg") != true)
+        if (NeonOs.active) ArtistBehind((video?.channelId ?: now.channelId)?.takeIf { now.music }, active, shown = cover?.contains("ytimg") != true)
 
         // Neon Tokyo OS: on the OS's own keylines (75 and 1205 of a 1280 frame) as every other
         // screen; the queue's panel gives up a little width so the song's eight buttons keep room
@@ -882,6 +884,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
             // said there for a moment first)
             if (NeonOs.active) {
                 val away by YtPlayback.netAway.collectAsState()
+                val playing = YtPlayback.state.collectAsState()
+                val stopped by remember { androidx.compose.runtime.derivedStateOf { playing.value.problem != null } }
                 val sleep by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
                 val skipped by remember { com.lumera.app.youtube.YtPlayback.state.map { it.skipped }.distinctUntilChanged() }.collectAsState(null)
                 var skipSaid by remember { mutableStateOf<String?>(null) }
@@ -919,7 +923,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
                 } else away?.let { n ->
                     Icon(Icons.Rounded.CloudOff, null, tint = Yt.Sun, modifier = Modifier.size(15.dp).align(Alignment.CenterVertically))
                     Spacer(Modifier.width(7.dp))
-                    Text(offlineLine(n), style = Yt.body(13.sp, Color.White, FontWeight.Medium), maxLines = 1)
+                    // (the song that needs the network says so itself, over this: nothing goes on then)
+                    Text(if (stopped) "Offline" else offlineLine(n), style = Yt.body(13.sp, Color.White, FontWeight.Medium), maxLines = 1)
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -933,7 +938,7 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
  * the tabs, so guests can join before any song plays. Their songs play here in turn.
  */
 @Composable
-fun PartySheet(visible: Boolean, onClose: () -> Unit, onKeep: (List<YtVideo>) -> Unit = {}) {
+fun PartySheet(visible: Boolean, onClose: () -> Unit, onKeep: (List<YtVideo>) -> Boolean = { false }) {
     // Neon Tokyo OS: the host's own sheet, with the night's rules and the guests
     if (NeonOs.active) { OsPartySheet(visible, onClose, onKeep); return }
     val party by YtParty.info.collectAsState()
