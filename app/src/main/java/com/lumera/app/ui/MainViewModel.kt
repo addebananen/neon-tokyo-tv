@@ -38,6 +38,7 @@ class MainViewModel @Inject constructor(
     private var traktConnectionJob: Job? = null
     private var loginJob: Job? = null
     private var stremioSyncJob: Job? = null
+    private var resumeSyncJob: Job? = null
 
     companion object {
         private const val TRAKT_POLL_INTERVAL_MS = 30_000L // 30 seconds
@@ -133,7 +134,8 @@ class MainViewModel @Inject constructor(
         val wasAway = !inFront
         inFront = true
         if (wasAway && traktAuthManager.isConnected.value) {
-            viewModelScope.launch(Dispatchers.IO) { runCatching { traktSyncManager.checkAndSync() } }
+            resumeSyncJob?.cancel()
+            resumeSyncJob = viewModelScope.launch(Dispatchers.IO) { runCatching { traktSyncManager.checkAndSync() } }
         }
         viewModelScope.launch(Dispatchers.IO) {
             if (stremioWatchSync.appliesNow()) stremioWatchSync.sync()
@@ -141,7 +143,12 @@ class MainViewModel @Inject constructor(
     }
 
     private suspend fun stopTraktSync() {
-        stremioSyncJob?.cancelAndJoin()
+        // (Stremio's saves by the profile's id and isn't waited for: on a slow network its request
+        // held the profile just chosen for as long as it took to give up)
+        stremioSyncJob?.cancel()
+        // (the one begun as the app came back too: on "Who's watching?" the next profile is chosen
+        // within its seconds, and got the last one's lists)
+        resumeSyncJob?.cancelAndJoin()
         traktConnectionJob?.cancelAndJoin()
         traktSyncJob?.cancelAndJoin()
     }
