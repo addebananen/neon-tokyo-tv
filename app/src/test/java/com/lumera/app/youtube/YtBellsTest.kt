@@ -27,7 +27,10 @@ class YtBellsTest {
         val (tell, known) = YtBells.heard(YtBells.Bell("UCola", "Ola Berg", null), listOf(live("one")))
         assertNull(tell)
         assertEquals("one", known.last)
-        // (and a second stream beside it changes nothing)
-        assertNull(YtBells.heard(known, listOf(live("two"), live("one"))).first)
+        // (a second one beside a round-the-clock stream is news, once, and the first never is again)
+        val (second, both) = YtBells.heard(known, listOf(live("one"), live("two")))
+        assertEquals("two", second?.id)
+        assertNull(YtBells.heard(both, listOf(live("two"), live("one"))).first)
+        assertNull(YtBells.heard(both, listOf(live("one"))).first)
     }
 }

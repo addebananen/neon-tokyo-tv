@@ -241,7 +241,9 @@ internal object LocalResume {
         finished.remove(video.id)
         cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
         touch(video.id)
-        put(video.id, posMs)
+        // (one begun and slept through at once is still there to go on with: under half a minute it
+        // is no place at all; function critic round 44)
+        put(video.id, posMs.coerceAtLeast(30_000L))
     }
 
     /** Another's set from now on, read when next asked for ([YtGuest]). */

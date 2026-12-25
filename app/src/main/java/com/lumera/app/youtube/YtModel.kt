@@ -60,11 +60,25 @@ object HomeRows {
         return if (items.isEmpty()) null else history!!.copy(title = osEn("Fortsätt titta", "Continue watching"), items = items, raw = null)
     }
 
-    /** Neon Tokyo OS: [resume] with the next episodes of what was seen to its end here first ([YtSeries]). */
+    /**
+     * [begun], newest first, with each of [next] (and when the episode before it was seen to its end)
+     * where its time puts it: last night's film goes before a series left a month ago (function
+     * critic round 44). A video whose time isn't known here (0, watched on a phone) keeps its place.
+     */
+    internal fun byTime(begun: List<YtVideo>, next: List<Pair<YtVideo, Long>>, seenAt: (String) -> Long): List<YtVideo> {
+        val out = ArrayList(begun.map { it to seenAt(it.id) })
+        next.sortedBy { it.second }.forEach { (v, at) ->
+            val older = out.indexOfFirst { it.second in 1 until at }
+            out.add(if (older >= 0) older else out.indexOfLast { it.second > 0L } + 1, v to at)
+        }
+        return out.map { it.first }
+    }
+
+    /** Neon Tokyo OS: [resume] with the next episodes of what was seen to its end here among them ([YtSeries]). */
     fun withNext(resume: YtRow?): YtRow? {
         if (!com.lumera.app.os.NeonOs.active) return resume
-        val next = YtSeries.upNext(resume?.items.orEmpty().map { it.id }.toSet())
-        return if (next.isEmpty()) resume else (resume ?: YtRow(osEn("Fortsätt titta", "Continue watching"), emptyList(), null, 0)).let { it.copy(items = next + it.items) }
+        val next = YtSeries.upNextAt(resume?.items.orEmpty().map { it.id }.toSet())
+        return if (next.isEmpty()) resume else (resume ?: YtRow(osEn("Fortsätt titta", "Continue watching"), emptyList(), null, 0)).let { r -> r.copy(items = byTime(r.items, next) { LocalResume.whenSeen(it) }) }
     }
 
     /**
@@ -416,7 +430,7 @@ class YtModel(private val scope: CoroutineScope) {
     internal fun leadNow(rows: List<YtRow>): HomeLead.Lead? {
         if (!com.lumera.app.os.NeonOs.active || rows.isEmpty()) return null
         val now = System.currentTimeMillis()
-        val fresh = HomeLead.pick(home.value.rows, homeExtras.value, now, { LocalResume.whenSeen(it) }, { LocalResume.seen(it) }, { YtSeries.waits(it.id) })
+        val fresh = HomeLead.pick(home.value.rows, homeExtras.value, now, { LocalResume.whenSeen(it) }, { LocalResume.seen(it) }, { YtSeries.waits(it.id, HomeLead.LATELY_MS) })
         val next = HomeLead.keep(lead, leadSince, fresh, rows, touched, now) { LocalResume.whenSeen(it) }
         if (next?.video?.id != lead?.video?.id) {
             leadSince = now
@@ -857,6 +871,8 @@ class YtModel(private val scope: CoroutineScope) {
     /** Neon Tokyo OS: the titles each channel's page showed this session, for its own search's suggestions. */
     val channelTitles = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
     private var channelSearched = ""
+    /** Whether [query] was asked for in this channel. */
+    fun askedIn(channelId: String, query: String): Boolean = channelSearched == "$channelId/${query.trim()}"
 
     fun searchChannel(channelId: String, title: String, query: String) {
         val q = query.trim()

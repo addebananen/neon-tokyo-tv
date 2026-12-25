@@ -195,7 +195,7 @@ internal object YtReminders {
         cache?.let { return it }
         val ctx = app ?: return emptyList()
         val list = runCatching {
-            val arr = JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]")
+            val arr = JSONArray(YtGuest.prefs(ctx, PREFS).getString(KEY, "[]") ?: "[]")
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val id = o.optString("id").takeIf { it.length == 11 } ?: return@mapNotNull null
@@ -211,8 +211,15 @@ internal object YtReminders {
         cache = list
         val arr = JSONArray()
         list.forEach { r -> arr.put(JSONObject().put("id", r.id).put("t", r.title).put("c", r.channel).put("at", r.at).put("s", r.since)) }
-        runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(KEY, arr.toString()).apply() }
         changes.value = changes.value + 1
+    }
+
+    /** Another's reminders from now on, read when next asked for ([YtGuest]): a guest's own go with them (function critic round 44). */
+    fun turned() {
+        synchronized(this) { cache = null }
+        changes.value = changes.value + 1
+        app?.let { watch(it) }
     }
 
     fun isSet(id: String?): Boolean = id != null && all().any { it.id == id }
@@ -264,11 +271,14 @@ internal object YtReminders {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
             // (the look ends once no reminder is left, so a box with none wakes for nothing; a new
             // reminder starts it again: function critic round 19)
+            var bells: kotlinx.coroutines.Job? = null
             while (true) {
                 val none = synchronized(this@YtReminders) { (all().isEmpty() && YtBells.none()).also { if (it) watching = false } }
                 if (none) break
                 kotlinx.coroutines.delay(20_000)
-                YtBells.look(ctx)
+                // (beside the reminders, never in front of them: 25 channels asked one after another
+                // held "Starting now" back by a minute or more; function critic round 44)
+                if (bells?.isActive != true) bells = launch { YtBells.look(ctx) }
                 for (r in due()) {
                     // (the engine started first: a box whose YouTube was never opened since it
                     // started had none, and every look failed for the 3 h: function critic round 20)

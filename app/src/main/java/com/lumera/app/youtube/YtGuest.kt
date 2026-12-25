@@ -32,7 +32,7 @@ internal object YtGuest {
     private const val LONGEST_MS = 12L * 3_600_000
 
     /** The sets a guest has of their own (their names in the app's preferences). */
-    private val SETS = listOf("yt_local_resume", "yt_local_lists", "yt_follows", "yt_series", "yt_session", "yt_music_listens")
+    private val SETS = listOf("yt_local_resume", "yt_local_lists", "yt_follows", "yt_series", "yt_session", "yt_music_listens", "yt_reminders")
 
     private val _on = MutableStateFlow(false)
     /** A guest has the TV: true once the account and what is kept have both changed over. */
@@ -70,7 +70,7 @@ internal object YtGuest {
         _on.value = true
         val over = p.getInt("boot", 0) != boots(ctx) || System.currentTimeMillis() - p.getLong("at", 0L) !in 0..LONGEST_MS
         Log.i("NeonYouTube", "guest: from before the restart, ${if (over) "over now" else "goes on"}")
-        scope.launch { lock.withLock { if (over) turn(ctx, false, "the box restarted") else { YtEngine.asNobody(); listen(ctx) } } }
+        scope.launch { lock.withLock { if (over) turn(ctx, false, "the box restarted") else { YtEngine.asNobody(); listen(ctx); limit(ctx) } } }
     }
 
     /** Waits for a change-over begun to be done, so the account read next is the right one. */
@@ -95,6 +95,7 @@ internal object YtGuest {
                 guests = true
                 turned()
                 listen(ctx)
+                limit(ctx)
             } else {
                 guests = false
                 turned()
@@ -103,6 +104,8 @@ internal object YtGuest {
                 wipe(ctx)
                 sleep?.let { r -> runCatching { ctx.unregisterReceiver(r) } }
                 sleep = null
+                limit?.cancel()
+                limit = null
             }
             _on.value = to
             Log.i("NeonYouTube", "guest: ${if (to) "has the TV" else "gone, what they left thrown away"} ($why)")
@@ -119,7 +122,9 @@ internal object YtGuest {
         YtSeries.turned()
         MusicListens.turned()
         YtSession.turned()
-        YtAhead.forget()
+        YtAhead.forget(app)
+        YtReminders.turned()
+        com.lumera.app.launcher.YtShelf.forget()
     }
 
     private fun wipe(ctx: Context) {
@@ -135,6 +140,19 @@ internal object YtGuest {
         ContextCompat.registerReceiver(ctx, r, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED)
         sleep = r
     }
+
+    /** Twelve hours are over on a box that never slept too (function critic round 44). */
+    private fun limit(ctx: Context) {
+        limit?.cancel()
+        val from = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("at", System.currentTimeMillis())
+        limit = scope.launch {
+            // (by the clock, looked at now and then: a wait of hours stands still while the box dozes)
+            while (System.currentTimeMillis() - from in 0..LONGEST_MS) kotlinx.coroutines.delay(5 * 60_000L)
+            limit = null
+            end("twelve hours are over")
+        }
+    }
+    private var limit: kotlinx.coroutines.Job? = null
 
     private fun boots(ctx: Context): Int = runCatching { Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0) }.getOrDefault(0)
 }

@@ -28,26 +28,54 @@ import java.util.concurrent.ConcurrentHashMap
  * songs' sound are read ahead whole, so a network that drops, or a router started again, is never
  * heard at a dinner: the music plays on from the box and asks YouTube again when it can (gap critic,
  * 25 Dec: "the net away" stopped the music within a minute). A buffer, not a library: a fixed size,
- * the oldest let go first, and known only until the app ends.
+ * the oldest let go first. What is whole on it is written down, so the music goes on from it after a
+ * restart with no network too (function critic round 44).
  */
 @OptIn(UnstableApi::class)
 internal object YtAhead {
     private const val TAG = "NeonYouTube"
     private const val BYTES = 192L * 1024 * 1024
     /** How many songs after the one playing are read ahead. */
-    const val SONGS = 3
+    const val SONGS = 8
     /** YouTube sends a whole file asked for at once slowly, and a megabyte at a time as fast as it can. */
     private const val PART = 1024L * 1024
     /** Songs only: an hour's mix is streamed as it plays. */
     private const val LONGEST_MS = 15 * 60_000L
 
     /** A song's sound whole on the disk: all it takes to play it with nobody to ask. */
-    class Song(val id: String, val uri: Uri, val agent: String, val lengthMs: Long, val loudness: Float, val title: String?, val artist: String?)
+    class Song(val id: String, val uri: Uri, val agent: String, val lengthMs: Long, val loudness: Float, val title: String?, val artist: String?, val at: Long = System.currentTimeMillis())
 
     /** A song's sound at YouTube: where, and how much of it. */
     class Sound(val url: String, val itag: String, val bytes: Long)
 
     private val songs = ConcurrentHashMap<String, Song>()
+    private const val INDEX = "yt_ahead"
+    private const val KNOWN = 60
+    @Volatile private var indexed = false
+
+    /** The songs whole on the disk from before the app was last closed, read once. */
+    private fun index(context: Context) {
+        if (indexed) return
+        synchronized(songs) {
+            if (indexed) return
+            indexed = true
+            runCatching {
+                val a = org.json.JSONArray(context.applicationContext.getSharedPreferences(INDEX, Context.MODE_PRIVATE).getString("s", "[]") ?: "[]")
+                for (i in 0 until a.length()) a.getJSONObject(i).let { o ->
+                    val id = o.getString("i")
+                    songs.putIfAbsent(id, Song(id, Uri.parse(o.getString("u")), o.optString("a"), o.optLong("l"), o.optDouble("v", 0.5).toFloat(), o.optString("t").ifEmpty { null }, o.optString("c").ifEmpty { null }, o.optLong("at")))
+                }
+            }.onFailure { Log.w(TAG, "ahead: what was on the disk could not be read", it) }
+        }
+    }
+
+    private fun write(context: Context) = synchronized(songs) {
+        val a = org.json.JSONArray()
+        songs.values.sortedByDescending { it.at }.take(KNOWN).forEach { s ->
+            a.put(org.json.JSONObject().put("i", s.id).put("u", s.uri.toString()).put("a", s.agent).put("l", s.lengthMs).put("v", s.loudness.toDouble()).put("t", s.title.orEmpty()).put("c", s.artist.orEmpty()).put("at", s.at))
+        }
+        context.applicationContext.getSharedPreferences(INDEX, Context.MODE_PRIVATE).edit().putString("s", a.toString()).apply()
+    }
     @Volatile private var cache: SimpleCache? = null
     @Volatile private var refused = false
 
@@ -94,6 +122,7 @@ internal object YtAhead {
 
     /** Song [id] whole on the disk (null: it isn't, or no longer). */
     fun whole(context: Context, id: String): Song? {
+        index(context)
         val s = songs[id] ?: return null
         val c = cache(context) ?: return null
         val key = keyOf(id) { param(s.uri, it) }
@@ -144,11 +173,16 @@ internal object YtAhead {
         }.onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it; Log.i(TAG, "ahead: $id not whole (${it.javaClass.simpleName})") }.isSuccess
         if (!done) return@withContext false
         songs[id] = Song(id, uri, agent, (formats?.lengthSeconds?.toLongOrNull() ?: 0L) * 1000, runCatching { formats?.volumeLevel }.getOrNull() ?: 0.5f, title, artist)
-        whole(context, id) != null
+        (whole(context, id) != null).also { if (it) write(context) }
     }
 
     /** Who listened leaves nothing behind: the songs read ahead are no longer known ([YtGuest]). */
-    fun forget() { songs.clear() }
+    fun forget(context: Context?) = synchronized(songs) {
+        indexed = true
+        songs.clear()
+        context?.getSharedPreferences(INDEX, Context.MODE_PRIVATE)?.edit()?.clear()?.apply()
+        Unit
+    }
 
     fun count(context: Context, ids: List<String>): Int = ids.takeWhile { whole(context, it) != null }.size
     fun megabytes(context: Context): Long = (cache(context)?.cacheSpace ?: 0L) / (1024 * 1024)

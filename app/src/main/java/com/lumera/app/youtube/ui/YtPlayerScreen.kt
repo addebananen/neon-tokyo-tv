@@ -480,6 +480,11 @@ fun YtPlayerScreen(
                         if (repeat == 0) { android.util.Log.i("NeonYouTube", "end card: Play pressed the chip in focus"); lit() }
                         return@onPreviewKeyEvent true
                     }
+                    // (Up stops the count and shows the bar, as it does when nothing counts: function critic round 44)
+                    if (os && e.key == Key.DirectionUp && !endInRow[0]) {
+                        if (repeat == 0) { YtPlayback.cancelCountdown(); toBar[0] = true; controls = true }
+                        return@onPreviewKeyEvent true
+                    }
                     return@onPreviewKeyEvent false
                 }
                 // Neon Tokyo OS: the end card's own buttons take the keys, as the countdown card's do;

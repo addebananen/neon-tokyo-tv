@@ -22,7 +22,7 @@ internal object YtBells {
     private const val EVERY_MS = 5 * 60_000L
     const val MAX = 25
 
-    /** [last]: the stream last seen on, told of or on already when the bell was set (null: not looked at yet). */
+    /** [last]: the streams seen on, told of or on already when the bell was set, commas between them (null: not looked at yet). */
     data class Bell(val id: String, val name: String, val last: String?)
 
     @Volatile private var app: Context? = null
@@ -66,10 +66,13 @@ internal object YtBells {
 
     /** What to tell of [bell], with [live] what it streams now, and the bell as it is kept after. */
     internal fun heard(bell: Bell, live: List<YtVideo>): Pair<YtVideo?, Bell> {
-        val now = live.firstOrNull() ?: return null to (if (bell.last == null) bell.copy(last = "") else bell)
-        // (the same stream still on is told of once; several at once are told of as one)
-        if (live.any { it.id == bell.last }) return null to bell
-        return (if (bell.last == null) null else now) to bell.copy(last = now.id)
+        if (live.isEmpty()) return null to (if (bell.last == null) bell.copy(last = "") else bell)
+        // (each stream is told of once, several new at once as one; a round-the-clock one that never
+        // ends doesn't keep the next from being told of: function critic round 44)
+        val known = bell.last?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+        val news = live.filter { it.id !in known }
+        if (news.isEmpty()) return null to bell
+        return (if (bell.last == null) null else news.first()) to bell.copy(last = (news.map { it.id } + known).distinct().take(12).joinToString(","))
     }
 
     /** A round of the channels with a bell, when one is due and someone may be there to see it. */

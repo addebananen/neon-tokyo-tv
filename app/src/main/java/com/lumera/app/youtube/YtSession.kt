@@ -127,12 +127,15 @@ internal object YtSession {
         val name = com.lumera.app.youtube.ui.playerTitle(k.song.title)
         return YtVideo(
             id = CARD, title = "Go on: $name",
-            subtitle = if (k.queued > 0) "${k.queued} in ${if (k.party != null) "the party\u2019s" else "your"} queue" else if (n > 0) "The radio goes on after it" else k.song.channel,
+            subtitle = if (k.queued > 0) "${k.queued} in ${if (roomOpen(k)) "the party\u2019s" else "your"} queue" else if (n > 0) "The radio goes on after it" else k.song.channel,
             channel = "", channelId = null, thumb = CoverArt.known(k.song) ?: k.song.thumb, durationMs = 0L, badge = null,
             watchedPercent = if (k.song.durationMs > 0) (k.placeMs * 100 / k.song.durationMs).toInt().coerceIn(0, 100) else 0,
             isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
         )
     }
+
+    /** Whether the party it was heard at still stands: over, its songs are only a queue (function critic round 44). */
+    private fun roomOpen(k: Kept): Boolean = k.party != null && (YtParty.info.value?.code == k.party || app?.let { YtParty.stillOpen(it, k.party) } == true)
 
     /** The music tab's first row with the way back to the music as its first card. */
     fun lead(row: YtRow?): YtRow? {

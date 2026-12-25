@@ -17,6 +17,8 @@ internal object HomeLead {
 
     private val FRESH = Regex("\\b(\\d+)\\s*(second|minute|min|hour|hr|h)s?\\b\\s*(ago)?|\\b(just now|today)\\b", RegexOption.IGNORE_CASE)
     private const val DAY = 24 * 3_600_000L
+    /** What one left off, or the episode after it, leads for this long; then something newer does. */
+    const val LATELY_MS = 4 * DAY
 
     /**
      * What to lead with: [seenAt] tells when a video was last watched here (0: not known, taken as
@@ -29,7 +31,7 @@ internal object HomeLead {
             r.items.firstOrNull { ok(it) && !it.isLive }?.let { v ->
                 val at = seenAt(v.id)
                 if (next(v)) return Lead(Kind.Next, v, v.subtitle.ifBlank { "Next episode" }, who(v), r)
-                if (v.watchedPercent in 1..94 && (at == 0L || now - at < 4 * DAY)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
+                if (v.watchedPercent in 1..94 && (at == 0L || now - at < LATELY_MS)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
             }
         }
         extras.subs?.items?.firstOrNull { ok(it) && it.isLive }?.let { return Lead(Kind.Live, it, "Live from your channels", who(it), extras.subs) }
@@ -101,8 +103,14 @@ internal object HomeLead {
             v.durationMs in 4 * 60_000L..60 * 60_000L && v.watchedPercent < 5 && !seen(v.id) && !HomeRows.looksLikeMusic(v)
         val own = extras.subs?.items.orEmpty().filter { fits(it) }.take(8)
         val page = rows.filterNot { HomeRows.isShorts(it) }.take(10).flatMap { r -> r.items.filter { fits(it) }.take(5) }
-        val dealt = order((own + page).distinctBy { it.id })
+        val dealt = (order(own) + order(page)).distinctBy { it.id }
         val by = HashMap<String, Int>()
         return dealt.map { v -> by.merge(v.channelId ?: v.channel, 1, Int::plus)!! to v }.sortedBy { it.first }.map { it.second }.take(15)
+    }
+
+    /** "15 videos, about 4 h": what was dealt, said as it begins. */
+    fun dealt(run: List<YtVideo>): String {
+        val min = (run.sumOf { it.durationMs } + 30_000L) / 60_000L
+        return (if (run.size == 1) "1 video" else "${run.size} videos") + if (min < 90) ", about $min min" else ", about ${(min + 30) / 60} h"
     }
 }

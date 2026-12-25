@@ -182,6 +182,9 @@ internal object YtSeries {
     /** [id] is an episode waiting to be begun, after one seen to its end. */
     @Synchronized fun waits(id: String): Boolean = id in all()
 
+    /** ... and the one before it was seen to its end within [ms]. */
+    @Synchronized fun waits(id: String, ms: Long): Boolean = all()[id]?.let { System.currentTimeMillis() - it.at < ms } == true
+
     /** [video] was not seen to its end after all, nor what followed it: its show goes on from it ([YtNight]). */
     @Synchronized fun back(video: YtVideo) {
         val e = of(video.title) ?: return
@@ -193,10 +196,13 @@ internal object YtSeries {
     }
 
     /** What to go on with after the episodes seen to their end, the newest first, none begun or seen already. */
-    @Synchronized fun upNext(begun: Set<String>): List<YtVideo> {
+    fun upNext(begun: Set<String>): List<YtVideo> = upNextAt(begun).map { it.first }
+
+    /** [upNext], each with when the one before it was seen to its end. */
+    @Synchronized fun upNextAt(begun: Set<String>): List<Pair<YtVideo, Long>> {
         val now = System.currentTimeMillis()
         return all().values.filter { now - it.at < KEEP_MS && it.video.id !in begun && !LocalResume.seen(it.video.id) && it.video.id !in HomeRows.dropped }
-            .sortedByDescending { it.at }.take(3).map { it.video.copy(subtitle = nextWord(it.video.title)) }
+            .sortedByDescending { it.at }.take(3).map { it.video.copy(subtitle = nextWord(it.video.title)) to it.at }
     }
 
     @Synchronized fun clear() {

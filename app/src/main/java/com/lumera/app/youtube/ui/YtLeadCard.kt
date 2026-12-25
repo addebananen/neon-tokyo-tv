@@ -82,7 +82,7 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
         val word = when (lead.kind) { HomeLead.Kind.Resume -> "Resume"; HomeLead.Kind.Live -> "Watch live"; else -> "Play" }
         // (OK held on them opens the video's own menu, as on its card in a row)
         LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null, onHold = { YtCardMenu.ask(v) }, onClick = onPlay)
-        if (onSomething != null) LeadChip("Play something", Icons.Rounded.Shuffle, null, onFocused, last = true, onHold = { YtCardMenu.ask(v) }, onClick = onSomething)
+        if (onSomething != null) LeadChip("Play something", Icons.Rounded.Shuffle, null, onFocused, last = true, onHold = null, onClick = onSomething)
     }
 }
 

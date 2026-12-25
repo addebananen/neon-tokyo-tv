@@ -343,7 +343,8 @@ fun YtSearch(
                     onNeedMore = { model.more(feed, it) },
                     onRetry = if (com.lumera.app.os.NeonOs.active) ({ runSearch(query) }) else null,
                     own = own,
-                    songs = if (channel == null) songs?.takeIf { it.first == query.trim() }?.second else null
+                    songs = if (channel == null) songs?.takeIf { it.first == query.trim() }?.second else null,
+                    asked = !com.lumera.app.os.NeonOs.active || (if (channel != null) model.askedIn(channel.channelId, query) else model.searchedFor == query.trim())
                 )
                 // (Neon Tokyo OS: a search that failed for the network asks again when it returns)
                 if (com.lumera.app.os.NeonOs.active) LaunchedEffect(query) {
@@ -774,7 +775,9 @@ private fun SearchResults(
     /** Neon Tokyo OS: what this TV remembers: before anything is typed, or what the words find of it */
     own: List<YtRow> = emptyList(),
     /** Neon Tokyo OS: the songs the words name, a row among the videos */
-    songs: YtRow? = null
+    songs: YtRow? = null,
+    /** Neon Tokyo OS: whether these words have been searched for, so nothing found means nothing there */
+    asked: Boolean = true
 ) {
     val hits = remember(results.rows) { hits(results.rows) }
     val grid = rememberLazyGridState()
@@ -788,11 +791,13 @@ private fun SearchResults(
     // New words, new answer: back to its top (a next page keeps the first hit, so it stays put)
     // (and to this TV's own finds, when they come over an answer already there)
     LaunchedEffect(hits.firstOrNull()?.video?.key, if (query.isBlank()) null else own.firstOrNull()?.title) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
+    // (words typed and not asked for yet are waited for, not said to have found nothing)
+    val waiting = results.loading || (!asked && query.trim().length >= 2)
     val state = when {
-        hits.isNotEmpty() || (own.isNotEmpty() && query.isNotBlank() && results.error == null && results.loading) -> 0
-        results.loading -> 1
+        hits.isNotEmpty() || (own.isNotEmpty() && query.isNotBlank()) -> 0
+        waiting -> 1
         query.isBlank() && own.isNotEmpty() -> 4
-        query.isBlank() -> 2
+        query.isBlank() || !asked -> 2
         else -> 3
     }
     AnimatedContent(state, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "results") { s ->
@@ -838,7 +843,15 @@ private fun SearchResults(
                     // (Neon Tokyo OS: found among what was watched and heard here, first)
                     val mine = if (query.isBlank()) emptyList() else own
                     mine.forEachIndexed { n, r -> item(key = "own:${r.title}", span = { GridItemSpan(maxLineSpan) }) { shelf(r, allSongs(r), if (n == 0) firstRequester else null) } }
-                    if (hits.isEmpty()) item(key = "wait", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() } }
+                    if (hits.isEmpty()) item(key = "wait", span = { GridItemSpan(maxLineSpan) }) {
+                        if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
+                        // (this TV's own finds stay, YouTube's answer said under them: they came and went
+                        // again when YouTube failed or found nothing; function critic round 44)
+                        else if (asked) Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(results.error ?: "YouTube found nothing more", style = Yt.body(16.sp, Yt.Muted))
+                            if (results.error != null && onRetry != null) TextChip("Try again", lit = false, modifier = Modifier.padding(top = 14.dp)) { onRetry() }
+                        }
+                    }
                     // (the songs after YouTube's first two lines, whole lines on both sides of them)
                     var cells = 0
                     var upTo = 0

@@ -111,6 +111,12 @@ class YouTubeActivity : ComponentActivity() {
             YtReminders.watch(this)
             lifecycleScope.launch {
                 YtReminders.fired.collect { f ->
+                    // (over a film, a card with the way to it; anywhere else in YouTube, a word: the keys
+                    // are busy there)
+                    if (model.stack.value.lastOrNull() == YtScreen.Player && YtPlayback.state.value.video?.id != f.reminder.id) {
+                        val stream = YtVideo.bare(f.reminder.id, f.reminder.title).copy(channel = f.reminder.channel, isLive = true)
+                        if (YtNight.live(stream, if (f.live) "${f.reminder.channel.take(28)} is live" else if (f.agoMin >= 3) "Began ${f.agoMin} min ago" else "Starting now")) return@collect
+                    }
                     if (f.live) { model.toast("${f.reminder.channel.take(40)} is live now: ${f.reminder.title.take(60)}"); return@collect }
                     model.toast(if (f.agoMin >= 3) "Began ${f.agoMin} min ago: ${f.reminder.title.take(60)}" else "Starting now: ${f.reminder.title.take(60)}")
                 }
@@ -158,9 +164,16 @@ class YouTubeActivity : ComponentActivity() {
         if (NeonOs.active) lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 YtNight.front = true
-                try { while (true) { delay(5_000); YtNight.tick() } } finally { YtNight.front = false }
+                // (someone turning the sound up or down is awake, though the key itself goes to the TV)
+                val sound = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: Intent?) { YtNight.volume() } }
+                androidx.core.content.ContextCompat.registerReceiver(this@YouTubeActivity, sound, android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+                try { while (true) { delay(5_000); YtNight.tick() } } finally {
+                    runCatching { unregisterReceiver(sound) }
+                    YtNight.left(awake = getSystemService(android.os.PowerManager::class.java)?.isInteractive != false)
+                }
             }
         }
+        if (NeonOs.active) lifecycleScope.launch { YtNight.wanted.collect { openCard(it, null, false) } }
 
         // Neon Tokyo OS: the TV's mode follows the video's own frame rate (HdmiModeOwner), while YouTube is in front
         if (NeonOs.active) lifecycleScope.launch {
@@ -965,7 +978,11 @@ class YouTubeActivity : ComponentActivity() {
         if (NeonOs.active && video.id == HomeLead.SOMETHING) {
             val run = HomeLead.something(model.home.value.rows, model.homeExtras.value, { LocalResume.seen(it) })
             android.util.Log.i("NeonYouTube", "play something: ${run.size} videos dealt")
-            if (run.isEmpty()) model.toast("Nothing new to play just now") else playVideos(run, shuffle = false, uploadsAfter = false)
+            if (run.isEmpty()) model.toast("Nothing new to play just now") else {
+                // (what one queued by hand stays, after the first: function critic round 44)
+                playVideos(run, shuffle = false, uploadsAfter = false, kept = keptQueue(run.first(), asMusic = false))
+                YtPlayback.say(HomeLead.dealt(run))
+            }
             return
         }
         // Neon Tokyo OS: the way back to the music as it was left, its queue and its place with it
@@ -1101,7 +1118,7 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     /** Neon Tokyo OS: a channel's videos one after another (its Play all and Shuffle). */
-    private fun playVideos(videos: List<YtVideo>, shuffle: Boolean, uploadsAfter: Boolean = true) {
+    private fun playVideos(videos: List<YtVideo>, shuffle: Boolean, uploadsAfter: Boolean = true, kept: List<YtVideo> = emptyList()) {
         val list = if (shuffle) videos.shuffled() else videos
         val first = list.firstOrNull() ?: return
         mini.value = false
@@ -1109,7 +1126,7 @@ class YouTubeActivity : ComponentActivity() {
         // (in order, the first plays as part of the channel's uploads list, UU…: once the row's
         // videos have played, the channel's older uploads follow rather than YouTube's picks)
         val uploads = first.channelId?.takeIf { uploadsAfter && !shuffle && NeonOs.active && it.startsWith("UC") && it.length > 2 }?.let { "UU" + it.substring(2) }
-        YtPlayback.play(this, if (uploads != null) first.copy(playlistId = uploads, playlistIndex = 0) else first, list.drop(1), false)
+        YtPlayback.play(this, if (uploads != null) first.copy(playlistId = uploads, playlistIndex = 0) else first, if (kept.isEmpty()) list.drop(1) else (kept + list.drop(1)).distinctBy { it.id }, false, own = kept.size)
         if (NeonOs.active) YtPlayback.playingAsList(list)
         android.util.Log.i("NeonYouTube", "channel play all: ${list.size} videos${if (shuffle) ", shuffled" else ""}${uploads?.let { ", then the uploads $it" } ?: ""}")
         model.push(YtScreen.Player)

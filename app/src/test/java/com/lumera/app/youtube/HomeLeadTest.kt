@@ -96,4 +96,25 @@ class HomeLeadTest {
         assertEquals("1 h 30 min left", HomeLead.left(v("r", 50, min = 180)))
         assertEquals("Almost done", HomeLead.left(v("r", 99, min = 10)))
     }
+
+    @Test
+    fun theNextEpisodeStandsWhereItsTimePutsIt() {
+        val film = v("film"); val old = v("old"); val phone = v("phone"); val ep = v("ep")
+        val at = mapOf(film.id to now, old.id to now - 30L * 24 * 3_600_000)
+        fun ids(l: List<YtVideo>) = l.map { it.id }
+        // last night's film before a series left ten days ago, and that before what is a month old
+        assertEquals(ids(listOf(film, ep, old)), ids(HomeRows.byTime(listOf(film, old), listOf(ep to now - 10L * 24 * 3_600_000)) { at[it] ?: 0L }))
+        assertEquals(ids(listOf(ep, film, old)), ids(HomeRows.byTime(listOf(film, old), listOf(ep to now + 1)) { at[it] ?: 0L }))
+        // one watched on a phone has no time here and keeps its place; with none known the episode leads
+        assertEquals(ids(listOf(phone, ep, old)), ids(HomeRows.byTime(listOf(phone, old), listOf(ep to now)) { at[it] ?: 0L }))
+        assertEquals(ids(listOf(ep, phone)), ids(HomeRows.byTime(listOf(phone), listOf(ep to now)) { 0L }))
+        assertEquals(ids(listOf(film, ep)), ids(HomeRows.byTime(listOf(film), listOf(ep to now - 5)) { at[it] ?: 0L }))
+    }
+
+    @Test
+    fun theDealIsSaidInOneLine() {
+        assertEquals("15 videos, about 3 h", HomeLead.dealt((1..15).map { v("n$it") }))
+        assertEquals("2 videos, about 24 min", HomeLead.dealt(listOf(v("a"), v("b"))))
+        assertEquals("1 video, about 12 min", HomeLead.dealt(listOf(v("a"))))
+    }
 }

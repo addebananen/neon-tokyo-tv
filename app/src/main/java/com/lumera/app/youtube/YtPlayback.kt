@@ -1971,7 +1971,7 @@ object YtPlayback {
         if (!s.songMode || s.shorts || v.isLive || player.currentPosition < 12_000L || !YtAhead.fits(player.duration.coerceAtLeast(0L))) return
         val ctx = app ?: return
         val after = if (s.queued == 0 && !goesOn(ctx, s)) emptyList()
-            else s.upNext.asSequence().take(YtAhead.SONGS).filter { it.playable && !it.isLive && YtAhead.fits(it.durationMs) }.toList()
+            else s.upNext.asSequence().take(if (standIn != null) 3 else YtAhead.SONGS).filter { it.playable && !it.isLive && YtAhead.fits(it.durationMs) }.toList()
         val ids = listOf(v.id) + after.map { it.id }
         val now = android.os.SystemClock.elapsedRealtime()
         if (ids == aheadFor || now < aheadAgainAt) return
@@ -2673,6 +2673,8 @@ object YtPlayback {
 
     /** Next in the queue; with [auto], only when autoplay is on; a song [skipped] (a party guest's skip) doesn't go round again with Repeat. */
     fun next(context: Context, auto: Boolean = false, skipped: Boolean = false) {
+        // (a key, a phone or a control asked for it: someone is awake)
+        if (!auto && !skipped) YtNight.someone()
         val s = _state.value
         // Autoplay is about YouTube's own suggestions: a queue someone made always goes on
         if (auto && s.queued == 0 && !goesOn(context, s)) return
@@ -3315,6 +3317,7 @@ object YtPlayback {
 
     fun previous(context: Context) {
         val player = exo ?: return
+        YtNight.someone()
         if (player.currentPosition > 5_000) { player.seekTo(0); return }
         val s = _state.value
         val back = s.history.firstOrNull() ?: run { player.seekTo(0); return }
@@ -4006,6 +4009,7 @@ object YtPlayback {
     /** Pauses or carries on what plays, from anywhere (the menu's music button, the mini player, the remote). */
     fun togglePause() {
         val player = exo ?: return
+        YtNight.someone()
         // (Neon Tokyo OS: Play over the countdown at a video's end plays what it counts down to, as
         // OK does: it played the video again and the count cut it off 8 s later; function critic
         // round 30)
@@ -4254,7 +4258,9 @@ object YtPlayback {
         MusicListens.add(v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }), weight)
         // (signed in, YouTube is told the song was heard, once and whole: each half minute's place in
         // it filled the account's Continue watching with half-played songs; gap critic, 25 Dec)
-        if (dur > 0 && !YtGuest.has()) scope.launch { YtEngine.saveProgress(v.id, dur / 1000f) }
+        // (nor of a song that says nothing of the owner's taste, a party's radio or a sleeping room's:
+        // function critic round 44)
+        if (dur > 0 && weight > 0.0 && !YtGuest.has()) scope.launch { YtEngine.saveProgress(v.id, dur / 1000f) }
     }
 
     // ---- Neon Tokyo OS: gapless music ----
@@ -4401,7 +4407,8 @@ object YtPlayback {
         // the music itself is, on this box)
         if (com.lumera.app.os.NeonOs.active && _state.value.songMode) { YtSession.place(id, pos); return }
         // (a guest's is no one's: asked a moment later it could reach the account just taken back)
-        if (!YtGuest.has()) scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
+        // (nor what plays to a sleeping room: function critic round 44)
+        if (!YtGuest.has() && !(com.lumera.app.os.NeonOs.active && YtNight.dozing())) scope.launch { YtEngine.saveProgress(id, pos / 1000f) }
     }
 
     private var suspended = false

@@ -45,7 +45,7 @@ internal fun isNight(hour: Int): Boolean = hour >= 23 || hour < 6
  * last minute offers fifteen more.
  */
 internal object YtNight {
-    enum class Kind { Still, Timer, Where }
+    enum class Kind { Still, Timer, Where, Live }
 
     /** A question over what plays: its [choices], the one lit, and when it is over (uptime; 0: it waits). */
     data class Card(val kind: Kind, val title: String, val line: String, val choices: List<String>, val pick: Int = 0, val until: Long = 0L)
@@ -63,6 +63,7 @@ internal object YtNight {
     /** The last key pressed, and what played then, how far in. */
     private var keyAt = SystemClock.elapsedRealtime()
     private var seen: YtVideo? = null
+    /** (-1: begun by that key and not playing yet: where it goes on from comes with the picture) */
     private var seenMs = 0L
     /** What has begun by itself since. */
     private val began = LinkedHashSet<String>()
@@ -79,7 +80,7 @@ internal object YtNight {
     private var apartMs = 10 * 60_000L
     private var turnsOff = true
 
-        private fun idle() = SystemClock.elapsedRealtime() - keyAt
+    private fun idle() = SystemClock.elapsedRealtime() - keyAt
     /** Late enough for the sleep timer to stand among the player's buttons. */
     fun bedtime(): Boolean = testBedtime || isBedtime(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
     @Volatile var testBedtime = false
@@ -92,15 +93,39 @@ internal object YtNight {
     /** [id] stands paused where the night left it: its place is not the one to go on from. */
     fun keepsNoPlace(id: String): Boolean = id in slept && YtPlayback.playerOrNull?.isPlaying != true
 
-    /** Someone is here: a key, or a video chosen from a phone. */
+    /**
+     * Someone is here without a key of the remote's: a phone or another control that plays, pauses or
+     * moves on. The question and the dark are put away with nothing asked: what plays was chosen now
+     * (function critic round 44: hours of casting read as sleep, and a cast to the dark screen played
+     * under the black until the box turned off).
+     */
+    fun someone() {
+        if (!com.lumera.app.os.NeonOs.active) return
+        if (_dark.value || fading || _card.value?.kind == Kind.Still) {
+            job?.cancel()
+            _dark.value = false
+            _card.value = null
+            slept = emptySet()
+            Log.i("NeonYouTube", "night: someone is here after all")
+        }
+        touched()
+    }
+
+    /** The volume changed (a TV remote's volume keys seldom reach an app): someone is here, but the dark stays. */
+    fun volume() { if (!_dark.value) someone() }
+
+    /** Someone is here: a key. */
     fun touched() {
         keyAt = SystemClock.elapsedRealtime()
         began.clear()
         val s = YtPlayback.state.value
         seen = s.video?.takeIf { !s.songMode && !it.isLive && !it.isShorts }
-        seenMs = YtPlayback.playerOrNull?.currentPosition ?: 0L
+        seenMs = if (s.loading) -1L else YtPlayback.playerOrNull?.currentPosition ?: 0L
         lastId = s.video?.id
     }
+
+    /** Where the last key was pressed, or where what it chose went on from. */
+    private fun place(): Long = seenMs.coerceAtLeast(0L)
 
     /** Every few seconds while YouTube is in front. */
     fun tick() {
@@ -110,8 +135,10 @@ internal object YtNight {
         if (v.id != lastId) {
             lastId = v.id
             // (begun within moments of a key: that key chose it)
-            if (idle() < 25_000L) { if (!s.songMode && !v.isLive && !v.isShorts) { seen = v; seenMs = 0L } } else began.add(v.id)
+            if (idle() < 25_000L) { if (!s.songMode && !v.isLive && !v.isShorts) { seen = v; seenMs = -1L } } else began.add(v.id)
         }
+        // (gone on from forty minutes in, that is its place, never its start: function critic round 44)
+        if (seenMs < 0L && seen?.id == v.id && !s.loading && p.isPlaying) seenMs = p.currentPosition
         if (p.isPlaying && slept.isNotEmpty() && !_dark.value) slept = emptySet()
         val timer = YtPlayback.sleep.value
         if (timer != null && !timer.endOfSong && timer != timerSaid && _card.value == null && !_dark.value && p.isPlaying && idle() > 20_000L) {
@@ -146,22 +173,41 @@ internal object YtNight {
             else if (_card.value != null) { job?.cancel(); _card.value = null }
         }
 
+    /** YouTube is no longer in front; [awake]: the box still is, so someone went Home or elsewhere and it must not turn off under them (function critic round 44). */
+    fun left(awake: Boolean) {
+        front = false
+        if (awake && _dark.value) job?.cancel()
+    }
+
+    /** A stream one asked to be told of begins while a film fills the screen: a way to it, for a while ([YtBells], [YtReminders]). */
+    fun live(video: YtVideo, title: String): Boolean {
+        if (!front || _dark.value || fading || _card.value != null) return false
+        offered = video
+        // ("Not now" is the one lit: an OK meant for the player never takes the film away)
+        show(Card(Kind.Live, title, com.lumera.app.youtube.ui.playerTitle(video.title), listOf("Watch", "Not now"), pick = 1))
+        job = scope.launch { delay(20_000L); if (_card.value?.kind == Kind.Live) _card.value = null }
+        return true
+    }
+    private var offered: YtVideo? = null
+    /** The stream chosen on that card, for the YouTube screen to open. */
+    val wanted = kotlinx.coroutines.flow.MutableSharedFlow<YtVideo>(extraBufferCapacity = 1)
+
     private fun asleep(why: String) {
         _card.value = null
         val s = YtPlayback.state.value
         val from = seen
         val now = s.video
         // (kept from the last key, before the pause keeps the place the night reached)
-        val far = from != null && now != null && !s.songMode && (from.id != now.id || (YtPlayback.playerOrNull?.currentPosition ?: 0L) - seenMs > apartMs)
+        val far = from != null && now != null && !s.songMode && (from.id != now.id || (YtPlayback.playerOrNull?.currentPosition ?: 0L) - place() > apartMs)
         if (far) slept = began + listOfNotNull(now?.id, from?.id)
         job = scope.launch {
             fading = true
             try { YtPlayback.fadeToPause() } finally { fading = false }
             if (far && from != null) {
-                LocalResume.dozed(from, seenMs, slept - from.id)
+                LocalResume.dozed(from, place(), slept - from.id)
                 YtSeries.back(from)
-                if (YtEngine.account.value != null && !YtGuest.has()) YtEngine.saveProgress(from.id, seenMs / 1000f)
-                Log.i("NeonYouTube", "night: Continue watching holds ${from.id} at ${seenMs / 1000} s, where a key was last pressed")
+                if (YtEngine.account.value != null && !YtGuest.has()) YtEngine.saveProgress(from.id, place() / 1000f)
+                Log.i("NeonYouTube", "night: Continue watching holds ${from.id} at ${place() / 1000} s, where a key was last pressed")
             }
             dark(why)
         }
@@ -187,7 +233,7 @@ internal object YtNight {
         val now = s.video
         val at = YtPlayback.playerOrNull?.currentPosition ?: 0L
         val from = seen
-        val fromMs = seenMs
+        val fromMs = place()
         Log.i("NeonYouTube", "night: awake again")
         if (now == null || s.songMode || from == null || (from.id == now.id && at - fromMs <= apartMs)) return
         fun clock(ms: Long): String { val t = ms / 1000; return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%d:%02d".format(t / 60, t % 60) }
@@ -205,7 +251,7 @@ internal object YtNight {
     fun key(e: KeyEvent, context: android.content.Context): Boolean {
         val code = e.keyCode
         val down = e.action == KeyEvent.ACTION_DOWN
-        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE) return false
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE) { if (down) volume(); return false }
         if (!down) return (code == taken).also { if (it) taken = 0 }
         if (e.repeatCount > 0 && code == taken) return true
         if (_dark.value) { taken = code; wake(); touched(); return true }
@@ -219,7 +265,7 @@ internal object YtNight {
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> choose(c, c.pick, context)
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> away()
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (c.kind == Kind.Timer) { away(); return false }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (c.kind == Kind.Timer || c.kind == Kind.Live) { away(); return false }
             // (Play, Home's own keys: someone is here, and the key does what it does)
             else -> { away(); return false }
         }
@@ -240,6 +286,7 @@ internal object YtNight {
         when (c.kind) {
             Kind.Still -> if (i == 1) YtPlayback.hold("still watching")
             Kind.Timer -> YtPlayback.setSleep(15)
+            Kind.Live -> if (i == 0) offered?.let { wanted.tryEmit(it) }
             Kind.Where -> {
                 slept = emptySet()
                 val (v, ms) = back ?: return

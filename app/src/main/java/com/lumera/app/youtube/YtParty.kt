@@ -192,6 +192,7 @@ object YtParty {
         _over.value = null
         played.clear()
         playedBy.clear()
+        if (NeonOs.active) heardBefore(ctx, code)
         if (NeonOs.active) s.launch {
             YtPlayback.state.map { it.video?.id to it.songMode }.distinctUntilChanged().collectLatest { (id, song) ->
                 if (id == null || !song) return@collectLatest
@@ -200,6 +201,7 @@ object YtParty {
                 val v = now.video?.takeIf { it.id == id } ?: return@collectLatest
                 if (played.none { it.id == id }) played += v
                 now.addedBy[id]?.takeIf { it.isNotBlank() }?.let { playedBy += it }
+                keepHeard(ctx, code)
             }
         }
         // (Neon Tokyo OS: a playlist of the TV's own changed: to the phones at once)
@@ -239,6 +241,23 @@ object YtParty {
     private val _over = MutableStateFlow<Over?>(null)
     val over: StateFlow<Over?> = _over.asStateFlow()
     fun overSeen() { _over.value = null }
+
+    /** The songs this room heard before the app was started again: a night is one night (function critic round 44). */
+    private fun heardBefore(ctx: Context, room: String) {
+        val p = ctx.getSharedPreferences("neon_party", Context.MODE_PRIVATE)
+        if (p.getString("heardIn", null) != room) return
+        runCatching {
+            JSONObject(p.getString("heard", null) ?: return).let { o ->
+                o.getJSONArray("s").let { a -> for (i in 0 until a.length()) KeptPages.fromJson(a.getJSONObject(i))?.let { played += it } }
+                o.getJSONArray("by").let { a -> for (i in 0 until a.length()) playedBy += a.getString(i) }
+            }
+        }.onFailure { Log.w("NeonYouTube", "party: the songs heard before could not be read", it) }
+    }
+
+    private fun keepHeard(ctx: Context, room: String) {
+        val o = JSONObject().put("s", org.json.JSONArray().apply { played.takeLast(200).forEach { put(KeptPages.toJson(it)) } }).put("by", org.json.JSONArray().apply { playedBy.forEach { put(it) } })
+        ctx.getSharedPreferences("neon_party", Context.MODE_PRIVATE).edit().putString("heardIn", room).putString("heard", o.toString()).apply()
+    }
 
     /** For CI: the songs to come counted as played, so a walk of a minute has a night to keep. */
     fun heardForTest() { YtPlayback.state.value.let { s -> (listOfNotNull(s.video) + s.upNext.take(6)).forEach { v -> if (played.none { it.id == v.id }) played += v }; playedBy += s.addedBy.values.filter { it.isNotBlank() } } }
