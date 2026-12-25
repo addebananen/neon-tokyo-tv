@@ -1151,6 +1151,8 @@ fun YtPlayerScreen(
                     controls = false
                     android.util.Log.i("YtPlayer", "browse: picked ${v.id}")
                     if (now.songMode) YtPlayback.playInMode(context, v, rest)
+                    // (the videos queued by hand kept after it: function critic round 40)
+                    else if (os) YtPlayback.pickVideo(context, v)
                     else YtPlayback.play(context, v, emptyList(), false)
                 }
             )

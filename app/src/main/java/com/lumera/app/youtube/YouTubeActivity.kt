@@ -986,18 +986,21 @@ class YouTubeActivity : ComponentActivity() {
         }
         // (Neon Tokyo OS: a song played now keeps the songs queued by hand, yours and a party's,
         // after it: picked from Related or "Play now", it used to wipe them; critic round 6)
-        val own = if (asMusic) keptQueue(video) else emptyList()
+        // (and a video played now keeps the videos queued by hand after it, as the songs are kept:
+        // "Add to queue" then another video from Home lost the whole queue; function critic round 40)
+        val own = keptQueue(video, asMusic)
         YtPlayback.play(this, video, (own + queue).distinctBy { it.id }, asMusic, own = own.size)
         model.push(if (asMusic) YtScreen.NowPlaying else YtScreen.Player)
     }
 
     /** Neon Tokyo OS: the songs queued by hand while music plays (yours, a party's guests'), to keep. */
-    private fun keptQueue(next: YtVideo): List<YtVideo> {
+    private fun keptQueue(next: YtVideo, asMusic: Boolean = true): List<YtVideo> {
         if (!NeonOs.active) return emptyList()
         val s = YtPlayback.state.value
-        if (!s.music || s.queued <= 0) return emptyList()
+        // (songs keep a queue of songs, videos one of videos: never one kind's queue under the other)
+        if (s.music != asMusic || s.queued <= 0) return emptyList()
         return YtPlayback.queuedByHand().filter { it.id != next.id }.also {
-            if (it.isNotEmpty()) android.util.Log.i("NeonYouTube", "play now: ${it.size} queued songs kept after it")
+            if (it.isNotEmpty()) android.util.Log.i("NeonYouTube", "play now: ${it.size} queued ${if (asMusic) "songs" else "videos"} kept after it")
         }
     }
 

@@ -2760,6 +2760,19 @@ object YtPlayback {
         play(context, video, keep, true, fresh = false)
     }
 
+    /**
+     * Neon Tokyo OS: a video picked in the player's browse view (its Up next row or any other): the
+     * videos queued by hand stay queued after it, the picked one taken out of them, as a song picked
+     * from the queue keeps the songs; it played with nothing after it and the queue was gone
+     * (function critic round 40).
+     */
+    fun pickVideo(context: Context, video: YtVideo) {
+        val s = _state.value
+        val own = if (com.lumera.app.os.NeonOs.active && !s.music) queuedByHand().filter { it.id != video.id } else emptyList()
+        if (own.isNotEmpty()) Log.i("NeonYouTube", "video pick: ${own.size} videos queued by hand kept after it")
+        play(context, video, own, false, own = own.size)
+    }
+
     /** Neon Tokyo OS: a song you queued, one place up ([by] -1) or down (+1) among your own. */
     fun moveInQueue(videoId: String, by: Int) = _state.update { s ->
         val idx = s.upNext.indexOfFirst { it.id == videoId }
