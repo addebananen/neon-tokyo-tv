@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -713,6 +714,10 @@ private fun MultiviewTile(
             onRelease = { player.clearVideoTextureView(it) },
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture }
         )
+        // (the name line's height, so the speaker stands on its middle, as the score pill does:
+        // top-set it stood 7 px above it, critic film round 59)
+        var nameLineH by remember { mutableStateOf(0) }
+        val tileDensity = androidx.compose.ui.platform.LocalDensity.current
         // Its name and what is on, on a night foot; the framed one says the sound is its
         Row(
             Modifier
@@ -789,7 +794,7 @@ private fun MultiviewTile(
                     }
                 }
                 Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().onSizeChanged { nameLineH = it.height }, verticalAlignment = Alignment.CenterVertically) {
                     // (none on a tile with no picture: its card names the channel in the middle, and
                     // "N1" stood twice in one tile, critic film round 53; the mute mark stays)
                     // (kept in its place unseen, so the facts line under it stands at the live
@@ -846,18 +851,23 @@ private fun MultiviewTile(
             }
             // (the speaker in a slot of its own: it touched the score's last digit, critic film round 40)
             if (sound || (framed && failed)) Spacer(Modifier.width(10.dp))
-            if (sound) Icon(
-                Icons.AutoMirrored.Rounded.VolumeUp,
-                contentDescription = "Sound",
-                tint = com.lumera.app.ui.components.NeonPalette.Cyan,
-                modifier = Modifier.padding(top = 1.dp).size(16.dp)
-            ) else if (framed && failed) Icon(
-                // (framed with nothing to hear: the speaker struck through, the sound left where it plays)
-                Icons.AutoMirrored.Rounded.VolumeOff,
-                contentDescription = "No sound",
-                tint = Color.White.copy(alpha = 0.55f),
-                modifier = Modifier.padding(top = 1.dp).size(16.dp)
-            )
+            val lineH = with(tileDensity) { nameLineH.toDp() }.coerceAtLeast(16.dp)
+            if (sound) Box(Modifier.height(lineH), contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.VolumeUp,
+                    contentDescription = "Sound",
+                    tint = com.lumera.app.ui.components.NeonPalette.Cyan,
+                    modifier = Modifier.size(16.dp)
+                )
+            } else if (framed && failed) Box(Modifier.height(lineH), contentAlignment = Alignment.Center) {
+                Icon(
+                    // (framed with nothing to hear: the speaker struck through, the sound left where it plays)
+                    Icons.AutoMirrored.Rounded.VolumeOff,
+                    contentDescription = "No sound",
+                    tint = Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
         // (a picture with no lines under it: how far what is on has got, along its foot, as the
         // two-picture layout's bar under it says, critic film round 46)

@@ -76,7 +76,11 @@ class SearchViewModel @Inject constructor(
         if (meta.id != item.id && meta.name.isBlank()) return item
         return item.copy(
             description = item.description?.takeIf { it.isNotBlank() } ?: meta.description,
-            genres = item.genres?.takeIf { it.isNotEmpty() } ?: meta.genres,
+            // (OS: the page's own genres first, as the title page reads them: the catalog that
+            // found it called Dune "Action" where its page says "Science Fiction", critic film
+            // round 58)
+            genres = if (com.lumera.app.os.NeonOs.active) meta.genres?.takeIf { it.isNotEmpty() } ?: item.genres
+                else item.genres?.takeIf { it.isNotEmpty() } ?: meta.genres,
             imdbRating = item.imdbRating?.takeIf { it.isNotBlank() } ?: meta.imdbRating,
             runtime = item.runtime?.takeIf { it.isNotBlank() } ?: meta.runtime,
             logo = item.logo?.takeIf { it.isNotBlank() } ?: meta.logo,

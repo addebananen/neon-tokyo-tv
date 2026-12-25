@@ -1236,7 +1236,19 @@ fun LiveTvScreen(
                             val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)} \u2013 ${hhmm(o.stop)}" +
                                 (if (!here) "  \u00B7  ${c.name}" else "") +
                                 (osStartsIn(o.start, tMenu)?.let { w -> "  \u00B7  in " + w.removePrefix("in ").let { osHalfHours(it) ?: it } } ?: "")
-                            add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set$CHOICE_ON_FOCUS" + "OK takes it off" else "$CHOICE_ON_FOCUS" + "OK Remind"}" to {
+                            // (an airing the box will record says so, in the guide's own ring
+                            // and a grey line, as its guide cell, Recordings and Coming up mark it:
+                            // here alone it wore a bare bell, critic film round 59; OK still reminds)
+                            val rec = recordable && LiveRecordings.has(c.id, o.start)
+                            val recWords = if (!rec) null else if (LiveRecordings.follows(c.id, o.title)) "Will record  \u00B7  every time" else "Will record"
+                            val markLetter = if (rec) (if (LiveRecordings.follows(c.id, o.title)) 'e' else 's') else if (set) 'n' else 'b'
+                            val second = when {
+                                recWords != null && set -> "$recWords  \u00B7  reminder set$CHOICE_ON_FOCUS" + "OK takes it off"
+                                recWords != null -> "$recWords$CHOICE_ON_FOCUS" + "OK Remind"
+                                set -> "Reminder set$CHOICE_ON_FOCUS" + "OK takes it off"
+                                else -> "$CHOICE_ON_FOCUS" + "OK Remind"
+                            }
+                            add("$CHOICE_MARK$markLetter$words\n$second" to {
                                 val on = LiveReminders.toggle(LiveReminders.Reminder(c.id, c.name, o.title, o.start))
                                 android.util.Log.i("NeonLive", "also on: ${o.title} ${hhmm(o.start)} on ${c.name}, reminder ${if (on) "set" else "off"}")
                                 Unit
@@ -1357,7 +1369,9 @@ fun LiveTvScreen(
                     })
                     val withIt = if (inIt) multiPicks else (multiPicks + channel).take(MULTIVIEW_MAX)
                     // ("Watch 3 in multiview" read as "watch channel 3", critic film round 27)
-                    if (withIt.size >= 2) add("Open multiview  \u00B7  ${withIt.size} channels" to { multiPicks = withIt; multiOpen = true })
+                    // (with this channel added, said so: "4 channels" over a multiview of three
+                    // read as a miscount, critic film round 59)
+                    if (withIt.size >= 2) add((if (inIt) "Open multiview  \u00B7  ${withIt.size} channels" else "Open multiview with it  \u00B7  ${withIt.size} channels") to { multiPicks = withIt; multiOpen = true })
                 }
                 // (OS: in sentence case, as every other line of the menu, critic film round 19)
                 val favWord = if (com.lumera.app.os.NeonOs.active) "favourites" else "Favourites"
