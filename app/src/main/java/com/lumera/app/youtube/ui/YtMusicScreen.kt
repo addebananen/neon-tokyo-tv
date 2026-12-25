@@ -1144,7 +1144,8 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             // (the artist's own songs only, never another take of the one playing: function critic round 36)
             // (without waiting for a slow search when asked so: the TV's own songs at 3 s, the
             // search's merged in when it lands; function critic round 39)
-            val searched = (if (wait || searchAsk?.isCompleted == true) searchAsk?.await() else null).orEmpty()
+            // (a search called off, read as none: its await threw)
+            val searched = (if (wait || searchAsk?.isCompleted == true) searchAsk?.takeUnless { it.isCancelled }?.let { a -> runCatching { a.await() }.getOrNull() } else null).orEmpty()
                 .filter { it.playable && it.kind == YtVideo.Kind.Music && !it.isLive && it.id != v.id && it.id !in nope && bare(it.title) != playing }
                 .filter { com.lumera.app.youtube.MusicListens.sameArtist(v.channel, it.channel) }
                 .filterNot { com.lumera.app.youtube.SongMatch.same(v.title, listOf(v.channel), it.title) }
@@ -1246,6 +1247,20 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                 if (lens.isNotEmpty()) value = shown.map { r -> r.copy(items = r.items.map { v -> lens[v.id]?.let { v.copy(durationMs = it) } ?: v }) }
             }
         }
+        // (Neon Tokyo OS: the artists like it still coming once Related refused, quickly: their row
+        // added when they land, the wait above having been called off with Related's answer;
+        // function critic round 41)
+        if (NeonOs.active && fromTv && similarAsk != null && !similarAsk.isCompleted) {
+            val likes = runCatching { similarAsk.await() }.getOrDefault(emptyList())
+            if (likes.isNotEmpty() && fromTv && value.orEmpty().none { it.title == "You might also like" }) {
+                val withLikes = standIn(wait = false)
+                if (withLikes.any { it.title == "You might also like" }) {
+                    android.util.Log.i("NeonYouTube", "related for ${v.id}: songs by artists like it added to the stand-ins")
+                    val lens = value.orEmpty().flatMap { it.items }.filter { it.durationMs > 0 }.associate { it.id to it.durationMs }
+                    value = withLikes.map { r -> r.copy(items = r.items.map { s -> lens[s.id]?.let { s.copy(durationMs = it) } ?: s }) }
+                }
+            }
+        }
     }
     val list = rows
     when {
@@ -1323,9 +1338,16 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                         // (the artists like it named too once their row stands: function critic round 40)
                         val likes = list.any { it.title == "You might also like" }
                         Text(
-                            if (stillAsking) "Still asking YouTube Music for related songs. Meanwhile, " + (searchedFor?.let { a -> if (likes) "more songs by $a and artists like them." else "more songs by $a." } ?: if (likes) "songs by artists like this one." else "songs this TV knows.") else
-                            searchedFor?.let { a -> if (failed) "YouTube Music\u2019s Related didn\u2019t answer, so these are more songs by $a${if (likes) ", artists like them" else ""} and songs this TV knows." else "YouTube Music has nothing related, so these are more songs by $a${if (likes) ", artists like them" else ""} and songs this TV knows." }
-                                ?: if (failed) "YouTube Music didn\u2019t answer, so these are songs this TV knows." else "YouTube Music has nothing related, so these are songs this TV knows.",
+                            // (one short quiet line, what these are, the reason in a word: the long
+                            // apology read as an error page; looks critic round 41)
+                            run {
+                                val what = searchedFor?.let { a -> if (likes) "More by $a and artists like them" else "More by $a" } ?: if (likes) "Songs by artists like this one" else "Songs this TV knows"
+                                when {
+                                    stillAsking -> "$what, while Related loads."
+                                    failed -> "$what. Related didn\u2019t answer."
+                                    else -> "$what. Nothing related on YouTube Music."
+                                }
+                            },
                             style = Yt.body(14.sp, Yt.Muted)
                         )
                         if (failed) { Spacer(Modifier.height(10.dp)); TextChip("Try again") { tries++ } }
