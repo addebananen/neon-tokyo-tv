@@ -230,7 +230,7 @@ internal fun BoxScope.YtEndPage(
         }
 
         if (cards.isNotEmpty()) Column(
-            Modifier.padding(start = 56.dp, top = 310.dp, end = 56.dp).fillMaxWidth()
+            Modifier.padding(start = 56.dp, top = 316.dp, end = 56.dp).fillMaxWidth()
                 .graphicsLayer { translationY = (1f - pageIn.value) * 26.dp.toPx() }
                 .onFocusChanged {
                     inRow[0] = it.hasFocus
@@ -240,7 +240,7 @@ internal fun BoxScope.YtEndPage(
                 .onPreviewKeyEvent { e -> if (e.key == Key.DirectionDown) { if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onMore(); true } else false }
         ) {
             Text("More videos", style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Row(Modifier.padding(top = 11.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 cards.forEachIndexed { i, c ->
                     androidx.compose.runtime.key(c.id) {
                         Box(Modifier.width(194.dp)) {

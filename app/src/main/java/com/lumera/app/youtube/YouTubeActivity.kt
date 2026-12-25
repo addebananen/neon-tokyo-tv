@@ -349,7 +349,10 @@ class YouTubeActivity : ComponentActivity() {
                     // critic round 4 found "Radio from ..." over the pane's Up next tab)
                     val overSong = NeonOs.active && stack.lastOrNull() == YtScreen.NowPlaying
                     if (NeonOs.active) com.lumera.app.youtube.ui.NightOver(Modifier.fillMaxSize())
-                    QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = 28.dp, end = if (overSong) 340.dp else 0.dp))
+                    // (over a film, under the line its title stands on: "Liked on this TV" lay across a
+                    // long title, run 751's m-130)
+                    val overFilm = NeonOs.active && stack.lastOrNull() == YtScreen.Player
+                    QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 92.dp else 28.dp, end = if (overSong) 340.dp else 0.dp))
                 }
             }
         }}

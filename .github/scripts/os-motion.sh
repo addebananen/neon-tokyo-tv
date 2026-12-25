@@ -1572,7 +1572,8 @@ if yt_log | grep -q "guest: has the TV"; then
   screen_has "History on this TV" && echo "::warning::The owner's History on this TV showed in guest mode"
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
   sleep 3
-  key DPAD_RIGHT; sleep 1
+  # (from the Library's page the focus comes in on the first chip, Accounts, its Guest row the
+  # first under it: one Right more went to Playback and changed the quality, run 751)
   key DPAD_DOWN; sleep 0.8
   yshot yt-guest-account
   key DPAD_CENTER
