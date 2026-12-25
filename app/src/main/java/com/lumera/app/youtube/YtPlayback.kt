@@ -3090,6 +3090,14 @@ object YtPlayback {
         val left = duration - player.currentPosition
         val shown = s.countdown
         if (shown != null) {
+            // (Autoplay turned off while the next video counts down: the count goes, and the video
+            // ends on the end card as Autoplay off has it; run 732's played on regardless)
+            if (shown.early && app?.let { YtSettings.get(it).autoplay } == false) {
+                countdownJob?.cancel()
+                _state.update { st -> if (st.countdown === shown) st.copy(countdown = null) else st }
+                Log.i("NeonYouTube", "up next: put away (Autoplay turned off)")
+                return
+            }
             if (shown.early && left > 12_000) {
                 _state.update { it.copy(countdown = null) }
                 Log.i("NeonYouTube", "up next: put away (went back in the video)")
@@ -3233,7 +3241,9 @@ object YtPlayback {
         if (com.lumera.app.os.NeonOs.active && s.video?.isLive == true) askForReplay(s.video)
         if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued == 0) {
             // the next video counted down over this one's end: it plays now
-            if (s.countdown?.early == true) { playCountdown(); return }
+            // (only while Autoplay is still on: turned off since, the end card instead; run 732)
+            if (s.countdown?.early == true && YtSettings.get(ctx).autoplay) { playCountdown(); return }
+            if (s.countdown?.early == true) { countdownJob?.cancel(); _state.update { it.copy(countdown = null) } }
             // its next one was turned down: the ended video stays, to play again or leave
             // (with the end card, never the last frame alone: function critic round 29)
             if (countdownRefusedFor == s.video?.id) { _state.update { if (it.video?.id == s.video?.id) it.copy(endedAlone = true) else it }; return }
