@@ -254,8 +254,9 @@ internal fun BoxScope.OsMiniStrip(k: Float, title: String, progress: () -> Float
                     // (the live banner's Play/Pause keycap, drawn, one key everywhere)
                     com.lumera.app.livetv.PlayPauseHint("Full screen")
                     Spacer(Modifier.weight(1f))
-                    // (round: a hold, as every hold hint is drawn)
-                    com.lumera.app.os.OsHoldHint("Hold to stop", key = "Back", wordColor = Color.White.copy(alpha = 0.85f))
+                    // (Back in the one Back keycap the OS draws everywhere, its words saying the
+                    // hold: a capsule of its own here was a second Back key, critic film round 49)
+                    com.lumera.app.os.OsKeyHint("Back", "Hold to stop", wordColor = Color.White.copy(alpha = 0.85f))
                 }
                 Spacer(Modifier.height((8f * keysK).dp))
             }

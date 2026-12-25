@@ -1700,12 +1700,18 @@ private fun DetailsScreenBody(
 private val osHoldShown = androidx.compose.runtime.mutableFloatStateOf(0f)
 
 /**
- * The title page button in focus, by its words, when a hold does something on it ("" when it does
- * not): the hint under the row follows it, "Hold for all 5 sources" on Play, "Hold for Record or
- * Remind" on On TV, none on the rating (it stayed on Play's words wherever the focus was, critic
- * film round 48).
+ * What a hold does on the title page button in focus, as the hint under the row says it ("" when
+ * a hold does nothing there, or the focus is off the buttons): "Hold for all 5 sources" on Play,
+ * "Hold for Record or Remind" on On TV, none on the rating or the story (it stayed on Play's words
+ * wherever the focus was, critic film rounds 48 and 49).
  */
-private val osHoldWho = androidx.compose.runtime.mutableStateOf("Play")
+private val osHoldWho = androidx.compose.runtime.mutableStateOf(OS_HOLD_SOURCES)
+
+/** [osHoldWho] for a button whose hold opens the sources ("Hold for all N sources"). */
+private const val OS_HOLD_SOURCES = "\u0000sources"
+
+/** What a hold on the On TV button does, by its state: [osHoldWho]'s words while it has the focus. */
+private val OS_ON_TV_HOLDS = setOf("Hold for Record or Remind", "Hold to cancel or remind", "Hold to stop recording")
 
 /**
  * The remote's round OK key in a whole thin ring; held, the ring fills with cyan as the button
@@ -1870,6 +1876,19 @@ private fun OsOnTvButton(title: String) {
     // film round 40)
     val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $whenWords  \u00B7  ${channel.name}"
     var menu by remember { mutableStateOf(false) }
+    // (what the hold does now: after Record it cancels, critic film round 49)
+    val holdWords = if (recording) "Hold to stop recording" else if (recSet) "Hold to cancel or remind" else "Hold for Record or Remind"
+    // (no hint under the open menu: it stood there still, critic film round 49; the button's own
+    // words again once it closes, the focus back on it)
+    var menuOpened by remember { mutableStateOf(false) }
+    LaunchedEffect(menu) {
+        if (menu) { menuOpened = true; osHoldWho.value = "" }
+        else if (menuOpened) osHoldWho.value = holdWords
+    }
+    // (set or cancelled from the menu, the hint under the row follows the button's new state)
+    LaunchedEffect(holdWords) {
+        if (!menu && osHoldWho.value in OS_ON_TV_HOLDS && osHoldWho.value != holdWords) osHoldWho.value = holdWords
+    }
     if (menu) com.lumera.app.livetv.ChoiceDialog(
         title = show.title,
         // (the airing said once, in the head, as the guide's menu says it; the rows the bare
@@ -1911,6 +1930,7 @@ private fun OsOnTvButton(title: String) {
         // to it, critic film round 36)
         alwaysLabel = com.lumera.app.os.NeonOs.active,
         alsoFits = if (recSet) recWords else (if (onNow) listOf(offer) else listOf(offer, set)).maxBy { it.length },
+        holdHint = holdWords,
         onHold = {
             android.util.Log.i("NeonFilm", "on tv: menu for ${show.title}")
             menu = true
@@ -1946,7 +1966,9 @@ private fun ExpandableIconButton(
     /** The row's first: grows to the right only, its rim on the page's text line (critic film round 35). */
     pinLeft: Boolean = false,
     /** An icon in a colour of its own (the record dot's red), whatever the button's state. */
-    iconTint: Color? = null
+    iconTint: Color? = null,
+    /** OS: the hint's words for its hold, when not the sources ("Hold for Record or Remind"). */
+    holdHint: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val holdScope = rememberCoroutineScope()
@@ -2091,7 +2113,12 @@ private fun ExpandableIconButton(
         modifier = modifier
             // (Neon Tokyo OS: which button the hold hint under the row speaks for, critic film
             // round 48)
-            .onFocusChanged { if (it.isFocused && com.lumera.app.os.NeonOs.active) osHoldWho.value = if (onHold == null) "" else label }
+            .onFocusChanged {
+                if (!com.lumera.app.os.NeonOs.active) return@onFocusChanged
+                val mine = if (onHold == null) "" else holdHint ?: OS_HOLD_SOURCES
+                if (it.isFocused) osHoldWho.value = mine
+                else if (!it.hasFocus && mine.isNotEmpty() && osHoldWho.value == mine) osHoldWho.value = ""
+            }
             // (Neon Tokyo OS: the room the lift takes, kept in the row, so the buttons beside it
             // step aside by as much and every gap stays its 14 dp: the lift ate the gap, Play
             // stood 5 px from the trailer button and the Remind pill over its rim, critic film
@@ -2977,10 +3004,9 @@ private fun BestSourceLine(
             }
             val who = osHoldWho.value
             val osHoldWords = when {
-                who.startsWith("On TV") || who.startsWith("Will record") || who.startsWith("Recording") -> "Hold for Record or Remind"
                 who.isEmpty() -> null
-                best.count > 1 -> "Hold for all ${best.count} sources"
-                else -> null
+                who == OS_HOLD_SOURCES -> if (best.count > 1) "Hold for all ${best.count} sources" else null
+                else -> who
             }
             if (com.lumera.app.os.NeonOs.active && osHoldWords != null) {
                 run {

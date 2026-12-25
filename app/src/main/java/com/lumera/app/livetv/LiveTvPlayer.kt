@@ -222,9 +222,10 @@ fun LiveTvPlayer(
         }
     }
     val liveHere = fromStart == 0L && !replaying && pausedSince == 0L && behindMs == 0L
-    val score = remember(matchOn, hockey, now / 30_000L) {
+    val scoreNow = remember(matchOn, hockey, now / 30_000L) {
         matchOn?.let { OsLiveScore.of(it.title, hockey, System.currentTimeMillis(), it.start, it.stop) }
-    }?.takeIf { liveHere }
+    }
+    val score = scoreNow?.takeIf { liveHere }
     // (the score last seen, and of which match: another channel's match is no goal)
     var scoreWas by remember { mutableStateOf<Pair<String, OsLiveScore.Score>?>(null) }
     // (who scored the goal just seen: the banner's chip says it for 8 s)
@@ -349,6 +350,9 @@ fun LiveTvPlayer(
         }
     }
 
+    // (OS: looking ahead, OK held opens Record or Remind for that programme, as the title page's
+    // On TV button does: recording the next programme meant opening the guide, critic film round 49)
+    var aheadMenu by remember { mutableStateOf<Programme?>(null) }
     // The programme [ahead] steps along to, from the same "now" the banner shows
     fun aheadOf(steps: Int): Programme? =
         if (steps <= 0) null else guide[channel.epgId].orEmpty().filter { it.start > now }.sortedBy { it.start }.getOrNull(steps - 1)
@@ -462,8 +466,8 @@ fun LiveTvPlayer(
         val inFront = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         if (inFront && problem != null && problem?.startsWith("Your provider refused") != true) { attempt[0] = 0; tune(channel, triedHls[0]) }
     }
-    LaunchedEffect(banner, poke) {
-        if (!banner) return@LaunchedEffect
+    LaunchedEffect(banner, poke, aheadMenu) {
+        if (!banner || aheadMenu != null) return@LaunchedEffect
         delay(BANNER_MS)
         if (problem == null) banner = false
     }
@@ -707,7 +711,14 @@ fun LiveTvPlayer(
                         } else banner = !banner
                         poke = System.currentTimeMillis()
                     },
-                    onHold = {
+                    onHold = hold@{
+                        val later = if (com.lumera.app.os.NeonOs.active && banner && problem == null) aheadOf(ahead) else null
+                        if (later != null) {
+                            Log.i("NeonLive", "ahead menu: ${later.title}")
+                            aheadMenu = later
+                            poke = System.currentTimeMillis()
+                            return@hold
+                        }
                         val on = onToggleFavourite(channel)
                         toast = if (on) "★  Added to favourites" else "Removed from favourites"
                         banner = true
@@ -776,6 +787,36 @@ fun LiveTvPlayer(
                 due, clock, canWatch = channels.any { it.id == due.channelId },
                 Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
             )
+            aheadMenu?.let { p ->
+                val recSet = LiveRecordings.has(channel.id, p.start)
+                val reminded = LiveReminders.has(channel.id, p.start)
+                val day = osGuideDayWord(p.start, System.currentTimeMillis())
+                ChoiceDialog(
+                    title = p.title,
+                    subtitle = "${if (day != null) "$day " else ""}${hhmm(p.start)} \u2013 ${hhmm(p.stop)}  \u00B7  ${channel.name}",
+                    logo = channel.logo.takeIf { it.isNotBlank() },
+                    logoName = channel.name,
+                    choices = buildList<Pair<String, () -> Unit>> {
+                        if (recSet) add("Cancel recording" to {
+                            LiveRecordings.cancel(LiveRecordings.idOf(channel.id, p.start))
+                            toast = "Recording cancelled"
+                        }) else add("Record" to {
+                            val ok = LiveRecordings.record(context, channel, p)
+                            Log.i("NeonLive", "ahead menu: ${if (ok) "recording" else "could not record"} ${p.title}")
+                            toast = if (ok) "Will record  \u00B7  ${hhmm(p.start)} ${p.title}" else "Couldn't set the recording"
+                        })
+                        add((if (reminded) "Cancel reminder" else "Remind me") to {
+                            val on = LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))
+                            toast = if (on) "Reminder set  \u00B7  ${hhmm(p.start)} ${p.title}" else "Reminder cancelled"
+                        })
+                    },
+                    onDismiss = {
+                        aheadMenu = null
+                        banner = true
+                        poke = System.currentTimeMillis()
+                    }
+                )
+            }
             if (os) toast?.let { OsLiveToast(it, Modifier.align(Alignment.TopCenter).padding(top = 40.dp)) }
             else toast?.let {
                 Text(
@@ -806,6 +847,7 @@ fun LiveTvPlayer(
                     replay = replaying, replayable = !channel.catchup.isNullOrBlank() && channel.archiveDays > 0,
                     ahead = ahead, reminded = { p -> LiveReminders.has(channel.id, p.start) },
                     score = score,
+                    scoreHeld = scoreNow != null && !liveHere,
                     goalBy = goalBy,
                     behindMs = if (fromStart != 0L) behindMs + (if (pausedSince != 0L) (System.currentTimeMillis() - pausedSince).coerceAtLeast(0L) else 0L) else 0L
                 )

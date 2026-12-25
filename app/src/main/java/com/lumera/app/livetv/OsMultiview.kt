@@ -715,7 +715,10 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                     // "33 min left", which every picture-less tile said, critic film round 46)
                     // (whole, else cut at a whole word: in a side column "Hockey Live · SHL: Luleå…"
                     // still left no room for the time, critic film round 47)
-                    val alone = if (left != null && programme != null) osProgrammeFit(programme) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - leftPx - 2 } else null
+                    // (after the channel's letters, "HL · SHL: Luleå…", so no tile loses its channel,
+                    // critic film round 49)
+                    val letters = osChannelLetters(channel.name)
+                    val alone = if (left != null && programme != null) osProgrammeFit(programme) { measurer.measure("$letters  \u00B7  $it", style, softWrap = false, maxLines = 1).size.width <= room - scorePx - leftPx - 2 }?.let { "$letters  \u00B7  $it" } else null
                     when {
                         left == null || programme == null -> withLeft to (left != null)
                         withLeft == "${channel.name}  \u00B7  $programme" -> withLeft to true

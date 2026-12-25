@@ -92,7 +92,9 @@ internal fun OsLiveBanner(
     /** The score of the match on now, from SHL (only while the picture is live). */
     score: OsLiveScore.Score? = null,
     /** A goal just scored, by this side: the chip says it for a few seconds. */
-    goalBy: String? = null
+    goalBy: String? = null,
+    /** A match whose score is known while the picture is behind live: "SCORE HIDDEN" instead. */
+    scoreHeld: Boolean = false
 ) {
     val nowNext = remember(programmes, now) { programmes?.nowNext(now) }
     // (played off the archive: the programme playing, which may be over on live already)
@@ -156,6 +158,11 @@ internal fun OsLiveBanner(
                     if (score != null && later == null && on != null && problem == null) {
                         Spacer(Modifier.width(16.dp))
                         OsScoreChip(score, goalBy = goalBy)
+                    } else if (com.lumera.app.os.NeonOs.active && score == null && scoreHeld && later == null && on != null && problem == null) {
+                        // (behind live a match keeps its chip, its numbers held back as the
+                        // guide's "SCORE HIDDEN": they would tell what is still to come)
+                        Spacer(Modifier.width(16.dp))
+                        OsScoreHiddenChip(live = false)
                     }
                     // (OS on the box: a programme being kept, or set to be, says so beside its name)
                     val kept = later ?: on
@@ -373,10 +380,11 @@ internal fun OsLiveBanner(
                 } else if (later != null) {
                     // (looking ahead, the keys say what they do there)
                     KeyHint("OK", if (reminded(later)) "Cancel reminder" else "Remind me")
+                    // (and held, Record or Remind, as the title page's On TV button: the hold said
+                    // where Change channel stood, which the banner at rest says, critic film
+                    // round 49)
+                    com.lumera.app.os.OsHoldHint("Record or remind", wordColor = Color.White.copy(alpha = 0.85f))
                     KeyHint("◀ ▶", "Earlier, later")
-                    // (Up and Down still change channel here, and the banner says so as its others
-                    // do, critic film round 19)
-                    if (count > 1) KeyHint("▲ ▼", "Change channel")
                 } else {
                     // (said on every banner that can: it is the one way to it; then at most two more,
                     // the likeliest first: five keys outweighed the programme, critic film round 16)

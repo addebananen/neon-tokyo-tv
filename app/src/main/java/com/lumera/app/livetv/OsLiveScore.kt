@@ -160,6 +160,33 @@ object OsLiveScore {
 }
 
 /**
+ * A match's chip with no numbers, "SCORE HIDDEN": scores hidden, or the picture behind live, where
+ * the live score would tell what is still to come (behind live the chip went without a word,
+ * critic film round 49).
+ */
+@Composable
+internal fun OsScoreHiddenChip(live: Boolean, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier
+            .background(Color.Black.copy(alpha = 0.45f), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (live) {
+            Box(Modifier.size(8.dp).background(OsRecRed, CircleShape))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            "SCORE HIDDEN",
+            color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, lineHeight = 13.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
+        )
+    }
+}
+
+/**
  * The score beside a match's name on the banner: a red live dot and the score while it is on,
  * "FINAL" (and OT or SO) quieter once it is over. Digits of one width, so "1 – 1" turning "2 – 1"
  * does not shift the chip.
@@ -169,23 +196,7 @@ internal fun OsScoreChip(score: OsLiveScore.Score, modifier: Modifier = Modifier
     val shape = RoundedCornerShape(50)
     // (scores hidden: the chip stays, so the match still reads as one on now, without its numbers)
     if (OsLiveScore.hidden) {
-        Row(
-            modifier
-                .background(Color.Black.copy(alpha = 0.45f), shape)
-                .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
-                .padding(horizontal = 12.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (score.live) {
-                Box(Modifier.size(8.dp).background(OsRecRed, CircleShape))
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(
-                "SCORE HIDDEN",
-                color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, lineHeight = 13.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
-            )
-        }
+        OsScoreHiddenChip(score.live, modifier)
         return
     }
     // (a goal just scored: for a few seconds the chip itself says so, cyan with "GOAL · Luleå",

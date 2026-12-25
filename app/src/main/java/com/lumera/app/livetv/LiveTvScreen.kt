@@ -1111,7 +1111,9 @@ fun LiveTvScreen(
                         // (a value line, ◄ ► stepping through the choices with the menu open, as
                         // a TV's settings do: OK alone stepped on and the choices were unseen,
                         // with no way back, critic film rounds 33 and 35)
-                        val keepLine = "${CHOICE_STEP}Keeps ${osKeepWords(rule.keep)}\n$CHOICE_ON_FOCUS\u25C0 \u25B6 changes how many are kept"
+                        // (one line, its chevrons saying ◄ ► steps it: the keycap line under it said
+                        // it twice, critic film round 49)
+                        val keepLine = "${CHOICE_STEP}Keeps ${osKeepWords(rule.keep)}"
                         val keepOn: () -> Unit = {
                             LiveRecordings.keepNext(channel.id, p.title, prune = false)
                             stepped += p.title
@@ -1124,7 +1126,7 @@ fun LiveTvScreen(
                             stepped += p.title
                             android.util.Log.i("NeonLive", "menu: ${p.title} keeps ${osKeepWords(LiveRecordings.ruleOf(channel.id, p.title)?.keep ?: 0)}")
                         }
-                        val repeatsLine = "$CHOICE_STEP${if (rule.newOnly) "Skips repeats" else "Records repeats too"}\n$CHOICE_ON_FOCUS\u25C0 \u25B6 ${if (rule.newOnly) "records repeats too" else "skips repeats"}"
+                        val repeatsLine = "$CHOICE_STEP${if (rule.newOnly) "Skips repeats" else "Records repeats too"}"
                         val repeatsFlip: () -> Unit = {
                             LiveRecordings.newOnly(context, channel, p.title, !rule.newOnly, guide[channel.epgId])
                         }
@@ -2295,7 +2297,9 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         val head: @Composable () -> Unit = {
             if (!step) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             else Row(verticalAlignment = Alignment.CenterVertically) {
-                val chevron = ink.copy(alpha = 0.35f + 0.5f * lit)
+                // (on the line in focus only: at rest ‹ › on every value line read as a row of
+                // switches, critic film round 49)
+                val chevron = ink.copy(alpha = 0.85f * lit)
                 Icon(Icons.Rounded.ChevronLeft, contentDescription = null, tint = chevron, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(2.dp))
                 Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

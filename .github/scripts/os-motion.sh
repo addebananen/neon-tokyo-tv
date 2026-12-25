@@ -774,6 +774,12 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   lshot live-channel
   adb logcat -d -s NeonLive:* | grep "ahead " | tail -n 2 > "$OUT/live-ahead-log.txt"
   grep -q "ahead 1: " "$OUT/live-ahead-log.txt" || echo "::warning::Right on the channel banner never looked ahead"
+  # Held there, OK opens Record or Remind for that programme, as the title page's On TV button
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  adb exec-out screencap -p > "$OUT/live-ahead-menu.png"
+  adb logcat -d -s NeonLive:* | grep -q "ahead menu: " || echo "::warning::OK held while looking ahead never opened Record or Remind"
+  key BACK; sleep 1
   # Left back to now ("OK Start over": the channel keeps its past); OK plays what is on from its
   # start, off the archive: the banner says so, with the mark where the picture is and how far
   # behind live; Right goes back to live
