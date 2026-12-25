@@ -9,6 +9,8 @@ class TitleWordsTest {
     fun aLetterSpacedWordIsHeldWhole() {
         assertEquals("K\u00A0Y\u00A0O\u00A0T\u00A0O  1\u00A09\u00A08\u00A00 - city", holdSpacedLetters("K Y O T O  1 9 8 0 - city"))
         assertEquals("\uFF2B\u00A0\uFF39\u00A0\uFF2F", holdSpacedLetters("\uFF2B \uFF39 \uFF2F"))
+        // (an ideographic space between the spelled words is where the line may break: round 35)
+        assertEquals("L\u00A0A\u00A0N\u3000T\u00A0E\u00A0R", holdSpacedLetters("L A N\u3000T E R"))
     }
 
     @Test

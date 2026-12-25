@@ -520,8 +520,14 @@ class YouTubeActivity : ComponentActivity() {
                     model.toast("Opening $bare\u2026")
                     val first = bare.split(Regex("\\s*(?:,|&|\u00D7|\\bfeat\\.?|\\bft\\.?|/|\\s+(?:x|and|with|vs\\.?)\\s+)\\s*", RegexOption.IGNORE_CASE)).firstOrNull { it.isNotBlank() }?.trim() ?: bare
                     val artists = kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.searchKind(bare, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
-                    val same = artists.firstOrNull { it.title.trim().equals(bare, ignoreCase = true) && it.id.startsWith("UC") }
+                    var same = artists.firstOrNull { it.title.trim().equals(bare, ignoreCase = true) && it.id.startsWith("UC") }
                         ?: artists.firstOrNull { first != bare && it.title.trim().equals(first, ignoreCase = true) && it.id.startsWith("UC") }
+                    // (and the first artist searched by their own name: the joint name's search seldom
+                    // lists them; function critic round 35)
+                    if (same == null && first != bare && model.stack.value == from) {
+                        val alone = kotlinx.coroutines.withTimeoutOrNull(5_000) { runCatching { YtMusicApi.searchKind(first, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
+                        same = alone.firstOrNull { it.title.trim().equals(first, ignoreCase = true) && it.id.startsWith("UC") }
+                    }
                     android.util.Log.i("NeonYouTube", "card menu: artist page for $bare ${if (same != null) "found" else "not found, searched by name"}")
                     if (model.stack.value != from || model.tab.value != fromTab) return@launch
                     if (same != null) model.push(YtScreen.MusicPage(same.id, same.title)) else bySearch()

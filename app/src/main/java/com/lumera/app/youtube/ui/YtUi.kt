@@ -340,18 +340,30 @@ internal fun cjkKeepWords(raw0: String): String {
  * word spelled out letter by letter), joined by no-break spaces, so a line never breaks inside it.
  */
 internal fun holdSpacedLetters(s: String): String {
-    if (s.indexOf(' ') < 0) return s
-    val parts = s.split(' ')
+    if (s.none { it == ' ' || it == '\u3000' || it in '\u2000'..'\u200A' }) return s
+    // (split at every kind of space, the ideographic one and the typographic ones too, each kept:
+    // "T S U K I J I\u30001 9 8 0" held its "1" to the "I" and broke before "980"; an ideographic
+    // space or a doubled space ends a run, the place the line may break; looks critic round 35, m-108)
+    val parts = ArrayList<String>()
+    val seps = ArrayList<String>()
+    var last = 0
+    for (m in SPACE_LIKE.findAll(s)) { parts.add(s.substring(last, m.range.first)); seps.add(m.value); last = m.range.last + 1 }
+    parts.add(s.substring(last))
+    fun single(p: String) = p.length == 1 && p[0].isLetterOrDigit()
     val out = StringBuilder(s.length)
     var i = 0
     while (i < parts.size) {
         var j = i
-        while (j < parts.size && parts[j].length == 1 && parts[j][0].isLetterOrDigit()) j++
-        if (j - i >= 3) { out.append(parts.subList(i, j).joinToString("\u00A0")); i = j } else { out.append(parts[i]); i++ }
-        if (i < parts.size) out.append(' ')
+        while (j < parts.size && single(parts[j]) && (j == i || seps[j - 1] != "\u3000")) j++
+        if (j - i >= 3) {
+            for (k in i until j) { out.append(parts[k]); if (k < j - 1) out.append('\u00A0') }
+            i = j
+        } else { out.append(parts[i]); i++ }
+        if (i < parts.size) out.append(seps[i - 1])
     }
     return out.toString()
 }
+private val SPACE_LIKE = Regex("[ \u3000\u2000-\u200A]")
 
 /**
  * Neon Tokyo OS: Korean breaks between words only, as CSS's keep-all has it: a word joiner between
