@@ -643,6 +643,10 @@ fun YtCard(
                     plainTitle -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Simple)
                     else -> st.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
                 }.let { s2 -> if (osTitle && opensFullWidth(video.title)) s2.copy(fontFeatureSettings = "halt") else s2 }
+                    // (one line height for every script, its words in its middle: titles in Japanese or
+                    // Korean, set in a fallback font with taller lines, stood 3-4 px lower than the
+                    // row's others and pushed their facts out of line; looks critic round 39, m-107/m-108)
+                    .let { s3 -> if (osTitle) s3.copy(lineHeight = if (vertical) 16.sp else 17.sp, lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)) else s3 }
             },
             // (Neon Tokyo OS: a Short's title on two lines as well: one line cut nearly every one;
             // looks critic round 23)
