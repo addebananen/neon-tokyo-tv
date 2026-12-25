@@ -1320,9 +1320,11 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             ) {
                 if (fromTv) item(key = "fromTv") {
                     Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp)) {
+                        // (the artists like it named too once their row stands: function critic round 40)
+                        val likes = list.any { it.title == "You might also like" }
                         Text(
-                            if (stillAsking) "Still asking YouTube Music for related songs. Meanwhile, " + (searchedFor?.let { a -> "more songs by $a." } ?: "songs this TV knows.") else
-                            searchedFor?.let { a -> if (failed) "YouTube Music\u2019s Related didn\u2019t answer, so these are more songs by $a and songs this TV knows." else "YouTube Music has nothing related, so these are more songs by $a and songs this TV knows." }
+                            if (stillAsking) "Still asking YouTube Music for related songs. Meanwhile, " + (searchedFor?.let { a -> if (likes) "more songs by $a and artists like them." else "more songs by $a." } ?: if (likes) "songs by artists like this one." else "songs this TV knows.") else
+                            searchedFor?.let { a -> if (failed) "YouTube Music\u2019s Related didn\u2019t answer, so these are more songs by $a${if (likes) ", artists like them" else ""} and songs this TV knows." else "YouTube Music has nothing related, so these are more songs by $a${if (likes) ", artists like them" else ""} and songs this TV knows." }
                                 ?: if (failed) "YouTube Music didn\u2019t answer, so these are songs this TV knows." else "YouTube Music has nothing related, so these are songs this TV knows.",
                             style = Yt.body(14.sp, Yt.Muted)
                         )
