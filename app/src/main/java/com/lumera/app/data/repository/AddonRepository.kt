@@ -190,25 +190,35 @@ class AddonRepository @Inject constructor(
         } catch (e: Exception) { emptyList() }
     }
 
+    /** The rows [screen] is set up with, by [HomeRow.configId], whether or not their catalogs answer. */
+    suspend fun dashboardRowIds(screen: String): Set<String> = withContext(Dispatchers.IO) {
+        val enabled = dao.getAllAddons().firstOrNull().orEmpty().filter { it.isEnabled }.mapTo(HashSet()) { it.transportUrl }
+        dao.getAllCatalogConfigs().firstOrNull().orEmpty()
+            .filter { it.isOn(screen) && it.transportUrl in enabled }
+            .mapTo(LinkedHashSet()) { it.uniqueId }
+    }
+
+    private fun CatalogConfigEntity.isOn(screen: String): Boolean = when (screen) {
+        "home" -> showInHome
+        "movies" -> showInMovies
+        "series" -> showInSeries
+        else -> false
+    }
+
+    /** [only]: these rows alone, by [HomeRow.configId]. */
     suspend fun getDashboardRows(
         screen: String,
         skipConfigs: Int = 0,
         maxConfigs: Int = Int.MAX_VALUE,
-        catalogTimeoutMs: Long = CATALOG_TIMEOUT_MS
+        catalogTimeoutMs: Long = CATALOG_TIMEOUT_MS,
+        only: Set<String>? = null
     ): List<HomeRow> = withContext(Dispatchers.IO) {
         val addons = dao.getAllAddons().firstOrNull()?.filter { it.isEnabled } ?: emptyList()
         val configs = dao.getAllCatalogConfigs().firstOrNull() ?: emptyList()
         val addonMap = addons.associateBy { it.transportUrl }
 
         val filteredConfigs = configs
-            .filter { config ->
-                when(screen) {
-                    "home" -> config.showInHome
-                    "movies" -> config.showInMovies
-                    "series" -> config.showInSeries
-                    else -> false
-                }
-            }
+            .filter { config -> config.isOn(screen) && (only == null || config.uniqueId in only) }
             .sortedBy { config ->
                 when(screen) {
                     "home" -> config.homeOrder

@@ -259,6 +259,11 @@ class HomeViewModel @Inject constructor(
         private const val LOOK_AGAIN_MS = 15 * 60_000L
         /** Rows older than this are fetched anew when the app comes back after a while away. */
         private const val ROWS_FRESH_MS = 3 * 60 * 60_000L
+        /** Rows that didn't come are asked for again after this, then after twice as long each time. */
+        private const val LATE_FIRST_MS = 3_000L
+        private const val LATE_TRIES = 6
+        /** Without a network, how often it is looked for at the most. */
+        private const val LATE_OFFLINE_MS = 15_000L
     }
     private val pendingRowItems = mutableMapOf<String, MutableList<MetaItem>>()
     private val allFetchedRowIds = mutableMapOf<String, MutableSet<String>>()
@@ -780,6 +785,44 @@ class HomeViewModel @Inject constructor(
     private fun rowsOld(): Boolean =
         com.lumera.app.ui.AppAway.backAt > rowsAt && android.os.SystemClock.elapsedRealtime() - rowsAt > ROWS_FRESH_MS && online()
 
+    /**
+     * The rows whose catalogs didn't answer in time are asked for again and slot in where they
+     * belong. The first ones get two seconds and a half, so the page opens quickly, and a box just
+     * switched on may have no network yet: such rows were missing until another tab was opened.
+     * Runs within the page's own loading, so another tab or profile ends it.
+     */
+    private suspend fun bringLateRows(screenName: String, profileId: Int?, append: (List<HomeRow>) -> Unit) {
+        var wait = LATE_FIRST_MS
+        var asked = 0
+        var away = !connected()
+        while (asked < LATE_TRIES) {
+            kotlinx.coroutines.delay(wait)
+            if (!connected()) {
+                away = true
+                wait = (wait * 2).coerceAtMost(LATE_OFFLINE_MS)
+                continue
+            }
+            if (away) {
+                away = false
+                asked = 0
+                wait = LATE_FIRST_MS
+                // (the rows made from what the profile watches were made without the network too)
+                if (screenName == "home" && profileId != null) refreshSmartRows(profileId)
+            } else wait *= 2
+            val missing = repository.dashboardRowIds(screenName) - _state.value.rows.mapTo(HashSet()) { it.configId }
+            if (missing.isEmpty()) return
+            asked++
+            val late = repository.getDashboardRows(screen = screenName, only = missing)
+            Log.i("HomeRows", "$screenName: ${late.size} of ${missing.size} rows came late (try $asked)")
+            append(late)
+        }
+    }
+
+    private fun connected(): Boolean = runCatching {
+        val cm = context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
+        cm?.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(false)
+
     private fun online(): Boolean = runCatching {
         val cm = context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
         cm?.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
@@ -937,19 +980,14 @@ class HomeViewModel @Inject constructor(
                 }
 
                 // Stage 2: Load remaining categories in the background and append.
-                launch {
-                    val remainingRows = repository.getDashboardRows(
-                        screen = screenName,
-                        skipConfigs = initialDashboardBatchSize
-                    )
-                    if (remainingRows.isEmpty()) return@launch
-
+                fun append(more: List<HomeRow>) {
+                    if (more.isEmpty()) return
                     _state.update { currentState ->
                         if (currentState.loadedScreen != screenName || currentState.loadedProfileId != currentProfileId) {
                             return@update currentState
                         }
 
-                        val allRows = (currentState.rows + remainingRows)
+                        val allRows = (currentState.rows + more)
                             .distinctBy { it.configId }
                             .sortedBy { it.order }
 
@@ -963,12 +1001,18 @@ class HomeViewModel @Inject constructor(
                             .sortedBy { it.order }
                         baseMixedRows = mixedList
 
+                        // (what the shown rows picked up since is kept: more pages, filled-in posters)
+                        val shown = currentState.mixedRows.filterNot { it.id.startsWith(SmartHome.ROW_PREFIX) }.associateBy { it.id }
                         currentState.copy(
-                            mixedRows = withSmart(mixedList),
+                            mixedRows = withSmart(mixedList.map { shown[it.id] ?: it }),
                             rows = allRows,
                             heroRow = resolvedHeroRow
                         )
                     }
+                }
+                launch {
+                    append(repository.getDashboardRows(screen = screenName, skipConfigs = initialDashboardBatchSize))
+                    bringLateRows(screenName, currentProfileId, ::append)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // (another tab or profile is loading by now: its "loading" is not this one's to end)
