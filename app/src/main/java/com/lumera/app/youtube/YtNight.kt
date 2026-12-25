@@ -29,6 +29,9 @@ internal fun nightDue(idle: Long, place: Long, night: Boolean, song: Boolean, li
     else -> idle >= if (night) 3 * HOUR / 2 else 3 * HOUR
 }
 
+/** The hours when the player's deck offers the sleep timer itself. */
+internal fun isBedtime(hour: Int): Boolean = hour >= 22 || hour < 5
+
 /** The hours when no key for long means asleep. */
 internal fun isNight(hour: Int): Boolean = hour >= 23 || hour < 6
 
@@ -77,6 +80,10 @@ internal object YtNight {
     private var turnsOff = true
 
         private fun idle() = SystemClock.elapsedRealtime() - keyAt
+    /** Late enough for the sleep timer to stand among the player's buttons. */
+    fun bedtime(): Boolean = testBedtime || isBedtime(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+    @Volatile var testBedtime = false
+
     private fun nightNow() = isNight(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
 
     /** No key for so long that no one is likely listening: what is heard now says nothing of anyone's taste. */

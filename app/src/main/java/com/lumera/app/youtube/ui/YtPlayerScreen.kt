@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -1585,6 +1586,15 @@ private fun ControlDeck(
                 // keeps them apart from Previous/Play/Next: run 375 had Like 12 px from Next)
                 val side: androidx.compose.ui.unit.Dp? = if (osDeck) 46.dp else null
                 Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 12.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Neon Tokyo OS: after ten in the evening (and while it runs) the sleep timer among
+                    // them, one press from the picture: OK steps through 15, 30, 45, 60 min and the end
+                    // (gap critic, 25 Dec: it stood three presses down in the settings)
+                    if (osDeck && !now.shorts) {
+                        val sleep by YtPlayback.sleep.collectAsState()
+                        if (sleep != null || remember { com.lumera.app.youtube.YtNight.bedtime() }) DeckButton(
+                            Icons.Rounded.Bedtime, sleepLabel(sleep).replace(": ", "  \u00B7  "), lit = sleep != null, disc = side
+                        ) { YtPlayback.sleepNext() }
+                    }
                     DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked, disc = side) { YtPlayback.toggleLike() }
                     DeckButton(Icons.Rounded.Headphones, osEn("Lyssna", "Listen"), disc = side, onClick = onListen)
                     // Neon Tokyo OS: the subtitles button's place is held from the first frame, so the

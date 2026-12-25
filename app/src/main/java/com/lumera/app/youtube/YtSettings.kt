@@ -75,6 +75,14 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("live_chat", true)
         set(value) = prefs.edit().putBoolean("live_chat", value).apply()
 
+    /** Neon Tokyo OS: how many visits have been told that OK held opens a card's menu, and whether it has been opened. */
+    var holdHints: Int
+        get() = prefs.getInt("hold_hints", 0)
+        set(value) = prefs.edit().putInt("hold_hints", value).apply()
+    var cardMenuKnown: Boolean
+        get() = prefs.getBoolean("card_menu_known", false)
+        set(value) = prefs.edit().putBoolean("card_menu_known", value).apply()
+
     /** Neon Tokyo OS: the chat in a column beside the picture (off: over its right side). */
     var chatBeside: Boolean
         get() = prefs.getBoolean("chat_beside", true)

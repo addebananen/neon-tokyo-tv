@@ -80,8 +80,9 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
         }
     }, words = 0.52f) {
         val word = when (lead.kind) { HomeLead.Kind.Resume -> "Resume"; HomeLead.Kind.Live -> "Watch live"; else -> "Play" }
-        LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null, onClick = onPlay)
-        if (onSomething != null) LeadChip("Play something", Icons.Rounded.Shuffle, null, onFocused, last = true, onClick = onSomething)
+        // (OK held on them opens the video's own menu, as on its card in a row)
+        LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null, onHold = { YtCardMenu.ask(v) }, onClick = onPlay)
+        if (onSomething != null) LeadChip("Play something", Icons.Rounded.Shuffle, null, onFocused, last = true, onHold = { YtCardMenu.ask(v) }, onClick = onSomething)
     }
 }
 
@@ -153,7 +154,7 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable B
 
 /** One of the lead card's buttons; the [last] one keeps Right from leaving for another row. */
 @Composable
-private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onClick: () -> Unit) {
+private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val sink = LocalFocusSink.current
     val self = remember { FocusRequester() }
     TextChip(
@@ -162,7 +163,8 @@ private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .focusRequester(self)
             .then(if (last) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
-            .onFocusChanged { if (it.isFocused) { sink(self); onFocused() } },
+            .onFocusChanged { if (it.isFocused) { sink(self); onFocused() } }
+            .then(if (onHold != null) Modifier.holdForMenu(onHold) else Modifier),
         onClick = onClick
     )
 }

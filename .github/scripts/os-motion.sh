@@ -913,7 +913,12 @@ ytn=$(yt_seen)
 # YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
 # while you browse (Back), then growing back (Up from the top of the page)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
-sleep 12
+sleep 6
+# ("Hold OK for more" once a card has been rested on, the first three visits: gap critic, 25 Dec)
+for i in $(seq 1 14); do yt_log | grep -q "hold hint shown" && break; sleep 1; done
+sleep 1
+yshot yt-hold-hint
+yt_log | grep -q "hold hint shown" || echo "::warning::The first visit's hint about holding OK never showed"
 record yt-motion 175
 key DPAD_DOWN
 quick DPAD_RIGHT DPAD_RIGHT
@@ -1440,6 +1445,22 @@ else
   echo "::warning::Hours with no key did not ask Still watching"
 fi
 yt_log | grep "night: " | tail -n 8 > "$OUT/yt-night.txt" 2>&1 || true
+# After ten in the evening the sleep timer stands among the player's buttons, right after Next: OK
+# sets 15 min, five more step it round to off (gap critic, 25 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez bedtime true > /dev/null 2>&1; sleep 1
+key DPAD_CENTER; sleep 1.2
+key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.8
+key DPAD_CENTER; sleep 1
+yshot yt-bedtime
+yt_log | grep "sleep timer: " | tail -n 1 > "$OUT/yt-bedtime.txt" 2>&1 || true
+if grep -q "sleep timer: 15 min" "$OUT/yt-bedtime.txt"; then
+  for i in 1 2 3 4 5; do key DPAD_CENTER; sleep 0.3; done; sleep 0.8
+  yt_log | grep "sleep timer: " | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer did not step round to off from the deck"
+else
+  echo "::warning::In the evening the sleep timer did not stand after Next on the deck"
+fi
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez bedtime false > /dev/null 2>&1
+key BACK; sleep 1
 key MEDIA_PAUSE; sleep 1.5
 key BACK; sleep 1
 key BACK; sleep 1.5

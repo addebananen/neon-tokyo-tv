@@ -245,7 +245,45 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
             }, onSearchClick = { if (com.lumera.app.os.NeonOs.active) model.openSearch(music = model.searchMusic.value) else model.openSearch() },
                 musicSearch = model.searchMusic.collectAsState().value)
         }
+        if (com.lumera.app.os.NeonOs.active) HoldHint(model, away = railOpen || tab == YtTab.Search || tab == YtTab.Account, Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp))
         MiniPlayer(Modifier.align(Alignment.BottomEnd).padding(28.dp), onOpen = { model.push(it) })
+    }
+}
+
+/** How many visits the hint below is shown on. */
+private const val HOLD_HINTS = 3
+
+/**
+ * Neon Tokyo OS: "Hold OK for more", once a card has been rested on for a moment, on the first
+ * three visits or until a card's menu has been opened (gap critic, 25 Dec: Play next, Watch later
+ * and Don't recommend live behind a hold that nothing on the screen told of).
+ */
+@Composable
+private fun HoldHint(model: YtModel, away: Boolean, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val settings = remember { com.lumera.app.youtube.YtSettings.get(context) }
+    var done by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(settings.cardMenuKnown || settings.holdHints >= HOLD_HINTS) }
+    val menu by YtCardMenu.shown.collectAsState()
+    val at by model.focused.collectAsState()
+    val hidden = away || !LocalTabsShown.current
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(menu != null) { if (menu != null && !settings.cardMenuKnown) { settings.cardMenuKnown = true; done = true; shown = false } }
+    LaunchedEffect(at?.id, hidden, done) {
+        if (done || hidden || at == null) { shown = false; return@LaunchedEffect }
+        if (!shown) { delay(2_500); shown = true }
+    }
+    LaunchedEffect(shown) {
+        if (!shown) return@LaunchedEffect
+        settings.holdHints++
+        android.util.Log.i("NeonYouTube", "hold hint shown (${settings.holdHints})")
+        delay(7_000)
+        done = true
+    }
+    androidx.compose.animation.AnimatedVisibility(shown, modifier, enter = androidx.compose.animation.fadeIn(tween(260)) + slideInVertically(tween(320)) { it / 3 }, exit = androidx.compose.animation.fadeOut(tween(220))) {
+        Box(
+            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(Yt.Panel.copy(alpha = 0.96f))
+                .padding(horizontal = 16.dp, vertical = 9.dp)
+        ) { com.lumera.app.launcher.SheetHint("Hold OK", "More for this one") }
     }
 }
 

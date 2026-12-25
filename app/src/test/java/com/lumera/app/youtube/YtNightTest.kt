@@ -34,4 +34,10 @@ class YtNightTest {
         assertTrue(isNight(23)); assertTrue(isNight(0)); assertTrue(isNight(5))
         assertFalse(isNight(6)); assertFalse(isNight(22))
     }
+
+    @Test
+    fun theSleepTimerIsOfferedFromTenToFive() {
+        assertTrue(isBedtime(22) && isBedtime(23) && isBedtime(0) && isBedtime(4))
+        assertFalse(isBedtime(21) || isBedtime(5) || isBedtime(12))
+    }
 }

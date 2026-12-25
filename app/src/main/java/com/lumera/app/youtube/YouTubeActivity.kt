@@ -1260,6 +1260,7 @@ class YouTubeActivity : ComponentActivity() {
             YtPlayback.playerOrNull?.let { p -> if (p.duration > left + 2_500) p.seekTo(p.duration - left) }
         }
         // Neon Tokyo OS test hook: hours with no key pressed (the CI's shot of "Still watching?")
+        if (intent?.hasExtra("bedtime") == true && ciBox) { YtNight.testBedtime = intent.getBooleanExtra("bedtime", false); intent.removeExtra("bedtime") }
         if (intent?.getBooleanExtra("night_test", false) == true && ciBox) { intent.removeExtra("night_test"); YtNight.test() }
         // Neon Tokyo OS test hook: the box as if its network had gone, or come back (the music read ahead)
         if (intent?.hasExtra("yt_offline") == true && ciBox) {
