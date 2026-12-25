@@ -1276,10 +1276,14 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             // critic round 38)
             val firstRow = remember { FocusRequester() }
             val inside = remember { longArrayOf(0L, 0L) } // [0] = 1 while inside, [1] = when it left
+            // (the song in focus: kept there when the new rows still hold it, the first row only
+            // when it went; function critic round 39)
+            val focusedKey = remember { arrayOfNulls<String>(1) }
             LaunchedEffect(songIds) {
                 if (!NeonOs.active) return@LaunchedEffect
                 kotlinx.coroutines.delay(60)
-                if (inside[0] == 1L || android.os.SystemClock.uptimeMillis() - inside[1] < 600) runCatching { firstRow.requestFocus() }
+                val stays = focusedKey[0]?.let { k -> list.any { r -> r.items.any { it.key == k } } } == true
+                if (!stays && (inside[0] == 1L || android.os.SystemClock.uptimeMillis() - inside[1] < 600)) runCatching { firstRow.requestFocus() }
             }
             LazyColumn(
                 state = relatedList,
@@ -1315,8 +1319,10 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                         )
                     }
                     val all = NeonOs.active && r in whole
-                    itemsIndexed(row.items.take(if (all) 40 else 8), key = { i, v -> "r$r-$i-${v.key}" }) { i, v ->
-                        Box((if (all && i == 8 && opened == r) Modifier.focusRequester(ninth) else Modifier).then(if (r == 0 && i == 0) Modifier.focusRequester(firstRow) else Modifier)) { RelatedRow(v, onOpen) }
+                    // (keyed by the song, not its place, so a song that stays keeps its row and the focus)
+                    itemsIndexed(row.items.take(if (all) 40 else 8).let { l -> if (NeonOs.active) l.distinctBy { it.key } else l }, key = { i, v -> if (NeonOs.active) "r$r-${v.key}" else "r$r-$i-${v.key}" }) { i, v ->
+                        Box((if (all && i == 8 && opened == r) Modifier.focusRequester(ninth) else Modifier).then(if (r == 0 && i == 0) Modifier.focusRequester(firstRow) else Modifier)
+                            .onFocusChanged { if (it.hasFocus) focusedKey[0] = v.key }) { RelatedRow(v, onOpen) }
                     }
                     if (NeonOs.active && !all && row.items.size > 8) item(key = "all$r") {
                         Box(Modifier.padding(start = 4.dp, top = 6.dp)) {
