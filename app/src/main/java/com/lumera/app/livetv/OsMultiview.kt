@@ -324,7 +324,19 @@ internal fun OsMultiview(
                                 // "57 min left" and its neighbour nothing, critic film round 51)
                                 // (and in the big picture with two: "Neon One" beside "HL" there,
                                 // critic film round 52)
-                                left = if (!spot.info && channels.size < 3 && !featured) onNowShow?.let { leftOf(it.stop - t) } else null,
+                                // (a tile with no lines under it says them in its foot, on a line
+                                // under its name: in the grid and the stacked column the live tile
+                                // lost "33 min left · Next 19:55 · SHL Studio" it had with two,
+                                // critic film round 56; the next one's name gives way first)
+                                left = null,
+                                facts = if (!spot.info) onNowShow?.let { p ->
+                                    val nx = guide[channel.epgId]?.firstOrNull { it.start >= p.stop }
+                                    listOfNotNull(leftOf(p.stop - t), nx?.let { "Next ${hhmm(it.start)}  \u00B7  ${it.title}" }).joinToString("  \u00B7  ")
+                                } else null,
+                                factsShort = if (!spot.info) onNowShow?.let { p ->
+                                    val nx = guide[channel.epgId]?.firstOrNull { it.start >= p.stop }
+                                    listOfNotNull(leftOf(p.stop - t), nx?.let { "Next ${hhmm(it.start)}" }).joinToString("  \u00B7  ")
+                                } else null,
                                 share = if (!spot.info) onNowShow?.let { p -> ((t - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1L)).coerceIn(0f, 1f) } else null
                             )
                             // (under a picture with room below it: how far it has got and what
@@ -603,7 +615,11 @@ private fun MultiviewTile(
     score: String? = null,
     share: Float? = null,
     /** The tile's width over its height: 16:9, a little wider for two stacked beside the big one. */
-    ratio: Float = 16f / 9f
+    ratio: Float = 16f / 9f,
+    /** Under the name in the foot, "33 min left · Next 19:55 · SHL Studio", where no lines stand under the tile. */
+    facts: String? = null,
+    /** [facts] without the next one's name, where that won't fit. */
+    factsShort: String? = null
 ) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
@@ -770,6 +786,7 @@ private fun MultiviewTile(
                         else -> channelName to (left != null)
                     }
                 }
+                Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     // (none on a tile with no picture: its card names the channel in the middle, and
                     // "N1" stood twice in one tile, critic film round 53; the mute mark stays)
@@ -805,6 +822,20 @@ private fun MultiviewTile(
                         Spacer(Modifier.weight(1f))
                         Text(left, color = Color.White.copy(alpha = 0.62f), style = leftStyle, maxLines = 1, softWrap = false)
                     }
+                }
+                if (!failed && facts != null && facts.isNotBlank()) {
+                    var short by remember(facts) { mutableStateOf(false) }
+                    Text(
+                        if (short && factsShort != null) factsShort else facts,
+                        color = Color.White.copy(alpha = 0.62f),
+                        style = leftStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!short && it.hasVisualOverflow) short = true },
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
                 }
             }
             // (the speaker in a slot of its own: it touched the score's last digit, critic film round 40)

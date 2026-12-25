@@ -1101,6 +1101,11 @@ fun LiveTvScreen(
                 // name one rule)
                 fun everyLine(p: Programme, values: Boolean = true) {
                     val rule = LiveRecordings.ruleOf(channel.id, p.title)
+                    // (none for a film: a rule on it records the same film at every re-airing, and
+                    // the title page's menu for the same airing offers Record and Remind me alone,
+                    // critic film round 56; its other airings stand under AGAIN; a rule already set
+                    // can still be stopped here)
+                    if (rule == null && pages[p.title]?.type == "movie") return
                     if (rule != null) {
                         add("Stop recording every \u201C${p.title}\u201D" to {
                             LiveRecordings.unfollow(channel.id, p.title)
@@ -2484,13 +2489,24 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                 if (okKey) okCap()
                 // (how soon, "· in 2 h 37 min", gives way when the line would be cut: the rest of
                 // the airing says more, critic film round 53's Recordings line cut "in 2 h 37…")
+                // (first to whole hours, "· in 2 h", as the menus' lines step: Recordings' rule
+                // line lost its countdown whole where "in 2 h" fitted, critic film round 56)
                 val soonCut = "  \u00B7  in "
-                var soonOff by remember(line) { mutableStateOf(false) }
+                var soonStep by remember(line) { mutableStateOf(0) }
                 Text(
                     line.removePrefix(arrows).let { if (okKey) it.removePrefix("OK ") else it }
-                        .let { if (soonOff && it.contains(soonCut)) it.substringBeforeLast(soonCut) else it },
+                        .let {
+                            if (soonStep == 0 || !it.contains(soonCut)) it
+                            else if (soonStep == 1) it.substringBeforeLast(soonCut) + soonCut + Regex("""^(\d+ h) \d+ min$""").replace(it.substringAfterLast(soonCut), "$1")
+                            else it.substringBeforeLast(soonCut)
+                        },
                     color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (!soonOff && it.hasVisualOverflow && line.contains(soonCut)) soonOff = true }
+                    onTextLayout = {
+                        if (soonStep < 2 && it.hasVisualOverflow && line.contains(soonCut)) {
+                            val hours = Regex("""^\d+ h \d+ min$""").matches(line.substringAfterLast(soonCut))
+                            soonStep = if (soonStep == 0 && hours) 1 else 2
+                        }
+                    }
                 )
                 if (tail != null) {
                     Row(Modifier.graphicsLayer { alpha = lit }, verticalAlignment = Alignment.CenterVertically) {

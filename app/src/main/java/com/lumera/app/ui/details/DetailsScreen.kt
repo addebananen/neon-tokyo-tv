@@ -1450,7 +1450,7 @@ private fun DetailsScreenBody(
                     val fromKinds = from.map { c -> if (c in firstStudios) firstStudioKind else secondStudioKind }
                     item(key = "tmdb_studios_first") {
                         Column(modifier = firstSectionModifier().padding(top = 28.dp)) {
-                            SectionHeader("From", textColor, Modifier.padding(start = 48.dp))
+                            SectionHeader(if (com.lumera.app.os.NeonOs.active) "Studios and networks" else "From", textColor, Modifier.padding(start = 48.dp))
                             Spacer(modifier = Modifier.height(10.dp))
                             StudioRow(
                                 from, textColor, accentColor,

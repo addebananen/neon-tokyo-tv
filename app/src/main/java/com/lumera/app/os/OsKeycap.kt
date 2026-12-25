@@ -123,8 +123,10 @@ internal fun OsKeyHint(
     slot: Dp = 0.dp
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        // (in a column, every one-glyph key one width, OK's: right-aligned at 48, 44 and 39 px the
+        // column's left edge stepped in, critic film round 56; two-glyph keys grow to the left)
         if (slot > 0.dp) Box(Modifier.width(slot), contentAlignment = Alignment.CenterEnd) {
-            OsKeycap(key, shadow = shadow)
+            OsKeycap(key, minWidth = 36.dp, shadow = shadow)
         } else OsKeycap(key, minWidth = keyWidth, shadow = shadow)
         Spacer(Modifier.width(8.dp))
         Text(

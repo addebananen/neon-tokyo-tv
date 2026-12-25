@@ -293,11 +293,8 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
     }
 }
 
-/** How wide the On TV hero's words run: to 24 dp short of the live window at the right. */
+/** How wide the On TV hero's words run, as far as the other heroes' words. */
 private val ON_TV_HERO_TEXT: Dp = 488.dp
-
-/** The live window at the right of the On TV hero: 16:9, at the hero's height. */
-private val ON_TV_WINDOW_WIDTH: Dp = 288.dp
 
 /** The hero over "On TV now": the programme in focus, where it is, until when and what comes next. */
 @Composable
@@ -377,6 +374,9 @@ internal fun OsOnTvBackdrop(l: OsLiveNow) {
     val night = androidx.compose.material3.MaterialTheme.colorScheme.background
     val light = androidx.tv.material3.MaterialTheme.colorScheme.primary
     Box(Modifier.fillMaxSize()) {
+        // (the live picture itself is the backdrop, edge to edge under the hero's fades, as every
+        // other hero's still is: a framed window on flat teal read as a widget, critic film round
+        // 56; the label over the words carries the live dot, so the window's LIVE chip went too)
         Box(
             Modifier
                 .align(Alignment.TopEnd)
@@ -386,7 +386,7 @@ internal fun OsOnTvBackdrop(l: OsLiveNow) {
                 .backdropFades(night, mask = true)
                 .drawBehind {
                     drawRect(night.copy(alpha = 0.94f))
-                    // (the light behind the window, so it sits in a glow rather than on black)
+                    // (a light behind it while the picture comes, so it never stands on black)
                     drawRect(
                         androidx.compose.ui.graphics.Brush.radialGradient(
                             listOf(light.copy(alpha = 0.22f), light.copy(alpha = 0.06f), Color.Transparent),
@@ -395,15 +395,14 @@ internal fun OsOnTvBackdrop(l: OsLiveNow) {
                         )
                     )
                 }
-        )
-        com.lumera.app.livetv.OsGuidePreview(
-            l.channel,
-            active = true,
-            big = true,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 56.dp, end = 40.dp)
-                .size(width = ON_TV_WINDOW_WIDTH, height = ON_TV_WINDOW_WIDTH * 9f / 16f)
-        )
+        ) {
+            com.lumera.app.livetv.OsGuidePreview(
+                l.channel,
+                active = true,
+                big = true,
+                bleed = true,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }

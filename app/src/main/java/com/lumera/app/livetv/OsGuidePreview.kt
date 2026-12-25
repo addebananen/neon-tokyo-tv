@@ -74,7 +74,15 @@ internal val GUIDE_PREVIEW_HEIGHT: Dp = 100.dp
 // focus moves to another channel (which plays silent, as ever) or the guide is left
 @OptIn(UnstableApi::class)
 @Composable
-internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Modifier = Modifier, warm: Boolean = false, big: Boolean = false) {
+internal fun OsGuidePreview(
+    channel: IptvChannel?,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    warm: Boolean = false,
+    big: Boolean = false,
+    /** Edge to edge as a backdrop (the film home's On TV hero): no frame, no corners, no LIVE chip. */
+    bleed: Boolean = false
+) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -152,13 +160,12 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
     // the focus moved on (or the warm channel's sound was let go): silent from here on
     LaunchedEffect(warm) { if (!warm) player.volume = 0f }
     val picture by animateFloatAsState(if (shown && active) 1f else 0f, tween(if (shown) 420 else 160), label = "guidePreview")
-    val shape = RoundedCornerShape(12.dp)
+    val shape = if (bleed) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(12.dp)
     Box(
         modifier
             .size(width = GUIDE_PREVIEW_HEIGHT * 16f / 9f, height = GUIDE_PREVIEW_HEIGHT)
             .clip(shape)
-            .background(Color(0xFF050B1E))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .then(if (bleed) Modifier else Modifier.background(Color(0xFF050B1E)).border(1.dp, Color.White.copy(alpha = 0.14f), shape))
     ) {
         // A channel that doesn't play: its letters over its name, said in words, centred (a dash
         // and the name in the top half over an empty foot read as a slab, critic film round 39)
@@ -193,7 +200,7 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture }
         )
         // LIVE, once the picture is in (a channel that doesn't play says so in its card)
-        if (picture > 0.01f && !failed) Row(
+        if (picture > 0.01f && !failed && !bleed) Row(
             Modifier
                 .align(Alignment.TopStart)
                 .padding(8.dp)
