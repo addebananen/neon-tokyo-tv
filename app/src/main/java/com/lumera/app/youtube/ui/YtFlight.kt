@@ -151,10 +151,17 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
     val small = card?.url ?: thumb?.takeIf { it.isNotBlank() } ?: if (upright) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
     Box(Modifier.fillMaxSize()) {
         if (small != null) {
-            val request = remember(id, small) {
-                ImageRequest.Builder(context).data(small).apply { card?.key?.let { placeholderMemoryCacheKey(it) } }.build()
+            // (a Short's own upright still isn't there for every one: then the one every video has,
+            // where the band turned through black; run 766's m-115)
+            var none by remember(id, small) { mutableStateOf(false) }
+            val request = remember(id, small, none) {
+                ImageRequest.Builder(context).data(if (none) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else small).apply { card?.key?.let { placeholderMemoryCacheKey(it) } }.build()
             }
-            AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(
+                request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                onError = { if (upright) none = true },
+                onSuccess = { s -> if (upright && s.result.drawable.intrinsicWidth == 120) none = true }
+            )
         }
         if (!upright) {
             // (its large still, then the smaller one every video has; YouTube's grey "no picture" is 120 x 90)

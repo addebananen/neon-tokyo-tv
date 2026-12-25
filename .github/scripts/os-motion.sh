@@ -986,9 +986,10 @@ grep -q "went to the hidden feed" "$OUT/yt-scrub.txt" && echo "::warning::A key 
 grep -q "scrub: picture at" "$OUT/yt-scrub.txt" || echo "::warning::Scrubbing showed no picture over the bar ($(tr '\n' ' ' < "$OUT/yt-scrub.txt" | cut -c1-200))"
 sleep 2.5
 if [ ${#YTS[@]} -gt 0 ]; then
-  # The remote's subtitles button opens the subtitles; English on, then the controls go and the
+  # The remote's subtitles button held opens the subtitles (a tap turns them on or off; run 766's
+  # taps walked the settings steps on to the next video); English on, then the controls go and the
   # words run over the video
-  adb shell input keyevent 175; sleep 2
+  adb shell input keyevent --longpress 175; sleep 2
   yshot yt-captions
   # (run 548 met "Can't play" here: what the player said, kept)
   adb logcat -d -s NeonYouTube:W NeonYouTube:I | grep -E "player error|captions stopped|stopped \(|problem |sound failed" | tail -n 6 > "$OUT/yt-player-errors.txt" 2>&1 || true
@@ -999,7 +1000,7 @@ if [ ${#YTS[@]} -gt 0 ]; then
     adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
     ytn=$((ytn + 1)); standin_wait "$ytn" 4
     hold_controls 40
-    adb shell input keyevent 175; sleep 2
+    adb shell input keyevent --longpress 175; sleep 2
     step=$((step - 1)); yshot yt-captions
   fi
   key DPAD_DOWN; key DPAD_CENTER; sleep 1.5
@@ -1014,8 +1015,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # The words' size, under the subtitles' own panel: one step up (Large) shows over the video as it
   # is picked, then at rest; three more steps go round to the standard size again
   capsize() {
-    adb shell input keyevent 175; sleep 2
-    if ! screen_has "Text size"; then adb shell input keyevent 175; sleep 2; fi
+    adb shell input keyevent --longpress 175; sleep 2
+    if ! screen_has "Text size"; then adb shell input keyevent --longpress 175; sleep 2; fi
     key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
   }
   # (counted from here, the size lines alone: the sample's own "caption size sample" lines and a
@@ -1033,7 +1034,7 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # (OK on the subtitles' button turns them off and on again in the same language; the panel is
   # opened with the remote's key and closed with Back, which leaves the focus on the button)
   hold_controls 40
-  adb shell input keyevent 175; sleep 2; key BACK; sleep 1.5
+  adb shell input keyevent --longpress 175; sleep 2; key BACK; sleep 1.5
   key DPAD_CENTER; sleep 1.5; key DPAD_CENTER; sleep 1.5
   yshot yt-captions-on
   hold_controls 0
@@ -1151,6 +1152,8 @@ grow_base=$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")
 for i in $(seq 1 14); do
   [ "$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")" -gt "$grow_base" ] && break
   key DPAD_UP; sleep 1.5
+  # (run 766 sent all fourteen before it grew: what took them, in a picture)
+  [ "$i" = 8 ] && yshot yt-up-stuck
 done
 [ "$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")" -gt "$grow_base" ] || echo "::warning::Up never brought the corner video back to the whole screen"
 sleep 3

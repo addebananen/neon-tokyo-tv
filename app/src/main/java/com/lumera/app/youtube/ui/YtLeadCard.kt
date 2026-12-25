@@ -85,6 +85,9 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
                     drawRect(Brush.verticalGradient(0.7f to Color.Transparent, 1f to Yt.Raised.copy(alpha = 0.45f)))
                 }
         ) {
+            // (its card's small still first: on a slow line, or first after a start, the large one took
+            // so long that the card stood with no picture at all; run 766's m-71 and m-153)
+            v.thumb?.takeIf { it.isNotBlank() && it !in stills }?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             AsyncImage(
                 // (its card's small still at once where it is in memory, the large one over it)
                 remember(v.id, tried) {

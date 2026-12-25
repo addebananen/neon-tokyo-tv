@@ -32,6 +32,17 @@ class HomeLeadTest {
     }
 
     @Test
+    fun aChannelIsNamedOnceWithoutItsHandle() {
+        // (the marks YouTube sets round a handle, unseen on the screen)
+        val line = "Ola Berg \u2022 \u2068@olaberg\u2069"
+        assertEquals("Ola Berg", bylineName(line))
+        assertEquals("Ola Berg", bylineName("Ola Berg \u2022 Ola Berg \u2022 12K views"))
+        assertEquals("Paper Lanterns | Harbour Days", bylineName("Paper Lanterns | Harbour Days"))
+        val half = v("r", 50, min = 28, channel = line)
+        assertEquals("Ola Berg  \u00B7  14 min left", lead(listOf(row("Recommended", v("a"))), HomeExtras(resume = row("Continue watching", half)))!!.facts)
+    }
+
+    @Test
     fun whatIsNearlyOverDoesNotHideTheEpisodeAfterIt() {
         val rows = listOf(row("Recommended", v("a")))
         val over = v("r", 97); val ep = v("e", title = "Harbour Days Ep. 6")

@@ -36,7 +36,7 @@ internal object HomeLead {
             // stood in the way of the episode after it; function critic round 45)
             r.items.filter { ok(it) && !it.isLive }.forEach { v ->
                 val at = seenAt(v.id)
-                if (next(v)) return Lead(Kind.Next, v, v.subtitle.ifBlank { "Next episode" }, listOf(v.channel.trim(), lasts(v)).filter { it.isNotEmpty() }.joinToString("  \u00B7  "), r)
+                if (next(v)) return Lead(Kind.Next, v, v.subtitle.ifBlank { "Next episode" }, listOf(named(v.channel), lasts(v)).filter { it.isNotEmpty() }.joinToString("  \u00B7  "), r)
                 if (v.watchedPercent in 1..94 && (at == 0L || now - at < LATELY_MS)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
             }
         }
@@ -89,7 +89,7 @@ internal object HomeLead {
     private fun who(v: YtVideo): String = named(v.channel).ifBlank { v.subtitle.trim() }
 
     /** The name alone, without the "@handle" some cards carry after it. */
-    private fun named(channel: String): String = channel.split(Regex("\\s*[\u2022\u00B7]\\s*")).map { it.trim() }.let { l -> l.filterNot { it.startsWith("@") }.ifEmpty { l } }.filter { it.isNotEmpty() }.joinToString(" \u2022 ")
+    private fun named(channel: String): String = channel.unmarked().split(Regex("\\s*[\u2022\u00B7]\\s*")).map { it.trim() }.let { l -> l.filterNot { it.startsWith("@") }.ifEmpty { l } }.filter { it.isNotEmpty() }.joinToString(" \u2022 ")
 
     /** "Red Arcade · 1.8M views · 2y ago", as the cards under it say it. */
     internal fun line(v: YtVideo): String = HomeRows.cardLine(named(v.channel), v.subtitle.trim()).split(" \u2022 ").filter { it.isNotBlank() }

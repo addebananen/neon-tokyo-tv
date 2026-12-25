@@ -1144,7 +1144,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: 
 internal fun CutText(
     text: String, style: TextStyle = androidx.compose.material3.LocalTextStyle.current, modifier: Modifier = Modifier, maxLines: Int = 1,
     @Suppress("UNUSED_PARAMETER") overflow: TextOverflow = TextOverflow.Ellipsis,
-    textAlign: androidx.compose.ui.text.style.TextAlign? = null
+    textAlign: androidx.compose.ui.text.style.TextAlign? = null,
+    /** How far its longest line reaches, in px from its start, each time it is laid out. */
+    onReach: (Float) -> Unit = {}
 ) {
     if (!com.lumera.app.os.NeonOs.active) { Text(text, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier, textAlign = textAlign); return }
     var shown by remember(text) { mutableStateOf(text) }
@@ -1155,6 +1157,7 @@ internal fun CutText(
     Text(
         shown, style = cutStyle, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier, textAlign = textAlign,
         onTextLayout = { r ->
+            onReach((0 until r.lineCount).maxOfOrNull { r.getLineRight(it) } ?: 0f)
             if (shown == text && r.lineCount > 0) {
                 val last = minOf(r.lineCount, maxLines) - 1
                 if (r.isLineEllipsized(last)) cutAtWord(text, r.getLineStart(last), r.getLineEnd(last, visibleEnd = true))?.let { shown = it }

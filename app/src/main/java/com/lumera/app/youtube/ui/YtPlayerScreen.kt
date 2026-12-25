@@ -811,10 +811,25 @@ fun YtPlayerScreen(
             YtPlayback.shortsTurn = turn
             onDispose { if (YtPlayback.shortsTurn === turn) YtPlayback.shortsTurn = null }
         }
+        // (what the band brings in, the next Short's own still, in memory before Down is pressed, and
+        // the still of the one playing, for a TV too slow to take its last picture)
+        if (os && now.shorts) {
+            val stillCtx = LocalContext.current
+            val near = listOfNotNull(now.video, now.upNext.firstOrNull())
+            LaunchedEffect(near.map { it.id }) {
+                delay(300)
+                for (s in near) {
+                    val of = s.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${s.id}/hqdefault.jpg"
+                    coil.Coil.imageLoader(stillCtx).enqueue(coil.request.ImageRequest.Builder(stillCtx).data(of).build())
+                }
+            }
+        }
         // (the words as sent, kept, so a panel that narrows their room breaks them again at once:
         // looks critic round 13 found "sideways." alone on a second line beside a panel, m-82)
         val cuesSent = remember { arrayOfNulls<List<androidx.media3.common.text.Cue>>(1) }
         val capPaint = remember { android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+        // (where the words stand, and where they are going while they are away for it: [CaptionPlace])
+        val capPlace = remember { CaptionPlace() }
         fun rebalance(sv: androidx.media3.ui.SubtitleView, sent: List<androidx.media3.common.text.Cue>, always: Boolean) {
             val room = sv.width - sv.paddingLeft - sv.paddingRight
             val px = androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.05f * (capApplied[0].takeIf { it > 0f } ?: 1f) * sv.height
@@ -953,10 +968,6 @@ fun YtPlayerScreen(
                     // looks critic round 24, m-79)
                     val nearPanel = if (os && panelW > 0f) (36f * dp).toInt() else keyline
                     val right = side + maxOf(nearPanel, chipSide) + (panelW * dp).toInt()
-                    if (sv.paddingLeft != left || sv.paddingRight != right) {
-                        sv.setPadding(left, sv.paddingTop, right, sv.paddingBottom)
-                        cuesSent[0]?.let { rebalance(sv, it, always = true) }
-                    }
                     // (and never over a page that says the video can't play or is still to come:
                     // run 527's stand-in words ran through the upcoming card, m-88/m-95)
                     // (nor under the waiting picture, where they showed through it as a ghost:
@@ -965,7 +976,6 @@ fun YtPlayerScreen(
                     // high: looks critic round 19, m-95)
                     // (nor beside the night's question, which stands where they do: run 744 had it cut them)
                     val seen = if (tall || nightAsks || now.problem != null || now.loading || startBuffering || browseShown) 0f else 1f
-                    if (sv.alpha != seen) sv.animate().alpha(seen).setDuration(180).start()
                     // (at rest too, a little off the screen's edge, inside the title-safe line: looks
                     // critic round 5 found them flush on the bottom edge)
                     // (and over the "Skip intro" pill at the foot while it shows: looks critic round 9
@@ -1006,7 +1016,7 @@ fun YtPlayerScreen(
                     // the Skip intro pill's: three foot lines stood in one frame; looks critic round 31,
                     // m-76/m-82/m-86)
                     val lift = if (chatAside && !browseShown) (if (controls) -64f else -30f) * dp else if (overSheet) sheetLift else if (controls && !browseShown) -deckLift * h - chapterLine else if (pill && !pillAtFoot) -0.20f * h else if (short) (if (os) -0.09f * h else -0.06f * h) else if (os) -36f * dp else -0.05f * h
-                    if (sv.translationY != lift) sv.animate().translationY(lift).setDuration(220).start()
+                    capPlace.move(sv, left, right, lift, seen, glide = cuesSent[0].orEmpty().isNotEmpty()) { cuesSent[0]?.let { rebalance(sv, it, always = true) } }
                 },
                 modifier = Modifier.fillMaxSize().graphicsLayer { frame() }
             )

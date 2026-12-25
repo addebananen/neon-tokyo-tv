@@ -166,7 +166,11 @@ internal fun BoxScope.YtEndPage(
     Box(Modifier.matchParentSize().graphicsLayer { alpha = pageIn.value }.onFocusChanged { has = it.hasFocus }) {
         // The page's own night, lit in the hero's colour, as the browse page is
         WatchMoreBackdrop(hero) { 1f }
-        Hero(hero, dim = next == null, shown = { pageIn.value })
+        // (how far the words reach from their start: the picture comes in where they end, or its own
+        // lettering ran on out of theirs; run 766's m-103)
+        var said by remember(hero.id) { mutableStateOf(0f) }
+        var saidEnded by remember(ended.id) { mutableStateOf(0f) }
+        Hero(hero, dim = next == null, shown = { pageIn.value }, words = { px -> maxOf(56f * px + said, if (next != null) 148f * px + saidEnded else 0f) })
 
         // What ended, small on the page's first line
         if (next != null) Row(Modifier.padding(start = 56.dp, top = 36.dp).width(520.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -177,7 +181,7 @@ internal fun BoxScope.YtEndPage(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(if (live) "STREAM ENDED" else "VIDEO ENDED", style = YtType.eyebrow(11.sp), maxLines = 1)
-                CutText(playerTitle(now.title), style = Yt.body(14.sp, Yt.Text.copy(alpha = 0.84f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                CutText(playerTitle(now.title), style = Yt.body(14.sp, Yt.Text.copy(alpha = 0.84f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp), onReach = { saidEnded = it })
             }
         }
 
@@ -196,7 +200,7 @@ internal fun BoxScope.YtEndPage(
             CutText(
                 playerTitle(if (next == null) now.title else next.title).ifBlank { if (next != null) "The next video" else if (live) "This stream" else "This video" },
                 style = YtType.headline(32.sp).copy(lineBreak = LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 10.dp)
+                modifier = Modifier.padding(top = 10.dp), onReach = { said = it }
             )
             // (its line kept while the details are asked, so nothing moves when they come)
             CutText(facts.ifBlank { "\u00A0" }, style = Yt.body(15.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
@@ -278,7 +282,7 @@ internal fun warmEndPage(context: android.content.Context, next: YtVideo?, upNex
 
 /** The hero's large picture in the page's top right corner, melting away to the left and below. */
 @Composable
-private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float) {
+private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float, words: (density: Float) -> Float) {
     val stills = remember(v.id) { listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
     var tried by remember(v.id) { mutableIntStateOf(0) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -290,7 +294,9 @@ private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float) {
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = if (dim) 0.62f else 1f }
             .drawWithContent {
                 drawContent()
-                drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.1f to Color.Black.copy(alpha = 0.06f), 0.42f to Color.Black.copy(alpha = 0.86f), 0.56f to Color.Black), blendMode = BlendMode.DstIn)
+                // (the page is 960 dp wide and this stands at its right: the words' end in its own width)
+                val from = ((words(density) - 300f * density) / size.width).coerceIn(0.1f, 0.42f)
+                drawRect(Brush.horizontalGradient(0f to Color.Transparent, from to Color.Black.copy(alpha = 0.08f), from + 0.26f to Color.Black.copy(alpha = 0.86f), from + 0.4f to Color.Black), blendMode = BlendMode.DstIn)
                 drawRect(Brush.verticalGradient(0.62f to Color.Black, 0.86f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent), blendMode = BlendMode.DstIn)
             }
     ) {
