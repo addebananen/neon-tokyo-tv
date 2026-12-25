@@ -2114,61 +2114,86 @@ object YtPlayback {
                 songs = fallback
                 stand = true
             }
+            // (what plays after the queue dealt in: the songs queued by hand first, then the radio)
+            fun deal(list: List<YtVideo>, blended: Int) {
+                if (!stand) musicRadio = listOf(video) + list
+                var used = false
+                _state.update { s ->
+                    if (s.video?.id != video.id || !s.songMode) return@update s
+                    used = true
+                    val played = s.history.map { it.id }.toHashSet()
+                    val own = s.upNext.take(s.queued)
+                    val nope = MusicListens.disliked()
+                    val radio = list.filterNot { it.id in played || it.id == video.id || it.id in nope || own.any { o -> o.id == it.id } || YtLocalLists.channelTurnedDown(it) }
+                        .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
+                    s.copy(upNext = (own + radio).take(200))
+                }
+                if (used) Log.i("NeonYouTube", if (blended > 0) "music radio from ${video.id}: ${list.size} songs blended with $blended more guests' songs' radios (party mix)"
+                    else if (stand) "music radio for ${video.id}: ${list.size} songs from a search for its artist and this TV's songs, YouTube Music's radio refused"
+                    else "music radio from ${video.id}: ${list.size} songs from YouTube Music")
+            }
             // (Neon Tokyo OS, a party with two or more guests' songs: what plays after the queue
             // blends the room, this song's radio taken in turn with the radios of the other guests'
             // latest songs, three songs at most by one artist, as a shared jam does; function
             // critic round 39 found it following the playing song alone)
-            var blended = 0
-            if (!stand && com.lumera.app.os.NeonOs.active) {
-                val seeds = partyBlendSeeds(video)
-                if (seeds.isNotEmpty()) {
-                    val others = kotlinx.coroutines.coroutineScope {
-                        seeds.map { id -> async { kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { YtMusicApi.radio(id) }.getOrNull() }.orEmpty() } }
-                            .map { it.await() }
-                    }.filter { it.size >= 3 }
-                    if (others.isNotEmpty()) {
-                        val lists = listOf(songs) + others
-                        val perArtist = HashMap<String, Int>()
-                        val out = LinkedHashMap<String, YtVideo>()
-                        for (i in 0 until lists.maxOf { it.size }) lists.forEach { l ->
-                            l.getOrNull(i)?.let { v ->
-                                val who = MusicListens.artistKeyOf(v.channel).ifBlank { v.id }
-                                if (v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 }
-                            }
+            // (the plain radio dealt at once and the blend swapped in when the others' radios come,
+            // never 8 s of nothing after the queue; the guests' latest songs kept apart from the
+            // queue, so a song already played still seeds it: function critic round 40 found the
+            // blend almost never made)
+            val seeds = if (com.lumera.app.os.NeonOs.active) partyBlendSeeds(video) else emptyList()
+            deal(songs, 0)
+            if (seeds.isNotEmpty()) {
+                val others = kotlinx.coroutines.coroutineScope {
+                    seeds.map { id -> async { kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { YtMusicApi.radio(id) }.getOrNull() }.orEmpty() } }
+                        .map { it.await() }
+                }.filter { it.size >= 3 }
+                if (others.isNotEmpty() && _state.value.video?.id == video.id) {
+                    val lists = listOf(songs) + others
+                    val perArtist = HashMap<String, Int>()
+                    val out = LinkedHashMap<String, YtVideo>()
+                    for (i in 0 until lists.maxOf { it.size }) lists.forEach { l ->
+                        l.getOrNull(i)?.let { v ->
+                            val who = MusicListens.artistKeyOf(v.channel).ifBlank { v.id }
+                            if (v.id !in out && (perArtist[who] ?: 0) < 3) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 }
                         }
-                        if (out.size >= 3) { songs = out.values.toList(); blended = others.size }
                     }
+                    if (out.size >= 3) deal(out.values.toList(), others.size)
                 }
             }
-            if (!stand) musicRadio = listOf(video) + songs
-            var used = false
-            _state.update { s ->
-                if (s.video?.id != video.id || !s.songMode) return@update s
-                used = true
-                val played = s.history.map { it.id }.toHashSet()
-                val own = s.upNext.take(s.queued)
-                val nope = MusicListens.disliked()
-                val radio = songs.filterNot { it.id in played || it.id == video.id || it.id in nope || own.any { o -> o.id == it.id } || YtLocalLists.channelTurnedDown(it) }
-                    .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
-                s.copy(upNext = (own + radio).take(200))
-            }
-            if (used) Log.i("NeonYouTube", if (stand) "music radio for ${video.id}: ${songs.size} songs from a search for its artist and this TV's songs, YouTube Music's radio refused"
-                else if (blended > 0) "music radio from ${video.id}: ${songs.size} songs blended with $blended more guests' songs' radios (party mix)"
-                else "music radio from ${video.id}: ${songs.size} songs from YouTube Music")
         }
     }
 
     /**
-     * Neon Tokyo OS, a party: the latest queued song of each guest other than the one whose song
-     * [video] is, two at most, when two or more guests have songs in; none otherwise.
+     * Neon Tokyo OS, a party: each guest's latest song, played or still to come (guest's name to the
+     * song's id and when it came), kept apart from the queue so a song already played still seeds the
+     * blend; let go when the party ends (function critic round 40).
+     */
+    private val partyLatest = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+
+    /** A guest's song came in: kept as their latest, and a second guest's first song re-blends what plays after the queue. */
+    private fun partySongCame(video: YtVideo, by: String) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val newGuest = !partyLatest.containsKey(by)
+        partyLatest[by] = video.id to android.os.SystemClock.uptimeMillis()
+        val s = _state.value
+        val playing = s.video ?: return
+        if (newGuest && partyLatest.size >= 2 && s.songMode && YtParty.info.value != null) {
+            Log.i("NeonYouTube", "party mix: a song from a new guest, what plays after the queue blended again")
+            musicRadioFor = null
+            fetchMusicRadio(playing)
+        }
+    }
+
+    /**
+     * Neon Tokyo OS, a party: the latest song of each guest other than the one whose song [video]
+     * is, the two newest, when two or more guests have added songs; none otherwise.
      */
     private fun partyBlendSeeds(video: YtVideo): List<String> {
-        val s = _state.value
-        val by = s.addedBy
-        if (by.values.distinct().size < 2) return emptyList()
-        val mine = by[video.id]
-        return s.upNext.take(s.queued).asReversed().mapNotNull { v -> by[v.id]?.let { g -> g to v.id } }
-            .filter { (g, _) -> g != mine }.distinctBy { it.first }.take(2).map { it.second }
+        if (YtParty.info.value == null) { partyLatest.clear(); return emptyList() }
+        if (partyLatest.size < 2) return emptyList()
+        val mine = _state.value.addedBy[video.id] ?: partyLatest.entries.firstOrNull { it.value.first == video.id }?.key
+        return partyLatest.entries.filter { it.key != mine && it.value.first != video.id }
+            .sortedByDescending { it.value.second }.take(2).map { it.value.first }
     }
 
     /**
@@ -2357,6 +2382,7 @@ object YtPlayback {
             // stays a song: function critic round 20 found a queued video start sound-only)
             play(context, video, emptyList(), music = if (com.lumera.app.os.NeonOs.active) video.kind == YtVideo.Kind.Music || (by != null && s.songMode) else true)
             if (by != null) _state.update { it.copy(addedBy = it.addedBy + (video.id to by)) }
+            if (by != null) partySongCame(video, by)
             return
         }
         val idx = s.upNext.indexOfFirst { it.id == video.id }
@@ -2366,6 +2392,7 @@ object YtPlayback {
         val queue = rest.toMutableList().apply { add(at, video) }
         _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
         synchronized(byHand) { byHand += video.id }
+        if (by != null) partySongCame(video, by)
         startIfStopped(context)
     }
 
@@ -2455,6 +2482,7 @@ object YtPlayback {
         val queue = rest.toMutableList().apply { add(at.coerceIn(0, queued), video) }
         _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
         synchronized(byHand) { byHand += video.id }
+        if (by != null) partySongCame(video, by)
         startIfStopped(context)
     }
 
