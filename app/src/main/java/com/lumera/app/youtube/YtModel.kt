@@ -341,6 +341,9 @@ class YtModel(private val scope: CoroutineScope) {
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             YtPlayback.channelDropped.collect { dropWhere { YtLocalLists.channelTurnedDown(it) } }
         }
+        if (com.lumera.app.os.NeonOs.active) scope.launch {
+            YtPlayback.channelLetBack.collect { channelLetBack() }
+        }
     }
 
     /**
@@ -498,10 +501,15 @@ class YtModel(private val scope: CoroutineScope) {
         // (what is recommended only: Library and Subscriptions are one's own and stay as they are,
         // as YouTube's "Don't recommend channel" leaves them; function critic round 40)
         homeExtras.update { x -> x.shorts?.takeIf { r -> r.items.any(out) }?.let { r -> x.copy(shorts = r.copy(items = r.items.filterNot(out))) } ?: x }
+        // (and the music tab's rows of one's own keep their songs: Listen again, the likes, the
+        // playlists and what is saved here; function critic round 43 found them stripped)
+        val own = setOf("Listen again", "Lyssna igen", "Liked songs", "Gillade låtar", "Liked on this TV", "Gillat på TV:n",
+            "Saved on this TV", "Sparat på TV:n", "Your playlists", "Dina spellistor")
         listOf(home, explore, music).forEach { f ->
+            val keep = { r: YtRow -> f === music && r.title in own }
             f.update { feed ->
-                if (feed.rows.none { r -> r.items.any(out) }) feed
-                else feed.copy(rows = feed.rows.map { r -> if (r.items.any(out)) r.copy(items = r.items.filterNot(out)) else r }.filter { it.items.isNotEmpty() })
+                if (feed.rows.none { r -> !keep(r) && r.items.any(out) }) feed
+                else feed.copy(rows = feed.rows.map { r -> if (!keep(r) && r.items.any(out)) r.copy(items = r.items.filterNot(out)) else r }.filter { it.items.isNotEmpty() })
             }
         }
     }

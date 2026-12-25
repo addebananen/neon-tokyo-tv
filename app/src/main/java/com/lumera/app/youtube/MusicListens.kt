@@ -557,12 +557,13 @@ internal object MusicListens {
         val heard = all()
         val nope = disliked()
         val cards = counts.entries.filter { it.key.isNotBlank() && it.value >= 3 }.sortedByDescending { it.value }
-            .mapNotNull { e -> heard.firstOrNull { artistKeyOf(it.channel) == e.key && it.playable && it.id !in nope } }
+            // (a song of theirs with a channel id first, so the card can open their own mix)
+            .mapNotNull { e -> heard.filter { artistKeyOf(it.channel) == e.key && it.playable && it.id !in nope }.let { l -> l.firstOrNull { it.channelId?.startsWith("UC") == true } ?: l.firstOrNull() } }
             .take(3)
             .map { seed ->
                 val who = leadArtist(seed.channel).ifBlank { seed.channel }
                 YtVideo(
-                    id = ARTIST_MIX + seed.id, title = "$who Mix", subtitle = "Mix \u00B7 $who and more", channel = "", channelId = null,
+                    id = ARTIST_MIX + seed.id, title = "$who Mix", subtitle = osEn("Mix \u00B7 $who med flera", "Mix \u00B7 $who and more"), channel = "", channelId = null,
                     thumb = CoverArt.known(seed) ?: seed.thumb, durationMs = 0L, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false,
                     isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
                 )
@@ -588,7 +589,8 @@ internal object MusicListens {
         val nope = disliked()
         val counts = plays().entries.groupBy({ artistKeyOf(it.key) }, { it.value }).mapValues { it.value.sum() }
         val topArtists = counts.entries.filter { it.value >= 2 && it.key.isNotBlank() }.sortedByDescending { it.value }.take(5).map { it.key }.toHashSet()
-        val loved = liked().ifEmpty { runCatching { HomeRows.likedSongsFor(HomeRows.accountKey()) }.getOrDefault(emptyList()) }
+        // (both, signed in: one like kept here hid all of the account's; function critic round 43)
+        val loved = (runCatching { HomeRows.likedSongsFor(HomeRows.accountKey()) }.getOrDefault(emptyList()) + liked()).distinctBy { it.id }
         val mine = (loved.take(30) + all().filter { artistKeyOf(it.channel) in topArtists }.take(40))
             .filter { it.playable && it.id !in nope && it.id !in HomeRows.dropped && picks.none { p -> p.id == it.id } }
             .distinctBy { it.id }.shuffled().take((picks.size / 2).coerceAtLeast(2))

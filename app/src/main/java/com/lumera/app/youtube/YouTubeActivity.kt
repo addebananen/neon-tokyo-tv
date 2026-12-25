@@ -887,6 +887,9 @@ class YouTubeActivity : ComponentActivity() {
             val songs = MusicListens.mixSongs()
             if (songs.isEmpty()) { model.toast("Your mix needs a few songs played first"); return }
             android.util.Log.i("NeonYouTube", "your mix: ${songs.size} songs from Quick picks, the radio goes on after them")
+            // (in its own order, as an album's Play: Shuffle your mix left shuffle on for the next
+            // Play; function critic round 43)
+            YtPlayback.shuffleOff()
             // (as a radio, never as "Your queue": Clear queue wiped the mix, shuffle stayed off over it
             // and a party's guests waited behind twenty songs; function critic round 40)
             mini.value = false
@@ -900,10 +903,24 @@ class YouTubeActivity : ComponentActivity() {
         if (NeonOs.active && video.id.startsWith(MusicListens.ARTIST_MIX)) {
             val seed = MusicListens.artistMixSeed(video.id)
             if (seed == null) { model.toast("This mix's song is no longer on this TV"); return }
-            android.util.Log.i("NeonYouTube", "mixed for you: ${video.title} from ${seed.id}, its radio after it")
             mini.value = false
             miniGrowing.value = false
-            YtPlayback.startRadio(this, seed.copy(kind = YtVideo.Kind.Music))
+            // (the artist's own mix, as YouTube Music's artist page plays it from Radio, its songs
+            // and artists like them; one song's radio only when the page has none: function critic
+            // round 43 found each mix one song's radio, overlapping Start radio)
+            val artistId = seed.channelId?.takeIf { it.startsWith("UC") }
+            lifecycleScope.launch {
+                val radio = artistId?.let { id ->
+                    kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { YtMusicApi.page(id)?.radioId?.let { r -> YtMusicApi.watchList(r) } }.getOrNull() }
+                }.orEmpty()
+                if (radio.size >= 3) {
+                    android.util.Log.i("NeonYouTube", "mixed for you: ${video.title}, the artist's own radio of ${radio.size} songs")
+                    YtPlayback.playRadioList(this@YouTubeActivity, radio)
+                } else {
+                    android.util.Log.i("NeonYouTube", "mixed for you: ${video.title} from ${seed.id}, its radio after it")
+                    YtPlayback.startRadio(this@YouTubeActivity, seed.copy(kind = YtVideo.Kind.Music))
+                }
+            }
             model.push(YtScreen.NowPlaying)
             return
         }

@@ -696,6 +696,8 @@ object YtParty {
         if (g.isEmpty()) return
         // Neon Tokyo OS: someone the host took out of the party is told so, and nothing more
         if (g in removed) { if (m.optString("op") == "hello") reply(g, JSONObject().put("op", "removed")); return }
+        // (a goodbye from a phone not in is nobody leaving: it posted "X joined"; function critic round 43)
+        if (NeonOs.active && m.optString("op") == "bye" && !guests.containsKey(g)) return
         val askedName = m.optString("n").trim().take(24).ifEmpty { osEn("Gäst", "Guest") }
         val guest = guests.getOrPut(g) { Guest(askedName, 0) }
         val isNew = guest.seen == 0L
@@ -703,7 +705,15 @@ object YtParty {
         // "Guest" and "Guest 2": their songs, turns and rows ran together; function critic round 41)
         val name = if (NeonOs.active) uniqueName(g, askedName, guest, isNew) else askedName
         if (NeonOs.active && name != askedName && name != guest.name) Log.i("NeonYouTube", "party: a second $askedName is $name here")
+        // (Neon Tokyo OS: a guest whose name changed has it on the songs they queued too, and their
+        // phone is told at once, whatever it asked: function critic round 43)
+        val renamed = NeonOs.active && !isNew && guest.name.isNotBlank() && name != guest.name
+        if (renamed) {
+            YtPlayback.renameAdder(synchronized(owner) { owner.filterValues { it == g }.keys.toSet() }, name)
+            if (m.optString("op") != "hello") reply(g, JSONObject().put("op", "welcome").put("n", name))
+        }
         guest.name = name
+        if (renamed) publishState(force = true)
         guest.seen = System.currentTimeMillis()
         lastActivityAt = guest.seen
         if (isNew) { event(osEn("$name är med", "$name joined")); publishState() }
@@ -940,10 +950,14 @@ object YtParty {
 
     /** Neon Tokyo OS: the name [asked] by phone [g], numbered when another guest in already has it; kept while it asks the same. */
     private fun uniqueName(g: String, asked: String, guest: Guest, isNew: Boolean): String {
-        // (only guests seen in the last five minutes: a phone gone quiet without a goodbye kept its
-        // name, so a newcomer was numbered for nobody; function critic round 42)
-        val cutoff = System.currentTimeMillis() - 5 * 60_000
-        val taken = guests.filter { it.key != g && it.value.seen >= cutoff }.values.map { it.name.lowercase() }.toHashSet()
+        // (only guests seen in the last half hour or with a song still to come: a phone gone quiet
+        // without a goodbye kept its name, so a newcomer was numbered for nobody; function critic
+        // round 42; but five minutes freed the name of a phone in a pocket, and it came back
+        // renamed with its songs under the old name; round 43)
+        val cutoff = System.currentTimeMillis() - 30 * 60_000
+        val withSongs = YtPlayback.state.value.let { st -> (st.upNext.map { it.id } + listOfNotNull(st.video?.id)).toHashSet() }
+            .let { ids -> synchronized(owner) { owner.filterKeys { it in ids }.values.toHashSet() } }
+        val taken = guests.filter { it.key != g && (it.value.seen >= cutoff || it.key in withSongs) }.values.map { it.name.lowercase() }.toHashSet()
         if (!isNew && guest.asked == asked && guest.name.isNotBlank() && guest.name.lowercase() !in taken) return guest.name
         guest.asked = asked
         if (asked.lowercase() !in taken) return asked

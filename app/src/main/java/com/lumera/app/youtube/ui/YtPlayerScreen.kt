@@ -127,6 +127,7 @@ import com.lumera.app.youtube.YtPlayback
 import com.lumera.app.youtube.YtSegment
 import com.lumera.app.youtube.YtSettings
 import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
@@ -1352,9 +1353,22 @@ private fun ControlDeck(
                         // (asked at once, not after 1.5 s: the details' own picture, when it comes,
                         // starts this again and wins; looks critic round 34 found the letter there
                         // for seconds)
+                        // (the channel's own page asked beside the artist search, not after it, and a
+                        // channel that is no artist's waits for it alone: a creator's face took 10 to
+                        // 20 s; function critic round 43)
+                        val ownPage: kotlinx.coroutines.Deferred<String?>? = now.channelId?.takeIf { it.startsWith("UC") }?.let { id ->
+                            async { kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.channelAvatar(id) }.getOrNull() } }
+                        }
+                        val bare = who.substringBefore(" - Topic").trim()
+                        val artistKind = who.endsWith(" - Topic") || now.music || now.songMode || now.video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music
+                        if (!artistKind && ownPage != null) ownPage.await()?.let { url ->
+                            value = url
+                            now.channelId?.let { ChannelPictures.keep(it, url) }
+                            android.util.Log.i("NeonYouTube", "player: channel picture for $bare from its own page")
+                            return@produceState
+                        }
                         delay(250)
                         val artists = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.searchKind(who, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
-                        val bare = who.substringBefore(" - Topic").trim()
                         // (by its id, or by its name only where the channel is an artist's (a Topic
                         // channel, a song): a creator sharing an artist's name got the artist's face,
                         // kept for the channel page and search too; function critic round 33)
@@ -1375,7 +1389,7 @@ private fun ControlDeck(
                         // before any search: signed in, a search would stand in the account's history;
                         // function critic round 42)
                         if (value == null) now.channelId?.let { id ->
-                            kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.channelAvatar(id) }.getOrNull() }?.let { url ->
+                            ownPage?.await()?.let { url ->
                                 value = url
                                 ChannelPictures.keep(id, url)
                                 android.util.Log.i("NeonYouTube", "player: channel picture for $bare from its own page")
@@ -2445,13 +2459,16 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         add(PickItem(MORE_DISLIKE, if (now.disliked) "Disliked" else "Dislike", now.dislikeCount.takeIf { it.isNotBlank() }?.let { if (com.lumera.app.os.NeonOs.active) "\u2248$it dislikes" else "$it dislikes" }, toggle = true))
         // (fewer like this, as a card's menu says it: function critic round 16 found a Short without it)
         // (signed out too, kept off this TV's rows: function critic round 21)
-        if (com.lumera.app.os.NeonOs.active && (now.video?.raw?.feedbackToken != null || (!signedIn && now.video != null && !now.music))) add(PickItem(MORE_NOT_INTERESTED, "Not interested"))
+        if (com.lumera.app.os.NeonOs.active && (now.video?.raw?.feedbackToken != null || (!signedIn && now.video != null && !now.music))) add(PickItem(MORE_NOT_INTERESTED, "Not interested", toggle = true))
         // (and the channel turned down, as a card's menu and YouTube's own Shorts menu have it:
         // function critic round 42)
         val playingNow = now.video
         if (com.lumera.app.os.NeonOs.active && playingNow != null && !now.music && !playingNow.isLive && (now.channelId != null || now.channel.isNotBlank())) {
             val who = com.lumera.app.youtube.ui.channelName(playingNow.copy(channel = playingNow.channel.ifBlank { now.channel })).ifBlank { now.channel }
-            add(PickItem(MORE_NOT_CHANNEL, "Don\u2019t recommend channel", com.lumera.app.youtube.ui.nameCut(who).ifBlank { null }))
+            // (acts at once, so no chevron; once turned down, the row lets it back: function and looks
+            // critics round 43)
+            val down = com.lumera.app.youtube.YtLocalLists.channelTurnedDown(playingNow.copy(channel = playingNow.channel.ifBlank { now.channel }, channelId = playingNow.channelId ?: now.channelId))
+            add(PickItem(MORE_NOT_CHANNEL, if (down) "Recommend channel again" else "Don\u2019t recommend channel", com.lumera.app.youtube.ui.nameCut(who).ifBlank { null }, toggle = true))
         }
     }
     val start = rows.firstOrNull { it.key == current.ordinal }?.key ?: rows.first().key

@@ -152,12 +152,18 @@ object CoverArt {
     @Volatile private var loaded = false
     private var saveJob: kotlinx.coroutines.Job? = null
 
+    @Volatile private var started = false
+
     fun init(c: Context) {
-        if (file != null) return
-        file = java.io.File(c.applicationContext.filesDir, FILE)
+        if (started) return
+        started = true
+        val app = c.applicationContext
+        // (the files folder itself asked for off the main thread too: getFilesDir touches the disk,
+        // which StrictMode caught in YouTube's start; speed critic round 12)
         scope.launch {
+            file = java.io.File(app.filesDir, FILE)
             // (the covers picked by the earlier rules, some of them a live record's, let go)
-            if (com.lumera.app.os.NeonOs.active) runCatching { listOf("yt_covers-2.json", "yt_covers-3.json").forEach { java.io.File(c.applicationContext.filesDir, it).delete() } }
+            if (com.lumera.app.os.NeonOs.active) runCatching { listOf("yt_covers-2.json", "yt_covers-3.json").forEach { java.io.File(app.filesDir, it).delete() } }
             runCatching {
                 val f = file ?: return@runCatching
                 if (f.exists()) {
@@ -202,7 +208,7 @@ object CoverArt {
     }
 
     private suspend fun lookupOnce(v: YtVideo): String? {
-        if (file == null) return null
+        if (!started) return null
         // The file first: a cover found on an earlier day is there without asking anyone
         while (!loaded) kotlinx.coroutines.delay(50)
         synchronized(known) { known[v.id] }?.let { return it.takeIf { u -> u != NONE } }
