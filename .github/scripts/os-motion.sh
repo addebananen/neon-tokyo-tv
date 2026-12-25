@@ -1388,7 +1388,28 @@ grep -q "network back: Home" "$OUT/yt-offline.txt" || echo "::warning::With the 
 # ends in See all (run 636's held one, and the tile shows from two); paused by its media key, which
 # keeps the place at once
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video aqz-KE-bpKQ --es title "'Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film'" --es channel "'Blender'" > /dev/null 2>&1
-sleep 40
+sleep 34
+key MEDIA_PLAY; sleep 8
+# Asleep in front of it: hours with no key ask "Still watching?", no answer fades the sound out and
+# turns the screen black, and the first key after offers the place where a key was last pressed
+# (gap critic, 25 Dec; the test asks at once, waits 12 s for its answer and leaves the box on)
+nn=$(yt_log | grep -c "night: " || true)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez night_test true > /dev/null 2>&1
+night() { for i in $(seq 1 "$2"); do yt_log | grep "night: " | tail -n +"$((nn + 1))" | grep -q "$1" && return 0; sleep 1; done; return 1; }
+if night "asked after" 12; then
+  sleep 1
+  yshot yt-night-ask
+  night "dark" 40 || echo "::warning::With no answer to Still watching, the screen did not go dark"
+  sleep 3
+  yshot yt-night-dark
+  key DPAD_DOWN; sleep 1.5
+  yshot yt-night-awake
+  night "awake again" 3 || echo "::warning::A key did not bring the picture back from the dark"
+  key BACK; sleep 1
+else
+  echo "::warning::Hours with no key did not ask Still watching"
+fi
+yt_log | grep "night: " | tail -n 8 > "$OUT/yt-night.txt" 2>&1 || true
 key MEDIA_PAUSE; sleep 1.5
 key BACK; sleep 1
 key BACK; sleep 1.5

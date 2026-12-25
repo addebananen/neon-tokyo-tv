@@ -153,6 +153,14 @@ class YouTubeActivity : ComponentActivity() {
             }
         })
 
+        // Neon Tokyo OS: hours with no key pressed, asked about while YouTube is in front ([YtNight])
+        if (NeonOs.active) lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                YtNight.front = true
+                try { while (true) { delay(5_000); YtNight.tick() } } finally { YtNight.front = false }
+            }
+        }
+
         // Neon Tokyo OS: the TV's mode follows the video's own frame rate (HdmiModeOwner), while YouTube is in front
         if (NeonOs.active) lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -326,6 +334,7 @@ class YouTubeActivity : ComponentActivity() {
                     // (Neon Tokyo OS, on Now Playing: over the song's side, clear of the queue's tabs;
                     // critic round 4 found "Radio from ..." over the pane's Up next tab)
                     val overSong = NeonOs.active && stack.lastOrNull() == YtScreen.NowPlaying
+                    if (NeonOs.active) com.lumera.app.youtube.ui.NightOver(Modifier.fillMaxSize())
                     QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = 28.dp, end = if (overSong) 340.dp else 0.dp))
                 }
             }
@@ -1230,6 +1239,8 @@ class YouTubeActivity : ComponentActivity() {
             val left = intent.getIntExtra("seek_left", 2_500).toLong().also { intent.removeExtra("seek_left") }
             YtPlayback.playerOrNull?.let { p -> if (p.duration > left + 2_500) p.seekTo(p.duration - left) }
         }
+        // Neon Tokyo OS test hook: hours with no key pressed (the CI's shot of "Still watching?")
+        if (intent?.getBooleanExtra("night_test", false) == true && ciBox) { intent.removeExtra("night_test"); YtNight.test() }
         // Neon Tokyo OS test hook: Now Playing's pane on the song's words (the CI's lyrics shot)
         if (intent?.getBooleanExtra("lyrics", false) == true && ciBox) {
             // (on Now Playing: a song playing behind another screen comes forward first)
@@ -1357,6 +1368,8 @@ class YouTubeActivity : ComponentActivity() {
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) {
+            // (the dark screen's first key, or the answer to "Still watching?": theirs before anyone's)
+            if (NeonOs.active && YtNight.key(it, this)) return@around true
             // (what is in focus from now on was chosen: a fresh answer leaves it there)
             if (it.action == android.view.KeyEvent.ACTION_DOWN && ::model.isInitialized) model.touched = true
             super.dispatchKeyEvent(it)

@@ -226,6 +226,17 @@ internal object LocalResume {
         return places.containsKey(id) || id in finished
     }
 
+    /** The night's videos taken back: [video] is where someone was last awake, at [posMs], and [after] followed by themselves ([YtNight]). */
+    @Synchronized fun dozed(video: YtVideo, posMs: Long, after: Set<String>) {
+        if (!keeping()) return
+        load()
+        after.forEach { places.remove(it); hist.remove(it); finished.remove(it) }
+        finished.remove(video.id)
+        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+        touch(video.id)
+        put(video.id, posMs)
+    }
+
     /** Another's set from now on, read when next asked for ([YtGuest]). */
     @Synchronized fun turned() {
         places.clear(); cards.clear(); liveKeptAt.clear(); hist.clear(); finished.clear()

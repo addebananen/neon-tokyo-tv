@@ -1259,6 +1259,8 @@ object YtPlayback {
                     applyVolume()
                     _sleep.value = null
                     Log.i("NeonYouTube", "sleep timer: paused ${_state.value.video?.id}")
+                    // (and the screen goes dark with it, the box off a minute after: [YtNight])
+                    YtNight.timerOver()
                     break
                 }
                 // (faded only while it plays: a song paused by hand waits at its own level)
@@ -1266,6 +1268,23 @@ object YtPlayback {
                 if (fade != sleepFade) { sleepFade = fade; applyVolume() }
                 delay(if (left < SLEEP_FADE_MS + 1_500L) 100L else 1_000L)
             }
+        }
+    }
+
+    /** Neon Tokyo OS: what plays faded out as the sleep timer does, and paused ([YtNight]). */
+    suspend fun fadeToPause() {
+        try {
+            for (i in 80 downTo 0) {
+                if (exo?.isPlaying != true) break
+                sleepFade = i / 80f
+                applyVolume()
+                delay(100)
+            }
+            if (_state.value.countdown != null) cancelCountdown()
+            exo?.pause()
+        } finally {
+            sleepFade = 1f
+            applyVolume()
         }
     }
 
@@ -4108,7 +4127,8 @@ object YtPlayback {
         // taste; what the radio plays at a party is kept to find again, and counts for nothing;
         // gap critic, 25 Dec)
         if (s.addedBy[v.id] != null) { Log.i("NeonYouTube", "listen again: ${v.title.take(40)} is a guest's, not kept"); return }
-        val weight = if (roomsChoice(s, v.id)) 0.0 else if (v.id == pickedSong) MusicListens.PICKED else MusicListens.DEALT
+        // (and what plays to a sleeping room says nothing of anyone's taste)
+        val weight = if (roomsChoice(s, v.id) || YtNight.dozing()) 0.0 else if (v.id == pickedSong) MusicListens.PICKED else MusicListens.DEALT
         // (the name YouTube Music gave it, not the video's channel: "ELO" vs Electric Light Orchestra)
         MusicListens.add(v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }), weight)
         // (signed in, YouTube is told the song was heard, once and whole: each half minute's place in
@@ -4254,6 +4274,8 @@ object YtPlayback {
                 if (played >= 10_000L) YtSeries.finished(known, seriesAfter(id).firstOrNull())
             } else LocalResume.put(known, pos, played)
         }
+        // (slept through: where a key was last pressed is kept instead, [YtNight])
+        if (com.lumera.app.os.NeonOs.active && YtNight.keepsNoPlace(id)) return
         // (a song's place is no place to go on from: [maybeKeepListen] tells YouTube it was heard;
         // the music itself is, on this box)
         if (com.lumera.app.os.NeonOs.active && _state.value.songMode) { YtSession.place(id, pos); return }

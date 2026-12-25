@@ -150,6 +150,16 @@ internal object YtSeries {
         Log.i("NeonYouTube", if (next != null) "series: ${next.id} is next in Continue watching after ${video.id}" else "series: ${video.id} was the last of it")
     }
 
+    /** [video] was not seen to its end after all, nor what followed it: its show goes on from it ([YtNight]). */
+    @Synchronized fun back(video: YtVideo) {
+        val e = of(video.title) ?: return
+        val m = all()
+        val gone = m.filterValues { n -> n.video.channelId == video.channelId && of(n.video.title)?.let { kin(e, it) } == true }.keys.toList()
+        if (gone.isEmpty()) return
+        gone.forEach { m.remove(it) }
+        persist()
+    }
+
     /** What to go on with after the episodes seen to their end, the newest first, none begun or seen already. */
     @Synchronized fun upNext(begun: Set<String>): List<YtVideo> {
         val now = System.currentTimeMillis()
