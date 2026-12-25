@@ -887,7 +887,8 @@ class MainActivity : ComponentActivity() {
      * behind the intro. Only the very first launch asks the database while starting.
      */
     private fun splashEnabledAtLaunch(): Boolean {
-        val prefs = getSharedPreferences("ui_look", MODE_PRIVATE)
+        // (the application's own: an activity's context looks for the settings folder on flash first)
+        val prefs = applicationContext.getSharedPreferences("ui_look", MODE_PRIVATE)
         if (!prefs.contains(KEY_SPLASH_ON)) return splashEnabled()
         lifecycleScope.launch(Dispatchers.IO) { splashEnabled() }
         return prefs.getBoolean(KEY_SPLASH_ON, true)
