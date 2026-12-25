@@ -152,6 +152,7 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .mono { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 12px; color: #fff; font-weight: 700; font-size: 22px;
   background: linear-gradient(135deg, hsl(var(--h, 300) 62% 42%), hsl(calc(var(--h, 300) + 40) 70% 26%)); }
 .tile .mono { width: 100%; height: auto; aspect-ratio: 1; border-radius: 16px; font-size: 40px; }
+.tile .mono.mark svg { width: 34%; height: 34%; fill: none; stroke: rgba(255, 255, 255, .88); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tile b { display: block; margin-top: 6px; font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile span { color: var(--muted); font-size: 12px; }
 .tile.liked img { background: linear-gradient(135deg, var(--pink), #7b3dff); }

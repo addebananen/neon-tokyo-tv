@@ -2904,6 +2904,60 @@ object YtPlayback {
         Log.i("NeonYouTube", "up next in ${left / 1000} s, over the video's end: ${nextVideo.id}")
     }
 
+    /** Neon Tokyo OS: with nothing in Up next after an ask, the channel's next upload not yet seen,
+     *  then YouTube's search for the channel's name or the title's first words: shared by an end with
+     *  Autoplay on (it counts down) and off (the end card names it; function critic round 36). */
+    private suspend fun nextFallbacks(ended: YtVideo) {
+        if (_state.value.upNext.isEmpty()) {
+            val channel = _state.value.channelId ?: ended.channelId
+            val seen = (_state.value.history.map { it.id } + ended.id).toSet()
+            // (the one the channel put out right after this, as a series goes on; one begun
+            // on this box counts as seen; with none newer, its newest not yet seen: function
+            // critic round 15 found the newest taken whatever had ended)
+            val uploads = channel?.let { id -> kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtEngine.channelUploads(id) }.getOrNull() } }?.items.orEmpty()
+            // (seen to its end here, or mostly watched on YouTube, counts as seen too: function critic round 16)
+            fun fresh(v: YtVideo) = v.playable && !v.isLive && !v.isShorts && v.id !in seen && !LocalResume.seen(v.id) && v.watchedPercent < 90
+            val at = uploads.indexOfFirst { it.id == ended.id }
+            val upload = (if (at > 0) uploads.take(at).lastOrNull(::fresh) else null) ?: uploads.firstOrNull(::fresh)
+            if (upload != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
+                Log.i("NeonYouTube", "up next: ${upload.id} from the channel's uploads after ${ended.id}")
+                _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(upload)) else it }
+            }
+        }
+        // (and else YouTube's search for the channel's name, or the title's first words: it
+        // still answered while the video's details and the channel were refused; function
+        // critic round 28)
+        if (_state.value.upNext.isEmpty() && _state.value.video?.id == ended.id) {
+            val seen = (_state.value.history.map { it.id } + ended.id).toSet()
+            val words = (_state.value.channel.ifBlank { ended.channel }).trim().ifBlank { ended.title.split(' ').filter { it.isNotBlank() }.take(4).joinToString(" ") }
+            val found = if (words.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                runCatching { YtEngine.search(words).first() }.getOrNull()
+            }.orEmpty().flatMap { it.items }
+            // (not one turned down here, and the same channel's first, no longer than three
+            // times the one that ended: function critic round 29 found any first hit taken)
+            val nope = YtLocalLists.nope()
+            val ok = found.filter {
+                it.playable && !it.isLive && !it.isShorts && it.id !in seen && !LocalResume.seen(it.id) && it.kind != YtVideo.Kind.Channel &&
+                    it.id !in nope && it.id !in HomeRows.dropped &&
+                    (ended.durationMs <= 0 || it.durationMs <= 0 || it.durationMs <= ended.durationMs * 3)
+            }
+            // (and not another take of the one that ended: a title sharing most of its words
+            // with it; function critic round 30 found the channel's top hit often the same song)
+            // (the title's own words only, without the channel's name and the words every
+            // upload of it carries: function critic round 31 found two songs of one artist,
+            // "Name - Song (Official Video)", sharing most words and so taken for one)
+            val endedTitle = ended.title.ifBlank { _state.value.title }
+            val endedChannels = listOf(_state.value.channel.ifBlank { ended.channel }, ended.channel)
+            val others = ok.filterNot { sameSong(endedTitle, endedChannels, it) }
+            val ownChannel = ended.channelId ?: _state.value.channelId
+            val pick = others.firstOrNull { ownChannel != null && it.channelId == ownChannel } ?: others.firstOrNull()
+            if (pick != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
+                Log.i("NeonYouTube", "up next: ${pick.id} from a search for \"$words\" after ${ended.id}")
+                _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(pick)) else it }
+            }
+        }
+    }
+
     private fun onEnded() {
         // (Neon Tokyo OS: a stream that ended goes into History as WAS LIVE, not LIVE: the save
         // came before the end was marked, and the stream stayed red there for good; function
@@ -2945,6 +2999,9 @@ object YtPlayback {
                     if (_state.value.video?.id != ended.id) return@launch
                     if (meta != null) applyMetadata(meta)
                     Log.i("NeonYouTube", "up next: ${_state.value.upNext.size} after ${ended.id} on the second ask (Autoplay off)")
+                    // (and the same stand-ins as with Autoplay on, so the card can still name one:
+                    // function critic round 36 found it saying nothing when the ask came back empty)
+                    if (_state.value.upNext.isEmpty() && _state.value.video?.id == ended.id) nextFallbacks(ended)
                     _state.update { if (it.video?.id == ended.id) it.copy(findingNext = false) else it }
                 }
                 return
@@ -2976,54 +3033,7 @@ object YtPlayback {
                 if (_state.value.video?.id != ended.id) return@launch
                 if (meta != null) applyMetadata(meta)
                 Log.i("NeonYouTube", "up next: ${_state.value.upNext.size} after ${ended.id} on the second ask")
-                if (_state.value.upNext.isEmpty()) {
-                    val channel = _state.value.channelId ?: ended.channelId
-                    val seen = (_state.value.history.map { it.id } + ended.id).toSet()
-                    // (the one the channel put out right after this, as a series goes on; one begun
-                    // on this box counts as seen; with none newer, its newest not yet seen: function
-                    // critic round 15 found the newest taken whatever had ended)
-                    val uploads = channel?.let { id -> kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtEngine.channelUploads(id) }.getOrNull() } }?.items.orEmpty()
-                    // (seen to its end here, or mostly watched on YouTube, counts as seen too: function critic round 16)
-                    fun fresh(v: YtVideo) = v.playable && !v.isLive && !v.isShorts && v.id !in seen && !LocalResume.seen(v.id) && v.watchedPercent < 90
-                    val at = uploads.indexOfFirst { it.id == ended.id }
-                    val upload = (if (at > 0) uploads.take(at).lastOrNull(::fresh) else null) ?: uploads.firstOrNull(::fresh)
-                    if (upload != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
-                        Log.i("NeonYouTube", "up next: ${upload.id} from the channel's uploads after ${ended.id}")
-                        _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(upload)) else it }
-                    }
-                }
-                // (and else YouTube's search for the channel's name, or the title's first words: it
-                // still answered while the video's details and the channel were refused; function
-                // critic round 28)
-                if (_state.value.upNext.isEmpty() && _state.value.video?.id == ended.id) {
-                    val seen = (_state.value.history.map { it.id } + ended.id).toSet()
-                    val words = (_state.value.channel.ifBlank { ended.channel }).trim().ifBlank { ended.title.split(' ').filter { it.isNotBlank() }.take(4).joinToString(" ") }
-                    val found = if (words.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(10_000) {
-                        runCatching { YtEngine.search(words).first() }.getOrNull()
-                    }.orEmpty().flatMap { it.items }
-                    // (not one turned down here, and the same channel's first, no longer than three
-                    // times the one that ended: function critic round 29 found any first hit taken)
-                    val nope = YtLocalLists.nope()
-                    val ok = found.filter {
-                        it.playable && !it.isLive && !it.isShorts && it.id !in seen && !LocalResume.seen(it.id) && it.kind != YtVideo.Kind.Channel &&
-                            it.id !in nope && it.id !in HomeRows.dropped &&
-                            (ended.durationMs <= 0 || it.durationMs <= 0 || it.durationMs <= ended.durationMs * 3)
-                    }
-                    // (and not another take of the one that ended: a title sharing most of its words
-                    // with it; function critic round 30 found the channel's top hit often the same song)
-                    // (the title's own words only, without the channel's name and the words every
-                    // upload of it carries: function critic round 31 found two songs of one artist,
-                    // "Name - Song (Official Video)", sharing most words and so taken for one)
-                    val endedTitle = ended.title.ifBlank { _state.value.title }
-                    val endedChannels = listOf(_state.value.channel.ifBlank { ended.channel }, ended.channel)
-                    val others = ok.filterNot { sameSong(endedTitle, endedChannels, it) }
-                    val ownChannel = ended.channelId ?: _state.value.channelId
-                    val pick = others.firstOrNull { ownChannel != null && it.channelId == ownChannel } ?: others.firstOrNull()
-                    if (pick != null && _state.value.video?.id == ended.id && _state.value.upNext.isEmpty()) {
-                        Log.i("NeonYouTube", "up next: ${pick.id} from a search for \"$words\" after ${ended.id}")
-                        _state.update { if (it.video?.id == ended.id && it.upNext.isEmpty()) it.copy(upNext = listOf(pick)) else it }
-                    }
-                }
+                nextFallbacks(ended)
                 if (_state.value.upNext.isNotEmpty() && exo?.playbackState == Player.STATE_ENDED && _state.value.endedAlone && endCardTouched != ended.id) {
                     _state.update { it.copy(endedAlone = false, findingNext = false) }
                     onEnded()

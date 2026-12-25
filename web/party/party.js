@@ -914,6 +914,12 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 // (five hues 72 degrees apart, one green among them, keyed by the song's id so a song keeps its
 // colour from tab to tab: lime beside teal read as two greens; looks critic round 21)
 const HUES = [340, 52, 124, 196, 268];
+// (drawn as lines, as the tab bar's own marks are: played lately, liked, a list of songs)
+const TILE_MARKS = {
+  again: '<svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v3.5H7"/><path d="M12 7.5V12l3 2"/></svg>',
+  liked: '<svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/></svg>',
+  list: '<svg viewBox="0 0 24 24"><path d="M4 6.5h10M4 11h10M4 15.5h6"/><path d="M17 17.5V7l3.5-1"/><circle cx="15.2" cy="17.6" r="1.9"/></svg>',
+};
 const hueAt = (t) => { let h = 0; for (const c of String(t || '')) h = (h * 31 + c.codePointAt(0)) % 7919; return h % HUES.length; };
 const hueBeside = (img, t) => {
   const tile = img.parentElement;
@@ -934,7 +940,11 @@ document.addEventListener('error', (e) => {
   const m = document.createElement('span');
   m.className = 'mono';
   m.setAttribute('aria-hidden', 'true');
-  m.textContent = name ? [...name][0].toUpperCase() : '♪';
+  // (a library tile says what it holds with a mark, not the first letter of its name: "P" and "L"
+  // read as two placeholders; looks critic round 36)
+  const mark = img.parentElement?.classList.contains('tile') ? TILE_MARKS[img.dataset.key] || TILE_MARKS.list : null;
+  if (mark) { m.innerHTML = mark; m.classList.add('mark'); }
+  else m.textContent = name ? [...name][0].toUpperCase() : '♪';
   m.style.setProperty('--h', hueBeside(img, img.dataset.key || name));
   img.replaceWith(m);
 }, true);

@@ -1364,7 +1364,15 @@ private fun ControlDeck(
                     CutText(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                     val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).map { if (os) it.trim() else it }.filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                     // the channel alone is already worth reading: dimmed only a little until the views and date come
-                    CutText(meta, style = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.92f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
+                    val metaStyle = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.92f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }
+                    // (Neon Tokyo OS: the views and the date fade in after the channel's name, which
+                    // stays where it stands, never the line set again: looks critic round 36, m-72/m-74)
+                    if (os && now.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(now.channel.trim(), style = metaStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 420.dp))
+                        val facts = listOf(now.views, osDate(now.published)).map { it.trim() }.filter { it.isNotBlank() }.joinToString("  ·  ")
+                        if (facts.isNotEmpty()) CutText("  ·  $facts", style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).graphicsLayer { alpha = metaIn })
+                    }
+                    else CutText(meta, style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = if (os) 0.8f + 0.2f * metaIn else 1f })
                 }
             }
             // Neon Tokyo OS: the title ends well clear of the clock
@@ -2637,6 +2645,9 @@ private fun ProblemPanel(why: String, video: YtVideo?, upcomingAt: Long = 0L, on
         // that page is not a flat black one either; round 52, 4k-133)
         val thumb = (video?.thumb?.takeIf { it.isNotBlank() } ?: video?.id?.takeIf { it.length == 11 }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" })
             ?.takeIf { os }
+        // (on a night of its own: the video's last frame showed through the page, a figure behind its
+        // title; looks critic round 36, m-89)
+        if (os) Box(Modifier.fillMaxSize().background(Yt.Deep))
         // (its colours alone, never its shapes: on a box without blur the picture's own lettering,
         // "NEVER GONNA GIVE YOU UP", ran into the heading; round 46)
         if (thumb != null) AsyncImage(
