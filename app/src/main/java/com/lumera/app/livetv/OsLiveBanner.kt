@@ -383,7 +383,9 @@ internal fun OsLiveBanner(
                     // (and held, Record or Remind, as the title page's On TV button: the hold said
                     // where Change channel stood, which the banner at rest says, critic film
                     // round 49)
-                    com.lumera.app.os.OsHoldHint("Record or remind", wordColor = Color.White.copy(alpha = 0.85f))
+                    // (its round key at the keycaps' right end, its words on their line, and
+                    // "Record…": Remind is plain OK's, critic film round 50)
+                    com.lumera.app.os.OsHoldHint("Record\u2026", wordColor = Color.White.copy(alpha = 0.72f), slot = 76.dp, shadow = true)
                     KeyHint("◀ ▶", "Earlier, later")
                 } else {
                     // (said on every banner that can: it is the one way to it; then at most two more,

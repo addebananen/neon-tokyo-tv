@@ -2975,6 +2975,10 @@ private fun BoxScope.OsScenesStrip(
         val now by androidx.compose.runtime.produceState(atMs()) {
             while (true) { delay(500); value = atMs() }
         }
+        // ("Now" moves with the film while the strip is open: it stayed on the scene playing when
+        // the strip opened, Scene 6 with the clock at 3:37, past Scene 7's 3:36, critic film
+        // round 50)
+        val playingNow = starts.indexOfLast { it / 1000L <= now / 1000L }.coerceAtLeast(0)
         Box(
             Modifier
                 .fillMaxWidth()
@@ -3026,7 +3030,7 @@ private fun BoxScope.OsScenesStrip(
                 ) {
                     items(count) { i ->
                         val frame = remember(version, thumbnailer) { thumbnailer?.frameAt(stills[i])?.asImageBitmap() }
-                        OsSceneTile(i + 1, starts[i], frame, i == playing, requesters[i]) { onPick(starts[i]) }
+                        OsSceneTile(i + 1, starts[i], frame, i == playingNow, requesters[i]) { onPick(starts[i]) }
                     }
                 }
                 }

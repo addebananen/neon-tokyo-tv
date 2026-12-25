@@ -1701,17 +1701,17 @@ private val osHoldShown = androidx.compose.runtime.mutableFloatStateOf(0f)
 
 /**
  * What a hold does on the title page button in focus, as the hint under the row says it ("" when
- * a hold does nothing there, or the focus is off the buttons): "Hold for all 5 sources" on Play,
- * "Hold for Record or Remind" on On TV, none on the rating or the story (it stayed on Play's words
+ * a hold does nothing there, or the focus is off the buttons): "Hold to see all 5 sources" on Play,
+ * "Hold to record or remind" on On TV, none on the rating or the story (it stayed on Play's words
  * wherever the focus was, critic film rounds 48 and 49).
  */
 private val osHoldWho = androidx.compose.runtime.mutableStateOf(OS_HOLD_SOURCES)
 
-/** [osHoldWho] for a button whose hold opens the sources ("Hold for all N sources"). */
+/** [osHoldWho] for a button whose hold opens the sources ("Hold to see all N sources"). */
 private const val OS_HOLD_SOURCES = "\u0000sources"
 
 /** What a hold on the On TV button does, by its state: [osHoldWho]'s words while it has the focus. */
-private val OS_ON_TV_HOLDS = setOf("Hold for Record or Remind", "Hold to cancel or remind", "Hold to stop recording")
+private val OS_ON_TV_HOLDS = setOf("Hold to record or remind", "Hold to cancel or remind", "Hold to stop recording")
 
 /**
  * The remote's round OK key in a whole thin ring; held, the ring fills with cyan as the button
@@ -1877,7 +1877,7 @@ private fun OsOnTvButton(title: String) {
     val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $whenWords  \u00B7  ${channel.name}"
     var menu by remember { mutableStateOf(false) }
     // (what the hold does now: after Record it cancels, critic film round 49)
-    val holdWords = if (recording) "Hold to stop recording" else if (recSet) "Hold to cancel or remind" else "Hold for Record or Remind"
+    val holdWords = if (recording) "Hold to stop recording" else if (recSet) "Hold to cancel or remind" else "Hold to record or remind"
     // (no hint under the open menu: it stood there still, critic film round 49; the button's own
     // words again once it closes, the focus back on it)
     var menuOpened by remember { mutableStateOf(false) }
@@ -1967,7 +1967,7 @@ private fun ExpandableIconButton(
     pinLeft: Boolean = false,
     /** An icon in a colour of its own (the record dot's red), whatever the button's state. */
     iconTint: Color? = null,
-    /** OS: the hint's words for its hold, when not the sources ("Hold for Record or Remind"). */
+    /** OS: the hint's words for its hold, when not the sources ("Hold to record or remind"). */
     holdHint: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -3005,7 +3005,9 @@ private fun BestSourceLine(
             val who = osHoldWho.value
             val osHoldWords = when {
                 who.isEmpty() -> null
-                who == OS_HOLD_SOURCES -> if (best.count > 1) "Hold for all ${best.count} sources" else null
+                // (every hold hint in one form, "Hold to …" in sentence case: "Hold for all 5 sources" and
+                // "Hold for Record or Remind" stood beside "Hold to show stories", critic film round 50)
+                who == OS_HOLD_SOURCES -> if (best.count > 1) "Hold to see all ${best.count} sources" else null
                 else -> who
             }
             if (com.lumera.app.os.NeonOs.active && osHoldWords != null) {

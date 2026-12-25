@@ -107,6 +107,9 @@ internal fun osUnfinishedLengthOff(tokens: List<String>): List<String> {
     return if (unfinished) tokens.take(at) else tokens
 }
 
+/** Words before a number that make it a length, not a decade ("under 90", "less than 90"). */
+private val BARE_NUMBER_LEADS = setOf("under", "than", "most", "max", "least", "over", "about")
+
 internal fun osMoodOf(query: String): OsMood? {
     var q = " " + query.lowercase()
         .replace("sci-fi", "scifi").replace("sci fi", "scifi").replace("science fiction", "scifi")
@@ -142,6 +145,21 @@ internal fun osMoodOf(query: String): OsMood? {
     if (fromYear == null) DECADE_WORDS.entries.firstOrNull { q.contains(" ${it.key} ") }?.let { (w, decade) ->
         fromYear = decade; toYear = decade + 9
         q = q.replaceFirst(" $w ", " ")
+    }
+    // "funny 90", "comedy 1980": a bare decade, read as soon as it is typed, not once its "s" is
+    // (critic film round 50: "funny 90" made Funny Games, a crime film, the top result); never a
+    // length's number being typed ("under 90")
+    if (fromYear == null) Regex(""" (19[0-9]0|20[0-2]0|[5-9]0|00) """).findAll(q).firstOrNull { m ->
+        q.substring(0, m.range.first).trimEnd().substringAfterLast(' ') !in BARE_NUMBER_LEADS
+    }?.let { m ->
+        val n = m.groupValues[1]
+        val decade = when {
+            n.length == 4 -> n.toInt()
+            n == "00" -> 2000
+            else -> 1900 + n.toInt()
+        }
+        fromYear = decade; toYear = decade + 9
+        q = q.replaceRange(m.range, " ")
     }
 
     // A wish read as it is typed (critic film round 30: "funny 90s films under" found nothing

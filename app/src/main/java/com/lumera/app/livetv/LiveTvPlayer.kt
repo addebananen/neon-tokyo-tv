@@ -790,10 +790,14 @@ fun LiveTvPlayer(
             aheadMenu?.let { p ->
                 val recSet = LiveRecordings.has(channel.id, p.start)
                 val reminded = LiveReminders.has(channel.id, p.start)
-                val day = osGuideDayWord(p.start, System.currentTimeMillis())
+                // (its airing said as the title page's menu says it, "Today 09:45 – 11:15 · Hockey
+                // Live": without the day the two menus read as two forms, critic film round 50)
+                val time = osAiringWhen(p.start, System.currentTimeMillis())
+                val evening = java.util.Calendar.getInstance().apply { timeInMillis = p.start }.get(java.util.Calendar.HOUR_OF_DAY) >= 17
+                val whenWords = if (time.firstOrNull()?.isDigit() == true) "${if (evening) "Tonight" else "Today"} $time" else time
                 ChoiceDialog(
                     title = p.title,
-                    subtitle = "${if (day != null) "$day " else ""}${hhmm(p.start)} \u2013 ${hhmm(p.stop)}  \u00B7  ${channel.name}",
+                    subtitle = "$whenWords \u2013 ${hhmm(p.stop)}  \u00B7  ${channel.name}",
                     logo = channel.logo.takeIf { it.isNotBlank() },
                     logoName = channel.name,
                     choices = buildList<Pair<String, () -> Unit>> {
@@ -804,6 +808,15 @@ fun LiveTvPlayer(
                             val ok = LiveRecordings.record(context, channel, p)
                             Log.i("NeonLive", "ahead menu: ${if (ok) "recording" else "could not record"} ${p.title}")
                             toast = if (ok) "Will record  \u00B7  ${hhmm(p.start)} ${p.title}" else "Couldn't set the recording"
+                        })
+                        // (and every airing, as the guide's menu offers it: Record, Record every,
+                        // Remind me, one order in every menu, critic film round 50)
+                        if (LiveRecordings.follows(channel.id, p.title)) add("Stop recording every \u201C${p.title}\u201D" to {
+                            LiveRecordings.unfollow(channel.id, p.title)
+                            toast = "No longer recording every \u201C${p.title}\u201D"
+                        }) else add("Record every \u201C${p.title}\u201D" to {
+                            LiveRecordings.follow(context, channel, p.title, guide[channel.epgId])
+                            toast = "Will record every \u201C${p.title}\u201D"
                         })
                         add((if (reminded) "Cancel reminder" else "Remind me") to {
                             val on = LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))

@@ -1113,7 +1113,9 @@ fun LiveTvScreen(
                         // with no way back, critic film rounds 33 and 35)
                         // (one line, its chevrons saying ◄ ► steps it: the keycap line under it said
                         // it twice, critic film round 49)
-                        val keepLine = "${CHOICE_STEP}Keeps ${osKeepWords(rule.keep)}"
+                        // (its name at the menu's line, its value at the right: "Keep · ‹ Last 10 ›";
+                        // the words kept the chevron's room at rest, 27 px in, critic film round 50)
+                        val keepLine = "${CHOICE_STEP}Keep\t${osKeepValue(rule.keep)}"
                         val keepOn: () -> Unit = {
                             LiveRecordings.keepNext(channel.id, p.title, prune = false)
                             stepped += p.title
@@ -1126,7 +1128,7 @@ fun LiveTvScreen(
                             stepped += p.title
                             android.util.Log.i("NeonLive", "menu: ${p.title} keeps ${osKeepWords(LiveRecordings.ruleOf(channel.id, p.title)?.keep ?: 0)}")
                         }
-                        val repeatsLine = "$CHOICE_STEP${if (rule.newOnly) "Skips repeats" else "Records repeats too"}"
+                        val repeatsLine = "${CHOICE_STEP}Repeats\t${if (rule.newOnly) "Skipped" else "Recorded"}"
                         val repeatsFlip: () -> Unit = {
                             LiveRecordings.newOnly(context, channel, p.title, !rule.newOnly, guide[channel.epgId])
                         }
@@ -2199,8 +2201,8 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         mark != null -> null
         // (a stack for how many are kept and the repeat arrows for repeats: the clock is "Earlier
         // on" and the alert badge read as a warning, critic film round 28)
-        label.startsWith("Keeps every one") || label.startsWith("Keeps the last") || label.startsWith("Keeps only the newest") -> Icons.Outlined.Layers
-        label.startsWith("Skips repeats") || label.startsWith("Records repeats") -> Icons.Rounded.Repeat
+        label.startsWith("Keep\t") -> Icons.Outlined.Layers
+        label.startsWith("Repeats\t") -> Icons.Rounded.Repeat
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
         label.startsWith("Open multiview") -> Icons.Outlined.GridView
@@ -2296,6 +2298,18 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         // rest, full in focus, as the Settings value rows of the OS)
         val head: @Composable () -> Unit = {
             if (!step) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // (a named value, "Keep\tLast 10": the name on the menu's line, the value at the right
+            // between its chevrons, as a TV's settings rows; at rest the chevrons go, the value
+            // stays where it is)
+            else if ('\t' in words) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val chevron = ink.copy(alpha = 0.85f * lit)
+                Text(words.substringBefore('\t'), color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = null, tint = chevron, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(2.dp))
+                Text(words.substringAfter('\t'), color = ink.copy(alpha = 0.72f + 0.28f * lit), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Spacer(Modifier.width(2.dp))
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = chevron, modifier = Modifier.size(18.dp))
+            }
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 // (on the line in focus only: at rest ‹ › on every value line read as a row of
                 // switches, critic film round 49)

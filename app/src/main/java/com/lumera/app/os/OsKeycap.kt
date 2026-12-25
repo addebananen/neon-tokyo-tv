@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +43,37 @@ internal fun OsKeycap(
     minWidth: Dp = 28.dp,
     shadow: Boolean = false
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    // (the remote's media keys, Rewind and Fast-forward, as their own glyphs in a round cap: in the
+    // D-pad's square cap their triangles read as Right's "▶" just below, critic film rounds 49
+    // and 50)
+    val media = key.isNotBlank() && key.replace(" ", "").chunked(2).all { it == "\u25C0\u25C0" || it == "\u25B6\u25B6" }
+    val shape = if (media) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
+    if (media) {
+        Row(
+            modifier
+                .height(28.dp)
+                .widthIn(min = minWidth)
+                .drawBehind {
+                    val r = size.height / 2f
+                    drawRoundRect(KEY_LIP, topLeft = Offset(0f, 2.dp.toPx()), size = size, cornerRadius = CornerRadius(r, r))
+                }
+                .background(KEY_FILL, shape)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            key.replace(" ", "").chunked(2).forEachIndexed { i, k ->
+                if (i > 0) Spacer(Modifier.width(4.dp))
+                androidx.compose.material3.Icon(
+                    if (k == "\u25C0\u25C0") androidx.compose.material.icons.Icons.Rounded.FastRewind else androidx.compose.material.icons.Icons.Rounded.FastForward,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        return
+    }
     Box(
         modifier
             .height(28.dp)

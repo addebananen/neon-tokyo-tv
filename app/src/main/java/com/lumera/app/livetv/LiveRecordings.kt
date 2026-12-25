@@ -564,6 +564,13 @@ internal fun osKeepBefore(keep: Int): Int {
 }
 
 /** "the last 5", "only the newest": how many of a followed programme are kept, said in words. */
+/** How many a rule keeps, as its menu line's value: "Every one", "Last 10", "Newest only". */
+internal fun osKeepValue(keep: Int): String = when {
+    keep <= 0 -> "Every one"
+    keep == 1 -> "Newest only"
+    else -> "Last $keep"
+}
+
 internal fun osKeepWords(keep: Int): String = when {
     keep <= 0 -> "every one"
     keep == 1 -> "only the newest"

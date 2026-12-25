@@ -717,14 +717,23 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                     // still left no room for the time, critic film round 47)
                     // (after the channel's letters, "HL · SHL: Luleå…", so no tile loses its channel,
                     // critic film round 49)
+                    // (the letters whenever the full name would cut the programme, and the time left
+                    // given up before the programme is cut: the bar at the tile's foot shows it, critic
+                    // film round 50: "Hockey Live · SHL: Luleå…" where "HL · SHL: Luleå – Frölunda" fit)
                     val letters = osChannelLetters(channel.name)
-                    val alone = if (left != null && programme != null) osProgrammeFit(programme) { measurer.measure("$letters  \u00B7  $it", style, softWrap = false, maxLines = 1).size.width <= room - scorePx - leftPx - 2 }?.let { "$letters  \u00B7  $it" } else null
+                    fun fits(text: String, spare: Int) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - spare - 2
+                    fun lettersWhole(spare: Int) = programme?.let { "$letters  \u00B7  $it" }?.takeIf { fits(it, spare) }
+                    fun lettersCut(spare: Int) = programme?.let { p -> osProgrammeFit(p) { fits("$letters  \u00B7  $it", spare) } }?.let { "$letters  \u00B7  $it" }
+                    val whole = "${channel.name}  \u00B7  ${programme.orEmpty()}"
                     when {
-                        left == null || programme == null -> withLeft to (left != null)
-                        withLeft == "${channel.name}  \u00B7  $programme" -> withLeft to true
-                        alone != null -> alone to true
-                        withLeft != channel.name -> withLeft to true
-                        else -> fit(0).let { bare -> if (bare != channel.name) bare to false else withLeft to true }
+                        programme == null -> withLeft to (left != null)
+                        left != null && fits(whole, leftPx) -> whole to true
+                        left == null && fits(whole, 0) -> whole to false
+                        left != null && lettersWhole(leftPx) != null -> lettersWhole(leftPx)!! to true
+                        lettersWhole(0) != null -> lettersWhole(0)!! to false
+                        left != null && lettersCut(leftPx) != null -> lettersCut(leftPx)!! to true
+                        lettersCut(0) != null -> lettersCut(0)!! to false
+                        else -> channel.name to (left != null)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

@@ -38,6 +38,16 @@ class OsMoodQueryTest {
         assertNull(osMoodOf("the office"))
         assertNull(osMoodOf("films"))
         assertNull(osMoodOf("90s"))
+        assertNull(osMoodOf("90"))
+    }
+
+    @Test
+    fun aBareDecadeIsReadAsSoonAsItIsTyped() {
+        assertEquals(listOf("Comedy", "1990s"), osMoodOf("funny 90")!!.words)
+        assertEquals(listOf("Comedy", "1980s", "Films"), osMoodOf("funny 1980 films")!!.words)
+        assertEquals(listOf("Comedy", "2000s"), osMoodOf("comedy 00")!!.words)
+        // (a length's number being typed stays one)
+        assertEquals(listOf("Comedy", "Films"), osMoodOf("funny films under 90")!!.words)
     }
 
     @Test
