@@ -238,6 +238,20 @@ for i in 1 2 3; do
   # (the first start also brings the wake intro and the glass up: settle before the next)
   sleep 16
 done
+# How many programs Skia has the graphics chip compile and link in Home's first 14 s: each stands in
+# the way of the frame that needs it (the emulator keeps none between starts; the box compiles them
+# once after each update), the freeze at a cold Home the speed critic lists first (round 12, B1)
+adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1; sleep 3
+adb shell am force-stop "$PKG"; sleep 3
+adb shell setprop debug.hwui.skia_atrace_enabled true > /dev/null 2>&1
+adb shell "atrace --async_start -c -b 16384 gfx view" > /dev/null 2>&1
+start_home > /dev/null; sleep 14
+adb shell "atrace --async_stop" 2>/dev/null | tr -d '\r' | grep -E "tracing_mark_write|print" > /tmp/home-trace.txt || true
+adb shell setprop debug.hwui.skia_atrace_enabled false > /dev/null 2>&1
+links=$(grep -cE "B\|[0-9]+\|.*link_program" /tmp/home-trace.txt || true)
+shaders=$(grep -cE "B\|[0-9]+\|.*compile_shader|B\|[0-9]+\|shader_compile" /tmp/home-trace.txt || true)
+grep -oE "B\|[0-9]+\|.*" /tmp/home-trace.txt | sed -E 's/^B\|[0-9]+\|//; s/[0-9]+/N/g' | sort | uniq -c | sort -rn | head -n 60 > "$OUT/health-home-trace.txt" || true
+md "- Skia programs linked at a cold Home (first 14 s): ${links:-?} (shaders compiled: ${shaders:-?}, trace lines: $(grep -c . /tmp/home-trace.txt || true))"
 adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1; sleep 3
 r=$(start_home); warm=$(total "$r")
 md "- Home cold:$cold · Home from another app (running): ${warm:-?}"

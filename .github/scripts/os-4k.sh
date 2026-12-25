@@ -1809,8 +1809,13 @@ own_stalls=$(awk '
   }
   END { if (head != "") out() }' "$OUT/journal.txt" 2>/dev/null)
 [ -n "$own_stalls" ] && echo "::warning::the main thread froze in the app or Compose (not on the draw) $(echo "$own_stalls" | grep -c .) time(s): $(echo "$own_stalls" | tr '\n' ',' | sed 's/,$//') (journal.txt)"
-if [ -s "$OUT/pids.txt" ]; then
-  echo "::warning::the OS app's process ended and started again $(grep -c . "$OUT/pids.txt") time(s) ($(tr '\n' ' ' < "$OUT/pids.txt")); why: exit-info.txt"
+# (the walk's own force-stops are not the app's doing: part h stops it four times and warned of all
+# four each run)
+own_stops=$(adb logcat -d -b system -s ActivityManager:I 2>/dev/null | grep -c "Force stopping $PKG " || true)
+if [ -s "$OUT/pids.txt" ] && [ "$(grep -c . "$OUT/pids.txt")" -le "${own_stops:-0}" ]; then
+  echo "the OS app's process began again $(grep -c . "$OUT/pids.txt") time(s), the walk's own force-stops: $own_stops"
+elif [ -s "$OUT/pids.txt" ]; then
+  echo "::warning::the OS app's process ended and started again $(grep -c . "$OUT/pids.txt") time(s) ($(tr '\n' ' ' < "$OUT/pids.txt")), $own_stops of them the walk's own force-stops; why: exit-info.txt"
   grep -E "reason=|description=" "$OUT/exit-info.txt" | head -n 12 | sed 's/^ */  /'
 fi
 # The emulator's own system starting again takes every app with it: why, in the Watchdog's words

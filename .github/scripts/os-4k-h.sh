@@ -40,7 +40,12 @@ h_shot() {
   adb exec-out screencap -p > "$f"
   if anr_up; then h_calm; sleep 3; adb exec-out screencap -p > "$f"; echo "step $1 (again, after the system's dialog)"; else echo "step $1"; fi
 }
-h_open() { local d0; d0=$(h_drawn); hcc "$@"; h_wait "$d0" 10; }
+h_open() { local d0; d0=$(h_drawn); hcc "$@"; H_ARGS=("$@"); H_AT=$(date +%s); h_wait "$d0" 10; }
+# The Control Center puts itself away after 45 s with no key (IDLE_MS), as it should; the software
+# GPU's waits and a 4K screencap can use them all before the walk's first key (run 51421703349:
+# 50 s after the video page opened, OK and Sound output met Home). Opened again, quickly, when
+# the next key would come later than 35 s after the opening
+h_fresh() { local d0; [ $(( $(date +%s) - ${H_AT:-0} )) -lt 35 ] && return 0; echo "the Control Center opened again: $(( $(date +%s) - H_AT )) s since it opened, its idle close is 45 s"; d0=$(h_drawn); hcc "${H_ARGS[@]}"; H_AT=$(date +%s); for _ in $(seq 1 40); do [ "$(h_drawn)" -gt "$d0" ] && break; sleep 0.5; done; sleep 3; }
 
 # One opening that is not shot (the first one in part c said it was drawn yet showed Home alone)
 d0=$(h_drawn); hcc control:main; h_wait "$d0" 4; hoff
@@ -60,6 +65,7 @@ hoff
 h_open control:playing video
 h_shot cc-playing-video
 # OK on play/pause pauses it (the stand-in pauses as a real player would)
+h_fresh
 hkey DPAD_CENTER; sleep 4
 h_shot cc-playing-video-paused
 # Down to "Sound output", OK: the Sound page; Back comes back to Now Playing on that row
@@ -124,6 +130,7 @@ hoff
 h_open control:notices
 h_shot cc-notices-apps
 # OK on the newest (the headphones): the Sound page
+h_fresh
 hkey DPAD_CENTER; sleep 6
 h_shot cc-notice-opened
 hoff

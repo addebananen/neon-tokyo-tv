@@ -378,7 +378,9 @@ t_ok_until "values rest:saver"
 sleep 6
 shot settings-rest-values
 r0=$(t_count OsRest "screensaver after")
-key DPAD_DOWN
+# (Up: a new emulator's screensaver is Never, the list's last value, where Down stays: round t4's
+# Undo then had nothing to put back)
+key DPAD_UP
 sleep 2
 key DPAD_CENTER
 t_wait OsRest "screensaver after" "$r0" 12 || echo "::warning::choosing a screensaver time wrote nothing"
@@ -500,8 +502,10 @@ adb logcat -d -s OsSettings:I OsRest:I OsProfiles:I OsCiHooks:I HomeProfiles:I |
 
 # ---- Day & night: put on, then the evening (the sea held at night stands in for sunset) ----
 t_home --es os_daynight on; sleep 4
-t_home --es tide night; sleep 3
+# (counted before the sea is held at night: Home puts the look for now on as it comes back up, so
+# the night look was already on when this was counted after it, runs 729 and 738)
 n0=$(t_count OsDayNight "put on the night look")
+t_home --es tide night; sleep 3
 t_home --es os_daynight follow
 t_wait OsDayNight "put on the night look" "$n0" 15 || echo "::warning::Day & night never put on the night look"
 sleep 12
