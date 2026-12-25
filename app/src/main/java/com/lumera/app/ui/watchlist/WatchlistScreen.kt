@@ -457,6 +457,17 @@ fun WatchlistScreen(
                 }
 
                 if (upcoming.isNotEmpty()) {
+                    // (the first row: the page stays at its top while the focus is in it, so
+                    // WATCHLIST keeps its place, as when the focus came back to it from Watched
+                    // lately: one focus stood at two heights 46 px apart, critic film round 52)
+                    var comingUpFocused by remember { androidx.compose.runtime.mutableStateOf(false) }
+                    val firstRow = movies.isEmpty() && series.isEmpty()
+                    LaunchedEffect(comingUpFocused, firstRow) {
+                        if (!comingUpFocused || !firstRow || !com.lumera.app.os.NeonOs.active) return@LaunchedEffect
+                        kotlinx.coroutines.delay(260)
+                        if (pageScroll.value > 0) pageScroll.animateScrollTo(0)
+                    }
+                    Box(Modifier.onFocusChanged { comingUpFocused = it.hasFocus }) {
                     OsComingUpRow(
                         list = upcoming,
                         startPadding = startPadding,
@@ -476,6 +487,7 @@ fun WatchlistScreen(
                         },
                         holdsOff = forgotten != null
                     )
+                    }
                 }
 
                 if (showWatched) {

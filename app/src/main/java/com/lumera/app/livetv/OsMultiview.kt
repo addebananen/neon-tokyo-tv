@@ -320,8 +320,10 @@ internal fun OsMultiview(
                                 // (three or more: the letters on every tile, and the time left on
                                 // none, the line at each tile's foot shows it: one side tile said
                                 // "57 min left" and its neighbour nothing, critic film round 51)
-                                left = if (!spot.info && channels.size < 3) onNowShow?.let { leftOf(it.stop - t) } else null,
-                                lettersOnly = channels.size >= 3,
+                                // (and in the big picture with two: "Neon One" beside "HL" there,
+                                // critic film round 52)
+                                left = if (!spot.info && channels.size < 3 && !featured) onNowShow?.let { leftOf(it.stop - t) } else null,
+                                lettersOnly = channels.size >= 3 || featured,
                                 share = if (!spot.info) onNowShow?.let { p -> ((t - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1L)).coerceIn(0f, 1f) } else null
                             )
                             // (under a picture with room below it: how far it has got and what

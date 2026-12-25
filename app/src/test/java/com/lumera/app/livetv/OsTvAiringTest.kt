@@ -25,4 +25,16 @@ class OsTvAiringTest {
     fun findsNothingForAShortName() {
         assertNull(osTvAiring(emptyList(), emptyMap(), "Up", 0L))
     }
+
+    @Test
+    fun howLongUntilAnAiring() {
+        val now = 1_000_000_000_000L
+        val min = 60_000L
+        assertEquals("in 38 min", osStartsIn(now + 38 * min + 20_000L, now))
+        assertEquals("in 1 h 7 min", osStartsIn(now + 67 * min, now))
+        assertEquals("in 3 h", osStartsIn(now + 180 * min, now))
+        assertEquals("in 1 min", osStartsIn(now + 10_000L, now))
+        assertNull(osStartsIn(now - min, now))
+        assertNull(osStartsIn(now + 25 * 60 * min, now))
+    }
 }

@@ -1095,12 +1095,15 @@ fun LiveTvScreen(
                         })
                     }
                 }
-                fun everyLine(p: Programme) {
+                // ([values]: the rule's own lines under it; one programme's only, so their words
+                // name one rule)
+                fun everyLine(p: Programme, values: Boolean = true) {
                     val rule = LiveRecordings.ruleOf(channel.id, p.title)
                     if (rule != null) {
                         add("Stop recording every \u201C${p.title}\u201D" to {
                             LiveRecordings.unfollow(channel.id, p.title)
                         })
+                        if (!values) return
                         // (the rule's own choices under it, as Plex DVR and YouTube TV have them:
                         // the newest five only, and no repeats, critic film round 26)
                         // (each line says what is set, and under it what OK makes of it: worded as the
@@ -1128,7 +1131,9 @@ fun LiveTvScreen(
                             stepped += p.title
                             android.util.Log.i("NeonLive", "menu: ${p.title} keeps ${osKeepWords(LiveRecordings.ruleOf(channel.id, p.title)?.keep ?: 0)}")
                         }
-                        val repeatsLine = "${CHOICE_STEP}Repeats\t${if (rule.newOnly) "Skipped" else "Recorded"}"
+                        // ("Records · New only / New and repeats", as TiVo and YouTube TV put it:
+                        // "Repeats · Recorded" read as "already recorded", critic film round 52)
+                        val repeatsLine = "${CHOICE_STEP}Records\t${if (rule.newOnly) "New only" else "New and repeats"}"
                         val repeatsFlip: () -> Unit = {
                             LiveRecordings.newOnly(context, channel, p.title, !rule.newOnly, guide[channel.epgId])
                         }
@@ -1185,7 +1190,9 @@ fun LiveTvScreen(
                     aboutLine(nextP)
                     // (Record before Remind me, as in every menu of the OS: the title page's and the
                     // look-ahead's said them the other way round, critic film round 51)
-                    if (recordable) recordLine(nextP, "")
+                    // (and Record every under NEXT too, as the look-ahead's and the guide's menus
+                    // offer it for the same programme, critic film round 52)
+                    if (recordable) { recordLine(nextP, ""); if (nextP.title != onNowP.title) everyLine(nextP, values = false) }
                     remindLine(nextP, "")
                 } else {
                 replayable?.let { watchFromStart(it, "  ·  ${hhmm(it.start)} ${it.title}") }
@@ -1258,7 +1265,10 @@ fun LiveTvScreen(
                         val far = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH)
                         others.forEach { (c, o) ->
                             val set = LiveReminders.has(c.id, o.start)
-                            val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)}" + if (!here) "  \u00B7  ${c.name}" else ""
+                            // (its range and how long until it, as every airing line says it; the
+                            // channel only when it is another, critic film round 52)
+                            val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)} \u2013 ${hhmm(o.stop)}" +
+                                (if (!here) "  \u00B7  ${c.name}" else "") + (osStartsIn(o.start, tMenu)?.let { "  \u00B7  $it" } ?: "")
                             add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set  \u00B7  OK takes it off" else "$CHOICE_ON_FOCUS" + "OK reminds you of this one"}" to {
                                 val on = LiveReminders.toggle(LiveReminders.Reminder(c.id, c.name, o.title, o.start))
                                 android.util.Log.i("NeonLive", "also on: ${o.title} ${hhmm(o.start)} on ${c.name}, reminder ${if (on) "set" else "off"}")
@@ -1336,7 +1346,7 @@ fun LiveTvScreen(
                     // (the airing as the title page's and the look-ahead's menus say it, its day and
                     // range, then the channel, then how long: "Today 10:53 – 12:23 · Hockey Live ·
                     // in 38 min", critic film round 51)
-                    "$dayWord ${hhmm(at)} \u2013 ${hhmm(remindable.stop)}  ·  ${channel.name}  ·  " + (if (wait >= 60) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min")
+                    "$dayWord ${hhmm(at)} \u2013 ${hhmm(remindable.stop)}  ·  ${channel.name}" + (osStartsIn(at, t) ?: "in $wait min").let { "  ·  $it" }
                 }
                 // (with the menu's own NOW and NEXT heads, the channel's number and group, not
                 // "On now · Football Tonight" twice over, critic film round 24)
@@ -2026,6 +2036,28 @@ internal fun ChoiceDialog(
                 // film round 37)
                 val reservePx = with(menuDensity) { 32.dp.toPx() }
                 val headClearPx = with(menuDensity) { 6.dp.toPx() }
+                // (a section starts at the top whenever the line in focus lets it: the menu scrolls
+                // to the section's first line, its head pinned over it, so no head stands over half
+                // its lines with the rest gone up under it ("NEXT · SHL STUDIO" over "Remind me",
+                // Record gone), critic film round 52)
+                val rowH = remember(choices) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+                var focusedRow by remember(choices) { mutableStateOf(-1) }
+                val footReservePx = with(menuDensity) { 64.dp.toPx() }
+                LaunchedEffect(focusedRow) {
+                    val r = focusedRow
+                    if (r < 0) return@LaunchedEffect
+                    // (once the focus's own scroll and a line's growth have settled)
+                    delay(220)
+                    val head = headAt.keys.filter { it < r }.maxOrNull() ?: return@LaunchedEffect
+                    if ((head + 1 until r).any { choices[it].first == CHOICE_DIVIDER }) return@LaunchedEffect
+                    val firstRow = rowAt.keys.filter { it > head }.minOrNull() ?: return@LaunchedEffect
+                    val target = ((rowAt[firstRow] ?: return@LaunchedEffect) - reservePx).roundToInt().coerceAtLeast(0)
+                    val bottom = (rowAt[r] ?: return@LaunchedEffect) + (rowH[r] ?: 0)
+                    val view = linesScroll.viewportSize
+                    if (view <= 0 || linesScroll.maxValue <= 0 || target > linesScroll.maxValue) return@LaunchedEffect
+                    if (bottom > target + view - footReservePx) return@LaunchedEffect
+                    if (kotlin.math.abs(linesScroll.value - target) > 2) linesScroll.animateScrollTo(target)
+                }
                 val pinned by remember(choices) {
                     androidx.compose.runtime.derivedStateOf {
                         val y = linesScroll.value
@@ -2107,7 +2139,9 @@ internal fun ChoiceDialog(
                         (if (index == focusAt) Modifier.focusRequester(first) else Modifier).then(
                             Modifier.onPlaced { c ->
                                 lines[0]?.takeIf { it.isAttached && c.isAttached }?.let { rowAt[index] = it.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero).y.roundToInt() }
+                                rowH[index] = c.size.height
                             }
+                                .onFocusChanged { if (it.isFocused) focusedRow = index }
                         ).then(
                             if (onStep == null) Modifier else Modifier.onPreviewKeyEvent { e ->
                                 val right = e.key == Key.DirectionRight
@@ -2209,7 +2243,7 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         // (a stack for how many are kept and the repeat arrows for repeats: the clock is "Earlier
         // on" and the alert badge read as a warning, critic film round 28)
         label.startsWith("Keep\t") -> Icons.Outlined.Layers
-        label.startsWith("Repeats\t") -> Icons.Rounded.Repeat
+        label.startsWith("Records\t") -> Icons.Rounded.Repeat
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
         label.startsWith("Open multiview") -> Icons.Outlined.GridView

@@ -43,18 +43,19 @@ internal fun OsKeycap(
     minWidth: Dp = 28.dp,
     shadow: Boolean = false
 ) {
-    // (the remote's media keys, Rewind and Fast-forward, as their own glyphs in a round cap: in the
-    // D-pad's square cap their triangles read as Right's "▶" just below, critic film rounds 49
-    // and 50)
+    // (the remote's media keys, Rewind and Fast-forward, as their own glyphs: as text their
+    // triangles read as Right's "▶" just below, critic film rounds 49 and 50)
     val media = key.isNotBlank() && key.replace(" ", "").chunked(2).all { it == "\u25C0\u25C0" || it == "\u25B6\u25B6" }
-    val shape = if (media) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
+    // (in the one cap shape every remote key has: a pill for them alone was a second shape beside
+    // ▶II's rounded square, critic film round 52)
+    val shape = RoundedCornerShape(8.dp)
     if (media) {
         Row(
             modifier
                 .height(28.dp)
                 .widthIn(min = minWidth)
                 .drawBehind {
-                    val r = size.height / 2f
+                    val r = 8.dp.toPx()
                     drawRoundRect(KEY_LIP, topLeft = Offset(0f, 2.dp.toPx()), size = size, cornerRadius = CornerRadius(r, r))
                 }
                 .background(KEY_FILL, shape)

@@ -40,3 +40,15 @@ internal fun osAiringWhen(start: Long, now: Long, zone: java.util.TimeZone = jav
     val day = osGuideDayWord(start, now, zone)
     return if (day == null) clock else "$day $clock"
 }
+
+/**
+ * How long until an airing, as every menu's airing line ends: "in 38 min", "in 1 h 7 min", "in
+ * 3 h"; null once it has begun or a day or more away, where its day says it (critic film round
+ * 52: one menu said "in 39 min", two said nothing).
+ */
+internal fun osStartsIn(start: Long, now: Long): String? {
+    if (start <= now) return null
+    val wait = ((start - now) / 60_000L).coerceAtLeast(1L)
+    if (wait >= 24 * 60L) return null
+    return if (wait >= 60L) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min"
+}

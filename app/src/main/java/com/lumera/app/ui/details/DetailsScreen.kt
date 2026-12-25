@@ -1895,7 +1895,9 @@ private fun OsOnTvButton(title: String) {
         // actions)
         // (the time first, the channel after it, as the button and Coming up say it, critic film
         // round 39)
-        subtitle = "${if (onNow) "On now, until ${com.lumera.app.livetv.hhmm(show.stop)}" else "$whenWords \u2013 ${com.lumera.app.livetv.hhmm(show.stop)}"}  \u00B7  ${channel.name}",
+        // (and how long until it, as every menu's airing line ends, critic film round 52)
+        subtitle = "${if (onNow) "On now, until ${com.lumera.app.livetv.hhmm(show.stop)}" else "$whenWords \u2013 ${com.lumera.app.livetv.hhmm(show.stop)}"}  \u00B7  ${channel.name}" +
+            (if (onNow) "" else com.lumera.app.livetv.osStartsIn(show.start, System.currentTimeMillis())?.let { "  \u00B7  $it" } ?: ""),
         logo = channel.logo.takeIf { it.isNotBlank() },
         logoName = channel.name,
         choices = buildList<Pair<String, () -> Unit>> {
