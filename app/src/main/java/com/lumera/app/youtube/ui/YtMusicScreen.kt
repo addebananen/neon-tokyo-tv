@@ -418,7 +418,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                                 )
                                 // (the record it is on, quieter, where YouTube Music names it and the
                                 // line has the room; looks critic round 44)
-                                val record = remember(video?.id, title, now.upNext.size) { video?.id?.let { id -> com.lumera.app.youtube.YtMusicParse.recordLine(com.lumera.app.youtube.YtMusicApi.recordOf(id), title) } }
+                                val record = remember(video?.id, title, now.upNext.size) { video?.id?.let { id -> com.lumera.app.youtube.YtMusicParse.recordLine(com.lumera.app.youtube.YtMusicApi.albumLine(id), title) } }
                                 if (record != null && now.problem == null && artist.length + record.length <= 48 && now.addedBy[video?.id.orEmpty()] == null)
                                     Text("  \u00B7  $record", style = Yt.body(16.sp, Color.White.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
                                 now.video?.let { v -> now.addedBy[v.id] }?.let { by ->

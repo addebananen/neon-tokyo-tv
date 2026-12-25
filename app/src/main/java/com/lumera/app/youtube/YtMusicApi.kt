@@ -52,8 +52,8 @@ object YtMusicApi {
     private val albums = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** ... and that album's name and year, as Now Playing says them after the artist. */
-    private val records = java.util.concurrent.ConcurrentHashMap<String, String>()
-    fun recordOf(videoId: String): String? = records[videoId]
+    private val albumLines = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun albumLine(videoId: String): String? = albumLines[videoId]
 
     /** The album page [videoId] is on, when YouTube Music linked it. */
     fun albumOf(videoId: String): String? = albums[videoId]
@@ -521,7 +521,7 @@ object YtMusicApi {
         if (item.videoId == null) pages[id] = item.type
         if (item.videoId != null && item.albumId != null) albums[item.videoId] = item.albumId
         // (the longer one kept: a radio says the year too, a search's row the name alone)
-        if (item.videoId != null && item.record != null && item.record.length > records[item.videoId].orEmpty().length) records[item.videoId] = item.record
+        if (item.videoId != null && item.record != null && item.record.length > albumLines[item.videoId].orEmpty().length) albumLines[item.videoId] = item.record
         // a song's square album picture is its cover: the cover lookup need not guess it
         val art = item.thumb
         if (item.videoId != null && item.type == YtMusicParse.Type.Song && art != null && art.contains("googleusercontent.com")) CoverArt.given(item.videoId, art)
