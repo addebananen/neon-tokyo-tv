@@ -2353,10 +2353,19 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         // rest, full in focus, as the Settings value rows of the OS)
         val head: @Composable () -> Unit = {
             if (!step && onFocusOnly && below != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                // (the key's words only while in focus, so the lines at rest keep their whole width:
+                // "Tonight 23:30 – 00:00 · in 5 h 14 …" was cut for a hint not shown; in focus
+                // "· in …" gives way first, critic film round 54's shots)
+                val soonCut = "  \u00B7  in "
+                var soonOff by remember(words) { mutableStateOf(false) }
+                val shownWords = if (focused && soonOff && words.contains(soonCut)) words.substringBeforeLast(soonCut) else words
+                Text(
+                    shownWords, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    onTextLayout = { if (focused && !soonOff && it.hasVisualOverflow && words.contains(soonCut)) soonOff = true }
+                )
                 val hint = below.removePrefix(CHOICE_ON_FOCUS)
                 val hintOk = hint.startsWith("OK ")
-                Row(
+                if (focused || lit > 0.01f) Row(
                     Modifier
                         .padding(start = 10.dp)
                         .graphicsLayer { alpha = lit }
