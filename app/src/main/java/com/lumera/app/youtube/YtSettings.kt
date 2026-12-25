@@ -74,6 +74,21 @@ class YtSettings private constructor(private val own: SharedPreferences, private
         get() = prefs.getString(KEY_CAPTIONS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CAPTIONS, value).apply()
 
+    /** Neon Tokyo OS: the language last shown, kept when they are turned off: OK on the subtitles' button brings it back. */
+    var captionLast: String
+        get() = prefs.getString("captions_last", "") ?: ""
+        set(value) = prefs.edit().putString("captions_last", value).apply()
+
+    /** Neon Tokyo OS: how many times the subtitles' button has said what holding OK on it does. */
+    var captionHints: Int
+        get() = prefs.getInt("captions_hints", 0)
+        set(value) = prefs.edit().putInt("captions_hints", value).apply()
+
+    /** Neon Tokyo OS: what picking another song or video does while something plays ([PICKS]). */
+    var onPick: String
+        get() = prefs.getString("on_pick", null) ?: PICKS.first().first
+        set(value) = prefs.edit().putString("on_pick", value).apply()
+
     /** Neon Tokyo OS: how large the subtitles are drawn, times the standard size (0.8 to 1.5). */
     var captionScale: Float
         get() = prefs.getFloat(KEY_CAPTION_SCALE, 1f)
@@ -223,6 +238,9 @@ class YtSettings private constructor(private val own: SharedPreferences, private
             SponsorSegment.CATEGORY_FILLER to osEn("Utfyllnad", "Filler"),
             SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to osEn("Prat i musikvideor", "Non-music part") // (the name the skip note gives it too: looks critic round 16)
         )
+
+        /** Neon Tokyo OS: what a pick does while something plays: asked first unless set otherwise. */
+        val PICKS = listOf("ask" to "Ask", "now" to "Play now", "next" to "Play next", "last" to "Add to queue")
 
         val QUALITIES = listOf(0 to osEn("Bästa (upp till 4K)", "Best (up to 4K)"), 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")
 

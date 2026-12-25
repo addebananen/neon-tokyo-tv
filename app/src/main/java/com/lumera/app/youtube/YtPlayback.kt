@@ -882,11 +882,7 @@ object YtPlayback {
             val captions = if (music || video.isLive || !inManifest) emptyList() else captionsOf(formats)
             // the one to show: what was picked last time in this language, the made one before the automatic
             val pref = settings.captionLang
-            captionsWanted = if (pref.isEmpty()) -1 else captions.indices
-                .filter { captions[it].lang.substringBefore('-').equals(pref, true) }
-                // (Neon Tokyo OS: the video's own made track, then its automatic one, a machine
-                // translation last; function critic round 8 found a translation picked first)
-                .minByOrNull { if (captions[it].translated) 2 else if (captions[it].auto) 1 else 0 } ?: -1
+            captionsWanted = captionIn(captions, pref)
             _state.update {
                 it.copy(
                     title = if (it.songMode) CoverRules.keepSong(it.title, formats.title) else formats.title?.takeIf { t -> t.isNotBlank() } ?: it.title,
@@ -1155,10 +1151,44 @@ object YtPlayback {
         YtCaption(if (translated) label else if (auto) osEn("$label (automatisk)", "$label (auto)") else label, s.languageCode.orEmpty(), auto, translated)
     }
 
+    /**
+     * The track in [lang] ("" for none), -1 when there is none.
+     * (Neon Tokyo OS: the video's own made track, then its automatic one, a machine translation
+     * last; function critic round 8 found a translation picked first)
+     */
+    internal fun captionIn(captions: List<YtCaption>, lang: String): Int = if (lang.isEmpty()) -1 else captions.indices
+        .filter { captions[it].lang.substringBefore('-').equals(lang, true) }
+        .minByOrNull { if (captions[it].translated) 2 else if (captions[it].auto) 1 else 0 } ?: -1
+
+    /**
+     * Neon Tokyo OS: the subtitles on or off at one press, in the language last shown (or the only
+     * one the video has). False when there is none to choose by itself: the list is opened then.
+     */
+    fun toggleCaptions(context: Context): Boolean {
+        val s = _state.value
+        val settings = YtSettings.get(context)
+        if (s.caption >= 0) {
+            // (on since before this was kept: its language is what comes back)
+            s.captions.getOrNull(s.caption)?.lang?.substringBefore('-')?.takeIf { it.isNotEmpty() }?.let { settings.captionLast = it }
+            selectCaption(context, -1)
+            say("Captions off")
+            return true
+        }
+        val own = s.captions.indices.filter { !s.captions[it].translated }
+        val at = captionIn(s.captions, settings.captionLast).takeIf { it >= 0 } ?: own.singleOrNull() ?: return false
+        selectCaption(context, at)
+        val tell = settings.captionHints < 4
+        if (tell) settings.captionHints++
+        say(s.captions[at].label + " captions" + if (tell) " \u00B7 hold OK for languages and size" else "")
+        return true
+    }
+
     /** Shows subtitle [index] (or none for -1) and remembers its language for the next videos. */
     fun selectCaption(context: Context, index: Int) {
         val captions = _state.value.captions
-        YtSettings.get(context).captionLang = captions.getOrNull(index)?.lang?.substringBefore('-').orEmpty()
+        val lang = captions.getOrNull(index)?.lang?.substringBefore('-').orEmpty()
+        YtSettings.get(context).captionLang = lang
+        if (lang.isNotEmpty() && com.lumera.app.os.NeonOs.active) YtSettings.get(context).captionLast = lang
         captionsWanted = if (index in captions.indices) index else -1
         exo?.let { applyCaptionChoice(it.currentTracks) }
     }

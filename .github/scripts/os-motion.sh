@@ -1028,6 +1028,15 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yt_log | grep -E "caption size (Small|Standard|Large|Larger|Largest|Huge)" | tail -n "+$(( ${csb:-0} + 1 ))" > "$OUT/yt-caption-size.txt" 2>&1 || true
   grep -q "caption size Large" "$OUT/yt-caption-size.txt" || echo "::warning::The subtitles' Text size row did not step to Large"
   grep -q "caption size Standard" "$OUT/yt-caption-size.txt" || echo "::warning::The subtitles' size did not go round to Standard again"
+  # (OK on the subtitles' button turns them off and on again in the same language; the panel is
+  # opened with the remote's key and closed with Back, which leaves the focus on the button)
+  hold_controls 40
+  adb shell input keyevent 175; sleep 2; key BACK; sleep 1.5
+  key DPAD_CENTER; sleep 1.5; key DPAD_CENTER; sleep 1.5
+  yshot yt-captions-on
+  hold_controls 0
+  yt_log | grep -E "note: .*[Cc]aptions" | tail -n 2 > "$OUT/yt-caption-toggle.txt" 2>&1 || true
+  { grep -q "note: Captions off" "$OUT/yt-caption-toggle.txt" && grep -q "note: English captions" "$OUT/yt-caption-toggle.txt"; } || echo "::warning::OK on the subtitles' button did not turn them off and on ($(tr '\n' ' ' < "$OUT/yt-caption-toggle.txt" | cut -c1-160))"
   # (run 591's slower walk let the video run out during the comments step: its countdown came
   # and went there, and the countdown step later had nothing to count down. Back near the start
   # here, so the panels below and the end's countdown all come over the same playing video)

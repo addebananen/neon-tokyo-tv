@@ -1139,6 +1139,15 @@ class YouTubeActivity : ComponentActivity() {
                 // ...and so does a new video while one plays in the corner: Spela nu or Spela härnäst
                 val cornerPlays = mini.value && !s.music && s.video != null
                 if ((s.music || cornerPlays) && s.video != null && s.video.id != video.id && !video.isLive && model.stack.value.lastOrNull() != YtScreen.NowPlaying) {
+                    // (Neon Tokyo OS: asked, unless Account's "When something plays" says what a pick
+                    // does; with a party on it is always asked, a guest's song is never cut off by itself)
+                    val does = if (NeonOs.active && YtParty.info.value == null) YtSettings.get(this).onPick else "ask"
+                    if (does != "ask") android.util.Log.i("NeonYouTube", "pick: $does, as set")
+                    when (does) {
+                        "now" -> { playNow(video, row, asMusic); return }
+                        "next" -> { YtPlayback.enqueue(this, video, next = true); model.toast("Plays next  \u00B7  hold OK to play it now"); return }
+                        "last" -> { YtPlayback.enqueue(this, video, next = false); model.toast("Added to queue  \u00B7  #${YtPlayback.state.value.queued}"); return }
+                    }
                     pendingAsMusic = asMusic
                     model.pendingAdd.value = video to row
                     return

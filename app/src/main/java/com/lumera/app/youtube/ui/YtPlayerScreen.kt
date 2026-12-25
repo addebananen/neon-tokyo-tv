@@ -451,6 +451,8 @@ fun YtPlayerScreen(
         returnTo[0] = null
     }
 
+    // (Neon Tokyo OS: a panel opened with OK held down: that press's repeats and its lift are not for its rows)
+    val okHeld = remember { booleanArrayOf(false) }
     fun openMenu(m: Menu, fromSettings: Boolean = false) {
         if (m == Menu.Settings || m == Menu.More) { viaSettings = false; parentMenu = m }
         if (fromSettings) { viaSettings = true; settingsRow = m }
@@ -505,6 +507,11 @@ fun YtPlayerScreen(
             .onFocusChanged { holdsFocus[0] = it.hasFocus }
             .onPreviewKeyEvent { e ->
                 poke.longValue = System.currentTimeMillis()
+                if (okHeld[0] && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter)) {
+                    if (e.type == KeyEventType.KeyUp) { okHeld[0] = false; return@onPreviewKeyEvent true }
+                    if (e.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent true
+                    okHeld[0] = false
+                }
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val repeat = e.nativeKeyEvent.repeatCount
                 // Any button first shows how far the video has come (the bar and the controls);
@@ -1172,7 +1179,10 @@ fun YtPlayerScreen(
                 onListen = onListen,
                 onChannel = { now.channelId?.let { id -> onChannel(id, now.channel) } },
                 onUpNext = { if (os) browse = true else upNext = true; controls = false },
-                onCaptions = { openMenu(Menu.Captions) },
+                // (Neon Tokyo OS: on and off at one press, in the language last shown, as a TV remote's
+                // own subtitles key; held, their languages and size: gap critic 2, 25 Dec)
+                onCaptions = { if (!os || !YtPlayback.toggleCaptions(context)) openMenu(Menu.Captions) },
+                onCaptionsHeld = if (os) { { okHeld[0] = true; openMenu(Menu.Captions) } } else null,
                 onSettings = { openMenu(Menu.Settings) },
                 moreButton = moreButton,
                 onMore = { openMenu(Menu.More) }
@@ -1606,6 +1616,8 @@ private fun ControlDeck(
     onChannel: () -> Unit,
     onUpNext: () -> Unit,
     onCaptions: () -> Unit,
+    /** Neon Tokyo OS: OK held on the subtitles' button */
+    onCaptionsHeld: (() -> Unit)? = null,
     onSettings: () -> Unit,
     moreButton: FocusRequester? = null,
     onMore: (() -> Unit)? = null,
@@ -1797,7 +1809,7 @@ private fun ControlDeck(
                     if (now.captions.isNotEmpty()) Box(Modifier.graphicsLayer { alpha = if (osDeck) ccIn else 1f }) {
                         DeckButton(
                             if (now.caption >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
-                            if (now.caption >= 0) osEn("Undertexter på", "Captions on") else osEn("Undertexter", "Captions"), lit = now.caption >= 0, requester = ccButton, disc = side, onClick = onCaptions
+                            if (now.caption >= 0) osEn("Undertexter på", "Captions on") else osEn("Undertexter", "Captions"), lit = now.caption >= 0, requester = ccButton, disc = side, onHold = onCaptionsHeld, onClick = onCaptions
                         )
                     }
                     // the gear, as on YouTube: quality, speed and subtitles; what plays now on a small badge
@@ -2285,6 +2297,8 @@ fun DeckButton(
     labelStart: Boolean = false,
     /** Neon Tokyo OS: a tight row (Now Playing's nine): a smaller lift and halo in focus. */
     tight: Boolean = false,
+    /** Neon Tokyo OS: what OK held on it does */
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -2331,6 +2345,7 @@ fun DeckButton(
                 }
                 .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
+                .then(if (onHold != null) Modifier.holdForMenu(onHold) else Modifier)
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {

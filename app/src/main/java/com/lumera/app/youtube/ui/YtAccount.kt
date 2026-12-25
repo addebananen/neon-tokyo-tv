@@ -272,6 +272,14 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             // (the player's own switch, "Play one after another": found only over a Short, it was seldom
             // found; function critic round 45)
             item { ToggleRow("Shorts play one after another", "Off: each one loops until you press Down", settings.shortsFlow.also { rev }) { YtPlayback.shortsFlow(context, !settings.shortsFlow); shortsFlowOn.value = settings.shortsFlow; rev++ } }
+            // (asked each time unless one of the three is always wanted: gap critic 2, 25 Dec)
+            item {
+                val pick = YtSettings.PICKS.firstOrNull { it.first == settings.onPick.also { rev } } ?: YtSettings.PICKS.first()
+                SettingRow("Picking something while music plays", "A party always asks", value = pick.second) {
+                    settings.onPick = YtSettings.PICKS[(YtSettings.PICKS.indexOf(pick) + 1) % YtSettings.PICKS.size].first
+                    rev++
+                }
+            }
             item { ToggleRow("Even out loudness", "Loud videos and songs turned down to YouTube's level", settings.evenLoudness.also { rev }) { settings.evenLoudness = !settings.evenLoudness; rev++ } }
         }
         item { ToggleRow(osEn("Musik fortsätter i bakgrunden", "Music keeps playing in the background"), osEn("Även på Neon Home och i andra appar", "Also on Home and in other apps"), settings.musicInBackground.also { rev }) { settings.musicInBackground = !settings.musicInBackground; rev++ } }
