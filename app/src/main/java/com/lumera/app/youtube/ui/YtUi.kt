@@ -547,10 +547,12 @@ fun YtCard(
             // lists of one's songs do, never the first pick's cover beside the pick itself)
             if (com.lumera.app.os.NeonOs.active && video.id == com.lumera.app.youtube.MusicListens.MIX_ID) {
                 val covers = remember(video.thumb, video.subtitle) { com.lumera.app.youtube.MusicListens.mixCovers() }
-                if (covers.size >= 4) Column(Modifier.fillMaxSize().graphicsLayer { val z = 1f + 0.04f * lift; scaleX = z; scaleY = z }) {
+                // (fewer than four covers set crosswise, never the first pick's cover alone: looks critic round 40)
+                val order = when (covers.size) { 1 -> listOf(0, 0, 0, 0); 2 -> listOf(0, 1, 1, 0); 3 -> listOf(0, 1, 2, 0); else -> listOf(0, 1, 2, 3) }
+                if (covers.isNotEmpty()) Column(Modifier.fillMaxSize().graphicsLayer { val z = 1f + 0.04f * lift; scaleX = z; scaleY = z }) {
                     for (r in 0..1) Row(Modifier.weight(1f).fillMaxWidth()) {
                         for (c in 0..1) {
-                            val url = covers[r * 2 + c]
+                            val url = covers[order[r * 2 + c]]
                             AsyncImage(
                                 model = url, contentDescription = null, contentScale = ContentScale.Crop,
                                 modifier = Modifier.weight(1f).fillMaxSize().clipToBounds().background(Yt.Raised)
@@ -1145,7 +1147,7 @@ internal fun cutAtWord(text: String, lineStart: Int, end: Int): String? {
 }
 
 /** The kinds a music list's line names ("Album", "Single"…), kept when its line is shortened. */
-internal val LIST_KINDS = setOf("album", "single", "ep", "playlist")
+internal val LIST_KINDS = setOf("album", "single", "ep", "playlist", "mix")
 
 /**
  * A line given up word by word ends without a mark before its dots, nor inside a bracket it opened

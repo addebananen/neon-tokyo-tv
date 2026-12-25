@@ -491,7 +491,8 @@ internal object MusicListens {
         val who = row.items.filter { it.id != MIX_ID }.map { leadArtist(it.channel) }.filter { it.isNotBlank() }.distinctBy { it.lowercase().filter { c -> c.isLetterOrDigit() } }.take(2)
         val sub = when (who.size) { 0 -> "Endless, from what you play"; 1 -> "${who[0]} and more"; else -> "${who[0]}, ${who[1]} and more" }
         return YtVideo(
-            id = MIX_ID, title = "Your mix", subtitle = sub, channel = sub, channelId = null, thumb = row.items.firstOrNull { it.id != MIX_ID }?.thumb,
+            // (its kind first on its line, as every music card's: "Mix · A, B and more"; looks critic round 40)
+            id = MIX_ID, title = "Your mix", subtitle = "Mix \u00B7 $sub", channel = "", channelId = null, thumb = row.items.firstOrNull { it.id != MIX_ID }?.thumb,
             durationMs = 0L, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
             kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
         )
