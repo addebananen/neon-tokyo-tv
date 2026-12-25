@@ -623,6 +623,8 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: a Short steps left from under a list sheet at the right, so the sheet stands
         // beside it, not over half of it (looks critic round 31, m-114); the wide reading panels
         // leave no room beside an upright video, so under those it stays put
+        val detailsCame by com.lumera.app.youtube.YtPlayback.detailsOf.collectAsState()
+        val chatWaiting = os && now.chatKey == null && now.video?.isLive == true && liveChatOn.value && detailsCame != now.video?.id
         val shortAside by animateFloatAsState(
             if (os && now.shorts && !browseShown && menu in SHORT_ASIDE_MENUS) 1f else 0f,
             tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "shortAside"
@@ -718,7 +720,10 @@ fun YtPlayerScreen(
                             if (now.countdown?.early == true) 386f else 476f
                         // (a live video's chat at the right is a panel too: looks critic round 8
                         // found the words running under its last messages)
-                        now.chatKey != null && chatShown(now) && !browseShown -> 320f + 40f
+                        // (Neon Tokyo OS: its own 340 dp and 55 dp margin, and the panel that waits for the
+                        // chat too: run 697's words ran under the waiting panel, m-103)
+                        now.chatKey != null && chatShown(now) && !browseShown -> if (os) 340f + 55f else 320f + 40f
+                        chatWaiting && !browseShown -> 340f + 55f
                         else -> 0f
                     }
                     // (and never nearer the screen's edges than the OS's keylines: run 414's words,
