@@ -53,7 +53,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsBackupServer
-import kotlinx.coroutines.delay
 
 /**
  * Neon Tokyo OS: Settings › System › Back up & restore. A QR code for the phone, whose page
@@ -88,9 +87,10 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
     DisposableEffect(Unit) { onDispose { manager.stop() } }
     LaunchedEffect(restored) {
         if (!restored) return@LaunchedEffect
-        delay(2_500)
-        manager.stop()
-        startAgain(context)
+        // (whether the sheet is still open then or not: Back in those seconds left the box running
+        // on the old settings, writing them over the ones just put back)
+        val app = context.applicationContext
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ startAgain(app) }, 2_500)
     }
 
     Dialog(
