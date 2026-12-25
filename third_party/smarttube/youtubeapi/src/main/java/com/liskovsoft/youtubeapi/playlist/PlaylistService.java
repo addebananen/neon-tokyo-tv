@@ -2,6 +2,7 @@ package com.liskovsoft.youtubeapi.playlist;
 
 import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
 import com.liskovsoft.youtubeapi.actions.models.ActionResult;
+import com.liskovsoft.googlecommon.common.helpers.NeonEdition;
 import com.liskovsoft.googlecommon.common.helpers.RetrofitHelper;
 import com.liskovsoft.youtubeapi.playlist.impl.YouTubePlaylistInfo;
 import com.liskovsoft.youtubeapi.playlist.models.PlaylistsResult;
@@ -28,14 +29,26 @@ public class PlaylistService {
         Call<ActionResult> wrapper =
                 mPlaylistManager.editPlaylist(PlaylistApiHelper.getAddToPlaylistQuery(playlistId, videoId));
 
-        RetrofitHelper.act(wrapper); // ignore result
+        edit(wrapper);
+    }
+
+    /**
+     * Neon Tokyo: the OS edition hears of an edit YouTube answered but didn't make as well: the
+     * answer says so in its body.
+     */
+    private static void edit(Call<ActionResult> wrapper) {
+        ActionResult result = RetrofitHelper.act(wrapper);
+
+        if (NeonEdition.os && result != null && result.getStatus() != null && !"STATUS_SUCCEEDED".equals(result.getStatus())) {
+            throw new IllegalStateException("Refused: " + result.getStatus());
+        }
     }
 
     public void removeFromPlaylist(String playlistId, String videoId) {
         Call<ActionResult> wrapper =
                 mPlaylistManager.editPlaylist(PlaylistApiHelper.getRemoveFromPlaylistsQuery(playlistId, videoId));
 
-        RetrofitHelper.act(wrapper); // ignore result
+        edit(wrapper);
     }
 
     public void renamePlaylist(String playlistId, String newName) {

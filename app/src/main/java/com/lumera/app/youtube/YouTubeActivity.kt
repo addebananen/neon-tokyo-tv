@@ -359,7 +359,11 @@ class YouTubeActivity : ComponentActivity() {
                                 if (NeonOs.active) YtEngine.account.value?.let { model.toast("Signed in as ${it.name.ifBlank { it.email }.take(40)}") }
                                 // (and what was saved on this TV before is asked about, never over what
                                 // plays: it stands under Account too)
-                                if (model.stack.value.lastOrNull().let { it != YtScreen.Player && it != YtScreen.NowPlaying } && YtMoveIn.asks(this@YouTubeActivity)) model.push(YtScreen.MoveIn)
+                                if (NeonOs.active) lifecycleScope.launch {
+                                    val at = model.stack.value
+                                    YtMoveIn.settle()
+                                    if (model.stack.value == at && at.lastOrNull().let { it != YtScreen.Player && it != YtScreen.NowPlaying } && YtMoveIn.asks(this@YouTubeActivity)) model.push(YtScreen.MoveIn)
+                                }
                                 // (Neon Tokyo OS: the video that asked for an account is asked for again)
                                 if (NeonOs.active && YtPlayback.state.value.problem?.let { YtPlayback.wantsSignIn(it) } == true) YtPlayback.retry(this@YouTubeActivity)
                             })

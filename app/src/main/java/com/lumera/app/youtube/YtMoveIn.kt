@@ -2,6 +2,7 @@ package com.lumera.app.youtube
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +18,8 @@ import kotlinx.coroutines.launch
  * asked for. Signed in, the TV's own Watch later, likes, followed channels and playlists stood
  * nowhere, as if they were lost (critic of the signed-in evening, 25 Dec). One thing at a time, each
  * let go of here only once YouTube has taken it: what is refused, or not come to yet, is still here.
+ * (They are let go of some at a time, [TOGETHER]: each going writes its list and makes the rows of it
+ * again. One moved and not let go of, the box having gone off, is only asked for once more.)
  */
 internal object YtMoveIn {
     /** One of the TV's own playlists, in its own order. */
@@ -105,12 +108,15 @@ internal object YtMoveIn {
         job = scope.launch {
             val ids = HashMap<String, String>()
             val without = HashSet<String>()
+            val moved = ArrayList<Step>()
             var taken = 0
+            var gone = 0
             var row = 0
             try {
                 Log.i("NeonYouTube", "move in: ${steps.size} things")
                 for ((i, s) in steps.withIndex()) {
                     if (_at.value?.stopping == true) {
+                        letGo(moved)
                         Log.i("NeonYouTube", "move in: stopped at $taken of ${steps.size}")
                         said.tryEmit(if (taken == 0) "Nothing was moved" else "Stopped. What isn\u2019t in your account yet is still on this TV")
                         return@launch
@@ -119,13 +125,19 @@ internal object YtMoveIn {
                     // (someone else, or a guest, since: it is not theirs)
                     if (YtEngine.account.value?.key != whose || YtGuest.has()) return@launch
                     if (s is Step.Song && s.list.key in without) continue
-                    if (take(s, ids, without)) { letGo(s); refused -= s.key; taken++; row = 0 } else { refused += s.key; if (++row >= REFUSED) break }
+                    // (let go of here meanwhile, by whoever sits here: not wanted in the account either)
+                    if (!stands(s)) { gone++; continue }
+                    val ok = try { take(s, ids, without) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("NeonYouTube", "move in: ${s.key} failed", e); false }
+                    if (ok) { moved += s; refused -= s.key; taken++; row = 0 } else { refused += s.key; if (++row >= REFUSED) break }
+                    if (moved.size >= TOGETHER) letGo(moved)
                     // (slower while it says no)
                     delay(APART_MS * (1 + row * 2))
                 }
-                Log.i("NeonYouTube", "move in: $taken of ${steps.size} taken")
-                said.tryEmit(over(taken, steps.size, stopped = row >= REFUSED))
+                letGo(moved)
+                Log.i("NeonYouTube", "move in: $taken of ${steps.size - gone} taken")
+                said.tryEmit(over(taken, steps.size - gone, stopped = row >= REFUSED))
             } finally {
+                letGo(moved)
                 _at.value = null
             }
         }
@@ -134,8 +146,12 @@ internal object YtMoveIn {
     /** No more is moved after the one on its way; what has been is in the account, the rest here. */
     fun stop() { _at.value = _at.value?.copy(stopping = true) }
 
+    /** Waits for the last of a move that was broken off, another account's, to be done with. */
+    suspend fun settle() { job?.join() }
+
     /** How it went, in words. */
     fun over(taken: Int, of: Int, stopped: Boolean): String = when {
+        of == 0 -> "Nothing was left to move"
         taken >= of -> "All that was saved on this TV is in your account now"
         taken == 0 -> "YouTube didn\u2019t take it. It is all still on this TV"
         stopped -> "YouTube stopped taking it: $taken of $of moved, the rest is still on this TV"
@@ -158,8 +174,11 @@ internal object YtMoveIn {
     private suspend fun begin(s: Step.Song, ids: HashMap<String, String>, without: HashSet<String>): Boolean {
         // (one begun before and broken off is gone on with, never made twice; not known: not made, asked again with the next)
         val before = YtEngine.playlistsOrNull(s.video.id) ?: return false
-        before.firstOrNull { it.title == s.list.name }?.let { ids[s.list.key] = it.id; return it.has || keep(it.id, s.video.id) }
-        if (!YtEngine.newPlaylist(s.list.name, s.video.id)) return false
+        // (never Watch later itself for a list of that name, nor one another of the TV's lists went into)
+        before.firstOrNull { it.title == s.list.name && !YtLists.fixed(it.id) && it.id !in ids.values }?.let { ids[s.list.key] = it.id; return it.has || keep(it.id, s.video.id) }
+        // (a no can be an answer that was only late: the rest of it waits for another time, when the
+        // list is found by its name if it was made after all, never made a second time now)
+        if (!YtEngine.newPlaylist(s.list.name, s.video.id)) { without += s.list.key; return false }
         // (YouTube can take some seconds to list a new one)
         for (wait in longArrayOf(0L, 1_500L, 3_000L, 5_000L, 8_000L)) {
             if (wait > 0) delay(wait)
@@ -173,23 +192,34 @@ internal object YtMoveIn {
         return true
     }
 
-    private fun letGo(s: Step) {
-        when (s) {
-            is Step.Follow -> if (YtFollows.isFollowed(s.who.id)) YtFollows.toggle(s.who.id, s.who.name, s.who.thumb)
-            is Step.Later -> YtLocalLists.set(YtLocalLists.WATCH_LATER, s.video, false)
-            is Step.Like -> {
-                if (MusicListens.isLiked(s.video.id)) MusicListens.like(s.video, false)
-                if (YtLocalLists.has(YtLocalLists.LIKED, s.video.id)) YtLocalLists.set(YtLocalLists.LIKED, s.video, false)
-            }
-            is Step.Page -> if (MusicListens.isSaved(s.card.id)) MusicListens.toggleSaved(s.card)
-            is Step.Song -> { YtLocalLists.set(s.list.key, s.video, false); if (YtLocalLists.items(s.list.key).isEmpty()) YtLocalLists.dropList(s.list.key) }
-        }
+    /** Whether [s] is still kept on this TV. */
+    private fun stands(s: Step): Boolean = when (s) {
+        is Step.Follow -> YtFollows.isFollowed(s.who.id)
+        is Step.Later -> YtLocalLists.has(YtLocalLists.WATCH_LATER, s.video.id)
+        is Step.Like -> MusicListens.isLiked(s.video.id) || YtLocalLists.has(YtLocalLists.LIKED, s.video.id)
+        is Step.Page -> MusicListens.isSaved(s.card.id)
+        is Step.Song -> YtLocalLists.has(s.list.key, s.video.id)
+    }
+
+    /** What has [moved] is let go of here, and forgotten as moved. */
+    private fun letGo(moved: MutableList<Step>) {
+        // (a guest's own things are here now: the owner's are asked for once more another time)
+        if (YtGuest.has()) moved.clear()
+        if (moved.isEmpty()) return
+        moved.filterIsInstance<Step.Follow>().mapTo(HashSet()) { it.who.id }.let { if (it.isNotEmpty()) YtFollows.letGo(it) }
+        moved.filterIsInstance<Step.Later>().mapTo(HashSet()) { it.video.id }.let { if (it.isNotEmpty()) YtLocalLists.takeOut(YtLocalLists.WATCH_LATER, it) }
+        moved.filterIsInstance<Step.Like>().mapTo(HashSet()) { it.video.id }.let { if (it.isNotEmpty()) { MusicListens.unlike(it); YtLocalLists.takeOut(YtLocalLists.LIKED, it) } }
+        moved.filterIsInstance<Step.Page>().forEach { if (MusicListens.isSaved(it.card.id)) MusicListens.toggleSaved(it.card) }
+        moved.filterIsInstance<Step.Song>().groupBy({ it.list.key }, { it.video.id }).forEach { (list, ids) -> YtLocalLists.takeOut(list, ids.toSet()) }
+        moved.clear()
     }
 
     /** Asked for one by one, so YouTube takes them as someone's own. */
     private const val APART_MS = 350L
     /** So many refused in a row: it takes no more. */
     private const val REFUSED = 6
+    /** So many are let go of here at once. */
+    private const val TOGETHER = 20
     /** What one takes, asked for and waited out. */
     private const val EACH_MS = 800L
     private const val KEPT = "kept_here"

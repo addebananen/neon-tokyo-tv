@@ -60,6 +60,24 @@ internal object YtFollows {
     /** The follow made from YouTube Music artist page [music], if there is one. */
     fun byMusic(music: String?): Followed? = music?.let { m -> all().firstOrNull { it.music == m } }
 
+    /** The channels [ids] let go of here together, written once. */
+    @Synchronized fun letGo(ids: Set<String>) {
+        val ctx = app ?: return
+        val now = all().filter { it.id !in ids }
+        if (now.size == all().size) return
+        keep(ctx, now)
+        changes.value = changes.value + 1
+        ids.forEach { YtPlayback.followChanged(it, false) }
+        Log.i("NeonYouTube", "follows: ${ids.size} let go on this TV, ${now.size} in all")
+    }
+
+    private fun keep(ctx: Context, now: List<Followed>) {
+        cache = now
+        val arr = JSONArray()
+        now.forEach { f -> arr.put(JSONObject().put("id", f.id).put("n", f.name).put("th", f.thumb.orEmpty()).put("m", f.music.orEmpty())) }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(KEY, arr.toString()).apply() }
+    }
+
     /** [id] followed here, or let go when it already is; true: followed now, null: not a channel that can be followed. */
     @Synchronized fun toggle(id: String, name: String, thumb: String?, music: String? = null): Boolean? {
         val ctx = app ?: return null
@@ -68,10 +86,7 @@ internal object YtFollows {
         val on = was.none { it.id == id }
         if (on && was.size >= MAX) { Log.i("NeonYouTube", "follows: this TV holds $MAX already, ${name.take(40)} not followed"); return null }
         val now = if (on) listOf(Followed(id, name.ifBlank { id }, thumb, music)) + was else was.filter { it.id != id }
-        cache = now
-        val arr = JSONArray()
-        now.forEach { f -> arr.put(JSONObject().put("id", f.id).put("n", f.name).put("th", f.thumb.orEmpty()).put("m", f.music.orEmpty())) }
-        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(KEY, arr.toString()).apply() }
+        keep(ctx, now)
         changes.value = changes.value + 1
         // (the player's Follow for that channel's video says so too, wherever it was followed:
         // function critic round 18 found it stale after a follow from the channel's page)

@@ -2061,7 +2061,11 @@ class YtModel(private val scope: CoroutineScope) {
     /** Neon Tokyo OS: every channel followed, A to Z: the page the row of them ends in (critic of the signed-in evening). */
     suspend fun allChannels(): YtRow? =
         if (YtEngine.account.value == null) YtLists.aToZ(YtFollows.cards())
-        else (subscriptions.value.rows.firstOrNull { r -> r.items.isNotEmpty() && r.items.all { it.kind == YtVideo.Kind.Channel } } ?: YtEngine.subscribedChannels())?.let { YtLists.aToZ(it.items) }
+        else {
+            // (the row as YouTube sent it holds them all; as it came from the disk only its first cards)
+            val row = subscriptions.value.rows.firstOrNull { r -> r.items.isNotEmpty() && r.items.all { it.kind == YtVideo.Kind.Channel } }
+            (row?.takeIf { it.raw != null } ?: runCatching { YtEngine.subscribedChannels() }.getOrNull() ?: row)?.let { YtLists.aToZ(it.items) }
+        }
 
     /**
      * What an empty account tab says: signed out, to sign in; Neon Tokyo OS signed in, that YouTube

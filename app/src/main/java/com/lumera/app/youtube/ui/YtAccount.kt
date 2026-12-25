@@ -116,7 +116,9 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     val moving by com.lumera.app.youtube.YtMoveIn.at.collectAsState()
     var moved by remember(account?.key) { mutableStateOf(false) }
     if (moving != null) androidx.compose.runtime.SideEffect { moved = true }
-    val waiting = remember(account?.key, guest, moving == null) { if (os && account != null && !guest && moving == null) com.lumera.app.youtube.YtMoveIn.now() else null }
+    // (counted again as any of it is let go of here)
+    val kept = if (os && account != null) com.lumera.app.youtube.YtLocalLists.changes.collectAsState().value + com.lumera.app.youtube.MusicListens.changes.collectAsState().value + com.lumera.app.youtube.YtFollows.changes.collectAsState().value else 0
+    val waiting = remember(account?.key, guest, moving == null, kept) { if (os && account != null && !guest && moving == null) com.lumera.app.youtube.YtMoveIn.now() else null }
 
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     // (said once it is on screen: the CI walk reads it when the screen's text can't be read)
@@ -127,6 +129,10 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     var partName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(AccountPart.Accounts.name) }
     val part = parts.firstOrNull { it.name == partName } ?: AccountPart.Accounts
     val chips = remember { AccountPart.values().associateWith { FocusRequester() } }
+    // (back from a page of its own, the sign-in or the question after it, with the row it was opened
+    // from gone: the part's chip)
+    val partNow by androidx.compose.runtime.rememberUpdatedState(part)
+    if (os) LaunchedEffect(Unit) { model.focusLost.collect { delay(40); runCatching { chips.getValue(partNow).requestFocus() } } }
     val partIn = remember { Animatable(1f) }
     if (os) LaunchedEffect(part) {
         android.util.Log.i("NeonYouTube", "account: ${part.title}")
@@ -196,7 +202,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
         }
         if (os && on(AccountPart.Accounts) && !guest && account == null) item(key = "guest") { guestRow() }
         if (lost != null && on(AccountPart.Accounts)) item(key = "forget-lost") {
-            SettingRow("Take ${lost.name} off this TV", "Nothing in the account itself changes") { scope.launch { YtEngine.forgetLost(); rev++ } }
+            ClearRow("Take ${lost.name} off this TV", "Nothing in the account itself changes", again = "Press OK again to take it off") { scope.launch { YtEngine.forgetLost(); rev++ } }
         }
         if (!guest && on(AccountPart.Accounts)) accounts.filter { !it.selected && it.key != lostNow?.key }.distinctBy { it.key }.forEach { other ->
             item(key = "acc-${other.key}") {
@@ -230,7 +236,11 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
         if (account != null && on(AccountPart.Accounts)) item {
-            SettingRow(osEn("Logga ut", "Sign out"), account.email) { scope.launch { YtEngine.signOut(); model.resetAll(); rev++ } }
+            val out: () -> Unit = { scope.launch { YtEngine.signOut(); model.resetAll(); rev++ } }
+            // (Neon Tokyo OS: asked twice, as all that takes a phone to undo: one OK too many in the
+            // list signed the box out)
+            if (os) ClearRow("Sign out", account.email.ifBlank { "Everything in your account stays in it" }, again = "Press OK again to sign out", onClear = out)
+            else SettingRow(osEn("Logga ut", "Sign out"), account.email, onClick = out)
         }
 
         // Neon Tokyo OS: the YouTube app on a phone plays here (Cast, or linked with the TV code)
@@ -266,14 +276,14 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                         }
                     }
                 }
-                item(key = "account-clear") { ClearRow("Clear your YouTube history", "Every video watched with your account, on this TV and everywhere else") {
+                item(key = "account-clear") { ClearRow("Clear your YouTube history", "Every video watched with your account on any device, and all that was watched on this TV") {
                     scope.launch {
                         val ok = YtEngine.clearHistory()
                         if (ok) com.lumera.app.youtube.LocalResume.clearHistory()
                         model.toast(if (ok) "Your YouTube history is cleared" else refused)
                     }
                 } }
-                item(key = "account-searches") { ClearRow("Clear your YouTube searches", "Everything searched for with your account, on this TV and everywhere else") {
+                item(key = "account-searches") { ClearRow("Clear your YouTube searches", "Everything searched for with your account on any device, and on this TV") {
                     scope.launch {
                         val ok = YtEngine.clearSearches()
                         if (ok) settings.searchHistory = emptyList()
@@ -384,11 +394,11 @@ private fun Modifier.accountFades(top: () -> Boolean, foot: () -> Boolean): Modi
 
 /** Neon Tokyo OS: a row that lets something go: OK once says so on the row, OK again does it. */
 @Composable
-private fun ClearRow(title: String, subtitle: String, onClear: () -> Unit) {
+private fun ClearRow(title: String, subtitle: String, again: String = "Press OK again to clear", onClear: () -> Unit) {
     var armed by remember { mutableStateOf(false) }
     // (the ask lapses after a few seconds, as the party's End party does)
     LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4_000); armed = false } }
-    SettingRow(if (armed) "Press OK again to clear" else title, if (armed) title else subtitle) {
+    SettingRow(if (armed) again else title, if (armed) title else subtitle) {
         if (armed) { armed = false; onClear() } else armed = true
     }
 }

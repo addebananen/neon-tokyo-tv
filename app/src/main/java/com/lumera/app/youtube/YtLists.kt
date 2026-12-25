@@ -17,7 +17,7 @@ internal object YtLists {
     /** [channels] from A to Z as they are read, big and small letters and accents alike, on one page. */
     fun aToZ(channels: List<YtVideo>): YtRow {
         val by = java.text.Collator.getInstance().apply { strength = java.text.Collator.PRIMARY }
-        return YtRow("All channels", channels.distinctBy { it.channelId ?: it.id }.sortedWith(compareBy(by) { v: YtVideo -> v.title.trim() }), null, CHANNELS_TYPE)
+        return YtRow("All channels", channels.distinctBy { it.channelId ?: it.id.ifEmpty { it.key } }.sortedWith(compareBy(by) { v: YtVideo -> v.title.trim() }), null, CHANNELS_TYPE)
     }
 
     /** Past this much of it, a video counts as watched ("Clear watched"). */

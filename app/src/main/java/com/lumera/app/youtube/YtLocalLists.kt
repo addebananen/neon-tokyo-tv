@@ -178,6 +178,19 @@ internal object YtLocalLists {
         return on
     }
 
+    /** The videos [ids] taken out of list [key] together, written once; one of the TV's own playlists left with none goes too. */
+    @Synchronized fun takeOut(key: String, ids: Set<String>) {
+        val ctx = app ?: return
+        val was = items(key)
+        val now = was.filter { it.id !in ids }
+        if (now.size == was.size) return
+        if (now.isEmpty() && lists().any { it.first == key }) { dropList(key); return }
+        cache[key] = now
+        write(ctx, key, now)
+        changes.value = changes.value + 1
+        Log.i("NeonYouTube", "on this TV: ${was.size - now.size} taken out of ${nameOf(key)}, ${now.size} in all")
+    }
+
     private fun write(ctx: Context, key: String, now: List<YtVideo>) {
         val arr = JSONArray()
         now.forEach { v ->

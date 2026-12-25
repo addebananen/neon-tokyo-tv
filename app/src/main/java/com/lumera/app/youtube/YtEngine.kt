@@ -643,7 +643,7 @@ object YtEngine {
     suspend fun clearHistory(): Boolean = io {
         (standIn?.clearHistory() ?: runCatching { Observable.fromCallable { content.clearHistory(); true }.act().blockingFirst() }
             .onFailure { Log.w(TAG, "History not cleared", it) }.isSuccess)
-            .also { if (it) YtResume.turned() }.told { YtChange.Dropped(YtLists.HISTORY) }
+            .also { if (it) YtResume.turned(); Log.i("NeonYouTube", "account: history cleared: ${if (it) "taken" else "refused"}") }.told { YtChange.Dropped(YtLists.HISTORY) }
     }
 
     /** Neon Tokyo OS, signed in: what was searched for with the account, let go. True when YouTube took it. */

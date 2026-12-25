@@ -50,6 +50,11 @@ public class PlaylistServiceWrapper extends PlaylistService {
     }
 
     private static void createCachedPlaylist(String playlistName, @Nullable String videoId) {
+        // Neon Tokyo OS: YouTube's own lists are the only ones, and no copy is worth asking for the video's names
+        if (NeonEdition.os) {
+            return;
+        }
+
         MediaItem cachedVideo = PlaylistGroupServiceImpl.cachedItem;
 
         if (videoId == null) {
@@ -140,6 +145,10 @@ public class PlaylistServiceWrapper extends PlaylistService {
     }
 
     private void addToCachedPlaylist(String playlistId, String videoId) {
+        if (NeonEdition.os) {
+            return;
+        }
+
         ItemGroup playlistGroup = PlaylistGroupServiceImpl.findPlaylistGroup(playlistId);
 
         if (playlistGroup == null) {

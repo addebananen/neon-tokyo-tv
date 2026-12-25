@@ -350,12 +350,17 @@ internal object MusicListens {
         return songs
     }
 
-    /** [v] liked here ([on]) or taken back; liked, it is no longer disliked. */
-    @Synchronized fun like(v: YtVideo, on: Boolean) {
+    /** The likes of [ids] taken back together, written once. */
+    @Synchronized fun unlike(ids: Set<String>) {
         val ctx = app ?: return
-        val was = liked()
-        val now = if (on) (listOf(v.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = -1)) + was.filter { it.id != v.id }).take(KEEP)
-            else was.filter { it.id != v.id }
+        val now = liked().filter { it.id !in ids }
+        if (now.size == liked().size) return
+        keepLiked(ctx, now)
+        version++
+        changes.value = version
+    }
+
+    private fun keepLiked(ctx: Context, now: List<YtVideo>) {
         likedCache = now
         val arr = JSONArray()
         now.forEach { s ->
@@ -363,6 +368,15 @@ internal object MusicListens {
                 .put("th", s.thumb.orEmpty()).put("d", s.durationMs))
         }
         runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(LIKED, arr.toString()).apply() }
+    }
+
+    /** [v] liked here ([on]) or taken back; liked, it is no longer disliked. */
+    @Synchronized fun like(v: YtVideo, on: Boolean) {
+        val ctx = app ?: return
+        val was = liked()
+        val now = if (on) (listOf(v.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = -1)) + was.filter { it.id != v.id }).take(KEEP)
+            else was.filter { it.id != v.id }
+        keepLiked(ctx, now)
         if (on && v.id in disliked()) dislike(v, false)
         version++
         changes.value = version

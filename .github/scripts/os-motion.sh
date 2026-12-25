@@ -2215,12 +2215,16 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   yt_log | grep -E "diary: |evening: " | tail -n 8 > "$OUT/ytm-evenings.txt" 2>&1 || true
   grep -q "diary: [1-9][0-9]* evenings" "$OUT/ytm-evenings.txt" || echo "::warning::The music tab has no evenings to play once more"
   # The night over the box: music left playing behind Home asks, and with no answer it fades out
+  # (what asks is the box's own overlay, which these parts run without: runs 771 and 774 never asked)
+  adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+  adb shell settings put secure accessibility_enabled 1; sleep 3
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez night_away true > /dev/null 2>&1; sleep 9
   yshot home-still-listening
   for i in $(seq 1 25); do yt_log | grep -q "night: the music fades" && break; sleep 1; done
   yt_log | grep "night: " | tail -n 5 > "$OUT/yt-night-away.txt" 2>&1 || true
   grep -q "asked over the box" "$OUT/yt-night-away.txt" || echo "::warning::Music left playing behind Home all night was not asked about"
   grep -q "the music fades" "$OUT/yt-night-away.txt" || echo "::warning::With no answer behind Home the music did not stop"
+  adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1; sleep 1
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1; sleep 3
   key BACK; sleep 1; key BACK; sleep 1
 else
@@ -2270,7 +2274,10 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   yshot yt-in-channels-end
   key DPAD_CENTER; sleep 2.5
   yshot yt-in-channels
-  if screen_has "All channels"; then key BACK; sleep 1; else echo "::warning::The row of the account's channels did not end in all of them"; fi
+  if screen_has "All channels"; then key BACK; sleep 1; else
+    echo "::warning::The row of the account's channels did not end in all of them"
+    screen_has "Latest from your channels" || { key BACK; sleep 1; }
+  fi
   yta --es tab library; sleep 7
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
   yshot yt-in-library
@@ -2327,6 +2334,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   key DPAD_CENTER; sleep 1.5
   yshot yt-in-history-refused
   yt_log | grep -q "account: history paused: refused" || echo "::warning::The account's history was not asked to pause (or the test's refusal did not reach it)"
+  yt_log | grep -q "account: history cleared: refused" || echo "::warning::Clearing the account's history, asked twice, was never asked of YouTube"
   # (another one signs in, with things saved on this TV before: asked where they are to be, kept here,
   # then moved from Account after all, one by one, till none is left)
   n=$(yt_log | grep -c "stand-in account: ready" || true)
@@ -2337,8 +2345,14 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   if yt_log | grep -q "move in: asked"; then
     key DPAD_DOWN; sleep 0.6; key DPAD_CENTER; sleep 1.5
     yshot yt-in-move-kept
-    # (back on the account's page: from its History to the first part, where the row stands)
-    key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_LEFT; sleep 0.5; key DPAD_LEFT; sleep 1
+    # (back on the account's page: from the menu to the part it stands on, its History, and to the
+    # first part from there, where the row stands)
+    yta --es tab library; sleep 3; yta --es tab account; sleep 4
+    key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8
+    for i in 1 2 3 4; do
+      yt_log | grep -oE "account: (Accounts|Phone|History|Playback|Skipping)$" | tail -n 1 | grep -q Accounts && break
+      key DPAD_LEFT; sleep 0.8
+    done
     for i in 1 2 3; do key DPAD_DOWN; sleep 0.4; done
     yshot yt-in-move-row
     key DPAD_CENTER; sleep 1.6

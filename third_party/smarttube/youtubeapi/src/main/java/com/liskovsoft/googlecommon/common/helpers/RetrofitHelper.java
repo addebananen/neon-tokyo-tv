@@ -111,10 +111,9 @@ public class RetrofitHelper {
      * Neon Tokyo: an action whose answer nobody reads (a like, a save). The OS edition hears of a
      * refusal as an error; otherwise it is let go without a word, as before.
      */
-    public static <T> void act(Call<T> wrapper) {
+    public static <T> T act(Call<T> wrapper) {
         if (!NeonEdition.os) {
-            get(wrapper);
-            return;
+            return get(wrapper);
         }
 
         Response<T> response = getResponse(wrapper);
@@ -128,6 +127,8 @@ public class RetrofitHelper {
         if (!response.isSuccessful()) {
             throw new IllegalStateException("Refused: " + response.code());
         }
+
+        return response.body();
     }
 
     /** Neon Tokyo: {@link #act} in the OS edition, the refusals YouTube spells out alone otherwise. */

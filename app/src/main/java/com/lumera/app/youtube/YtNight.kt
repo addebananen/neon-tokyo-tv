@@ -106,7 +106,8 @@ internal object YtNight {
                 val alone = if (YtParty.info.value == null) idle() else minOf(idle(), YtParty.quietFor())
                 if (!nightDue(alone, p.currentPosition, soon || nightNow(), song = true, live = false)) continue
                 // (with nothing to ask with, no key was seen either: the music is left alone)
-                val box = com.lumera.app.overlay.NeonOverlayService.current ?: continue
+                val box = com.lumera.app.overlay.NeonOverlayService.current
+                if (box == null) { if (soon) Log.i("NeonYouTube", "night: nothing to ask with over the box"); continue }
                 Log.i("NeonYouTube", "night: asked over the box after ${alone / 60_000} min with no key")
                 val asked = SystemClock.elapsedRealtime()
                 box.showBanner(

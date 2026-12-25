@@ -1303,7 +1303,7 @@ fun YtGridScreen(
     var sizeWas by remember(screen) { mutableStateOf(-1) }
     val headHeld = remember(screen) { booleanArrayOf(false) }
     val again = remember { FocusRequester() }
-    if (com.lumera.app.os.NeonOs.active && (listKey != null || screen.library || accountList != null)) LaunchedEffect(row) {
+    if (com.lumera.app.os.NeonOs.active && (listKey != null || screen.library || accountList != null || channelPage)) LaunchedEffect(row) {
         val items = row?.items ?: return@LaunchedEffect
         val n = items.size
         val was = sizeWas
