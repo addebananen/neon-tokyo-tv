@@ -105,9 +105,11 @@ internal object YtNight {
                 val s = YtPlayback.state.value
                 val alone = if (YtParty.info.value == null) idle() else minOf(idle(), YtParty.quietFor())
                 if (!nightDue(alone, p.currentPosition, soon || nightNow(), song = true, live = false)) continue
+                // (with nothing to ask with, no key was seen either: the music is left alone)
+                val box = com.lumera.app.overlay.NeonOverlayService.current ?: continue
                 Log.i("NeonYouTube", "night: asked over the box after ${alone / 60_000} min with no key")
                 val asked = SystemClock.elapsedRealtime()
-                com.lumera.app.overlay.NeonOverlayService.current?.showBanner(
+                box.showBanner(
                     com.lumera.app.overlay.BannerNote(com.lumera.app.launcher.Glyph.Moon, "Still listening?", "Press any key to keep the music on"), answerMs, notice = false)
                 while (SystemClock.elapsedRealtime() - asked < answerMs && idle() > SystemClock.elapsedRealtime() - asked && !front) delay(500)
                 if (front || idle() <= SystemClock.elapsedRealtime() - asked) {

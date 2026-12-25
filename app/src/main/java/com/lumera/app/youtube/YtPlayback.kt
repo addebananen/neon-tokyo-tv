@@ -609,7 +609,7 @@ object YtPlayback {
         steppedBack = null
         steppedBackNow = steppingBack
         // (a list picked afresh starts its own count of refused songs: function critic round 14)
-        if (fresh) failedInARow = 0
+        if (fresh) { failedInARow = 0; againAt = 0 }
         val shortsNow = os && shortsMode && video.isShorts && !music
         val shuffleNow = os && music && musicShuffle
         // Neon Tokyo OS: the player already moved into this song by itself (gapless): it plays on
@@ -697,7 +697,7 @@ object YtPlayback {
             addedBy = keep.filterKeys { id -> id == video.id || queue.any { it.id == id } },
             queued = queue.size,
             qualityPick = qualityPick,
-            speed = if (music) 1f else speedFor(video.channelId),
+            speed = if (music || (os && video.isLive)) 1f else speedFor(video.channelId),
             repeat = repeatNow,
             shorts = shortsNow,
             shuffled = shuffleNow,
@@ -708,7 +708,8 @@ object YtPlayback {
         )
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
         speedPickedOn = null
-        player.setPlaybackSpeed(if (music) 1f else speedFor(video.channelId))
+        // (a stream seen live has nothing ahead of it to run into)
+        player.setPlaybackSpeed(if (music || (os && video.isLive)) 1f else speedFor(video.channelId))
         setVideoShown(!music)
         if (!continued) { pressOver(); player.stop() }
         // the last video's subtitle choice must not carry over to this one's tracks (a quality
@@ -1244,10 +1245,12 @@ object YtPlayback {
     private var lastPlayedAt = 0L
     /** The video whose speed was picked while it played: its channel's own no longer changes it. */
     private var speedPickedOn: String? = null
+    /** The channel whose speed was said last. */
+    private var speedSaidOn: String? = null
 
     /** The sitting's speed; four hours with nothing playing and it is another evening, at 1. */
     private fun sittingSpeed(): Float {
-        if (com.lumera.app.os.NeonOs.active && lastPlayedAt > 0L && android.os.SystemClock.elapsedRealtime() - lastPlayedAt > 4 * 3_600_000L) speed = 1f
+        if (com.lumera.app.os.NeonOs.active && lastPlayedAt > 0L && android.os.SystemClock.elapsedRealtime() - lastPlayedAt > 4 * 3_600_000L) { speed = 1f; speedSaidOn = null }
         return speed
     }
 
@@ -1260,7 +1263,8 @@ object YtPlayback {
         if (!com.lumera.app.os.NeonOs.active || s.video?.id != video.id || s.songMode || video.isLive || speedPickedOn == video.id) return
         val own = YtHabits.speedOf(channel) ?: return
         if (s.speed != own) { exo?.setPlaybackSpeed(own); _state.update { it.copy(speed = own) } }
-        if (own != speed) say("${"%.2f".format(java.util.Locale.US, own).trimEnd('0').trimEnd('.')}\u00D7 speed, as last time")
+        // (once an evening for each channel in a row, not over every episode)
+        if (own != speed && speedSaidOn != channel) { speedSaidOn = channel; say("${"%.2f".format(java.util.Locale.US, own).trimEnd('0').trimEnd('.')}\u00D7 speed, as last time") }
     }
 
     /** Plays videos at [value] (0.25-2), from now and for the next ones in this sitting. */
@@ -2553,7 +2557,7 @@ object YtPlayback {
                 val kept = s.upNext.filter { it.id in leftIds }
                 val keptIds = kept.map { it.id }.toHashSet()
                 (kept + left.filterNot { it.id in keptIds }.shuffled()).take(60)
-            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) || it.id in nopeVideos || YtLocalLists.channelTurnedDown(it) }.take(if (musicRadioNow != null) 60 else 40)
+            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) || it.id in nopeVideos || YtLocalLists.turnedDownBeside(it, s.video) }.take(if (musicRadioNow != null) 60 else 40)
                 .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
             // (an episode is followed by the next one, whatever else YouTube would like seen; found
             // among YouTube's own suggestions when the row it came from didn't hold it: gap critic, 25 Dec)
@@ -2744,7 +2748,7 @@ object YtPlayback {
                     val played = s.history.map { it.id }.toHashSet() + heardNow()
                     val own = s.upNext.take(s.queued)
                     val nope = MusicListens.disliked()
-                    val radio = list.filterNot { it.id in played || it.id == video.id || it.id in nope || own.any { o -> o.id == it.id } || YtLocalLists.channelTurnedDown(it) }
+                    val radio = list.filterNot { it.id in played || it.id == video.id || it.id in nope || own.any { o -> o.id == it.id } || YtLocalLists.turnedDownBeside(it, video) }
                         .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
                     s.copy(upNext = (own + radio).take(200))
                 }
@@ -2890,6 +2894,13 @@ object YtPlayback {
         return out.distinctBy { it.id }
     }
 
+    /** Neon Tokyo OS: whether what follows [video] starts by itself when it can't play ([moveOnFromProblem]). */
+    fun movesOnFrom(video: YtVideo): Boolean {
+        val now = _state.value
+        val picked = video.id in pickedList && now.upNext.firstOrNull()?.id in pickedList
+        return if (now.songMode) now.upNext.isNotEmpty() else now.queued > 0 || picked || (video.playlistId != null && now.upNext.isNotEmpty())
+    }
+
     /**
      * Neon Tokyo OS: a song that can't play never stops the music (a party, a long queue): its
      * problem shows a moment, then the next song starts. Videos keep their problem page.
@@ -2936,9 +2947,7 @@ object YtPlayback {
             // next video comes from that list, queued or not; function critic round 15)
             // (and a channel's Play all or Shuffle, its videos after the first tagged with no list:
             // run on past one that fails, function critic round 16)
-            val picked = video.id in pickedList && now.upNext.firstOrNull()?.id in pickedList
-            val listGoesOn = if (now.songMode) now.upNext.isNotEmpty() else now.queued > 0 || picked || (video.playlistId != null && now.upNext.isNotEmpty())
-            if (!listGoesOn) return@launch
+            if (!movesOnFrom(video)) return@launch
             // (songs refused one after another (a bot check, an outage at YouTube's end) stop after
             // three rather than running round the queue for ever, one every three seconds; and a
             // refused song doesn't go round again with Repeat; function critic round 13)
@@ -4303,7 +4312,7 @@ object YtPlayback {
         val name = com.lumera.app.youtube.ui.channelName(v).ifBlank { s.channel }
         if (!com.lumera.app.os.NeonOs.active) return
         // (turned down already: the row lets it back, as the card's menu does: function critic round 43)
-        if (YtLocalLists.channelTurnedDown(v)) {
+        if (YtLocalLists.channelIsTurnedDown(v)) {
             YtLocalLists.turnDownChannel(v, false)
             Log.i("NeonYouTube", "player More: channel $name let back")
             channelLetBack.tryEmit(Unit)

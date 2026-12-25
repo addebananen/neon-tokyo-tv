@@ -646,7 +646,7 @@ fun FeedScreen(
         value = if (!offline || !(isHome || music)) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.youtube.YtAhead.songs(appContext) }
             .takeIf { it.isNotEmpty() }?.let { android.util.Log.i("NeonYouTube", "offline: ${it.size} songs on this TV shown first"); com.lumera.app.youtube.YtRow(com.lumera.app.youtube.YtAhead.ROW, it, null, 0) }
     }
-    val arranged = remember(raw.rows, extras, isHome, onDisk) { listOfNotNull(onDisk) + (if (isHome) com.lumera.app.youtube.HomeRows.arrange(com.lumera.app.youtube.YtPassed.last(raw.rows), extras) else raw.rows) }
+    val arranged = remember(raw.rows, extras, isHome, onDisk) { listOfNotNull(onDisk) + (if (isHome) com.lumera.app.youtube.HomeRows.arrange(raw.rows, extras) else raw.rows) }
     val watchedNow = if (isHome) com.lumera.app.youtube.LocalResume.version.collectAsState().value else 0
     val lead = remember(arranged, watchedNow) { onDisk?.let { d -> com.lumera.app.youtube.HomeLead.onDisk(d, if (music) model.musicLeadNow(arranged) else null) { com.lumera.app.youtube.YtAhead.ready(it) } } ?: if (isHome) model.leadNow(arranged) else if (music) model.musicLeadNow(arranged) else null }
     // (the evening "Play something" dealt, still to go on with: [YtEvening])
@@ -715,10 +715,13 @@ fun FeedScreen(
     if (com.lumera.app.os.NeonOs.active && isHome) {
         val rowsNow = androidx.compose.runtime.rememberUpdatedState(state.rows)
         val leadsNow = androidx.compose.runtime.rememberUpdatedState(lead)
+        val inSight = androidx.compose.runtime.rememberUpdatedState(LocalTabsShown.current)
+        val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(list) {
             while (true) {
                 delay(3_000)
-                if (list.isScrollInProgress) continue
+                // (only what someone sees: not behind Home or a video, nor on a screen left on)
+                if (list.isScrollInProgress || !inSight.value || !life.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || com.lumera.app.youtube.YtNight.quiet() > 10 * 60_000L) continue
                 val at = list.layoutInfo.visibleItemsInfo.map { it.index }
                 if (at.isEmpty()) continue
                 leadsNow.value?.takeIf { it.kind == com.lumera.app.youtube.HomeLead.Kind.Pick && 0 in at }?.let { com.lumera.app.youtube.YtPassed.leads(it.video.id) }
@@ -727,6 +730,8 @@ fun FeedScreen(
         }
     }
     val first = remember { FocusRequester() }
+    /** The list itself: it hands the focus to a card in sight. */
+    val whole = remember { FocusRequester() }
     val moodsFirst = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     // Neon Tokyo OS test hook: the focus on the mood chips (the CI's walk to a mood)
@@ -804,7 +809,11 @@ fun FeedScreen(
         }
     }
     // (the card to go back to went while a screen was over the page: the first one instead)
-    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.focusLost.collect { delay(40); runCatching { first.requestFocus() } } }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.focusLost.collect {
+        delay(40)
+        // (scrolled down, the first card isn't there to ask: the list gives it to one that is)
+        if (runCatching { first.requestFocus() }.isFailure) runCatching { whole.requestFocus() }
+    } }
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.toTop.collect { list.scrollToItem(0); delay(60); runCatching { first.requestFocus() } } }
     // (Neon Tokyo OS: before the first key, a fresh answer that brings another first card takes the
     // focus to it: nothing was chosen yet)
@@ -866,7 +875,7 @@ fun FeedScreen(
                 // (OS: once scrolled, the rows melt into the top of the screen)
                 // (in from the menu for the first time: the page's first card, not the one nearest the
                 // menu's own row; run 751's Right from Library landed on its second row, m-133)
-                modifier = Modifier.onFocusChanged { feedFocused = it.hasFocus }.focusRestorer { if (com.lumera.app.os.NeonOs.active && list.firstVisibleItemIndex == 0) first else FocusRequester.Default }.osTopFade(76.dp, clear = 0.82f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
+                modifier = Modifier.focusRequester(whole).onFocusChanged { feedFocused = it.hasFocus }.focusRestorer { if (com.lumera.app.os.NeonOs.active && list.firstVisibleItemIndex == 0) first else FocusRequester.Default }.osTopFade(76.dp, clear = 0.82f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {

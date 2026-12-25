@@ -339,7 +339,11 @@ class YouTubeActivity : ComponentActivity() {
                                     } else openCard(v, null, true)
                                 }
                             )
-                            YtScreen.SignIn -> YtSignInScreen(onDone = { model.pop(); model.tab.value = YtTab.Home; model.resetAll() })
+                            YtScreen.SignIn -> YtSignInScreen(onDone = {
+                                model.pop(); model.tab.value = YtTab.Home; model.resetAll()
+                                // (Neon Tokyo OS: the video that asked for an account is asked for again)
+                                if (NeonOs.active && YtPlayback.state.value.problem?.let { YtPlayback.wantsSignIn(it) } == true) YtPlayback.retry(this@YouTubeActivity)
+                            })
                             YtScreen.LinkPhone -> com.lumera.app.youtube.ui.YtLinkPhoneScreen()
                             // (on the night the channel's page stands on, not the window's bare purple:
                             // looks critic round 10, m-101)
@@ -912,8 +916,10 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast("Back in the rows on this TV")
             }
             com.lumera.app.youtube.ui.CardAction.SaveQueue -> if (video.id.startsWith(MusicDiary.CARD)) {
-                val e = MusicDiary.evening(video.id)
-                if (e == null) model.toast("That evening is no longer on this TV") else keepAsPlaylist(e.songs, video.title.substringBefore(' ') + " music", "evening", on = e.from)
+                lifecycleScope.launch {
+                    val e = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MusicDiary.evening(video.id) }
+                    if (e == null) model.toast("That evening is no longer on this TV") else keepAsPlaylist(e.songs, video.title.substringBefore(' ') + " music", "evening", on = e.from)
+                }
             } else {
                 val s = YtPlayback.state.value
                 // (the songs queued, not the radio YouTube plays after them; with nothing queued by
@@ -1869,6 +1875,7 @@ class YouTubeActivity : ComponentActivity() {
         if (YtPlayback.playerOrNull?.playWhenReady == true || YtParty.info.value != null || YtNight.dark.value) return
         if (s.video != null && !s.songMode) { mini.value = false; YtPlayback.stop() }
         android.util.Log.i("NeonYouTube", "back after ${away / 60_000} min: Home from its top")
+        com.lumera.app.youtube.ui.YtCardMenu.close()
         model.freshStart()
     }
     /** Three hours; the tests' box says its own. */

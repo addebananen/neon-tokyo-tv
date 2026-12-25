@@ -37,6 +37,8 @@ internal class YtPlace(private val kept: MutableState<String?>) {
     val back = kept.value != null
     /** The page has given the focus out once: a head that scrolls back in doesn't take it again. */
     var settled = false
+    /** Something on the page has the focus. */
+    var inside = false
 
     fun at(spot: String) { kept.value = spot }
 }
@@ -91,7 +93,7 @@ internal fun YtKeepsPlace(holder: SaveableStateHolder, screen: YtScreen?, /** th
                 if (held[0]) { place.settled = true; android.util.Log.w("NeonYouTube", "focus: nothing had it on ${key.take(50)}, its first now does") }
             }
         }
-        Box(Modifier.fillMaxSize().focusRequester(page).onFocusChanged { held[0] = it.hasFocus }.focusGroup()) {
+        Box(Modifier.fillMaxSize().focusRequester(page).onFocusChanged { held[0] = it.hasFocus; place.inside = it.hasFocus }.focusGroup()) {
             CompositionLocalProvider(LocalYtPlace provides place, content = content)
         }
     }
@@ -146,7 +148,9 @@ internal suspend fun YtPlace?.settle(first: FocusRequester, waitMs: Long = 80, t
         withFrameNanos { }
     } else delay(waitMs)
     // (Neon Tokyo OS: not there yet, on a TV busy with the page itself: asked again as it comes)
-    repeat(if (this == null) 1 else 90) {
+    repeat(if (this == null) 1 else 90) { n ->
+        // (someone has gone on to something else on the page meanwhile)
+        if (n > 0 && this?.inside == true) { this?.settled = true; return }
         if (runCatching { first.requestFocus() }.isSuccess) { this?.settled = true; return }
         withFrameNanos { }
     }

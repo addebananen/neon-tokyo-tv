@@ -2778,7 +2778,7 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
             val who = com.lumera.app.youtube.ui.channelName(playingNow.copy(channel = playingNow.channel.ifBlank { now.channel })).ifBlank { now.channel }
             // (acts at once, so no chevron; once turned down, the row lets it back: function and looks
             // critics round 43)
-            val down = com.lumera.app.youtube.YtLocalLists.channelTurnedDown(playingNow.copy(channel = playingNow.channel.ifBlank { now.channel }, channelId = playingNow.channelId ?: now.channelId))
+            val down = com.lumera.app.youtube.YtLocalLists.channelIsTurnedDown(playingNow.copy(channel = playingNow.channel.ifBlank { now.channel }, channelId = playingNow.channelId ?: now.channelId))
             add(PickItem(MORE_NOT_CHANNEL, if (down) "Recommend channel again" else "Don\u2019t recommend channel", com.lumera.app.youtube.ui.nameCut(who).ifBlank { null }, toggle = true))
         }
     }
@@ -3086,17 +3086,15 @@ private fun ProblemPanel(
     // glass until the focus lights it white (Try again first)
     val os = com.lumera.app.os.NeonOs.active
     // (a video that needs an account: signing in is the first thing offered, and once it is done the
-    // video is asked for again by itself; gap critic, 25 Dec)
+    // video is asked for again by itself, by the sign-in page as it goes; gap critic, 25 Dec)
     val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
     val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
     val signIn = os && upcomingAt == 0L && account == null && !guest && YtPlayback.wantsSignIn(why)
-    val asked = remember { booleanArrayOf(false) }
-    LaunchedEffect(account) { if (account != null && asked[0]) { asked[0] = false; onRetry() } }
     // (and what to watch instead: the same from someone else, or what goes with it)
     var instead by remember(video?.id) { mutableStateOf<List<YtVideo>>(emptyList()) }
     if (os && upcomingAt == 0L && video != null) LaunchedEffect(video.id) {
         // (a list moves on by itself after a moment: nothing is asked for then)
-        delay(900)
+        delay(if (YtPlayback.movesOnFrom(video)) 3_200L else 300L)
         instead = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.YtInstead.find(video, title, channel) }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -3137,7 +3135,7 @@ private fun ProblemPanel(
                         YtPlayback.say(if (on == true) "We\u2019ll say when it begins" else if (on == false) "Reminder taken back" else "${com.lumera.app.youtube.YtReminders.MAX} reminders are set already. Take one back first")
                     }
                 }
-                if (signIn) TextChip("Sign in", modifier = Modifier.focusRequester(first)) { asked[0] = true; onSignIn() }
+                if (signIn) TextChip("Sign in", modifier = Modifier.focusRequester(first)) { onSignIn() }
                 TextChip(if (os && upcomingAt > 0L) "Check now" else osEn("Försök igen", "Try again"), lit = !os, modifier = if (remindable || signIn) Modifier else Modifier.focusRequester(first), onClick = onRetry)
                 // (Neon Tokyo OS: offered only where Google's app is on the box: on one without it the
                 // chip did nothing at all)

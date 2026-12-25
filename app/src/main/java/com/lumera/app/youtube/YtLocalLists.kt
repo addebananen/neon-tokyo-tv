@@ -72,13 +72,18 @@ internal object YtLocalLists {
         else (items(DISLIKED) + items(NOT_WANTED)).mapTo(HashSet()) { it.id }.apply { addAll(MusicListens.disliked()) }
 
     /** [rows] without the videos disliked on this TV (see [nope]) and the channels turned down; a row left empty goes too. */
-    fun without(rows: List<YtRow>): List<YtRow> {
+    fun without(rows: List<YtRow>, /** a row of one's own, which keeps the songs of an artist who rests */ own: (YtRow) -> Boolean = { false }): List<YtRow> {
+        if (rows.any(own)) return rows.flatMap { r -> if (own(r)) without(listOf(r), resting = false) else without(listOf(r), resting = true) }
+        return without(rows, resting = true)
+    }
+
+    private fun without(rows: List<YtRow>, resting: Boolean): List<YtRow> {
         val nope = nope()
         val chans = com.lumera.app.os.NeonOs.active && items(NO_CHANNEL).isNotEmpty()
         // (nor the songs of an artist who rests: [MusicListens.rests])
-        fun rests(v: YtVideo) = com.lumera.app.os.NeonOs.active && v.kind == YtVideo.Kind.Music && MusicListens.rests(v)
+        fun rests(v: YtVideo) = resting && com.lumera.app.os.NeonOs.active && v.kind == YtVideo.Kind.Music && MusicListens.rests(v)
         if (nope.isEmpty() && !chans && rows.none { r -> r.items.any(::rests) }) return rows
-        fun out(v: YtVideo) = v.id in nope || (chans && channelTurnedDown(v)) || rests(v)
+        fun out(v: YtVideo) = v.id in nope || (chans && listed(v)) || rests(v)
         return rows.mapNotNull { r -> if (r.items.none(::out)) r else r.copy(items = r.items.filterNot(::out)).takeIf { it.items.isNotEmpty() } }
     }
 
@@ -88,7 +93,15 @@ internal object YtLocalLists {
     /** Whether [v] is a video (not the channel's own card) of a channel turned down here. */
     fun channelTurnedDown(v: YtVideo): Boolean {
         if (!com.lumera.app.os.NeonOs.active || v.kind == YtVideo.Kind.Channel) return false
-        if (v.kind == YtVideo.Kind.Music && MusicListens.rests(v)) return true
+        return (v.kind == YtVideo.Kind.Music && MusicListens.rests(v)) || listed(v)
+    }
+
+    /** As [channelTurnedDown], but one asked for by name ([asked]: their song, a radio from it) is heard though they rest. */
+    fun turnedDownBeside(v: YtVideo, asked: YtVideo?): Boolean =
+        channelTurnedDown(v) && !(asked != null && !listed(v) && MusicListens.sameArtist(v.channel, asked.channel))
+
+    private fun listed(v: YtVideo): Boolean {
+        if (v.kind == YtVideo.Kind.Channel) return false
         val list = items(NO_CHANNEL)
         if (list.isEmpty()) return false
         val id = v.channelId?.takeIf { it.isNotBlank() }
@@ -153,6 +166,8 @@ internal object YtLocalLists {
     /** [video] in list [key] ([on]) or not; true: in it now. */
     @Synchronized fun set(key: String, video: YtVideo, on: Boolean): Boolean {
         val ctx = app ?: return false
+        // (a "no" taken back lets the card into the rows again too: [YtDropped])
+        if (!on && (key == NOT_WANTED || key == DISLIKED)) YtDropped.take(listOf(video.id))
         val was = items(key)
         val now = if (on) (listOf(video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)) + was.filter { it.id != video.id }).take(if (key == WATCH_LATER || key == LIKED) MAX_OWN else MAX)
             else was.filter { it.id != video.id }
@@ -357,6 +372,9 @@ internal object YtLocalLists {
         changes.value = changes.value + 1
         return gone.size
     }
+
+    /** The type of the Library's row of what is not recommended and who rests, whatever it is called now. */
+    const val RESTING_TYPE = 9_099_002
 
     /** The type of [row]'s Watch later, whose cards' menu clears the watched ones. */
     const val LATER_TYPE = 9_099_001

@@ -42,26 +42,33 @@ internal object MusicDiary {
     private fun file(): File? = dir?.let { File(it, "yt_music_diary.txt") }
 
     /** The plays when they have been read already, else none: for the main thread. */
-    fun known(): List<Play> = if (YtGuest.has()) emptyList() else synchronized(this) { kept?.toList() }.orEmpty()
+    // (never waited for: the file is read and written under the lock)
+    fun known(): List<Play> = if (YtGuest.has()) emptyList() else read.orEmpty()
+    @Volatile private var read: List<Play>? = null
+    /** Read, and with nothing in it (cleared). */
+    val empty: Boolean get() = read?.isEmpty() == true
 
     /** Goes up as the diary is read and its evenings are made: their covers are looked for again. */
     val news = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     /** The plays, the oldest first (none of the owner's while a guest has the TV). Reads the file the first time: not from the main thread. */
-    fun plays(): List<Play> = if (YtGuest.has()) emptyList() else synchronized(this) { load().toList() }
+    fun plays(): List<Play> = if (YtGuest.has()) emptyList() else read ?: synchronized(this) { load(); read.orEmpty() }
 
     private fun load(): ArrayList<Play> {
         kept?.let { return it }
         val began = android.os.SystemClock.uptimeMillis()
         val f = file()
-        val read = runCatching { if (f?.isFile == true) f.useLines { l -> l.mapNotNull { line(it) }.toList() } else null }.onFailure { Log.w("NeonYouTube", "diary: not read (${it.message})") }.getOrNull()
+        val new = f != null && !f.exists()
+        // (one that can't be read this time is left as it is, not written over with the few songs remembered)
+        val lines = if (new) null else runCatching { f?.useLines { l -> l.mapNotNull { line(it) }.toList() } }.onFailure { Log.w("NeonYouTube", "diary: not read (${it.message})") }.getOrNull()
         // (a box from before the diary begins it with the songs it remembers)
-        val all = ArrayList(read ?: MusicListens.all().asReversed().mapNotNull { v -> MusicListens.whenHeard(v.id).takeIf { it > 0L }?.let { Play(v, it, 1) } })
+        val all = ArrayList(lines ?: MusicListens.all().asReversed().mapNotNull { v -> MusicListens.whenHeard(v.id).takeIf { it > 0L }?.let { Play(v, it, 1) } })
         // (each song's words held once, however often it was heard)
         val one = HashMap<String, YtVideo>()
         for (i in all.indices) all[i] = all[i].let { p -> p.copy(song = one.getOrPut(p.song.id) { p.song }) }
         kept = all
-        if (read == null && all.isNotEmpty()) write(all)
+        read = all.toList()
+        if (new && all.isNotEmpty()) write(all)
         news.value++
         Log.i("NeonYouTube", "diary: ${all.size} plays, ${one.size} songs, ${android.os.SystemClock.uptimeMillis() - began} ms")
         return all
@@ -77,13 +84,17 @@ internal object MusicDiary {
                 all += p
                 if (all.size > MAX + SLACK) { val left = ArrayList(all.takeLast(MAX)); kept = left; write(left) }
                 else runCatching { file()?.appendText(line(p) + "\n") }.onFailure { Log.w("NeonYouTube", "diary: not written (${it.message})") }
+                read = kept?.toList()
             }
         }
     }
 
     fun clear() {
         if (dir == null || YtGuest.has()) return
-        io.launch { synchronized(this@MusicDiary) { kept = ArrayList(); runCatching { file()?.delete() } } }
+        shown = emptyList()
+        read = emptyList()
+        news.value++
+        io.launch { synchronized(this@MusicDiary) { kept = ArrayList(); read = emptyList(); runCatching { file()?.delete() } } }
     }
 
     /** The CI's three evenings, made of [songs]. */
@@ -93,7 +104,7 @@ internal object MusicDiary {
         io.launch {
             synchronized(this@MusicDiary) {
                 val made = (3 downTo 1).flatMap { d -> (0 until 14).map { i -> Play(songs[(i + d * 5) % songs.size], now - d * 24 * 3_600_000L + (i - 14) * 200_000L, 1) } }
-                kept = ArrayList((made + load()).sortedBy { it.at }).also { write(it) }
+                kept = ArrayList((made + load()).sortedBy { it.at }).also { write(it); read = it.toList() }
             }
             Log.i("NeonYouTube", "diary: tested with ${songs.size} songs")
         }
