@@ -587,6 +587,8 @@ internal object MusicListens {
      * critic round 39 found no endless mix of one's own).
      */
     const val MIX_ID = "neon-your-mix"
+    /** "Your mix", asked for shuffled (the music tab's lead card). */
+    const val MIX_SHUFFLED = "neon-your-mix-shuffled"
 
     /** The picks as the shelf "Your mix" leads last showed them: what the mix plays first. */
     @Volatile private var mixShown: List<YtVideo> = emptyList()

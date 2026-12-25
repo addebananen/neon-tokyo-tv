@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +37,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,17 +55,7 @@ import com.lumera.app.youtube.HomeLead
 @Composable
 internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -> Unit, onSomething: (() -> Unit)?, onFocused: () -> Unit) {
     val v = lead.video
-    val sink = LocalFocusSink.current
-    val self = remember { FocusRequester() }
-    val other = remember { FocusRequester() }
-    Box(
-        Modifier
-            .padding(start = LocalYtGutter.current, end = 55.dp, top = 2.dp, bottom = 4.dp)
-            .fillMaxWidth()
-            .height(212.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Yt.Panel)
-    ) {
+    LeadFrame(lead, v.title.let { playerTitle(it) }, picture = {
         // (its large still, then the ones every video has, as the card's own do)
         val stills = remember(v.id) { listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
         var tried by remember(v.id) { mutableIntStateOf(0) }
@@ -73,8 +67,8 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
                 .drawWithContent {
                     drawContent()
                     // the picture melts into the card where the words begin
-                    drawRect(Brush.horizontalGradient(0f to Yt.Panel, 0.12f to Yt.Panel.copy(alpha = 0.92f), 0.55f to Yt.Panel.copy(alpha = 0.18f), 0.8f to Color.Transparent))
-                    drawRect(Brush.verticalGradient(0.7f to Color.Transparent, 1f to Yt.Panel.copy(alpha = 0.45f)))
+                    drawRect(Brush.horizontalGradient(0f to Yt.Raised, 0.12f to Yt.Raised.copy(alpha = 0.92f), 0.55f to Yt.Raised.copy(alpha = 0.18f), 0.8f to Color.Transparent))
+                    drawRect(Brush.verticalGradient(0.7f to Color.Transparent, 1f to Yt.Raised.copy(alpha = 0.45f)))
                 }
         ) {
             AsyncImage(
@@ -84,32 +78,91 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
                 onSuccess = { s -> if (s.result.drawable.intrinsicWidth == 120 && tried < stills.lastIndex) tried++ }
             )
         }
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 12.dp).fillMaxWidth(0.52f)) {
+    }, words = 0.52f) {
+        val word = when (lead.kind) { HomeLead.Kind.Resume -> "Resume"; HomeLead.Kind.Live -> "Watch live"; else -> "Play" }
+        LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null, onClick = onPlay)
+        if (onSomething != null) LeadChip("Play something", Icons.Rounded.Shuffle, null, onFocused, last = true, onClick = onSomething)
+    }
+}
+
+/**
+ * Neon Tokyo OS: what the music tab leads with: the music as it was left, or "Your mix"; the covers
+ * of its songs stand fanned at the right, the first in front.
+ */
+@Composable
+internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -> Unit, onOther: (() -> Unit)?, onFocused: () -> Unit) {
+    val session = lead.kind == HomeLead.Kind.Session
+    val covers = remember(lead.video.id, lead.row) {
+        val songs = if (session) com.lumera.app.youtube.YtSession.now()?.let { listOf(it.song) + it.upNext }.orEmpty() else lead.row?.items.orEmpty().filter { it.id != lead.video.id }
+        songs.take(24).mapNotNull { s -> com.lumera.app.youtube.CoverArt.known(s) ?: s.thumb?.takeIf { it.isNotBlank() } }.distinct().take(5)
+    }
+    LeadFrame(lead, lead.video.title, picture = {
+        // (the last sleeve first, so the first stands in front; each a little smaller, further right and dimmer)
+        covers.withIndex().reversed().forEach { (i, url) ->
+            val side = 172.dp - 14.dp * i
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 34.dp + 96.dp * (covers.lastIndex - i))
+                    .graphicsLayer { rotationZ = (i - 1) * 2.2f; shadowElevation = 14.dp.toPx(); shape = RoundedCornerShape(12.dp); clip = true }
+                    .size(side)
+                    .background(Yt.Panel)
+            ) {
+                AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z })
+                if (i > 0) Box(Modifier.fillMaxSize().background(Yt.Night.copy(alpha = 0.12f * i)))
+            }
+        }
+    }, words = 0.44f) {
+        LeadChip(if (session) "Go on" else "Play", Icons.Rounded.PlayArrow, first, onFocused, last = onOther == null, onClick = onPlay)
+        if (onOther != null) LeadChip(if (session) "Your mix" else "Shuffle", Icons.Rounded.Shuffle, null, onFocused, last = true, onClick = onOther)
+    }
+}
+
+/** The lead card's plate, its words ([words] of its width) and its buttons over [picture]. */
+@Composable
+private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable BoxScope.() -> Unit, words: Float, buttons: @Composable RowScope.() -> Unit) {
+    val v = lead.video
+    Box(
+        Modifier
+            .padding(start = LocalYtGutter.current, end = 55.dp, top = 2.dp, bottom = 4.dp)
+            .fillMaxWidth()
+            .height(212.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Yt.Raised)
+    ) {
+        picture()
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 12.dp).fillMaxWidth(words)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (lead.kind == HomeLead.Kind.Live) Box(Modifier.padding(end = 8.dp).width(8.dp).height(8.dp).drawBehind { drawCircle(Yt.Red) })
                 Text(lead.why.uppercase(), style = YtType.eyebrow(11.sp), maxLines = 1)
             }
-            CutText(playerTitle(v.title), style = YtType.headline(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            CutText(title, style = YtType.headline(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             if (lead.facts.isNotBlank()) CutText(lead.facts, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val word = when (lead.kind) { HomeLead.Kind.Resume -> "Resume"; HomeLead.Kind.Live -> "Watch live"; else -> "Play" }
-                TextChip(
-                    word, lit = true, icon = Icons.Rounded.PlayArrow,
-                    modifier = Modifier.focusRequester(first).focusRequester(self).onFocusChanged { if (it.isFocused) { sink(self); onFocused() } }
-                ) { onPlay() }
-                if (onSomething != null) TextChip(
-                    "Play something", icon = Icons.Rounded.Shuffle,
-                    modifier = Modifier.focusRequester(other).focusProperties { right = FocusRequester.Cancel }.onFocusChanged { if (it.isFocused) { sink(other); onFocused() } }
-                ) { onSomething() }
-                else Spacer(Modifier.width(1.dp))
-            }
+            // (the chips carry 18 dp of their own under them, so the words stand in the card's middle)
+            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), content = buttons)
         }
         // How far one got, along the card's foot
-        if (v.watchedPercent in 1..99 && lead.kind == HomeLead.Kind.Resume) Box(
+        if (v.watchedPercent in 1..99 && (lead.kind == HomeLead.Kind.Resume || lead.kind == HomeLead.Kind.Session)) Box(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).drawBehind {
                 drawRect(Color.White.copy(alpha = 0.16f))
                 drawRect(Yt.Red, Offset.Zero, Size(size.width * v.watchedPercent / 100f, size.height))
             }
         )
     }
+}
+
+/** One of the lead card's buttons; the [last] one keeps Right from leaving for another row. */
+@Composable
+private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onClick: () -> Unit) {
+    val sink = LocalFocusSink.current
+    val self = remember { FocusRequester() }
+    TextChip(
+        text, lit = requester != null, icon = icon,
+        modifier = Modifier
+            .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+            .focusRequester(self)
+            .then(if (last) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+            .onFocusChanged { if (it.isFocused) { sink(self); onFocused() } },
+        onClick = onClick
+    )
 }

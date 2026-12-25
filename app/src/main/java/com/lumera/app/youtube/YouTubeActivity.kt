@@ -929,6 +929,7 @@ class YouTubeActivity : ComponentActivity() {
     }
 
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean) {
+        if (NeonOs.active && video.id == MusicListens.MIX_SHUFFLED) { cardAction(YtVideo.bare(MusicListens.MIX_ID), com.lumera.app.youtube.ui.CardAction.PageShuffle); return }
         // Neon Tokyo OS: "Your mix" plays the Quick picks through, the radio going on after them
         if (NeonOs.active && video.id == MusicListens.MIX_ID) {
             val songs = MusicListens.mixSongs()

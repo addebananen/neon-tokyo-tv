@@ -392,6 +392,25 @@ class YtModel(private val scope: CoroutineScope) {
 
     private var lead: HomeLead.Lead? = null
     private var leadSince = 0L
+    private var musicLead: HomeLead.Lead? = null
+    /** The mood the music tab's rows were last looked at in, and whether they stood without a lead then. */
+    private var musicLeadMood: String? = "-"
+
+    /**
+     * Neon Tokyo OS: what the music tab leads with over [rows] ([HomeLead.music]). One that comes
+     * once the page is in use waits for the next visit, so it never pushes the rows down under the
+     * focus (after a mood it comes back: the focus is on the moods then).
+     */
+    fun musicLeadNow(rows: List<YtRow>): HomeLead.Lead? {
+        if (!com.lumera.app.os.NeonOs.active || rows.isEmpty()) return null
+        val mood = musicMood.value?.title.orEmpty()
+        val fresh = HomeLead.music(rows)
+        val next = if (fresh != null && musicLead == null && touched && musicLeadMood == mood) null else fresh
+        if (next?.video?.id != musicLead?.video?.id) Log.i("NeonYouTube", "music leads with ${next?.kind ?: "nothing"}")
+        musicLead = next
+        musicLeadMood = mood
+        return next
+    }
 
     /** Neon Tokyo OS: what Home leads with over [rows], its rows as they are laid out ([HomeLead]). */
     fun leadNow(rows: List<YtRow>): HomeLead.Lead? {

@@ -76,6 +76,21 @@ class HomeLeadTest {
     }
 
     @Test
+    fun theMusicTabLeadsWithTheWayBackThenYourMix() {
+        val go = v("x").copy(id = YtSession.CARD, title = "Go on: Harbour Days", subtitle = "The radio goes on after it")
+        val mix = v("y").copy(id = MusicListens.MIX_ID, title = "Your mix")
+        val again = row("Listen again", go, v("a"))
+        val picks = row("Quick picks", mix, v("b", channel = "Mira Vale"), v("c", channel = "Ola Berg"))
+        val back = HomeLead.music(listOf(again, picks))!!
+        assertEquals(HomeLead.Kind.Session, back.kind)
+        assertEquals("Harbour Days", back.video.title)
+        val yours = HomeLead.music(listOf(row("Listen again", v("a")), picks))!!
+        assertEquals("Mira Vale, Ola Berg and more like them", yours.facts)
+        assertNull(HomeLead.music(listOf(row("A mood\u2019s songs", v("a")))))
+        assertEquals(listOf(id("a")), HomeLead.rest(listOf(again), back).single().second.items.map { it.id })
+    }
+
+    @Test
     fun whatIsLeftReadsAsTime() {
         assertEquals("14 min left", HomeLead.left(v("r", 50, min = 28)))
         assertEquals("1 h 30 min left", HomeLead.left(v("r", 50, min = 180)))

@@ -10,7 +10,7 @@ internal object HomeLead {
     /** The card's id for "Play something". */
     const val SOMETHING = "neon-something"
 
-    enum class Kind { Resume, Next, Live, New, Pick }
+    enum class Kind { Resume, Next, Live, New, Pick, Session, Mix }
 
     /** [video] led with, [why] over its name and [facts] under it; [row]: where it came from. */
     data class Lead(val kind: Kind, val video: YtVideo, val why: String, val facts: String, val row: YtRow?)
@@ -37,6 +37,20 @@ internal object HomeLead {
         rows.filterNot { HomeRows.isShorts(it) }.forEach { r ->
             r.items.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && it.durationMs >= 3 * 60_000L && !HomeRows.looksLikeMusic(it) }
                 ?.let { return Lead(Kind.Pick, it, "Picked for you", it.subtitle.ifBlank { who(it) }, r) }
+        }
+        return null
+    }
+
+    /**
+     * What the music tab leads with: the music as it was left, while there is a way back to it
+     * ([YtSession]), else "Your mix" ([MusicListens]); a mood's own shelves lead with nothing.
+     */
+    fun music(rows: List<YtRow>): Lead? {
+        fun of(id: String): Pair<YtVideo, YtRow>? = rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.id == id }?.let { it to r } }
+        of(YtSession.CARD)?.let { (v, r) -> return Lead(Kind.Session, v.copy(title = v.title.removePrefix("Go on: ")), "Back to your music", v.subtitle, r) }
+        of(MusicListens.MIX_ID)?.let { (v, r) ->
+            val names = r.items.filter { it.id != v.id }.map { MusicListens.leadArtist(it.channel).trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(3)
+            return Lead(Kind.Mix, v, "Made for you", if (names.isEmpty()) "Endless, from what you play" else names.joinToString(", ") + " and more like them", r)
         }
         return null
     }

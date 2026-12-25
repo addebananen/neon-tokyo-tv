@@ -1905,14 +1905,19 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   # (the way back to the music leads the row after the restart: OK on it plays the song from its
   # place with its queue; gap critic, 25 Dec found a queue gone with every restart)
   grep -q "session from disk" "$YT_LIVE" || echo "::warning::The music last played was not kept over the restart"
-  if screen_has "Go on: "; then
+  # (it leads the tab large, its Play in focus: gap critic, 25 Dec)
+  if yt_log | grep -q "music leads with Session"; then
     ytn=$(yt_seen)
     key DPAD_CENTER
     if [ ${#YTS[@]} -gt 0 ]; then standin_wait "$((ytn + 1))" 5; else sleep 8; fi
     yshot ytm-go-on
     yt_log | grep -E "session" | tail -n 4 > "$OUT/ytm-session.txt" 2>&1 || true
     grep -q "session: goes on with" "$OUT/ytm-session.txt" || echo "::warning::OK on the way back to the music did not go on with it"
-    key BACK; sleep 1
+    key BACK; sleep 2.5
+    # (with the music playing there is nothing to go back to: "Your mix" leads instead)
+    yshot ytm-your-mix
+    yt_log | grep "music leads with" | tail -n 3 >> "$OUT/ytm-session.txt" 2>&1 || true
+    grep -q "music leads with Mix" "$OUT/ytm-session.txt" || echo "::warning::Your mix did not lead the music tab while the music played"
   else
     echo "::warning::The music tab after a restart did not offer the way back to the music"
   fi

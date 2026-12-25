@@ -557,9 +557,9 @@ fun FeedScreen(
     // (Neon Tokyo OS: Home leads with one thing, large, which its own row then leaves out: [HomeLead])
     val arranged = remember(raw.rows, extras, isHome) { if (isHome) com.lumera.app.youtube.HomeRows.arrange(raw.rows, extras) else raw.rows }
     val watchedNow = if (isHome) com.lumera.app.youtube.LocalResume.version.collectAsState().value else 0
-    val lead = remember(arranged, watchedNow) { if (isHome) model.leadNow(arranged) else null }
+    val lead = remember(arranged, watchedNow) { if (isHome) model.leadNow(arranged) else if (music) model.musicLeadNow(arranged) else null }
     val keyed = remember(arranged, lead) { com.lumera.app.youtube.HomeLead.rest(arranged, lead) }
-    val state = remember(raw, keyed) { if (isHome) raw.copy(rows = keyed.map { it.second }) else raw }
+    val state = remember(raw, keyed) { if (isHome || lead != null) raw.copy(rows = keyed.map { it.second }) else raw }
     // The list's items before its rows: the tab's name, and what leads
     val before = (if (hero) 1 else 0) + (if (lead != null) 1 else 0)
     val rowKeys = remember(keyed) { keyed.map { it.first } }
@@ -617,7 +617,8 @@ fun FeedScreen(
     // Back from deep in the feed glides up to the first row first, as on YouTube's TV app. On the
     // first row itself (the header just above it scrolled away) Back leaves at once: counting that
     // as deep made leaving YouTube take two presses, the first seeming to do nothing.
-    val firstRow = if (hero) 1 else 0
+    // (with one thing leading, Back from the rows goes up to it first)
+    val firstRow = if (lead != null) 0 else if (hero) 1 else 0
     val deep by remember(firstRow) { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > firstRow } }
     // (only while this feed is what shows: under Now Playing, a screen or a sheet, a feed scrolled
     // down took every Back for itself; run 387's Back never closed the song's menu or the party's
@@ -716,6 +717,22 @@ fun FeedScreen(
                 if (hero) item(key = "header") { Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null) }
                 if (moodsShown) item(key = "moods") { MoodChips(model, moodsFirst) }
                 if (lead != null) item(key = "lead") {
+                    if (lead.kind == com.lumera.app.youtube.HomeLead.Kind.Session || lead.kind == com.lumera.app.youtube.HomeLead.Kind.Mix) {
+                        YtMusicLeadCard(
+                            lead, first,
+                            onPlay = { open(lead.video, lead.row, true) },
+                            onOther = remember(state.rows, lead) {
+                                val bare = com.lumera.app.youtube.YtVideo.bare(if (lead.kind == com.lumera.app.youtube.HomeLead.Kind.Mix) com.lumera.app.youtube.MusicListens.MIX_SHUFFLED else com.lumera.app.youtube.MusicListens.MIX_ID)
+                                if (lead.kind == com.lumera.app.youtube.HomeLead.Kind.Mix || raw.rows.any { r -> r.items.any { it.id == com.lumera.app.youtube.MusicListens.MIX_ID } }) ({ open(bare, null, true) }) else null
+                            },
+                            onFocused = {
+                                model.focused.value = lead.video; focusedKey = null; model.focusedRow = "lead"
+                                rowZero[0] = true
+                                if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) scope.launch { list.animateScrollToItem(0) }
+                            }
+                        )
+                        return@item
+                    }
                     val some = remember(state.rows) { com.lumera.app.youtube.HomeLead.something(raw.rows, extras, { com.lumera.app.youtube.LocalResume.seen(it) }, { it }).size >= 3 }
                     YtLeadCard(
                         lead, first,
@@ -734,7 +751,8 @@ fun FeedScreen(
                     // (Neon Tokyo OS: Up from the first row goes up to the mood chips, the list
                     // brought to its top first: run 387 and 395 found Up there did nothing once the
                     // chips had scrolled away above it, and the moods could not be reached)
-                    Box(if (moodsShown && i == 0) Modifier.onPreviewKeyEvent { e ->
+                    // (with a card leading, Up goes to that; and from it to the moods)
+                    Box(if (moodsShown && i == 0 && lead == null) Modifier.onPreviewKeyEvent { e ->
                         if (e.key != androidx.compose.ui.input.key.Key.DirectionUp) return@onPreviewKeyEvent false
                         if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) scope.launch {
                             list.animateScrollToItem(0)
