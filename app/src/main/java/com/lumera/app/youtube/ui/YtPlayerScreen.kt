@@ -1193,7 +1193,9 @@ fun YtPlayerScreen(
             EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { YtPlayback.touchEndCard(); browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
                 // (a next video with no name yet still offered: function critic round 30)
                 next = now.upNext.firstOrNull()?.let { v -> v.title.ifBlank { "the next video" } }, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay, onNext = { YtPlayback.playEndNext(context) },
-                still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }, live = now.video?.isLive == true,
+                // (Neon Tokyo OS: the 4:3 still cropped to the card's 16:9, so neither a 16:9 video's
+                // bars nor a 4:3 video's side bars show: looks critic round 41 found side bars, m-100)
+                still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/${if (com.lumera.app.os.NeonOs.active) "hqdefault" else "mqdefault"}.jpg" }, live = now.video?.isLive == true,
                 finding = now.findingNext,
                 onReplay = if (now.video?.isLive == true && replayFor == now.video?.id) ({ YtPlayback.watchReplay(context) }) else null,
                 focusedAction = endCardLit, nextVideo = now.upNext.firstOrNull()?.takeIf { it.title.isNotBlank() })
