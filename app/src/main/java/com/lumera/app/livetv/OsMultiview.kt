@@ -720,7 +720,9 @@ private fun MultiviewTile(
                 .fillMaxWidth()
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))))
                 .padding(start = 14.dp, end = 14.dp, top = 22.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            // (the speaker on the name's line in every layout: with the facts line under it, it
+            // floated between the two, critic film round 58)
+            verticalAlignment = Alignment.Top
         ) {
             // (no red dot before the name: every tile is live, and the guide, its menus and
             // Recordings keep the bare red dot for "recording", critic film round 27)
@@ -848,13 +850,13 @@ private fun MultiviewTile(
                 Icons.AutoMirrored.Rounded.VolumeUp,
                 contentDescription = "Sound",
                 tint = com.lumera.app.ui.components.NeonPalette.Cyan,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.padding(top = 1.dp).size(16.dp)
             ) else if (framed && failed) Icon(
                 // (framed with nothing to hear: the speaker struck through, the sound left where it plays)
                 Icons.AutoMirrored.Rounded.VolumeOff,
                 contentDescription = "No sound",
                 tint = Color.White.copy(alpha = 0.55f),
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.padding(top = 1.dp).size(16.dp)
             )
         }
         // (a picture with no lines under it: how far what is on has got, along its foot, as the

@@ -1230,8 +1230,12 @@ fun LiveTvScreen(
                             val set = LiveReminders.has(c.id, o.start)
                             // (its range and how long until it, as every airing line says it; the
                             // channel only when it is another, critic film round 52)
+                            // (to the half hour on every line of the block, so the line read and
+                            // its neighbour never trade "in 3 h" and "in 5 h 11 min" as the focus
+                            // moves, critic film round 58; the head and Watchlist keep the minutes)
                             val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)} \u2013 ${hhmm(o.stop)}" +
-                                (if (!here) "  \u00B7  ${c.name}" else "") + (osStartsIn(o.start, tMenu)?.let { "  \u00B7  $it" } ?: "")
+                                (if (!here) "  \u00B7  ${c.name}" else "") +
+                                (osStartsIn(o.start, tMenu)?.let { w -> "  \u00B7  in " + w.removePrefix("in ").let { osHalfHours(it) ?: it } } ?: "")
                             add("$CHOICE_MARK${if (set) 'n' else 'b'}$words\n${if (set) "Reminder set$CHOICE_ON_FOCUS" + "OK takes it off" else "$CHOICE_ON_FOCUS" + "OK Remind"}" to {
                                 val on = LiveReminders.toggle(LiveReminders.Reminder(c.id, c.name, o.title, o.start))
                                 android.util.Log.i("NeonLive", "also on: ${o.title} ${hhmm(o.start)} on ${c.name}, reminder ${if (on) "set" else "off"}")
@@ -1308,7 +1312,9 @@ fun LiveTvScreen(
                             // match's own title rule recorded its replays, critic film round 57)
                             if (recordable) {
                                 val rec = OsTeams.records(team)
-                                add((if (rec) "Stop recording every $team match" else "Record every $team match") to {
+                                // (and what it covers on a grey line, as Hide scores says its
+                                // own, critic film round 58)
+                                add((if (rec) "Stop recording every $team match\nThe matches to come are taken off" else "Record every $team match\nEach match once, on any channel") to {
                                     OsTeams.recordEvery(context, team, !rec, every, guide)
                                 })
                             }

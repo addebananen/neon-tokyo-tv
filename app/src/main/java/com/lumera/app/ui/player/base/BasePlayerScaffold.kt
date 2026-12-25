@@ -1318,13 +1318,29 @@ fun BasePlayerScaffold(
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(120))
         ) {
-            LoadingOverlay(
-                torrentProgress = torrentProgress,
-                title = if (isTrailer) null else headerInfo.primaryText,
-                offerOthers = osOfferOthers && !isTrailer,
-                sourceLine = if (isTrailer) null else osLoadingSourceLine,
-                midFilm = com.lumera.app.os.NeonOs.active && uiState.hasRenderedFirstFrame
-            )
+            // (OS: at the film's end the ring stands on the film where it now plays, in the
+            // credits' corner, moved and scaled as the picture is: at the screen's centre it
+            // straddled the corner picture's edge, critic film round 58)
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    if (com.lumera.app.os.NeonOs.active && filmEnd > 0.001f) {
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                        val k = 1f - (1f - com.lumera.app.ui.player.os.FILM_END_SCALE) * filmEnd
+                        scaleX = k
+                        scaleY = k
+                        translationX = PlayerEdge.toPx() * filmEnd
+                        translationY = com.lumera.app.ui.player.os.FilmEndTop.toPx() * filmEnd
+                    }
+                }
+            ) {
+                LoadingOverlay(
+                    torrentProgress = torrentProgress,
+                    title = if (isTrailer) null else headerInfo.primaryText,
+                    offerOthers = osOfferOthers && !isTrailer,
+                    sourceLine = if (isTrailer) null else osLoadingSourceLine,
+                    midFilm = com.lumera.app.os.NeonOs.active && uiState.hasRenderedFirstFrame
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -1508,7 +1524,16 @@ fun BasePlayerScaffold(
                         showControls = true
                         showSeekOverlay = false
                     }
-                } else null
+                } else null,
+                // (OS: where Try again takes it up, "Try again from 2:05", and the next source in
+                // the Sources list straight from here, "Next source · 1080p": the page said neither,
+                // critic film round 58)
+                retryFrom = displayPositionMs().takeIf { com.lumera.app.os.NeonOs.active && it >= 5_000L }?.let { formatTime(it) },
+                next = if (com.lumera.app.os.NeonOs.active) osNextSource(sources, uiState.currentSourceId) else null,
+                onNext = { next ->
+                    android.util.Log.i("NeonMoments", "error: next source ${next.label}")
+                    playbackController.selectSource(next.id)
+                }
             )
         }
 
@@ -3861,6 +3886,31 @@ internal fun osPlainerSource(message: String, sources: List<PlayerSourceOption>,
     }
 }
 
+/** Neon Tokyo OS: the source after [currentId] in the Sources list (round to the first), null with one. */
+internal fun osNextSource(sources: List<PlayerSourceOption>, currentId: String?): PlayerSourceOption? {
+    if (sources.size < 2) return null
+    val at = sources.indexOfFirst { it.id == currentId }
+    return (1 until sources.size).asSequence().map { sources[(at.coerceAtLeast(0) + it) % sources.size] }.firstOrNull { it.id != currentId }
+}
+
+/** Neon Tokyo OS: a source's picture in two words, "4K HDR", "1080p Web", from its name and release line. */
+internal fun osSourceWords(s: PlayerSourceOption): String? {
+    val words = listOfNotNull(s.label, s.name, s.title, s.description, s.fileName).joinToString(" ")
+    val res = when {
+        Regex("""(?i)\b(2160p?|4k|uhd)\b""").containsMatchIn(words) -> "4K"
+        Regex("""(?i)\b1080p?\b""").containsMatchIn(words) -> "1080p"
+        Regex("""(?i)\b720p?\b""").containsMatchIn(words) -> "720p"
+        else -> null
+    } ?: return null
+    val kind = when {
+        Regex("""(?i)\b(hdr10\+?|hdr|dv|dovi|dolby ?vision)\b""").containsMatchIn(words) && res == "4K" -> "HDR"
+        Regex("""(?i)\bweb(-?dl|rip)?\b""").containsMatchIn(words) -> "Web"
+        Regex("""(?i)\b(blu-?ray|bdrip|remux)\b""").containsMatchIn(words) -> "Blu-ray"
+        else -> null
+    }
+    return listOfNotNull(res, kind).joinToString(" ")
+}
+
 internal fun osErrorWords(message: String, otherSources: Boolean): String {
     var words = message.replace('\'', '\u2019')
     words = words.replace(Regex("^Playback stopped \\([^)]*\\)"), "Playback stopped")
@@ -3882,7 +3932,12 @@ private fun PlayerErrorOverlay(
     onRetry: (() -> Unit)? = null,
     onSwitchSource: (() -> Unit)? = null,
     /** Neon Tokyo OS: a 1080p source to try after the decoder gave up, in place of Try again. */
-    onPlainer: (() -> Unit)? = null
+    onPlainer: (() -> Unit)? = null,
+    /** Neon Tokyo OS: where Try again takes the film up ("2:05"). */
+    retryFrom: String? = null,
+    /** Neon Tokyo OS: the source after this one in the Sources list, offered by name in place of the panel. */
+    next: PlayerSourceOption? = null,
+    onNext: (PlayerSourceOption) -> Unit = {}
 ) {
     val firstFocus = remember { FocusRequester() }
     val secondFocus = remember { FocusRequester() }
@@ -3957,7 +4012,7 @@ private fun PlayerErrorOverlay(
                     )
                 } else if (onRetry != null) {
                     PlayerPillButton(
-                        label = "Try again",
+                        label = if (retryFrom != null) "Try again from $retryFrom" else "Try again",
                         icon = Icons.Default.Refresh,
                         onClick = onRetry,
                         focusRequester = focusOrder.next(),
@@ -3965,7 +4020,16 @@ private fun PlayerErrorOverlay(
                         outerPadding = 0.dp
                     )
                 }
-                if (onSwitchSource != null) {
+                if (next != null && onPlainer == null) {
+                    PlayerPillButton(
+                        label = osSourceWords(next)?.let { "Next source  \u00B7  $it" } ?: "Next source",
+                        icon = Icons.Default.SwapHoriz,
+                        onClick = { onNext(next) },
+                        focusRequester = focusOrder.next(),
+                        requestFocusOnShow = false,
+                        outerPadding = 0.dp
+                    )
+                } else if (onSwitchSource != null) {
                     PlayerPillButton(
                         label = if (onRetry != null) "Another source" else "Try another source",
                         icon = Icons.Default.SwapHoriz,
