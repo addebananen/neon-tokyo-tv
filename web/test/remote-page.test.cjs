@@ -51,6 +51,15 @@ async function visit(browser, port, kind, phone) {
     const roomNote = await page.waitForSelector('#room-note:not([hidden])', { timeout: 4000 }).then(() => true, () => false);
     if (kind === 'os' && !roomNote) fail(`${name}: no "join the room" strip while a room is open`);
     else if (kind === 'os') ok(`${name}: a room on the TV is offered to join`);
+    // (a room and what plays both up: what plays folds to one line and the pad keeps its room, round 56;
+    // Playwright's iPhone 13 is 664 px tall, Safari's toolbars taken off: 80 px before the fold)
+    if (kind === 'os' && roomNote) {
+      const pad = await page.waitForFunction(() => document.querySelector('.page.with-room.with-np') && Math.round(document.querySelector('#pad').getBoundingClientRect().height), null, { timeout: 5000 })
+        .then((h) => h.jsonValue(), () => 0);
+      if (!pad) ok(`${name}: nothing plays on the stand-in, the pad is whole`);
+      else if (pad < (name.includes('Pixel') ? 240 : 120)) fail(`${name}: with a room and what plays up the touchpad is ${pad} px`);
+      else ok(`${name}: with a room and what plays up the touchpad keeps ${pad} px`);
+    }
     else if (roomNote) fail(`${name}: a "join the room" strip on the Google TV app's page`);
     const shareTab = await page.$('.tab[data-page="share"]');
     if (kind === 'os') {
@@ -147,6 +156,15 @@ async function typing(browser, port, kind, phone) {
       if (!pw) fail(`${name}: after Go the password field opened no keyboard`);
       else if (pw !== 'password current-password 0') fail(`${name}: the password sheet is "${pw}"`);
       else ok(`${name}: the password field opens the keyboard with the saved password`);
+      // (the sign-in says where it is, names its button, and the eye shows the password on the phone)
+      const says = await page.evaluate(() => [document.querySelector('#kb-step')?.hidden ? '' : document.querySelector('#kb-step')?.textContent, document.querySelector('#kb-go')?.textContent.trim(), document.querySelector('#kb-note')?.textContent].join(' | '));
+      if (!says.startsWith('2 of 2 | Sign in | The TV shows dots')) fail(`${name}: the password sheet says "${says}"`); else ok(`${name}: the password sheet says "${says}"`);
+      await page.fill('#kb-in', 'hunter2');
+      await page.click('#kb-eye');
+      const seen = await page.$eval('#kb-in', (i) => i.type);
+      await page.click('#kb-eye');
+      const hid = await page.$eval('#kb-in', (i) => i.type);
+      if (seen !== 'text' || hid !== 'password') fail(`${name}: the eye turned the password ${seen}, then ${hid}`); else ok(`${name}: the eye shows the password and hides it again`);
     } else {
       await page.waitForSelector('#mic');
       await page.waitForFunction(() => document.querySelector('#now')?.textContent.includes('Netflix'), null, { timeout: 6000 }).catch(() => {});

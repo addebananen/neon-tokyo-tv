@@ -370,7 +370,8 @@ internal fun OsSearch(
                 }
                 // Under the keys, never an empty corner: the last searches that led somewhere while
                 // nothing is typed, and the titles that finish what is typed after (OK takes one)
-                val recents = remember(state.query.isEmpty()) { RecentSearches.list(context) }
+                var forgot by remember { mutableStateOf(0) }
+                val recents = remember(state.query.isEmpty(), forgot) { RecentSearches.list(context) }
                 val finishes = remember(state.query, state.results) {
                     val q = state.query.trim()
                     // (not the names the best match and the first row of posters already show:
@@ -399,7 +400,17 @@ internal fun OsSearch(
                         modifier = Modifier.padding(bottom = 4.dp)
                     )
                     words.forEach { w ->
-                        OsWordRow(w, recent = recentNow) {
+                        OsWordRow(
+                            w,
+                            recent = recentNow,
+                            // (held, a past search is forgotten, as Netflix's and the Apple TV's are)
+                            onHold = if (recentNow) ({
+                                android.util.Log.i("OsSearch", "forgot the search $w")
+                                RecentSearches.remove(context, w)
+                                forgot += 1
+                                Unit
+                            }) else null
+                        ) {
                             android.util.Log.i("OsSearch", "search for $w")
                             viewModel.onQueryChange(w)
                         }
@@ -547,12 +558,14 @@ internal fun OsSearch(
                     )
                     !searching && state.isDiscoverLoading && items.isEmpty() -> OsSearchNote("Finding something to watch…", null)
                     items.isEmpty() -> OsSearchNote(
-                        "Type a title, an actor or a genre",
-                        if (canSpeak) "Or press the mic key and say it" else null
+                        "Type a title, an actor or a wish",
+                        if (canSpeak) "Or press the mic key and say it: \u201Cfunny 90s films\u201D" else "Like \u201Cfunny 90s films\u201D"
                     )
                     else -> OsResults(
                         items = items,
-                        topHit = searching,
+                        // (a search read as a wish has no one best match: its head says what was
+                        // understood, "Comedy · 1990s · Under 2 h · Films", over the titles)
+                        topHit = searching && state.wish.isEmpty(),
                         person = topPerson,
                         fullHit = fullHit,
                         known = if (topPerson != null) known else emptyList(),
@@ -562,7 +575,7 @@ internal fun OsSearch(
                             onPersonClick(p.tmdbId, p.name)
                         },
                         // "Popular films", not a bare "Popular" that only repeats the chip lit above it
-                        title = if (searching) null else listOfNotNull(
+                        title = if (searching) state.wish.takeIf { it.isNotEmpty() }?.joinToString("  \u00B7  ") else listOfNotNull(
                             state.selectedCatalog?.catalogName?.let { name ->
                                 val kind = when (state.selectedType) { "movie" -> "films"; "series" -> "series"; else -> null }
                                 if (kind == null || name.contains(kind, ignoreCase = true) || name.contains("movie", ignoreCase = true)) name else "$name $kind"
@@ -612,7 +625,7 @@ private fun OsKey(key: String, onClick: () -> Unit, modifier: Modifier, label: S
             KEY_DELETE -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = ink, modifier = Modifier.size(18.dp))
             KEY_SPACE -> Text("space", color = ink, fontSize = 13.sp)
             KEY_PAGE -> Text(label ?: "&123", color = ink, fontSize = 13.sp)
-            else -> Text(key, color = ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            else -> Text(label ?: key, color = ink, fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -752,11 +765,13 @@ private fun OsAppHits(apps: List<com.lumera.app.launcher.InstalledApp>, onOpen: 
 @Composable
 private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (com.lumera.app.launcher.AnyGame) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
-        Text("GAMES", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.2.sp)
+        // (one heading style with People, Live TV and On TV below it: round 56 saw small caps here alone)
+        Text("Games", fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(14.dp))
         // (a row that scrolls with the focus and runs on to the screen's edge: a chip that didn't fit
-        // was cut mid-word at the page's margin, round 52)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
+        // was cut mid-word at the page's margin, round 52; it melts out there, round 56)
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp).hitRowFade(row)) {
             itemsIndexed(games) { i, g ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
@@ -794,7 +809,8 @@ private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Bo
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
         Text(label, fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(14.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp)) {
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp).hitRowFade(row)) {
             itemsIndexed(hits) { i, hit ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
@@ -1458,6 +1474,8 @@ internal fun OsNameKeys(
             else -> type(key)
         }
     }
+    // (the keys say what they type: capitals while the next letter starts a word, whole-OS round 55)
+    val upperNext = name.isEmpty() || name.endsWith(" ") || name.endsWith("-")
     // (the marks' page is shorter: its empty rows keep the last row where it is, as on search)
     val page = if (marks) NAME_MARKS else NAME_KEYS
     val grid = page.chunked(KEY_COLUMNS)
@@ -1493,7 +1511,8 @@ internal fun OsNameKeys(
                     } else {
                         OsKey(
                             key = key,
-                            label = if (key == KEY_PAGE) (if (marks) "abc" else "&123") else null,
+                            label = if (key == KEY_PAGE) (if (marks) "abc" else "&123")
+                                else if (upperNext && !marks && key.length == 1 && key[0].isLetter()) key.uppercase() else null,
                             onClick = { press(key) },
                             modifier = Modifier
                                 .weight(span)
@@ -1543,6 +1562,23 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier,
 }
 
 /** Runs [extra] past the right of its parent (into the page's margin), so a row is cut by the screen's edge. */
+/** A line of hits that runs on past the screen melts out over its last 96 dp (and in at its start once scrolled). */
+private fun Modifier.hitRowFade(row: androidx.compose.foundation.lazy.LazyListState): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = (96.dp.toPx() / size.width).coerceIn(0f, 0.5f)
+        val start = if (row.canScrollBackward) fade * 0.5f else 0f
+        val end = if (row.canScrollForward) 1f - fade else 1f
+        if (start > 0f || end < 1f) drawRect(
+            Brush.horizontalGradient(
+                0f to Color.Black.copy(alpha = if (start > 0f) 0f else 1f), start to Color.Black,
+                end to Color.Black, 1f to Color.Black.copy(alpha = if (end < 1f) 0f else 1f)
+            ),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+        )
+    }
+
 private fun Modifier.bleedEnd(extra: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
     val more = extra.roundToPx()
     val wide = if (constraints.hasBoundedWidth) constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + more) else constraints
@@ -1586,12 +1622,17 @@ internal object RecentSearches {
         val l = (listOf(q) + list(c).filterNot { it.equals(q, ignoreCase = true) }).take(5)
         prefs(c).edit().putString("recent", l.joinToString("\n")).apply()
     }
+    fun remove(c: android.content.Context, query: String) {
+        val l = list(c).filterNot { it.equals(query.trim(), ignoreCase = true) }
+        prefs(c).edit().putString("recent", l.joinToString("\n")).apply()
+    }
 }
 
 /** One word to search for under the keys: a past search (with its clock) or a title that finishes what is typed. */
 @Composable
-private fun OsWordRow(text: String, recent: Boolean, onClick: () -> Unit) {
+private fun OsWordRow(text: String, recent: Boolean, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val ink = if (focused) com.lumera.app.ui.theme.Glass.OnFocused else Color.White.copy(alpha = 0.78f)
     Row(
@@ -1605,6 +1646,17 @@ private fun OsWordRow(text: String, recent: Boolean, onClick: () -> Unit) {
             .clip(shape)
             .background(if (focused) com.lumera.app.ui.theme.Glass.PaneFocused else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
+            .then(if (onHold == null) Modifier else Modifier.onPreviewKeyEvent { e ->
+                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                if (!ok) return@onPreviewKeyEvent false
+                val n = e.nativeKeyEvent
+                when {
+                    e.type == KeyEventType.KeyDown && !held && (n.isLongPress || n.repeatCount >= 8) -> { held = true; onHold(); true }
+                    e.type == KeyEventType.KeyDown -> held
+                    e.type == KeyEventType.KeyUp && held -> { held = false; true }
+                    else -> false
+                }
+            })
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 10.dp)
     ) {
@@ -1615,7 +1667,12 @@ private fun OsWordRow(text: String, recent: Boolean, onClick: () -> Unit) {
             modifier = Modifier.size(16.dp)
         )
         Spacer(Modifier.width(10.dp))
-        Text(text, color = ink, fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = ink, fontFamily = GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        // (in focus, a past search says how it goes away)
+        if (focused && onHold != null) {
+            Spacer(Modifier.weight(1f))
+            Text("Hold OK to forget", color = ink.copy(alpha = 0.55f), fontFamily = GlassFamily, fontSize = 12.sp, maxLines = 1, softWrap = false)
+        }
     }
 }
 

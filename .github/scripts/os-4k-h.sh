@@ -91,7 +91,9 @@ h_shot cc-playing-queue
 hkey DPAD_DOWN DPAD_CENTER; sleep 5
 h_shot cc-playing-queued
 hoff
-adb logcat -d -s ControlCenter:I | grep -E "now playing|open " | tail -n 16 >> "$h_log"
+# (the whole walk's lines: its last 16 alone lost the first play/pause and Sound output once the
+# merged code logged a few more lines on the way, run 51412771373)
+adb logcat -d -s ControlCenter:I | grep -E "now playing|open " | tail -n 120 >> "$h_log"
 grep -q "now playing: Scrub" "$h_log" || fail "Now Playing: Up never gave the time line the focus"
 grep -q "now playing: seek ahead" "$h_log" || fail "Now Playing: Right on the time line never stepped ahead"
 grep -q "now playing: Like" "$h_log" || fail "Now Playing: OK on the app's own like button did nothing"

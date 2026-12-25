@@ -92,6 +92,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -289,6 +291,9 @@ fun BasePlayerScaffold(
     var showAudioDelayBar by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(PlayerPrefs.statsOn(context)) }
     var sleepAfterThis by remember { mutableStateOf(false) }
+    // Neon Tokyo OS: a sleep timer in minutes too (30, 60, 90), its end on the elapsed clock
+    var sleepMinutes by remember { mutableIntStateOf(0) }
+    var sleepAt by remember { mutableLongStateOf(0L) }
     var goodNight by remember { mutableStateOf(false) }
     var noticeText by remember { mutableStateOf<String?>(null) }
     var noticeSignal by remember { mutableIntStateOf(0) }
@@ -456,6 +461,25 @@ fun BasePlayerScaffold(
         playbackController.pause()
         delay(3_500L)
         onSleepNow?.invoke()
+    }
+
+    // The timer's minute: a word a minute before, then the same good night as after this one
+    // (critic film round 22: Netflix's and Plex's sleep timers)
+    LaunchedEffect(sleepAt) {
+        if (sleepAt == 0L) return@LaunchedEffect
+        val warnIn = sleepAt - 60_000L - android.os.SystemClock.elapsedRealtime()
+        if (warnIn > 0L) {
+            delay(warnIn)
+            notify("The TV sleeps in a minute")
+        }
+        delay((sleepAt - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+        if (goodNight) return@LaunchedEffect
+        android.util.Log.i("NeonFilm", "sleep timer: good night after $sleepMinutes min")
+        goodNight = true
+        delay(2_800L)
+        playbackController.pause()
+        delay(3_500L)
+        if (goodNight) onSleepNow?.invoke()
     }
 
     val shouldShowNextEpisode = autoplayEnabled &&
@@ -678,6 +702,8 @@ fun BasePlayerScaffold(
                 // Still awake: the film comes back
                 goodNight = false
                 sleepAfterThis = false
+                sleepAt = 0L
+                sleepMinutes = 0
                 playbackController.play()
             }
             showAudioDelayBar -> {
@@ -1610,7 +1636,11 @@ fun BasePlayerScaffold(
                 // Neon Tokyo OS: a little faster or slower, the voices kept at their own pitch (not
                 // while the sound goes to the soundbar as it is: nothing on the box can stretch it)
                 if (com.lumera.app.os.NeonOs.active && !isTrailer && !passthrough) add(PanelItem("speed", "Speed", osSpeedLabel(uiState.playbackSpeed)))
-                add(PanelItem("sleep", "Sleep", if (sleepAfterThis) "After this ${if (mediaType.equals("series", true)) "episode" else "film"}" else "Off"))
+                add(PanelItem("sleep", "Sleep", when {
+                    sleepAfterThis -> "After this ${if (mediaType.equals("series", true)) "episode" else "film"}"
+                    sleepAt > 0L -> "In ${((sleepAt - android.os.SystemClock.elapsedRealtime()) / 60_000L + 1).coerceAtLeast(1L)} min"
+                    else -> "Off"
+                }))
                 if (cinemaLightsAvailable) add(PanelItem("lights", "Cinema lights", if (cinemaLightsOn) "On · lights dim while it plays" else "Off"))
                 add(PanelItem("stats", "Technical info", if (showStats) "On" else "Off"))
             }
@@ -1651,8 +1681,29 @@ fun BasePlayerScaffold(
                         playbackController.setPlaybackSpeed(steps[(at + 1).mod(steps.size)])
                     }
                     "sleep" -> {
-                        sleepAfterThis = !sleepAfterThis
-                        if (sleepAfterThis) notify("The TV sleeps after this ${if (mediaType.equals("series", true)) "episode" else "film"}")
+                        val one = if (mediaType.equals("series", true)) "episode" else "film"
+                        if (!com.lumera.app.os.NeonOs.active) {
+                            sleepAfterThis = !sleepAfterThis
+                            if (sleepAfterThis) notify("The TV sleeps after this $one")
+                        } else {
+                            // OS: Off, after this one, then 30, 60 and 90 minutes, and Off again
+                            val next = when {
+                                sleepAfterThis -> 30
+                                sleepMinutes == 30 -> 60
+                                sleepMinutes == 60 -> 90
+                                sleepMinutes == 90 -> 0
+                                else -> -1
+                            }
+                            sleepAfterThis = next == -1
+                            sleepMinutes = next.coerceAtLeast(0)
+                            sleepAt = if (next > 0) android.os.SystemClock.elapsedRealtime() + next * 60_000L else 0L
+                            android.util.Log.i("NeonFilm", "sleep: ${if (next == -1) "after this" else if (next == 0) "off" else "$next min"}")
+                            notify(when (next) {
+                                -1 -> "The TV sleeps after this $one"
+                                0 -> "Sleep timer off"
+                                else -> "The TV sleeps in $next min"
+                            })
+                        }
                     }
                     "lights" -> onCinemaLightsChange?.invoke(!cinemaLightsOn)
                     "match" -> {
@@ -1714,9 +1765,11 @@ fun BasePlayerScaffold(
             visible = noticeText != null && !goodNight,
             enter = fadeIn(tween(200)),
             exit = fadeOut(tween(300)),
+            // (OS: its end on the player's keyline with the buttons and the clock, critic film
+            // round 22: it ended 31 px past them)
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 28.dp, end = 32.dp)
+                .padding(top = 28.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 32.dp)
         ) {
             noticeText?.let { PlayerNoticePill(it, accent) }
         }
@@ -2436,15 +2489,24 @@ private fun OsPlayerControls(
             Spacer(modifier = Modifier.height(6.dp))
             Box(Modifier.osRise(enter, 0.18f)) { OsTimeRow(currentPositionMs, durationMs) }
             // A series says where its other episodes are: one press down (critic round 1)
-            if (showEpisodesControl || onShowScenes != null) Text(
-                if (showEpisodesControl) "▼  Episodes" else "▼  Scenes",
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
-                color = Color.White.copy(alpha = 0.5f),
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp).osRise(enter, 0.22f)
-            )
+            // (its room kept with no line in it, so the bar stands on one line in every state: with
+            // the line or without, the seek strip and the pause screen it moved 24 px, critic film
+            // round 22)
+            Box(Modifier.fillMaxWidth().height(OsHintRoom), contentAlignment = Alignment.BottomCenter) {
+                if (showEpisodesControl || onShowScenes != null) Text(
+                    if (showEpisodesControl) "▼  Episodes" else "▼  Scenes",
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
+                    color = Color.White.copy(alpha = 0.5f),
+                    maxLines = 1,
+                    modifier = Modifier.osRise(enter, 0.22f)
+                )
+            }
         }
     }
 }
+
+/** The "▼ Scenes" / "▼ Episodes" line's room under the controls' times, kept with no line in it. */
+internal val OsHintRoom = 18.dp
 
 /**
  * One step of the controls' cascade: rises 14 dp into place and fades in, starting [at] (0..1 of
@@ -2580,14 +2642,25 @@ private fun BoxScope.OsScenesStrip(
             for (at in stills) {
                 if (t.tried(at)) continue
                 t.request(at)
-                kotlinx.coroutines.withTimeoutOrNull(6_000L) { t.version.first { t.tried(at) } }
+                // (a slow decoder takes up to 7 s on a spot; the first also opens the source)
+                kotlinx.coroutines.withTimeoutOrNull(9_000L) { t.version.first { t.tried(at) } }
             }
-            android.util.Log.i("NeonMoments", "scenes: ${stills.count { t.frameAt(it) != null }} of $count stills")
+            android.util.Log.i(
+                "NeonMoments",
+                "scenes: ${stills.count { t.frameAt(it) != null }} of $count stills" + if (t.broken) " (pictures off for this source)" else ""
+            )
         }
         val playing = remember { starts.indexOfLast { it <= atMs() }.coerceAtLeast(0) }
         val requesters = remember { List(count) { FocusRequester() } }
-        val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (playing - 1).coerceAtLeast(0))
+        // (the scene playing on the key line, under the label: one before it there left a sliver
+        // at the screen's edge and the tiles 10 px off the label's line, critic film round 22)
+        val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = playing)
         LaunchedEffect(Unit) { delay(90); runCatching { requesters[playing].requestFocus() } }
+        // Where the film is, kept in sight over the strip as on the controls (round 22: the bar and
+        // the time went as the scenes came)
+        val now by androidx.compose.runtime.produceState(atMs()) {
+            while (true) { delay(500); value = atMs() }
+        }
         Box(
             Modifier
                 .fillMaxWidth()
@@ -2595,16 +2668,38 @@ private fun BoxScope.OsScenesStrip(
                 .padding(top = 64.dp, bottom = 44.dp)
         ) {
             Column {
-                Text(
-                    "SCENES",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, fontSize = 12.sp),
-                    color = Color.White.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(start = PlayerEdge, bottom = 12.dp)
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = PlayerEdge, end = PlayerEdge, bottom = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "SCENES",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, fontSize = 12.sp),
+                        color = Color.White.copy(alpha = 0.6f)
+                    )
+                    Spacer(Modifier.width(18.dp))
+                    Text(formatTime(now), style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.78f), maxLines = 1)
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.22f))
+                    ) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth((now.toFloat() / durationMs).coerceIn(0f, 1f)).background(Color.White.copy(alpha = 0.9f)))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text("\u2212" + formatTime((durationMs - now).coerceAtLeast(0L)), style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.78f), maxLines = 1)
+                }
                 androidx.compose.foundation.lazy.LazyRow(
                     state = list,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = PlayerEdge),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    // (nothing left of the key line: the scene before it showed there as a sliver)
+                    modifier = Modifier.drawWithContent {
+                        clipRect(left = PlayerEdge.toPx() - 8.dp.toPx()) { this@drawWithContent.drawContent() }
+                    }
                 ) {
                     items(count) { i ->
                         val frame = remember(version, thumbnailer) { thumbnailer?.frameAt(stills[i])?.asImageBitmap() }
@@ -2706,7 +2801,8 @@ private fun BoxScope.OsTrackPopover(
         ),
         exit = fadeOut(tween(180)),
         // (12 dp clear of the buttons: it stood on them, critic film round 4)
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = PlayerEdge, bottom = 178.dp)
+        // (20 dp clear of the buttons' tops: at 178 dp it still covered them by 8, critic film round 22)
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = PlayerEdge, bottom = 200.dp)
     ) {
         val rows = remember(tracks, audio) {
             if (audio) tracks.map { OsChoice(it.id, it.label.ifBlank { it.language ?: "Track" }, it.audioFormat) }
@@ -2773,13 +2869,14 @@ private fun BoxScope.OsTrackPopover(
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                if (phoneJoined) "Phone connected" else "Scan with the phone's camera",
+                                // (in the search's words and order: what the phone is for, then how, critic film round 22)
+                                if (phoneJoined) "Phone connected" else "Send subtitles from your phone",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                                 color = if (phoneJoined) Color(0xFF0AB4CF) else Color.White.copy(alpha = 0.92f)
                             )
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                if (phoneJoined) "Pick an .srt file there, and it comes on here" else "On the TV's Wi-Fi, then pick an .srt file",
+                                if (phoneJoined) "Pick an .srt file there, and it comes on here" else "Scan with your phone\u2019s camera, then pick an .srt file",
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
                                 color = Color.White.copy(alpha = 0.6f)
                             )
@@ -3181,7 +3278,9 @@ private fun SeekOverlay(
                         1f to OsShade.copy(alpha = 0.76f)
                     )
                 )
-                .padding(start = PlayerEdge, end = PlayerEdge, top = 64.dp, bottom = 40.dp)
+                // (the controls' 40 dp and their hint line's room under the times: the bar on the
+                // controls' own line, critic film round 22)
+                .padding(start = PlayerEdge, end = PlayerEdge, top = 64.dp, bottom = 40.dp + OsHintRoom)
         ) {
             if (previewing) {
                 SeekPreviewBubble(
@@ -4844,7 +4943,7 @@ private fun BoxScope.SelectionSidePanel(
         // opaque black slab beside rounded glass popovers)
         card = com.lumera.app.os.NeonOs.active,
         // (over its button, 12 dp clear of the row, as the subtitle popover stands)
-        cardBottom = if (com.lumera.app.os.NeonOs.active) 178.dp else null,
+        cardBottom = if (com.lumera.app.os.NeonOs.active) 200.dp else null,
         panelPadding = if (com.lumera.app.os.NeonOs.active) androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 16.dp)
             else androidx.compose.foundation.layout.PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 0.dp),
         enter = slideInHorizontally(

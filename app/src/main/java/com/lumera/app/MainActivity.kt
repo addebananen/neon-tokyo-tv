@@ -1509,7 +1509,9 @@ class MainActivity : ComponentActivity() {
                                                     com.lumera.app.livetv.LiveTvScreen(
                                                         currentProfile = currentProfile,
                                                         entryRequester = liveTvEntryRequester,
-                                                        drawerRequester = drawerRequesters[NavDestination.LiveTv]!!
+                                                        drawerRequester = drawerRequesters[NavDestination.LiveTv]!!,
+                                                        // (the box's recordings play in Neon's own film player, as a file)
+                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null
                                                     )
                                                 }
                                                 NavDestination.Watchlist -> {
@@ -1690,7 +1692,9 @@ class MainActivity : ComponentActivity() {
                                                     com.lumera.app.livetv.LiveTvScreen(
                                                         currentProfile = currentProfile,
                                                         entryRequester = liveTvEntryRequester,
-                                                        drawerRequester = drawerRequesters[NavDestination.LiveTv]!!
+                                                        drawerRequester = drawerRequesters[NavDestination.LiveTv]!!,
+                                                        // (the box's recordings play in Neon's own film player, as a file)
+                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null
                                                     )
                                                 }
                                                 NavDestination.Watchlist -> {

@@ -57,6 +57,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.ThumbDown
@@ -585,30 +587,19 @@ private fun DetailsScreenBody(
             if (com.lumera.app.os.NeonOs.active) {
                 LaunchedEffect(currentMovie.id, pageHasFocus) { viewModel.refreshRating() }
             }
-            if (osRateMenu) {
-                val rated by viewModel.rating.collectAsState()
-                com.lumera.app.livetv.ChoiceDialog(
-                    title = currentMovie.name,
-                    subtitle = when (rated) {
-                        2 -> "You loved it"
-                        1 -> "You liked it"
-                        -1 -> "Not for you"
-                        else -> "How was it?"
-                    } + "  ·  Your rows follow what you say",
-                    // (the one said is left out: picking it again would do nothing)
-                    // (in the order the title menu and the film end give them, Not for me first,
-                    // critic film round 20)
-                    choices = buildList<Pair<String, () -> Unit>> {
-                        if (rated != -1) add("Not for me" to { viewModel.rate(-1) })
-                        if (rated != 1) add("Like it" to { viewModel.rate(1) })
-                        if (rated != 2) add("Love it" to { viewModel.rate(2) })
-                        if (rated != 0) add("Remove rating" to { viewModel.rate(0) })
-                    },
-                    // (unrated, the focus starts on "Like it", the likeliest answer, critic film round 21)
-                    focusIndex = if (rated == 0) 1 else 0,
-                    onDismiss = { osRateMenu = false }
-                )
+            // (Neon Tokyo OS: the Rate button opens in place into the three answers the title menu
+            // and the film's end give, side by side; a menu over the page covered the button it
+            // came from and listed them as lines, critic film round 21)
+            val osRateRequester = remember { FocusRequester() }
+            var osRateRefocus by remember { mutableStateOf(false) }
+            LaunchedEffect(osRateMenu) {
+                if (!osRateMenu && osRateRefocus) {
+                    osRateRefocus = false
+                    delay(40)
+                    runCatching { osRateRequester.requestFocus() }
+                }
             }
+            LaunchedEffect(Unit) { viewModel.loadSpoilers() }
             osEpisodeMenu?.let { ep ->
                 val seen = state.episodeProgressMap["S${ep.season}:E${ep.episode}"]?.watched == true
                 val behind = remember(ep, currentMovie.videos, state.episodeProgressMap) {
@@ -623,6 +614,10 @@ private fun DetailsScreenBody(
                         add("Choose a source" to { osPlayEpisode(ep, choose = true) })
                         add((if (seen) "Mark as unwatched" else "Mark as watched") to { viewModel.toggleEpisodeWatched(ep) })
                         if (behind) add("Mark watched up to here" to { viewModel.markWatchedUpTo(ep) })
+                        // (this profile's choice for every series: the stills and stories of what
+                        // lies ahead kept back, Plex's spoiler-free episodes, critic film round 22)
+                        val hiding = OsSpoilers.hidden.value
+                        add((if (hiding) "Show stories of episodes ahead" else "Hide stories of episodes ahead") to { viewModel.setSpoilersHidden(!hiding) })
                     },
                     onDismiss = { osEpisodeMenu = null }
                 )
@@ -745,6 +740,22 @@ private fun DetailsScreenBody(
                             color = textColor.copy(alpha = 0.95f)
                         )
                     }
+                    // (Neon Tokyo OS: a film not out yet says its day, in the cyan the next
+                    // episode of a series is said in: "Out 13 Feb")
+                    if (com.lumera.app.os.NeonOs.active && currentMovie.type == "movie") {
+                        val comingDay = remember(currentMovie.id, currentMovie.released) {
+                            com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id])
+                        }
+                        comingDay?.let {
+                            MetaDot(textColor)
+                            Text(
+                                text = com.lumera.app.os.OsComingSoon.outLine(it),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f)),
+                                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f),
+                                maxLines = 1
+                            )
+                        }
+                    }
 
                     ageRating?.let {
                         MetaDot(textColor)
@@ -769,6 +780,18 @@ private fun DetailsScreenBody(
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                             color = textColor.copy(alpha = 0.95f)
                         )
+                        // (and when it goes on, "S2 E5 on Friday" or "New episode", in the OS's
+                        // cyan, critic film round 21)
+                        val airing = remember(currentMovie.videos) { osNextAiring(currentMovie.videos) }
+                        airing?.let {
+                            MetaDot(textColor)
+                            Text(
+                                text = it.line,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f)),
+                                color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f),
+                                maxLines = 1
+                            )
+                        }
                     }
                     runtimeMin?.takeIf { osSeasons == 0 && !(com.lumera.app.os.NeonOs.active && currentMovie.type == "series") }?.let {
                         MetaDot(textColor)
@@ -782,7 +805,12 @@ private fun DetailsScreenBody(
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                             color = textColor.copy(alpha = 0.95f)
                         )
-                        if (currentMovie.type == "movie" && it in 20..400) {
+                        // (OS: not for a film that isn't out yet: "Out tomorrow · … · Ends at 17:28" said
+                        // when a film no one can play would end)
+                        val notOut = com.lumera.app.os.NeonOs.active && remember(currentMovie.id, currentMovie.released) {
+                            com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id]) != null
+                        }
+                        if (currentMovie.type == "movie" && it in 20..400 && !notOut) {
                             // A film already started ends when what is left of it has played
                             val leftMs = state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
                             // (Neon Tokyo OS: one separator through the whole line, as Home's hero)
@@ -825,10 +853,12 @@ private fun DetailsScreenBody(
                     heading = currentMovie.name,
                     // (in the hero's order and words, "Film · Science Fiction · 2024", round 13, and
                     // with its length and IMDb as the hero has them: the sheet dropped both, round 19)
+                    // (and its age mark, as the page's line has it, round 22: "PG-13" was dropped)
                     subheading = listOfNotNull(
                         if (type == "series") "Series" else "Film",
                         currentMovie.genres?.firstOrNull()?.takeIf { it.isNotBlank() },
                         currentMovie.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
+                        ageRating?.takeIf { it.isNotBlank() },
                         runtimeMin?.takeIf { type != "series" && it > 0 }?.let { m -> if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" },
                         currentMovie.imdbRating?.takeIf { it.isNotBlank() }?.let { "IMDb $it" }
                     ).joinToString("  ·  "),
@@ -985,7 +1015,12 @@ private fun DetailsScreenBody(
                         )
 
                         if (com.lumera.app.os.NeonOs.active) {
-                            OsRateButton(viewModel.rating.collectAsState().value) { osRateMenu = true }
+                            val rated = viewModel.rating.collectAsState().value
+                            if (osRateMenu) OsRateInline(
+                                rated,
+                                onRate = { viewModel.rate(it) },
+                                onClose = { back -> osRateRefocus = back; osRateMenu = false }
+                            ) else OsRateButton(rated, Modifier.focusRequester(osRateRequester)) { osRateMenu = true }
                         }
 
                         if (resumePlaybackId != null) {
@@ -997,6 +1032,14 @@ private fun DetailsScreenBody(
                         }
                     }
                 } else {
+                    // Neon Tokyo OS: a film not out yet asks to be told when it is, in Play's place
+                    // (held, the sources all the same); what it has not got (a tick, a rating)
+                    // waits until then (critic film round 21: nothing looked ahead)
+                    val osCtx = LocalContext.current
+                    val osComingDay = if (com.lumera.app.os.NeonOs.active) remember(currentMovie.id, currentMovie.released) {
+                        com.lumera.app.os.OsComingSoon.comingDay(currentMovie.released ?: com.lumera.app.os.OsComingSoon.known[currentMovie.id])
+                    } else null
+                    LaunchedEffect(osComingDay) { if (osComingDay != null) com.lumera.app.os.OsComingSoon.load(osCtx) }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.onPreviewKeyEvent { event ->
@@ -1014,7 +1057,23 @@ private fun DetailsScreenBody(
                             pendingPlaybackTitle = currentMovie.name
                             viewModel.loadStreams(type, streamId, currentMovie.name, autoSelectSource = true, rememberSourceSelection = rememberSourceSelection)
                         }
-                        ExpandableIconButton(
+                        if (osComingDay != null) {
+                            val waiting = com.lumera.app.os.OsComingSoon.list.any { it.id == currentMovie.id }
+                            ExpandableIconButton(
+                                label = if (waiting) "We\u2019ll tell you" else "Notify me",
+                                icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                isActive = waiting,
+                                alwaysLabel = true,
+                                modifier = Modifier.focusRequester(firstButtonFocusRequester),
+                                onClick = { com.lumera.app.os.OsComingSoon.toggle(osCtx, currentMovie.id, "movie", currentMovie.name, osComingDay) },
+                                onHold = {
+                                    pendingPlaybackId = streamId
+                                    pendingPlaybackType = type
+                                    pendingPlaybackTitle = currentMovie.name
+                                    viewModel.loadStreams(type, streamId, currentMovie.name, forceSourcePicker = true, autoSelectSource = autoSelectSource, rememberSourceSelection = rememberSourceSelection)
+                                }
+                            )
+                        } else ExpandableIconButton(
                             label = if (resumePlaybackId != null) "Resume" else "Play",
                             icon = Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
@@ -1044,7 +1103,7 @@ private fun DetailsScreenBody(
                             )
                         }
 
-                        ExpandableIconButton(
+                        if (osComingDay == null) ExpandableIconButton(
                             label = if (state.isMovieWatched) "Watched" else "Mark as watched",
                             // (Neon Tokyo OS: a tick in a ring, filled once seen; "+" is for adding
                             // to a list everywhere else, critic round 1)
@@ -1062,8 +1121,13 @@ private fun DetailsScreenBody(
                             onClick = { viewModel.toggleWatchlist() }
                         )
 
-                        if (com.lumera.app.os.NeonOs.active) {
-                            OsRateButton(viewModel.rating.collectAsState().value) { osRateMenu = true }
+                        if (com.lumera.app.os.NeonOs.active && osComingDay == null) {
+                            val rated = viewModel.rating.collectAsState().value
+                            if (osRateMenu) OsRateInline(
+                                rated,
+                                onRate = { viewModel.rate(it) },
+                                onClose = { back -> osRateRefocus = back; osRateMenu = false }
+                            ) else OsRateButton(rated, Modifier.focusRequester(osRateRequester)) { osRateMenu = true }
                         }
 
                         if (resumePlaybackId != null) {
@@ -1120,7 +1184,8 @@ private fun DetailsScreenBody(
                         upRequester = firstButtonFocusRequester,
                         onPlay = { osPlayEpisode(it, choose = false) },
                         onHold = { osEpisodeMenu = it },
-                        modifier = Modifier.padding(top = 12.dp)
+                        modifier = Modifier.padding(top = 12.dp),
+                        hideAhead = OsSpoilers.hidden.value
                     )
                 }
             }
@@ -1319,7 +1384,17 @@ private fun DetailsScreenBody(
                 // Neon Tokyo OS: the title's facts at the foot of its page
                 if (com.lumera.app.os.NeonOs.active && enrichment != null) {
                     item(key = "os_information") {
-                        OsInformation(enrichment, series = type == "series", modifier = Modifier.padding(top = 28.dp))
+                        val osBestWords = remember(state.bestSource) {
+                            state.bestSource?.labels?.filterNot { osSourceChipOnly(it) }?.joinToString("  ·  ")?.takeIf { it.isNotBlank() }
+                        }
+                        val osSubWords = remember(state.addonSubtitles) { osSubtitleLanguages(state.addonSubtitles.map { it.lang }) }
+                        OsInformation(
+                            enrichment,
+                            series = type == "series",
+                            modifier = Modifier.padding(top = 28.dp),
+                            bestSource = osBestWords,
+                            subtitles = osSubWords
+                        )
                     }
                 }
 
@@ -1452,7 +1527,13 @@ private fun DetailsScreenBody(
  * Neon Tokyo OS: the title page's rating button: "Rate" with an open thumb until the profile has
  * said, then what it said ("Love it" with a heart, "Like it", "Not for me"), lit as chosen.
  */
-/** The remote's round OK key, with three quarters of a ring round it for a hold. */
+/** How far a hold on the page's main button has come (0..1), for the OK mark's ring to fill. */
+private val osHoldShown = androidx.compose.runtime.mutableFloatStateOf(0f)
+
+/**
+ * The remote's round OK key in a whole thin ring; held, the ring fills with cyan as the button
+ * does (three quarters of a ring at rest read as a loading spinner, critic film round 22).
+ */
 @Composable
 private fun OsHoldOkMark() {
     Box(
@@ -1461,12 +1542,15 @@ private fun OsHoldOkMark() {
             .size(26.dp)
             .drawBehind {
                 val ring = 1.5.dp.toPx()
+                val inset = androidx.compose.ui.geometry.Offset(ring / 2f, ring / 2f)
+                val box = androidx.compose.ui.geometry.Size(size.width - ring, size.height - ring)
                 drawCircle(Color(0xFF2B3446), radius = size.minDimension / 2f - ring * 1.6f)
-                drawArc(
-                    Color.White.copy(alpha = 0.75f), startAngle = -90f, sweepAngle = 270f, useCenter = false,
-                    topLeft = androidx.compose.ui.geometry.Offset(ring / 2f, ring / 2f),
-                    size = androidx.compose.ui.geometry.Size(size.width - ring, size.height - ring),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(ring, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(Color.White.copy(alpha = 0.3f), radius = (size.minDimension - ring) / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(ring))
+                val held = osHoldShown.floatValue
+                if (held > 0f) drawArc(
+                    com.lumera.app.ui.components.NeonPalette.Cyan, startAngle = -90f, sweepAngle = 360f * held, useCenter = false,
+                    topLeft = inset, size = box,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(ring * 1.4f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 )
             }
     ) {
@@ -1474,8 +1558,43 @@ private fun OsHoldOkMark() {
     }
 }
 
+/**
+ * Neon Tokyo OS: the Rate button opened in place, "Not for me", "Like it", "Love it" as the title
+ * menu and the film's end give them, the focus on the one said (unsaid: "Like it"). A choice or
+ * Back closes it onto the Rate button ([onClose] true); the focus going on along the row closes
+ * it where it went (false).
+ */
 @Composable
-private fun OsRateButton(rating: Int, onClick: () -> Unit) {
+private fun OsRateInline(rating: Int, onRate: (Int) -> Unit, onClose: (Boolean) -> Unit) {
+    val first = remember { FocusRequester() }
+    var had by remember { mutableStateOf(false) }
+    // (closed by a choice or Back: the focus leaving as the answers go must not close it again)
+    var done by remember { mutableStateOf(false) }
+    fun close(back: Boolean) { if (!done) { done = true; onClose(back) } }
+    LaunchedEffect(Unit) {
+        delay(40)
+        runCatching { first.requestFocus() }
+    }
+    com.lumera.app.ui.player.os.OsRateButtons(
+        rating = rating,
+        onRate = { key -> android.util.Log.i("NeonRatings", "rated on the page: $key"); onRate(key); close(true) },
+        wide = true,
+        modifier = Modifier
+            .onFocusChanged { f ->
+                if (f.hasFocus) had = true
+                else if (had) close(false)
+            }
+            .onPreviewKeyEvent { e ->
+                if (e.key != Key.Back && e.key != Key.Escape) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyUp) close(true)
+                true
+            },
+        modifierOf = { key -> if (key == (if (rating == 0) 1 else rating)) Modifier.focusRequester(first) else Modifier }
+    )
+}
+
+@Composable
+private fun OsRateButton(rating: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     ExpandableIconButton(
         // (the rating's own words, as the film's end and the title menu say them, critic film round 19)
         label = when (rating) { 2 -> "Love it"; 1 -> "Like it"; -1 -> "Not for me"; else -> "Rate" },
@@ -1489,7 +1608,7 @@ private fun OsRateButton(rating: Int, onClick: () -> Unit) {
         },
         isActive = rating != 0,
         // (the CI walks to it by this line)
-        modifier = Modifier.onFocusChanged { if (it.isFocused) android.util.Log.i("NeonRatings", "rate button in focus ($rating)") },
+        modifier = modifier.onFocusChanged { if (it.isFocused) android.util.Log.i("NeonRatings", "rate button in focus ($rating)") },
         onClick = { android.util.Log.i("NeonRatings", "rate menu opened ($rating)"); onClick() }
     )
 }
@@ -1513,6 +1632,10 @@ private fun ExpandableIconButton(
     var holdDone by remember { mutableStateOf(false) }
     // The fill that shows a hold shows on a white glass button too
     val holdTint = if (isGlass) Glass.OnFocused else Color.White
+    // (OS: the hold shown on the "Hold for all N sources" mark too)
+    if (onHold != null && com.lumera.app.os.NeonOs.active) LaunchedEffect(holdFill) {
+        androidx.compose.runtime.snapshotFlow { holdFill.value }.collect { osHoldShown.floatValue = it }
+    }
     val holdModifier = if (onHold == null) Modifier else Modifier
         .onPreviewKeyEvent { event ->
             if (event.key != Key.DirectionCenter && event.key != Key.Enter && event.key != Key.NumPadEnter) return@onPreviewKeyEvent false
@@ -2029,13 +2152,14 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
     // (OS: a logo that would not read in white on the tile, too thin or with no clear ground,
     // gives way to the company's name in words, critic film rounds 14 and 15)
     var logoUnread by remember(studio.logo) { mutableStateOf(false) }
-    // (a name in words gets a wider tile, so "Michael De Luca Productions" stands whole on its two
-    // lines: at 140 dp it read "Luca Producti…")
-    val asWords = osGlass && (studio.logo == null || logoUnread)
+    // (a name in words needs 184 dp, so "Michael De Luca Productions" stands whole on its two
+    // lines: at 140 dp it read "Luca Producti…"; in the OS every tile has that width)
 
     Box(
         modifier = modifier
-            .width(if (asWords) 184.dp else 140.dp)
+            // (OS: one width for every tile, logo or words, so the row reads as one even line:
+            // 184 beside 140 read as two kinds, critic film round 21)
+            .width(if (osGlass) 184.dp else 140.dp)
             .height(56.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(12.dp))

@@ -265,11 +265,19 @@ wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || warn "the film app
 # cleared task did not do it (MainActivity is singleTask: LaunchState UNKNOWN), nor did Back,
 # which the film app's menu takes and its profile page wants twice within 700 ms (round 10), nor
 # "don't keep activities" put by the shell, which the system reads only as it starts (run 544):
-# the health probe finishes it)
+# the health probe finishes it). Android's settings come in front first: Android times a start
+# only as a switch from another process, and Home lives in the film app's own (run 559's probe did
+# finish the screen, yet with Home still showing the start came back UNKNOWN, untimed)
 start_home > /dev/null; sleep 3
-adb shell am broadcast -a com.neontokyo.os.HEALTH --es do finish --es screen com.lumera.app.MainActivity > /dev/null 2>&1; sleep 3
-adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -qE "Hist #[0-9]+: ActivityRecord\{[^}]*com.lumera.app.MainActivity" \
-  && warn "the film app's screen was still there behind Home before its second start"
+adb shell am start -W -a android.settings.SETTINGS > /dev/null 2>&1; sleep 3
+case "$(resumed)" in *"$PKG"/*) warn "Android's settings did not come in front of the OS for the film app's second start" ;; esac
+adb shell am broadcast -a com.neontokyo.os.HEALTH --es do finish --es screen com.lumera.app.MainActivity > /dev/null 2>&1
+still=1
+for _ in 1 2 3 4 5 6 7 8; do
+  sleep 1
+  adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -qE "Hist #[0-9]+: ActivityRecord\{[^}]*com.lumera.app.MainActivity" || { still=0; break; }
+done
+[ "$still" = 1 ] && warn "the film app's screen was still there 8 s after the probe finished it, before its second start"
 r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_warm=$(total "$r")
 echo "$r" > "$OUT/health-start-films-again.txt"
 films_state=$(echo "$r" | sed -n 's/^LaunchState: \([A-Z]*\).*/\1/p' | head -n 1)

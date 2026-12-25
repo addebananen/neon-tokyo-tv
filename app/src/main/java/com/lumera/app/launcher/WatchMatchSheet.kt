@@ -330,8 +330,11 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             // line across the column, and how many said yes at the right (round 53: posters
                             // side by side cut the titles after six letters and broke "said yes" in two)
                             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                                val shown = closest.take(3)
-                                val rowH = ((maxHeight - 8.dp * (shown.size - 1)) / shown.size).coerceIn(40.dp, 60.dp)
+                                // (only the rows that fit whole: a third squeezed under the column's end came out
+                                // shorter, its poster narrower and its title out of line, round 56)
+                                val fits = ((maxHeight + 8.dp) / (44.dp + 8.dp)).toInt().coerceIn(1, 3)
+                                val shown = closest.take(fits)
+                                val rowH = ((maxHeight - 8.dp * (shown.size - 1)) / shown.size).coerceIn(44.dp, 60.dp)
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     shown.forEach { (t, yes) -> CloseRow(t, yes, inRoom, rowH) }
                                 }

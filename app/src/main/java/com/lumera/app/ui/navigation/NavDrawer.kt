@@ -174,6 +174,13 @@ fun NavDrawer(
         com.lumera.app.ui.components.NoiseOverlay(modifier = Modifier.zIndex(1.6f))
 
         // LAYER 4: Interactive Drawer
+        // (Neon Tokyo OS: under a menu over the page the rail goes back with the page, so the menu
+        // is the one lit thing: it stood at full white beside the dimmed page, whole-OS round 55)
+        val railBack by animateFloatAsState(
+            targetValue = if (com.lumera.app.os.NeonOs.active && OsRailDim.depth.intValue > 0) 0.28f else 1f,
+            label = "RailBack",
+            animationSpec = tween(220)
+        )
         Box(
             modifier = Modifier
                 .animatedWidth(width)
@@ -181,7 +188,7 @@ fun NavDrawer(
                 .zIndex(2f)
                 // (hidden: the page stands alone; the menu stays composed, so its requesters
                 // never throw, but isn't drawn, and the page doesn't send the focus to it)
-                .graphicsLayer { alpha = if (hidden) 0f else 1f }
+                .graphicsLayer { alpha = if (hidden) 0f else railBack }
                 .onFocusChanged { isMenuFocused = it.hasFocus }
                 .padding(top = 30.dp, bottom = 30.dp)
         ) {
@@ -608,6 +615,23 @@ fun ProfileAvatarItem(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: how many menus stand over the page now (the title menu, a choice sheet); while
+ * any does, the rail dims with the page under it.
+ */
+object OsRailDim {
+    val depth = androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** Holds the rail dimmed while the calling menu is on screen. */
+    @Composable
+    fun While() {
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            depth.intValue++
+            onDispose { depth.intValue = (depth.intValue - 1).coerceAtLeast(0) }
         }
     }
 }
