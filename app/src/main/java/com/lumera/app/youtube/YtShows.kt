@@ -2,15 +2,18 @@ package com.lumera.app.youtube
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Neon Tokyo OS: the shows followed on this TV, a series, a course, a documentary in parts, each
  * as one thing: Home's "Your series", and a page of its episodes in their order, from the first
  * (gap critic, 25 Dec: a show was only ever its last episode).
  */
-internal object YtShows {
+object YtShows {
     /** What a show's card is known by: opening it opens its page. */
     const val CARD = "neon-show:"
     const val ROW = "Your series"
@@ -73,10 +76,15 @@ internal object YtShows {
     /** How many episodes make a show followed (the tests' box: one). */
     @Volatile var least = 2
 
+    /** Whether [v] can be of a show: a numbered mix or a stream that was is none. */
+    private fun ofShow(v: YtVideo): Boolean =
+        v.id !in HomeRows.dropped && YtSeries.of(v.title) != null && v.badge != "LIVE" && v.badge != "WAS LIVE" &&
+            !v.channel.trim().endsWith("- Topic", true) && !HomeRows.isMix(v) && !MusicListens.heard(v.id)
+
     /** The shows followed here now, the one watched last first, without those taken out of the row. */
     fun now(): List<Show> {
         val out = app?.let { YtGuest.prefs(it, PREFS) }
-        return of(LocalResume.history(200).filter { it.id !in HomeRows.dropped }, YtSeries.waiting(), LocalResume::done)
+        return of(LocalResume.history(200).filter(::ofShow), YtSeries.waiting().filter(::ofShow), LocalResume::done)
             .filter { s -> (out?.getLong(s.id, 0L) ?: 0L) < s.known.maxOf { LocalResume.whenSeen(it.id) } }.take(MOST)
     }
 
@@ -84,6 +92,12 @@ internal object YtShows {
     fun letGo(id: String) {
         val ctx = app ?: return
         runCatching { YtGuest.prefs(ctx, PREFS).edit().putLong(id, System.currentTimeMillis()).apply() }
+    }
+
+    /** The history cleared: so is what was taken out of the row. */
+    fun clear() {
+        val ctx = app ?: return
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().clear().apply() }
     }
 
     /** Home's row of them (null with fewer than two: Continue watching holds that one already). */
@@ -131,10 +145,14 @@ internal object YtShows {
         (s.known + more).forEach { v -> val had = all[v.id]; all[v.id] = if (had == null) v else v.copy(channel = v.channel.ifBlank { had.channel }, channelId = v.channelId ?: had.channelId) }
         val items = inOrder(all.values.mapNotNull { v -> YtSeries.of(v.title)?.let { it to v } }).map { v ->
             val pos = LocalResume.get(v.id)
-            v.copy(playlistId = null, playlistIndex = 0, watchedPercent = if (pos != null && v.durationMs > 0) (pos * 100 / v.durationMs).toInt().coerceIn(1, 99) else if (LocalResume.done(v.id)) 100 else 0)
+            v.copy(playlistId = null, playlistIndex = 0, watchedPercent = if (pos != null && v.durationMs > 0) (pos * 100 / v.durationMs).toInt().coerceIn(1, 99) else if (LocalResume.done(v.id)) 100 else v.watchedPercent)
         }
         return YtRow(s.name, items, null, 0)
     }
+
+    /** What the page is headed: the name its episodes share once there are two, else the one it was opened by. */
+    fun called(s: Show, items: List<YtVideo>): String =
+        if (items.size > 1) YtSeries.name(items.map { it.title }).takeIf(::says) ?: s.name else s.name
 
     /** Which of [items] to go on with: the one watched last if it was left part way, else the one after it ([at] when: never watched). */
     fun onward(items: List<YtVideo>, at: (String) -> Long, done: (String) -> Boolean): YtVideo? {
@@ -146,9 +164,15 @@ internal object YtShows {
     fun goOn(s: Show, items: List<YtVideo>): YtVideo? =
         onward(items, { LocalResume.whenSeen(it) }, LocalResume::done) ?: items.firstOrNull { it.id == s.on?.id && !LocalResume.done(it.id) }
 
-    /** The rest of [s]'s episodes looked for in its channel's own videos, the page growing as they come. */
+    /**
+     * The rest of [s]'s episodes looked for in its channel's own videos, the page growing as they
+     * come: by its name, and by the name they turn out to share when the first one was a guess.
+     */
     suspend fun find(s: Show) {
-        if (complete(s)) return
+        if (!complete(s)) withContext(Dispatchers.Default) { look(s) }
+    }
+
+    private suspend fun look(s: Show) {
         val first = s.on ?: s.known.firstOrNull() ?: return
         val channel = s.channelId ?: runCatching { YtEngine.metadata(first) }.getOrNull()?.channelId ?: return
         val mine = s.known.mapNotNull { YtSeries.of(it.title) }
@@ -165,22 +189,34 @@ internal object YtShows {
             if (got.size > had) { synchronized(found) { found[s.id] = got.values.toList() }; _grown.value++ }
             return got.size - had
         }
-        val asked = System.currentTimeMillis()
+        val started = System.currentTimeMillis()
         var pages = 0
-        var dry = 0
-        var row = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { YtEngine.channelSearch(channel, s.name) }.getOrNull() }
-        val answered = row != null
-        while (row != null) {
-            pages++
-            dry = if (take(row.items) == 0 && row.items.none { it.id in got }) dry + 1 else 0
-            if (pages >= 10 || dry >= 2 || !row.canGrow) break
-            val now: YtRow = row
-            row = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { YtEngine.more(now) }.getOrNull() }
+        var answered = false
+        suspend fun ask(name: String) {
+            var dry = 0
+            var row: YtRow? = withTimeoutOrNull(12_000) { runCatching { YtEngine.channelSearch(channel, name) }.getOrNull() }
+            if (row != null) answered = true
+            var n = 0
+            while (row != null) {
+                val now: YtRow = row
+                n++
+                pages++
+                dry = if (take(now.items) == 0 && now.items.none { it.id in got }) dry + 1 else 0
+                if (n >= 10 || dry >= 2 || !now.canGrow) break
+                row = withTimeoutOrNull(12_000) { runCatching { YtEngine.more(now) }.getOrNull() }
+            }
         }
+        fun titles() = (s.known + got.values).distinctBy { it.id }.map { it.title }
+        ask(s.name)
+        val asked = hashSetOf(plain(s.name))
+        // (one title alone may have named the episode for the show: its other parts are tried)
+        if (titles().size < 2) for (n in YtSeries.otherNames(first.title, s.name).take(2)) { if (titles().size < 2 && asked.add(plain(n))) ask(n) }
+        val shared = YtSeries.name(titles())
+        if (says(shared) && asked.add(plain(shared))) ask(shared)
         // (its first one asked for by name, when the search didn't hold it)
-        val start = (got.values.toList() + s.known).minByOrNull { YtSeries.of(it.title)?.order ?: Int.MAX_VALUE }
+        val start = (got.values + s.known).minByOrNull { YtSeries.of(it.title)?.order ?: Int.MAX_VALUE }
         if (start != null && YtSeries.hasFirst(start.title)) runCatching { YtSeries.findFirst(start.copy(channelId = channel)) }.getOrNull()?.let { take(listOf(it)) }
         if (answered) { synchronized(found) { whole += s.id }; _grown.value++ }
-        Log.i("NeonYouTube", "show: ${got.size} episodes of \"${s.name.take(40)}\" in $pages pages, ${System.currentTimeMillis() - asked} ms")
+        Log.i("NeonYouTube", "show: ${got.size} episodes of \"${shared.ifEmpty { s.name }.take(40)}\" in $pages pages, ${System.currentTimeMillis() - started} ms")
     }
 }

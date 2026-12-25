@@ -516,17 +516,15 @@ class YouTubeActivity : ComponentActivity() {
     private fun cardAction(video: YtVideo, action: com.lumera.app.youtube.ui.CardAction) {
         android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}")
         val place = com.lumera.app.youtube.ui.YtCardMenu.place
+        // (Neon Tokyo OS: a show taken out of Your series is gone before the focus goes back to it)
+        if (NeonOs.active && action == com.lumera.app.youtube.ui.CardAction.Forget && video.id.startsWith(YtShows.CARD)) { YtShows.letGo(video.id); model.showsChanged(video.id) }
         closeCardMenu()
         // (Neon Tokyo OS: a show followed here, from its card in Your series)
         if (NeonOs.active && video.id.startsWith(YtShows.CARD)) {
             val show = YtShows.now().firstOrNull { it.id == video.id }
             when (action) {
                 com.lumera.app.youtube.ui.CardAction.Play -> show?.on?.let { openCard(it, null, false) }
-                com.lumera.app.youtube.ui.CardAction.Forget -> {
-                    YtShows.letGo(video.id)
-                    model.showsChanged()
-                    model.toast("${video.title.take(40)} is out of Your series until you watch it again")
-                }
+                com.lumera.app.youtube.ui.CardAction.Forget -> model.toast("${video.title.take(40)} is out of Your series until you watch it again")
                 else -> show?.let { openShow(it) }
             }
             return
@@ -1366,7 +1364,7 @@ class YouTubeActivity : ComponentActivity() {
         // Neon Tokyo OS test hook: the page of all the episodes of what is playing, and Your series
         // with a single show in it
         if (intent?.getBooleanExtra("show_page", false) == true && ciBox) { intent.removeExtra("show_page"); showOfPlaying() }
-        if (intent?.getBooleanExtra("show_one", false) == true && ciBox) { intent.removeExtra("show_one"); YtShows.least = 1; model.showsChanged() }
+        if (intent?.getBooleanExtra("show_one", false) == true && ciBox) { intent.removeExtra("show_one"); YtShows.least = 1; YtBecause.easy = true; model.showsChanged(); model.becauseAgain() }
         // Neon Tokyo OS test hook: hours with no key pressed (the CI's shot of "Still watching?")
         if (intent?.hasExtra("bedtime") == true && ciBox) { YtNight.testBedtime = intent.getBooleanExtra("bedtime", false); intent.removeExtra("bedtime") }
         if (intent?.getBooleanExtra("night_test", false) == true && ciBox) { intent.removeExtra("night_test"); YtNight.test() }

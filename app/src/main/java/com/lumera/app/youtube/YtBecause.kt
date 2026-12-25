@@ -8,6 +8,13 @@ import android.util.Log
  * the same for everyone).
  */
 internal object YtBecause {
+    /** How every row here begins. */
+    const val WORDS = "Because you watched"
+    /** The tests' box plays minutes, not evenings: a short look at a short video is enough there. */
+    @Volatile var easy = false
+    /** The videos the rows on Home go from, for them to be made again once one leaves the history. */
+    @Volatile var from: List<String> = emptyList()
+        private set
     private const val KEEP_MS = 6 * 3_600_000L
     private const val BACK_MS = 21L * 24 * 3_600_000
 
@@ -21,13 +28,13 @@ internal object YtBecause {
     fun seeds(history: List<YtVideo>, seenAt: (String) -> Long, now: Long, max: Int, share: Int = 30): List<YtVideo> =
         history.filter { v ->
             v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isLive && v.badge != "WAS LIVE" && v.watchedPercent >= share &&
-                (v.durationMs == 0L || v.durationMs >= 6 * 60_000L) && HomeRows.goesOn(v) && now - seenAt(v.id) < BACK_MS
+                (v.durationMs == 0L || v.durationMs >= if (easy) 60_000L else 6 * 60_000L) && HomeRows.goesOn(v) && !HomeRows.looksLikeMusic(v) && !HomeRows.isMix(v) && now - seenAt(v.id) < BACK_MS
         }.distinctBy { v -> (v.channelId ?: v.channel).ifBlank { v.id } }.take(max)
 
     /** What of [among] to show for [seed]: videos to watch, none of it seen, turned down or there already ([not]). */
     fun picks(seed: YtVideo, among: List<YtVideo>, not: (YtVideo) -> Boolean): List<YtVideo> {
         val by = HashMap<String, Int>()
-        return among.filter { v -> v.playable && v.kind == YtVideo.Kind.Video && v.id != seed.id && !v.isShorts && !v.isUpcoming && !not(v) && !HomeRows.looksLikeMusic(v) }
+        return among.filter { v -> v.playable && v.kind == YtVideo.Kind.Video && v.id != seed.id && !v.isShorts && !v.isUpcoming && !not(v) && !HomeRows.looksLikeMusic(v) && !HomeRows.isMix(v) }
             .distinctBy { it.id }
             // (never a row of one channel's alone: its own page has them)
             .filter { v -> by.merge(v.channelId ?: v.channel, 1, Int::plus)!! <= 4 }.take(16)
@@ -40,7 +47,7 @@ internal object YtBecause {
         val first = whole.split(Regex("""\s*[|\u2502\uFF5C]\s*|\s[-\u2013\u2014]\s""")).firstOrNull { it.isNotBlank() }?.trim() ?: whole
         val said = if (first.length >= 8) first else whole
         val cut = if (said.length <= MOST) said else said.take(MOST + 1).substringBeforeLast(' ', said.take(MOST)).trimEnd(' ', ',', ':', ';', '-', '\u2013', '(', '&').replace(DANGLING, "")
-        return "Because you watched $cut"
+        return "$WORDS $cut"
     }
 
     private const val MOST = 46
@@ -53,11 +60,12 @@ internal object YtBecause {
      */
     suspend fun rows(max: Int, besides: Set<String>): List<YtRow>? {
         val now = System.currentTimeMillis()
-        val seeds = seeds(LocalResume.history(80), { LocalResume.whenSeen(it) }, now, max + 1)
-        if (seeds.isEmpty()) return emptyList()
+        val seeds = seeds(LocalResume.history(80), { LocalResume.whenSeen(it) }, now, max + 1, if (easy) 5 else 30)
+        if (seeds.isEmpty()) { from = emptyList(); return emptyList() }
         val nope = YtLocalLists.nope()
         val shown = HashSet(besides)
         val out = ArrayList<YtRow>()
+        val used = ArrayList<String>()
         var lost = false
         for (seed in seeds) {
             if (out.size >= max) break
@@ -71,9 +79,12 @@ internal object YtBecause {
             val picks = picks(seed, all) { v -> v.id in shown || v.id in nope || v.id in HomeRows.dropped || LocalResume.seen(v.id) || YtLocalLists.channelTurnedDown(v) }
             if (picks.size < 5) continue
             shown += picks.map { it.id }
-            out += YtRow(title(seed), picks, null, 0, seat = "because${out.size + 1}")
+            used += seed.id
+            out += YtRow(title(seed), picks, null, 0)
         }
         Log.i("NeonYouTube", "because you watched: ${out.size} rows from ${seeds.size} videos${if (lost) ", some didn't answer" else ""}")
-        return if (out.isEmpty() && lost) null else out
+        if (out.isEmpty() && lost) return null
+        from = used
+        return out
     }
 }

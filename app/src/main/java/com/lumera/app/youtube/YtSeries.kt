@@ -36,7 +36,19 @@ internal object YtSeries {
     /** [title] taken apart: how it counts, the words before and after the number in its own part, and the other parts. */
     private class Read(val kind: String, val season: Int, val number: Int, val before: String, val after: String, val others: List<String>)
 
+    /** The titles read last, so a page of episodes gone through again and again costs nothing. */
+    private val known = object : LinkedHashMap<String, Read?>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Read?>?): Boolean = size > 800
+    }
+
     private fun read(title: String): Read? {
+        synchronized(known) { if (known.containsKey(title)) return known[title] }
+        val r = taken(title)
+        synchronized(known) { known[title] = r }
+        return r
+    }
+
+    private fun taken(title: String): Read? {
         if (title.isBlank()) return null
         class Hit(val range: IntRange, val kind: String, val season: Int, val number: Int)
         val hit = SEASON_EPISODE.find(title)?.let { Hit(it.range, "episode", it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
@@ -66,12 +78,18 @@ internal object YtSeries {
         return Episode(show, r.others.map { key(it) }.filter { it.length >= 3 }.toSet(), r.kind, r.season, r.number)
     }
 
+    private val GAPS = Regex("""\s+""")
+    private fun bare(t: String): String = t.replace(GAPS, " ").trim(' ', '-', '\u2013', '\u2014', '(', '[', ')', ']', ',', '.', ':', '|', '/')
+
+    /** What else the show of [title] may be called than [name] says of it alone: its other parts, the longest first. */
+    fun otherNames(title: String, name: String): List<String> =
+        read(title)?.takeIf { key(it.before).length < 2 }?.others.orEmpty().map { bare(it) }.filter { key(it).length >= 3 && key(it) != key(name) }.sortedByDescending { it.length }
+
     /**
      * What the show [titles] are episodes of is called: the words before the number, or the part of
      * the title they all share ("" when neither says it).
      */
     fun name(titles: List<String>): String {
-        fun bare(t: String) = t.replace(Regex("""\s+"""), " ").trim(' ', '-', '\u2013', '\u2014', '(', '[', ')', ']', ',', '.', ':', '|')
         val told = titles.mapNotNull { read(it) }
         val before = told.map { bare(it.before).ifEmpty { if (it.kind.startsWith("of")) bare(it.after) else "" } }.filter { key(it).length >= 2 }
         before.groupingBy { key(it) }.eachCount().maxByOrNull { it.value }?.let { (k, _) -> return before.first { key(it) == k } }
@@ -97,7 +115,6 @@ internal object YtSeries {
     fun ownName(title: String, name: String): String? {
         val r = read(title) ?: return null
         val e = of(title) ?: return null
-        fun bare(t: String) = t.replace(Regex("""\s+"""), " ").trim(' ', '-', '\u2013', '\u2014', '(', '[', ')', ']', ',', '.', ':', '|', '/')
         val mine = key(name)
         val said = (r.others + r.after).map { bare(it) }.filter { t -> key(t).let { it.length >= 2 && it != mine } }.distinctBy { key(it) }
         if (said.isEmpty()) return label(title)
@@ -230,9 +247,11 @@ internal object YtSeries {
     }
 
     /** The episodes waiting to be begun, each after one of its show seen to its end, the newest first. */
-    @Synchronized fun waiting(): List<YtVideo> {
+    fun waiting(): List<YtVideo> {
         val now = System.currentTimeMillis()
-        return all().values.filter { now - it.at < KEEP_MS && !LocalResume.seen(it.video.id) && it.video.id !in HomeRows.dropped }.sortedByDescending { it.at }.map { it.video }
+        // (LocalResume is asked with this one's lock let go: clearing the history takes both, the other way round)
+        val all = synchronized(this) { all().values.toList() }
+        return all.filter { now - it.at < KEEP_MS && !LocalResume.seen(it.video.id) && it.video.id !in HomeRows.dropped }.sortedByDescending { it.at }.map { it.video }
     }
 
     /** [id] is an episode waiting to be begun, after one seen to its end. */

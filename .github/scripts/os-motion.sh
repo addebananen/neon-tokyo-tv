@@ -1256,6 +1256,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video O5nskjZ_GoI --es title "'Early Computing: Crash Course Computer Science #1'" --es channel "'CrashCourse'" > /dev/null 2>&1
   standin_wait "$((ytn + 1))" 8
   for i in $(seq 1 12); do yt_log | grep -qE "series: [0-9]+ episodes" && break; sleep 1; done
+  # (long enough to be in this TV's history: half a minute really played)
+  sleep 14
   srb=$(yt_log | grep -c "over the video's end" || true)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 17000 > /dev/null 2>&1
   for i in $(seq 1 40); do [ "$(yt_log | grep -c "over the video's end" || true)" -gt "${srb:-0}" ] && break; sleep 0.5; done
@@ -1283,13 +1285,18 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
   sleep 9
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez show_one true > /dev/null 2>&1
-  sleep 4
-  key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 2
-  yshot yt-home-shows
+  sleep 6
+  # (one row down at a time: whether Continue watching stands over them differs from run to run)
   key DPAD_DOWN; sleep 2
-  yshot yt-home-because
-  yt_log | grep -E "show: |because you watched: |home leads with" | tail -n 12 > "$OUT/yt-shows.txt" 2>&1 || true
+  yshot yt-home-rows-1
+  key DPAD_DOWN; sleep 2
+  yshot yt-home-rows-2
+  key DPAD_DOWN; sleep 2
+  yshot yt-home-rows-3
+  yt_log | grep -E "show: |your series: |because you watched: |home leads with" | tail -n 12 > "$OUT/yt-shows.txt" 2>&1 || true
   grep -qE "show: ([5-9]|[1-9][0-9]+) episodes" "$OUT/yt-shows.txt" || echo "::warning::A show's page found fewer than five of its episodes ($(grep "show: " "$OUT/yt-shows.txt" | tail -n 1 | cut -c1-160))"
+  grep -qE "your series: [1-9]" "$OUT/yt-shows.txt" || echo "::warning::A show begun and seen to an episode's end is not among Your series"
+  grep -qE "because you watched: [1-9]" "$OUT/yt-shows.txt" || echo "::warning::Home has no row from what was watched ($(grep "because you" "$OUT/yt-shows.txt" | tail -n 1 | cut -c1-160))"
   key BACK; sleep 1
 fi
 

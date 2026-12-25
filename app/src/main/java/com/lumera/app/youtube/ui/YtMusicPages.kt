@@ -531,7 +531,7 @@ private fun ArtistPage(
  * up, in pixels.
  */
 @Composable
-internal fun ArtistHero(url: String, scrolled: () -> Float, what: String = "artist", onFail: () -> Unit = {}) {
+internal fun ArtistHero(url: String, what: String = "artist", onFail: () -> Unit = {}, scrolled: () -> Float) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var came by remember(url) { mutableStateOf(false) }
     val shown by animateFloatAsState(if (came) 1f else 0f, androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearOutSlowInEasing), label = "artistHero")

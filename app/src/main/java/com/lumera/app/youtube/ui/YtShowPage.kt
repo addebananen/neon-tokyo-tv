@@ -84,7 +84,8 @@ internal fun YtShowScreen(model: YtModel, screen: YtScreen.Show, open: OpenCard)
         delay(30)
         runCatching { here.requestFocus() }
     }
-    val names = remember(row) { items.associate { it.id to YtSeries.ownName(it.title, show.name) } }
+    val called = remember(row) { YtShows.called(show, items) }
+    val names = remember(row) { items.associate { it.id to YtSeries.ownName(it.title, called) } }
     val titleAs: (YtVideo) -> String? = remember(names) { { v: YtVideo -> names[v.id] } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { moved = true; false }) {
         YtBackground()
@@ -93,13 +94,13 @@ internal fun YtShowScreen(model: YtModel, screen: YtScreen.Show, open: OpenCard)
             var step by remember(face.id) { mutableStateOf(0) }
             // (its sharpest still; one that was never made gives way to the one every video has)
             listOf("maxresdefault", "hq720", "hqdefault").getOrNull(step)?.let { size ->
-                ArtistHero("https://i.ytimg.com/vi/${face.id}/$size.jpg", { 0f }, what = "show") { step++ }
+                ArtistHero("https://i.ytimg.com/vi/${face.id}/$size.jpg", what = "show", onFail = { step++ }) { 0f }
             }
         }
         Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
             Column(Modifier.padding(start = YtPageGutter).widthIn(max = 560.dp)) {
                 Text("SERIES", style = YtType.eyebrow(11.sp))
-                Text(show.name, style = YtType.headline(28.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(called, style = YtType.headline(28.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val word = items.firstOrNull()?.let { YtSeries.allWord(it.title).removePrefix("All ") } ?: "episodes"
                 val seen = items.count { it.watchedPercent >= 95 }
                 Text(
@@ -113,8 +114,11 @@ internal fun YtShowScreen(model: YtModel, screen: YtScreen.Show, open: OpenCard)
             }
             Row(Modifier.padding(start = YtPageGutter, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val first = items.firstOrNull()
-                if (on != null) TextChip("${if (on.watchedPercent in 1..94) "Continue" else "Play"} ${said(on.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { open(on, row, false) }
-                if (first != null && first.id != on?.id) TextChip("${if (on == null) "Play again from" else "Start from"} ${said(first.title)}", lit = on == null) { open(first, row, false) }
+                // (one button whatever it says, so the focus stays on it as the last episode ends)
+                (on ?: first)?.let { v ->
+                    TextChip("${if (on == null) "Play again from" else if (v.watchedPercent in 1..94) "Continue" else "Play"} ${said(v.title)}", lit = true, icon = Icons.Rounded.PlayArrow) { open(v, row, false) }
+                }
+                if (on != null && first != null && first.id != on.id) TextChip("Start from ${said(first.title)}") { open(first, row, false) }
             }
             CompositionLocalProvider(LocalYtTitleAs provides titleAs, LocalYtOwnChannel provides show.channel.trim().ifEmpty { null }) {
                 LazyVerticalGrid(
