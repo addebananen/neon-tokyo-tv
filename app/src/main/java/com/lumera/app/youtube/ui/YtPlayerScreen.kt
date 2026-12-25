@@ -1061,8 +1061,9 @@ fun YtPlayerScreen(
             val sampleOn by androidx.compose.runtime.produceState(false, capSteppedAt) {
                 if (capSteppedAt == 0L) return@produceState
                 value = player.currentCues.cues.isEmpty()
+                android.util.Log.i("NeonYouTube", "caption size sample ${if (value) "shown" else "not needed, words on screen"}")
                 // (gone the moment real words come, never the two at once: both critics, round 33)
-                val until = System.currentTimeMillis() + 2_600
+                val until = System.currentTimeMillis() + 4_000
                 while (value && System.currentTimeMillis() < until) { delay(100); if (player.currentCues.cues.isNotEmpty()) value = false }
                 value = false
             }

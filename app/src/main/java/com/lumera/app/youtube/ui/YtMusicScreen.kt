@@ -1573,7 +1573,7 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 4.dp)) {
                 Icon(Icons.Rounded.Repeat, null, tint = Yt.Muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Repeat all: your queue plays again from the top", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
+                Text("Repeat all: your queue starts over", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

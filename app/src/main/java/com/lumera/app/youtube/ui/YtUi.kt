@@ -660,7 +660,11 @@ fun YtCard(
                         // (Neon Tokyo OS: the kind first, as YouTube Music writes it, so the name takes
                         // the cut at its end, at a word: names were cut mid-word to keep "· Single";
                         // looks critic round 33, m-110)
-                        .let { p -> if (com.lumera.app.os.NeonOs.active && p.size >= 2 && p.last().lowercase() in LIST_KINDS && p.first().lowercase() !in LIST_KINDS) listOf(p.last()) + p.dropLast(1) else p }
+                        // (wherever it stands: the year after it, "Queen · Album · 1975", kept it second)
+                        .let { p ->
+                            val k = p.indexOfFirst { it.lowercase() in LIST_KINDS }
+                            if (com.lumera.app.os.NeonOs.active && k > 0) listOf(p[k]) + p.filterIndexed { i, _ -> i != k } else p
+                        }
                 )
             }
             Text(
@@ -1019,17 +1023,17 @@ internal fun cutAtWord(text: String, lineStart: Int, end: Int): String? {
     if (e <= 0) return null
     val atSpace = text[e - 1].isWhitespace() || (e < text.length && text[e].isWhitespace())
     var stop = e
-    if (!atSpace) {
+    val lineLen = (e - lineStart).coerceAtLeast(1)
+    // (a cut inside a bracket's words ends before the bracket, the name whole, when that leaves a
+    // fair part of the line: "Name (Remastere…" and "Name (From…" read as broken; looks critic
+    // round 33, m-140)
+    val open = text.lastIndexOfAny(charArrayOf('(', '[', '\u3010', '\uFF08'), e - 1)
+    val closed = open >= 0 && text.indexOfAny(charArrayOf(')', ']', '\u3011', '\uFF09'), open) in open until e
+    val inBracket = open > lineStart && !closed && open - lineStart >= maxOf(4, lineLen / 3)
+    if (inBracket) stop = open
+    else if (!atSpace) {
         val sp = (e - 1 downTo lineStart.coerceAtLeast(0) + 1).firstOrNull { text[it].isWhitespace() } ?: -1
-        val lineLen = (e - lineStart).coerceAtLeast(1)
         if (sp > lineStart && e - sp <= maxOf(4, (lineLen * 2) / 5)) stop = sp
-        // (a cut inside a bracket's words ends before the bracket, the name whole, when that leaves
-        // a fair part of the line: "Name (Remastere…" read as broken; looks critic round 33, m-140)
-        else {
-            val open = text.lastIndexOfAny(charArrayOf('(', '[', '\u3010', '\uFF08'), e - 1)
-            val closed = open >= 0 && text.indexOfAny(charArrayOf(')', ']', '\u3011', '\uFF09'), open) in open until e
-            if (open > lineStart && !closed && open - lineStart >= maxOf(4, lineLen / 3)) stop = open
-        }
     }
     // (spaces and marks taken off together, so "Name, (" ends "Name…", not "Name,…": looks critic
     // round 32 found a comma before the dots, m-91/m-92)
