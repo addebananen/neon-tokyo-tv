@@ -492,7 +492,9 @@ fun YtCard(
                 .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
                     drawRect(Yt.Raised)
                     drawRect(waitTint, alpha = waitBreath?.value ?: 1f)
-                    ytWaiting(channel, Color.White.copy(alpha = 0.13f), waitTint)
+                    // (a sleeve still to come is a plain breathing plate: a row of play marks on grey
+                    // read as pictures that failed; looks critic round 40, m-144)
+                    ytWaiting(channel, Color.White.copy(alpha = 0.13f), waitTint, glyph = !square || channel)
                 } else Modifier.background(Yt.Raised))
         ) {
             // Neon Tokyo OS: an album's square picture on a wide card (a YouTube Music song or
@@ -1029,8 +1031,9 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
 }
 
 /** Neon Tokyo OS: what a YouTube card shows while its picture is on the way. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean, mark: Color = Color.White.copy(alpha = 0.1f), cut: Color = Yt.Raised) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.ytWaiting(channel: Boolean, mark: Color = Color.White.copy(alpha = 0.1f), cut: Color = Yt.Raised, glyph: Boolean = true) {
     drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), 0f, size.height * 0.7f))
+    if (!glyph) return
     val c = center
     if (channel) {
         val r = size.minDimension

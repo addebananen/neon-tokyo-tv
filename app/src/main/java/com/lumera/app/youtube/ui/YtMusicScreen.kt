@@ -1349,6 +1349,9 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            // (Neon Tokyo OS: one height for every row, room for a two-line title, so the list keeps
+            // its beat: looks critic round 40 found one two-line row breaking it, m-140)
+            .then(if (NeonOs.active) Modifier.height(76.dp) else Modifier)
             .graphicsLayer { val s = 1f + 0.03f * f; scaleX = s; scaleY = s }
             .drawBehind {
                 if (f > 0.01f) {
