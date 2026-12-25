@@ -59,6 +59,9 @@ class MainViewModel @Inject constructor(
             stopTraktSync()
 
             profileConfigurationManager.activateProfile(id)
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { profileConfigurationManager.finishStarterCatalog() }
+            }
 
             profileJob?.cancel()
             profileJob = viewModelScope.launch {
