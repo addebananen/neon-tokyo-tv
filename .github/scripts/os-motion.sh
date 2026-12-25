@@ -1629,9 +1629,11 @@ if ! account_up; then
 fi
 # (Right goes to the chip of the part shown; each chip shows its part as it takes the focus, and
 # Down goes into it: History is the third, its first Clear row two Downs in, never pressed)
-key DPAD_RIGHT; sleep 1.5
+# (Left first: the page may have the focus already or the rail may, by the moment the tab changed;
+# from the first chip Left goes to the rail, in the rail it stays there. Run 762 was one chip off)
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
 yshot yt-account
-key DPAD_RIGHT; sleep 0.6
+key DPAD_RIGHT; sleep 0.6; key DPAD_RIGHT; sleep 0.6
 key DPAD_DOWN DPAD_DOWN; sleep 1.5
 yshot yt-account-tv
 { yt_log | grep -q "account: History" || screen_has "Keep history on this TV"; } || echo "::warning::The YouTube account page showed no History part"
@@ -1645,7 +1647,7 @@ key BACK; sleep 1
 # the owner's history the morning after)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
 sleep 3
-key DPAD_RIGHT; sleep 1
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1
 key DPAD_DOWN; sleep 0.6
 key DPAD_DOWN; sleep 0.8
 key DPAD_CENTER
@@ -1661,7 +1663,9 @@ if yt_log | grep -q "guest: has the TV"; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
   sleep 3
   # (from the Library's page the focus comes in on the first chip, Accounts, its Guest row the
-  # first under it: one Right more went to Playback and changed the quality, run 751)
+  # first under it: one Right more went to Playback and changed the quality, run 751; and run
+  # 762 had the focus in the rail, so the guest never left: Left, then Right, as above)
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8
   key DPAD_DOWN; sleep 0.8
   yshot yt-guest-account
   key DPAD_CENTER

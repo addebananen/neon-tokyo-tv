@@ -207,7 +207,7 @@ fun YtTabs(model: YtModel, account: YtAccount?, open: OpenCard, modifier: Modifi
             // (Neon Tokyo OS: a red dot on Subscriptions while one of one's channels streams)
             val homeMore by model.homeExtras.collectAsState()
             val onesLive = com.lumera.app.os.NeonOs.active && homeMore.subs?.items?.any { it.isLive } == true
-            YtRail(tab, account, live = onesLive, onOpen = { railOpen = it; model.railOpen = it }, onPick = { picked ->
+            YtRail(tab, account, live = onesLive, asleep = com.lumera.app.os.NeonOs.active && !model.touched, onOpen = { railOpen = it; model.railOpen = it }, onPick = { picked ->
                 // Neon Tokyo OS: Search from the music (its tab, or with Now Playing open) searches
                 // YouTube Music first, as the music tab's own pill does; asked as the tab is left,
                 // by focus or by OK alike (function critic round 7: by focus it kept the last
@@ -338,7 +338,10 @@ private val railItems = listOf(
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun YtRail(selected: YtTab, account: YtAccount?, live: Boolean = false, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit, onSearchClick: () -> Unit, musicSearch: Boolean = false) {
+private fun YtRail(selected: YtTab, account: YtAccount?, live: Boolean = false, onOpen: (Boolean) -> Unit, onPick: (YtTab) -> Unit, onSearchClick: () -> Unit, musicSearch: Boolean = false,
+    /** Neon Tokyo OS: no key has been pressed yet: the focus rests here only because the page has nothing to put it on */
+    asleep: Boolean = false
+) {
     var open by remember { mutableStateOf(false) }
     // Coming into the rail lands on the tab you are on, never on Search just because it is on top
     val requesters = remember { railItems.associate { it.tab to FocusRequester() } }
@@ -349,10 +352,12 @@ private fun YtRail(selected: YtTab, account: YtAccount?, live: Boolean = false, 
     val os = com.lumera.app.os.NeonOs.active
     val held = remember { mutableStateOf<Any?>(null) }
     val tells: (Any, Boolean) -> Unit = remember { fun(who: Any, on: Boolean) { if (on) held.value = who else if (held.value == who) held.value = null } }
-    if (os) LaunchedEffect(held.value) {
+    // (and shut until the first key: a cold start has nothing else to put the focus on, and the menu
+    // stood open over Home until a key was pressed, the rows under it never given the focus; run 762)
+    if (os) LaunchedEffect(held.value, asleep) {
         // (from one button to the next there may be a moment with none)
         if (held.value == null) delay(50)
-        val now = held.value != null
+        val now = held.value != null && !asleep
         if (open != now) {
             open = now
             onOpen(now)
@@ -409,12 +414,12 @@ private fun YtRail(selected: YtTab, account: YtAccount?, live: Boolean = false, 
         }
         Spacer(Modifier.height(if (os) 12.dp else 18.dp))
         railItems.filter { it.tab != YtTab.Account && ((it.tab != YtTab.Shorts && it.tab != YtTab.Explore) || com.lumera.app.os.NeonOs.active) }.forEach { item ->
-            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick, dot = live && item.tab == YtTab.Subscriptions, tells = tells)
+            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick, dot = live && item.tab == YtTab.Subscriptions, asleep = asleep, tells = tells)
         }
         Spacer(Modifier.weight(1f))
         RailMusicButton(labels, tells)
         railItems.first { it.tab == YtTab.Account }.let { item ->
-            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick, tells = tells)
+            RailButton(item, selected == item.tab, labels, account, onPick, Modifier.focusRequester(requesters.getValue(item.tab)), onSearchClick, asleep = asleep, tells = tells)
         }
     }
 }
@@ -535,10 +540,10 @@ private fun RailMusicButton(labels: () -> Float, tells: (Any, Boolean) -> Unit) 
 }
 
 @Composable
-private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier, onSearchClick: () -> Unit = {}, dot: Boolean = false, tells: (Any, Boolean) -> Unit = { _, _ -> }) {
+private fun RailButton(item: RailItem, selected: Boolean, labels: () -> Float, account: YtAccount?, onPick: (YtTab) -> Unit, modifier: Modifier = Modifier, onSearchClick: () -> Unit = {}, dot: Boolean = false, asleep: Boolean = false, tells: (Any, Boolean) -> Unit = { _, _ -> }) {
     val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) 1f else 0f, tween(140), label = "lit")
+    val lit by animateFloatAsState(if (focused && !asleep) 1f else 0f, tween(140), label = "lit")
     val ink = androidx.compose.ui.graphics.lerp(if (selected) Yt.Glow else Yt.Muted, Color.Black, lit)
     Row(
         modifier
@@ -757,7 +762,7 @@ fun FeedScreen(
         val began = android.os.SystemClock.uptimeMillis()
         if (showing && model.lastFocus == null) runCatching {
             delay(120)
-            if (model.stack.value.isEmpty() && !(com.lumera.app.os.NeonOs.active && (model.railOpen || (model.touched && model.touchedAt >= began)))) first.requestFocus()
+            if (model.stack.value.isEmpty() && !(com.lumera.app.os.NeonOs.active && (model.touched && (model.railOpen || model.touchedAt >= began)))) first.requestFocus()
         }
     }
     // (this TV's songs come first as the network goes, and leave as it returns: whatever they took the

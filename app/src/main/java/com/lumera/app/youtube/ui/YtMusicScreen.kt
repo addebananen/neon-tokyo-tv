@@ -349,7 +349,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
         if (tone != null) ArtWash { tone.value }
         // Neon Tokyo OS: the artist's own wide picture behind the cover, out into the empty third
         // beside it (looks critic round 44); a video's own wide picture fills that room itself
-        if (NeonOs.active) ArtistBehind((video?.channelId ?: now.channelId)?.takeIf { now.music }, active, shown = cover?.contains("ytimg") != true)
+        if (NeonOs.active) ArtistBehind((video?.channelId ?: now.channelId)?.takeIf { now.music }, if (now.music) now.channel.ifBlank { video?.channel.orEmpty() } else "", active, shown = cover?.contains("ytimg") != true)
 
         // Neon Tokyo OS: on the OS's own keylines (75 and 1205 of a 1280 frame) as every other
         // screen; the queue's panel gives up a little width so the song's eight buttons keep room

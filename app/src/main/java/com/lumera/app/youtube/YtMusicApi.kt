@@ -361,6 +361,10 @@ object YtMusicApi {
             banner = page.banner?.takeIf { com.lumera.app.os.NeonOs.active && type == YtMusicParse.Type.Artist })
     }
 
+    /** Neon Tokyo OS: the page of the artist called just [name], found by a search of the artists. */
+    suspend fun artistNamed(name: String): String? = kotlinx.coroutines.withTimeoutOrNull(8_000) { searchKind(name, -4) }.orEmpty()
+        .flatMap { it.items }.firstOrNull { it.kind == YtVideo.Kind.Channel && it.title.trim().equals(name.trim(), ignoreCase = true) }?.id
+
     /**
      * Neon Tokyo OS: songs of the artists like [artist], from their page's "Fans might also like"
      * shelf: the top songs of three of them, taken in turn, four each. For the radios and Related
@@ -381,8 +385,7 @@ object YtMusicApi {
             // then the artist found by name)
             var likes = artistId?.takeIf { it.startsWith("UC") }?.let { likesOn(it) }.orEmpty()
             if (likes.isEmpty()) {
-                val found = kotlinx.coroutines.withTimeoutOrNull(8_000) { searchKind(artist, -4) }.orEmpty()
-                    .flatMap { it.items }.firstOrNull { it.kind == YtVideo.Kind.Channel && it.title.trim().equals(artist.trim(), ignoreCase = true) }?.id
+                val found = artistNamed(artist)
                 if (found != null && found != artistId) likes = likesOn(found)
             }
             if (likes.isEmpty()) return@withContext emptyList<YtVideo>()

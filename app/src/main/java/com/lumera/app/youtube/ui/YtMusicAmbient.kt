@@ -128,7 +128,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
         ) {
             // (Neon Tokyo OS: the artist's own wide picture far behind the words, dim, on the same slow
             // drift: the cover stood on a wash of one colour, however long the music played)
-            if (com.lumera.app.os.NeonOs.active) RestPicture(artist) { t }
+            if (com.lumera.app.os.NeonOs.active) RestPicture(artist, if (now.music) now.channel.ifBlank { now.video?.channel.orEmpty() } else "") { t }
         }
             val wide = cover?.contains("ytimg") == true
             // (Neon Tokyo OS: with the party's card under the words the cover grows a little and
@@ -375,13 +375,13 @@ private fun SungWords(l: YtLyrics, at: Int) {
  * an artist. [shown]: whether it has room (a video's wide picture fills it).
  */
 @Composable
-internal fun ArtistBehind(artist: String?, active: Boolean, shown: Boolean) {
+internal fun ArtistBehind(artist: String?, name: String, active: Boolean, shown: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val url by produceState<String?>(artist?.let { com.lumera.app.youtube.ArtistPictures.known(it) }, artist, active) {
-        value = artist?.let { com.lumera.app.youtube.ArtistPictures.known(it) }
-        if (artist == null || value != null || !active) return@produceState
+    val url by produceState<String?>(com.lumera.app.youtube.ArtistPictures.known(artist, name), artist, name, active) {
+        value = com.lumera.app.youtube.ArtistPictures.known(artist, name)
+        if (value != null || !active) return@produceState
         kotlinx.coroutines.delay(1_500)
-        value = runCatching { com.lumera.app.youtube.ArtistPictures.of(artist) }.getOrNull()
+        value = runCatching { com.lumera.app.youtube.ArtistPictures.of(artist, name) }.getOrNull()
     }
     androidx.compose.animation.Crossfade(url.takeIf { shown }, animationSpec = tween(900), label = "artistBehind") { u ->
         if (u == null) return@Crossfade
@@ -416,10 +416,10 @@ internal fun ArtistBehind(artist: String?, active: Boolean, shown: Boolean) {
 
 /** Neon Tokyo OS: [artist]'s wide picture over the whole resting screen, dim; [t] 0 to 2π is where its slow drift is. */
 @Composable
-private fun RestPicture(artist: String?, t: () -> Float) {
+private fun RestPicture(artist: String?, name: String, t: () -> Float) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val url by produceState<String?>(artist?.let { com.lumera.app.youtube.ArtistPictures.known(it) }, artist) {
-        value = artist?.let { com.lumera.app.youtube.ArtistPictures.known(it) ?: runCatching { com.lumera.app.youtube.ArtistPictures.of(it) }.getOrNull() }
+    val url by produceState<String?>(com.lumera.app.youtube.ArtistPictures.known(artist, name), artist, name) {
+        value = com.lumera.app.youtube.ArtistPictures.known(artist, name) ?: runCatching { com.lumera.app.youtube.ArtistPictures.of(artist, name) }.getOrNull()
     }
     androidx.compose.animation.Crossfade(url, animationSpec = tween(1_600), label = "restPicture") { u ->
         if (u != null) {
