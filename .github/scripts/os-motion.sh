@@ -592,7 +592,9 @@ if [ "${sp0:-}" != "${sp1:-}" ]; then
     # (run 544: an ANR of Home 5 s after its start over the search ("Waited 5003ms for
     # KeyEvent"), and a later key took the dialog's Close: where Home's main thread and its
     # RenderThread stood, from the system's record of it)
-    rec=$(adb shell su 0 sh -c "ls -t /data/anr 2>/dev/null | head -n 1" 2>/dev/null | tr -d '\r')
+    # (quoted twice, as anr_watch's: adb joins its words, and run 729's single quotes left the
+    # device's sh -c only "ls", which listed / and found no record)
+    rec=$(adb shell su 0 sh -c "'ls -t /data/anr 2>/dev/null | head -n 1'" 2>/dev/null | tr -d '\r')
     if [ -n "$rec" ]; then
       echo "--- $rec: main and RenderThread"
       adb shell su 0 cat "/data/anr/$rec" 2>/dev/null | tr -d '\r' \
@@ -601,6 +603,13 @@ if [ "${sp0:-}" != "${sp1:-}" ]; then
     echo "--- the app's own journal (its freezes)"
     { adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" 2>/dev/null \
       || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" 2>/dev/null; } | tr -d '\r' | tail -n 60
+    # (where no root reads /data/anr, as on this image: the app, started again, reads its own ANR
+    # trace from Android's record of how it ended and logs its main thread, "EXIT ANR")
+    echo "--- the app's own reading of the ANR, started again"
+    adb logcat -c 2>/dev/null || true
+    adb shell am start -W -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+    for _ in $(seq 1 20); do adb logcat -d -s NeonHealth:W 2>/dev/null | grep -q "EXIT ANR" && break; sleep 1; done
+    adb logcat -d -s NeonHealth:W 2>/dev/null | tr -d '\r' | awk '/EXIT ANR/{n=70} n>0{print; n--}' | head -n 80
   } > "$OUT/search-home-death.txt"
   echo "::warning::the OS app's process ended as the search key on Home opened the search (${sp0:--} -> ${sp1:--}): $(grep -m1 -E "reason=|am_crash|am_kill|am_proc_died|FATAL|signal" "$OUT/search-home-death.txt" | cut -c1-200) (search-home-death.txt)"
 fi

@@ -1137,7 +1137,7 @@ private fun warmCrests(context: Context, games: List<HockeyGame>) {
     val loader = coil.Coil.imageLoader(context.applicationContext)
     games.asSequence().flatMap { sequenceOf(it.home.icon, it.away.icon) }.filterNotNull().distinct()
         .filter { warmedCrests.add(it) }
-        .forEach { url -> loader.enqueue(ImageRequest.Builder(context).data(url).decoderFactory(SvgDecoder.Factory()).size(96).build()) }
+        .forEach { url -> loader.enqueue(ImageRequest.Builder(context).data(url).decoderFactory(SvgDecoder.Factory()).size(HomeHockey.crestPx(context)).build()) }
 }
 
 /** The team's own colour, for its mark while no crest is there. */

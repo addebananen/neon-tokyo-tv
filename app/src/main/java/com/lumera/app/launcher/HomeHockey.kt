@@ -143,10 +143,22 @@ internal object HomeHockey {
         if (!com.lumera.app.os.NeonOs.active || warmed) return
         warmed = true
         val loader = coil.Coil.imageLoader(context)
+        val px = crestPx(context)
         games.flatMap { listOf(it.home.icon, it.away.icon) }.filterNotNull().distinct().forEach { url ->
-            loader.enqueue(coil.request.ImageRequest.Builder(context).data(url).decoderFactory(coil.decode.SvgDecoder.Factory()).build())
+            loader.enqueue(coil.request.ImageRequest.Builder(context).data(url).decoderFactory(coil.decode.SvgDecoder.Factory()).size(px).build())
         }
     }
+
+    /**
+     * A crest's pixels at the biggest it is drawn (the card's 54 dp). A crest is an SVG, which Coil
+     * draws at whatever size it is asked: asked none, it took the screen's longer side squared, so
+     * the health pass found four crests of 14 MB each held in memory at 1080p (run 729), and at 4K
+     * each would be 3840 px square, 56 MB drawn on the CPU and sent to the GPU for a 54 dp badge.
+     * The smaller badges draw from this one copy.
+     */
+    fun crestPx(context: Context): Int = (CREST_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(48)
+
+    private const val CREST_DP = 54f
 
     /** What the card shows at [now]: a game on, else a result from the last hours, else the next game. */
     fun pick(games: List<HockeyGame>, team: String, now: Long): HockeyNow? {
