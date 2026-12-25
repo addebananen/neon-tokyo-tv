@@ -11,6 +11,14 @@ internal object YtLists {
     const val LIKES = "LL"
     /** What was watched: no playlist of YouTube's, but a list a card can leave all the same. */
     const val HISTORY = "history"
+    /** A page of every channel followed ([YtModel.allChannels]), by its row's type. */
+    const val CHANNELS_TYPE = 9_098_000
+
+    /** [channels] from A to Z as they are read, big and small letters and accents alike, on one page. */
+    fun aToZ(channels: List<YtVideo>): YtRow {
+        val by = java.text.Collator.getInstance().apply { strength = java.text.Collator.PRIMARY }
+        return YtRow("All channels", channels.distinctBy { it.channelId ?: it.id }.sortedWith(compareBy(by) { v: YtVideo -> v.title.trim() }), null, CHANNELS_TYPE)
+    }
 
     /** Past this much of it, a video counts as watched ("Clear watched"). */
     const val WATCHED = 90
@@ -66,7 +74,8 @@ internal object YtLists {
             is YtChange.Listed -> if (row.list == c.list && !c.on) without(c.videoId) else row
             is YtChange.Liked -> if (row.list == LIKES && !c.on) without(c.video.id) else row
             is YtChange.Dropped -> if (row.list == c.list) null else row
-            is YtChange.Subscribed, YtChange.Lists -> row
+            is YtChange.Subscribed -> if (row.type == CHANNELS_TYPE && !c.on && row.items.any { (it.channelId ?: it.id) == c.channelId }) row.copy(items = row.items.filterNot { (it.channelId ?: it.id) == c.channelId }) else row
+            YtChange.Lists -> row
         }
     }
 

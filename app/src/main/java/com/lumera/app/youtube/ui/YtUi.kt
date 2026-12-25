@@ -1007,12 +1007,13 @@ fun YtRowView(
                     when {
                         row.items.count { it.kind == com.lumera.app.youtube.YtVideo.Kind.Music } > half -> "songs"
                         row.items.count { it.kind == com.lumera.app.youtube.YtVideo.Kind.Playlist } > half -> "lists"
+                        row.items.count { it.kind == com.lumera.app.youtube.YtVideo.Kind.Channel } > half -> "channels"
                         else -> "videos"
                     }
                 }
                 // (a row YouTube still has more of says so, "40+ videos": function critic round 23
                 // read its first page's count as the whole)
-                SeeAllTile(seeAllNote ?: "${row.items.size}${if (row.canGrow) "+" else ""} $noun", square, vertical, onSeeAll)
+                SeeAllTile(seeAllNote ?: "${row.items.size}${if (row.canGrow) "+" else ""} $noun", square, vertical, onSeeAll, disc = noun == "channels")
             }
         }
         }
@@ -1025,10 +1026,10 @@ fun YtRowView(
  * long rows, History and Liked, with no way to play them through).
  */
 @Composable
-private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClick: () -> Unit) {
+private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClick: () -> Unit, /** round, as the channels before it */ disc: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
-    val width = if (vertical) Yt.ShortCard else if (square) Yt.SquareCard else Yt.CardWidth
-    val ratio = if (vertical) 9f / 16f else if (square) 1f else 16f / 9f
+    val width = if (vertical) Yt.ShortCard else if (square || disc) Yt.SquareCard else Yt.CardWidth
+    val ratio = if (vertical) 9f / 16f else if (square || disc) 1f else 16f / 9f
     val lit by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "seeAll")
     Column(Modifier.width(width)) {
         Box(
@@ -1038,8 +1039,8 @@ private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClic
                 .graphicsLayer { val z = 1f + 0.06f * lit; scaleX = z; scaleY = z }
                 // (Neon Tokyo OS: focused with the cards' own ring round its dark plate, never a white
                 // plate of its own: looks critic round 39 found it outside the cards' focus, m-118)
-                .then(if (com.lumera.app.os.NeonOs.active) Modifier.ytFocusRing(Yt.GlowCore, Yt.CardCorner) { lit } else Modifier)
-                .clip(RoundedCornerShape(Yt.CardCorner))
+                .then(if (com.lumera.app.os.NeonOs.active) Modifier.ytFocusRing(Yt.GlowCore, if (disc) width / 2 else Yt.CardCorner) { lit } else Modifier)
+                .clip(if (disc) CircleShape else RoundedCornerShape(Yt.CardCorner))
                 .background(if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, 0.10f * lit) else androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, lit))
                 // (no rim at rest, a plate like a card's picture: beside a focused card its line read
                 // as a second focus ring; looks critic round 26, m-116)

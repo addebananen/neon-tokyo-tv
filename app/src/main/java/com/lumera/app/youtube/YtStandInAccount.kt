@@ -91,6 +91,8 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
         free.filter { v -> v.channelId?.startsWith("UC") == true && channels.none { it.id == v.channelId } }.distinctBy { it.channelId }.take(2).forEach { if (!YtFollows.isFollowed(it.channelId)) YtFollows.toggle(it.channelId!!, it.channel, it.thumb) }
     }
     fun forget(id: String) = takes { seen.removeAll { it.id == id } }
+    fun pauses() = takes { }
+    fun clearHistory() = takes { seen.clear() }
     fun rename(list: String, name: String) = takes { lists[list]?.title = name }
     fun drop(list: String) = takes { lists.remove(list) }
     fun make(name: String, first: String) = takes { lists["PLstandin${System.nanoTime()}"] = Listed(name, true, arrayListOf(known(first))) }

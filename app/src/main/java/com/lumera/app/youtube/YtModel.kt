@@ -633,7 +633,13 @@ class YtModel(private val scope: CoroutineScope) {
         if (com.lumera.app.os.NeonOs.active) scope.launch { YtSession.offer.drop(1).collect { listenAgainNow() } }
         // (a channel followed or let go here: the Subscriptions tab reads afresh on its next visit)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
-            YtFollows.changes.drop(1).collect { subscriptions.update { it.copy(loadedAt = 0L) } }
+            YtFollows.changes.drop(1).collect {
+                subscriptions.update { it.copy(loadedAt = 0L) }
+                // (the page of all of them under what is in front, one let go on its own page)
+                if (YtEngine.account.value == null) stack.value.filterIsInstance<YtScreen.Grid>().forEach { g ->
+                    g.stood?.let { k -> if ((k.page as? YtRow)?.type == YtLists.CHANNELS_TYPE) g.stood = YtPagesKept.Kept(k.at, YtLists.aToZ(YtFollows.cards())) }
+                }
+            }
         }
         // (a video kept in this TV's Watch later or liked here: in the Library at once)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
@@ -744,6 +750,8 @@ class YtModel(private val scope: CoroutineScope) {
             }
             is YtChange.Dropped -> {
                 library.update { f -> f.copy(rows = f.rows.filter { it.list != c.list }) }
+                // (the whole history: nothing of it to go on with on Home either)
+                if (c.list == YtLists.HISTORY) homeExtras.update { it.copy(resume = null) }
                 listOf(library, music).forEach { f -> takeOut(f, { true }) { YtLists.idOf(it) == c.list } }
                 askAgain(library)
             }
@@ -2049,6 +2057,11 @@ class YtModel(private val scope: CoroutineScope) {
                 error = if (rows.isEmpty()) emptyAccountNote(askedAt, osEn("Logga in för att se dina prenumerationer", "Sign in to see your subscriptions"), "No subscriptions yet") else null)
         }
     }
+
+    /** Neon Tokyo OS: every channel followed, A to Z: the page the row of them ends in (critic of the signed-in evening). */
+    suspend fun allChannels(): YtRow? =
+        if (YtEngine.account.value == null) YtLists.aToZ(YtFollows.cards())
+        else (subscriptions.value.rows.firstOrNull { r -> r.items.isNotEmpty() && r.items.all { it.kind == YtVideo.Kind.Channel } } ?: YtEngine.subscribedChannels())?.let { YtLists.aToZ(it.items) }
 
     /**
      * What an empty account tab says: signed out, to sign in; Neon Tokyo OS signed in, that YouTube

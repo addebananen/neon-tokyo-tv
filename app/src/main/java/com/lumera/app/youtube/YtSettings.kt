@@ -172,6 +172,11 @@ class YtSettings private constructor(private val own: SharedPreferences, private
         get() = prefs.getString(YtGuest.key(KEY_HISTORY), "").orEmpty().split('\u001F').filter { it.isNotBlank() }
         set(value) = prefs.edit().putString(YtGuest.key(KEY_HISTORY), value.take(MAX_HISTORY).joinToString("\u001F")).apply()
 
+    /** Neon Tokyo OS: the accounts whose YouTube history was paused from this TV, by [MusicListens.seedOwner]'s name for each (YouTube doesn't say). */
+    var historyPaused: Set<String>
+        get() = own.getStringSet("history_paused", null).orEmpty()
+        set(value) = own.edit().putStringSet("history_paused", value).apply()
+
     /** What a guest chose and searched for, let go ([YtGuest]). */
     fun wipeGuest() {
         guests.edit().clear().apply()

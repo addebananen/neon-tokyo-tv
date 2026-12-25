@@ -116,4 +116,16 @@ class YtListsTest {
         assertNull(YtLists.after(later.copy(list = a), YtChange.Dropped(a)))
         assertSame(later, YtLists.after(later, YtChange.Dropped(a)))
     }
+
+    @Test
+    fun everyChannelFromAToZ() {
+        fun ch(id: String, name: String) = v(id, kind = YtVideo.Kind.Channel, channel = id, title = name)
+        val all = YtLists.aToZ(listOf(ch("UC1", "paper Lanterns"), ch("UC2", "Ola Berg"), ch("UC3", "Mira Vale"), ch("UC4", " Harbour Days"), ch("UC2", "Ola Berg")))
+        assertEquals(listOf("UC4", "UC3", "UC2", "UC1"), all.items.map { it.id })
+        // (one let go of leaves the page; a row that isn't it stands as it is)
+        assertEquals(listOf("UC4", "UC3", "UC1"), YtLists.after(all, YtChange.Subscribed("UC2", false))!!.items.map { it.id })
+        assertSame(all, YtLists.after(all, YtChange.Subscribed("UC2", true)))
+        val found = YtRow("Channels", all.items, null, 0)
+        assertSame(found, YtLists.after(found, YtChange.Subscribed("UC2", false)))
+    }
 }

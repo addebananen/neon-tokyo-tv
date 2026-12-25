@@ -2265,6 +2265,12 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   yta --es tab subscriptions; sleep 6
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
   yshot yt-in-subscriptions
+  # (every channel followed, A to Z, behind the row's last tile)
+  for i in $(seq 1 13); do quick DPAD_RIGHT; done; sleep 1
+  yshot yt-in-channels-end
+  key DPAD_CENTER; sleep 2.5
+  yshot yt-in-channels
+  if screen_has "All channels"; then key BACK; sleep 1; else echo "::warning::The row of the account's channels did not end in all of them"; fi
   yta --es tab library; sleep 7
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
   yshot yt-in-library
@@ -2312,6 +2318,15 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   yta --es tab account; sleep 5
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
   yshot yt-in-account
+  # (the account's own history, paused and let go from the TV: asked twice)
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.6; key DPAD_RIGHT; sleep 0.6; key DPAD_RIGHT; sleep 1.2
+  key DPAD_DOWN; sleep 0.8
+  yshot yt-in-history
+  key DPAD_CENTER; sleep 1; key DPAD_DOWN; sleep 0.5; key DPAD_CENTER; sleep 0.8
+  yshot yt-in-history-asks
+  key DPAD_CENTER; sleep 1.5
+  yshot yt-in-history-refused
+  yt_log | grep -q "account: history paused: refused" || echo "::warning::The account's history was not asked to pause (or the test's refusal did not reach it)"
   # (another one signs in, with things saved on this TV before: asked where they are to be, kept here,
   # then moved from Account after all, one by one, till none is left)
   n=$(yt_log | grep -c "stand-in account: ready" || true)
@@ -2322,7 +2337,8 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   if yt_log | grep -q "move in: asked"; then
     key DPAD_DOWN; sleep 0.6; key DPAD_CENTER; sleep 1.5
     yshot yt-in-move-kept
-    key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1
+    # (back on the account's page: from its History to the first part, where the row stands)
+    key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_LEFT; sleep 0.5; key DPAD_LEFT; sleep 1
     for i in 1 2 3; do key DPAD_DOWN; sleep 0.4; done
     yshot yt-in-move-row
     key DPAD_CENTER; sleep 1.6

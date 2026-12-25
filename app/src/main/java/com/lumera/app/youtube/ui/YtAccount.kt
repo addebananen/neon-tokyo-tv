@@ -249,6 +249,38 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
         // Neon Tokyo OS: what the TV keeps of what is watched and heard here, paused or let go, as
         // YouTube's own history settings have it (function critic round 21 found no way to either)
         if (com.lumera.app.os.NeonOs.active && !guest && on(AccountPart.History)) {
+            // (signed in, the account's own first, paused and let go from here as in YouTube's app: it
+            // stood that a phone was needed for it; critic of the signed-in evening, 25 Dec)
+            if (account != null) {
+                val whose = com.lumera.app.youtube.MusicListens.seedOwner(account.key)
+                val refused = "YouTube didn\u2019t take it, try again"
+                item(key = "account-pause") {
+                    val paused = whose in settings.historyPaused.also { rev }
+                    SettingRow(if (paused) "Turn your YouTube history back on" else "Pause your YouTube history",
+                        if (paused) "Paused: nothing you watch is kept in your account" else "What you watch is no longer kept in your account, on any device") {
+                        scope.launch {
+                            val ok = YtEngine.pauseHistory(!paused)
+                            if (ok) settings.historyPaused = if (paused) settings.historyPaused - whose else settings.historyPaused + whose
+                            rev++
+                            model.toast(if (!ok) refused else if (paused) "Your YouTube history is on again" else "Your YouTube history is paused")
+                        }
+                    }
+                }
+                item(key = "account-clear") { ClearRow("Clear your YouTube history", "Every video watched with your account, on this TV and everywhere else") {
+                    scope.launch {
+                        val ok = YtEngine.clearHistory()
+                        if (ok) com.lumera.app.youtube.LocalResume.clearHistory()
+                        model.toast(if (ok) "Your YouTube history is cleared" else refused)
+                    }
+                } }
+                item(key = "account-searches") { ClearRow("Clear your YouTube searches", "Everything searched for with your account, on this TV and everywhere else") {
+                    scope.launch {
+                        val ok = YtEngine.clearSearches()
+                        if (ok) settings.searchHistory = emptyList()
+                        model.toast(if (ok) "Your YouTube searches are cleared" else refused)
+                    }
+                } }
+            }
             item {
                 ToggleRow("Keep history on this TV", "Videos watched, songs heard and searches, for History, Listen again and Quick picks", settings.keepHistory.also { rev }) {
                     settings.keepHistory = !settings.keepHistory; rev++
@@ -266,15 +298,6 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 com.lumera.app.youtube.YtPlayback.likesCleared()
                 model.toast("Likes and dislikes on this TV cleared")
             } }
-            // (signed in, the account's own history is YouTube's, and said where it is kept:
-            // function critic round 22 found these rows reading as if they cleared it)
-            if (account != null) item(key = "account-history") {
-                Text(
-                    "Your account\u2019s own watch and search history is kept by YouTube: pause or clear it from a phone or computer at myactivity.google.com",
-                    style = Yt.body(14.sp, Yt.Muted),
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp).widthIn(max = 720.dp)
-                )
-            }
         }
 
         if (!os) item { Group("SPONSORBLOCK") }

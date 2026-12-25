@@ -960,6 +960,11 @@ fun FeedScreen(
                         // a page of every song found, as many as were read: Adrian's liked music, 24 Dec)
                         else if (com.lumera.app.os.NeonOs.active && music && row.raw == null && row.title == osEn("Gillade låtar", "Liked songs") && model.likedSongsAll() != null) ({
                             model.push(com.lumera.app.youtube.YtScreen.Grid(row.title, "YOUR MUSIC", grows = model.likedCount) { model.likedSongsAll() })
+                        })
+                        // (and the row of the channels followed, the newest first, in all of them from A
+                        // to Z: past a screenful one was only found by going through the row)
+                        else if (com.lumera.app.os.NeonOs.active && feed === model.subscriptions && i == 0 && row.items.size > 6 && row.items.all { it.kind == YtVideo.Kind.Channel }) ({
+                            model.push(com.lumera.app.youtube.YtScreen.Grid("All channels", "SUBSCRIPTIONS") { model.allChannels() })
                         }) else null,
                         seeAllNote = if (com.lumera.app.os.NeonOs.active && music && row.raw == null && row.title == osEn("Gillade låtar", "Liked songs")) {
                             val reading by model.likedReading.collectAsState()
@@ -1259,6 +1264,13 @@ fun YtGridScreen(
             }
         }
     }
+    // (every channel followed: one let go of from its menu here goes from the page)
+    val channelPage = com.lumera.app.os.NeonOs.active && row?.type == com.lumera.app.youtube.YtLists.CHANNELS_TYPE
+    if (channelPage) LaunchedEffect(screen, account == null) {
+        val left: (YtRow) -> Unit = { now -> if (now.items.isEmpty()) { if (model.stack.value.lastOrNull() == screen) model.pop() } else if (now !== row) row = now }
+        if (account == null) com.lumera.app.youtube.YtFollows.changes.drop(1).collect { model.allChannels()?.let(left) }
+        else com.lumera.app.youtube.YtEngine.changes.collect { c -> row?.let { r -> com.lumera.app.youtube.YtLists.after(r, c)?.let(left) } }
+    }
     val accountEmpty = accountList != null && row?.let { it.items.isEmpty() && !it.canGrow } == true
     val listEmpty = (listKey != null || accountEmpty) && row?.items?.isEmpty() == true
     var renaming by remember(screen) { mutableStateOf(false) }
@@ -1323,6 +1335,7 @@ fun YtGridScreen(
                 val songs = r0.items.count { it.kind == YtVideo.Kind.Music } > r0.items.size / 2
                 "${r0.items.size} " + if (songs) (if (r0.items.size == 1) "SONG" else "SONGS") else (if (r0.items.size == 1) "VIDEO" else "VIDEOS")
             }
+                ?: row?.takeIf { channelPage }?.let { "${it.items.size} ${if (it.items.size == 1) "CHANNEL" else "CHANNELS"}" }
             val eyebrowShown = if (countNote != null) listOfNotNull(screen.eyebrow, countNote).joinToString("  \u00B7  ") else screen.eyebrow
             SectionTitle(called ?: if (listKey != null) row?.title ?: screen.title else screen.title, eyebrowShown, Modifier.padding(start = gridGutter, bottom = 12.dp))
             val r = row
@@ -1399,7 +1412,7 @@ fun YtGridScreen(
                                     blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                                 )
                             } else Modifier,
-                        columns = GridCells.Fixed(if (music) 5 else 4),
+                        columns = GridCells.Fixed(if (channelPage) 6 else if (music) 5 else 4),
                         contentPadding = PaddingValues(start = gridGutter, end = gridGutter, top = 12.dp, bottom = 96.dp),
                         horizontalArrangement = Arrangement.spacedBy(22.dp),
                         verticalArrangement = Arrangement.spacedBy(26.dp)

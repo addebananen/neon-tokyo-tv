@@ -131,20 +131,19 @@ internal object YtFollows {
         return rowsFresh().also { r -> if (r.size > 1) rowsKept = Triple(ids, System.currentTimeMillis(), r) }
     }
 
+    /** Each channel followed here as its card. */
+    fun cards(): List<YtVideo> = all().map { f ->
+        YtVideo(
+            id = f.id, title = f.name, subtitle = "", channel = f.name, channelId = f.id, thumb = f.thumb,
+            durationMs = 0, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
+            kind = YtVideo.Kind.Channel, playlistId = null, playlistIndex = -1, raw = null
+        )
+    }
+
     private suspend fun rowsFresh(): List<YtRow> = coroutineScope {
         val follows = all()
         if (follows.isEmpty()) return@coroutineScope emptyList()
-        val channels = YtRow(
-            osEn("Följs på TV:n", "Followed on this TV"),
-            follows.map { f ->
-                YtVideo(
-                    id = f.id, title = f.name, subtitle = "", channel = f.name, channelId = f.id, thumb = f.thumb,
-                    durationMs = 0, badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false,
-                    kind = YtVideo.Kind.Channel, playlistId = null, playlistIndex = -1, raw = null
-                )
-            },
-            null, 0
-        )
+        val channels = YtRow(osEn("Följs på TV:n", "Followed on this TV"), cards(), null, 0)
         // (every channel followed, six at a time, and all their videos newest first, whichever
         // channel they are from: function critic round 18 found 20 of 60 channels read and the
         // rows mixed by rank, not by date)

@@ -632,6 +632,26 @@ object YtEngine {
 
     /** "Not interested": YouTube shows fewer like it. False when the card carries no way to say so. */
     /** Neon Tokyo OS, signed in: [item], a card of the account's history, taken out of it. True when YouTube took it. */
+    /** Neon Tokyo OS, signed in: what is watched no longer kept in the account's history ([on]), or kept again. True when YouTube took it. */
+    suspend fun pauseHistory(on: Boolean): Boolean = io {
+        (standIn?.pauses() ?: runCatching { Observable.fromCallable { content.enableHistory(!on); true }.act().blockingFirst() }
+            .onFailure { Log.w(TAG, "History not ${if (on) "paused" else "kept again"}", it) }.isSuccess)
+            .also { Log.i("NeonYouTube", "account: history ${if (on) "paused" else "kept again"}: ${if (it) "taken" else "refused"}") }
+    }
+
+    /** Neon Tokyo OS, signed in: the account's whole history let go, on every device. True when YouTube took it. */
+    suspend fun clearHistory(): Boolean = io {
+        (standIn?.clearHistory() ?: runCatching { Observable.fromCallable { content.clearHistory(); true }.act().blockingFirst() }
+            .onFailure { Log.w(TAG, "History not cleared", it) }.isSuccess)
+            .also { if (it) YtResume.turned() }.told { YtChange.Dropped(YtLists.HISTORY) }
+    }
+
+    /** Neon Tokyo OS, signed in: what was searched for with the account, let go. True when YouTube took it. */
+    suspend fun clearSearches(): Boolean = io {
+        standIn?.pauses() ?: runCatching { Observable.fromCallable { content.clearSearchHistory(); true }.act().blockingFirst() }
+            .onFailure { Log.w(TAG, "Searches not cleared", it) }.isSuccess
+    }
+
     suspend fun forgetWatched(item: YtVideo): Boolean = (standIn?.forget(item.id) ?: notInterested(item)).told { YtChange.Listed(YtLists.HISTORY, item.id, false) }
 
     suspend fun notInterested(item: YtVideo): Boolean = io {
