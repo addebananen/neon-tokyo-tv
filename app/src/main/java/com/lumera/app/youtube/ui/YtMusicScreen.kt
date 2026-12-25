@@ -1816,6 +1816,9 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
     Row(
         Modifier
             .fillMaxWidth()
+            // (Neon Tokyo OS: Related's one row height, so the pane's two tabs keep one beat: looks
+            // critic round 41 found 68 dp rows here beside Related's 76)
+            .then(if (NeonOs.active) Modifier.height(76.dp) else Modifier)
             .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f); translationX = 28.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * f; scaleX = s; scaleY = s }
             // In focus the row lights up like the buttons: a bright glass plate in a neon rim
             .drawBehind {

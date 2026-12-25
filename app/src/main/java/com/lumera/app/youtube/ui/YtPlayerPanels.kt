@@ -883,9 +883,12 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
         // over the ended video's own name read as if it were next; looks critic round 30)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (still != null) {
+                // (Neon Tokyo OS: the same size as the next video's still under it, so the two
+                // texts start on one edge: looks critic round 41 found x 807 against x 740, m-100)
+                val osStill = com.lumera.app.os.NeonOs.active
                 AsyncImage(still, null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)))
-                Spacer(Modifier.width(14.dp))
+                    modifier = Modifier.width(if (osStill) 80.dp else 128.dp).height(if (osStill) 45.dp else 72.dp).clip(RoundedCornerShape(if (osStill) 8.dp else 12.dp)).background(Color.White.copy(alpha = 0.08f)))
+                Spacer(Modifier.width(if (osStill) 12.dp else 14.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(if (live) "STREAM ENDED" else "VIDEO ENDED", style = YtType.eyebrow(11.sp))
