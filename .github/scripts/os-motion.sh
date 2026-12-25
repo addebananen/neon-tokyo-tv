@@ -622,7 +622,9 @@ if [ "$wish_chips" = yes ] && focus_seek "1990s" DPAD_RIGHT 3; then
 else
   echo "::warning::the wish head had no 1990s chip"
 fi
-for i in $(seq 1 32); do adb shell input keyevent DEL; sleep 0.12; done
+# (the field emptied whole, in one adb call: 32 DELs one call each lost some and left "funny 9",
+# which the search from Home then opened with, critic film round 51)
+adb shell input keyevent $(printf 'DEL %.0s' $(seq 1 48)); sleep 1
 key BACK; sleep 1
 # The remote's search key on Home opens this same search (the OS's own, not Google's)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
@@ -735,6 +737,8 @@ adb logcat -d -s NeonGuide:* | grep "later\|earlier" | tail -n 3 >> "$OUT/guide-
 # minute before its start would: Play/Pause there tunes to it, which the next steps do anyway)
 hold_keys 23 1.4; sleep 1.5
 lshot live-guide-remind
+# (Record leads the menu since round 51: down to Remind me first)
+focus_seek "Remind me" DPAD_DOWN 6 || echo "::warning::the guide's menu had no Remind me"
 key DPAD_CENTER; sleep 1
 key DPAD_LEFT DPAD_LEFT; sleep 6
 lshot live-guide-reminder

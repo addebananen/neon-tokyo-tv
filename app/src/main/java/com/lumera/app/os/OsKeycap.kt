@@ -59,16 +59,18 @@ internal fun OsKeycap(
                 }
                 .background(KEY_FILL, shape)
                 .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             key.replace(" ", "").chunked(2).forEachIndexed { i, k ->
-                if (i > 0) Spacer(Modifier.width(4.dp))
+                if (i > 0) Spacer(Modifier.width(2.dp))
                 androidx.compose.material3.Icon(
                     if (k == "\u25C0\u25C0") androidx.compose.material.icons.Icons.Rounded.FastRewind else androidx.compose.material.icons.Icons.Rounded.FastForward,
                     contentDescription = null,
+                    // (at the D-pad triangle's height and weight: at 16 dp they read as dots beside
+                    // the ▶ one line below, critic film round 51)
                     tint = Color.White.copy(alpha = 0.92f),
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }

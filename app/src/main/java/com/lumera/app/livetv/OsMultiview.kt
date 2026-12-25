@@ -317,7 +317,11 @@ internal fun OsMultiview(
                                 sound = i == soundAt,
                                 onDead = { onDead(i) },
                                 modifier = Modifier.fillMaxWidth(),
-                                left = if (!spot.info) onNowShow?.let { leftOf(it.stop - t) } else null,
+                                // (three or more: the letters on every tile, and the time left on
+                                // none, the line at each tile's foot shows it: one side tile said
+                                // "57 min left" and its neighbour nothing, critic film round 51)
+                                left = if (!spot.info && channels.size < 3) onNowShow?.let { leftOf(it.stop - t) } else null,
+                                lettersOnly = channels.size >= 3,
                                 share = if (!spot.info) onNowShow?.let { p -> ((t - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1L)).coerceIn(0f, 1f) } else null
                             )
                             // (under a picture with room below it: how far it has got and what
@@ -580,7 +584,19 @@ private fun MultiviewStrip(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean, sound: Boolean, onDead: () -> Unit, modifier: Modifier, left: String? = null, score: String? = null, share: Float? = null) {
+private fun MultiviewTile(
+    channel: IptvChannel,
+    onNow: String?,
+    framed: Boolean,
+    sound: Boolean,
+    onDead: () -> Unit,
+    modifier: Modifier,
+    left: String? = null,
+    score: String? = null,
+    share: Float? = null,
+    /** Every tile of the layout names its channel by its letters ("HL", "N1"), three or more. */
+    lettersOnly: Boolean = false
+) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -705,10 +721,14 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 // the programme went, critic film round 44)
                 val leftStyle = style.merge(androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal))
                 val leftGapPx = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.roundToPx() }
-                val (words, showLeft) = remember(channel.name, programme, scoreWords, scoreLive, left, room) {
+                // (once one tile of the layout needs the letters, every tile has them: "HL" beside
+                // "Neon One" and "Tokyo Nights" in one grid read as three kinds of name, critic film
+                // round 51)
+                val channelName = if (lettersOnly) osChannelLetters(channel.name) else channel.name
+                val (words, showLeft) = remember(channelName, programme, scoreWords, scoreLive, left, room) {
                     val scorePx = scoreWords?.let { measurer.measure(it, pillStyle, softWrap = false, maxLines = 1).size.width + pillExtraPx } ?: 0
                     val leftPx = left?.let { measurer.measure(it, leftStyle, softWrap = false, maxLines = 1).size.width + leftGapPx } ?: 0
-                    fun fit(spare: Int) = osCaptionFit(channel.name, programme) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - spare - 2 }
+                    fun fit(spare: Int) = osCaptionFit(channelName, programme) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - spare - 2 }
                     val withLeft = fit(leftPx)
                     // (the channel's name gives way before the time left or the programme's end: on a
                     // small live picture "Hockey Live · SHL: Luleå – Frölunda" left no room for
@@ -724,7 +744,7 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                     fun fits(text: String, spare: Int) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - spare - 2
                     fun lettersWhole(spare: Int) = programme?.let { "$letters  \u00B7  $it" }?.takeIf { fits(it, spare) }
                     fun lettersCut(spare: Int) = programme?.let { p -> osProgrammeFit(p) { fits("$letters  \u00B7  $it", spare) } }?.let { "$letters  \u00B7  $it" }
-                    val whole = "${channel.name}  \u00B7  ${programme.orEmpty()}"
+                    val whole = "$channelName  \u00B7  ${programme.orEmpty()}"
                     when {
                         programme == null -> withLeft to (left != null)
                         left != null && fits(whole, leftPx) -> whole to true
@@ -733,7 +753,7 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                         lettersWhole(0) != null -> lettersWhole(0)!! to false
                         left != null && lettersCut(leftPx) != null -> lettersCut(leftPx)!! to true
                         lettersCut(0) != null -> lettersCut(0)!! to false
-                        else -> channel.name to (left != null)
+                        else -> channelName to (left != null)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

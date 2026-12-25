@@ -91,6 +91,8 @@ private fun OsHoldKey(key: String) {
             }
             .then(if (long) Modifier.padding(horizontal = 10.dp) else Modifier)
     ) {
-        Text(key, color = Color.White.copy(alpha = 0.92f), fontSize = if (long) 11.sp else 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp, maxLines = 1, softWrap = false)
+        // (OK at 11 sp, near the square cap's letters: at 9 sp the round mark's OK read smaller
+        // than the cap's above it, critic film round 51)
+        Text(key, color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp, maxLines = 1, softWrap = false)
     }
 }

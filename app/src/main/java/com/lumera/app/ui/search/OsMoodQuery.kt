@@ -166,6 +166,16 @@ internal fun osMoodOf(query: String): OsMood? {
     // until "two hours" was typed too): a length begun at its end and not yet ended is left out
     // until it is whole, and so is a last word half typed, while what is read says two things
     var tokens = osUnfinishedLengthOff(q.split(' ').filter { it.isNotEmpty() })
+    // "funny 9": the 1990s being typed, read from its first digit, as the rest of a wish is read
+    // while it is typed (critic film round 51: until the "0" came Funny Games, a crime film, stood
+    // as the top result)
+    val digit = tokens.lastOrNull()?.singleOrNull()
+    if (fromYear == null && !query.endsWith(" ") && digit != null && digit in '5'..'9' &&
+        tokens.size >= 2 && tokens[tokens.size - 2] !in BARE_NUMBER_LEADS
+    ) {
+        fromYear = 1900 + (digit - '0') * 10; toYear = 1900 + (digit - '0') * 10 + 9
+        tokens = tokens.dropLast(1)
+    }
     var partial = false
     val last = tokens.lastOrNull()
     if (last != null && !query.endsWith(" ") && last !in KNOWN_WORDS && KNOWN_WORDS.any { it.length > last.length && it.startsWith(last) }) {

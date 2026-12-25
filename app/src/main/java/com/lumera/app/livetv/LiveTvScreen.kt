@@ -1183,18 +1183,17 @@ fun LiveTvScreen(
                     // it, critic film round 24)
                     add("${CHOICE_HEAD}Next  ·  ${hhmm(nextP!!.start)}  ·  ${nextP.title}" to {})
                     aboutLine(nextP)
-                    remindLine(nextP, "")
+                    // (Record before Remind me, as in every menu of the OS: the title page's and the
+                    // look-ahead's said them the other way round, critic film round 51)
                     if (recordable) recordLine(nextP, "")
+                    remindLine(nextP, "")
                 } else {
                 replayable?.let { watchFromStart(it, "  ·  ${hhmm(it.start)} ${it.title}") }
                 if (earlierShows.isNotEmpty()) earlierLine()
-                remindable?.let { p ->
-                    // (with the guide moved later the menu's head names the programme, so the
-                    // item says only what it does, critic film round 9)
-                    remindLine(p, if (osGuide && guideShift > 0L) "" else "  ·  ${hhmm(p.start)} ${p.title}")
-                }
                 // (OS on the box: what is on now, and the programme the reminder is about, kept to
                 // the box from its start to its end, critic film rounds 19-21)
+                // (Record, Record every, then Remind me, one order in every menu, critic film
+                // round 51)
                 if (recordable) {
                     // (as Remind me: with the guide moved later the head names the programme, so
                     // "Record · 00:22 Overtime" said it twice, critic film round 26)
@@ -1203,6 +1202,11 @@ fun LiveTvScreen(
                     }
                     // Every time it is on, from now on (YouTube TV's series recording, critic film round 22)
                     (onNowP ?: remindable)?.let { everyLine(it) }
+                }
+                remindable?.let { p ->
+                    // (with the guide moved later the menu's head names the programme, so the
+                    // item says only what it does, critic film round 9)
+                    remindLine(p, if (osGuide && guideShift > 0L) "" else "  ·  ${hhmm(p.start)} ${p.title}")
                 }
                 }
                 // (OS: a match on the channel today, its two teams to follow: every match of theirs
@@ -1329,7 +1333,10 @@ fun LiveTvScreen(
                     // (with its day, "Tonight 00:28", as the guide's head behind it says it, critic
                     // film round 42)
                     val dayWord = osDayWord(at, t, java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.ENGLISH))
-                    "${channel.name}  ·  $dayWord ${hhmm(at)}  ·  " + (if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min")
+                    // (the airing as the title page's and the look-ahead's menus say it, its day and
+                    // range, then the channel, then how long: "Today 10:53 – 12:23 · Hockey Live ·
+                    // in 38 min", critic film round 51)
+                    "$dayWord ${hhmm(at)} \u2013 ${hhmm(remindable.stop)}  ·  ${channel.name}  ·  " + (if (wait >= 60) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min")
                 }
                 // (with the menu's own NOW and NEXT heads, the channel's number and group, not
                 // "On now · Football Tonight" twice over, critic film round 24)

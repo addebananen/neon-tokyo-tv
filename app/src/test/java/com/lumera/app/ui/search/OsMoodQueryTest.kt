@@ -46,6 +46,9 @@ class OsMoodQueryTest {
         assertEquals(listOf("Comedy", "1990s"), osMoodOf("funny 90")!!.words)
         assertEquals(listOf("Comedy", "1980s", "Films"), osMoodOf("funny 1980 films")!!.words)
         assertEquals(listOf("Comedy", "2000s"), osMoodOf("comedy 00")!!.words)
+        // (and from its first digit, while it is typed)
+        assertEquals(listOf("Comedy", "1990s"), osMoodOf("funny 9")!!.words)
+        assertNull(osMoodOf("9"))
         // (a length's number being typed stays one)
         assertEquals(listOf("Comedy", "Films"), osMoodOf("funny films under 90")!!.words)
     }
