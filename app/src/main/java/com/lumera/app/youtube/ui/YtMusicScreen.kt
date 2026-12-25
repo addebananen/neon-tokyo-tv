@@ -903,9 +903,9 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
  * the tabs, so guests can join before any song plays. Their songs play here in turn.
  */
 @Composable
-fun PartySheet(visible: Boolean, onClose: () -> Unit) {
+fun PartySheet(visible: Boolean, onClose: () -> Unit, onKeep: (List<YtVideo>) -> Unit = {}) {
     // Neon Tokyo OS: the host's own sheet, with the night's rules and the guests
-    if (NeonOs.active) { OsPartySheet(visible, onClose); return }
+    if (NeonOs.active) { OsPartySheet(visible, onClose, onKeep); return }
     val party by YtParty.info.collectAsState()
     AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
         val done = remember { FocusRequester() }

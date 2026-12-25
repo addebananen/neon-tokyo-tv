@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -185,6 +187,21 @@ object YtParty {
         // A random client id: public brokers can list who is connected, and the room code must not show there
         clients = BROKERS.map { uri -> connect(uri, "nt-" + randomHex(8)) }
         s.launch { YtPlayback.state.collectLatest { delay(300); watchPlayer(); publishState() } }
+        // (Neon Tokyo OS: what the party hears, each song once it has played a while, so the night
+        // can be kept as a playlist when it ends)
+        _over.value = null
+        played.clear()
+        playedBy.clear()
+        if (NeonOs.active) s.launch {
+            YtPlayback.state.map { it.video?.id to it.songMode }.distinctUntilChanged().collectLatest { (id, song) ->
+                if (id == null || !song) return@collectLatest
+                delay(PLAYED_AFTER_MS)
+                val now = YtPlayback.state.value
+                val v = now.video?.takeIf { it.id == id } ?: return@collectLatest
+                if (played.none { it.id == id }) played += v
+                now.addedBy[id]?.takeIf { it.isNotBlank() }?.let { playedBy += it }
+            }
+        }
         // (Neon Tokyo OS: a playlist of the TV's own changed: to the phones at once)
         if (NeonOs.active) s.launch { YtLocalLists.changes.collectLatest { delay(600); publishState() } }
         s.launch {
@@ -209,6 +226,29 @@ object YtParty {
         }
         Log.i("NeonYouTube", "party room ${info.pretty}${if (sec != null) " (QR carries the key)" else ""}")
         return info
+    }
+
+    /** Neon Tokyo OS: a party just ended: the songs it heard, in their order, and who added some of them. */
+    data class Over(val songs: List<YtVideo>, val by: List<String>)
+
+    private const val PLAYED_AFTER_MS = 20_000L
+    /** Fewer songs than this and there is no night to keep. */
+    private const val WORTH_KEEPING = 3
+    private val played = ArrayList<YtVideo>()
+    private val playedBy = LinkedHashSet<String>()
+    private val _over = MutableStateFlow<Over?>(null)
+    val over: StateFlow<Over?> = _over.asStateFlow()
+    fun overSeen() { _over.value = null }
+
+    /** For CI: the songs to come counted as played, so a walk of a minute has a night to keep. */
+    fun heardForTest() { YtPlayback.state.value.let { s -> (listOfNotNull(s.video) + s.upNext.take(6)).forEach { v -> if (played.none { it.id == v.id }) played += v }; playedBy += s.addedBy.values.filter { it.isNotBlank() } } }
+
+    /** The party ended by the host from its sheet: what it heard is offered as a playlist there. */
+    fun endByHost() {
+        val heard = if (NeonOs.active && played.size >= WORTH_KEEPING) Over(played.toList(), playedBy.toList()) else null
+        stop()
+        _over.value = heard
+        Log.i("NeonYouTube", "party over: ${heard?.songs?.size ?: 0} songs to keep")
     }
 
     fun stop() {
@@ -1174,4 +1214,13 @@ internal object PartyTurns {
         val later = rounds.indexOfFirst { it > mine }
         return if (later < 0) queuedBy.size else later
     }
+}
+
+/** Neon Tokyo OS: "14 songs played. Moa, Erik and 2 more added theirs." */
+internal fun partyOverLine(songs: Int, by: List<String>): String = "$songs songs played." + when (by.size) {
+    0 -> ""
+    1 -> " ${by[0]} added some of them."
+    2 -> " ${by[0]} and ${by[1]} added theirs."
+    3 -> " ${by[0]}, ${by[1]} and ${by[2]} added theirs."
+    else -> " ${by[0]}, ${by[1]} and ${by.size - 2} more added theirs."
 }

@@ -1925,6 +1925,17 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_en
 sleep 7
 yshot ytm-gapless
 yt_log | grep -E "gapless|stand-in for" | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
+# The party ended from its sheet: the songs it heard are offered as a playlist, one OK keeps them
+# (gap critic, 25 Dec: a night's songs were gone with the party)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party_heard true --ez party true > /dev/null 2>&1; sleep 3
+key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.6
+key DPAD_CENTER; sleep 0.8; key DPAD_CENTER; sleep 2
+yshot ytm-party-over
+key DPAD_CENTER; sleep 2
+yshot ytm-party-kept
+yt_log | grep -E "party over: |on this TV: 'Party" | tail -n 3 > "$OUT/ytm-party-over.txt" 2>&1 || true
+grep -q "party over: [1-9]" "$OUT/ytm-party-over.txt" || echo "::warning::Ending the party from its sheet offered no songs to keep"
+grep -q "on this TV: 'Party" "$OUT/ytm-party-over.txt" || echo "::warning::The party's songs were not kept as a playlist on this TV"
 key BACK; sleep 1; key BACK; sleep 1
 # This box's own Listen again: the songs heard above as music (30 s each) stand in the music tab
 # after YouTube Music's first shelf (YouTube Music no longer lets the TV account into its own home)

@@ -62,8 +62,10 @@ import kotlinx.coroutines.delay
  * with their songs still to come).
  */
 @Composable
-internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
+internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit, onKeep: (List<com.lumera.app.youtube.YtVideo>) -> Unit = {}) {
     val party by YtParty.info.collectAsState()
+    val over by YtParty.over.collectAsState()
+    LaunchedEffect(visible) { if (!visible && over != null) { delay(400); YtParty.overSeen() } }
     val context = LocalContext.current
     AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
         val done = remember { FocusRequester() }
@@ -84,7 +86,10 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
             // guest, and the guests get three rows: looks critic round 6 saw guests cut off beside
             // an empty stretch under the left side's buttons)
             val os = com.lumera.app.os.NeonOs.active
-            androidx.compose.ui.layout.Layout(
+            // Neon Tokyo OS: the party just ended: its night kept as a playlist, or let go
+            val ended = over
+            if (os && party == null && ended != null) PartyOver(ended, onKeep = { onKeep(ended.songs); onClose() }, onClose = onClose)
+            else androidx.compose.ui.layout.Layout(
                 modifier = Modifier
                     .width(824.dp)
                     .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
@@ -129,7 +134,7 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                             if (os) Spacer(Modifier.width(14.dp))
                             TextChip(if (armed == "end") "OK again: end party" else "End party", lit = armed == "end", danger = true,
                                 modifier = Modifier.onFocusChanged { if (!it.isFocused && armed == "end") armed = null }) {
-                                if (armed == "end") { armed = null; YtParty.stop(); onClose() } else armed = "end"
+                                if (armed == "end") { armed = null; YtParty.endByHost(); if (YtParty.over.value == null) onClose() } else armed = "end"
                             }
                         }
                     }
@@ -253,6 +258,34 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                     right.place(leftW + gap, 0)
                 }
             }
+        }
+    }
+}
+
+/** Neon Tokyo OS: the party is over: its songs' covers in a row, and the way to keep them as a playlist. */
+@Composable
+private fun PartyOver(over: YtParty.Over, onKeep: () -> Unit, onClose: () -> Unit) {
+    val keep = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { repeat(12) { if (!has) runCatching { keep.requestFocus() }; delay(40) } }
+    val covers = remember(over) { over.songs.mapNotNull { com.lumera.app.youtube.CoverArt.known(it) ?: it.thumb?.takeIf { t -> t.isNotBlank() } }.distinct().take(5) }
+    Column(
+        Modifier.width(560.dp).clip(RoundedCornerShape(28.dp)).background(Yt.Panel.copy(alpha = 1f)).padding(start = 32.dp, end = 32.dp, top = 30.dp, bottom = 14.dp)
+            .onFocusChanged { has = it.hasFocus }
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            covers.forEach { url ->
+                coil.compose.AsyncImage(
+                    url, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(88.dp).clip(RoundedCornerShape(10.dp)).background(Yt.Raised).graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z }
+                )
+            }
+        }
+        Text("That was the party", style = YtType.headline(26.sp), modifier = Modifier.padding(top = 20.dp))
+        Text(com.lumera.app.youtube.partyOverLine(over.songs.size, over.by), style = Yt.body(15.sp, Yt.Muted), maxLines = 2, modifier = Modifier.padding(top = 6.dp, bottom = 22.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextChip("Keep it as a playlist", lit = true, modifier = Modifier.focusRequester(keep), onClick = onKeep)
+            TextChip("Done", onClick = onClose)
         }
     }
 }

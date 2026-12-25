@@ -322,7 +322,7 @@ class YouTubeActivity : ComponentActivity() {
                         com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = {
                             model.partySheet.value = false
                             lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
-                        })
+                        }, onKeep = { songs -> keepAsPlaylist(songs, "Party", "party") })
                     }
                     val toast by model.toast.collectAsState()
                     // Neon Tokyo OS: the player's own few words (a like that needs an account) in the same toast
@@ -768,51 +768,59 @@ class YouTubeActivity : ComponentActivity() {
                 // (the songs queued, not the radio YouTube plays after them; with nothing queued by
                 // hand, the list playing: function critic round 23)
                 val songs = listOfNotNull(s.video) + (if (s.queued > 0) s.upNext.take(s.queued) else s.upNext)
-                val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date())
-                // (signed in: a new private playlist of the account's, the first song in it as it is
-                // made, the rest added one by one; function critic round 24)
-                if (YtEngine.account.value != null) {
-                    if (saveQueueJob?.isActive == true) return
-                    // (the time in its name, and the new one found as the list that wasn't there before:
-                    // two saves on one day found the first one's list; function critic round 25)
-                    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
-                    val name = "Queue, $day $time"
-                    val first = songs.firstOrNull() ?: return
-                    // (on the app's own scope, not this screen's: leaving YouTube while 200 songs go in
-                    // one by one cut the list short; function critic round 27)
-                    saveQueueJob = saveScope.launch {
-                        model.toast("Saving the queue to your playlists\u2026")
-                        // (null when YouTube didn't say: then only the list of that very name is taken,
-                        // never one that only holds the first song, which may be an old list of the
-                        // listener's own; function critic round 26)
-                        val before = runCatching { YtEngine.playlistsOrNull(first.id) }.getOrNull()?.map { it.id }?.toSet()
-                        if (!YtEngine.newPlaylist(name, first.id)) { model.toast("YouTube didn\u2019t make the playlist, try again"); return@launch }
-                        var id: String? = null
-                        // (looked for a little longer: YouTube can take some seconds to list a new one)
-                        for (wait in longArrayOf(0L, 1_500L, 3_000L, 5_000L, 8_000L)) {
-                            if (wait > 0) kotlinx.coroutines.delay(wait)
-                            val now = runCatching { YtEngine.playlistsFor(first.id) }.getOrDefault(emptyList())
-                            id = (now.firstOrNull { (before == null || it.id !in before) && it.title == name }
-                                ?: if (before != null) now.firstOrNull { it.id !in before && it.has } else null)?.id
-                            if (id != null) break
-                        }
-                        var kept = 1
-                        if (id != null) for (v in songs.drop(1).distinctBy { it.id }.filter { it.id != first.id }.take(199)) if (YtEngine.keepIn(id, v.id, true)) kept++
-                        android.util.Log.i("NeonYouTube", "save queue: \"$name\" ${if (id == null) "made, its id not found" else "with $kept of ${songs.size} songs"}")
-                        model.toast(if (id == null && songs.size > 1) "Saved \u201C$name\u201D with its first song: YouTube didn\u2019t say where the rest go"
-                            else "Saved as \u201C$name\u201D in your playlists: ${if (kept == 1) "1 song" else "$kept songs"}")
-                    }
-                    return
-                }
-                val made = com.lumera.app.youtube.YtLocalLists.newListOf("Queue, $day", songs)
-                val kept = made?.let { com.lumera.app.youtube.YtLocalLists.items(it.first).size } ?: 0
-                model.toast(when {
-                    made != null -> "Saved as \u201C${made.second}\u201D on this TV: ${if (kept == 1) "1 song" else "$kept songs"}"
-                    com.lumera.app.youtube.YtLocalLists.lists().size >= com.lumera.app.youtube.YtLocalLists.MAX_LISTS -> "This TV keeps ${com.lumera.app.youtube.YtLocalLists.MAX_LISTS} playlists: delete one first"
-                    else -> "Not saved, try again"
-                })
+                keepAsPlaylist(songs, "Queue", "queue")
             }
         }
+    }
+
+    /**
+     * Neon Tokyo OS: [songs] kept as a playlist called after [what] and the day: the account's own,
+     * private, when signed in, else this TV's. [word] names them in the toasts.
+     */
+    private fun keepAsPlaylist(songs: List<YtVideo>, what: String, word: String) {
+        val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date())
+        // (signed in: a new private playlist of the account's, the first song in it as it is
+        // made, the rest added one by one; function critic round 24)
+        if (YtEngine.account.value != null) {
+            if (saveQueueJob?.isActive == true) return
+            // (the time in its name, and the new one found as the list that wasn't there before:
+            // two saves on one day found the first one's list; function critic round 25)
+            val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
+            val name = "$what, $day $time"
+            val first = songs.firstOrNull() ?: return
+            // (on the app's own scope, not this screen's: leaving YouTube while 200 songs go in
+            // one by one cut the list short; function critic round 27)
+            saveQueueJob = saveScope.launch {
+                model.toast("Saving the $word to your playlists\u2026")
+                // (null when YouTube didn't say: then only the list of that very name is taken,
+                // never one that only holds the first song, which may be an old list of the
+                // listener's own; function critic round 26)
+                val before = runCatching { YtEngine.playlistsOrNull(first.id) }.getOrNull()?.map { it.id }?.toSet()
+                if (!YtEngine.newPlaylist(name, first.id)) { model.toast("YouTube didn\u2019t make the playlist, try again"); return@launch }
+                var id: String? = null
+                // (looked for a little longer: YouTube can take some seconds to list a new one)
+                for (wait in longArrayOf(0L, 1_500L, 3_000L, 5_000L, 8_000L)) {
+                    if (wait > 0) kotlinx.coroutines.delay(wait)
+                    val now = runCatching { YtEngine.playlistsFor(first.id) }.getOrDefault(emptyList())
+                    id = (now.firstOrNull { (before == null || it.id !in before) && it.title == name }
+                        ?: if (before != null) now.firstOrNull { it.id !in before && it.has } else null)?.id
+                    if (id != null) break
+                }
+                var kept = 1
+                if (id != null) for (v in songs.drop(1).distinctBy { it.id }.filter { it.id != first.id }.take(199)) if (YtEngine.keepIn(id, v.id, true)) kept++
+                android.util.Log.i("NeonYouTube", "save queue: \"$name\" ${if (id == null) "made, its id not found" else "with $kept of ${songs.size} songs"}")
+                model.toast(if (id == null && songs.size > 1) "Saved \u201C$name\u201D with its first song: YouTube didn\u2019t say where the rest go"
+                    else "Saved as \u201C$name\u201D in your playlists: ${if (kept == 1) "1 song" else "$kept songs"}")
+            }
+            return
+        }
+        val made = com.lumera.app.youtube.YtLocalLists.newListOf("$what, $day", songs)
+        val kept = made?.let { com.lumera.app.youtube.YtLocalLists.items(it.first).size } ?: 0
+        model.toast(when {
+            made != null -> "Saved as \u201C${made.second}\u201D on this TV: ${if (kept == 1) "1 song" else "$kept songs"}"
+            com.lumera.app.youtube.YtLocalLists.lists().size >= com.lumera.app.youtube.YtLocalLists.MAX_LISTS -> "This TV keeps ${com.lumera.app.youtube.YtLocalLists.MAX_LISTS} playlists: delete one first"
+            else -> "Not saved, try again"
+        })
     }
 
     /** Neon Tokyo OS: a TV playlist asked to be deleted, and when: a second ask within 5 s deletes it. */
@@ -1211,6 +1219,7 @@ class YouTubeActivity : ComponentActivity() {
             // (once: the intent read again on a return offered it again; function critic round 5)
             intent.removeExtra("sb_ask")
         }
+        if (intent?.getBooleanExtra("party_heard", false) == true && ciBox) { YtParty.heardForTest(); intent.removeExtra("party_heard") }
         // Neon Tokyo OS, for CI: the video playing shown as an upcoming live stream (`--ei upcoming_in <min>`)
         if (intent?.hasExtra("upcoming_in") == true && ciBox) {
             if (model.stack.value.lastOrNull() != YtScreen.Player && YtPlayback.state.value.video != null) growMini()
