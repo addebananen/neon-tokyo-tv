@@ -29,6 +29,7 @@ import javax.inject.Singleton
 class TraktSyncManager @Inject constructor(
     private val traktSyncApi: TraktSyncApiService,
     private val traktAuthManager: TraktAuthManager,
+    private val scrobbles: TraktScrobbleManager,
     private val dao: AddonDao
 ) {
     companion object {
@@ -72,6 +73,12 @@ class TraktSyncManager @Inject constructor(
                 }
 
                 val activities = response.body() ?: return@withContext false
+
+                // What was watched while Trakt was out of reach goes up before anything comes down
+                if (scrobbles.unsent) {
+                    scrobbles.unsent = false
+                    if (!pushLocalHistory()) scrobbles.unsent = true
+                }
                 var synced = false
 
                 // Check watchlist changes
@@ -222,15 +229,17 @@ class TraktSyncManager @Inject constructor(
      * finished titles go into the watched history with their own dates, half-seen ones become
      * paused playback so other apps on the same Trakt account offer to resume them.
      * Runs before the pulls, which would otherwise read a local item Trakt has never seen as
-     * one cleared on Trakt. Items Trakt can't place (kitsu: and other ids) stay local.
+     * one cleared on Trakt. Items Trakt can't place (kitsu: and other ids) stay local, and what
+     * plays now is told of as it is paused. False when Trakt was out of reach.
      */
-    suspend fun pushLocalHistory() {
-        if (traktAuthManager.getAccessToken() == null) return
-        withContext(Dispatchers.IO) {
+    suspend fun pushLocalHistory(): Boolean {
+        if (traktAuthManager.getAccessToken() == null) return true
+        return withContext(Dispatchers.IO) {
             try {
                 val pending = dao.getUnscrobbledItems()
+                    .filter { it.id != scrobbles.playing }
                     .filter { TraktContentIds.traktIds(TraktContentIds.contentId(it.id)) != null }
-                if (pending.isEmpty()) return@withContext
+                if (pending.isEmpty()) return@withContext true
                 val (finished, started) = pending.partition { it.watched }
                 if (finished.isNotEmpty()) pushWatchedHistory(finished)
                 started
@@ -242,8 +251,10 @@ class TraktSyncManager @Inject constructor(
                         pushPaused(item)
                         delay(PAUSED_PUSH_GAP_MS)
                     }
+                true
             } catch (e: Exception) {
                 Log.w(TAG, "Local history push failed", e)
+                false
             }
         }
     }

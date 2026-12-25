@@ -8,6 +8,8 @@ import com.lumera.app.data.model.trakt.TraktScrobbleRequest
 import com.lumera.app.data.model.trakt.TraktScrobbleShow
 import com.lumera.app.data.remote.TraktSyncApiService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,29 +39,29 @@ class TraktScrobbleManager @Inject constructor(
 
     private var lastScrobbleTimeMs = 0L
 
+    /** One word to Trakt at a time, in the order they were said (a pause must not land after its play). */
+    private val inOrder = Mutex()
+
+    /** Whether Trakt has the place of what was played since the start ([knows]). */
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /** What plays now; its place is on its way, not one that was missed. */
+    @Volatile var playing: String? = null
+        private set
+
+    /** A place that did not reach Trakt: the next check hands it over (TraktSyncManager). */
+    @Volatile var unsent = false
+
     /**
-     * Called when playback starts or resumes.
+     * Called when playback starts or resumes. Trakt lets go of the place it had for the title then,
+     * so until the pause or the stop has reached it, it knows of none: marked as known already here,
+     * a title left without that pause (Home pressed, the power cut) was read as cleared on Trakt
+     * by the next sync, and left Continue watching.
      */
     suspend fun scrobbleStart(playbackId: String, mediaType: String, positionMs: Long, durationMs: Long) {
         Log.d(TAG, "start: id=$playbackId, type=$mediaType")
-        if (!shouldScrobble()) return
-        val progress = calculateProgress(positionMs, durationMs)
-        val request = buildRequest(playbackId, mediaType, progress)
-        if (request == null) { Log.w(TAG, "scrobbleStart: buildRequest returned null"); return }
-
-        withContext(Dispatchers.IO) {
-            try {
-                val response = traktSyncApi.scrobbleStart(request)
-                Log.d(TAG, "start: ${response.code()} progress=${"%.1f".format(progress)}%")
-                if (response.isSuccessful) {
-                    markAsScrobbled(playbackId)
-                } else {
-                    Log.w(TAG, "start error: ${response.errorBody()?.string()}")
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "start failed for $playbackId", e)
-            }
-        }
+        playing = playbackId
+        send("start", playbackId, mediaType, positionMs, durationMs) { traktSyncApi.scrobbleStart(it) }
     }
 
     /**
@@ -67,21 +69,9 @@ class TraktScrobbleManager @Inject constructor(
      */
     suspend fun scrobblePause(playbackId: String, mediaType: String, positionMs: Long, durationMs: Long, force: Boolean = false) {
         Log.d(TAG, "pause: id=$playbackId, force=$force")
-        if (!shouldScrobble()) return
+        if (playing == playbackId) playing = null
         if (!force && !isDebouncedOk()) { Log.d(TAG, "scrobblePause debounced"); return }
-        val progress = calculateProgress(positionMs, durationMs)
-        val request = buildRequest(playbackId, mediaType, progress)
-        if (request == null) { Log.w(TAG, "scrobblePause: buildRequest returned null"); return }
-
-        withContext(Dispatchers.IO) {
-            try {
-                val response = traktSyncApi.scrobblePause(request)
-                Log.d(TAG, "pause: ${response.code()} progress=${"%.1f".format(progress)}%")
-                if (!response.isSuccessful) Log.w(TAG, "pause error: ${response.errorBody()?.string()}")
-            } catch (e: Exception) {
-                Log.w(TAG, "pause failed for $playbackId", e)
-            }
-        }
+        send("pause", playbackId, mediaType, positionMs, durationMs) { traktSyncApi.scrobblePause(it) }
     }
 
     /**
@@ -89,41 +79,55 @@ class TraktScrobbleManager @Inject constructor(
      * If progress >= threshold, Trakt automatically marks the item as watched.
      */
     suspend fun scrobbleStop(playbackId: String, mediaType: String, positionMs: Long, durationMs: Long) {
-        if (!shouldScrobble()) return
-        val progress = calculateProgress(positionMs, durationMs)
-        val request = buildRequest(playbackId, mediaType, progress) ?: return
-
-        withContext(Dispatchers.IO) {
-            try {
-                val response = traktSyncApi.scrobbleStop(request)
-                Log.d(TAG, "stop: ${response.code()} progress=${"%.1f".format(progress)}%")
-                if (!response.isSuccessful) Log.w(TAG, "stop error: ${response.errorBody()?.string()}")
-            } catch (e: Exception) {
-                Log.w(TAG, "stop failed for $playbackId", e)
-            }
-        }
+        if (playing == playbackId) playing = null
+        send("stop", playbackId, mediaType, positionMs, durationMs) { traktSyncApi.scrobbleStop(it) }
     }
 
     // ── Internal ──
 
-    /**
-     * Mark the watch history item as scrobbled so sync knows Trakt is aware of it.
-     * Fix #9: The history entry may not exist yet (saveProgress runs on a 10-sec timer),
-     * so we track the ID and retry. PlayerViewModel.saveProgress preserves this flag.
-     */
-    private val scrobbledIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-
-    private suspend fun markAsScrobbled(playbackId: String) {
-        scrobbledIds.add(playbackId)
-        val item = dao.getHistoryItem(playbackId)
-        if (item != null && !item.scrobbled) {
-            dao.upsertHistory(item.copy(scrobbled = true))
+    private suspend fun send(
+        what: String, playbackId: String, mediaType: String, positionMs: Long, durationMs: Long,
+        call: suspend (TraktScrobbleRequest) -> retrofit2.Response<okhttp3.ResponseBody>
+    ) = withContext(Dispatchers.IO) {
+        // (a profile without Trakt: what another one's knows is not this one's)
+        if (!shouldScrobble()) { known.remove(playbackId); return@withContext }
+        val progress = calculateProgress(positionMs, durationMs)
+        val request = buildRequest(playbackId, mediaType, progress) ?: return@withContext
+        inOrder.withLock {
+            // (409: told twice within the hour, Trakt has it)
+            val code = try {
+                val response = call(request)
+                if (!response.isSuccessful) Log.w(TAG, "$what error: ${response.code()} ${response.errorBody()?.string()}")
+                response.code()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "$what failed for $playbackId", e)
+                0
+            }
+            Log.d(TAG, "$what: $code progress=${"%.1f".format(progress)}%")
+            val taken = code in 200..299 || code == 409
+            // (a start that did not arrive changes nothing on Trakt)
+            if (what == "start" && !taken) return@withLock
+            // Trakt keeps no place under 1%
+            mark(playbackId, what != "start" && taken && progress >= 1f)
+            if (what != "start" && !taken && (code == 0 || code == 401 || code == 429 || code >= 500)) unsent = true
         }
-        // If item doesn't exist yet, saveProgress will pick up the flag via isScrobbled()
     }
 
-    /** Check if a playback ID has been scrobbled (for PlayerViewModel to use). */
-    fun isScrobbled(playbackId: String): Boolean = playbackId in scrobbledIds
+    /** Written on the title's own line, for the syncs to go by ([AddonDao.getScrobbledInProgressItems]). */
+    private suspend fun mark(playbackId: String, there: Boolean) {
+        known[playbackId] = there
+        val item = dao.getHistoryItem(playbackId)
+        if (item != null && item.scrobbled != there) dao.upsertHistory(item.copy(scrobbled = there))
+        // If item doesn't exist yet, saveProgress will pick up the flag via knows()
+    }
+
+    /**
+     * Whether Trakt has [playbackId]'s place, or null for one not played since the start
+     * (PlayerViewModel saves it with every place).
+     */
+    fun knows(playbackId: String): Boolean? = known[playbackId]
 
     private fun shouldScrobble(): Boolean = traktAuthManager.getAccessToken() != null
 

@@ -76,7 +76,7 @@ class PlayerViewModel @Inject constructor(
                 lastWatched = System.currentTimeMillis(),
                 type = type.ifBlank { "movie" },
                 watched = isCompleted,
-                scrobbled = existing?.scrobbled ?: traktScrobbleManager.isScrobbled(id)
+                scrobbled = traktScrobbleManager.knows(id) ?: existing?.scrobbled ?: false
             )
             dao.upsertHistory(entry)
         }
@@ -100,7 +100,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun scrobblePause(id: String, type: String, positionMs: Long, durationMs: Long, force: Boolean = false) {
-        viewModelScope.launch(Dispatchers.IO) {
+        // (said as the player closes, too, and this model with it)
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             traktScrobbleManager.scrobblePause(id, type, positionMs, durationMs, force = force)
         }
     }
@@ -109,6 +110,13 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             traktScrobbleManager.scrobbleStop(id, type, positionMs, durationMs)
         }
+    }
+
+    /** The film is left at [positionMs]: Trakt keeps the place, or marks one seen to its end as watched. */
+    fun scrobbleLeave(id: String, type: String, positionMs: Long, durationMs: Long) {
+        if (durationMs <= 0L) return
+        if (positionMs.toDouble() / durationMs >= 0.90 || durationMs - positionMs <= 30_000L) scrobbleStop(id, type, positionMs, durationMs)
+        else scrobblePause(id, type, positionMs, durationMs, force = true)
     }
 
     suspend fun getResumePosition(id: String): Long {

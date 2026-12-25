@@ -171,6 +171,8 @@ fun PlayerScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) playbackController.resumeFromBackground()
             if (event == Lifecycle.Event.ON_STOP) {
+                // (whether it played until now, or was paused and Trakt told so already)
+                val played = playbackController.uiState.value.let { it.isPlaying || it.playWhenReady }
                 playbackController.pause()
                 val state = playbackController.uiState.value
                 val pos = state.positionMs.coerceAtLeast(0L)
@@ -183,6 +185,9 @@ fun PlayerScreen(
                     position = pos,
                     duration = dur
                 )
+                // (the effect that tells Trakt of a pause waits for the screen to draw again, and
+                // behind Home it doesn't)
+                if (played && dur != null && state.errorMessage.isNullOrBlank()) viewModel.scrobbleLeave(movieId, mediaType, pos, dur)
                 playbackController.suspendForBackground()
             }
         }
@@ -280,13 +285,7 @@ fun PlayerScreen(
         }
 
         // Trakt: pause keeps item in continue watching, stop marks as watched
-        if (!hasError && duration != null && duration > 0L) {
-            if (completionRatio >= 0.90 || remaining <= 30_000L) {
-                viewModel.scrobbleStop(movieId, mediaType, position, duration)
-            } else {
-                viewModel.scrobblePause(movieId, mediaType, position, duration, force = true)
-            }
-        }
+        if (!hasError && duration != null) viewModel.scrobbleLeave(movieId, mediaType, position, duration)
 
         // Don't save progress when exiting due to error
         if (!hasError) {
