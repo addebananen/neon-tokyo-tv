@@ -96,6 +96,10 @@ heap_bitmaps() {
   if shark_fetch && mkdir -p /tmp/heapbitmaps \
     && javac -nowarn -cp "$SHARK_HOME/lib/*" -d /tmp/heapbitmaps "$(dirname "$0")/HeapBitmaps.java" > /dev/null 2>&1; then
     timeout 600 java -cp "$SHARK_HOME/lib/*:/tmp/heapbitmaps" HeapBitmaps "$OUT/neon.hprof" 4 2>&1 | grep -v "^Picked up" > "$OUT/health-bitmaps.txt" || true
+    # (a picture held bigger than the screen is never drawn bigger than it: run 729 held four
+    # hockey crests, SVGs asked no size, at 1920 px square, 14 MB each, in the image cache)
+    awk '/^ *[0-9.]+ MB +[0-9]+x[0-9]+/ { split($3, d, "x"); if (d[1] * d[2] > 1920 * 1080) print }' "$OUT/health-bitmaps.txt" \
+      | head -n 3 | while IFS= read -r l; do warn "a picture held bigger than the screen (1920x1080): $(echo "$l" | sed 's/^ *//' | cut -c1-240)"; done
   else
     warn "the bitmap list could not be made (Shark or javac missing)"
   fi

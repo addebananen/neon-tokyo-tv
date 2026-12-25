@@ -1042,15 +1042,18 @@ internal class NeonGlassRenderer private constructor() {
     }
 
     /**
-     * Neon Tokyo OS, the box's first glass: 6 s after its first frame and 1.5 s after the last
-     * key; or, keys or not, 20 s after it (run 454's health pass: with a key every second and
-     * sheets over Home the whole soak, the third process never asked at all).
+     * Neon Tokyo OS, the box's first glass: 6 s after its first frame, 1.5 s after the last key,
+     * and with Home's main thread answering quickly for 3 s (round 12: the clock alone asked 6.8 s
+     * into a main still frozen by Home's first draws, and the 16 uploads landed inside it); or,
+     * keys or not, 20 s after it (run 454's health pass: with a key every second and sheets over
+     * Home the whole soak, the third process never asked at all).
      */
     private fun depthCalm(): Boolean {
         if (firstDrawnAt == 0L) return false
         val now = SystemClock.elapsedRealtime()
         if (now - firstDrawnAt >= DEPTH_LATEST_MS) return true
-        return now - firstDrawnAt >= DEPTH_AFTER_MS && (rippleAt == 0L || now - rippleAt >= DEPTH_CALM_MS)
+        return now - firstDrawnAt >= DEPTH_AFTER_MS && (rippleAt == 0L || now - rippleAt >= DEPTH_CALM_MS) &&
+            com.lumera.app.os.OsHealth.mainCalmMs() >= DEPTH_MAIN_CALM_MS
     }
 
     private fun askDepth() {
@@ -1348,6 +1351,8 @@ internal class NeonGlassRenderer private constructor() {
         private const val DEPTH_CALM_MS = 1_500L
         // (...and keys or not, this long after it; looked at this often until then)
         private const val DEPTH_LATEST_MS = 20_000L
+        /** How long Home's main must have answered the watchdog quickly before the depth is asked. */
+        private const val DEPTH_MAIN_CALM_MS = 3_000L
         private const val DEPTH_NUDGE_MS = 500L
         private const val DEPTH_FADE_MS = 1_200L
         /** Whether a glass of this process has asked for the depth yet (only the first waits). */

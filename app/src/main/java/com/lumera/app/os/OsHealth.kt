@@ -66,6 +66,7 @@ object OsHealth {
     /** The emulator draws in software and stalls for seconds by itself: only its long ones count. */
     private const val STALL_MS_EMULATOR = 5_000L
     private const val TICK_MS = 1_000L
+    private const val CALM_ANSWER_MS = 100L
     private const val JOURNAL_MAX = 256 * 1024
     private const val MAX_STALLS = 40
     private const val MAX_STRICT_KINDS = 300
@@ -75,6 +76,21 @@ object OsHealth {
     private val IDLE_WAITS = setOf("nativePollOnce", "poll", "recvfromBytes", "accept", "socketAccept", "socketRead0", "epollWait", "waitForMessage")
 
     @Volatile private var started = false
+
+    /** Since when every watchdog ask has been answered within [CALM_ANSWER_MS] (uptime ms; 0: the last was slow, or none yet). */
+    @Volatile private var calmSince = 0L
+
+    /**
+     * How long the main thread has answered each of the watchdog's asks (one a second) within
+     * [CALM_ANSWER_MS]: what the glass waits for before it uploads the film's depth (the speed
+     * critic, round 12: trace_00 asked for it 6.8 s into a main frozen by Home's first draws).
+     * [Long.MAX_VALUE] where the watchdog does not run (not the OS), so nothing waits on it.
+     */
+    fun mainCalmMs(): Long {
+        if (!started) return Long.MAX_VALUE
+        val since = calmSince
+        return if (since == 0L) 0L else SystemClock.uptimeMillis() - since
+    }
     @Volatile private var dir: File? = null
     private lateinit var app: Application
     private val io = Executors.newSingleThreadExecutor { r ->
@@ -241,7 +257,10 @@ object OsHealth {
                     if (power != null && !power.isInteractive) { Thread.sleep(5_000); continue }
                     val answered = booleanArrayOf(false)
                     val askedAt = SystemClock.uptimeMillis()
-                    main.post { synchronized(answered) { answered[0] = true } }
+                    main.post {
+                        synchronized(answered) { answered[0] = true }
+                        if (SystemClock.uptimeMillis() - askedAt <= CALM_ANSWER_MS) { if (calmSince == 0L) calmSince = askedAt } else calmSince = 0L
+                    }
                     Thread.sleep(TICK_MS)
                     if (synchronized(answered) { answered[0] }) continue
                     var stack: Array<StackTraceElement>? = null
