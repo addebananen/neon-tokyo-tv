@@ -57,6 +57,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -269,7 +270,16 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
                 // inset, looks critic round 16 found "Start at" 16 dp in from the title, m-85)
                 // (no room kept for a chosen mark either: "Start at" stood 20 dp in from the title;
                 // looks critic round 20, m-85)
-                if (timed) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, dot = false, modifier = Modifier.offset(x = (-16).dp).focusRequester(me)) {
+                if (timed) PickRow(PickItem(0, "Start at ${formatDuration(at * 1000L)}", if (fromHere) "On" else "Off", toggle = true), on = false, more = false, dot = false,
+                    // (its plate reaching out 16 dp at both ends, so the switch ends on the column's
+                    // line as its words start on it: it stood 32 dp short of the panel's side; looks
+                    // critic round 35, m-85)
+                    modifier = Modifier.layout { m, c ->
+                        val reach = 16.dp.roundToPx()
+                        val w = if (c.hasBoundedWidth) c.maxWidth + 2 * reach else c.maxWidth
+                        val p = m.measure(c.copy(minWidth = w, maxWidth = w))
+                        layout(if (c.hasBoundedWidth) c.maxWidth else p.width, p.height) { p.place(-reach, 0) }
+                    }.focusRequester(me)) {
                     if (active) {
                         if (!hold.fromHere) { hold.at = live; hold.fromHere = true } else hold.fromHere = false
                         android.util.Log.i("YtPlayer", "share: start at ${if (hold.fromHere) "${hold.at} s" else "the start"}")
@@ -576,7 +586,23 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
             .then(if (onOpen != null) Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { onOpen() } else Modifier.focusable())
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        if (c.photo != null) AsyncImage(c.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp).clip(CircleShape))
+        // (Neon Tokyo OS: the writer's initial on their colour under the picture, as the chat has it,
+        // and in place of a picture that is blank or one flat tone: an empty disc stood there;
+        // looks critic round 35)
+        if (com.lumera.app.os.NeonOs.active) Box(
+            Modifier.size(36.dp).clip(CircleShape)
+                .background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(c.author.ifBlank { "?" }), Color.Black, 0.3f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(c.author.trimStart('@').take(1).uppercase(), style = Yt.body(15.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
+            var blankPhoto by remember(c.photo) { mutableStateOf(false) }
+            if (c.photo != null && !blankPhoto) AsyncImage(
+                coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current).data(c.photo).size(96).allowHardware(false).build(),
+                null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
+                onSuccess = { ok -> if (blankPicture(ok.result.drawable)) blankPhoto = true }
+            )
+        }
+        else if (c.photo != null) AsyncImage(c.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp).clip(CircleShape))
         else Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -612,14 +638,17 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
     val passive = com.lumera.app.os.NeonOs.active && countdown.early
     // (asked at once, the card's first frame already with Play now in focus, and only until it
     // has it: looks critic round 17 caught Play now unlit, m-99)
-    var playHas by remember(countdown) { mutableStateOf(false) }
-    LaunchedEffect(countdown) { if (!passive) repeat(12) { if (playHas) return@LaunchedEffect; runCatching { play.requestFocus() }; delay(50) } }
+    // (keyed on what is counted down to, not the count itself: its end is set again to the
+    // video's own time as it plays, which must not deal the card again; round 35)
+    val dealt = countdown.next.id to countdown.early
+    var playHas by remember(dealt) { mutableStateOf(false) }
+    LaunchedEffect(dealt) { if (!passive) repeat(12) { if (playHas) return@LaunchedEffect; runCatching { play.requestFocus() }; delay(50) } }
     // (from the time truly left, not full: a card coming back as the deck went read 10 beside the
     // chip's 3 s; looks critic round 33, m-98)
     var left by remember(countdown) { mutableStateOf(((countdown.at - android.os.SystemClock.uptimeMillis()).toFloat() / countdown.lengthMs).coerceIn(0f, 1f)) }
     // (the small card fades in a moment after the deck has gone, never over it: looks critic round 33, m-98)
-    val cardIn = remember(countdown) { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(countdown) { cardIn.animateTo(1f, androidx.compose.animation.core.tween(220, delayMillis = if (com.lumera.app.os.NeonOs.active && countdown.early) 180 else 0)) }
+    val cardIn = remember(dealt) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(dealt) { cardIn.animateTo(1f, androidx.compose.animation.core.tween(220, delayMillis = if (com.lumera.app.os.NeonOs.active && countdown.early) 180 else 0)) }
     LaunchedEffect(countdown) {
         while (true) {
             val rest = countdown.at - android.os.SystemClock.uptimeMillis()
@@ -672,6 +701,9 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                 Box(Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(12.dp)).background(Yt.Raised), contentAlignment = Alignment.Center) {
                     AsyncImage(stills.getOrNull(tried), null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(), onError = { if (tried < stills.size - 1) tried++ })
                     Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.38f)))
+                    // (a dark round pool under the ring, so it and its seconds hold on a white or
+                    // yellow still: looks critic round 35)
+                    Box(Modifier.size(64.dp).background(androidx.compose.ui.graphics.Brush.radialGradient(0f to Color.Black.copy(alpha = 0.62f), 0.7f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent)))
                     // (the seconds as large as on the small card: looks critic round 33)
                     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                         androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
@@ -801,14 +833,16 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
     // (a replay that YouTube names late, while More videos held the focus as the only way on, takes
     // the focus as the card's first chip: function critic round 34)
     LaunchedEffect(live && next == null && onReplay != null) {
-        if (live && next == null && onReplay != null) repeat(6) { runCatching { first.requestFocus() }; delay(50) }
+        // (never under a press the viewer is making: only on a card not yet touched; round 35)
+        if (live && next == null && onReplay != null && !com.lumera.app.youtube.YtPlayback.endCardTouchedNow()) repeat(6) { runCatching { first.requestFocus() }; delay(50) }
     }
     Column(
         modifier
             // (the sheets' own foot and side lines: looks critic round 29 found 48 dp beside their 36)
             .padding(end = 55.dp, bottom = 36.dp)
-            // (room for its three chips at their focused size: looks critic round 30)
-            .width(460.dp)
+            // (room for its three chips at their focused size: looks critic round 30; wider for a
+            // stream's Play now, Watch from the start and More videos: looks critic round 35)
+            .width(if (live && onReplay != null && next != null) 510.dp else 460.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))

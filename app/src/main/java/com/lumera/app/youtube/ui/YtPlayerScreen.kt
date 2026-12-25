@@ -481,8 +481,10 @@ fun YtPlayerScreen(
                             // (a stream: its replay first, then what is next: function critic round 33)
                             if (repeat == 0) {
                                 if (now.video?.isLive != true) YtPlayback.playAgain()
-                                else if (YtPlayback.liveReplay == now.video?.id) YtPlayback.watchReplay(context)
+                                // (what is next first, then the replay: the card's own first, lit chip,
+                                // Play now, since round 34; function critic round 35)
                                 else if (now.upNext.isNotEmpty()) YtPlayback.playEndNext(context)
+                                else if (YtPlayback.liveReplay == now.video?.id) YtPlayback.watchReplay(context)
                                 else { browse = true; controls = false }
                             }
                             return@onPreviewKeyEvent true
@@ -2027,6 +2029,8 @@ fun TextChip(
             androidx.compose.ui.text.Placeholder(17.sp, 17.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)
         ) { Icon(icon, null, tint = ink, modifier = Modifier.fillMaxSize()) }) else emptyMap(),
         style = Yt.body(15.sp, ink, if (picked) FontWeight.Bold else if (lit && os) FontWeight.SemiBold else FontWeight.Medium),
+        // (one line always: a chip squeezed by its row wrapped into a two-line pill; looks critic round 35)
+        maxLines = 1, softWrap = !os,
         modifier = modifier
             .then(if (picked) Modifier.drawBehind {
                 drawCircle(Color.White, 2.5.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, size.height - 18.dp.toPx() + 8.dp.toPx()), alpha = 1f - 0.4f * f)
@@ -2297,7 +2301,9 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
             // (one wording for the wait and one for the failure, each with a chevron, as both open
             // something: looks critic round 28 read two forms of one state, m-82/m-84)
             failedFor -> "Didn\u2019t load · OK retries"
-            else -> "Not loaded yet"
+            // ("Loading…" while it is being asked, after OK too: "Not loaded yet" read as if the
+            // retry did nothing; looks critic round 35, m-82/m-84)
+            else -> "Loading\u2026"
         }, toggle = true, cycles = now.video?.id != detailsFor))
         if (now.chatKey != null) add(PickItem(MORE_CHAT, if (chatIsReplay(now)) "Chat replay" else "Live chat", if (chatShown(now)) "On" else "Off", toggle = true))
         // (the link as a QR for a phone, as YouTube's own Share)

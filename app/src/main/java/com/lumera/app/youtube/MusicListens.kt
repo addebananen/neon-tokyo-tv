@@ -468,6 +468,20 @@ internal object MusicListens {
         // (kept while the same artists lead and six hours haven't passed, the songs heard since
         // left out; made again when either changes: function critic round 13 found it never remade)
         picksRow?.let { r -> if (picksFor == key && fresh) { val left = r.items.filter { it.id !in heard }; if (left.size >= 6) return withFamiliar(r.copy(items = left), heardAll, counts) } }
+        // (YouTube Music's Songs search for the seeds' artists asked at the same time as the radios,
+        // not after them and YouTube's picks, 12 s each: with the radios refused no row came before
+        // the tab was left; function critic round 35)
+        val artists = seeds.map { it.channel.substringBefore(" - Topic").trim() }.filter { it.isNotBlank() }.distinct().take(4)
+        val searchAhead = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async {
+            kotlinx.coroutines.coroutineScope {
+                artists.map { a ->
+                    async {
+                        runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.searchKind(a, -1) } }.getOrNull().orEmpty().flatMap { it.items }
+                            .filter { it.playable && it.kind == YtVideo.Kind.Music && !it.isLive && it.id !in heard }
+                    }
+                }.awaitAll()
+            }
+        }
         val radios = kotlinx.coroutines.coroutineScope {
             seeds.map { s ->
                 async { runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.radio(s.id) } }.getOrNull().orEmpty() }
@@ -485,13 +499,26 @@ internal object MusicListens {
             }
             i++
         }
-        // (YouTube Music's radios refused or thin, as when it answered the CI with 403: YouTube's
-        // own picks for the same songs, music-length ones, stand in; function critic round 13)
+        // (YouTube Music's radios refused or thin, as when it answered the CI with 403: the songs
+        // search, then YouTube's own picks for the same songs, music-length ones, stand in;
+        // function critic round 13)
         var from = "the radios"
         // (a box that has heard one artist only: more of theirs allowed in the stand-ins, or three
         // each never reached the row's six and no row came; function critic round 32)
         val seedArtists = seeds.filter { it.channel.isNotBlank() }.map { artistKey(it) }.distinct().size
         val oneArtistCap = if (seedArtists < 2) 8 else 3
+        // (then YouTube Music's Songs search for the seeds' artists, which still answered while its
+        // radios and YouTube's details were refused: function critic round 28 found no row then;
+        // before YouTube's picks since round 35, being asked already)
+        if (out.size < 6) {
+            val found = kotlinx.coroutines.withTimeoutOrNull(12_000) { searchAhead.await() }.orEmpty()
+            var k = 0
+            while (out.size < 20 && found.any { k < it.size }) {
+                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = artistKey(v); if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
+                k++
+            }
+            if (out.size >= 6) from = "YouTube Music's search for ${artists.joinToString { it.take(20) }}"
+        }
         if (out.size < 6) {
             Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios, YouTube's picks asked")
             val picks = kotlinx.coroutines.coroutineScope {
@@ -510,25 +537,7 @@ internal object MusicListens {
             }
             from = "YouTube's picks"
         }
-        // (and YouTube Music's Songs search for the seeds' artists, which still answered while its
-        // radios and YouTube's details were refused: function critic round 28 found no row then)
-        if (out.size < 6) {
-            val artists = seeds.map { it.channel.substringBefore(" - Topic").trim() }.filter { it.isNotBlank() }.distinct().take(4)
-            val found = kotlinx.coroutines.coroutineScope {
-                artists.map { a ->
-                    async {
-                        runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.searchKind(a, -1) } }.getOrNull().orEmpty().flatMap { it.items }
-                            .filter { it.playable && it.kind == YtVideo.Kind.Music && !it.isLive && it.id !in heard }
-                    }
-                }.awaitAll()
-            }
-            var k = 0
-            while (out.size < 20 && found.any { k < it.size }) {
-                found.forEach { l -> l.getOrNull(k)?.let { v -> val who = artistKey(v); if (out.size < 20 && v.id !in out && (perArtist[who] ?: 0) < oneArtistCap) { out[v.id] = v; perArtist[who] = (perArtist[who] ?: 0) + 1 } } }
-                k++
-            }
-            if (out.size >= 6) from = "YouTube Music's search for ${artists.joinToString { it.take(20) }}"
-        }
+        searchAhead.cancel()
         if (out.size < 6) {
             Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios and YouTube's picks, no row")
             return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }?.let { withFamiliar(it, heardAll, counts) }

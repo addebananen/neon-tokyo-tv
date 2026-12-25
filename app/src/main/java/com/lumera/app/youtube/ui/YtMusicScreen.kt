@@ -297,6 +297,11 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 if (NeonOs.active) {
                     keyAt = System.currentTimeMillis()
                     // (the key that wakes the screen from rest does nothing else, its lift included)
+                    // (a media key wakes it and does its own job too: the remote's Pause did nothing on
+                    // the first press after the rest came, when it is most wanted; function critic round 35)
+                    val mediaKey = e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause || e.key == Key.MediaNext ||
+                        e.key == Key.MediaPrevious || e.key == Key.MediaFastForward || e.key == Key.MediaRewind
+                    if (resting && e.type == KeyEventType.KeyDown && mediaKey) resting = false
                     if (resting && e.type == KeyEventType.KeyDown) { resting = false; wakingKey = true; return@onPreviewKeyEvent true }
                     if (wakingKey) { if (e.type == KeyEventType.KeyUp) wakingKey = false; return@onPreviewKeyEvent true }
                 }

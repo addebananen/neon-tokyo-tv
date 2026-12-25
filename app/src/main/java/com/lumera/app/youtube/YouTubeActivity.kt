@@ -345,9 +345,17 @@ class YouTubeActivity : ComponentActivity() {
         val media = keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
             keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
         if (media && YtPlayback.state.value.video != null) {
-            val playing = YtPlayback.playerOrNull?.isPlaying == true
-            if (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-                (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE) == playing) YtPlayback.togglePause()
+            // (Neon Tokyo OS: Play plays and Pause pauses, buffering too: Play while it buffered
+            // went through the toggle and paused; function critic round 35)
+            if (NeonOs.active) when (keyCode) {
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY -> YtPlayback.resume()
+                android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> YtPlayback.hold()
+                else -> YtPlayback.togglePause()
+            } else {
+                val playing = YtPlayback.playerOrNull?.isPlaying == true
+                if (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                    (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE) == playing) YtPlayback.togglePause()
+            }
             return true
         }
         return super.onKeyDown(keyCode, event)

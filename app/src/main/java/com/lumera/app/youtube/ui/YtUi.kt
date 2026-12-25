@@ -715,7 +715,8 @@ private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVide
         video.kind == YtVideo.Kind.Playlist && com.lumera.app.os.NeonOs.active && saysItsKind(video) -> {}
         video.kind == YtVideo.Kind.Playlist -> Pill(video.badge ?: playlistWord(video), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.durationMs > 0 -> Pill(formatDuration(video.durationMs), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
-        video.badge != null && video.kind != YtVideo.Kind.Channel -> Pill(video.badge, Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
+        // (a stream kept in History while it was still on wears YouTube's red LIVE: round 35)
+        video.badge != null && video.kind != YtVideo.Kind.Channel -> Pill(video.badge, if (video.badge == "LIVE" && com.lumera.app.os.NeonOs.active) Yt.Red else Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
     }
     // (Neon Tokyo OS: where it was left on this box when YouTube gives no mark, as signed out)
     val watched = if (video.watchedPercent > 0 || !com.lumera.app.os.NeonOs.active || video.durationMs <= 180_000 || video.kind != YtVideo.Kind.Video) video.watchedPercent

@@ -30,6 +30,17 @@ class SongMatchTest {
     }
 
     @Test
+    fun episodeNumbersCountInTheirOrder() {
+        assertFalse(SongMatch.same("Lantern Show S01E02", by, "Lantern Show S02E01"))
+    }
+
+    @Test
+    fun codecsAndShortYearsAreNotEpisodeNumbers() {
+        assertTrue(SongMatch.same("Paper Lanterns", by, "Paper Lanterns (MP3)"))
+        assertTrue(SongMatch.same("Paper Lanterns '86", by, "Paper Lanterns"))
+    }
+
+    @Test
     fun numbersGluedToLettersAndLeadingZerosReadAlike() {
         assertTrue(SongMatch.same("Lantern Show S01E02", by, "Lantern Show S1E2 (HD)"))
     }
