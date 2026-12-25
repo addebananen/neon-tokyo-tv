@@ -982,12 +982,12 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     echo "::warning::no Remind me of every Luleå match in the hockey channel's menu"
     key BACK; sleep 1
   fi
-  # Also on: the menu again, down to the same programme's next airing ("OK reminds you of this
+  # Also on: the menu again, down to the same programme's next airing ("[OK] reminds you of this
   # one", under "Also on · <programme>"; a bare cap); OK sets that reminder (logged), and the
   # menu once more takes it back, so none comes up over the walk's later steps
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
-  if focus_seek "OK reminds you" DPAD_DOWN 24; then
+  if focus_seek "reminds you of this one" DPAD_DOWN 24; then
     adb exec-out screencap -p > "$OUT/live-also-on.png"
     key DPAD_CENTER; sleep 1.5
     hold_keys 23 1.4; sleep 1.5
