@@ -277,9 +277,9 @@ internal fun OsInformation(
             enrichment.writerMembers.takeIf { it.isNotEmpty() && !series }?.let { add("Written by" to it.take(2).joinToString(", ") { p -> p.name }) }
             val studios = if (series) enrichment.networks else enrichment.productionCompanies
             studios.takeIf { it.isNotEmpty() }?.let { add((if (series) "Network" else "Studio") to it.take(2).joinToString(", ") { c -> c.name }) }
-            // (a series' makers with no logo, which the From row leaves out, named here in words,
-            // critic film round 53)
-            if (series) enrichment.productionCompanies.filter { it.logo.isNullOrBlank() }.takeIf { it.isNotEmpty() }
+            // (a series' makers named here in words, the ones whose logo the From row leaves out
+            // first, critic film round 53)
+            if (series) enrichment.productionCompanies.sortedBy { !it.logo.isNullOrBlank() }.takeIf { it.isNotEmpty() }
                 ?.let { add("Production" to it.take(2).joinToString(", ") { c -> c.name }) }
             // (and how it plays here: the best source's picture and sound, and the subtitles there
             // are, as the Apple TV app's Information lists formats and languages, critic film

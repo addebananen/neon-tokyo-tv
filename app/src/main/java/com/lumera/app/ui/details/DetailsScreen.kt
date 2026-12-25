@@ -2524,6 +2524,13 @@ private fun StudioRow(
     val paddingPx = remember(density) { with(density) { startPad.toPx() } }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val endPadding = (screenWidth - startPad - 140.dp).coerceAtLeast(120.dp)
+    // (OS: a logo that would not read in white leaves the row, which is logos only; Information
+    // names the company: "Michael De Luca" in words beside the FX and hulu marks read as a person,
+    // critic film round 53)
+    val osLogosOnly = com.lumera.app.os.NeonOs.active
+    val unread = remember(studios) { androidx.compose.runtime.mutableStateListOf<String>() }
+    val shown = if (osLogosOnly) studios.filter { it.name !in unread } else studios
+    val restoreStudio = studios.getOrNull(restoreIndex)
 
     val pivotSpec = remember(paddingPx) {
         FocusPivotSpec(
@@ -2539,14 +2546,15 @@ private fun StudioRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(start = startPad, end = endPadding)
         ) {
-            itemsIndexed(studios, key = { _, it -> "${it.tmdbId}:${it.name}" }) { index, studio ->
+            itemsIndexed(shown, key = { _, it -> "${it.tmdbId}:${it.name}" }) { index, studio ->
                 Box(modifier = Modifier.onPreviewKeyEvent {
                     if (repeatGate.shouldConsume(it)) return@onPreviewKeyEvent true
                     if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft && index == 0) true else false
                 }) {
                     StudioChip(
                         studio, textColor, accentColor,
-                        modifier = if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier
+                        modifier = if (restoreFocusRequester != null && studio == restoreStudio) Modifier.focusRequester(restoreFocusRequester) else Modifier,
+                        onUnread = if (osLogosOnly) ({ if (studio.name !in unread) unread.add(studio.name) }) else null
                     ) {
                         studio.tmdbId?.let { id -> onStudioClick(id, studio.name) }
                     }
@@ -2557,7 +2565,7 @@ private fun StudioRow(
 }
 
 @Composable
-private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: Color, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
+private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: Color, modifier: Modifier = Modifier, onUnread: (() -> Unit)? = null, onClick: () -> Unit = {}) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (isFocused) 1.05f else 1f, label = "studioScale")
@@ -2602,6 +2610,7 @@ private fun StudioChip(studio: TmdbCompanyInfo, textColor: Color, accentColor: C
                     if (share != null && !com.lumera.app.os.osLogoReads(share, area)) {
                         android.util.Log.i("NeonStudio", "logo as words: ${studio.name} (ink ${"%.2f".format(java.util.Locale.ROOT, share)}, ${area.toInt()} dp²)")
                         logoUnread = true
+                        onUnread?.invoke()
                     }
                 },
                 contentDescription = studio.name,

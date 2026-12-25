@@ -2426,9 +2426,15 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                 }
                 val okKey = line.startsWith("OK ")
                 if (okKey) okCap()
+                // (how soon, "· in 2 h 37 min", gives way when the line would be cut: the rest of
+                // the airing says more, critic film round 53's Recordings line cut "in 2 h 37…")
+                val soonCut = "  \u00B7  in "
+                var soonOff by remember(line) { mutableStateOf(false) }
                 Text(
-                    line.removePrefix(arrows).let { if (okKey) it.removePrefix("OK ") else it },
-                    color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    line.removePrefix(arrows).let { if (okKey) it.removePrefix("OK ") else it }
+                        .let { if (soonOff && it.contains(soonCut)) it.substringBeforeLast(soonCut) else it },
+                    color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { if (!soonOff && it.hasVisualOverflow && line.contains(soonCut)) soonOff = true }
                 )
                 if (tail != null) {
                     Row(Modifier.graphicsLayer { alpha = lit }, verticalAlignment = Alignment.CenterVertically) {
