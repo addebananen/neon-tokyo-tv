@@ -105,6 +105,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
@@ -231,7 +232,19 @@ fun LiveTvScreen(
     LaunchedEffect(due) { if (due != null) android.util.Log.i("NeonLive", "reminder due: ${due.title}") }
     var eatKeyUp by remember { mutableStateOf(-1) }
 
-    LaunchedEffect(Unit) { LiveTv.load(context) }
+    // Looked at again while the page stands: the box keeps the app for days, and a guide read once
+    // ended a day on. A page opened before the network was up asks again as it comes
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                val offline = !com.lumera.app.data.Online.connected(context)
+                LiveTv.load(context)
+                if (offline) do delay(5_000) while (!com.lumera.app.data.Online.connected(context))
+                else delay(30 * 60_000L)
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             delay(30_000)

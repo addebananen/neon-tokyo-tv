@@ -783,7 +783,7 @@ class HomeViewModel @Inject constructor(
      * there (a box just woken may still be finding it): old rows are better than none.
      */
     private fun rowsOld(): Boolean =
-        com.lumera.app.ui.AppAway.backAt > rowsAt && android.os.SystemClock.elapsedRealtime() - rowsAt > ROWS_FRESH_MS && online()
+        com.lumera.app.ui.AppAway.backAt > rowsAt && android.os.SystemClock.elapsedRealtime() - rowsAt > ROWS_FRESH_MS && com.lumera.app.data.Online.answered(context)
 
     /**
      * The rows whose catalogs didn't answer in time are asked for again and slot in where they
@@ -818,15 +818,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private fun connected(): Boolean = runCatching {
-        val cm = context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
-        cm?.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-    }.getOrDefault(false)
-
-    private fun online(): Boolean = runCatching {
-        val cm = context.applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
-        cm?.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-    }.getOrDefault(false)
+    private fun connected(): Boolean = com.lumera.app.data.Online.connected(context)
 
     fun loadScreen(screenName: String, currentProfile: com.lumera.app.data.model.ProfileEntity?) {
         val currentProfileId = currentProfile?.id
