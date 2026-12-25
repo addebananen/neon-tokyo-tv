@@ -30,15 +30,15 @@ internal object HomeLead {
         extras.resume?.let { r ->
             r.items.firstOrNull { ok(it) && !it.isLive }?.let { v ->
                 val at = seenAt(v.id)
-                if (next(v)) return Lead(Kind.Next, v, v.subtitle.ifBlank { "Next episode" }, who(v), r)
+                if (next(v)) return Lead(Kind.Next, v, v.subtitle.ifBlank { "Next episode" }, listOf(v.channel.trim(), lasts(v)).filter { it.isNotEmpty() }.joinToString("  \u00B7  "), r)
                 if (v.watchedPercent in 1..94 && (at == 0L || now - at < LATELY_MS)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
             }
         }
         extras.subs?.items?.firstOrNull { ok(it) && it.isLive }?.let { return Lead(Kind.Live, it, "Live from your channels", who(it), extras.subs) }
-        extras.subs?.items?.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && FRESH.containsMatchIn(it.subtitle) }?.let { return Lead(Kind.New, it, "New from your channels", it.subtitle.ifBlank { who(it) }, extras.subs) }
+        extras.subs?.items?.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && FRESH.containsMatchIn(it.subtitle) }?.let { return Lead(Kind.New, it, "New from your channels", line(it), extras.subs) }
         rows.filterNot { HomeRows.isShorts(it) }.forEach { r ->
             r.items.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && it.durationMs >= 3 * 60_000L && !HomeRows.looksLikeMusic(it) }
-                ?.let { return Lead(Kind.Pick, it, "Picked for you", it.subtitle.ifBlank { who(it) }, r) }
+                ?.let { return Lead(Kind.Pick, it, "Picked for you", line(it), r) }
         }
         return null
     }
@@ -58,6 +58,16 @@ internal object HomeLead {
     }
 
     private fun who(v: YtVideo): String = v.channel.trim().ifBlank { v.subtitle.trim() }
+
+    /** "Red Arcade · 1.8M views · 2y ago", as the cards under it say it. */
+    internal fun line(v: YtVideo): String = HomeRows.cardLine(v.channel.trim(), v.subtitle.trim()).split(" \u2022 ").filter { it.isNotBlank() }
+        .joinToString("  \u00B7  ") { p -> HomeRows.shortAge(p).let { if (it != p) "$it ago" else p } }
+
+    /** "24 min", how long [v] is ("" when it isn't known). */
+    private fun lasts(v: YtVideo): String {
+        val min = (v.durationMs + 30_000L) / 60_000L
+        return if (v.durationMs <= 0L) "" else if (min < 1) "Under a minute" else if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+    }
 
     /** "14 min left", from the length and how much was seen. */
     internal fun left(v: YtVideo): String {

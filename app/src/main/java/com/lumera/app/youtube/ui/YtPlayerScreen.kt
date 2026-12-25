@@ -1495,7 +1495,9 @@ private fun ControlDeck(
                     // feather there, out to nothing well past the last word)
                     padStart = 96.dp, padEnd = 132.dp, padY = 36.dp
                 ) else Modifier
-                if (!os || titleIn > 0f) Column(pool) {
+                // (beside its chat the words end inside the picture they stand on; run 748, m-107)
+                val narrow = os && chatBesideOn.value && !now.shorts && now.chatKey != null && chatShown(now)
+                if (!os || titleIn > 0f) Column((if (narrow) Modifier.widthIn(max = 430.dp) else Modifier).then(pool)) {
                     CutText(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                     val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).map { if (os) it.trim() else it }.filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                     // the channel alone is already worth reading: dimmed only a little until the views and date come
@@ -1601,16 +1603,17 @@ private fun ControlDeck(
                 // (Neon Tokyo OS: what you do with the video on slightly smaller discs, so a clear gap
                 // keeps them apart from Previous/Play/Next: run 375 had Like 12 px from Next)
                 val side: androidx.compose.ui.unit.Dp? = if (osDeck) 46.dp else null
-                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 12.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // Neon Tokyo OS: after ten in the evening (and while it runs) the sleep timer among
-                    // them, one press from the picture: OK steps through 15, 30, 45, 60 min and the end
-                    // (gap critic, 25 Dec: it stood three presses down in the settings)
-                    if (osDeck && !now.shorts) {
-                        val sleep by YtPlayback.sleep.collectAsState()
-                        if (sleep != null || remember { com.lumera.app.youtube.YtNight.bedtime() }) DeckButton(
-                            Icons.Rounded.Bedtime, sleepLabel(sleep).replace(": ", "  \u00B7  "), lit = sleep != null, disc = side
-                        ) { YtPlayback.sleepNext() }
+                // Neon Tokyo OS: after ten in the evening (and while it runs) the sleep timer beside
+                // Previous, one press from the picture: OK steps through 15, 30, 45, 60 min and the end
+                // (gap critic, 25 Dec: it stood three presses down in the settings; a sixth disc at the
+                // right stood on top of Next, run 748)
+                if (osDeck && !now.shorts) {
+                    val sleep by YtPlayback.sleep.collectAsState()
+                    if (sleep != null || remember { com.lumera.app.youtube.YtNight.bedtime() }) Box(Modifier.align(Alignment.Center).offset(x = (-155).dp)) {
+                        DeckButton(Icons.Rounded.Bedtime, sleepLabel(sleep).replace(": ", "  \u00B7  "), lit = sleep != null, disc = side) { YtPlayback.sleepNext() }
                     }
+                }
+                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 12.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     DeckButton(if (now.liked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, if (now.liked) osEn("Gillad", "Liked") else osEn("Gilla", "Like"), lit = now.liked, disc = side) { YtPlayback.toggleLike() }
                     // (what it does in its own words: "Listen" alone was never pressed; gap critic, 25 Dec)
                     DeckButton(Icons.Rounded.Headphones, osEn("Lyssna", "Sound only"), disc = side, onClick = onListen)

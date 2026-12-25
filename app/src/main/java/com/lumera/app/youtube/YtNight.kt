@@ -140,6 +140,9 @@ internal object YtNight {
         // (gone on from forty minutes in, that is its place, never its start: function critic round 44)
         if (seenMs < 0L && seen?.id == v.id && !s.loading && p.isPlaying) seenMs = p.currentPosition
         if (p.isPlaying && slept.isNotEmpty() && !_dark.value) slept = emptySet()
+        // (the sound is on its way down already: asked again in the middle of it, the screen went
+        // dark only at the third time of asking; run 748)
+        if (fading) return
         val timer = YtPlayback.sleep.value
         if (timer != null && !timer.endOfSong && timer != timerSaid && _card.value == null && !_dark.value && p.isPlaying && idle() > 20_000L) {
             val left = timer.at - System.currentTimeMillis()

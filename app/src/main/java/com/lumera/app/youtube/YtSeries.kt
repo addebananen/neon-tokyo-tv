@@ -173,7 +173,8 @@ internal object YtSeries {
         val before = m.filterValues { n -> n.video.id == video.id || (next != null && e != null && n.video.channelId == video.channelId && of(n.video.title)?.let { kin(e, it) } == true) }.keys.toList()
         if (next == null && before.isEmpty()) return
         before.forEach { m.remove(it) }
-        if (next != null) m[next.id] = Next(next.copy(raw = null, watchedPercent = 0), System.currentTimeMillis())
+        // (a card found by a search of the channel doesn't name it: the one before it does; run 748)
+        if (next != null) m[next.id] = Next(next.copy(raw = null, watchedPercent = 0, channel = next.channel.ifBlank { video.channel }, channelId = next.channelId ?: video.channelId), System.currentTimeMillis())
         while (m.size > MAX) m.remove(m.keys.first())
         persist()
         Log.i("NeonYouTube", if (next != null) "series: ${next.id} is next in Continue watching after ${video.id}" else "series: ${video.id} was the last of it")

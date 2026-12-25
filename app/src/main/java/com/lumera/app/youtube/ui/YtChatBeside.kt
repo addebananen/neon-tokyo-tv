@@ -78,7 +78,7 @@ internal fun GraphicsLayerScope.intoPlace(aside: Float, shown: Float, deep: Floa
 internal fun BoxScope.BesideTitle(now: YtNowPlaying, shown: Boolean) {
     AnimatedVisibility(
         shown && now.title.isNotBlank(), enter = fadeIn(tween(260, delayMillis = 160)), exit = fadeOut(tween(120)),
-        modifier = Modifier.align(Alignment.BottomStart).padding(start = BESIDE_LEFT + 4.dp, bottom = 62.dp).width(820.dp)
+        modifier = Modifier.align(Alignment.BottomStart).padding(start = BESIDE_LEFT + 4.dp, bottom = 62.dp).width(526.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val who = now.channel.trim()

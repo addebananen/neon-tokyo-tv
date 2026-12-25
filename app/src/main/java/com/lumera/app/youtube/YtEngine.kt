@@ -719,9 +719,15 @@ data class YtVideo(
 // (a number alone is no tag: "Harbour Days #2" is its second part, and lost its number here)
 private val tagWord = Regex("(?<=\\s|^)#(?=[\\p{N}_]*\\p{L})[\\p{L}\\p{N}_]+")
 private val manySpaces = Regex("\\s{2,}")
+// (capitals set apart letter by letter, four to twelve of them, and the year after them: a card broke
+// the line in the middle of the year; run 748, m-113. "1 2 3 4" alone is a title of its own.)
+private const val AIR = "[\\s\\u00A0\\u2000-\\u200A\\u3000]"
+private val spelledOut = Regex("(?<![\\p{L}\\p{N}])(?<!\\p{Lu}$AIR)(\\p{Lu}(?:$AIR\\p{Lu}){3,11})(?![\\p{L}\\p{N}])(?!$AIR\\p{Lu}(?!\\p{L}))(?:$AIR+(\\p{N}(?:$AIR\\p{N}){1,3})(?![\\p{L}\\p{N}]))?")
+private val air = Regex(AIR)
 
 /** "Appreciate today 💚 #pov #wordoftheday" -> "Appreciate today 💚"; a title of only tags keeps them. */
 internal fun osTitle(raw: String): String {
-    val cut = raw.replace(tagWord, "").replace(manySpaces, " ").trim().trimEnd('|', '/', '-', '·', ' ')
-    return if (cut.length >= 3) cut else raw
+    val whole = raw.replace(spelledOut) { m -> listOf(m.groupValues[1], m.groupValues[2]).filter { it.isNotEmpty() }.joinToString(" ") { it.replace(air, "") } }
+    val cut = whole.replace(tagWord, "").replace(manySpaces, " ").trim().trimEnd('|', '/', '-', '·', ' ')
+    return if (cut.length >= 3) cut else whole
 }

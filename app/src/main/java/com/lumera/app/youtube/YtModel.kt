@@ -403,6 +403,10 @@ class YtModel(private val scope: CoroutineScope) {
     var focusedRow: String? = null
     /** Neon Tokyo OS: a key has been pressed since the page opened: what is in focus was chosen, and stays. */
     var touched = false
+        set(on) { field = on; if (on) touchedAt = android.os.SystemClock.uptimeMillis() }
+    /** ... and when the last one was. */
+    var touchedAt = 0L
+        private set
 
     private var lead: HomeLead.Lead? = null
     private var leadSince = 0L

@@ -710,8 +710,21 @@ fun FeedScreen(
     // (Neon Tokyo OS: before the first key, a fresh answer that brings another first card takes the
     // focus to it: nothing was chosen yet)
     val firstCard = if (lead != null) "lead" else state.rows.firstOrNull()?.items?.firstOrNull()?.key
-    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(firstCard) {
-        if (showing && firstCard != null && !model.touched && model.lastFocus == null && model.stack.value.isEmpty()) { delay(60); runCatching { first.requestFocus() } }
+    // (and what comes to lead the page while no key has been pressed on it takes the focus and the
+    // page's top: the way back to the music arrived above the first shelf, unseen; run 748, m-171)
+    val shownAt = remember(showing) { android.os.SystemClock.uptimeMillis() }
+    val ledBy = remember { arrayOfNulls<Any>(1) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(firstCard, showing) {
+        if (!showing || firstCard == null) return@LaunchedEffect
+        val was = ledBy[0]
+        val another = was != null && was != firstCard
+        ledBy[0] = firstCard
+        // (or none since the page came up, the focus still on the card it began with)
+        val untouched = !model.touched || (feedFocused && model.touchedAt < shownAt && model.focused.value?.key == was)
+        if (model.stack.value.isNotEmpty() || !(if (another) untouched else !model.touched && model.lastFocus == null)) return@LaunchedEffect
+        delay(60)
+        if (another && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) { list.scrollToItem(0); delay(40) }
+        runCatching { first.requestFocus() }
     }
     val title = model.tab.collectAsState().value.label
     // Neon Tokyo OS: YouTube Music's moods over the music tab (Relax, Workout, Energize...)

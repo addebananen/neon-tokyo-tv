@@ -9,10 +9,14 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,8 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import com.lumera.app.youtube.YtPlayback
 import com.lumera.app.youtube.YtSettings
@@ -45,32 +53,86 @@ private const val PREVIEW_MOST = 4 * 1024 * 1024
 internal fun mayPreview(preview: String?, on: Boolean, still: Boolean, filmPlays: Boolean): Boolean =
     on && !still && !filmPlays && preview != null && preview.startsWith("https://") && preview.contains("ytimg.com/")
 
+/** Whether a card may move just now: chosen, motion not reduced, and no film playing in the corner. */
+private fun mayMove(context: android.content.Context): Boolean {
+    val s = YtPlayback.state.value
+    val filmPlays = s.video != null && !s.music && YtPlayback.playerOrNull?.playWhenReady == true
+    return YtSettings.get(context).movingPreviews && !com.lumera.app.os.OsAccess.reduceMotion && !filmPlays
+}
+
 /**
  * Neon Tokyo OS: a video's card rested on plays YouTube's own few seconds of it, silently, in the
  * card's picture, as YouTube's TV app does (gap critic, 25 Dec: a wall of stills told nothing of
- * what a video is like). Never while a film plays in the corner, with motion reduced, or with it
+ * what a video is like); where it sends none, three moments of it. Never while a film plays in the corner, with motion reduced, or with it
  * turned off in the account's Playback. Drawn only: its frames never recompose the card.
  */
 @Composable
 internal fun BoxScope.MovingStill(v: YtVideo, focused: Boolean) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
-    val url = v.raw?.videoPreviewUrl ?: return
-    Moving(v.id, url, focused)
+    val url = v.raw?.videoPreviewUrl
+    var none by remember(v.id, url) { mutableStateOf(url == null) }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && url != null && !none) Moving(v.id, url, focused) { none = true }
+    // (none sent with it, as for every card signed out: three moments of it instead; run 748)
+    else if (!v.isLive && !v.isUpcoming && v.id.length == 11) Moments(v.id, focused)
+}
+
+/** How long each of a video's three moments stands. */
+private const val MOMENT = 1_700L
+
+/** The three stills YouTube takes out of every video, a quarter, a half and three quarters in, melting into each other. */
+@Composable
+private fun BoxScope.Moments(id: String, focused: Boolean) {
+    val context = LocalContext.current
+    var stills by remember(id) { mutableStateOf<List<ImageBitmap>>(emptyList()) }
+    var at by remember(id) { mutableIntStateOf(-1) }
+    LaunchedEffect(id, focused) {
+        if (!focused) {
+            // (back to its own picture as softly as they came, then let go)
+            at = -1
+            if (stills.isNotEmpty()) { delay(600); stills = emptyList() }
+            return@LaunchedEffect
+        }
+        delay(PREVIEW_AFTER)
+        if (!mayMove(context)) return@LaunchedEffect
+        val got = moments(context.applicationContext, id)
+        Log.i("NeonYouTube", if (got.size > 1) "preview: $id moves, ${got.size} moments of it" else "preview: $id has none to show")
+        if (got.size < 2) return@LaunchedEffect
+        stills = got
+        while (true) { at = (at + 1) % got.size; delay(MOMENT) }
+    }
+    if (stills.isEmpty()) return
+    Crossfade(at, Modifier.matchParentSize(), animationSpec = tween(450), label = "moments") { i ->
+        val still = stills.getOrNull(i)
+        if (still != null) {
+            // (each drawn slowly nearer, so a still picture is not a stop)
+            val near = remember { Animatable(1.02f) }
+            LaunchedEffect(Unit) { near.animateTo(1.08f, tween(MOMENT.toInt() + 450, easing = LinearEasing)) }
+            Image(still, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = near.value; scaleY = near.value })
+        }
+    }
+}
+
+/** Those stills, large where the video has them large (none of a video too new or taken away). */
+private suspend fun moments(context: android.content.Context, id: String): List<ImageBitmap> {
+    val loader = coil.Coil.imageLoader(context)
+    suspend fun one(name: String): ImageBitmap? = runCatching {
+        val r = loader.execute(coil.request.ImageRequest.Builder(context).data("https://i.ytimg.com/vi/$id/$name.jpg").size(640, 360).precision(coil.size.Precision.INEXACT).build())
+        ((r as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.takeIf { it.width > 120 }?.asImageBitmap()
+    }.getOrNull()
+    val large = one("maxres1")
+    return if (large != null) listOfNotNull(large, one("maxres2"), one("maxres3")) else listOfNotNull(one("mq1"), one("mq2"), one("mq3"))
 }
 
 @RequiresApi(Build.VERSION_CODES.P)
 @Composable
-private fun BoxScope.Moving(id: String, url: String, focused: Boolean) {
+private fun BoxScope.Moving(id: String, url: String, focused: Boolean, onNone: () -> Unit) {
     val context = LocalContext.current
     var film by remember(url) { mutableStateOf<AnimatedImageDrawable?>(null) }
     LaunchedEffect(url, focused) {
         if (!focused) { film = null; return@LaunchedEffect }
         delay(PREVIEW_AFTER)
-        val s = YtPlayback.state.value
-        val filmPlays = s.video != null && !s.music && YtPlayback.playerOrNull?.playWhenReady == true
-        if (!mayPreview(url, YtSettings.get(context).movingPreviews, com.lumera.app.os.OsAccess.reduceMotion, filmPlays)) return@LaunchedEffect
+        if (!mayPreview(url, on = mayMove(context), still = false, filmPlays = false)) return@LaunchedEffect
         film = moving(url)?.also { it.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; it.start() }
-        Log.i("NeonYouTube", if (film != null) "preview: $id moves" else "preview: $id has none to show")
+        if (film == null) onNone() else Log.i("NeonYouTube", "preview: $id moves")
     }
     val d = film ?: return
     var frame by remember(d) { mutableIntStateOf(0) }

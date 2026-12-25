@@ -1258,7 +1258,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-series-next
   sleep 6
   yt_log | grep -E "series: " | tail -n 5 > "$OUT/yt-series.txt" 2>&1 || true
-  grep -qE "series: [1-9][0-9]* episodes" "$OUT/yt-series.txt" || echo "::warning::An episode's next one was not found ($(tr '\n' ' ' < "$OUT/yt-series.txt" | cut -c1-200))"
+  # (found among the channel's videos, or in the video's own list, which says so as it ends)
+  grep -qE "series: ([1-9][0-9]* episodes|[^ ]+ is next in Continue watching)" "$OUT/yt-series.txt" || echo "::warning::An episode's next one was not found ($(tr '\n' ' ' < "$OUT/yt-series.txt" | cut -c1-200))"
   # (and from the second episode back to the first, as the player's More offers it)
   sleep 6
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez from_first true > /dev/null 2>&1
@@ -1538,7 +1539,6 @@ fi
 key DPAD_RIGHT; sleep 1.5
 yshot yt-account
 key DPAD_RIGHT; sleep 0.6
-key DPAD_RIGHT; sleep 0.6
 key DPAD_DOWN DPAD_DOWN; sleep 1.5
 yshot yt-account-tv
 { yt_log | grep -q "account: History" || screen_has "Keep history on this TV"; } || echo "::warning::The YouTube account page showed no History part"
@@ -1561,7 +1561,8 @@ sleep 10
 yshot yt-guest-home
 if yt_log | grep -q "guest: has the TV"; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
-  sleep 5
+  sleep 4
+  key DPAD_RIGHT; sleep 1.5
   yshot yt-guest-library
   screen_has "History on this TV" && echo "::warning::The owner's History on this TV showed in guest mode"
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
@@ -1571,7 +1572,8 @@ if yt_log | grep -q "guest: has the TV"; then
   yshot yt-guest-account
   key DPAD_CENTER
   for i in $(seq 1 15); do yt_log | grep -q "guest: gone" && break; sleep 1; done
-  sleep 6
+  sleep 5
+  key DPAD_RIGHT; sleep 1.5
   yshot yt-guest-over
   gl=$(yt_log | grep -c "library: " || true)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
@@ -1587,10 +1589,12 @@ key BACK; sleep 1
 # The search remembers this TV: the latest watched here before a letter is typed, and what the
 # words find among it before YouTube's own answer (gap critic, 25 Dec)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab search > /dev/null 2>&1
-sleep 5
+sleep 4
+key DPAD_RIGHT; sleep 1.5
 yshot yt-search-remembers
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'big buck'" > /dev/null 2>&1
-sleep 12
+sleep 11
+key DPAD_RIGHT; sleep 1.5
 yshot yt-search-found-here
 yt_log | grep -E "search: [0-9]+ " | tail -n 6 > "$OUT/yt-search-own.txt" 2>&1 || true
 grep -q "Watched here" "$OUT/yt-search-own.txt" || echo "::warning::The empty search did not show what was watched here"

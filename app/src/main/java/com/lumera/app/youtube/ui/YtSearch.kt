@@ -842,7 +842,7 @@ private fun SearchResults(
                 ) {
                     // (Neon Tokyo OS: found among what was watched and heard here, first)
                     val mine = if (query.isBlank()) emptyList() else own
-                    mine.forEachIndexed { n, r -> item(key = "own:${r.title}", span = { GridItemSpan(maxLineSpan) }) { shelf(r, allSongs(r), if (n == 0) firstRequester else null) } }
+                    mine.forEachIndexed { n, r -> item(key = "own:${r.title}", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.outOfGrid(6.dp)) { shelf(r, allSongs(r), if (n == 0) firstRequester else null) } } }
                     if (hits.isEmpty()) item(key = "wait", span = { GridItemSpan(maxLineSpan) }) {
                         if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
                         // (this TV's own finds stay, YouTube's answer said under them: they came and went
@@ -882,7 +882,7 @@ private fun SearchResults(
                         span = { _, h -> if (h is Hit.Channel) GridItemSpan(maxLineSpan) else GridItemSpan(1) }
                     ) { i, h -> one(i, h) }
                     if (cut < hits.size || (songs != null && !sleeves)) {
-                        songs?.let { r -> item(key = "songs", span = { GridItemSpan(maxLineSpan) }) { shelf(r, true, null) } }
+                        songs?.let { r -> item(key = "songs", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.outOfGrid(6.dp)) { shelf(r, true, null) } } }
                         itemsIndexed(
                             hits.subList(cut, hits.size),
                             key = { i, h -> "${h.video.key}#${cut + i}" },
@@ -893,6 +893,14 @@ private fun SearchResults(
             }
         }
     }
+}
+
+/** A row with a start of its own inside the grid's: out over the grid's [by], so both begin at one line (run 748, m-144). */
+private fun Modifier.outOfGrid(by: androidx.compose.ui.unit.Dp): Modifier = if (!com.lumera.app.os.NeonOs.active) this else layout { measurable, constraints ->
+    val px = by.roundToPx()
+    val wide = constraints.maxWidth + 2 * px
+    val placed = measurable.measure(constraints.copy(minWidth = wide, maxWidth = wide))
+    layout(constraints.maxWidth, placed.height) { placed.place(-px, 0) }
 }
 
 /** A channel among the results: its round picture, its name and subscribers, across the grid. */

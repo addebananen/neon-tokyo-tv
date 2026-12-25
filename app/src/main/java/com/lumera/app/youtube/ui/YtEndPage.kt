@@ -70,7 +70,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** How many more videos stand under the next one. */
-private const val END_CARDS = 5
+private const val END_CARDS = 4
 
 /** What the end page leads with: the next video, or nothing known yet; and the ones under it. */
 internal fun endPicks(count: YtVideo?, upNext: List<YtVideo>): Pair<YtVideo?, List<YtVideo>> {
@@ -81,7 +81,7 @@ internal fun endPicks(count: YtVideo?, upNext: List<YtVideo>): Pair<YtVideo?, Li
 /**
  * Neon Tokyo OS: a video that ended, as a page of its own (gap critic, 25 Dec: a small card in the
  * corner of a frozen last frame): the next video large, its picture melting into the page from the
- * right, its seconds counting down in a ring on it, Play now in focus; under it five more to pick
+ * right, its seconds counting down in a ring on it, Play now in focus; under it four more to pick
  * from. Going down to them stops the count: nothing starts under a choice being made. With no next
  * video the one that ended stands there, with Play again and More videos.
  *
@@ -169,7 +169,7 @@ internal fun BoxScope.YtEndPage(
         // The page's own night, lit in the hero's colour, as the browse page is
         WatchMoreBackdrop(hero) { 1f }
         Hero(hero, dim = next == null, shown = { pageIn.value })
-        if (count != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 148.dp, end = 300.dp)) { SecondsRing({ left }, count.lengthMs) }
+        if (count != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 100.dp, end = 222.dp)) { SecondsRing({ left }, count.lengthMs) }
 
         // What ended, small on the page's first line
         if (next != null) Row(Modifier.padding(start = 56.dp, top = 36.dp).width(520.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +186,7 @@ internal fun BoxScope.YtEndPage(
 
         Column(
             // (standing on one line over the cards, so a title of one line or two keeps the buttons still)
-            Modifier.height(if (cards.isEmpty()) 560.dp else 456.dp).padding(start = 56.dp).width(560.dp)
+            Modifier.height(if (cards.isEmpty()) 460.dp else 316.dp).padding(start = 56.dp).width(480.dp)
                 .graphicsLayer { translationY = (1f - pageIn.value) * 14.dp.toPx() },
             verticalArrangement = Arrangement.Bottom
         ) {
@@ -216,7 +216,7 @@ internal fun BoxScope.YtEndPage(
         }
 
         if (cards.isNotEmpty()) Column(
-            Modifier.padding(start = 56.dp, top = 464.dp).fillMaxWidth()
+            Modifier.padding(start = 56.dp, top = 310.dp, end = 56.dp).fillMaxWidth()
                 .graphicsLayer { translationY = (1f - pageIn.value) * 26.dp.toPx() }
                 .onFocusChanged {
                     inRow[0] = it.hasFocus
@@ -226,10 +226,10 @@ internal fun BoxScope.YtEndPage(
                 .onPreviewKeyEvent { e -> if (e.key == Key.DirectionDown) { if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onMore(); true } else false }
         ) {
             Text("More videos", style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1)
-            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 cards.forEachIndexed { i, c ->
                     androidx.compose.runtime.key(c.id) {
-                        Box(Modifier.width(214.dp)) {
+                        Box(Modifier.width(194.dp)) {
                             YtCard(
                                 c, onClick = { onPick(c) }, onFocused = {}, fill = true,
                                 modifier = Modifier.tells("card:" + c.id).focusProperties {
@@ -255,8 +255,8 @@ private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float) {
     Box(
         Modifier
             .align(Alignment.TopEnd)
-            .width(832.dp)
-            .height(468.dp)
+            .width(660.dp)
+            .height(372.dp)
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = if (dim) 0.62f else 1f }
             .drawWithContent {
                 drawContent()

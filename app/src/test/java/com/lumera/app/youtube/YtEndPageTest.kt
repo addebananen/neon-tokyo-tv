@@ -10,11 +10,11 @@ class YtEndPageTest {
     private fun v(n: String, title: String = "Harbour Days $n") = YtVideo.bare(n.padEnd(11, '0')).copy(title = title)
 
     @Test
-    fun theNextOneLeadsAndFiveMoreStandUnderIt() {
+    fun theNextOneLeadsAndFourMoreStandUnderIt() {
         val list = (1..9).map { v("v$it") }
         val (next, cards) = endPicks(null, list)
         assertEquals(list[0].id, next?.id)
-        assertEquals(list.subList(1, 6).map { it.id }, cards.map { it.id })
+        assertEquals(list.subList(1, 5).map { it.id }, cards.map { it.id })
     }
 
     @Test

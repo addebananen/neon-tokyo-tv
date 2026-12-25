@@ -26,7 +26,9 @@ class HomeLeadTest {
         // left a week ago: no longer what the evening begins with
         assertEquals(HomeLead.Kind.Pick, lead(rows, HomeExtras(resume = row("Continue watching", half)), at = mapOf(half.id to now - 8L * 24 * 3_600_000))!!.kind)
         val ep = v("e", title = "Harbour Days Ep. 6")
-        assertEquals(HomeLead.Kind.Next, lead(rows, HomeExtras(resume = row("Continue watching", ep, half)), next = setOf(ep.id))!!.kind)
+        val on = lead(rows, HomeExtras(resume = row("Continue watching", ep.copy(subtitle = "Next episode"), half)), next = setOf(ep.id))!!
+        assertEquals(HomeLead.Kind.Next, on.kind)
+        assertEquals("Ola Berg  \u00B7  12 min", on.facts)
     }
 
     @Test
@@ -37,6 +39,9 @@ class HomeLeadTest {
         assertEquals(new.id, lead(rows, HomeExtras(subs = row("Latest", old, new)))!!.video.id)
         assertEquals(id("a"), lead(rows, HomeExtras(subs = row("Latest", old, new)), seen = setOf(new.id))!!.video.id)
         assertNull(lead(listOf(row("Recommended", v("a", 100)))))
+        // what it says of it reads as the cards' own line does
+        assertEquals("Ola Berg  \u00B7  20K views  \u00B7  3d ago", lead(rows)!!.facts)
+        assertEquals("Ola Berg  \u00B7  1.8M views", HomeLead.line(v("m", sub = "1.8M views \u2022 Ola Berg")))
     }
 
     @Test
