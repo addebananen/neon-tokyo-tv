@@ -861,7 +861,12 @@ class YouTubeActivity : ComponentActivity() {
             val songs = MusicListens.mixSongs()
             if (songs.isEmpty()) { model.toast("Your mix needs a few songs played first"); return }
             android.util.Log.i("NeonYouTube", "your mix: ${songs.size} songs from Quick picks, the radio goes on after them")
-            playAll(songs, false)
+            // (as a radio, never as "Your queue": Clear queue wiped the mix, shuffle stayed off over it
+            // and a party's guests waited behind twenty songs; function critic round 40)
+            mini.value = false
+            miniGrowing.value = false
+            YtPlayback.playRadioList(this, songs)
+            model.push(YtScreen.NowPlaying)
             return
         }
         // Neon Tokyo OS: a card of this TV's own playlist opens its page (function critic round 23)
