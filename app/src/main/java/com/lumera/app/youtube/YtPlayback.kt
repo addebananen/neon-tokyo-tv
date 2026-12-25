@@ -2209,9 +2209,14 @@ object YtPlayback {
             runCatching { YtMusicApi.searchKind(artist, -1) }.getOrNull()
         }.orEmpty().flatMap { it.items }.filter(::fit)
         val byArtist = searched.filter { it.channel.substringBefore(" - Topic").trim().equals(artist, ignoreCase = true) }.ifEmpty { searched }.take(15)
-        val known = (MusicListens.liked() + MusicListens.all()).filter { fit(it) && byArtist.none { a -> a.id == it.id } }.distinctBy { it.id }.shuffled().take(15)
+        // (and the songs of artists like it, from its page's "Fans might also like": one artist and
+        // this TV's songs alone made a thin radio; function critic round 40)
+        val similar = if (artist.isBlank() || !com.lumera.app.os.NeonOs.active) emptyList() else runCatching { YtMusicApi.similarSongs(artist, video.channelId) }.getOrDefault(emptyList())
+            .filter { fit(it) && byArtist.none { a -> a.id == it.id } && !YtLocalLists.channelTurnedDown(it) }.take(12)
+        val known = (MusicListens.liked() + MusicListens.all()).filter { fit(it) && byArtist.none { a -> a.id == it.id } && similar.none { s -> s.id == it.id } }.distinctBy { it.id }.shuffled().take(15)
         val out = ArrayList<YtVideo>()
-        for (i in 0 until maxOf(byArtist.size, known.size)) { byArtist.getOrNull(i)?.let(out::add); known.getOrNull(i)?.let(out::add) }
+        for (i in 0 until maxOf(byArtist.size, known.size, similar.size)) { byArtist.getOrNull(i)?.let(out::add); similar.getOrNull(i)?.let(out::add); known.getOrNull(i)?.let(out::add) }
+        if (similar.isNotEmpty()) Log.i("NeonYouTube", "stand-in radio for ${video.id}: ${similar.size} songs by artists like $artist")
         return out.distinctBy { it.id }
     }
 

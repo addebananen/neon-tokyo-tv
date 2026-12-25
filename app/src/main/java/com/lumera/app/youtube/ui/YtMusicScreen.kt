@@ -1129,6 +1129,11 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
         val searchAsk = if (NeonOs.active && artist.isNotBlank()) async {
             kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { com.lumera.app.youtube.YtMusicApi.searchKind(artist, -1) }.getOrNull() }.orEmpty().flatMap { it.items }
         } else null
+        // (Neon Tokyo OS: and the songs of artists like this one, from the artist page's "Fans might
+        // also like", asked beside them: the stand-in was one artist alone; function critic round 40)
+        val similarAsk = if (NeonOs.active && artist.isNotBlank()) async {
+            kotlinx.coroutines.withTimeoutOrNull(20_000) { runCatching { com.lumera.app.youtube.YtMusicApi.similarSongs(artist, v.channelId) }.getOrNull() }.orEmpty()
+        } else null
         // (with no answer, or none: more by the artist from that search, then the songs this TV knows)
         suspend fun standIn(wait: Boolean = true): List<com.lumera.app.youtube.YtRow> {
             val nope = com.lumera.app.youtube.MusicListens.disliked()
@@ -1145,9 +1150,13 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                 .filterNot { com.lumera.app.youtube.SongMatch.same(v.title, listOf(v.channel), it.title) }
             searchedFor = if (searched.isNotEmpty()) artist else null
             val same = (searched + heardSame).distinctBy { it.id }
-            val rest = known.filter { it !in heardSame }
+            // (only once come: never held for)
+            val similar = (if (similarAsk?.isCompleted == true) similarAsk.await() else null).orEmpty()
+                .filter { it.playable && it.id != v.id && it.id !in nope && same.none { s -> s.id == it.id } && !com.lumera.app.youtube.YtLocalLists.channelTurnedDown(it) }
+            val rest = known.filter { it !in heardSame && similar.none { s -> s.id == it.id } }
             return listOfNotNull(
                 same.takeIf { it.isNotEmpty() }?.let { com.lumera.app.youtube.YtRow("More by $artist", it.take(12), null, 0) },
+                similar.takeIf { it.isNotEmpty() }?.let { com.lumera.app.youtube.YtRow("You might also like", it.take(12), null, 0) },
                 rest.takeIf { it.isNotEmpty() }?.let { com.lumera.app.youtube.YtRow("Heard on this TV", it.take(20), null, 0) }
             )
         }
@@ -1174,6 +1183,14 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                     value = fuller
                 }
             }
+            // (and once the artists like it come, while the stand-ins still stand: their row added)
+            if (similarAsk != null && similarAsk.await().isNotEmpty() && stillAsking && fromTv) {
+                val withLikes = standIn(wait = false)
+                if (withLikes.any { it.title == "You might also like" }) {
+                    android.util.Log.i("NeonYouTube", "related for ${v.id}: songs by artists like it added while Related is still asked")
+                    value = withLikes
+                }
+            }
         } else null
         var got = ask()
         early?.cancel()
@@ -1197,7 +1214,11 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             refused = got.isFailure
             refusedWhy = got.exceptionOrNull()?.message
             if (got.isSuccess && got.getOrNull().orEmpty().isNotEmpty()) { failed = false; fromTv = false; searchedFor = null }
-            else if (local.isNotEmpty()) got = Result.success(emptyList())
+            else if (local.isNotEmpty()) {
+                got = Result.success(emptyList())
+                // (made again now the artists like it may have come)
+                standIn().takeIf { a -> a.sumOf { it.items.size } > local.sumOf { it.items.size } }?.let { value = it }
+            }
         }
         if (refused) android.util.Log.w("NeonYouTube", "related for ${v.id}: no answer ($refusedWhy)")
         failed = refused && NeonOs.active

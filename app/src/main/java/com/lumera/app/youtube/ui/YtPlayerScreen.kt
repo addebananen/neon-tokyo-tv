@@ -2381,7 +2381,8 @@ private fun MoreSheet(now: YtNowPlaying, active: Boolean, current: Menu, onPick:
         if (now.commentsKey != null) add(PickItem(Menu.Comments.ordinal, "Comments"))
         // (always named, saying why when there are none to open: looks critic round 13 found More
         // two rows long, the comments gone without a word)
-        else if (!now.shorts && now.video?.isLive != true) add(PickItem(MORE_NO_COMMENTS, "Comments", when (now.video?.id) {
+        // (a Short's More too: looks critic round 40 found it without Comments while a video's had them)
+        else if (now.video?.isLive != true) add(PickItem(MORE_NO_COMMENTS, "Comments", when (now.video?.id) {
             detailsFor -> "Turned off"
             // (asked and not sent: OK asks again, function critic round 14)
             // (one wording for the wait and one for the failure, each with a chevron, as both open

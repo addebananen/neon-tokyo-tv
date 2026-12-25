@@ -323,6 +323,37 @@ object YtMusicApi {
             }.associate { it.title to (it.moreId!! to it.moreParams) } else emptyMap())
     }
 
+    /**
+     * Neon Tokyo OS: songs of the artists like [artist], from their page's "Fans might also like"
+     * shelf: the top songs of three of them, taken in turn, four each. For the radios and Related
+     * made without YouTube Music's own (refused), which gave one artist alone (function critic
+     * round 40). Kept per artist for the session; empty when the page or the shelf doesn't come.
+     */
+    suspend fun similarSongs(artist: String, artistId: String?): List<YtVideo> {
+        val key = artist.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { artistId ?: return emptyList() }
+        synchronized(similarKept) { similarKept[key] }?.let { return it }
+        val out = withContext(Dispatchers.IO) {
+            val id = artistId?.takeIf { it.startsWith("UC") } ?: kotlinx.coroutines.withTimeoutOrNull(8_000) { searchKind(artist, -4) }.orEmpty()
+                .flatMap { it.items }.firstOrNull { it.kind == YtVideo.Kind.Channel && it.title.trim().equals(artist.trim(), ignoreCase = true) }?.id
+                ?: return@withContext emptyList<YtVideo>()
+            val pg = kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { page(id) }.getOrNull() } ?: return@withContext emptyList<YtVideo>()
+            val likes = pg.shelves.firstOrNull { r -> r.items.size >= 2 && r.items.count { it.kind == YtVideo.Kind.Channel } * 2 >= r.items.size }
+                ?.items?.filter { it.kind == YtVideo.Kind.Channel && it.id != id }?.take(3).orEmpty()
+            if (likes.isEmpty()) return@withContext emptyList<YtVideo>()
+            val lists = kotlinx.coroutines.coroutineScope {
+                likes.map { a -> async { kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { page(a.id) }.getOrNull() }?.songs.orEmpty().filter { it.playable }.take(4) } }.map { it.await() }
+            }
+            val mixed = ArrayList<YtVideo>()
+            for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) lists.forEach { l -> l.getOrNull(i)?.let(mixed::add) }
+            Log.i(TAG, "similar to $artist: ${mixed.size} songs by ${likes.joinToString { it.title }}")
+            mixed.distinctBy { it.id }
+        }
+        if (out.isNotEmpty()) synchronized(similarKept) { similarKept[key] = out }
+        return out
+    }
+
+    private val similarKept = HashMap<String, List<YtVideo>>()
+
     /** Music search: YouTube Music's top result and its shelves of songs, albums, artists, videos, playlists. */
     suspend fun search(query: String): List<YtRow> = searchOrNull(query).orEmpty()
 
