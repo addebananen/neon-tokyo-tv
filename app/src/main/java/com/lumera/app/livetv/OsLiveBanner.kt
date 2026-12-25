@@ -982,7 +982,9 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                             Spacer(Modifier.width(8.dp))
                             Row(
                                 Modifier
-                                    .background(ink.copy(alpha = 0.12f), RoundedCornerShape(50))
+                                    // (solid navy, as every other score pill: light slate glass
+                                    // here, critic film round 45)
+                                    .background(Color(0xE60A1426), RoundedCornerShape(50))
                                     .padding(horizontal = 8.dp, vertical = 1.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -992,7 +994,7 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
                                 }
                                 Text(
                                     score.words,
-                                    style = words(12.sp, ink.copy(alpha = if (chosen) 0.9f else 0.8f), FontWeight.Bold).copy(shadow = null, fontFeatureSettings = "tnum"),
+                                    style = words(12.sp, Color.White.copy(alpha = 0.94f), FontWeight.Bold).copy(shadow = null, fontFeatureSettings = "tnum"),
                                     maxLines = 1,
                                     softWrap = false
                                 )

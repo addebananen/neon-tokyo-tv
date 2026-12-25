@@ -349,10 +349,12 @@ internal fun OsMultiview(
             horizontalArrangement = Arrangement.spacedBy(22.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", "Move the sound")
-            if (!onAddTile) com.lumera.app.os.OsKeyHint("OK", "Watch it alone")
+            // (one order in every state, OK second: with the Add tile in focus ▶II came before OK
+            // and "Move the sound" stood on a tile with no sound, critic film round 45)
+            com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", if (onAddTile) "Move" else "Move the sound")
+            com.lumera.app.os.OsKeyHint("OK", if (onAddTile) "Add a channel" else "Watch it alone")
             PlayPauseHint(if (featured) "Grid" else "Big picture")
-            if (onAddTile) com.lumera.app.os.OsKeyHint("OK", "Add a channel")
+            if (onAddTile) Unit
             else if (choices.isNotEmpty() && (if (featured) framed == channels.size - 1 else framed + columns >= channels.size && !(framed == 1 && channels.size == 3 && onAdd != null))) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
             // (the words Back has everywhere else, critic film round 26: "Leave" only here)
             com.lumera.app.os.OsKeyHint("Back", "Close")
@@ -534,7 +536,9 @@ private fun MultiviewStrip(
                         // "58 min l…" kept the name and lost the time, critic film round 39)
                         if (show != null) Row(verticalAlignment = Alignment.CenterVertically) {
                             val grey = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f)
-                            Text(show.title, color = grey, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            // (cut at a whole word, the guide's way: "Shibuya After …" stood with a
+                            // space before the dots, critic film round 45)
+                            OsGuideTitle(show.title, color = grey, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.weight(1f))
                             Spacer(Modifier.width(6.dp))
                             // ("58 min left", as everywhere: "58 min" read as a running time,
                             // critic film round 44)

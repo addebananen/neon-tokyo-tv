@@ -1361,9 +1361,10 @@ fun LiveTvScreen(
         val followed = set.count { LiveRecordings.follows(it.channelId, it.title) }
         val setWords = when {
             set.isEmpty() -> LiveRecordings.rules.size.takeIf { it > 0 }?.let { if (it == 1) "1 rule, nothing on yet" else "$it rules, nothing on yet" }
-            followed == set.size -> "${set.size} set, every time"
-            followed > 0 -> "${set.size} set, $followed every time"
-            else -> "${set.size} set"
+            // ("1 to record, every time": "1 set, every time" read as a riddle, critic film round 45)
+            followed == set.size -> "${set.size} to record, every time"
+            followed > 0 -> "${set.size} to record, $followed every time"
+            else -> "${set.size} to record"
         }
         ChoiceDialog(
             title = "Recordings",
@@ -1403,8 +1404,10 @@ fun LiveTvScreen(
                     val length = r.lengthMs.takeIf { it > 0L } ?: (r.stop - r.start)
                     return if (r.seenMs > 0L) "  \u00B7  ${((length - r.seenMs) / 60_000L).coerceAtLeast(1L)} min left" else ""
                 }
-                group("Kept", kept) { r -> 'k' to "${r.title}\n${at(r)}  \u00B7  ${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min${left(r)}" }
-                group("Watched", watched) { r -> 'w' to "${r.title}\n${at(r)}  \u00B7  ${(r.stop - r.start).coerceAtLeast(60_000L) / 60_000L} min" }
+                // ("1 h 35 min", as every other length is written: "95 min" here alone, critic film round 45)
+                fun length(r: LiveRecordings.Recording) = com.lumera.app.ui.details.osLength(((r.stop - r.start).coerceAtLeast(60_000L) / 60_000L).toInt())
+                group("Kept", kept) { r -> 'k' to "${r.title}\n${at(r)}  \u00B7  ${length(r)}${left(r)}" }
+                group("Watched", watched) { r -> 'w' to "${r.title}\n${at(r)}  \u00B7  ${length(r)}" }
                 if (watched.isNotEmpty()) add((if (watched.size == 1) "Delete the watched one" else "Delete the ${watched.size} watched ones") to { LiveRecordings.deleteWatched() })
                 group("Not kept", lost) { r -> 'x' to "${r.title}\n${at(r)}" }
             },
@@ -2323,8 +2326,24 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                     }
                     Spacer(Modifier.width(6.dp))
                 }
+                // (and one that opens with OK, its keycap: "OK reminds you of this one" was the one
+                // hint in plain words, critic film round 45)
+                val okKey = line.startsWith("OK ")
+                if (okKey) {
+                    Box(
+                        Modifier
+                            .height(18.dp)
+                            .background(ink.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
+                            .border(1.dp, ink.copy(alpha = 0.18f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("OK", color = ink.copy(alpha = 0.85f), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(
-                    line.removePrefix(arrows),
+                    line.removePrefix(arrows).let { if (okKey) it.removePrefix("OK ") else it },
                     color = ink.copy(alpha = 0.62f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }

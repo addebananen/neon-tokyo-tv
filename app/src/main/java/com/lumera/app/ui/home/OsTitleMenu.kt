@@ -24,12 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,8 +108,10 @@ internal fun OsTitleMenuSheet(
             onOpen(item)
         })
         if (inList != null) add(
-            if (inList == true) MenuAction("Remove from watchlist", Icons.Rounded.Remove) { viewModel.setInMyList(item, false); onDismiss() }
-            else MenuAction("Add to watchlist", Icons.Rounded.Add) { viewModel.setInMyList(item, true); onDismiss() }
+            // (the bookmark, as the title page, the rail and the Watchlist say it: a "+" here alone,
+            // critic film round 45)
+            if (inList == true) MenuAction("Remove from watchlist", Icons.Rounded.Bookmark) { viewModel.setInMyList(item, false); onDismiss() }
+            else MenuAction("Add to watchlist", Icons.Rounded.BookmarkBorder) { viewModel.setInMyList(item, true); onDismiss() }
         )
         if (film) add(MenuAction("Mark as watched", Icons.Outlined.CheckCircle) { viewModel.markFilmWatched(item); onDismiss() })
         if (film && continues) add(MenuAction("Remove from Continue watching", Icons.Rounded.Close) { viewModel.forgetFilmProgress(item); onDismiss() })

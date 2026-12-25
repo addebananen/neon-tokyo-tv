@@ -1069,7 +1069,7 @@ internal fun osWholeWords(text: String, visible: Int): String? {
 
 /** A guide block's one-line title, cut by [osCutTitle] instead of the platform's dots. */
 @Composable
-private fun OsGuideTitle(
+internal fun OsGuideTitle(
     title: String,
     color: Color,
     fontSize: androidx.compose.ui.unit.TextUnit,
