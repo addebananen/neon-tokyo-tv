@@ -401,9 +401,9 @@ class YtModel(private val scope: CoroutineScope) {
      * once the page is in use waits for the next visit, so it never pushes the rows down under the
      * focus (after a mood it comes back: the focus is on the moods then).
      */
-    fun musicLeadNow(rows: List<YtRow>): HomeLead.Lead? {
+    internal fun musicLeadNow(rows: List<YtRow>): HomeLead.Lead? {
         if (!com.lumera.app.os.NeonOs.active || rows.isEmpty()) return null
-        val mood = musicMood.value?.title.orEmpty()
+        val mood = musicMood.value?.name.orEmpty()
         val fresh = HomeLead.music(rows)
         val next = if (fresh != null && musicLead == null && touched && musicLeadMood == mood) null else fresh
         if (next?.video?.id != musicLead?.video?.id) Log.i("NeonYouTube", "music leads with ${next?.kind ?: "nothing"}")
@@ -413,7 +413,7 @@ class YtModel(private val scope: CoroutineScope) {
     }
 
     /** Neon Tokyo OS: what Home leads with over [rows], its rows as they are laid out ([HomeLead]). */
-    fun leadNow(rows: List<YtRow>): HomeLead.Lead? {
+    internal fun leadNow(rows: List<YtRow>): HomeLead.Lead? {
         if (!com.lumera.app.os.NeonOs.active || rows.isEmpty()) return null
         val now = System.currentTimeMillis()
         val fresh = HomeLead.pick(home.value.rows, homeExtras.value, now, { LocalResume.whenSeen(it) }, { LocalResume.seen(it) }, { YtSeries.waits(it.id) })
