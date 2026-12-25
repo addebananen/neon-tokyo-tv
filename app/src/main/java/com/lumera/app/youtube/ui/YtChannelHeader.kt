@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -138,14 +139,16 @@ internal fun ChannelHeader(
             AsyncImage(
                 model = ImageRequest.Builder(context).data(b).size(1600, 330).crossfade(500).build(),
                 contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
+                // (the right 45 % alone, its face there, so it never stands behind the name and the
+                // buttons: looks critic round 34 found a face under "Rick Astley", m-104)
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.45f).fillMaxHeight()
                     // (dimmer, and melting over most of its height and from further left on a soft
                     // curve: a bright artist picture ended in a hard band at the head's foot and a cut
                     // at its left; looks critic round 28, m-103/m-104)
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; alpha = 0.4f }
                     .drawWithContent {
                         drawContent()
-                        drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.28f to Color.Transparent, 0.55f to Color.Black.copy(alpha = 0.45f), 0.88f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.4f), 0.7f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 0.3f to Color.Black.copy(alpha = 0.85f), 0.65f to Color.Black.copy(alpha = 0.35f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }
             )
