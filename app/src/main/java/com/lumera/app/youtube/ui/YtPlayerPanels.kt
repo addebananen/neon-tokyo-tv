@@ -295,8 +295,10 @@ internal fun SharePanel(now: YtNowPlaying, posMs: () -> Long, active: Boolean, b
 }
 
 /** A wider glass panel for words to read (the description, the comments), at the bottom right. */
+// (Neon Tokyo OS: every reading panel, description, comments, replies and share, one width, 600 dp:
+// looks critic round 38 counted five panel widths over the player)
 @Composable
-private fun ReadPanel(title: String, back: Boolean, width: androidx.compose.ui.unit.Dp = 660.dp, content: @Composable () -> Unit) {
+private fun ReadPanel(title: String, back: Boolean, width: androidx.compose.ui.unit.Dp = if (com.lumera.app.os.NeonOs.active) 600.dp else 660.dp, content: @Composable () -> Unit) {
     Column(
         Modifier
             .padding(end = if (com.lumera.app.os.NeonOs.active) 55.dp else 36.dp, bottom = 36.dp)
@@ -329,7 +331,7 @@ internal fun DescriptionPanel(now: YtNowPlaying, active: Boolean, back: Boolean)
     LaunchedEffect(active) { while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { me.requestFocus() } } }
     // (Neon Tokyo OS: the panel as wide as its reading line, 540 dp and its sides: the words
     // stopped 72 dp short of its right edge; looks critic round 34)
-    ReadPanel("DESCRIPTION", back, width = if (com.lumera.app.os.NeonOs.active) 588.dp else 660.dp) {
+    ReadPanel("DESCRIPTION", back) {
         Column(
             Modifier
                 .focusRequester(me)
