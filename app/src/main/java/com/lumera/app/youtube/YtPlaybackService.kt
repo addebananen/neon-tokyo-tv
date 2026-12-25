@@ -90,6 +90,22 @@ class YtPlaybackService : MediaSessionService() {
         }
         override fun prepare() { if (!tookEnd()) super.prepare() }
         override fun seekToDefaultPosition() { if (!tookEnd()) super.seekToDefaultPosition() }
-        override fun play() { if (!tookEnd()) super.play() }
+        // (and Play over a video that failed tries it again, as the remote's Play does: a headset's
+        // or Neon Home's Play did nothing there; function critic round 37)
+        override fun play() {
+            if (tookEnd()) return
+            val s = YtPlayback.state.value
+            if (com.lumera.app.os.NeonOs.active && s.problem != null && !s.loading && !isPlaying) {
+                android.util.Log.i("NeonYouTube", "session play: tries ${s.video?.id} again")
+                YtPlayback.retry(applicationContext)
+                return
+            }
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonYouTube", "session play: ${if (isPlaying) "kept playing" else "plays"}")
+            super.play()
+        }
+        override fun pause() {
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonYouTube", "session pause: ${if (isPlaying || playWhenReady) "paused" else "kept paused"}")
+            super.pause()
+        }
     }
 }

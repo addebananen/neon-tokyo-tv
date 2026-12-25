@@ -124,7 +124,10 @@ internal fun OsPartySheet(visible: Boolean, onClose: () -> Unit) {
                                 modifier = Modifier.onFocusChanged { if (!it.isFocused && armed == "code") armed = null }) {
                                 if (armed == "code") { armed = null; YtParty.newCode(context) } else armed = "code"
                             }
-                            TextChip(if (armed == "end") "OK again: end party" else "End party", lit = armed == "end",
+                            // (set apart and in red, as it drops every phone: looks critic round 37
+                            // read it as one more button beside New code, m-137)
+                            if (os) Spacer(Modifier.width(14.dp))
+                            TextChip(if (armed == "end") "OK again: end party" else "End party", lit = armed == "end", danger = true,
                                 modifier = Modifier.onFocusChanged { if (!it.isFocused && armed == "end") armed = null }) {
                                 if (armed == "end") { armed = null; YtParty.stop(); onClose() } else armed = "end"
                             }

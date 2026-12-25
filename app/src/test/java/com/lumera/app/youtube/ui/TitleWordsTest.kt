@@ -2,6 +2,7 @@ package com.lumera.app.youtube.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TitleWordsTest {
@@ -49,7 +50,8 @@ class TitleWordsTest {
     fun aBarOfAnyScriptNeverStartsALine() {
         val t = titleBreaks("Hits Vol.1 \u2502 Night songs")
         assertFalse(t.contains(" \u2502"))
-        assertFalse(t.contains("\u2502 "))
+        // (it may end a line, though, the phrase after it starting the next: looks critic round 37)
+        assertTrue(t.contains("\u00A0\u2502 "))
         assertFalse(titleBreaks("Hits\uFF5CNight").contains("s\uFF5C"))
     }
 

@@ -1386,7 +1386,11 @@ internal fun brokeInWord(r: androidx.compose.ui.text.TextLayoutResult): Boolean 
 internal fun titleBreaks(t0: String): String = halfWidthLatin(t0).let { t ->
     // (with the bars of other scripts too, "\u2502" and the full-width "\uFF5C": run 636's countdown
     // card began its second line with one; looks critic round 23, m-98)
-    listOf(" - ", " \u2013 ", " \u2014 ", " | ", " \u2502 ", " \uFF5C ", " \u00A6 ").fold(t) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + "\u2060\u00A0") }
+    listOf(" - ", " \u2013 ", " \u2014 ").fold(t) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + "\u2060\u00A0") }
+        // (a bar keeps to the word before it but lets the line break after it, "Trailer |" over
+        // "In Theatres": held to both sides, the line broke inside the phrase after it instead;
+        // looks critic round 37, m-71)
+        .let { u -> listOf(" | ", " \u2502 ", " \uFF5C ", " \u00A6 ").fold(u) { acc, mark -> acc.replace(mark, "\u00A0" + mark.trim() + " ") } }
         // (a full-width bar set close, as East Asian titles have it, keeps to the word before)
         .replace(CLOSE_BAR) { m -> "\u2060" + m.value }
         // (and a number kept with the word it counts, "Season 2", "Part 3", "Ep. 12", never "Season"

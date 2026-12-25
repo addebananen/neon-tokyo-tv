@@ -265,7 +265,7 @@ internal fun BoxScope.WatchMore(
         val frameH = maxHeight * mix(FRAME_BIG, FRAME_SMALL, d)
         val top = mix(FRAME_TOP_BIG.value, FRAME_TOP_SMALL.value, d).dp
         NowPlayingInfo(
-            now, pos, dur, compact = d > 0.5f, channelFade = (1f - d * 2f).coerceIn(0f, 1f),
+            now, pos, dur, compact = d > 0.5f, channelFade = (1f - d * 2f).coerceIn(0f, 1f), depth = d,
             modifier = Modifier
                 .padding(start = GUTTER, top = top)
                 .width(w - GUTTER - FRAME_RIGHT - frameW - 32.dp)
@@ -277,7 +277,7 @@ internal fun BoxScope.WatchMore(
 }
 
 @Composable
-private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, compact: Boolean, modifier: Modifier, channelFade: Float = 1f) {
+private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, compact: Boolean, modifier: Modifier, channelFade: Float = 1f, depth: Float = if (compact) 1f else 0f) {
     val soft = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 12f)
     // (looks critic round 35, m-94: the corner over the words stood empty beside the frame's top;
     // the channel's face and name now stand there, on the frame's top line, and leave the line
@@ -297,19 +297,38 @@ private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, 
         CutText(
             playerTitle(now.title),
             // (lines of even length, never one word alone under a long first line: looks critic round 19, m-94)
-            style = YtType.headline(if (compact) 18.sp else 24.sp).copy(shadow = soft, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+            // (its size follows the frame's shrink, never a jump from 24 to 18 half way: looks critic round 37)
+            style = YtType.headline((24f - 6f * depth.coerceIn(0f, 1f)).sp).copy(shadow = soft, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
             maxLines = if (compact) 2 else 3,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(6.dp))
-        val meta = listOf(if (channelUp) "" else now.channel, now.views, osDate(now.published)).map { it.trim() }.filter { it.isNotBlank() }.joinToString("  ·  ")
-        CutText(meta, style = Yt.body(14.sp, Color.White.copy(alpha = 0.84f)).copy(shadow = soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        fun metaOf(withChannel: Boolean) = listOf(if (withChannel) now.channel else "", now.views, osDate(now.published)).map { it.trim() }.filter { it.isNotBlank() }.joinToString("  ·  ")
+        val metaStyle = Yt.body(14.sp, Color.White.copy(alpha = 0.84f)).copy(shadow = soft)
+        // (the channel's name comes into the line as it leaves the corner, the two lines crossfading
+        // round half way, not the line set again in one frame: looks critic round 37, m-94/m-95)
+        val canUp = who.isNotEmpty() && playerTitle(now.title).length <= 48
+        if (canUp) Box {
+            val t = ((depth - 0.4f) / 0.2f).coerceIn(0f, 1f)
+            if (t < 1f) CutText(metaOf(false), style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = 1f - t })
+            if (t > 0f) CutText(metaOf(true), style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = t })
+        }
+        else CutText(metaOf(true), style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // (round 49: an empty line under the words while the video can't play said nothing)
         if (now.problem == null) {
             Spacer(Modifier.height(14.dp))
             WatchProgress(pos, dur)
         }
-        if (!compact) {
+        if (!compact) Column(
+            // (it fades and folds away with the frame's shrink, gone by half way, so nothing over it
+            // drops when it goes: looks critic round 37)
+            Modifier
+                .graphicsLayer { alpha = channelFade; clip = true }
+                .layout { m, c ->
+                    val p = m.measure(c)
+                    layout(p.width, (p.height * channelFade).toInt()) { p.place(0, 0) }
+                }
+        ) {
             Spacer(Modifier.height(14.dp))
             // (round 47: "▲ FULL SCREEN" in spaced capitals was the one hint in the OS not said as
             // its key in a chip, then the word)

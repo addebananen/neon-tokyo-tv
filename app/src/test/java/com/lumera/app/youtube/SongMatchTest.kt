@@ -54,6 +54,12 @@ class SongMatchTest {
     }
 
     @Test
+    fun aLiveTakeAddingItsYearIsStillTheSong() {
+        assertTrue(SongMatch.same("Lantern Summer of '69", by, "Lantern Summer of '69 (Live '85)"))
+        assertFalse(SongMatch.same("Lantern Summer of '69", by, "Lantern Summer of '89 (Live '91)"))
+    }
+
+    @Test
     fun aTitleOfOnlyTheChannelsNameMatchesNothing() {
         assertFalse(SongMatch.same("Mira Vale", by, "Mira Vale - Paper Lanterns"))
     }

@@ -46,20 +46,26 @@ internal object LocalResume {
      */
     private val liveKeptAt = HashMap<String, Long>()
     private const val LIVE_FOR = 12 * 3_600_000L
+    /** When a live stream's moving time was last written (every ten minutes while it is watched). */
+    private var livePersistAt = 0L
 
     /** [video] left at [posMs], kept with what it was, for "Continue watching" on this TV. */
     /** Whether the TV keeps what is watched here (YtSettings.keepHistory; kept where no settings are reachable). */
     private fun keeping(): Boolean = app?.let { YtSettings.get(it).keepHistory } != false
 
-    @Synchronized fun put(video: YtVideo, posMs: Long) {
+    @Synchronized fun put(video: YtVideo, posMs: Long, playedMs: Long = 0L) {
         // (nothing kept while the History on this TV is paused, where each video was left neither,
         // as YouTube's own paused history: function critic rounds 21 and 22)
         if (!keeping()) return
         load()
         cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
-        if (posMs >= 30_000L) touch(video.id)
+        if (posMs >= 30_000L || watchedEnough(video, playedMs)) touch(video.id)
         put(video.id, posMs)
     }
+
+    /** Half a minute really played here, or half of a video shorter than a minute (function critic round 37). */
+    private fun watchedEnough(video: YtVideo, playedMs: Long): Boolean =
+        playedMs >= 30_000L || (video.durationMs in 1 until 60_000L && playedMs >= video.durationMs / 2)
 
     // ---- History on this TV: each video watched half a minute or more here, newest first, seen to
     // its end or not (function critic round 19: "Watched on this TV" was Continue watching again,
@@ -84,7 +90,13 @@ internal object LocalResume {
         val badge = if (ended) "WAS LIVE" else "LIVE"
         if (hist.lastOrNull() == video.id && cards[video.id]?.badge.let { it == badge || it == "WAS LIVE" }) {
             // (still being watched live: its time moves on with it, written with the next save)
-            if (badge == "LIVE" && cards[video.id]?.badge == "LIVE") liveKeptAt[video.id] = System.currentTimeMillis()
+            // (and written now and then, so a stream watched for hours keeps its last time over a
+            // restart: function critic round 37 found it moved on in memory alone)
+            if (badge == "LIVE" && cards[video.id]?.badge == "LIVE") {
+                val now = System.currentTimeMillis()
+                liveKeptAt[video.id] = now
+                if (now - livePersistAt > 10 * 60_000L) { livePersistAt = now; persist() }
+            }
             return
         }
         // (kept as a video, not a LIVE card: by the time History is opened the stream has most
@@ -143,6 +155,7 @@ internal object LocalResume {
         finished.clear()
         places.clear()
         cards.clear()
+        liveKeptAt.clear()
         persist()
         version.value++
     }
@@ -150,6 +163,7 @@ internal object LocalResume {
     @Synchronized fun remove(id: String) {
         load()
         cards.remove(id)
+        liveKeptAt.remove(id)
         val inHist = hist.remove(id)
         // (and no longer counted as seen: function critic round 21 found a video taken out of the
         // History still skipped by autoplay as watched)
@@ -166,6 +180,16 @@ internal object LocalResume {
     private val finished = LinkedHashSet<String>()
 
     /** [id] seen to its end: its place let go, kept among the finished. */
+    /** [video] seen to its end after [playedMs] played here: in History when that was long enough, though its place never was. */
+    @Synchronized fun finish(video: YtVideo, playedMs: Long) {
+        load()
+        if (keeping() && video.id !in hist && watchedEnough(video, playedMs)) {
+            cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+            touch(video.id)
+        }
+        finish(video.id)
+    }
+
     @Synchronized fun finish(id: String) {
         load()
         places.remove(id)

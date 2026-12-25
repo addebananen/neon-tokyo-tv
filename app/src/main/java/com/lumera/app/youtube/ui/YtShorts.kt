@@ -328,16 +328,18 @@ private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, la
     // (Neon Tokyo OS: a key to press, not a pill: drawn as buttons they never took the focus, so
     // they read as broken; the remote's key in a keycap, what it does beside it; looks critic round 26)
     if (com.lumera.app.os.NeonOs.active) {
+        // (the key first, then the word, as every other hint in the OS, the two keys in one column:
+        // looks critic round 37, m-101)
         Row(
-            Modifier.graphicsLayer { alpha = if (shown) 1f else 0f }.padding(vertical = 3.dp),
+            Modifier.graphicsLayer { alpha = if (shown) 1f else 0f }.padding(vertical = 3.dp).width(112.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(label, style = Yt.body(13.sp, if (enabled) Yt.Muted else Yt.Muted.copy(alpha = 0.5f), FontWeight.Medium), textAlign = TextAlign.End)
             Box(
                 Modifier.size(26.dp).border(1.dp, ink.copy(alpha = if (enabled) 0.45f else 0.25f), RoundedCornerShape(7.dp)),
                 contentAlignment = Alignment.Center
             ) { Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp)) }
+            Text(label, style = Yt.body(13.sp, if (enabled) Yt.Muted else Yt.Muted.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
         }
         return
     }

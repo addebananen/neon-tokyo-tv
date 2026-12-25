@@ -244,7 +244,9 @@ private fun actionsFor(
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
         // (a song whose artist's page isn't known still leads to more of them, by a search for the
         // name: function critic round 32 found no way there at all)
-        else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "More from ${channelName(video).take(40)}")
+        // (named as the known page's move is, "Go to <artist>": it finds the artist's page first;
+        // looks critic round 37 read "Go to" and "More from" in two menus for one move, m-133/m-136)
+        else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "Go to ${channelName(video).take(40)}")
         // (function critic round 14: no sleep timer, which YouTube Music has on a phone)
         if (com.lumera.app.os.NeonOs.active) add(CardAction.Sleep to sleepLabel(com.lumera.app.youtube.YtPlayback.sleep.value))
         // (function critic round 26: no crossfade, which YouTube Music has on a phone)
@@ -270,7 +272,9 @@ private fun actionsFor(
         if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToPlaylist to if (signedIn) "Save to playlist" else "Save to a playlist on this TV")
         if (album) add(CardAction.Album to "Go to album")
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
-        else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "More from ${channelName(video).take(40)}")
+        // (named as the known page's move is, "Go to <artist>": it finds the artist's page first;
+        // looks critic round 37 read "Go to" and "More from" in two menus for one move, m-133/m-136)
+        else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "Go to ${channelName(video).take(40)}")
         // (as Now Playing's own More: function critic round 14 found no way to send a queued song to a phone)
         if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         return@buildList
@@ -452,6 +456,19 @@ fun CardMenuSheet(
                         // (0.62, the open menu's own shade: looks critic round 24 still read the
                         // cards at the sides near full brightness)
                         drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f))
+                        // (its edge feathered over 14 dp, steps of the shade let go outward, not a
+                        // hard plate round the card: looks critic round 37, m-71)
+                        val step = 2.dp.toPx()
+                        for (i in 7 downTo 1) {
+                            val e = step * i
+                            drawRoundRect(
+                                androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f),
+                                androidx.compose.ui.geometry.Offset(at.x - e, at.y - e),
+                                androidx.compose.ui.geometry.Size(box.width + 2 * e, box.height + 2 * e),
+                                androidx.compose.ui.geometry.CornerRadius(r.x + e),
+                                blendMode = androidx.compose.ui.graphics.BlendMode.DstOut
+                            )
+                        }
                         drawRoundRect(androidx.compose.ui.graphics.Color.Black, at, box, r, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
                     }
                     val ring = ringAt?.first
@@ -591,7 +608,7 @@ fun CardMenuSheet(
                         Spacer(Modifier.width(14.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        CutText(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        CutText(playerTitle(v.title), style = Yt.body(16.sp, Yt.Text, FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         // (Neon Tokyo OS: the channel alone, not YouTube's raw "• views • 12 hours ago"
                         // line, which no card writes so: looks critic round 18, m-71/m-79)
                         val who = if (com.lumera.app.os.NeonOs.active) channelName(v) else v.channel

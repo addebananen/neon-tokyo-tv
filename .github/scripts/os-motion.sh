@@ -1005,13 +1005,16 @@ if [ ${#YTS[@]} -gt 0 ]; then
     if ! screen_has "Text size"; then adb shell input keyevent 175; sleep 2; fi
     key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
   }
+  # (counted from here, the size lines alone: the sample's own "caption size sample" lines and a
+  # tail of four cut the Large step off; function critic round 37)
+  csb=$(yt_log | grep -cE "caption size (Small|Standard|Large|Larger|Largest|Huge)" || true)
   capsize; key DPAD_CENTER; sleep 1.5
   yshot yt-caption-size
   key BACK; sleep 7
   yshot yt-subtitles-large
   capsize; key DPAD_CENTER DPAD_CENTER DPAD_CENTER; sleep 1
   key BACK; sleep 2
-  yt_log | grep -E "caption size" | tail -n 4 > "$OUT/yt-caption-size.txt" 2>&1 || true
+  yt_log | grep -E "caption size (Small|Standard|Large|Larger|Largest|Huge)" | tail -n "+$(( ${csb:-0} + 1 ))" > "$OUT/yt-caption-size.txt" 2>&1 || true
   grep -q "caption size Large" "$OUT/yt-caption-size.txt" || echo "::warning::The subtitles' Text size row did not step to Large"
   grep -q "caption size Standard" "$OUT/yt-caption-size.txt" || echo "::warning::The subtitles' size did not go round to Standard again"
   # (run 591's slower walk let the video run out during the comments step: its countdown came
@@ -1197,10 +1200,12 @@ if [ ${#YTS[@]} -gt 0 ]; then
     # (the chip in focus is what Play presses: one step right, off Play again, and Play plays what
     # that chip offers; function critic round 36)
     epb=$(yt_log | grep -c "end card: Play pressed the chip in focus" || true)
+    eplb=$(yt_log | grep -cE "end card: (playing|.* played again)" || true)
     key DPAD_RIGHT; sleep 1
     key MEDIA_PLAY; sleep 2.5
     [ "$(yt_log | grep -c "end card: Play pressed the chip in focus" || true)" -gt "$epb" ] || echo "::warning::The remote's Play on the end card did not press the chip in focus"
-    yt_log | grep -qE "end card: (playing|.* played again)" || echo "::warning::The remote's Play on the end card played nothing"
+    # (counted from before the press: any old "played again" line passed it; function critic round 37)
+    [ "$(yt_log | grep -cE "end card: (playing|.* played again)" || true)" -gt "${eplb:-0}" ] || echo "::warning::The remote's Play on the end card played nothing"
   else
     echo "::warning::No end card over a video that ended with Autoplay off"
   fi

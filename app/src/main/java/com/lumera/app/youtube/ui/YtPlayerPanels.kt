@@ -727,13 +727,23 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
                 Spacer(Modifier.width(14.dp))
                 // (the channel and the length as the words' third line, beside the still: alone under
                 // it they left the card's right half empty; looks critic round 36, m-99)
-                Column(Modifier.weight(1f)) {
-                    Text("UP NEXT", style = YtType.eyebrow(11.sp), maxLines = 1)
-                    Spacer(Modifier.height(6.dp))
-                    CutText(playerTitle(v.title), style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (facts.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        CutText(facts, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // (a title on two lines takes the length up on the eyebrow's line, "UP NEXT · 18:06",
+                // and leaves the third line out, so the words stay as tall as the still: three lines
+                // beside it floated the still in their middle again; looks critic round 37)
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+                    val title = playerTitle(v.title)
+                    val titleStyle = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
+                    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                    val wide = constraints.maxWidth
+                    val twoLines = remember(title, wide) { measurer.measure(title, titleStyle, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = wide)).lineCount >= 2 }
+                    Column {
+                        Text(if (twoLines && length != null) "UP NEXT  \u00B7  ${formatDuration(length)}" else "UP NEXT", style = YtType.eyebrow(11.sp), maxLines = 1)
+                        Spacer(Modifier.height(6.dp))
+                        CutText(title, style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (facts.isNotBlank() && !twoLines) {
+                            Spacer(Modifier.height(4.dp))
+                            CutText(facts, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -907,7 +917,10 @@ internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, mod
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val focus = Modifier.focusRequester(first).onFocusChanged { has = it.hasFocus }
             // (each chip says what it does while it has the focus, for the remote's Play key)
-            fun Modifier.tells(a: () -> Unit) = this.onFocusChanged { if (it.isFocused) focusedAction?.set(0, a) }
+            // (let go when its chip loses focus, and whenever the chips change: a chip that went
+            // away kept its action, and Play pressed it; function critic round 37)
+            androidx.compose.runtime.remember(next != null, live, onReplay != null) { focusedAction?.set(0, null); 0 }
+            fun Modifier.tells(a: () -> Unit) = this.onFocusChanged { if (it.isFocused) focusedAction?.set(0, a) else if (focusedAction?.get(0) === a) focusedAction?.set(0, null) }
             if (!live) TextChip("Play again", lit = true, modifier = focus.tells(onAgain)) { onAgain() }
             // (a stream that ended and is a replay now: from its start; function critic round 32)
             // (one name and one place for the replay on both cards, after Play now: looks critic

@@ -42,7 +42,9 @@ internal object SongMatch {
         // function critic round 36 found it emptied and never matched)
         val ya = shortYears(title)
         val yb = shortYears(otherTitle)
-        if (ya.isNotEmpty() && yb.isNotEmpty() && ya != yb) return false
+        // (none shared, that is: a live take adding the year it was played, "(Live '85)", is still
+        // the song; function critic round 37)
+        if (ya.isNotEmpty() && yb.isNotEmpty() && (ya intersect yb).isEmpty()) return false
         val core = titleWords(title) - own
         val a = core.ifEmpty { ya.map { "yr$it" }.toSet() }
         if (a.isEmpty()) return false

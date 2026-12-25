@@ -1605,7 +1605,7 @@ private fun ControlDeck(
                     }
                     CutText(
                         // (and names what comes: critic round 4 read a count to nothing)
-                        if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" + (now.countdown?.next?.title?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
+                        if (earlyLeft >= 0) "▾  Up next in $earlyLeft s" + (now.countdown?.next?.title?.let { playerTitle(it) }?.takeIf { it.isNotBlank() }?.let { "  \u00b7  $it" } ?: "") else osEn("▾  Härnäst", "▾  Up next"),
                         style = Yt.body(15.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium)
                     )
                 }
@@ -1936,12 +1936,16 @@ fun DeckButton(
         Box(
             Modifier
                 .size(size)
-                .graphicsLayer { val s = 1f + 0.12f * f; scaleX = s; scaleY = s }
+                // (Neon Tokyo OS: on a row that sets its discs' size, Now Playing's tight nine, a
+                // smaller lift and halo, so the focused one keeps clear of its neighbours: looks
+                // critic round 37 found Pause's glow 7 px from Previous and Next, m-129)
+                .graphicsLayer { val s = 1f + (if (os && disc != null) 0.07f else 0.12f) * f; scaleX = s; scaleY = s }
                 // Focus lights the button like neon: white-hot with a red halo; at rest a faint disc
                 .drawBehind {
                     if (f > 0.01f) {
-                        drawCircle(Yt.GlowDeep, this.size.minDimension / 2f + 9.dp.toPx(), alpha = 0.10f * f)
-                        drawCircle(Yt.Glow, this.size.minDimension / 2f + 4.dp.toPx(), alpha = 0.24f * f)
+                        val tight = os && disc != null
+                        drawCircle(Yt.GlowDeep, this.size.minDimension / 2f + (if (tight) 6.dp else 9.dp).toPx(), alpha = 0.10f * f)
+                        drawCircle(Yt.Glow, this.size.minDimension / 2f + (if (tight) 3.dp else 4.dp).toPx(), alpha = 0.24f * f)
                     }
                 }
                 .clip(CircleShape)
@@ -2034,6 +2038,8 @@ fun TextChip(
     text: String, lit: Boolean = false, modifier: Modifier = Modifier, chosen: Boolean = false,
     /** Neon Tokyo OS: a small mark before the words (Skip intro's, as the pill it grew from has) */
     icon: ImageVector? = null,
+    /** Neon Tokyo OS: a move that drops something for good (End party): its words in red */
+    danger: Boolean = false,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -2043,7 +2049,7 @@ fun TextChip(
     // words and a dot under it, the bright rim left to the focus alone; the lit chip of the moment
     // keeps its dark glass with a fine edge: looks critic round 17 read a rim at rest as focus, m-103)
     val picked = os && chosen
-    val ink = if (focused) Yt.Night else Yt.Text
+    val ink = if (os && danger) (if (focused) Color(0xFFB3261E) else Color(0xFFFF7A7A)) else if (focused) Yt.Night else Yt.Text
     Text(
         if (icon != null) androidx.compose.ui.text.buildAnnotatedString { appendInlineContent("mark", "\u25B8"); append("  "); append(text) } else androidx.compose.ui.text.AnnotatedString(text),
         inlineContent = if (icon != null) mapOf("mark" to androidx.compose.foundation.text.InlineTextContent(

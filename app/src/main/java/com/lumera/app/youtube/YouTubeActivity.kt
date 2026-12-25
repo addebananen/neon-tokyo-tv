@@ -522,12 +522,15 @@ class YouTubeActivity : ComponentActivity() {
                     // (and the first artist searched by their own name, the joint name's search seldom
                     // listing them: function critic round 35; both asked at once, 6 s at most in all,
                     // where one after the other took up to 11 s: round 36)
+                    val askedAt = android.os.SystemClock.uptimeMillis()
                     val alone = if (first != bare) async { kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.searchKind(first, -4) }.getOrNull() }.orEmpty().flatMap { it.items } } else null
                     val artists = kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.searchKind(bare, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
                     var same = artists.firstOrNull { it.title.trim().equals(bare, ignoreCase = true) && it.id.startsWith("UC") }
                         ?: artists.firstOrNull { first != bare && it.title.trim().equals(first, ignoreCase = true) && it.id.startsWith("UC") }
                     if (same == null && alone != null && model.stack.value == from) {
-                        same = kotlinx.coroutines.withTimeoutOrNull(1_000) { alone.await() }.orEmpty().firstOrNull { it.title.trim().equals(first, ignoreCase = true) && it.id.startsWith("UC") }
+                        // (what is left of its own 6 s, 1 s at least: a fast joint answer left it
+                        // only 1 s; function critic round 37)
+                        same = kotlinx.coroutines.withTimeoutOrNull((6_000L - (android.os.SystemClock.uptimeMillis() - askedAt)).coerceAtLeast(1_000L)) { alone.await() }.orEmpty().firstOrNull { it.title.trim().equals(first, ignoreCase = true) && it.id.startsWith("UC") }
                     }
                     alone?.cancel()
                     android.util.Log.i("NeonYouTube", "card menu: artist page for $bare ${if (same != null) "found" else "not found, searched by name"}")

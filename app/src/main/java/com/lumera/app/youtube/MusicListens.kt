@@ -435,6 +435,24 @@ internal object MusicListens {
     internal fun artistKeyOf(name: String) = name.substringBefore(" - Topic").trim().lowercase()
     private fun artistKey(v: YtVideo) = artistKeyOf(v.channel).ifBlank { v.id }
 
+    private val ARTIST_SPLIT = Regex("\\s*(?:,|&|\u00D7|\\+|/|\\bfeat\\.?|\\bft\\.?|\\bfeaturing\\b|\\s+(?:x|and|with|vs\\.?)\\s+)\\s*", RegexOption.IGNORE_CASE)
+    private val ARTIST_TAIL = Regex("(?:\\s*-\\s*topic|vevo|\\s*official)$", RegexOption.IGNORE_CASE)
+
+    /**
+     * Neon Tokyo OS: each artist a name holds, squeezed to letters and digits: "Queen & David Bowie"
+     * gives queen and davidbowie, "RickAstleyVEVO" and "Rick Astley - Topic" both rickastley. Two
+     * names are one artist's when these meet (function critic round 37: a duet or a VEVO channel
+     * lost every stand-in, its whole name matching no one else's).
+     */
+    internal fun artistNames(name: String): Set<String> =
+        name.split(ARTIST_SPLIT).map { part ->
+            var p = part.trim()
+            while (true) { val q = p.replace(ARTIST_TAIL, "").trim(); if (q == p) break; p = q }
+            p.lowercase().filter { it.isLetterOrDigit() }
+        }.filter { it.length >= 2 }.toSet()
+
+    internal fun sameArtist(a: String, b: String): Boolean = artistNames(a).let { x -> x.isNotEmpty() && artistNames(b).any { it in x } }
+
     suspend fun picks(): YtRow? {
         val heardAll = all()
         // (signed in, the account's liked songs seed it too, two artists of them, so a box new to
