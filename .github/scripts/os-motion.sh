@@ -1199,15 +1199,22 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # (the next video as a small card of its own, its still, channel and length: looks critic round 38)
   if screen_has "Up next" && ! yt_log | grep -q "end card: next video shown with its still"; then echo "::warning::The end card named a next video without its still"; fi
   yt_log | grep "end card: next video shown" | tail -n 1 || true
+  # (the page's cards under the next video: Down to them, Up back to the buttons)
+  if yt_log | grep "end card: next video shown" | tail -n 1 | grep -qE "[1-5] more under it"; then
+    key DPAD_DOWN; sleep 1.5
+    yshot yt-end-cards
+    key DPAD_UP; sleep 0.8
+  fi
   if [ "$(yt_log | grep -c "end card: " || true)" -gt "${ecb:-0}" ]; then
-    # (the chip in focus is what Play presses: one step right, off Play again, and Play plays what
-    # that chip offers; function critic round 36)
+    # (the chip in focus is what Play presses: one step right to Play again and back to Play now, and
+    # Play plays what that chip offers; function critic round 36)
     epb=$(yt_log | grep -c "end card: Play pressed the chip in focus" || true)
     eplb=$(yt_log | grep -cE "end card: (playing|.* played again)" || true)
     epn=$(yt_log | grep -c "end card: playing " || true)
     epa=$(yt_log | grep -c "end card: .* played again" || true)
     epm=$(yt_log | grep -c 'end card: Play on the "More videos" chip' || true)
-    key DPAD_RIGHT; sleep 1
+    key DPAD_RIGHT; sleep 0.8
+    if yt_log | grep -q "end card: next video shown with its still"; then key DPAD_LEFT; sleep 0.8; fi
     key MEDIA_PLAY; sleep 2.5
     [ "$(yt_log | grep -c "end card: Play pressed the chip in focus" || true)" -gt "$epb" ] || echo "::warning::The remote's Play on the end card did not press the chip in focus"
     yt_log | grep 'end card: Play on the ' | tail -n 1 || true
@@ -1219,7 +1226,7 @@ if [ ${#YTS[@]} -gt 0 ]; then
     # (counted from before the press: any old "played again" line passed it; function critic round 37)
     [ "$(yt_log | grep -cE "end card: (playing|.* played again)" || true)" -gt "${eplb:-0}" ] || echo "::warning::The remote's Play on the end card played nothing"
     fi
-    # (with a next video named, one step right is Play now: Play must start that video, never play
+    # (with a next video named, the first button is Play now: Play must start that video, never play
     # the ended one again; function critic round 39 found a stale chip action passing the check above)
     if yt_log | grep -q "end card: next video shown with its still"; then
       { [ "$(yt_log | grep -c "end card: playing " || true)" -gt "${epn:-0}" ] && [ "$(yt_log | grep -c "end card: .* played again" || true)" -le "${epa:-0}" ]; } || echo "::warning::The remote's Play on the end card's Play now did not start the next video"

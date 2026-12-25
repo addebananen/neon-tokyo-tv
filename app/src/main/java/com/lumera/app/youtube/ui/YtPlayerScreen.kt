@@ -291,6 +291,8 @@ fun YtPlayerScreen(
     val toBar = remember { booleanArrayOf(false) }
     // (Neon Tokyo OS: what the end card's chip in focus does, for the remote's Play: function critic round 36)
     val endCardLit = remember(now.video?.id) { arrayOfNulls<(() -> Unit)>(1) }
+    // (whether the end page's cards have the focus: Up then goes back to its buttons)
+    val endInRow = remember { BooleanArray(1) }
     val returnTo = remember { arrayOfNulls<FocusRequester>(1) }
     var deckFocus by remember { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -470,7 +472,14 @@ fun YtPlayerScreen(
                     if (repeat == 0) { YtPlayback.cancelCountdown(); if (!early && !os) controls = true }
                     return@onPreviewKeyEvent true
                 }
-                if (now.countdown != null && !early && !browse) return@onPreviewKeyEvent false
+                if (now.countdown != null && !early && !browse) {
+                    // (the remote's Play presses the end page's button in focus while it counts too)
+                    if (os && (e.key == Key.MediaPlay || e.key == Key.MediaPlayPause)) endCardLit[0]?.let { lit ->
+                        if (repeat == 0) { android.util.Log.i("NeonYouTube", "end card: Play pressed the chip in focus"); lit() }
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent false
+                }
                 // Neon Tokyo OS: the end card's own buttons take the keys, as the countdown card's do;
                 // Back puts it away and leaves as Back does (the first key showed the deck and hid the
                 // card, so it could never be pressed: both critics, round 29)
@@ -504,7 +513,8 @@ fun YtPlayerScreen(
                         }
                         // (Up shows the bar, the card kept, to seek back into the video; it comes again
                         // when the bar goes: function critic round 30 found no way back into the video)
-                        Key.DirectionUp -> { if (repeat == 0) { toBar[0] = true; controls = true }; return@onPreviewKeyEvent true }
+                        // (from the cards under it Up goes back to the page's buttons first)
+                        Key.DirectionUp -> if (endInRow[0]) return@onPreviewKeyEvent false else { if (repeat == 0) { toBar[0] = true; controls = true }; return@onPreviewKeyEvent true }
                         else -> return@onPreviewKeyEvent false
                     }
                 }
@@ -1204,23 +1214,31 @@ fun YtPlayerScreen(
         now.countdown?.let { c ->
             // (over a video still playing, the count steps aside while the deck or a panel is up)
             // (and while Skip intro or the like is offered: two cards at once, looks critic round 14, m-86)
-            if (os && !browseShown && !(c.early && (controls || upNext || menu != null || now.asking != null))) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); if (!os || c.early) controls = true }, modifier = Modifier.align(Alignment.BottomEnd),
-                // (a stream that ended with a replay: from its start, beside what comes next; the
-                // countdown hid it: function critic round 33)
-                onReplay = if (!c.early && now.video?.isLive == true && replayFor == now.video?.id) ({ YtPlayback.watchReplay(context) }) else null)
+            if (os && c.early && !browseShown && !(controls || upNext || menu != null || now.asking != null)) UpNextCountdown(c, onPlay = { YtPlayback.playCountdown() }, onCancel = { YtPlayback.cancelCountdown(); controls = true }, modifier = Modifier.align(Alignment.BottomEnd))
         }
 
-        // Neon Tokyo OS: the video ended with nothing found after it: Play again or more videos
-        if (os && now.endedAlone && now.countdown == null && now.problem == null && !browseShown && !controls && menu == null)
-            EndCard(now.title, onAgain = { YtPlayback.playAgain() }, onMore = { YtPlayback.touchEndCard(); browse = true; controls = false }, modifier = Modifier.align(Alignment.BottomEnd),
-                // (a next video with no name yet still offered: function critic round 30)
-                next = now.upNext.firstOrNull()?.let { v -> v.title.ifBlank { "the next video" } }, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay, onNext = { YtPlayback.playEndNext(context) },
-                // (Neon Tokyo OS: the 4:3 still cropped to the card's 16:9, so neither a 16:9 video's
-                // bars nor a 4:3 video's side bars show: looks critic round 41 found side bars, m-100)
-                still = now.video?.id?.let { "https://i.ytimg.com/vi/$it/${if (com.lumera.app.os.NeonOs.active) "hqdefault" else "mqdefault"}.jpg" }, live = now.video?.isLive == true,
-                finding = now.findingNext,
+        // Neon Tokyo OS: a video that ended, as a page of its own: the next one large, counting down
+        // or waiting for Play now, five more under it (or Play again and more videos with none)
+        val endCount = now.countdown?.takeIf { os && !it.early }
+        if (os && !browseShown && now.problem == null && (endCount != null || (now.endedAlone && now.countdown == null && !controls && menu == null)))
+            YtEndPage(
+                now, endCount, autoplayOff = !com.lumera.app.youtube.YtSettings.get(context).autoplay,
+                onNext = { if (YtPlayback.state.value.countdown != null) YtPlayback.playCountdown() else YtPlayback.playEndNext(context) },
+                onAgain = { YtPlayback.playAgain() },
+                // (a stream that ended with a replay: from its start, beside what comes next; the
+                // countdown hid it: function critic round 33)
                 onReplay = if (now.video?.isLive == true && replayFor == now.video?.id) ({ YtPlayback.watchReplay(context) }) else null,
-                focusedAction = endCardLit, nextVideo = now.upNext.firstOrNull()?.takeIf { it.title.isNotBlank() })
+                onCancel = { YtPlayback.cancelCountdown() },
+                // (down among the cards nothing starts by itself any more)
+                onHold = { YtPlayback.touchEndCard(); if (YtPlayback.state.value.countdown?.early == false) YtPlayback.cancelCountdown() },
+                onPick = { v ->
+                    android.util.Log.i("NeonYouTube", "end card: picked ${v.id}")
+                    YtPlayback.touchEndCard()
+                    if (now.songMode) YtPlayback.playInMode(context, v, now.upNext.take(now.queued).filter { it.id != v.id }) else YtPlayback.pickVideo(context, v)
+                },
+                onMore = { YtPlayback.touchEndCard(); if (YtPlayback.state.value.countdown?.early == false) YtPlayback.cancelCountdown(); browse = true; controls = false },
+                lit = endCardLit, inRow = endInRow
+            )
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
         if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) }) }

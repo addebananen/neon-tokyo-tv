@@ -635,11 +635,11 @@ private fun CommentRow(c: YtComment, modifier: Modifier, onOpen: (() -> Unit)? =
 }
 
 /**
- * When a video ends: what plays next, with a line that runs out, as YouTube's TV app counts down.
- * OK plays it now, Back (or Cancel) stays on the video that ended.
+ * What plays next, counted down as YouTube's TV app does: in the OS over the video's last seconds
+ * (once it has ended [YtEndPage] takes over). Back (or Cancel) stays on the video.
  */
 @Composable
-internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, onReplay: (() -> Unit)? = null) {
+internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     val play = remember { FocusRequester() }
     // (Neon Tokyo OS: over a video still playing, the card takes no focus: it only says what comes)
     val passive = com.lumera.app.os.NeonOs.active && countdown.early
@@ -685,79 +685,6 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
     val channel = v.channel.ifBlank { asked?.first.orEmpty() }
     val length = v.durationMs.takeIf { it > 0 } ?: asked?.second?.takeIf { it > 0 }
     val facts = if (com.lumera.app.os.NeonOs.active) listOfNotNull(channel.takeIf { it.isNotBlank() }, length?.let { formatDuration(it) }).joinToString("  \u00B7  ") else v.channel
-    // (never "0" in an empty ring at its last instant: looks critic round 22, m-98)
-    val secondsNow = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt().coerceAtLeast(1)
-    // Neon Tokyo OS: at a video's end, the countdown in the end card's own shape: the next video's
-    // still beside its name, the ring and "Up next" where the end card says the video ended, on the
-    // sheets' 36 dp foot and side lines (looks critic round 32 found it a tall card of its own, a
-    // picture 512 px wide, ending 15 px over the others' foot, m-99 against m-100)
-    if (com.lumera.app.os.NeonOs.active && !small) {
-        Column(
-            modifier
-                .graphicsLayer { alpha = cardIn.value }
-                .padding(end = 55.dp, bottom = 36.dp)
-                .width(460.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Yt.Panel.copy(alpha = 0.985f))
-                .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
-                .padding(start = 18.dp, top = 18.dp, end = 18.dp)
-        ) {
-            // (the ring and its seconds on the next video's still, as YouTube counts down on the
-            // picture, and the words beside it in the end card's own lines, eyebrow then title: the
-            // ring beside the eyebrow made the words a taller block than the still, the still left
-            // floating in its middle; looks critic round 34)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(128.dp).height(72.dp).clip(RoundedCornerShape(12.dp)).background(Yt.Raised), contentAlignment = Alignment.Center) {
-                    AsyncImage(stills.getOrNull(tried), null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(), onError = { if (tried < stills.size - 1) tried++ })
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.38f)))
-                    // (a dark round pool under the ring, so it and its seconds hold on a white or
-                    // yellow still: looks critic round 35)
-                    Box(Modifier.size(64.dp).background(androidx.compose.ui.graphics.Brush.radialGradient(0f to Color.Black.copy(alpha = 0.62f), 0.7f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent)))
-                    // (the seconds as large as on the small card: looks critic round 33)
-                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                            val w = 3.dp.toPx()
-                            val inset = w / 2
-                            val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
-                            drawArc(Color.White.copy(alpha = 0.22f), 0f, 360f, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
-                            drawArc(Yt.Red, -90f, 360f * left, false, androidx.compose.ui.geometry.Offset(inset, inset), box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                        }
-                        Text("$secondsNow", style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"))
-                    }
-                }
-                Spacer(Modifier.width(14.dp))
-                // (the channel and the length as the words' third line, beside the still: alone under
-                // it they left the card's right half empty; looks critic round 36, m-99)
-                // (a title on two lines takes the length up on the eyebrow's line, "UP NEXT · 18:06",
-                // and leaves the third line out, so the words stay as tall as the still: three lines
-                // beside it floated the still in their middle again; looks critic round 37)
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
-                    val title = playerTitle(v.title)
-                    val titleStyle = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold).copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
-                    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-                    val wide = constraints.maxWidth
-                    val twoLines = remember(title, wide) { measurer.measure(title, titleStyle, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = wide)).lineCount >= 2 }
-                    Column {
-                        Text(if (twoLines && length != null) "${nextWord(v).uppercase()}  \u00B7  ${formatDuration(length)}" else nextWord(v).uppercase(), style = YtType.eyebrow(11.sp), maxLines = 1)
-                        Spacer(Modifier.height(6.dp))
-                        CutText(title, style = titleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (facts.isNotBlank() && !twoLines) {
-                            Spacer(Modifier.height(4.dp))
-                            CutText(facts, style = Yt.body(14.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play).onFocusChanged { playHas = it.hasFocus }) { onPlay() }
-                // (the end card's name and place for it: looks critic round 34)
-                onReplay?.let { TextChip("Watch from the start") { it() } }
-                TextChip("Cancel") { onCancel() }
-            }
-        }
-        return
-    }
     Column(
         modifier
             .graphicsLayer { alpha = cardIn.value }
@@ -839,164 +766,6 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
         else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextChip("Play now", lit = true, modifier = Modifier.focusRequester(play).onFocusChanged { playHas = it.hasFocus }) { onPlay() }
             TextChip("Cancel") { onCancel() }
-        }
-    }
-}
-
-/**
- * Neon Tokyo OS: the video ended and nothing was found to come after it, asked three ways: a card
- * where the countdown would stand, with Play again in focus and the way on to more videos, so the
- * last frame isn't left alone once a note has gone (function and looks critics round 28, m-98/m-99).
- */
-@Composable
-internal fun EndCard(title: String, onAgain: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, next: String? = null, autoplayOff: Boolean = false, onNext: () -> Unit = {}, still: String? = null, live: Boolean = false, finding: Boolean = false, onReplay: (() -> Unit)? = null, focusedAction: Array<(() -> Unit)?>? = null, nextVideo: YtVideo? = null) {
-    val first = remember { FocusRequester() }
-    var has by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { repeat(12) { if (has) return@LaunchedEffect; runCatching { first.requestFocus() }; delay(50) } }
-    // (a replay that YouTube names late, while More videos held the focus as the only way on, takes
-    // the focus as the card's first chip: function critic round 34)
-    LaunchedEffect(live && next == null && onReplay != null) {
-        // (never under a press the viewer is making: only on a card not yet touched; round 35)
-        if (live && next == null && onReplay != null && !com.lumera.app.youtube.YtPlayback.endCardTouchedNow()) repeat(6) { runCatching { first.requestFocus() }; delay(50) }
-    }
-    Column(
-        modifier
-            // (the sheets' own foot and side lines: looks critic round 29 found 48 dp beside their 36)
-            .padding(end = 55.dp, bottom = 36.dp)
-            // (room for its three chips at their focused size: looks critic round 30; wider for a
-            // stream's Play now, Watch from the start and More videos: looks critic round 35)
-            .width(if (live && onReplay != null && next != null) 510.dp else 460.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Yt.Panel.copy(alpha = 0.985f))
-            .border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
-            // (the chips' own 18 dp under them is the card's foot, as its top: looks critic round 30
-            // found 36 dp under them against 18 over the eyebrow)
-            .padding(start = 18.dp, top = 18.dp, end = 18.dp)
-    ) {
-        // (its words as sentences of their own, never read on from a title cut with "…": looks
-        // critic round 29; with what would come next named when there is one)
-        // (with the video's own still beside its name, as YouTube's end screens show it: looks
-        // critic round 29)
-        // (the eyebrow says what happened, the line under the title what comes: "NOTHING UP NEXT"
-        // over the ended video's own name read as if it were next; looks critic round 30)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (still != null) {
-                // (Neon Tokyo OS: the same size as the next video's still under it, so the two
-                // texts start on one edge: looks critic round 41 found x 807 against x 740, m-100)
-                val osStill = com.lumera.app.os.NeonOs.active
-                AsyncImage(still, null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.width(if (osStill) 80.dp else 128.dp).height(if (osStill) 45.dp else 72.dp).clip(RoundedCornerShape(if (osStill) 8.dp else 12.dp)).background(Color.White.copy(alpha = 0.08f)))
-                Spacer(Modifier.width(if (osStill) 12.dp else 14.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(if (live) "STREAM ENDED" else "VIDEO ENDED", style = YtType.eyebrow(11.sp))
-                Spacer(Modifier.height(6.dp))
-                CutText(playerTitle(title).ifBlank { if (live) "This stream" else "This video" }, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold).let { if (com.lumera.app.os.NeonOs.active) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        // (Neon Tokyo OS: the next video's name in white after a grey "Up next:", so it reads as
-        // the thing Play now starts, not as more of the note: looks critic round 31, m-100)
-        // (while YouTube is still asked what comes next: said here, the card's buttons working
-        // meanwhile; function and looks critics round 32)
-        // (Neon Tokyo OS: in the next video's own shape, its still and lines breathing where they
-        // will stand, so the card keeps its size when the next video comes; a lone line read as
-        // the card's end: looks critic round 40, m-100)
-        if (finding && next == null && com.lumera.app.os.NeonOs.active) Row(verticalAlignment = Alignment.CenterVertically) {
-            val breath = loadingBreath()
-            Box(Modifier.width(80.dp).height(45.dp).graphicsLayer { alpha = breath.value }.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Finding what\u2019s next\u2026", style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
-                Box(Modifier.padding(top = 5.dp).fillMaxWidth(0.72f).height(12.dp).graphicsLayer { alpha = breath.value }.clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.09f)))
-                Box(Modifier.padding(top = 7.dp).fillMaxWidth(0.4f).height(10.dp).graphicsLayer { alpha = breath.value }.clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.06f)))
-            }
-        }
-        else if (finding && next == null) Text("Finding what\u2019s next\u2026", style = Yt.body(14.sp, Yt.Muted), maxLines = 1)
-        // (Neon Tokyo OS: the next video as a small card of its own, its still, name, channel and
-        // length, so Play now says what it starts as the countdown card does: looks critic round 38)
-        else if (next != null && nextVideo != null && com.lumera.app.os.NeonOs.active) {
-            val nv = nextVideo
-            // (hqdefault, cropped to 16:9, before a list's mqdefault: a 4:3 video's mqdefault holds
-            // side bars, hqdefault's bars are top and bottom and the crop takes them, as for the
-            // ended still beside it; looks critic round 42, m-100)
-            // (hqdefault first, before hq720 too, which pillarboxes a 4:3 video as mqdefault does; at
-            // 80 dp wide its size is plenty: looks critic round 43)
-            val stills = remember(nv.id) { listOfNotNull("https://i.ytimg.com/vi/${nv.id}/hqdefault.jpg", nv.wideThumb?.takeUnless { it.contains("mqdefault") }, nv.thumb, "https://i.ytimg.com/vi/${nv.id}/mqdefault.jpg").filter { it.isNotBlank() }.distinct() }
-            var tried by remember(nv.id) { mutableStateOf(0) }
-            // (the channel and length asked of the video's details when the list didn't carry them,
-            // as the countdown card does: run 722's card said the length alone)
-            var asked by remember(nv.id) { mutableStateOf<Pair<String, Long>?>(null) }
-            if (nv.channel.isBlank() || nv.durationMs <= 0) LaunchedEffect(nv.id) {
-                val meta = kotlinx.coroutines.withTimeoutOrNull(4_000L) { com.lumera.app.youtube.YtEngine.metadata(nv.copy(playlistId = null)) }
-                if (meta != null) asked = meta.author.orEmpty() to meta.durationMs
-            }
-            val nvChannel = com.lumera.app.youtube.bylineName(nv.channel.ifBlank { asked?.first.orEmpty() })
-            val nvLength = nv.durationMs.takeIf { it > 0 } ?: asked?.second?.takeIf { it > 0 }
-            val facts = listOfNotNull(nvChannel.takeIf { it.isNotBlank() }, nvLength?.let { formatDuration(it) }).joinToString("  \u00B7  ")
-            LaunchedEffect(nv.id) { android.util.Log.i("NeonYouTube", "end card: next video shown with its still (${nv.id}${if (facts.isNotBlank()) ", " + facts else ""})") }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(stills.getOrNull(tried), null, contentScale = ContentScale.Crop, onError = { if (tried < stills.size - 1) tried++ },
-                    modifier = Modifier.width(80.dp).height(45.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(if (autoplayOff) "Autoplay is off  \u00B7  ${nextWord(nv)}" else nextWord(nv), style = Yt.body(13.sp, Yt.Muted), maxLines = 1)
-                    CutText(playerTitle(next), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    // (its line kept from the start, empty while the details are asked, so the card
-                    // never grows under the eye when they come; 13 sp: looks critic round 40)
-                    CutText(facts.ifBlank { "\u00A0" }, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        else if (next != null && com.lumera.app.os.NeonOs.active) Text(
-            androidx.compose.ui.text.buildAnnotatedString {
-                append(if (autoplayOff) "Autoplay is off. Up next: " else "Up next: ")
-                withStyle(androidx.compose.ui.text.SpanStyle(color = Yt.Text, fontWeight = FontWeight.Medium)) { append(playerTitle(next)) }
-            },
-            style = Yt.body(14.sp, Yt.Muted), maxLines = 2, overflow = TextOverflow.Ellipsis
-        ) else CutText(
-            when {
-                next != null && autoplayOff -> "Autoplay is off. Up next: ${playerTitle(next)}"
-                next != null -> "Up next: ${playerTitle(next)}"
-                live -> "The live stream is over."
-                else -> "Nothing is set to play after it."
-            },
-            style = Yt.body(14.sp, Yt.Muted), maxLines = 2, overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(16.dp))
-        // ("Play now" for the next video, as the countdown card says it: "Play next" is the card
-        // menus' "after this one"; looks critic round 30)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val focus = Modifier.focusRequester(first).onFocusChanged { has = it.hasFocus }
-            // (each chip says what it does while it has the focus, for the remote's Play key)
-            // (by the chip's name, its action looked up anew on every pass: a chip that went away
-            // gives none, one still in focus keeps its own though the others change; function
-            // critics rounds 37 and 38)
-            var litChip by remember { mutableStateOf<String?>(null) }
-            // (read here in the card's body, so a focus move recomposes it and the SideEffect below
-            // runs with the chip now lit: a read inside the SideEffect alone is not watched, and
-            // Play kept the chip lit at the last recomposition; function critic round 39)
-            val chip = litChip
-            // (each said in the log by its name as Play presses it, so the walk knows which it was)
-            fun named(n: String, f: (() -> Unit)?): (() -> Unit)? = f?.let { g -> { android.util.Log.i("NeonYouTube", "end card: Play on the \"$n\" chip"); g() } }
-            androidx.compose.runtime.SideEffect {
-                focusedAction?.set(0, when (chip) {
-                    "again" -> named("Play again", onAgain.takeIf { !live })
-                    "next" -> named("Play now", onNext.takeIf { next != null })
-                    "replay" -> named("Watch from the start", onReplay?.takeIf { live })
-                    "more" -> named("More videos", onMore)
-                    else -> null
-                })
-            }
-            fun Modifier.tells(name: String) = this.onFocusChanged { if (it.isFocused) litChip = name else if (litChip == name) litChip = null }
-            if (!live) TextChip("Play again", lit = true, modifier = focus.tells("again")) { onAgain() }
-            // (a stream that ended and is a replay now: from its start; function critic round 32)
-            // (one name and one place for the replay on both cards, after Play now: looks critic
-            // round 34 found "From the start" last on the countdown and "Watch from the start"
-            // first here)
-            if (next != null) TextChip("Play now", lit = live, modifier = (if (live) focus else Modifier).tells("next")) { onNext() }
-            if (live && onReplay != null) TextChip("Watch from the start", lit = next == null, modifier = (if (next == null) focus else Modifier).tells("replay")) { onReplay() }
-            TextChip("More videos", modifier = (if (live && next == null && onReplay == null) focus else Modifier).tells("more")) { onMore() }
         }
     }
 }
