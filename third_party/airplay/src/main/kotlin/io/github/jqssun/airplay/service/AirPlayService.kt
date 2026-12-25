@@ -96,7 +96,8 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     val videoLocation = _videoLocation.asStateFlow()
 
     private val prefs: SharedPreferences by lazy {
-        getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        // (the application's own: a service's context looks for the settings folder on flash first)
+        applicationContext.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
     }
     private val _serverState = MutableStateFlow(ServerState.STOPPED)
     val serverState = _serverState.asStateFlow()

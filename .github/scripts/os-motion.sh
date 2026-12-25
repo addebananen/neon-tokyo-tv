@@ -573,7 +573,21 @@ for _ in $(seq 1 12); do
   sleep 1
 done
 echo "Home's main made a dump of its screen ($main_ok) $(( $(date +%s) - hs0 )) s after its first frame" >> "$OUT/search-home-start.txt"
-sleep 3
+# (and its RenderThread done with Home's first frames: run 738's main was free, then waited over 5 s
+# in the film app's onStop for a RenderThread still waiting on the software chip, and the key found
+# no one. The thread's own processor time read 2 s apart, under a fifth of it used: at rest, 40 s at
+# most)
+rt_ticks() { adb shell "for t in /proc/$1/task/*; do [ \"\$(cat \$t/comm 2>/dev/null)\" = RenderThread ] && cut -d' ' -f14,15 \$t/stat; done" 2>/dev/null | tr -d '\r' | awk '{s += $1 + $2} END {print s + 0}'; }
+hp=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
+rt0=$(rt_ticks "${hp:-0}"); rt_ok=no
+for _ in $(seq 1 20); do
+  sleep 2
+  rt1=$(rt_ticks "${hp:-0}")
+  [ $((rt1 - rt0)) -lt 40 ] && { rt_ok=yes; break; }
+  rt0=$rt1
+done
+echo "its RenderThread at rest ($rt_ok, ${rt1:-?} ticks) $(( $(date +%s) - hs0 )) s after its first frame" >> "$OUT/search-home-start.txt"
+sleep 1
 sp0=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
 adb shell input keyevent SEARCH
 sleep 7
@@ -617,6 +631,10 @@ if [ "${sp0:-}" != "${sp1:-}" ]; then
     for _ in $(seq 1 20); do adb logcat -d -s NeonHealth:W 2>/dev/null | grep -q "EXIT ANR" && break; sleep 1; done
     adb logcat -d -s NeonHealth:W 2>/dev/null | tr -d '\r' | awk '/EXIT ANR/{n=70} n>0{print; n--}' | head -n 80
   } > "$OUT/search-home-death.txt"
+  # (past Who's watching? again, which the app started anew asks: the Live TV steps after it began
+  # there and none of them found its screen, run 738's eight warnings)
+  open_title movie tt15239678 "Dune: Part Two"; sleep 16
+  key BACK; sleep 3
   echo "::warning::the OS app's process ended as the search key on Home opened the search (${sp0:--} -> ${sp1:--}): $(grep -m1 -E "reason=|am_crash|am_kill|am_proc_died|FATAL|signal" "$OUT/search-home-death.txt" | cut -c1-200) (search-home-death.txt)"
 fi
 # Asked from Home, the search stands alone (no film app menu) and Back goes back to Home
