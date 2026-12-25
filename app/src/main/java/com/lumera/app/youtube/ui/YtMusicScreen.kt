@@ -76,6 +76,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.VisibilityThreshold
@@ -1756,6 +1757,18 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
                     Text(osEn("Sen spelar YouTube", "THEN YOUTUBE PLAYS"), style = YtType.eyebrow(if (NeonOs.active) 11.sp else 10.sp, Yt.Muted), modifier = Modifier.padding(start = if (NeonOs.active) 8.dp else 0.dp, top = 12.dp, bottom = 4.dp)) // (on the covers' line, as Related's headings: looks critic round 17, m-121)
                 }
                 QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, onPick)
+            }
+        }
+        // (Neon Tokyo OS: with nothing yet after the queue, what will come after it said under it,
+        // not empty glass: the phone says "Then YouTube plays"; looks critic round 40, m-129/m-131)
+        if (NeonOs.active && !looping && now.queued > 0 && now.upNext.size <= now.queued) item(key = "then") {
+            Column(Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp)) {
+                Text("THEN YOUTUBE PLAYS", style = YtType.eyebrow(11.sp, Yt.Muted))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    Icon(Icons.Rounded.Radio, null, tint = Yt.Muted, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("A radio from your queue\u2019s last song", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         // (a quiet note with the repeat mark, not a heading over nothing: looks critic round 33, m-131)
