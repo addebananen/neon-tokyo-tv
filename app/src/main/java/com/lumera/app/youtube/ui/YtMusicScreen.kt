@@ -1043,10 +1043,13 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
     // artist's first, under a line saying where they're from: function and looks critics round 28
     // found a spinner that never went, m-139)
     var fromTv by remember(video?.id) { mutableStateOf(false) }
+    // (the artist whose songs YouTube Music's search gave in Related's place, null when none)
+    var searchedFor by remember(video?.id) { mutableStateOf<String?>(null) }
     val rows by androidx.compose.runtime.produceState<List<com.lumera.app.youtube.YtRow>?>(null, video?.id, tries) {
         value = null
         failed = false
         fromTv = false
+        searchedFor = null
         val v = video ?: run { value = emptyList(); return@produceState }
         // (12 s at most for an answer: a refused ask that hangs must not hold the spinner for good)
         suspend fun ask() = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { com.lumera.app.youtube.YtMusicApi.related(v.id) } } ?: Result.failure(java.io.IOException("no answer in 12 s"))
@@ -1070,8 +1073,16 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             val known = (com.lumera.app.youtube.MusicListens.liked() + com.lumera.app.youtube.MusicListens.all())
                 .filter { it.playable && it.id != v.id && it.id !in nope && it.kind != YtVideo.Kind.Playlist && it.kind != YtVideo.Kind.Channel }.distinctBy { it.id }
             val artist = v.channel.substringBefore(" - Topic").trim()
-            val same = if (artist.isBlank()) emptyList() else known.filter { it.channel.substringBefore(" - Topic").trim().equals(artist, ignoreCase = true) }
-            val rest = known.filter { it !in same }
+            val heardSame = if (artist.isBlank()) emptyList() else known.filter { it.channel.substringBefore(" - Topic").trim().equals(artist, ignoreCase = true) }
+            // (and YouTube Music's Songs search for the artist, which still answered while its
+            // Related was refused: function critic round 35 found only songs heard here)
+            val searched = if (artist.isBlank()) emptyList() else kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                runCatching { com.lumera.app.youtube.YtMusicApi.searchKind(artist, -1) }.getOrNull()
+            }.orEmpty().flatMap { it.items }
+                .filter { it.playable && it.kind == YtVideo.Kind.Music && !it.isLive && it.id != v.id && it.id !in nope && bare(it.title) != playing }
+            if (searched.isNotEmpty()) searchedFor = artist
+            val same = (searched + heardSame).distinctBy { it.id }
+            val rest = known.filter { it !in heardSame }
             val local = listOfNotNull(
                 same.takeIf { it.isNotEmpty() }?.let { com.lumera.app.youtube.YtRow("More by $artist", it.take(12), null, 0) },
                 rest.takeIf { it.isNotEmpty() }?.let { com.lumera.app.youtube.YtRow("Heard on this TV", it.take(20), null, 0) }
@@ -1134,7 +1145,8 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                 if (fromTv) item(key = "fromTv") {
                     Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 14.dp)) {
                         Text(
-                            if (failed) "YouTube Music didn\u2019t answer, so these are songs this TV knows." else "YouTube Music has nothing related, so these are songs this TV knows.",
+                            searchedFor?.let { a -> if (failed) "YouTube Music\u2019s Related didn\u2019t answer, so these are more songs by $a and songs this TV knows." else "YouTube Music has nothing related, so these are more songs by $a and songs this TV knows." }
+                                ?: if (failed) "YouTube Music didn\u2019t answer, so these are songs this TV knows." else "YouTube Music has nothing related, so these are songs this TV knows.",
                             style = Yt.body(14.sp, Yt.Muted)
                         )
                         if (failed) { Spacer(Modifier.height(10.dp)); TextChip("Try again") { tries++ } }
