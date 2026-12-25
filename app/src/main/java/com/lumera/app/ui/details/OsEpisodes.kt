@@ -432,6 +432,10 @@ private fun OsEpisodeCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        // (one height for every card, whatever its story: a card of three lines coming into the
+        // row on a sideways press made the row taller and lifted the page 11 px, critic film
+        // round 53)
+        Column(Modifier.height(55.dp)) {
         if (story != null && spoilerFree) {
             Spacer(Modifier.height(4.dp))
             // (said on the card in focus only, with the way to the stories: the same line under
@@ -462,6 +466,7 @@ private fun OsEpisodeCard(
                     if (shown == story && r.hasVisualOverflow) shown = com.lumera.app.os.osWordCut(story, r.getLineEnd(r.lineCount - 1))
                 }
             )
+        }
         }
     }
 }

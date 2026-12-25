@@ -448,7 +448,7 @@ class TmdbMetadataService @Inject constructor(
         }
         // (a pick that shares not even the title's first genre sinks: "Science Fiction" for Dune)
         val primary = details?.genres?.firstOrNull()?.id
-        pick.values
+        val firstPass = pick.values
             .filter { !it.posterPath.isNullOrBlank() }
             .map { r ->
                 val votes = r.voteCount ?: 0
@@ -457,6 +457,31 @@ class TmdbMetadataService @Inject constructor(
                 val offGenre = if (primary != null && r.id !in leading && r.genreIds != null && primary !in r.genreIds) -0.5 else 0.0
                 r to (score[r.id] ?: 0.0) + 1.2 * shared(r.genreIds) + known + liked + offGenre
             }
+            .sortedByDescending { it.second }
+        // (an old chapter of another franchise sinks: Star Wars: Episode III, picked by TMDB twice
+        // over for its genres, stood among Villeneuve's films for Dune: Part Two, critic film round
+        // 53; the first picks' own pages asked once, in one go, for the franchise they are in)
+        val ownYear = (details?.releaseDate ?: details?.firstAirDate)?.take(4)?.toIntOrNull()
+        val ownSaga = details?.belongsToCollection?.id
+        val sunk: Set<Int> = if (tv || ownYear == null) emptySet() else firstPass
+            .asSequence()
+            .map { it.first }
+            .filter { it.id !in leading && (it.mediaType == null || it.mediaType == "movie") }
+            .take(12)
+            .toList()
+            .map { r ->
+                async {
+                    val year = r.releaseDate?.take(4)?.toIntOrNull() ?: return@async null
+                    if (kotlin.math.abs(year - ownYear) <= 15) return@async null
+                    val saga = runCatching { tmdbApi.getMovieDetails(r.id, apiKey, language).body()?.belongsToCollection?.id }.getOrNull()
+                    r.id.takeIf { saga != null && saga != ownSaga }
+                }
+            }
+            .awaitAll()
+            .filterNotNull()
+            .toSet()
+        firstPass
+            .map { (r, v) -> r to if (r.id in sunk) v - 0.9 else v }
             .sortedByDescending { it.second }
             .also { list -> Log.i(TAG, "like this $id: " + list.take(6).joinToString { "${it.first.title ?: it.first.name} ${"%.2f".format(it.second)}" }) }
             .map { it.first }

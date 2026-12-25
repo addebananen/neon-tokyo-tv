@@ -1419,7 +1419,10 @@ private fun DetailsScreenBody(
                 val osFrom = com.lumera.app.os.NeonOs.active
                 // (a row only for two or more: one logo alone read as a stray tile, and Information
                 // already names the one studio, critic film round 11)
+                // (logos only: "Michael De Luca" and "Gate 34" in words beside the FX and hulu marks
+                // read as a person and a stray plate; Information names those, critic film round 53)
                 val osFromAll = (firstStudios + secondStudios).distinctBy { it.name.lowercase() }
+                    .let { all -> if (osFrom) all.filter { !it.logo.isNullOrBlank() } else all }
                 if (osFrom && osFromAll.size >= 2) {
                     val from = osFromAll.take(8)
                     // (a network's id and a studio's are counted apart at TMDB, so each keeps its own kind)
