@@ -83,6 +83,15 @@ object LiveRecordings {
     var list by mutableStateOf<List<Recording>>(emptyList())
         private set
 
+    // (the guide's cells ask has / isRecording / isKept for every programme as they compose: a
+    // walk along the whole list each time, so a map kept as the list changes, speed round 12)
+    private val active by androidx.compose.runtime.derivedStateOf {
+        list.filter { it.state == SCHEDULED || it.state == RECORDING }.associateBy { it.id }
+    }
+    private val keptIds by androidx.compose.runtime.derivedStateOf {
+        list.filter { it.state == DONE }.mapTo(HashSet()) { it.id }
+    }
+
     private const val TAG = "NeonRecord"
     private const val PREFS = "neon_live_recordings"
     private const val EARLY_MS = 60_000L
@@ -241,10 +250,10 @@ object LiveRecordings {
         prefs().edit().putString("rules", gson.toJson(rules)).putStringSet("skipped", skipped.toSet()).apply()
     }
 
-    fun has(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && (it.state == SCHEDULED || it.state == RECORDING) }
+    fun has(channelId: String, start: Long): Boolean = idOf(channelId, start) in active
 
     /** Whether the airing has been kept (the guide's grey play mark; no look at the file). */
-    fun isKept(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && it.state == DONE }
+    fun isKept(channelId: String, start: Long): Boolean = idOf(channelId, start) in keptIds
 
     /** The airing's recording when the box has kept it whole (its file has something in it). */
     fun keptOf(channelId: String, start: Long): Recording? =
@@ -271,7 +280,7 @@ object LiveRecordings {
         Log.i(TAG, "${if (on) "runs over" else "ends on time"}: ${list.firstOrNull { it.id == id }?.title}")
     }
 
-    fun isRecording(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && it.state == RECORDING }
+    fun isRecording(channelId: String, start: Long): Boolean = active[idOf(channelId, start)]?.state == RECORDING
 
     /** Keeps [p] on [channel]; false when it is already kept, over, or there is no room for it. */
     fun record(context: Context, channel: IptvChannel, p: Programme): Boolean {
@@ -306,6 +315,7 @@ object LiveRecordings {
     /** Stops one under way (what is kept stays) or takes off one still to come. */
     fun cancel(id: String) {
         jobs.remove(id)?.cancel()
+        unalarm(id)
         val r = list.firstOrNull { it.id == id } ?: return
         // (one airing of a followed programme taken off stays off: the rule doesn't set it again)
         if (r.state == SCHEDULED && follows(r.channelId, r.title)) { skipped += id; saveRules() }
@@ -321,6 +331,7 @@ object LiveRecordings {
 
     fun delete(id: String) {
         jobs.remove(id)?.cancel()
+        unalarm(id)
         val r = list.firstOrNull { it.id == id } ?: return
         runCatching { File(r.file).delete() }
         list = list.filterNot { it.id == id }
@@ -396,8 +407,49 @@ object LiveRecordings {
         save()
     }
 
+    /**
+     * Wakes the box for a recording set for later, and starts the app for it when it was not
+     * running: a delay alone was lost to an update, a restart or the box asleep (and on Android a
+     * delay doesn't count the time asleep), speed round 12. [LiveRecordingAlarm] hears it.
+     */
+    private fun alarm(r: Recording) {
+        val c = app ?: return
+        val at = r.start - EARLY_MS
+        if (at <= System.currentTimeMillis()) return
+        val am = c.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager ?: return
+        val pi = alarmIntent(c, r.id)
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
+        }.onFailure { Log.w(TAG, "no alarm for ${r.title}: ${it.message}") }
+    }
+
+    private fun unalarm(id: String) {
+        val c = app ?: return
+        val am = c.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager ?: return
+        runCatching { am.cancel(alarmIntent(c, id)) }
+    }
+
+    private fun alarmIntent(c: Context, id: String): android.app.PendingIntent =
+        android.app.PendingIntent.getBroadcast(
+            c, id.hashCode(),
+            android.content.Intent(c, LiveRecordingAlarm::class.java).setAction(LiveRecordingAlarm.DUE).putExtra("id", id),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+
+    /**
+     * The box woke for a recording, or started: reads the list (once) and sets every one still to
+     * come again by the clock on the wall, so one waiting through a sleep starts on time.
+     */
+    fun wake(context: Context) {
+        init(context)
+        list.filter { it.state == SCHEDULED }.forEach { arm(it) }
+        Log.i(TAG, "woke: ${list.count { it.state == SCHEDULED }} to record")
+    }
+
     private fun arm(r: Recording) {
         jobs[r.id]?.cancel()
+        if (r.state == SCHEDULED) alarm(r)
         jobs[r.id] = scope.launch {
             val wait = r.start - EARLY_MS - System.currentTimeMillis()
             if (wait > 0) delay(wait)
@@ -413,13 +465,24 @@ object LiveRecordings {
         Log.i(TAG, "recording: ${r.title} on ${r.channelName}")
         val out = File(r.file)
         var problem: String? = null
+        // (the box kept awake while it records, to the end and a run-over past it: asleep, the
+        // stream stopped coming and the recording ended short, speed round 12)
+        val awake = (app?.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)
+            ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "NeonTokyo:recording")
+            ?.apply {
+                setReferenceCounted(false)
+                runCatching { acquire((until() - System.currentTimeMillis() + OVER_MS + 5 * 60_000L).coerceAtLeast(60_000L)) }
+            }
         try {
             FileOutputStream(out, true).use { os ->
                 var failures = 0
                 while (coroutineContext.isActive && System.currentTimeMillis() < until()) {
                     if ((out.parentFile?.usableSpace ?: Long.MAX_VALUE) < MIN_FREE / 3) { problem = "The box ran out of room"; break }
                     try {
-                        val got = keep(r.url, os, until) { written -> update(r.id) { it.copy(bytes = it.bytes + written) } }
+                        // (how much came is the file's own length, read once it ends: written to
+                        // the list and the disk every 5 s and every HLS piece, each a whole gson of
+                        // the list queued on the disk, speed round 12)
+                        val got = keep(r.url, os, until) { }
                         if (got == Kept.LOCKED) { problem = "The channel's stream is locked, so it can't be kept"; break }
                         // (a stream of a set length is a file, not a channel going on: kept whole
                         // once, not again and again: CI's looped test channel kept 697 MB in 28 s)
@@ -436,6 +499,7 @@ object LiveRecordings {
                 }
             }
         } finally {
+            runCatching { if (awake?.isHeld == true) awake.release() }
             val kept = out.length()
             update(r.id) {
                 it.copy(

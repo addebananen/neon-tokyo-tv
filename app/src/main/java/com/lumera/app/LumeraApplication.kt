@@ -51,6 +51,9 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         com.lumera.app.remote_input.phone.PhoneRemote.init(this)
         // "Fortsätt på TV:n" from the phone: listens while the screen is on
         handoffReceiver.start()
+        // Neon Tokyo OS on the box: Live TV recordings set for later go again as the app starts,
+        // not only once Live TV is opened (speed round 12), off the main thread
+        if (BuildConfig.NEON_OS) Thread { runCatching { com.lumera.app.livetv.LiveRecordings.init(this) } }.start()
     }
 
     override fun newImageLoader(): ImageLoader = imageLoader

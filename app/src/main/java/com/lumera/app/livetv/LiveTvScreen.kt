@@ -181,7 +181,9 @@ fun LiveTvScreen(
     val context = LocalContext.current
     // Neon Tokyo OS on the box: recordings kept to its storage (and those set for later going again)
     val recordable = com.lumera.app.BuildConfig.NEON_OS && onPlayRecording != null
-    LaunchedEffect(recordable) { if (recordable) LiveRecordings.init(context) }
+    // (off the main thread: the kept list from prefs, gson and a look at every file, speed round 12;
+    // the app reads it at its start too, so this is most often nothing)
+    LaunchedEffect(recordable) { if (recordable) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LiveRecordings.init(context) } }
     // (a followed programme's coming airings set as each guide comes in)
     val followGuide by LiveTv.guide.collectAsState()
     val followState by LiveTv.state.collectAsState()

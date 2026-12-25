@@ -237,6 +237,22 @@ abstract class OsManifestPermissions : DefaultTask() {
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 """
         if ("ScreenShareActivity" !in out) out = out.replaceFirst("</application>", "$share    </application>")
+        // Live TV recordings set for later: an alarm wakes the box a minute before (exact, as a
+        // recorder's start has to be) and the box's start sets them going again (speed round 12)
+        val exact = "<uses-permission android:name=\"android.permission.USE_EXACT_ALARM\" />\n" +
+            "    <uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" android:maxSdkVersion=\"32\" />"
+        if ("USE_EXACT_ALARM" !in out) out = out.replaceFirst("<application", "$exact\n\n    <application")
+        val alarm = """
+        <receiver
+            android:name="com.lumera.app.livetv.LiveRecordingAlarm"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+"""
+        if ("LiveRecordingAlarm" !in out) out = out.replaceFirst("</application>", "$alarm    </application>")
+        check("com.lumera.app.livetv.LiveRecordingAlarm" in out) { "the OS manifest has no </application> to put the recording alarm in" }
         updatedManifest.get().asFile.writeText(out)
     }
 }
