@@ -655,6 +655,15 @@ jobs:
         with:
           name: neon-tokyo-os-mapping
           path: mapping
+      # (a minute of moving test picture with a tone, for the soak to play)
+      - name: A film for the soak
+        continue-on-error: true
+        run: |
+          command -v ffmpeg > /dev/null || timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null \
+            || { timeout 150 sudo apt-get update -qq > /dev/null; timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null; }
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=960x540:r=24:d=60" -f lavfi -i "sine=d=60" \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -movflags +faststart health-film.mp4
+          ls -la health-film.mp4
       - name: Health pass
         uses: reactivecircus/android-emulator-runner@v2
         with:

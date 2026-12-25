@@ -327,6 +327,31 @@ sample base
 # Past the film app's Who's watching?, where it asks (its screen made again each cycle): the soak
 # walked only that page before run 745, so its rows, posters and title pages were never in the sums
 films_in() { screen_has "watching?" && { key DPAD_CENTER; sleep 6; }; return 0; }
+# A film played each round too (its player, decoders and picture surface come and go): until the
+# speed critic's round 13 the soak played nothing at all
+film_at=""
+if [ -s health-film.mp4 ]; then
+  mkdir -p /tmp/healthfilm && cp health-film.mp4 /tmp/healthfilm/
+  (cd /tmp/healthfilm && exec python3 -m http.server 8094 --bind 127.0.0.1) > /dev/null 2>&1 &
+  FILM_SRV=$!
+  trap 'kill $ANR_WATCH $FILM_SRV 2>/dev/null' EXIT
+  adb reverse tcp:8094 tcp:8094 > /dev/null && film_at="http://localhost:8094/health-film.mp4"
+fi
+films_played=0
+play_film() {
+  [ -n "$film_at" ] || return 0
+  local n0 i
+  n0=$(adb logcat -d -s NeonStart:I 2>/dev/null | grep -c "done")
+  adb shell am start -n "$FILMS_ACT" --es nt_play "'$film_at'" > /dev/null 2>&1
+  for i in $(seq 1 25); do [ "$(adb logcat -d -s NeonStart:I 2>/dev/null | grep -c "done")" -gt "$n0" ] && { films_played=$((films_played + 1)); break; }; sleep 1; done
+  sleep 4
+}
+# The decoders and players the app's process holds, as Android counts them
+codecs() {
+  local p; p=$(pid)
+  adb shell dumpsys media.resource_manager 2>/dev/null | tr -d '\r' \
+    | awk -v p="$p" '/Pid: /{ on = ($0 ~ ("Pid: " p "$")) } on && /Name: /{ n++ } END { print n + 0 }'
+}
 cycle() {
   start_home > /dev/null; sleep 4
   key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_UP
@@ -338,8 +363,9 @@ cycle() {
   key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_DOWN; sleep 2
   # (a title's own page too: its backdrop, cast and episodes come and go with it)
   key DPAD_CENTER; sleep 6; key DPAD_DOWN; sleep 1; key BACK; sleep 2
+  play_film
   # Back out of the film app all the way (its screens are finished, not only covered)
-  for _ in 1 2 3 4 5 6; do case "$(resumed)" in *MainActivity*) key BACK; sleep 1.5 ;; *) break ;; esac; done
+  for _ in 1 2 3 4 5 6 7 8; do case "$(resumed)" in *MainActivity*) key BACK; sleep 1.5 ;; *) break ;; esac; done
   adb shell am start -n "$YT_ACT" > /dev/null 2>&1; sleep 7
   key DPAD_RIGHT DPAD_DOWN DPAD_RIGHT; sleep 2
   for _ in 1 2 3 4; do case "$(resumed)" in *YouTubeActivity*) key BACK; sleep 1.5 ;; *) break ;; esac; done
@@ -349,6 +375,7 @@ cycle() {
 for i in $(seq 1 "$CYCLES"); do
   cycle
   sample "round$i"
+  echo "round$i $(codecs)" >> "$OUT/health-codecs.txt"
   leak_heap "round$i"
   # Halfway: every screen rebuilt (a font-size change), so a screen something still holds stays
   if [ "$i" -eq 2 ]; then
@@ -371,6 +398,12 @@ for i in $(seq 1 "$CYCLES"); do
 done
 
 heap_bitmaps
+
+# (Home's own film is one; a player a page never let go of is one more each round)
+md "- Films played in the soak: $films_played of $CYCLES · decoders the app held behind each round, on Home: $(awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $2 }' "$OUT/health-codecs.txt" 2>/dev/null)"
+c1=$(awk 'NR == 1 { print $2 }' "$OUT/health-codecs.txt" 2>/dev/null); c2=$(awk 'END { print $2 }' "$OUT/health-codecs.txt" 2>/dev/null)
+[ "${c2:-0}" -gt $((${c1:-0} + 1)) ] && fail "decoders left behind: $c1 held on Home after round 1, $c2 after round $CYCLES (health-codecs.txt)"
+[ -n "$film_at" ] && [ "$films_played" -eq 0 ] && warn "no film in the soak said it had started"
 
 # --- 3. Idle ----------------------------------------------------------------------------------------
 start_home > /dev/null; sleep 25
