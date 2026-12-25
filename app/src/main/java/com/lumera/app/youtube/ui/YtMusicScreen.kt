@@ -1793,7 +1793,9 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                     Icon(Icons.Rounded.Radio, null, tint = Yt.Muted, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("A radio from your queue\u2019s last song", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // (as the radio is made: from the song playing as the queue runs short, never
+                    // promised from the queue's last song; function critic round 41)
+                    Text("A radio like what\u2019s playing", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

@@ -250,7 +250,7 @@ private fun actionsFor(
         // name: function critic round 32 found no way there at all)
         // (named as the known page's move is, "Go to <artist>": it finds the artist's page first;
         // looks critic round 37 read "Go to" and "More from" in two menus for one move, m-133/m-136)
-        else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "Go to ${channelName(video).take(40)}")
+        else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "Go to ${nameCut(channelName(video))}")
         // (function critic round 14: no sleep timer, which YouTube Music has on a phone)
         if (com.lumera.app.os.NeonOs.active) add(CardAction.Sleep to sleepLabel(com.lumera.app.youtube.YtPlayback.sleep.value))
         // (function critic round 26: no crossfade, which YouTube Music has on a phone)
@@ -278,7 +278,7 @@ private fun actionsFor(
         if (artist) add(CardAction.Channel to "Go to ${singer!!.second}")
         // (named as the known page's move is, "Go to <artist>": it finds the artist's page first;
         // looks critic round 37 read "Go to" and "More from" in two menus for one move, m-133/m-136)
-        else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "Go to ${channelName(video).take(40)}")
+        else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to "Go to ${nameCut(channelName(video))}")
         // (as Now Playing's own More: function critic round 14 found no way to send a queued song to a phone)
         if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         return@buildList
@@ -324,7 +324,7 @@ private fun actionsFor(
                 add(CardAction.Follow to if (com.lumera.app.youtube.YtFollows.isFollowed(video.channelId ?: video.id) || com.lumera.app.youtube.YtFollows.byMusic(video.id) != null) "Stop following" else "Follow")
             // (one turned down, as the Library's row shows them: let back from there; function critic round 40)
             if (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtLocalLists.channelIsTurnedDown(video))
-                add(CardAction.RestoreChannel to "Recommend ${video.title.ifBlank { channelName(video) }.take(40)} again")
+                add(CardAction.RestoreChannel to "Recommend ${nameCut(video.title.ifBlank { channelName(video) })} again")
         }
         // (Neon Tokyo OS: a card of this TV's own playlist: opened, played or deleted from it;
         // function critic round 23)
@@ -364,7 +364,7 @@ private fun actionsFor(
             // it: looks critic round 7 found a signed-out card's menu with Play and Listen alone)
             // (a video's goes to the channel's own page, found from the video's details: function
             // critic round 16 found "More from" only a search for the name)
-            else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to (if (video.kind == YtVideo.Kind.Video && video.playable) "Go to ${channelName(video).take(40)}" else "More from ${channelName(video).take(40)}"))
+            else if (com.lumera.app.os.NeonOs.active && channelName(video).isNotBlank()) add(CardAction.MoreFrom to (if (video.kind == YtVideo.Kind.Video && video.playable) "Go to ${nameCut(channelName(video))}" else "More from ${nameCut(channelName(video))}"))
             if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
             // (Neon Tokyo OS, signed out: a video YouTube gave no way to turn down is turned down on
             // this TV, and one watched here can leave its history: function critic round 20)
@@ -372,9 +372,9 @@ private fun actionsFor(
             // (Neon Tokyo OS: the channel itself turned down, as YouTube's TV app offers, kept on this
             // TV signed in or out; let back from any of its cards: function critic round 39)
             if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable && channelName(video).isNotBlank() && place == YtCardMenu.Place.Card) {
-                if (com.lumera.app.youtube.YtLocalLists.channelTurnedDown(video)) add(CardAction.RestoreChannel to "Recommend ${channelName(video).take(40)} again")
+                if (com.lumera.app.youtube.YtLocalLists.channelTurnedDown(video)) add(CardAction.RestoreChannel to "Recommend ${nameCut(channelName(video))} again")
                 // (naming the channel, as its undo does: looks critic round 40)
-                else add(CardAction.NotChannel to "Don't recommend ${channelName(video).take(40)}")
+                else add(CardAction.NotChannel to "Don't recommend ${nameCut(channelName(video))}")
             }
             if (com.lumera.app.os.NeonOs.active && !signedIn && com.lumera.app.youtube.LocalResume.inHistory(video.id)) add(CardAction.Forget to "Remove from History on this TV")
             // (one turned down here, found again by a search or in the library's Turned down row,
@@ -842,4 +842,13 @@ private fun Modifier.footFade(height: androidx.compose.ui.unit.Dp, on: () -> Boo
         blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
     )
     drawContext.canvas.restore()
+}
+
+/** Neon Tokyo OS: a channel's name in a menu line, cut at a word with "…" past 34 letters (looks critic round 41 found names cut bare). */
+internal fun nameCut(name: String): String {
+    val n = name.trim()
+    if (n.length <= 34) return n
+    val c = n.take(33)
+    val at = c.lastIndexOf(' ').takeIf { it >= 20 } ?: c.length
+    return c.take(at).trimEnd(' ', ',', '-', '\u00B7', '|') + "\u2026"
 }

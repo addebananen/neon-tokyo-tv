@@ -1370,7 +1370,11 @@ private fun ControlDeck(
                             val chan = found.firstOrNull { it.kind == com.lumera.app.youtube.YtVideo.Kind.Channel && (it.id == now.channelId || it.channelId == now.channelId && now.channelId != null || it.title.trim().equals(bare, ignoreCase = true)) }
                             chan?.thumb?.takeIf { it.isNotBlank() }?.let { url ->
                                 value = if (url.startsWith("//")) "https:$url" else url
-                                (now.channelId ?: chan.channelId ?: chan.id.takeIf { it.startsWith("UC") })?.let { ChannelPictures.keep(it, value!!) }
+                                // (kept for the channel only when the found card is that channel by its id:
+                                // a match by name alone shows now, never saved under another's id; function
+                                // critic round 41)
+                                val sure = now.channelId != null && (chan.id == now.channelId || chan.channelId == now.channelId)
+                                if (sure) ChannelPictures.keep(now.channelId!!, value!!)
                                 android.util.Log.i("NeonYouTube", "player: channel picture for $bare from YouTube's search")
                             }
                         }

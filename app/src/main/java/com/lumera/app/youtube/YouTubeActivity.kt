@@ -683,7 +683,7 @@ class YouTubeActivity : ComponentActivity() {
                     model.dropWhere { YtLocalLists.channelTurnedDown(it) }
                     YtPlayback.channelTurnedDown()
                     android.util.Log.i("NeonYouTube", "card menu: channel $name turned down")
-                    model.toast("Got it: $name won't be recommended on this TV (Library lets it back)")
+                    model.toast("Got it: $name won't be recommended. Library lets it back")
                     // (signed in, YouTube is told too, so its own feeds leave the channel out on
                     // every screen of the account; function critic round 40)
                     if (YtEngine.account.value != null && video.raw?.feedbackToken2 != null) lifecycleScope.launch {
@@ -697,7 +697,9 @@ class YouTubeActivity : ComponentActivity() {
                 YtLocalLists.turnDownChannel(video, false)
                 model.channelLetBack()
                 android.util.Log.i("NeonYouTube", "card menu: channel $name let back")
-                model.toast("$name can be recommended again")
+                // (signed in, YouTube's own word for the account is not taken back from here: said so;
+                // function critic round 41)
+                model.toast(if (YtEngine.account.value != null) "$name can be recommended again here. Your YouTube account keeps its own choice" else "$name can be recommended again")
             }
             com.lumera.app.youtube.ui.CardAction.Restore -> {
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, false)
@@ -914,7 +916,13 @@ class YouTubeActivity : ComponentActivity() {
             return
         }
         when (video.kind) {
-            YtVideo.Kind.Channel -> model.push(YtScreen.Channel(video.channelId ?: video.id, video.title, video.thumb))
+            // (Neon Tokyo OS: a channel turned down by its name alone has no page to open: its name
+            // searched instead; function critic round 41 found a broken page)
+            YtVideo.Kind.Channel -> if (NeonOs.active && video.channelId == null && video.id.startsWith("name:")) {
+                model.searchQuery.value = video.title
+                model.openSearch(music = false)
+                model.search(video.title)
+            } else model.push(YtScreen.Channel(video.channelId ?: video.id, video.title, video.thumb))
             YtVideo.Kind.Playlist -> model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST")) { YtEngine.open(video) })
             else -> {
                 if (!video.playable) {
