@@ -654,7 +654,18 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast("Taken out of Liked on this TV")
             }
             com.lumera.app.youtube.ui.CardAction.Party -> if (YtParty.info.value == null) YtParty.start(this) else model.partySheet.value = true
-            com.lumera.app.youtube.ui.CardAction.PagePlay, com.lumera.app.youtube.ui.CardAction.PageShuffle,
+            // (Neon Tokyo OS: "Your mix" shuffled, its songs dealt in a fresh order: function critic round 41)
+            com.lumera.app.youtube.ui.CardAction.PageShuffle -> if (NeonOs.active && video.id == MusicListens.MIX_ID) {
+                val songs = MusicListens.mixSongs().shuffled()
+                if (songs.isEmpty()) model.toast("Your mix needs a few songs played first") else {
+                    android.util.Log.i("NeonYouTube", "your mix: ${songs.size} songs shuffled")
+                    mini.value = false
+                    miniGrowing.value = false
+                    YtPlayback.playMix(this, songs)
+                    model.push(YtScreen.NowPlaying)
+                }
+            } else playPageFromCard(video, action)
+            com.lumera.app.youtube.ui.CardAction.PagePlay,
             com.lumera.app.youtube.ui.CardAction.PagePlayNext, com.lumera.app.youtube.ui.CardAction.PageAddToQueue,
             com.lumera.app.youtube.ui.CardAction.PageRadio -> playPageFromCard(video, action)
             com.lumera.app.youtube.ui.CardAction.ClearQueue -> {

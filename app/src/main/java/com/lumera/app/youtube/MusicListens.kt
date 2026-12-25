@@ -475,14 +475,34 @@ internal object MusicListens {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 400
     }
 
+    // (kept on the box, so the picks made after a restart count a duet as its lead's too:
+    // function critic round 41)
+    @Volatile private var duetsRead = false
+
+    private fun readDuets() {
+        if (duetsRead) return
+        val ctx = app ?: return
+        duetsRead = true
+        runCatching {
+            val o = JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("duets", "{}") ?: "{}")
+            synchronized(duets) { o.keys().forEach { k -> if (k !in duets) duets[k] = o.optString(k) } }
+        }
+    }
+
     internal fun learnDuet(written: String, lead: String) {
         val key = written.lowercase().filter { it.isLetterOrDigit() }
         if (key.length < 4 || lead.isBlank() || key == lead.lowercase().filter { it.isLetterOrDigit() }) return
-        synchronized(duets) { duets[key] = lead }
+        readDuets()
+        val fresh = synchronized(duets) { (duets.put(key, lead) != lead) }
+        if (fresh) app?.let { ctx ->
+            val json = synchronized(duets) { JSONObject().apply { duets.forEach { (k, v) -> put(k, v) } }.toString() }
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("duets", json).apply()
+        }
     }
 
     internal fun leadArtist(name: String): String {
         if (com.lumera.app.os.NeonOs.active) {
+            readDuets()
             val key = name.substringBefore(" - Topic").lowercase().filter { it.isLetterOrDigit() }
             synchronized(duets) { duets[key] }?.let { return it }
         }
@@ -508,7 +528,13 @@ internal object MusicListens {
     fun mixCard(row: YtRow): YtVideo {
         mixShown = row.items.filter { it.id != MIX_ID && it.playable }
         val who = row.items.filter { it.id != MIX_ID }.map { leadArtist(it.channel) }.filter { it.isNotBlank() }.distinctBy { it.lowercase().filter { c -> c.isLetterOrDigit() } }.take(2)
-        val sub = when (who.size) { 0 -> "Endless, from what you play"; 1 -> "${who[0]} and more"; else -> "${who[0]}, ${who[1]} and more" }
+        // (one artist named, its line fitting the card's one line: two were cut word by word to
+        // "Mix · A, B…"; a long name stands alone; looks critic round 41)
+        val sub = when {
+            who.isEmpty() -> "Endless, from what you play"
+            who[0].length <= 10 -> "${who[0]} and more"
+            else -> who[0]
+        }
         return YtVideo(
             // (its kind first on its line, as every music card's: "Mix · A, B and more"; looks critic round 40)
             id = MIX_ID, title = "Your mix", subtitle = "Mix \u00B7 $sub", channel = "", channelId = null, thumb = row.items.firstOrNull { it.id != MIX_ID }?.thumb,
@@ -521,7 +547,22 @@ internal object MusicListens {
     fun mixCovers(): List<String> = mixShown.take(12).mapNotNull { CoverArt.known(it) ?: it.thumb?.takeIf { t -> t.isNotBlank() } }.distinct().take(4)
 
     /** The songs "Your mix" starts with: the Quick picks as the shelf shows them (as last made when it showed none). */
-    fun mixSongs(): List<YtVideo> = mixShown.filter { it.id !in HomeRows.dropped }.ifEmpty { picksRow?.items.orEmpty().filter { it.id != MIX_ID && it.playable } }
+    fun mixSongs(): List<YtVideo> {
+        val picks = mixShown.filter { it.id !in HomeRows.dropped }.ifEmpty { picksRow?.items.orEmpty().filter { it.id != MIX_ID && it.playable } }
+        // (with songs of one's own among them, one in three: liked here, and the songs heard of the
+        // artists played most, as YouTube Music's own mix holds what one plays as well as what is
+        // new; it held none of them; function critic round 41)
+        val nope = disliked()
+        val counts = plays().entries.groupBy({ artistKeyOf(it.key) }, { it.value }).mapValues { it.value.sum() }
+        val mine = (liked().take(30) + all().filter { (counts[artistKeyOf(it.channel)] ?: 0) >= 2 }.take(40))
+            .filter { it.playable && it.id !in nope && it.id !in HomeRows.dropped && picks.none { p -> p.id == it.id } }
+            .distinctBy { it.id }.shuffled().take((picks.size / 2).coerceAtLeast(2))
+        if (mine.isEmpty()) return picks
+        val out = ArrayList<YtVideo>(picks.size + mine.size)
+        var m = 0
+        picks.forEachIndexed { i, v -> out += v; if (i % 2 == 1 && m < mine.size) out += mine[m++] }
+        return out
+    }
 
     internal fun sameArtist(a: String, b: String): Boolean = artistNames(a).let { x -> x.isNotEmpty() && artistNames(b).any { it in x } }
 
