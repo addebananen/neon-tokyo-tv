@@ -60,6 +60,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -83,7 +85,15 @@ import com.lumera.app.youtube.SignInStep
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Neon Tokyo OS: the account page's parts, one chip each over its rows ([accountParts]). */
+internal enum class AccountPart(val title: String) { Accounts("Accounts"), Phone("Phone"), History("History"), Playback("Playback"), Skipping("Skipping") }
+
+/** The parts shown: a guest has no phone to link and no history to look after here. */
+internal fun accountParts(guest: Boolean): List<AccountPart> =
+    AccountPart.values().filter { !guest || (it != AccountPart.Phone && it != AccountPart.History) }
+
 /** The account tab: who is signed in, and the YouTube mode's settings. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     val context = LocalContext.current
@@ -101,16 +111,45 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     // (said once it is on screen: the CI walk reads it when the screen's text can't be read)
     if (os) androidx.compose.runtime.LaunchedEffect(Unit) { android.util.Log.i("NeonYouTube", "account page shown") }
-    Column(Modifier.fillMaxSize()) {
+    // (Neon Tokyo OS: five short parts under chips, the one in focus shown, never one list of
+    // twenty-eight rows to go down through: gap critic, 25 Dec)
+    val parts = remember(guest) { accountParts(guest) }
+    var partName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(AccountPart.Accounts.name) }
+    val part = parts.firstOrNull { it.name == partName } ?: AccountPart.Accounts
+    val chips = remember { AccountPart.values().associateWith { FocusRequester() } }
+    val partIn = remember { Animatable(1f) }
+    if (os) LaunchedEffect(part) {
+        android.util.Log.i("NeonYouTube", "account: ${part.title}")
+        list.scrollToItem(0)
+        partIn.snapTo(0f)
+        partIn.animateTo(1f, tween(220))
+    }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun on(p: AccountPart) = !os || part == p
+    // (from the menu to the chip of the part shown, whatever row stands level with it)
+    Column(Modifier.fillMaxSize().then(if (os) Modifier.focusProperties { enter = { chips.getValue(part) } }.focusGroup() else Modifier)) {
     // (the page's title as every page's, not one more eyebrow over the groups' eyebrows: looks
     // critic round 25 read "ACCOUNT" and "YOUR PHONE" as two headings in one, m-118)
     if (os) Text("Account", style = YtType.headline(28.sp), modifier = Modifier.padding(start = Yt.Gutter, top = 40.dp, bottom = 4.dp))
-    val listMod = if (os) Modifier.weight(1f).accountFades({ list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }, { list.canScrollForward }) else Modifier.weight(1f)
+    if (os) Row(
+        Modifier.padding(start = Yt.Gutter, top = 10.dp)
+            .focusProperties { enter = { chips.getValue(part) } }
+            .focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        parts.forEach { p ->
+            TextChip(p.title, lit = p == part, chosen = p == part,
+                modifier = Modifier.focusRequester(chips.getValue(p)).onFocusChanged { if (it.isFocused && partName != p.name) partName = p.name }) {
+                focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+            }
+        }
+    }
+    val listMod = if (os) Modifier.weight(1f).graphicsLayer { alpha = partIn.value; translationY = (1f - partIn.value) * 10.dp.toPx() }.accountFades({ list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }, { list.canScrollForward }) else Modifier.weight(1f)
     val body: @Composable () -> Unit = {
-    LazyColumn(state = list, modifier = listMod, contentPadding = PaddingValues(start = Yt.Gutter, end = 160.dp, top = if (os) 12.dp else 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
+    LazyColumn(state = list, modifier = listMod, contentPadding = PaddingValues(start = Yt.Gutter, end = 160.dp, top = if (os) 8.dp else 48.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (on(AccountPart.Accounts)) item {
             if (!os) Text(osEn("KONTO", "ACCOUNT"), style = YtType.eyebrow(12.sp))
-            Row(Modifier.padding(top = 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = if (os) 0.dp else 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (account?.avatar != null) {
                     AsyncImage(account.avatar, null, Modifier.size(72.dp).clip(CircleShape))
                     Spacer(Modifier.width(20.dp))
@@ -136,27 +175,26 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 if (guest) com.lumera.app.youtube.YtGuest.end() else com.lumera.app.youtube.YtGuest.start()
             }
         }
-        if (os && (guest || account != null)) item(key = "guest") { guestRow() }
-        if (!guest) item {
+        if (os && on(AccountPart.Accounts) && (guest || account != null)) item(key = "guest") { guestRow() }
+        if (!guest && on(AccountPart.Accounts)) item {
             SettingRow(if (account == null) osEn("Logga in med Google", "Sign in with Google") else osEn("Lägg till ett konto", "Add an account"), osEn("Med en kod på youtube.com/activate", "With a code at youtube.com/activate"), accent = account == null, opens = true) {
                 model.push(YtScreen.SignIn)
             }
         }
-        if (os && !guest && account == null) item(key = "guest") { guestRow() }
-        if (!guest) accounts.filter { !it.selected }.forEach { other ->
+        if (os && on(AccountPart.Accounts) && !guest && account == null) item(key = "guest") { guestRow() }
+        if (!guest && on(AccountPart.Accounts)) accounts.filter { !it.selected }.forEach { other ->
             item(key = "acc-${other.email}") {
                 SettingRow(osEn("Byt till ${other.name}", "Switch to ${other.name}"), other.email) {
                     scope.launch { YtEngine.switchAccount(other.email); model.resetAll(); rev++ }
                 }
             }
         }
-        if (account != null) item {
+        if (account != null && on(AccountPart.Accounts)) item {
             SettingRow(osEn("Logga ut", "Sign out"), account.email) { scope.launch { YtEngine.signOut(); model.resetAll(); rev++ } }
         }
 
         // Neon Tokyo OS: the YouTube app on a phone plays here (Cast, or linked with the TV code)
-        if (com.lumera.app.os.NeonOs.active && !guest) {
-            item { Group(osEn("MOBILEN", "YOUR PHONE")) }
+        if (com.lumera.app.os.NeonOs.active && !guest && on(AccountPart.Phone)) {
             item {
                 val on = com.lumera.app.youtube.YtCast.isOn(context).also { rev }
                 ToggleRow(osEn("Syns under Casta i YouTube-appen", "Show up under Cast in the YouTube app"), osEn("Mobiler på samma wifi väljer boxen som en TV", "Phones on the same Wi-Fi pick the box like a TV"), on) {
@@ -170,8 +208,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
 
         // Neon Tokyo OS: what the TV keeps of what is watched and heard here, paused or let go, as
         // YouTube's own history settings have it (function critic round 21 found no way to either)
-        if (com.lumera.app.os.NeonOs.active && !guest) {
-            item { Group("ON THIS TV") }
+        if (com.lumera.app.os.NeonOs.active && !guest && on(AccountPart.History)) {
             item {
                 ToggleRow("Keep history on this TV", "Videos watched, songs heard and searches, for History, Listen again and Quick picks", settings.keepHistory.also { rev }) {
                     settings.keepHistory = !settings.keepHistory; rev++
@@ -200,13 +237,13 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
 
-        item { Group("SPONSORBLOCK") }
-        item {
-            ToggleRow(osEn("Hoppa över segment", "Skip segments"), osEn("Sponsorer och liknande hoppas över automatiskt", "Sponsors and similar are skipped automatically"), settings.sponsorBlock.also { rev }) {
+        if (!os) item { Group("SPONSORBLOCK") }
+        if (on(AccountPart.Skipping)) item {
+            ToggleRow(osEn("Hoppa över segment", "Skip segments"), osEn("Sponsorer och liknande hoppas över automatiskt", if (os) "Sponsors and similar are skipped automatically, as SponsorBlock\u2019s viewers marked them" else "Sponsors and similar are skipped automatically"), settings.sponsorBlock.also { rev }) {
                 settings.sponsorBlock = !settings.sponsorBlock; rev++
             }
         }
-        YtSettings.CATEGORIES.forEach { (key, label) ->
+        if (on(AccountPart.Skipping)) YtSettings.CATEGORIES.forEach { (key, label) ->
             item(key = "sb-$key") {
                 val on = key in settings.skipCategories.also { rev }
                 ToggleRow(label, null, on, enabled = settings.sponsorBlock) {
@@ -216,7 +253,8 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             }
         }
 
-        item { Group(osEn("UPPSPELNING", "PLAYBACK")) }
+        if (!os) item { Group(osEn("UPPSPELNING", "PLAYBACK")) }
+        if (on(AccountPart.Playback)) {
         item {
             val current = YtSettings.QUALITIES.firstOrNull { it.first == settings.maxHeight.also { rev } } ?: YtSettings.QUALITIES.first()
             SettingRow(osEn("Högsta kvalitet", "Highest quality"), current.second) {
@@ -239,6 +277,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                 osEn("Motorn kommer från SmartTube (GPL-3.0) och uppdateras automatiskt. Premium gäller som vanligt: ingen reklam blockeras här.", "The engine comes from SmartTube (GPL-3.0) and updates itself. Premium works as usual: no ads are blocked here."),
                 style = Yt.body(12.sp, Yt.Muted), modifier = Modifier.padding(top = 24.dp)
             )
+        }
         }
     }
     }

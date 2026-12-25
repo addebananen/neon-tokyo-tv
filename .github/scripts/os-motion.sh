@@ -1485,7 +1485,7 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab acc
 sleep 4
 # (asked once more when the tab didn't change: run 658 stayed on the Library)
 # (the page's own log line counts too: run 669 showed the page while the screen's text dump failed)
-account_up() { [ "$(yt_log | grep -c "account page shown" || true)" -gt "${acc_before:-0}" ] || screen_has "YOUR PHONE"; }
+account_up() { [ "$(yt_log | grep -c "account page shown" || true)" -gt "${acc_before:-0}" ] || screen_has "Skipping"; }
 if ! account_up; then
   sleep 3
   if ! account_up; then
@@ -1494,11 +1494,18 @@ if ! account_up; then
     account_up || echo "::warning::The account tab never opened from its intent"
   fi
 fi
+# (Right goes to the chip of the part shown; each chip shows its part as it takes the focus, and
+# Down goes into it: History is the third, its first Clear row two Downs in, never pressed)
 key DPAD_RIGHT; sleep 1.5
 yshot yt-account
-key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
+key DPAD_RIGHT; sleep 0.6
+key DPAD_RIGHT; sleep 0.6
+key DPAD_DOWN DPAD_DOWN; sleep 1.5
 yshot yt-account-tv
-screen_has "ON THIS TV" || echo "::warning::The YouTube account page showed no ON THIS TV settings"
+{ yt_log | grep -q "account: History" || screen_has "Keep history on this TV"; } || echo "::warning::The YouTube account page showed no History part"
+key DPAD_UP; sleep 0.4; key DPAD_UP; sleep 0.8
+key DPAD_RIGHT; sleep 1.5
+yshot yt-account-playback
 key BACK; sleep 1
 
 # Guest mode: its row under Sign in; Home then says so beside its name, the Library is empty of
@@ -1507,6 +1514,7 @@ key BACK; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
 sleep 3
 key DPAD_RIGHT; sleep 1
+key DPAD_DOWN; sleep 0.6
 key DPAD_DOWN; sleep 0.8
 key DPAD_CENTER
 for i in $(seq 1 15); do yt_log | grep -q "guest: has the TV" && break; sleep 1; done
@@ -1520,6 +1528,7 @@ if yt_log | grep -q "guest: has the TV"; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
   sleep 3
   key DPAD_RIGHT; sleep 1
+  key DPAD_DOWN; sleep 0.8
   yshot yt-guest-account
   key DPAD_CENTER
   for i in $(seq 1 15); do yt_log | grep -q "guest: gone" && break; sleep 1; done
