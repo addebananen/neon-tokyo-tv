@@ -32,6 +32,27 @@ class HomeLeadTest {
     }
 
     @Test
+    fun whatIsNearlyOverDoesNotHideTheEpisodeAfterIt() {
+        val rows = listOf(row("Recommended", v("a")))
+        val over = v("r", 97); val ep = v("e", title = "Harbour Days Ep. 6")
+        assertEquals(ep.id, lead(rows, HomeExtras(resume = row("Continue watching", over, ep)), next = setOf(ep.id))!!.video.id)
+        assertEquals(id("h"), lead(rows, HomeExtras(resume = row("Continue watching", over, v("h", 40))))!!.video.id)
+    }
+
+    @Test
+    fun anEveningGoesOnWhereItWasLeft() {
+        val run = listOf("a", "b", "c", "d")
+        // the third half seen: that one; seen to its end: the one after it
+        assertEquals(2, YtEvening.place(run, { it in setOf("a", "b", "c") }, { it in setOf("a", "b") }))
+        assertEquals(3, YtEvening.place(run, { it in setOf("a", "b", "c") }, { it in setOf("a", "b", "c") }))
+        assertNull(YtEvening.place(run, { true }, { true }))
+        // (one further on picked first, then the evening gone on with: from the one last watched, past those seen)
+        assertEquals(1, YtEvening.place(run, { it in setOf("b", "d") }, { it == "d" }, { if (it == "b") 9L else 5L }))
+        assertEquals(2, YtEvening.place(run, { it in setOf("b", "d") }, { it in setOf("b", "d") }, { if (it == "b") 9L else 5L }))
+        assertNull(YtEvening.place(run, { false }, { false }))
+    }
+
+    @Test
     fun thenOnesChannelsLiveThenTheirNewest() {
         val rows = listOf(row("Recommended", v("a")))
         val live = v("l", live = true); val new = v("n", sub = "4K views \u2022 3 hours ago"); val old = v("o")

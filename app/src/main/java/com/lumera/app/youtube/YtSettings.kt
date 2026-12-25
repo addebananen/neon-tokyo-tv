@@ -6,7 +6,31 @@ import android.content.SharedPreferences
 import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment
 
 /** The YouTube mode's own choices, kept on the TV. */
-class YtSettings private constructor(private val prefs: SharedPreferences) {
+class YtSettings private constructor(private val own: SharedPreferences, private val guests: SharedPreferences) {
+
+    /** Where they are read and written: a guest's own copy while one has the TV ([YtGuest]). */
+    private val prefs: SharedPreferences get() = if (YtGuest.has()) guests else own
+
+    /**
+     * Neon Tokyo OS: a guest comes: they begin with the choices as they are, and what they change
+     * (Autoplay, captions, the quality, the fade between songs) goes with them (function critic
+     * round 45: a guest's captions stayed on for the owner).
+     */
+    fun forGuest() {
+        val e = guests.edit().clear()
+        own.all.forEach { (k, v) ->
+            if (k.endsWith(KEY_HISTORY)) return@forEach
+            when (v) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is Float -> e.putFloat(k, v)
+                is String -> e.putString(k, v)
+                is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toSet())
+            }
+        }
+        e.apply()
+    }
 
     /** SponsorBlock: which kinds of segment are skipped by themselves. */
     var skipCategories: Set<String>
@@ -125,8 +149,12 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getString(YtGuest.key(KEY_HISTORY), "").orEmpty().split('\u001F').filter { it.isNotBlank() }
         set(value) = prefs.edit().putString(YtGuest.key(KEY_HISTORY), value.take(MAX_HISTORY).joinToString("\u001F")).apply()
 
-    /** What a guest searched for, let go ([YtGuest]; [pre]: how a guest's keys begin). */
-    fun wipeGuest(pre: String) = prefs.edit().remove(pre + KEY_HISTORY).apply()
+    /** What a guest chose and searched for, let go ([YtGuest]). */
+    fun wipeGuest() {
+        guests.edit().clear().apply()
+        // (searches kept beside the owner's by a guest before the guests' choices had a set of their own)
+        own.edit().remove("guest_$KEY_HISTORY").apply()
+    }
 
     /**
      * Neon Tokyo OS: whether the TV keeps what is watched and heard here (History on this TV, the
@@ -192,7 +220,10 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
 
         @Volatile private var instance: YtSettings? = null
         fun get(context: Context): YtSettings = instance ?: synchronized(this) {
-            instance ?: YtSettings(context.applicationContext.getSharedPreferences("neon_youtube", Context.MODE_PRIVATE)).also { instance = it }
+            instance ?: YtSettings(
+                context.applicationContext.getSharedPreferences("neon_youtube", Context.MODE_PRIVATE),
+                context.applicationContext.getSharedPreferences("guest_neon_youtube", Context.MODE_PRIVATE)
+            ).also { instance = it }
         }
     }
 }

@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,10 +57,12 @@ import com.lumera.app.youtube.HomeLead
  * buttons take the focus.
  */
 @Composable
-internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -> Unit, onSomething: (() -> Unit)?, onFocused: () -> Unit) {
+internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -> Unit, onSomething: (() -> Unit)?, onFocused: () -> Unit, goOn: String? = null, onGoOn: () -> Unit = {}) {
     val v = lead.video
     // (with Play in focus the picture grows into the player, as a card's does: [YtFlight])
     var playLit by remember(v.id) { mutableStateOf(false) }
+    var goLit by remember(v.id) { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     // (what Home leads with is what is most likely played: its streams are asked for as it shows)
     androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(1_200); com.lumera.app.youtube.YtPlayback.warm(v) }
     LeadFrame(lead, v.title.let { playerTitle(it) }, picture = {
@@ -82,17 +86,24 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
                 }
         ) {
             AsyncImage(
-                stills[tried], null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                // (its card's small still at once where it is in memory, the large one over it)
+                remember(v.id, tried) {
+                    coil.request.ImageRequest.Builder(context).data(stills[tried])
+                        .apply { v.thumb?.takeIf { it.isNotBlank() }?.let { placeholderMemoryCacheKey(it) } }.crossfade(260).build()
+                },
+                null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 onError = { if (tried < stills.lastIndex) tried++ },
                 // (YouTube's grey "no picture" is 120 x 90: the next still)
                 onSuccess = { s -> picKey[0] = s.result.memoryCacheKey; if (s.result.drawable.intrinsicWidth == 120 && tried < stills.lastIndex) tried++ }
             )
         }
-    }, words = 0.52f) {
+    }, words = 0.52f, hint = if (!holdHintOn.value) null else if (playLit) "Hold OK: play next, save" else if (goLit && onSomething != null) "Hold OK: deal a new evening" else null) {
         val word = when (lead.kind) { HomeLead.Kind.Resume -> "Resume"; HomeLead.Kind.Live -> "Watch live"; else -> "Play" }
         // (OK held on them opens the video's own menu, as on its card in a row)
-        LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null, onHold = { YtCardMenu.ask(v) }, onLit = { playLit = it }, onClick = onPlay)
-        if (onSomething != null) LeadChip("Play something", Icons.Rounded.Shuffle, null, onFocused, last = true, onHold = null, onClick = onSomething)
+        LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null && goOn == null, onHold = { YtCardMenu.ask(v) }, onLit = { playLit = it }, onClick = onPlay)
+        // (an evening dealt before and not over goes on; OK held deals a new one: function critic round 45)
+        if (goOn != null) LeadChip(goOn, Icons.AutoMirrored.Rounded.PlaylistPlay, null, onFocused, last = true, onHold = onSomething, onLit = { goLit = it }, onClick = onGoOn)
+        else if (onSomething != null) LeadChip("Play something", Icons.Rounded.Shuffle, null, onFocused, last = true, onHold = null, onClick = onSomething)
     }
 }
 
@@ -133,11 +144,15 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
 
 /** The lead card's plate, its words ([words] of its width) and its buttons over [picture]. */
 @Composable
-private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable BoxScope.() -> Unit, words: Float, buttons: @Composable RowScope.() -> Unit) {
+private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable BoxScope.() -> Unit, words: Float, hint: String? = null, buttons: @Composable RowScope.() -> Unit) {
     val v = lead.video
+    // (with no network it stands back as every card does that needs one)
+    val away = com.lumera.app.youtube.YtPlayback.offline.collectAsState().value && lead.kind != HomeLead.Kind.Session && com.lumera.app.youtube.YtAhead.news.collectAsState().value.let { !com.lumera.app.youtube.YtAhead.ready(v.id) }
+    val dim by androidx.compose.animation.core.animateFloatAsState(if (away) 0.55f else 1f, androidx.compose.animation.core.tween(260), label = "leadAway")
     Box(
         Modifier
             .padding(start = LocalYtGutter.current, end = 55.dp, top = 2.dp, bottom = 4.dp)
+            .graphicsLayer { alpha = dim }
             .fillMaxWidth()
             .height(212.dp)
             .clip(RoundedCornerShape(22.dp))
@@ -152,7 +167,9 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable B
                 Text(lead.why.uppercase(), style = YtType.eyebrow(11.sp), maxLines = 1)
             }
             CutText(title, style = YtType.headline(24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-            if (lead.facts.isNotBlank()) CutText(lead.facts, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+            // (what holding OK does, in its place the first visits, as on a card in a row)
+            if (hint != null) Text(hint, style = Yt.body(14.sp, Color.White, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+            else if (lead.facts.isNotBlank()) FactsText(lead.facts, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), content = buttons)
         }
         // How far one got, along the card's foot

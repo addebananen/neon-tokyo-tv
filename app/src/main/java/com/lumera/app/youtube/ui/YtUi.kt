@@ -96,6 +96,8 @@ internal fun holdHintFits(v: YtVideo): Boolean =
     v.playable && !v.isShorts && (v.channel.isNotBlank() || v.subtitle.isNotBlank()) &&
         v.id != com.lumera.app.youtube.MusicListens.MIX_ID && v.id != com.lumera.app.youtube.YtSession.CARD && !v.id.startsWith(com.lumera.app.youtube.MusicListens.ARTIST_MIX)
 val LocalFocusSink = androidx.compose.runtime.staticCompositionLocalOf<(FocusRequester) -> Unit> { {} }
+/** Neon Tokyo OS: how wide a row's lying cards are where it stands among others of a size of their own (the search's grid). */
+internal val LocalYtCardWidth = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
 /** False while a screen (a video, the music, a channel) covers the tabs: loops under it pause. */
 val LocalTabsShown = androidx.compose.runtime.compositionLocalOf { true }
 
@@ -426,7 +428,7 @@ fun YtCard(
     val listPageNow = LocalYtListPage.current
     val lift by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lift")
     val channel = video.kind == YtVideo.Kind.Channel
-    val width = if (vertical) Yt.ShortCard else if (square || channel) Yt.SquareCard else Yt.CardWidth
+    val width = if (vertical) Yt.ShortCard else if (square || channel) Yt.SquareCard else LocalYtCardWidth.current ?: Yt.CardWidth
     val ratio = if (vertical) 9f / 16f else if (square || channel) 1f else 16f / 9f
     // Songs show their album's cover, looked up once, instead of a frame of their video
     val cover by if (square && !channel && com.lumera.app.youtube.CoverArt.wanted(video)) {
@@ -435,6 +437,13 @@ fun YtCard(
         }
     } else remember { mutableStateOf<String?>(null) }
     val cardShape = if (channel) CircleShape else RoundedCornerShape(Yt.CardCorner)
+    // Neon Tokyo OS: with no network, what needs it stands back; what is on this TV does not
+    val away = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtPlayback.offline.collectAsState().value
+    // (looked at again as the buffer opens and songs come onto it; a playlist kept on this TV opens without it)
+    val needsNet = away && video.id != com.lumera.app.youtube.YtSession.CARD && !video.id.startsWith(com.lumera.app.youtube.YtLocalLists.CARD) &&
+        com.lumera.app.youtube.YtAhead.news.collectAsState().value.let { !com.lumera.app.youtube.YtAhead.ready(video.id) }
+    val dim = animateFloatAsState(if (needsNet) (if (focused) 0.7f else 0.45f) else 1f, tween(260), label = "away")
+    val dimmed by remember { androidx.compose.runtime.derivedStateOf { dim.value < 1f } }
     val density = LocalDensity.current
     val context = LocalContext.current
     val pxW = with(density) { width.roundToPx() }
@@ -466,6 +475,8 @@ fun YtCard(
     Column(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier.width(width))
+            // (each part dimmed as it is drawn, no buffer of the card's own size: it cut the focus's ring)
+            .then(if (needsNet || dimmed) Modifier.graphicsLayer { alpha = dim.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha } else Modifier)
             .focusRequester(selfRequester)
             .onFocusChanged {
                 if (it.isFocused != focused) {
@@ -931,7 +942,7 @@ fun YtRowView(
                 .osLeadingFade(clearUntil = gutter - Yt.CardGap, opaqueAt = gutter - 5.dp)
                 .osTrailingFade(gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
             contentPadding = PaddingValues(start = gutter, end = gutter, top = if (com.lumera.app.os.NeonOs.active) 12.dp else 8.dp, bottom = 8.dp), // (the ring clear of the row's name over it: looks critic round 44, m-171)
-            horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else Yt.CardGap)
+            horizontalArrangement = Arrangement.spacedBy(if (vertical) 12.dp else if (LocalYtCardWidth.current != null) 16.dp else Yt.CardGap)
         ) {
             // (Neon Tokyo OS: Right at the row's end stays there, as on YouTube's TV app: run 636's
             // walk left the row for the header's search pill, where OK opened the search; function
@@ -1155,6 +1166,21 @@ internal fun CutText(
     )
 }
 
+/**
+ * Neon Tokyo OS: a line of facts, "Red Arcade · 22M views · 2y ago": one that doesn't fit gives up its
+ * last fact whole, never half of it ("22M views…"; looks critic round 45). The first alone is cut as any.
+ */
+@Composable
+internal fun FactsText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val parts = remember(text) { text.split("\u00B7").map { it.trim() }.filter { it.isNotEmpty() } }
+    var kept by remember(text) { androidx.compose.runtime.mutableIntStateOf(parts.size) }
+    if (kept <= 1) CutText(parts.firstOrNull().orEmpty(), style = style, maxLines = 1, modifier = modifier)
+    else Text(
+        parts.take(kept).joinToString("  \u00B7  "), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier,
+        onTextLayout = { r -> if (r.lineCount > 0 && r.isLineEllipsized(0) && kept > 1) kept-- }
+    )
+}
+
 /** The marks taken off a cut line's end before its dots, with the spaces round them. */
 private const val CUT_TRIM = "\u00B7-|,:;/&([\u3010.\u2013\u2014+\u300C\u300E"
 
@@ -1191,6 +1217,12 @@ internal fun cutAtWord(text: String, lineStart: Int, end: Int): String? {
     // round 32 found a comma before the dots, m-91/m-92)
     val head = text.substring(0, stop).trimEnd { it.isWhitespace() || it in CUT_TRIM }
     if (head.isEmpty()) return null
+    // (a bracket that ends the name, taken off whole: the name is whole without it, so it ends as
+    // one, no dots; looks critic round 45)
+    if (stop == open && (inBracket || opensLine)) {
+        val close = text.indexOfAny(charArrayOf(')', ']', '\u3011', '\uFF09'), open)
+        if (close >= 0 && text.substring(close + 1).isBlank() && head.last() !in ".,") return head
+    }
     // (cut mid-word with nowhere to go back to, and nothing to take off: as the line cut itself)
     if (!atSpace && stop == e && head.length == e) return null
     return head + "\u2026"

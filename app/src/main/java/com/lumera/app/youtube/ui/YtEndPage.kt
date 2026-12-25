@@ -261,11 +261,27 @@ internal fun BoxScope.YtEndPage(
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { lit[0] = null; inRow[0] = false } }
 }
 
+/**
+ * The page's pictures asked for while the video still plays, [next] large and the cards' own, so the
+ * page comes with them: it stood with empty plates for a second (looks critic round 45).
+ */
+internal fun warmEndPage(context: android.content.Context, next: YtVideo?, upNext: List<YtVideo>) {
+    val (hero, cards) = endPicks(next, upNext)
+    val loader = coil.Coil.imageLoader(context)
+    val px = context.resources.displayMetrics.density
+    hero?.let { loader.enqueue(coil.request.ImageRequest.Builder(context).data("https://i.ytimg.com/vi/${it.id}/maxresdefault.jpg").size((660 * px).toInt(), (372 * px).toInt()).build()) }
+    (listOfNotNull(hero) + cards).forEach { v ->
+        val w = (Yt.CardWidth.value * px).toInt()
+        v.thumb?.takeIf { it.isNotBlank() }?.let { loader.enqueue(coil.request.ImageRequest.Builder(context).data(it).size(w, w * 9 / 16).build()) }
+    }
+}
+
 /** The hero's large picture in the page's top right corner, melting away to the left and below. */
 @Composable
 private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float) {
     val stills = remember(v.id) { listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
     var tried by remember(v.id) { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     Box(
         Modifier
             .align(Alignment.TopEnd)
@@ -279,7 +295,12 @@ private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float) {
             }
     ) {
         AsyncImage(
-            stills[tried], null, contentScale = ContentScale.Crop,
+            // (its card's small still at once where it is in memory, the large one over it)
+            remember(v.id, tried) {
+                coil.request.ImageRequest.Builder(context).data(stills[tried])
+                    .apply { v.thumb?.takeIf { it.isNotBlank() }?.let { placeholderMemoryCacheKey(it) } }.crossfade(260).build()
+            },
+            null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer { val s = 1.05f - 0.05f * shown(); scaleX = s; scaleY = s },
             onError = { if (tried < stills.lastIndex) tried++ },
             // (YouTube's grey "no picture" is 120 x 90: the next still)

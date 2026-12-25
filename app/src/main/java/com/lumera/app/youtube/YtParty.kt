@@ -64,6 +64,8 @@ object YtParty {
     private const val ROOM_HOURS = 12L
     /** A party with nobody around and nothing playing for this long closes by itself. */
     private const val IDLE_END_MS = 3 * 60 * 60_000L
+    /** Neon Tokyo OS: and one whose music plays on with no phone and no key for this long. */
+    private const val ALONE_END_MS = 6 * 60 * 60_000L
     private const val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
     /** A cover a phone may send with a song: Google's own picture hosts only, nothing else is loaded. */
     private val COVER = Regex("""^https://(lh3\.googleusercontent\.com|yt3\.ggpht\.com|yt3\.googleusercontent\.com|i\.ytimg\.com)/[A-Za-z0-9_\-./=?&%]{1,400}$""")
@@ -129,6 +131,12 @@ object YtParty {
     private val lists = LinkedHashMap<String, YtVideo>()
     private var lastSkipAt = 0L
     private var lastActivityAt = 0L
+    /** The last time anyone was heard of: a guest's phone, or the host's remote ([YtNight]). Music playing is no one. */
+    @Volatile private var someoneAt = 0L
+    /** How long since a guest's phone was last heard of (while there is a party). */
+    fun quietFor(): Long = System.currentTimeMillis() - someoneAt
+    /** The host is here: a key pressed ([YtNight.touched]). */
+    fun hostHere() { someoneAt = System.currentTimeMillis() }
     private var watched: Player? = null
 
     /** Play, pause and jumps on the TV reach the phones at once, not with the next 15-second update. */
@@ -182,6 +190,7 @@ object YtParty {
         )
         _info.value = info
         lastActivityAt = System.currentTimeMillis()
+        someoneAt = lastActivityAt
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = s
         // A random client id: public brokers can list who is connected, and the room code must not show there
@@ -438,9 +447,13 @@ object YtParty {
      */
     private fun keepRoom(ctx: Context) {
         val now = System.currentTimeMillis()
-        if (YtPlayback.playerOrNull?.isPlaying == true || activeGuests().isNotEmpty()) lastActivityAt = now
-        if (now - lastActivityAt > IDLE_END_MS) {
-            Log.i("NeonYouTube", "party closed after three quiet hours")
+        if (activeGuests().isNotEmpty()) someoneAt = now
+        // (a radio never ends by itself: the music alone holds the room open for six hours with no
+        // phone and no key, not for days with last night's code; function critic round 45)
+        val held = YtPlayback.playerOrNull?.isPlaying == true && (!NeonOs.active || now - someoneAt < ALONE_END_MS)
+        if (held || activeGuests().isNotEmpty()) lastActivityAt = now
+        if (now - lastActivityAt > IDLE_END_MS || (NeonOs.active && now - someoneAt > ALONE_END_MS)) {
+            Log.i("NeonYouTube", "party closed after ${(now - someoneAt) / 3_600_000L} quiet hours")
             stop()
             return
         }
@@ -780,6 +793,7 @@ object YtParty {
         if (renamed) publishState(force = true)
         guest.seen = System.currentTimeMillis()
         lastActivityAt = guest.seen
+        someoneAt = guest.seen
         if (isNew) { event(osEn("$name är med", "$name joined")); publishState() }
         val ctx = app ?: return
         when (m.optString("op")) {

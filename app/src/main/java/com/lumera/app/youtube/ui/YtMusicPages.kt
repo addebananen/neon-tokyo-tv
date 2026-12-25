@@ -333,7 +333,7 @@ private fun ArtistPage(
     // (Neon Tokyo OS: an artist with a wide picture has it across the top of the page, as Apple
     // Music's and Spotify's artist pages open: a round crop of it stood beside the name and the
     // page's right half was empty)
-    val hero = page.banner
+    val hero = page.banner.takeIf { com.lumera.app.os.NeonOs.active }
     if (hero != null) LaunchedEffect(hero) { com.lumera.app.youtube.ArtistPictures.keep(page.id, hero) }
     if (hero != null) ArtistHero(hero) {
         // (it goes up with the page at half its pace, and out)
@@ -564,6 +564,8 @@ internal fun ArtistHero(url: String, what: String = "artist", onFail: () -> Unit
             AsyncImage(
                 remember(url) { coil.request.ImageRequest.Builder(context).data(url).size(1440, 600).precision(coil.size.Precision.INEXACT).build() },
                 null, contentScale = ContentScale.Crop,
+                // (faces stand in a picture's upper part: what doesn't fit goes from its foot)
+                alignment = if (what == "artist") androidx.compose.ui.BiasAlignment(0f, -0.6f) else Alignment.Center,
                 // (it settles into its place as it comes)
                 modifier = Modifier.fillMaxSize().graphicsLayer { val s = 1.06f - 0.06f * shown; scaleX = s; scaleY = s },
                 onSuccess = { s ->

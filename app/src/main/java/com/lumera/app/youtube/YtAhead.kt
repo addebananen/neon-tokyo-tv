@@ -3,6 +3,7 @@ package com.lumera.app.youtube
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import kotlinx.coroutines.flow.update
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -79,10 +80,13 @@ internal object YtAhead {
     @Volatile private var cache: SimpleCache? = null
     @Volatile private var refused = false
 
+    /** Counts up as what [ready] knows changes: the buffer opened, a song read whole. */
+    val news = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     private fun cache(context: Context): SimpleCache? = cache ?: synchronized(this) {
         cache ?: if (refused) null else runCatching {
             SimpleCache(File(context.applicationContext.cacheDir, "yt_ahead"), LeastRecentlyUsedCacheEvictor(BYTES), StandaloneDatabaseProvider(context.applicationContext))
-        }.onFailure { refused = true; Log.w(TAG, "ahead: no buffer on the disk", it) }.getOrNull().also { cache = it }
+        }.onFailure { refused = true; Log.w(TAG, "ahead: no buffer on the disk", it) }.getOrNull().also { cache = it; if (it != null) news.update { n -> n + 1 } }
     }
 
     /**
@@ -173,17 +177,64 @@ internal object YtAhead {
         }.onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it; Log.i(TAG, "ahead: $id not whole (${it.javaClass.simpleName})") }.isSuccess
         if (!done) return@withContext false
         songs[id] = Song(id, uri, agent, (formats?.lengthSeconds?.toLongOrNull() ?: 0L) * 1000, runCatching { formats?.volumeLevel }.getOrNull() ?: 0.5f, title, artist)
-        (whole(context, id) != null).also { if (it) write(context) }
+        (whole(context, id) != null).also { if (it) { write(context); news.update { n -> n + 1 } } }
     }
 
-    /** Who listened leaves nothing behind: the songs read ahead are no longer known ([YtGuest]). */
-    fun forget(context: Context?) = synchronized(songs) {
-        indexed = true
-        songs.clear()
-        context?.getSharedPreferences(INDEX, Context.MODE_PRIVATE)?.edit()?.clear()?.apply()
-        Unit
+    /** As [whole], asked on the main thread: only what is known already, never the disk opened for it. */
+    fun ready(id: String): Boolean {
+        val c = cache ?: return false
+        val s = songs[id] ?: return false
+        val key = keyOf(id) { param(s.uri, it) }
+        val length = ContentMetadata.getContentLength(c.getContentMetadata(key))
+        return length > 0 && c.isCached(key, 0, length)
     }
 
-    fun count(context: Context, ids: List<String>): Int = ids.takeWhile { whole(context, it) != null }.size
+    /** The songs a guest found here, the owner's own (null: no guest; or the app was started again since, see [ownersOf]). */
+    @Volatile private var owners: Set<String>? = null
+    @Volatile private var guests = false
+
+    /** The owner's songs as the guest found them, kept through a restart of the app too (null: not known). */
+    private fun ownersOf(context: Context): Set<String>? =
+        owners ?: context.applicationContext.getSharedPreferences(INDEX, Context.MODE_PRIVATE).getStringSet("owners", null)?.toSet()?.also { owners = it }
+
+    /**
+     * A guest comes ([to]) or goes ([YtGuest]): the owner's songs stay for the owner, unseen by the
+     * guest, and what the guest heard is no longer known once they have gone (function critic round
+     * 45: the owner's own were let go as a guest came).
+     */
+    fun turned(context: Context, to: Boolean) {
+        index(context)
+        synchronized(songs) {
+            val kept = context.applicationContext.getSharedPreferences(INDEX, Context.MODE_PRIVATE)
+            if (to) {
+                owners = songs.keys.toSet()
+                kept.edit().putStringSet("owners", owners).apply()
+            } else {
+                // (not known whose they are: none let go)
+                ownersOf(context)?.let { mine -> songs.keys.filter { it !in mine }.forEach { songs.remove(it) } }
+                owners = null
+                kept.edit().remove("owners").apply()
+            }
+            guests = to
+        }
+        write(context)
+    }
+
+    /** The songs whole on the disk, the latest first: what the music tab leads with while there is no network. */
+    fun songs(context: Context): List<YtVideo> {
+        index(context)
+        val hidden = if (guests || YtGuest.has()) ownersOf(context) ?: return emptyList() else emptySet()
+        return songs.values.filter { it.id !in hidden && !it.title.isNullOrBlank() }.sortedByDescending { it.at }.filter { whole(context, it.id) != null }.map { s ->
+            YtVideo(
+                id = s.id, title = s.title.orEmpty(), subtitle = s.artist.orEmpty(), channel = s.artist.orEmpty(), channelId = null,
+                thumb = "https://i.ytimg.com/vi/${s.id}/hqdefault.jpg", durationMs = s.lengthMs, badge = null, watchedPercent = 0,
+                isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Music, playlistId = null, playlistIndex = 0, raw = null
+            )
+        }
+    }
+
+    /** The row of them. */
+    const val ROW = "On this TV"
+
     fun megabytes(context: Context): Long = (cache(context)?.cacheSpace ?: 0L) / (1024 * 1024)
 }

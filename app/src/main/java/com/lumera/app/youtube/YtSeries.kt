@@ -147,6 +147,9 @@ internal object YtSeries {
     /** What to ask the channel for, to find the episode after [title]'s (null: it is none). */
     fun query(title: String): String? = of(title)?.let { ask(title, it, it.season, it.number + 1) }
 
+    /** And, that not found, the first of the season after (null: [title] names no season): a season's last had no next (function critic round 45). */
+    fun seasonQuery(title: String): String? = of(title)?.takeIf { it.season > 0 }?.let { ask(title, it, it.season + 1, 1) }
+
     /** Whether [title] is an episode with others before it, so its first can be gone to. */
     fun hasFirst(title: String): Boolean = of(title)?.let { it.number > 1 || it.season > 1 } == true
 

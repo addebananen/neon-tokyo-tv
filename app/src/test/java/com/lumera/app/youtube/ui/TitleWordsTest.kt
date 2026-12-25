@@ -120,26 +120,28 @@ class TitleWordsTest {
 
     @Test
     fun aCutInsideABracketEndsBeforeIt() {
-        assertEquals("Paper Lanterns\u2026", cutAtWord("Paper Lanterns (Remastered 2009)", 0, 25))
+        // (and with nothing after the bracket the name is whole: no dots; looks critic round 45)
+        assertEquals("Paper Lanterns", cutAtWord("Paper Lanterns (Remastered 2009)", 0, 25))
+        assertEquals("Paper Lanterns\u2026", cutAtWord("Paper Lanterns (Remastered 2009) at the Harbour", 0, 25))
     }
 
     @Test
     fun aShortNameBeforeTheBracketStillLosesTheBracket() {
-        assertEquals("Lantern\u2026", cutAtWord("Lantern (From \"Night Bus Tapes\")", 0, 24))
+        assertEquals("Lantern", cutAtWord("Lantern (From \"Night Bus Tapes\")", 0, 24))
     }
 
     @Test
     fun aBracketThatOpensTheLastLineGoesWhole() {
-        // (the line above ends with the dots: looks critic round 34)
+        // (the line above ends the name: looks critics rounds 34 and 45)
         val t = "Paper Lanterns at the Harbour (From the Night Bus Tapes)"
-        assertEquals("Paper Lanterns at the Harbour\u2026", cutAtWord(t, t.indexOf('('), 45))
-        assertEquals("Paper Lanterns at the Harbour\u2026", cutAtWord(t, t.indexOf('(') - 1, 45))
+        assertEquals("Paper Lanterns at the Harbour", cutAtWord(t, t.indexOf('('), 45))
+        assertEquals("Paper Lanterns at the Harbour", cutAtWord(t, t.indexOf('(') - 1, 45))
     }
 
     @Test
     fun aCutLineEndsOnAWholeWordWithNoMarkBeforeTheDots() {
         // (spaces and marks off together: no comma left before the dots; looks critic round 32)
-        assertEquals("Mira Vale\u2026", cutAtWord("Mira Vale, (Night Bus)", 0, 13))
+        assertEquals("Mira Vale", cutAtWord("Mira Vale, (Night Bus)", 0, 13))
         assertEquals("Paper Lanterns\u2026", cutAtWord("Paper Lanterns - Ola Berg", 0, 17))
         assertEquals(null, cutAtWord("Lanternsongsofthenight", 0, 12))
     }

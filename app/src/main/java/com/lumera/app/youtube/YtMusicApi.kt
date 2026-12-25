@@ -54,6 +54,32 @@ object YtMusicApi {
     /** ... and that album's name and year, as Now Playing says them after the artist. */
     private val albumLines = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun albumLine(videoId: String): String? = albumLines[videoId]
+    /** Counts up as records become known, for what shows one to look again. */
+    val albumNews = kotlinx.coroutines.flow.MutableStateFlow(0)
+    private val albumAsked = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * Neon Tokyo OS: the record [v] is on, looked for once when no list has said it: a song from Home,
+     * a link or a playlist named none, and Now Playing's line came and went from song to song
+     * (function critic round 45).
+     */
+    suspend fun findAlbum(v: YtVideo) = withContext(Dispatchers.IO) {
+        if (albumLines[v.id] != null || !albumAsked.add(v.id)) return@withContext
+        val (who, song) = CoverRules.query(v.title, v.channel) ?: return@withContext
+        // (asked again the next time when this one was cut short: the song changed, the screen left)
+        val row = try { searchKind("$who $song", -1) } catch (e: kotlinx.coroutines.CancellationException) { albumAsked.remove(v.id); throw e }
+            ?: run { albumAsked.remove(v.id); return@withContext }
+        // (the song itself among them has told its record already, as its card was made)
+        if (albumLines[v.id] == null) {
+            val want = CoverRules.plainTitle(song)
+            row.firstOrNull()?.items.orEmpty().take(6)
+                .firstOrNull { s -> albumLines[s.id] != null && CoverRules.plainTitle(s.title) == want && CoverRules.sameArtist(s.channel, who) &&
+                    (v.durationMs <= 0 || s.durationMs <= 0 || kotlin.math.abs(s.durationMs - v.durationMs) <= maxOf(20_000L, v.durationMs / 8)) }
+                ?.let { albumLines.putIfAbsent(v.id, albumLines[it.id] ?: return@let) }
+        }
+        Log.i(TAG, "album of ${v.id}: ${if (albumLines[v.id] != null) "found" else "none"}")
+        albumNews.value++
+    }
 
     /** The album page [videoId] is on, when YouTube Music linked it. */
     fun albumOf(videoId: String): String? = albums[videoId]
@@ -209,6 +235,8 @@ object YtMusicApi {
                 (lengthMs <= 0 || s.durationMs <= 0 || kotlin.math.abs(s.durationMs - lengthMs) <= maxOf(20_000L, lengthMs / 8))
         }
         records[videoId] = hit?.id.orEmpty()
+        // (and the record's name and year the song's own; function critic round 45)
+        hit?.let { h -> albumLines[h.id]?.let { line -> albumLines.putIfAbsent(videoId, line); albumNews.value++ } }
         // (kept as the song's cover wherever it shows, whichever ask found it: looks critic round 43)
         hit?.thumb?.takeIf { it.isNotBlank() }?.let { YtMusicParse.sharper(it).let { c -> recordCovers[videoId] = c; CoverArt.given(videoId, c) } }
         Log.i(TAG, "record of $videoId: ${hit?.let { "${it.id} (${it.title} / ${it.channel})" } ?: "none found"}")

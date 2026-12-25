@@ -15,6 +15,19 @@ class OwnSearchTest {
         assertEquals(0, OwnSearch.finds("paper boats", "Paper Lanterns (Live)", "Mira Vale"))
     }
 
+    @Test fun aSlipOfTheThumbStillFinds() {
+        // one letter wrong, missing, too many, or two that changed places; only when asked loosely
+        for (q in listOf("lantrens", "lanters", "lannterns", "lamterns")) {
+            assertEquals(q, 0, OwnSearch.finds(q, "Paper Lanterns (Live)", "Mira Vale"))
+            assertEquals(q, 1, OwnSearch.finds(q, "Paper Lanterns (Live)", "Mira Vale", loose = true))
+        }
+        // inside a longer word
+        assertEquals(1, OwnSearch.finds("house", "The lighthouse keeper", "Ola Berg", loose = true))
+        // short words stay exact, and two slips are another word
+        assertEquals(0, OwnSearch.finds("pape boat", "Paper Lanterns", "Mira Vale", loose = true))
+        assertEquals(0, OwnSearch.finds("lentorns", "Paper Lanterns", "Mira Vale", loose = true))
+    }
+
     @Test fun marksAndSignsDontMatter() {
         assertTrue(OwnSearch.finds("sodra bjorn", "Södra Björn: Hamnen", "Ola Berg") > 0)
         assertTrue(OwnSearch.finds("södra", "Sodra - hamnen", "Ola Berg") > 0)

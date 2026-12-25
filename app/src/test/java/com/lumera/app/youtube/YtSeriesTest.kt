@@ -62,6 +62,9 @@ class YtSeriesTest {
         assertEquals("Harbour Days S2 E6", YtSeries.query("Harbour Days S02E05 The Ferry"))
         assertEquals("Harbour Days 13", YtSeries.query("The Ferry: Harbour Days #12"))
         assertNull(YtSeries.query("A day at the harbour"))
+        // a season's last: the first of the season after
+        assertEquals("Harbour Days S3 E1", YtSeries.seasonQuery("Harbour Days S02E05 The Ferry"))
+        assertNull(YtSeries.seasonQuery("Harbour Days Ep. 5 - The Ferry"))
         assertNotNull(YtSeries.query("Episode 5: The Ferry | Harbour Days"))
         assertEquals("Next part", YtSeries.nextWord("Building a boat, part 3"))
         assertEquals("Next episode", YtSeries.nextWord("Harbour Days #13"))

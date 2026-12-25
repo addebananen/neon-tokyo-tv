@@ -117,6 +117,7 @@ internal object YtNight {
     /** Someone is here: a key. */
     fun touched() {
         keyAt = SystemClock.elapsedRealtime()
+        YtParty.hostHere()
         began.clear()
         val s = YtPlayback.state.value
         seen = s.video?.takeIf { !s.songMode && !it.isLive && !it.isShorts }
@@ -152,9 +153,12 @@ internal object YtNight {
                 return
             }
         }
-        if (_card.value != null || _dark.value || !p.isPlaying || YtParty.info.value != null) return
-        if (!nightDue(idle(), p.currentPosition, nightNow(), s.songMode, v.isLive)) return
-        Log.i("NeonYouTube", "night: asked after ${idle() / 60_000} min with no key, ${began.size} begun by themselves")
+        if (_card.value != null || _dark.value || !p.isPlaying) return
+        // (a party is asked too, once no phone has been heard of for as long: a room forgotten played
+        // its radio on till morning; function critic round 45)
+        val alone = if (YtParty.info.value == null) idle() else minOf(idle(), YtParty.quietFor())
+        if (!nightDue(alone, p.currentPosition, nightNow(), s.songMode, v.isLive)) return
+        Log.i("NeonYouTube", "night: asked after ${alone / 60_000} min with no key, ${began.size} begun by themselves")
         show(Card(Kind.Still, if (s.songMode) "Still listening?" else "Still watching?", "It stops and the screen goes dark", listOf(if (s.songMode) "Keep playing" else "Keep watching", "Stop"), until = SystemClock.uptimeMillis() + answerMs))
         job = scope.launch { delay(answerMs); if (_card.value?.kind == Kind.Still) asleep("no answer") }
     }
@@ -162,9 +166,32 @@ internal object YtNight {
     private fun show(c: Card) { job?.cancel(); _card.value = c }
 
     /** The sleep timer ran out and has paused what played ([YtPlayback.setSleep]). */
-    fun timerOver() {
+    fun timerOver(atEnd: Boolean = false) {
         if (_card.value?.kind == Kind.Timer) _card.value = null
+        // (set to fall asleep by, it is where a key was last pressed that one goes on from, as when
+        // the question went unanswered; function critic round 45. Not one set to the end of this
+        // video: that is for seeing it whole)
+        val far = if (atEnd) null else asIfAsleep()
+        if (far != null) remember(far)
         if (front) dark("the sleep timer")
+    }
+
+    /** What was last seen awake, when what plays now has gone well past it by itself (its places from here on are no one's). */
+    private fun asIfAsleep(): YtVideo? {
+        val s = YtPlayback.state.value
+        val from = seen ?: return null
+        val now = s.video ?: return null
+        if (s.songMode || (from.id == now.id && (YtPlayback.playerOrNull?.currentPosition ?: 0L) - place() <= apartMs)) return null
+        slept = began + listOf(now.id, from.id)
+        return from
+    }
+
+    /** Continue watching holds [from] where a key was last pressed, not where the night ended. */
+    private fun remember(from: YtVideo) {
+        LocalResume.dozed(from, place(), slept - from.id)
+        YtSeries.back(from)
+        if (YtEngine.account.value != null && !YtGuest.has()) YtEngine.saveProgress(from.id, place() / 1000f)
+        Log.i("NeonYouTube", "night: Continue watching holds ${from.id} at ${place() / 1000} s, where a key was last pressed")
     }
 
     /** YouTube is in front: only then is there a screen to turn black, and keys to be seen. */
@@ -197,21 +224,12 @@ internal object YtNight {
 
     private fun asleep(why: String) {
         _card.value = null
-        val s = YtPlayback.state.value
-        val from = seen
-        val now = s.video
         // (kept from the last key, before the pause keeps the place the night reached)
-        val far = from != null && now != null && !s.songMode && (from.id != now.id || (YtPlayback.playerOrNull?.currentPosition ?: 0L) - place() > apartMs)
-        if (far) slept = began + listOfNotNull(now?.id, from?.id)
+        val far = asIfAsleep()
         job = scope.launch {
             fading = true
             try { YtPlayback.fadeToPause() } finally { fading = false }
-            if (far && from != null) {
-                LocalResume.dozed(from, place(), slept - from.id)
-                YtSeries.back(from)
-                if (YtEngine.account.value != null && !YtGuest.has()) YtEngine.saveProgress(from.id, place() / 1000f)
-                Log.i("NeonYouTube", "night: Continue watching holds ${from.id} at ${place() / 1000} s, where a key was last pressed")
-            }
+            if (far != null) remember(far)
             dark(why)
         }
     }

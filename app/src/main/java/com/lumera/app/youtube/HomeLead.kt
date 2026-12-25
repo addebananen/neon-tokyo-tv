@@ -28,7 +28,9 @@ internal object HomeLead {
     fun pick(rows: List<YtRow>, extras: HomeExtras, now: Long, seenAt: (String) -> Long, seen: (String) -> Boolean, next: (YtVideo) -> Boolean): Lead? {
         fun ok(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isUpcoming && v.title.isNotBlank() && v.id.length == 11
         extras.resume?.let { r ->
-            r.items.firstOrNull { ok(it) && !it.isLive }?.let { v ->
+            // (the first that leads, not the row's first alone: one nearly over, or left days ago,
+            // stood in the way of the episode after it; function critic round 45)
+            r.items.filter { ok(it) && !it.isLive }.forEach { v ->
                 val at = seenAt(v.id)
                 if (next(v)) return Lead(Kind.Next, v, v.subtitle.ifBlank { "Next episode" }, listOf(v.channel.trim(), lasts(v)).filter { it.isNotEmpty() }.joinToString("  \u00B7  "), r)
                 if (v.watchedPercent in 1..94 && (at == 0L || now - at < LATELY_MS)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
@@ -40,7 +42,7 @@ internal object HomeLead {
         val own = if (extras.becauseFirst) extras.because else emptyList()
         (own + rows.filterNot { HomeRows.isShorts(it) }).forEach { r ->
             r.items.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && it.durationMs >= 3 * 60_000L && !HomeRows.looksLikeMusic(it) }
-                ?.let { return Lead(Kind.Pick, it, if (own.any { o -> o === r }) r.title else "Picked for you", line(it), r) }
+                ?.let { return Lead(Kind.Pick, it, if (own.any { o -> o === r }) r.title else if (extras.becauseFirst) "Popular now" else "Picked for you", line(it), r) }
         }
         return null
     }
@@ -120,11 +122,11 @@ internal object HomeLead {
         return dealt.map { v -> by.merge(v.channelId ?: v.channel, 1, Int::plus)!! to v }.sortedBy { it.first }.map { it.second }.take(15)
     }
 
-    /** "15 videos, about 4 h": what was dealt, said as it begins. */
     /** Where [id] stands in the evening dealt, as the player says it over its name. */
     fun place(evening: List<String>, id: String?): String? =
         evening.indexOf(id).takeIf { it >= 0 && evening.size > 1 }?.let { "Play something  \u00B7  ${it + 1} of ${evening.size}" }
 
+    /** "15 videos, about 4 h": what was dealt, said as it begins. */
     fun dealt(run: List<YtVideo>): String {
         val min = (run.sumOf { it.durationMs } + 30_000L) / 60_000L
         return (if (run.size == 1) "1 video" else "${run.size} videos") + if (min < 90) ", about $min min" else ", about ${(min + 30) / 60} h"

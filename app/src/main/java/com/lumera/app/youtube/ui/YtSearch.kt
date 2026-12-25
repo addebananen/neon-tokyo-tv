@@ -346,7 +346,8 @@ fun YtSearch(
                     onRetry = if (com.lumera.app.os.NeonOs.active) ({ runSearch(query) }) else null,
                     own = own,
                     songs = if (channel == null) songs?.takeIf { it.first == query.trim() }?.second else null,
-                    asked = !com.lumera.app.os.NeonOs.active || (if (channel != null) model.askedIn(channel.channelId, query) else model.searchedFor == query.trim())
+                    asked = !com.lumera.app.os.NeonOs.active || (if (channel != null) model.askedIn(channel.channelId, query) else model.searchedFor == query.trim()),
+                    music = forMusic
                 )
                 // (Neon Tokyo OS: a search that failed for the network asks again when it returns)
                 if (com.lumera.app.os.NeonOs.active) LaunchedEffect(query) {
@@ -779,7 +780,9 @@ private fun SearchResults(
     /** Neon Tokyo OS: the songs the words name, a row among the videos */
     songs: YtRow? = null,
     /** Neon Tokyo OS: whether these words have been searched for, so nothing found means nothing there */
-    asked: Boolean = true
+    asked: Boolean = true,
+    /** Neon Tokyo OS: YouTube Music is what is searched. */
+    music: Boolean = false
 ) {
     val hits = remember(results.rows) { hits(results.rows) }
     val grid = rememberLazyGridState()
@@ -844,7 +847,19 @@ private fun SearchResults(
                 ) {
                     // (Neon Tokyo OS: found among what was watched and heard here, first)
                     val mine = if (query.isBlank()) emptyList() else own
-                    mine.forEachIndexed { n, r -> item(key = "own:${r.title}", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.outOfGrid(6.dp)) { shelf(r, allSongs(r), if (n == 0) firstRequester else null) } } }
+                    mine.forEachIndexed { n, r -> item(key = "own:${r.title}", span = { GridItemSpan(maxLineSpan) }) {
+                        // (its cards as wide as the answer's under it, on the same columns: looks critic round 45, m-144)
+                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val cell = (maxWidth - 32.dp) / 3
+                            androidx.compose.runtime.CompositionLocalProvider(LocalYtCardWidth provides cell.takeIf { com.lumera.app.os.NeonOs.active }) {
+                                Box(Modifier.outOfGrid(6.dp)) { shelf(r, allSongs(r), if (n == 0) firstRequester else null) }
+                            }
+                        }
+                    } }
+                    // (and where YouTube's own answer begins under this TV's finds)
+                    if (com.lumera.app.os.NeonOs.active && mine.isNotEmpty() && hits.isNotEmpty()) item(key = "theirs", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(if (music) "On YouTube Music" else "On YouTube", style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1)
+                    }
                     if (hits.isEmpty()) item(key = "wait", span = { GridItemSpan(maxLineSpan) }) {
                         if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
                         // (this TV's own finds stay, YouTube's answer said under them: they came and went

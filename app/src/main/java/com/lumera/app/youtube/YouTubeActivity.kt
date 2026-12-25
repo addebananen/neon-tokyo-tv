@@ -95,7 +95,7 @@ class YouTubeActivity : ComponentActivity() {
         KeptPages.init(this)
         YtSeries.init(this)
         YtShows.init(this)
-        if (NeonOs.active) YtSession.init(this)
+        if (NeonOs.active) { YtSession.init(this); YtEvening.init(this) }
         YtPlayback.know(this)
         model = YtModel(lifecycleScope)
         // (Neon Tokyo OS: a phone that stops casting closes the video it sent: back to the page
@@ -1027,8 +1027,20 @@ class YouTubeActivity : ComponentActivity() {
                 // (what one queued by hand stays, after the first: function critic round 44)
                 playVideos(run, shuffle = false, uploadsAfter = false, kept = keptQueue(run.first(), asMusic = false))
                 YtPlayback.evening(run.map { it.id })
+                YtEvening.begin(run)
                 YtPlayback.say(HomeLead.dealt(run))
             }
+            return
+        }
+        // Neon Tokyo OS: and gone on with, from where it was left ([YtEvening])
+        if (NeonOs.active && video.id == YtEvening.CARD) {
+            val left = YtEvening.left()
+            if (left == null) { model.toast("That evening is over. Play something deals a new one"); return }
+            // (without those further on already seen to their end)
+            val rest = left.run.drop(left.at).filterIndexed { i, v -> i == 0 || !LocalResume.done(v.id) }
+            playVideos(rest, shuffle = false, uploadsAfter = false, kept = keptQueue(rest.first(), asMusic = false))
+            YtPlayback.evening(left.run.map { it.id })
+            YtPlayback.say("Goes on: ${left.at + 1} of ${left.run.size}. Hold OK on Home\u2019s button for a new evening")
             return
         }
         // Neon Tokyo OS: the way back to the music as it was left, its queue and its place with it
@@ -1372,6 +1384,7 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.hasExtra("yt_offline") == true && ciBox) {
             YtPlayback.testOffline = intent.getBooleanExtra("yt_offline", false)
             intent.removeExtra("yt_offline")
+            YtPlayback.offline(YtPlayback.testOffline)
             if (YtPlayback.testOffline) lifecycleScope.launch { offlineSaid() } else YtPlayback.netAway(null)
         }
         // Neon Tokyo OS test hook: Now Playing's pane on the song's words (the CI's lyrics shot)
@@ -1572,13 +1585,13 @@ class YouTubeActivity : ComponentActivity() {
             override fun onLost(network: android.net.Network) {
                 if (com.lumera.app.os.NeonOs.active) lifecycleScope.launch {
                     delay(3_000)
-                    if (!YtPlayback.onlineNow()) offlineSaid()
+                    if (!YtPlayback.onlineNow()) { YtPlayback.offline(true); offlineSaid() }
                 }
             }
             // (and back, whenever it is checked to reach the internet: a router that took longer than
             // the ten seconds below left "Offline" up for good; code critic, 25 Dec)
             override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
-                if (YtPlayback.netAway.value != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) && YtPlayback.onlineNow()) YtPlayback.netAway(null)
+                if ((YtPlayback.netAway.value != null || YtPlayback.offline.value) && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) && YtPlayback.onlineNow()) { YtPlayback.netAway(null); YtPlayback.offline(false) }
             }
             override fun onAvailable(network: android.net.Network) {
                 if (skip) { skip = false; return }
@@ -1586,7 +1599,7 @@ class YouTubeActivity : ComponentActivity() {
                     // (until the network is checked to reach the internet, up to 10 s: asked again
                     // before it was, a song failed once more and was skipped; function critic round 13)
                     if (com.lumera.app.os.NeonOs.active) { for (i in 0 until 10) { delay(1_000); if (YtPlayback.onlineNow()) break } } else delay(1_500)
-                    if (YtPlayback.onlineNow()) YtPlayback.netAway(null)
+                    if (YtPlayback.onlineNow()) { YtPlayback.netAway(null); YtPlayback.offline(false) }
                     if (model.refreshIfFailed(model.tab.value)) android.util.Log.i("NeonYouTube", "network back: ${model.tab.value} loads again")
                     model.networkBack.tryEmit(Unit)
                     YtPlayback.networkBack()
@@ -1600,6 +1613,8 @@ class YouTubeActivity : ComponentActivity() {
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(cb); netWatch = cb }
+        // (opened with no network: nothing tells of it being gone)
+        if (com.lumera.app.os.NeonOs.active) lifecycleScope.launch { delay(1_500); YtPlayback.offline(!YtPlayback.onlineNow()) }
     }
 
     private suspend fun offlineSaid() {
@@ -1610,7 +1625,7 @@ class YouTubeActivity : ComponentActivity() {
         // (over the music itself its time line says it, for as long as it lasts: the toast lay on the
         // cover for two seconds, then nothing did; looks critic round 44, m-166)
         if (model.stack.value.lastOrNull() == YtScreen.NowPlaying) return
-        model.toast(when (n) { 0 -> "No connection. This song plays on"; 1 -> "No connection. This song and the next play on"; else -> "No connection. This song and the next $n play on" })
+        model.toast(when (n) { 0 -> "No connection. This song plays on"; 1 -> "No connection. One more song is on this TV"; else -> "No connection. $n more songs are on this TV, and play on" })
     }
 
     override fun onDestroy() = timed("onDestroy") {

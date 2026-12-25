@@ -246,7 +246,9 @@ internal object LocalResume {
         load()
         after.forEach { places.remove(it); hist.remove(it); finished.remove(it) }
         finished.remove(video.id)
-        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+        // (its length kept as it was known: one opened from a link had none, and its card no time left)
+        val length = if (video.durationMs > 0L) video.durationMs else cards[video.id]?.durationMs ?: 0L
+        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, durationMs = length)
         touch(video.id)
         // (one begun and slept through at once is still there to go on with: under half a minute it
         // is no place at all; function critic round 44)

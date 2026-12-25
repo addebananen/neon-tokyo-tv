@@ -532,14 +532,15 @@ object YtMusicParse {
 
     /**
      * Neon Tokyo OS: a header's wide picture across a TV's page: the widest sent, asked for 1,440 px
-     * wide where Google's picture link takes a size. Null for a picture that isn't wide (an album's
+     * wide where Google's picture link takes a size, and in the picture's own shape: YouTube Music's
+     * strip of it, 2.4 to 1, cuts heads off at the top (looks critic round 45). Null for a picture that isn't wide (an album's
      * sleeve, an artist with a square one).
      */
     internal fun wideOf(pictures: JsonElement?): String? {
         val (url, w, h) = widest(pictures) ?: return null
         if (url.isBlank() || h <= 0 || w < h * 1.5f) return null
         val u = if (url.startsWith("//")) "https:$url" else url
-        return if (u.contains("googleusercontent.com") || u.contains("ggpht.com")) u.replace(Regex("""=w\d+-h\d+"""), "=w1440-h${1440 * h / w}") else u
+        return if (u.contains("googleusercontent.com") || u.contains("ggpht.com")) u.replace(Regex("""=w\d+-h\d+(-p)?(?=-|$)"""), "=w1440") else u
     }
 
     /** The widest of [pictures], and its width and height as told. */

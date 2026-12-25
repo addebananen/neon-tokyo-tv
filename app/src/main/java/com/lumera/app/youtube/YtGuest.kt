@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Neon Tokyo OS: guest mode. Someone else borrows the remote: YouTube is asked as nobody (no
@@ -32,7 +33,7 @@ internal object YtGuest {
     private const val LONGEST_MS = 12L * 3_600_000
 
     /** The sets a guest has of their own (their names in the app's preferences). */
-    private val SETS = listOf("yt_local_resume", "yt_local_lists", "yt_follows", "yt_series", "yt_shows", "yt_session", "yt_music_listens", "yt_reminders")
+    private val SETS = listOf("yt_local_resume", "yt_local_lists", "yt_follows", "yt_series", "yt_shows", "yt_session", "yt_music_listens", "yt_reminders", "yt_evening")
 
     private val _on = MutableStateFlow(false)
     /** A guest has the TV: true once the account and what is kept have both changed over. */
@@ -83,22 +84,29 @@ internal object YtGuest {
     private suspend fun turn(ctx: Context, to: Boolean, why: String) {
         turning = true
         try {
+            // (a party is whoever's it was: its room, its guests' songs and what it heard end with the
+            // change; function critic round 45 found the owner's party playing on into a guest's evening)
+            if (YtParty.info.value != null) { Log.i("NeonYouTube", "guest: the party ends with the change"); YtParty.stop() }
+            YtParty.overSeen()
             // (the place in what plays goes to whoever watched it; a guest's own stops with them)
             if (to) YtPlayback.saveForGuest() else YtPlayback.stop()
             val flag = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             if (to) {
                 wipe(ctx)
+                YtSettings.get(ctx).forGuest()
                 val who = YtEngine.who()
                 // (written before the account goes: an app closed half way finds who to give it back to)
                 flag.edit().putBoolean("on", true).putString("who", who).putLong("at", System.currentTimeMillis()).putInt("boot", boots(ctx)).apply()
                 YtEngine.asNobody()
                 guests = true
                 turned()
+                withContext(Dispatchers.IO) { YtAhead.turned(ctx, true) }
                 listen(ctx)
                 limit(ctx)
             } else {
                 guests = false
                 turned()
+                withContext(Dispatchers.IO) { YtAhead.turned(ctx, false) }
                 YtEngine.asAgain(flag.getString("who", null))
                 flag.edit().clear().apply()
                 wipe(ctx)
@@ -122,14 +130,16 @@ internal object YtGuest {
         YtSeries.turned()
         MusicListens.turned()
         YtSession.turned()
-        YtAhead.forget(app)
+        YtEvening.turned()
+        YtPlayback.evening(emptyList())
+        YtPlayback.settingsTurned()
         YtReminders.turned()
         com.lumera.app.launcher.YtShelf.forget()
     }
 
     private fun wipe(ctx: Context) {
         SETS.forEach { ctx.getSharedPreferences(PRE + it, Context.MODE_PRIVATE).edit().clear().apply() }
-        YtSettings.get(ctx).wipeGuest(PRE)
+        YtSettings.get(ctx).wipeGuest()
         YtSession.wipe(ctx, PRE)
     }
 

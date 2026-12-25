@@ -438,7 +438,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                                 )
                                 // (the record it is on, quieter, where YouTube Music names it and the
                                 // line has the room; looks critic round 44)
-                                val record = remember(video?.id, title, now.upNext.size) { video?.id?.let { id -> com.lumera.app.youtube.YtMusicParse.recordLine(com.lumera.app.youtube.YtMusicApi.albumLine(id), title) } }
+                                val albumNews by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
+                                LaunchedEffect(video?.id) { video?.let { delay(1_500); com.lumera.app.youtube.YtMusicApi.findAlbum(it.copy(title = it.title.ifBlank { title }, channel = it.channel.ifBlank { artist })) } }
+                                val record = remember(video?.id, title, now.upNext.size, albumNews) { video?.id?.let { id -> com.lumera.app.youtube.YtMusicParse.recordLine(com.lumera.app.youtube.YtMusicApi.albumLine(id), title) } }
                                 if (record != null && now.problem == null && artist.length + record.length <= 48 && face.guest == null)
                                     Text("  \u00B7  $record", style = Yt.body(16.sp, Color.White.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
                                 face.guest?.let { by ->
@@ -860,7 +862,7 @@ internal fun partyNews(news: String): String = if (partyAdds(news)) "\u266A $new
 internal fun offlineLine(songs: Int): String = when {
     songs <= 0 -> "Offline  \u00B7  this song plays on"
     songs == 1 -> "Offline  \u00B7  one more song on this TV"
-    else -> "Offline  \u00B7  the next $songs are on this TV"
+    else -> "Offline  \u00B7  $songs more songs on this TV"
 }
 
 /** "Pauses in 14 min", "Pauses after this song": the sleep timer, under Now Playing's bar. */
@@ -1833,6 +1835,7 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
     // are not listed under "Then YouTube plays"; function critic round 18, m-123)
     val looping = NeonOs.active && now.repeat == com.lumera.app.youtube.YtRepeat.All && now.queued > 0
     val shown = (if (looping) now.upNext.take(now.queued) else now.upNext).take(60).distinctBy { it.id }
+    val has by YtPlayback.awayHas.collectAsState()
     if (NeonOs.active) {
         // Neon Tokyo OS: a list that showed its top shows the new top after a shuffle or a move
         // (keyed rows would follow the old first song down the list and leave the view there)
@@ -1872,7 +1875,7 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
                     Text(osEn("Sen spelar YouTube", "THEN YOUTUBE PLAYS"), style = YtType.eyebrow(if (NeonOs.active) 11.sp else 10.sp, Yt.Muted), modifier = Modifier.padding(start = if (NeonOs.active) 8.dp else 0.dp, top = 12.dp, bottom = 4.dp)) // (on the covers' line, as Related's headings: looks critic round 17, m-121)
                 }
                 // (the network away: the songs not on this TV's disk stand dimmed)
-                QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, dim = away != null && i >= away, onPick = onPick)
+                QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, dim = away != null && v.id !in has, onPick = onPick)
             }
         }
         // (Neon Tokyo OS: with nothing yet after the queue, what will come after it said under it,

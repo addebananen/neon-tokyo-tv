@@ -1301,6 +1301,13 @@ object YtPlayback {
     /** The song that faded out at its end (the one after it fades in). */
     private var fadedOutOf: String? = null
 
+    /** Neon Tokyo OS: another's choices from now on ([YtGuest]): those the player holds are read again. */
+    fun settingsTurned() {
+        val ctx = app ?: return
+        startSongFade(YtSettings.get(ctx).songFade)
+        applySettings(ctx)
+    }
+
     /** Off, 3, 6, 10 s, Off: OK on the row steps through them; kept for next time. */
     fun songFadeNext(context: Context) {
         val i = FADE_STEPS.indexOf(_songFadeSeconds.value) + 1
@@ -1417,7 +1424,7 @@ object YtPlayback {
                     _sleep.value = null
                     Log.i("NeonYouTube", "sleep timer: paused ${_state.value.video?.id}")
                     // (and the screen goes dark with it, the box off a minute after: [YtNight])
-                    YtNight.timerOver()
+                    YtNight.timerOver(atEnd = s.endOfSong)
                     break
                 }
                 // (faded only while it plays: a song paused by hand waits at its own level)
@@ -2198,13 +2205,46 @@ object YtPlayback {
     val netAway: StateFlow<Int?> = _netAway
     /** Counted anew ([songs]: how many of them, null: the network is back). */
     fun netAway(songs: Int?) { _netAway.value = songs }
+    /** And which of them: the others stand dimmed in the queue. */
+    private val _awayHas = MutableStateFlow<Set<String>>(emptySet())
+    val awayHas: StateFlow<Set<String>> = _awayHas
 
-    /** How many of the songs coming up would play with no network (-1: no music plays, or not even this song to its end). */
+    /** The box has no network, music or not: what needs it stands dimmed on the pages. */
+    private val _offline = MutableStateFlow(false)
+    val offline: StateFlow<Boolean> = _offline
+    fun offline(on: Boolean) {
+        if (_offline.value == on) return
+        _offline.value = on
+        Log.i("NeonYouTube", if (on) "network: gone" else "network: back")
+    }
+
+    /**
+     * How many of the songs coming up would play with no network, those between them gone past
+     * ([onDiskFirst]); -1: no music plays, or neither this song to its end nor any after it.
+     */
     suspend fun readyAhead(): Int {
         val ctx = app ?: return -1
         val s = _state.value
         if (!com.lumera.app.os.NeonOs.active || !s.songMode || s.video == null || exo?.playWhenReady != true) return -1
-        return withContext(Dispatchers.IO) { YtAhead.count(ctx, listOf(s.video.id) + s.upNext.take(YtAhead.SONGS).map { it.id }) } - 1
+        val (this1, has) = withContext(Dispatchers.IO) {
+            (YtAhead.whole(ctx, s.video.id) != null) to s.upNext.take(60).map { it.id }.filterTo(HashSet()) { YtAhead.whole(ctx, it) != null }
+        }
+        _awayHas.value = has
+        return if (!this1 && has.isEmpty()) -1 else has.size
+    }
+
+    /**
+     * With no network, the first song to come that is whole on the disk goes first; those gone past
+     * keep their order and are next, for when the network is back ([failed]: the one that just
+     * couldn't play, the first of them). One song not read ahead stopped the music with seven after
+     * it on the disk (function critic round 45). [s] itself: none is.
+     */
+    private fun onDiskFirst(s: YtNowPlaying, failed: YtVideo? = null): YtNowPlaying {
+        val all = listOfNotNull(failed) + s.upNext.filter { it.id != failed?.id }
+        val own = if (failed != null && s.queued > 0) s.queued + 1 else s.queued
+        val at = all.withIndex().firstOrNull { (i, v) -> (failed == null || i > 0) && v.playable && YtAhead.ready(v.id) }?.index ?: return s
+        if (at == 0) return s
+        return s.copy(upNext = listOf(all[at]) + all.filterIndexed { i, _ -> i != at }, queued = if (at < own) own else if (own > 0) own + 1 else 0)
     }
 
     /** [video] played from what was read ahead of it, with nobody to ask; its details follow when they can. */
@@ -2450,7 +2490,13 @@ object YtPlayback {
             val channel = s.channelId ?: return@launch
             val hits = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { YtEngine.channelSearch(channel, ask) }.getOrNull() }?.items.orEmpty()
             val now = video.copy(channelId = channel)
-            val after = YtSeries.after(now, hits, title = title).ifEmpty { YtSeries.after(now, hits, title = s.title) }
+            var after = YtSeries.after(now, hits, title = title).ifEmpty { YtSeries.after(now, hits, title = s.title) }
+            // (a season's last: the next season's first)
+            if (after.isEmpty()) (YtSeries.seasonQuery(title) ?: YtSeries.seasonQuery(s.title))?.let { again ->
+                val more = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { YtEngine.channelSearch(channel, again) }.getOrNull() }?.items.orEmpty()
+                after = YtSeries.after(now, more, title = title).ifEmpty { YtSeries.after(now, more, title = s.title) }
+                if (after.isNotEmpty()) Log.i("NeonYouTube", "series: the next season begins with ${after.first().id}")
+            }
             Log.i("NeonYouTube", "series: ${after.size} episodes after ${video.id} among ${hits.size} of its channel's for \"${ask.take(60)}\"")
             if (after.isEmpty() || _state.value.video?.id != video.id || series.isNotEmpty()) return@launch
             series = listOf(video) + after
@@ -2713,6 +2759,16 @@ object YtPlayback {
             // (with no network every song after it would fail the same way, and a minute's outage
             // ran through the whole queue, the party's songs too: it waits for the network instead,
             // and the network's return asks for this song again; function critic round 12)
+            // (and whatever else is on the disk plays meanwhile, this one first when it is back)
+            if (com.lumera.app.os.NeonOs.active && now.songMode && problemMayHeal() && !online()) {
+                val on = onDiskFirst(now, failed = video)
+                if (on !== now) {
+                    Log.i("NeonYouTube", "offline: ${video.id} waits its turn, ${on.upNext.first().id} plays from the disk")
+                    _state.update { if (it.video?.id == video.id) it.copy(upNext = on.upNext, queued = on.queued) else it }
+                    app?.let { next(it, skipped = true) }
+                    return@launch
+                }
+            }
             if (problemMayHeal() && !online()) {
                 Log.i("NeonYouTube", "offline: ${video.id} waits for the network, the queue stays")
                 _state.update { if (it.video?.id == video.id && it.problem != null) it.copy(problem = osEn("Ingen anslutning. Det spelar vidare när den är tillbaka", "No connection. It plays on when it\u2019s back")) else it }
@@ -2869,7 +2925,7 @@ object YtPlayback {
     fun next(context: Context, auto: Boolean = false, skipped: Boolean = false) {
         // (a key, a phone or a control asked for it: someone is awake)
         if (!auto && !skipped) YtNight.someone()
-        val s = _state.value
+        val s = _state.value.let { if (com.lumera.app.os.NeonOs.active && it.songMode && !online()) onDiskFirst(it) else it }
         // Autoplay is about YouTube's own suggestions: a queue someone made always goes on
         if (auto && s.queued == 0 && !goesOn(context, s)) return
         val nextVideo = s.upNext.firstOrNull() ?: return
@@ -2935,7 +2991,11 @@ object YtPlayback {
         val idx = s.upNext.indexOfFirst { it.id == video.id }
         val rest = s.upNext.filterIndexed { i, _ -> i != idx }
         val queued = (if (idx in 0 until s.queued) s.queued - 1 else s.queued).coerceAtMost(rest.size)
-        val at = if (next) 0 else queued
+        // (while the evening "Play something" dealt runs, one's own goes after what one queued before,
+        // ahead of the rest of the evening: it waited behind fourteen others; function critic round 45)
+        val dealt = com.lumera.app.os.NeonOs.active && !s.songMode && eveningRuns(s)
+        val mine = if (dealt) synchronized(byHand) { byHand.toSet() } else emptySet()
+        val at = if (next) 0 else if (dealt) rest.take(queued).indexOfLast { it.id in mine || s.addedBy.containsKey(it.id) } + 1 else queued
         val queue = rest.toMutableList().apply { add(at, video) }
         _state.update { it.copy(upNext = queue, queued = queued + 1, addedBy = if (by != null) it.addedBy + (video.id to by) else it.addedBy) }
         synchronized(byHand) { byHand += video.id }
@@ -3381,6 +3441,9 @@ object YtPlayback {
         if (com.lumera.app.os.NeonOs.active) pickedSong = video.id
     }
 
+    /** Neon Tokyo OS: the evening "Play something" dealt goes on: one of it plays, or waits behind one's own that does. */
+    private fun eveningRuns(s: YtNowPlaying): Boolean = evening.isNotEmpty() && (s.video?.id in evening || s.upNext.take(s.queued).any { it.id in evening })
+
     /**
      * Neon Tokyo OS: a video picked in the player's browse view (its Up next row or any other): the
      * videos queued by hand stay queued after it, the picked one taken out of them, as a song picked
@@ -3390,8 +3453,10 @@ object YtPlayback {
     fun pickVideo(context: Context, video: YtVideo) {
         val s = _state.value
         val own = if (com.lumera.app.os.NeonOs.active && !s.music) queuedByHand().filter { it.id != video.id } else emptyList()
-        if (own.isNotEmpty()) Log.i("NeonYouTube", "video pick: ${own.size} videos queued by hand kept after it")
-        play(context, video, own, false, own = own.size)
+        // (and the rest of the evening "Play something" dealt goes on after it; function critic round 45)
+        val dealt = if (com.lumera.app.os.NeonOs.active && !s.music && eveningRuns(s)) s.upNext.take(s.queued).filter { v -> v.id != video.id && own.none { it.id == v.id } } else emptyList()
+        if (own.isNotEmpty() || dealt.isNotEmpty()) Log.i("NeonYouTube", "video pick: ${own.size} videos queued by hand${if (dealt.isEmpty()) "" else " and the evening's ${dealt.size}"} kept after it")
+        play(context, video, own + dealt, false, own = own.size)
     }
 
     /** Neon Tokyo OS: a song you queued, one place up ([by] -1) or down (+1) among your own. */
@@ -3577,7 +3642,7 @@ object YtPlayback {
         if (shown != null) {
             // (Autoplay turned off while the next video counts down: the count goes, and the video
             // ends on the end card as Autoplay off has it; run 732's played on regardless)
-            if (shown.early && app?.let { YtSettings.get(it).autoplay } == false) {
+            if (shown.early && s.queued == 0 && app?.let { YtSettings.get(it).autoplay } == false) {
                 countdownJob?.cancel()
                 _state.update { st -> if (st.countdown === shown) st.copy(countdown = null) else st }
                 Log.i("NeonYouTube", "up next: put away (Autoplay turned off)")
@@ -3598,7 +3663,9 @@ object YtPlayback {
         }
         if (left > 10_000 || left < 1_500 || countdownRefusedFor == s.video.id) return
         val nextVideo = s.upNext.firstOrNull() ?: return
-        if (s.songMode || s.queued > 0 || s.shorts || app?.let { YtSettings.get(it).autoplay } != true) return
+        // (a run of videos too, a playlist's or the evening's, which goes on whatever Autoplay says:
+        // its next one began unannounced; function critic round 45)
+        if (s.songMode || s.shorts || (s.queued == 0 && app?.let { YtSettings.get(it).autoplay } != true)) return
         // (the count runs in the video's own time: at 1.5x its ten seconds pass in under seven)
         val wall = (left / player.playbackParameters.speed.coerceAtLeast(0.1f)).toLong()
         _state.update { it.copy(countdown = YtCountdown(nextVideo, android.os.SystemClock.uptimeMillis() + wall, wall, early = true)) }
@@ -3733,6 +3800,11 @@ object YtPlayback {
         val ctx = app ?: return
         val s = _state.value
         if (com.lumera.app.os.NeonOs.active && s.video?.isLive == true) askForReplay(s.video)
+        if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued > 0) {
+            // (a queue goes straight on, unless its next one was turned down over this one's end)
+            if (s.countdown != null) { countdownJob?.cancel(); _state.update { it.copy(countdown = null) } }
+            if (countdownRefusedFor == s.video?.id) { _state.update { if (it.video?.id == s.video?.id) it.copy(endedAlone = true) else it }; return }
+        }
         if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued == 0) {
             // the next video counted down over this one's end: it plays now
             // (only while Autoplay is still on: turned off since, the end card instead; run 732)
@@ -3894,7 +3966,9 @@ object YtPlayback {
         val s = _state.value
         if (com.lumera.app.os.NeonOs.active && s.upNext.firstOrNull()?.id != cd.next.id) {
             Log.i("NeonYouTube", "up next: playing ${cd.next.id} (no longer first in Up next)")
-            playInMode(ctx, cd.next, s.upNext.filter { it.id != cd.next.id }.take(s.queued))
+            // (the card's own one of the queued, when it was: no suggestion counted in its place)
+            val left = s.queued - if (s.upNext.take(s.queued).any { it.id == cd.next.id }) 1 else 0
+            playInMode(ctx, cd.next, s.upNext.filter { it.id != cd.next.id }.take(left.coerceAtLeast(0)))
             return
         }
         Log.i("NeonYouTube", "up next: playing ${cd.next.id}")
@@ -4054,20 +4128,22 @@ object YtPlayback {
             val title = v.title.takeIf { YtSeries.hasFirst(it) } ?: s.title
             val first = YtSeries.findFirst(v.copy(channelId = v.channelId ?: s.channelId), title)
             if (_state.value.video?.id != v.id) return@launch
-            if (first == null) say("The first one wasn\u2019t found on the channel") else playInMode(context, first)
+            if (first == null) say("The first one wasn\u2019t found on the channel") 
+            // (what waits in the queue waits on: it was thrown away; function critic round 45)
+            else playInMode(context, first, _state.value.let { st -> st.upNext.take(st.queued).filter { it.id != first.id } })
         }
     }
 
     /** Neon Tokyo OS: a channel let back from the player's More: the rows are made again. */
     val channelLetBack = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 4)
 
-    /** Neon Tokyo OS: a few words in the player's and Now Playing's toast. */
-    /** Neon Tokyo OS: the evening "Play something" dealt, its videos in order. */
+    /** Neon Tokyo OS: the evening "Play something" dealt, its videos in order ([YtEvening] keeps it). */
     @Volatile private var evening: List<String> = emptyList()
     fun evening(ids: List<String>) { evening = ids }
     /** "Play something  ·  3 of 15" while one of them plays (null: anything else). */
     fun eveningPlace(id: String?): String? = HomeLead.place(evening, id)
 
+    /** Neon Tokyo OS: a few words in the player's and Now Playing's toast. */
     fun say(text: String) {
         Log.i("NeonYouTube", "note: $text")
         _state.update { it.copy(note = text to System.currentTimeMillis()) }

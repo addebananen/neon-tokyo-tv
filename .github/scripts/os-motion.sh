@@ -916,9 +916,10 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${
 sleep 6
 # ("Hold OK for more" once a card has been rested on, the first three visits: gap critic, 25 Dec)
 # (it stands in a card's own line: with a large card leading Home, one step down to the first row)
-holdlead=0
-for i in $(seq 1 8); do yt_log | grep -qE "home leads with (Resume|Next|Live|New|Pick)" && { holdlead=1; key DPAD_DOWN; break; }; yt_log | grep -q "hold hint shown" && break; sleep 1; done
-for i in $(seq 1 14); do yt_log | grep -q "hold hint shown" && break; sleep 1; done
+# (the large card says it too, once: the row's card's own is the one after the step down)
+holdlead=0; hinted=0
+for i in $(seq 1 8); do yt_log | grep -qE "home leads with (Resume|Next|Live|New|Pick)" && { holdlead=1; hinted=$(yt_log | grep -c "hold hint shown" || true); key DPAD_DOWN; break; }; yt_log | grep -q "hold hint shown" && break; sleep 1; done
+for i in $(seq 1 14); do [ "$(yt_log | grep -c "hold hint shown" || true)" -gt "$hinted" ] && break; sleep 1; done
 sleep 1
 yshot yt-hold-hint
 yt_log | grep -q "hold hint shown" || echo "::warning::The first visit's hint about holding OK never showed"
@@ -1421,6 +1422,8 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei opening
 key DPAD_CENTER
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 4; else sleep 12; fi
 yshot yt-play-something
+# (long enough into it to be begun, its place written down at 35 s: Home then offers to go on with the evening)
+sleep 34
 yt_log | grep -E "home leads with|play something: " | tail -n 6 > "$OUT/yt-lead.txt" 2>&1 || true
 grep -qE "home leads with (Resume|Next|Live|New|Pick)" "$OUT/yt-lead.txt" || echo "::warning::Nothing led YouTube's Home"
 grep -qE "play something: [1-9]" "$OUT/yt-lead.txt" || echo "::warning::Play something dealt no videos"
@@ -1431,6 +1434,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
   ytn=$(yt_seen)
   sleep 9
+  # (the evening dealt a moment ago, kept over the restart: "Go on: 1 of 15"; function critic round 45)
+  yshot yt-home-go-on
+  yt_log | grep -q "evening: goes on with" || echo "::warning::Home did not offer to go on with the evening Play something dealt"
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 40 --ei opening_hold 25 --ez warm_test true > /dev/null 2>&1; sleep 1.5
   key DPAD_DOWN; sleep 4
   key DPAD_CENTER
@@ -2072,6 +2078,11 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
     yshot ytm-your-mix
     yt_log | grep "music leads with" | tail -n 3 >> "$OUT/ytm-session.txt" 2>&1 || true
     grep -q "music leads with Mix" "$OUT/ytm-session.txt" || echo "::warning::Your mix did not lead the music tab while the music played"
+    # (with the network away the songs on the disk stand first, what needs it stands back)
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline true > /dev/null 2>&1; sleep 4
+    yshot ytm-offline-row
+    yt_log | grep -q "offline: [1-9][0-9]* songs on this TV shown first" || echo "::warning::With the network away the music tab did not show this TV's songs first"
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline false > /dev/null 2>&1; sleep 1
   else
     echo "::warning::The music tab after a restart did not offer the way back to the music"
   fi

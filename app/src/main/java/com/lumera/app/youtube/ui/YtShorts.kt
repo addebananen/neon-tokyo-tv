@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.Modifier
@@ -77,6 +78,98 @@ internal class ShortsActs(
     val onMore: (() -> Unit)? = null
 )
 
+/** Neon Tokyo OS: a Short's upright picture down to a few colours, smoothly up again: what lights the sides of it. */
+private object ShortsLight : coil.transform.Transformation {
+    override val cacheKey = "shorts-light-v1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        // (a lying still has the upright picture in its middle, black or a blur beside it)
+        val upright = if (input.width > input.height) {
+            val w = (input.height * 9 / 16).coerceIn(1, input.width)
+            android.graphics.Bitmap.createBitmap(input, (input.width - w) / 2, 0, w, input.height)
+        } else input
+        var w = 6
+        var h = 8
+        var b = android.graphics.Bitmap.createScaledBitmap(upright, 24, 32, true)
+        b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+        while (h < 256) {
+            w *= 2; h *= 2
+            b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+        }
+        return b
+    }
+}
+
+/**
+ * Neon Tokyo OS: the light of a Short over the rest of the screen: its own colours, out of focus and
+ * spread from edge to edge, the video's own frame cut out of them. It stays where it is as the video
+ * steps aside for a sheet ([aside], 0 to 1), so no side goes black (looks critic round 45).
+ */
+@Composable
+internal fun ShortsSurround(now: YtNowPlaying, player: Player, aside: () -> Float, lit: () -> Float) {
+    var aspect by remember { mutableFloatStateOf(9f / 16f) }
+    LaunchedEffect(player) {
+        while (true) {
+            val size = player.videoSize
+            if (size.width > 0 && size.height > 0) aspect = size.width * size.pixelWidthHeightRatio / size.height
+            delay(300)
+        }
+    }
+    // The Short's own colour, for the dark either side of it (looks critic round 5: two thirds of
+    // the screen were plain black); never drawn over the video itself
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // (the video's own still when the card brought none: run 395's sides stood pure black)
+    val own = now.video?.id?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+    val thumb = now.video?.thumb?.takeIf { it.isNotBlank() } ?: own
+    val toneFound by androidx.compose.runtime.produceState(com.lumera.app.ui.details.PosterColor.cached(thumb), thumb) {
+        value = runCatching { com.lumera.app.ui.details.PosterColor.of(context.applicationContext, thumb) }.getOrNull()
+    }
+    // (a Short whose colour isn't known yet gets YouTube's red wash, never black flanks: looks
+    // critic round 12 found m-98/99 black beside m-109's red)
+    // (calmed: its colour kept, its strength and brightness held down, so the sides glow rather
+    // than flood two thirds of the screen in red or brown: looks critic round 13, m-98/m-109)
+    val calm = remember(toneFound) {
+        val argb = toneFound ?: Yt.RedDeep.toArgb()
+        val hsv = FloatArray(3); android.graphics.Color.colorToHSV(argb, hsv)
+        hsv[1] = hsv[1].coerceAtMost(0.5f); hsv[2] = hsv[2].coerceAtMost(0.5f)
+        Color(android.graphics.Color.HSVToColor(hsv))
+    }
+    val tone by androidx.compose.animation.animateColorAsState(calm, androidx.compose.animation.core.tween(700), label = "shortsTone")
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = lit() }.drawWithContent {
+            // (the video's frame, where it stands now; one that isn't upright leaves no sides to light)
+            val f = kotlin.math.min(size.width, size.height * aspect)
+            if ((size.width - f) / 2f < 170.dp.toPx()) return@drawWithContent
+            val left = (size.width - f) / 2f - aside() * shortAsidePx(size.width, size.height, density)
+            val right = left + f
+            clipRect(left, 0f, right, size.height, androidx.compose.ui.graphics.ClipOp.Difference) {
+                drawRect(tone.copy(alpha = 0.3f))
+                this@drawWithContent.drawContent()
+                // (night at the top and, under the words, at the foot; a soft shade by the video's edges, so it stands out of its light)
+                drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.34f to Color.Black.copy(alpha = 0.1f), 0.55f to Color.Black.copy(alpha = 0.16f), 1f to Color.Black.copy(alpha = 0.6f)))
+                val shade = 64.dp.toPx()
+                drawRect(
+                    Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.34f), startX = left - shade, endX = left),
+                    topLeft = Offset(left - shade, 0f), size = androidx.compose.ui.geometry.Size(shade, size.height)
+                )
+                drawRect(
+                    Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent, startX = right, endX = right + shade),
+                    topLeft = Offset(right, 0f), size = androidx.compose.ui.geometry.Size(shade, size.height)
+                )
+            }
+        }
+    ) {
+        if (thumb != null) androidx.compose.animation.Crossfade(thumb to own, animationSpec = androidx.compose.animation.core.tween(700), label = "shortsSides") { (t, second) ->
+            var failed by remember(t) { mutableStateOf(false) }
+            val from = if (failed) second else t
+            val soft = remember(from) { coil.request.ImageRequest.Builder(context).data(from).size(180, 320).allowHardware(false).transformations(ShortsLight).build() }
+            AsyncImage(
+                soft, null, contentScale = ContentScale.FillBounds, onError = { if (!failed && second != t) failed = true },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.62f }
+            )
+        }
+    }
+}
+
 /**
  * Neon Tokyo OS: a Short as YouTube's TV app shows one. The upright video stands in the middle
  * (the player fits it there); on the dark either side of it, never over it, who made it, its
@@ -97,61 +190,11 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
             delay(200)
         }
     }
-    // The Short's own colour, for the dark either side of it (looks critic round 5: two thirds of
-    // the screen were plain black); never drawn over the video itself
-    val context = androidx.compose.ui.platform.LocalContext.current
-    // (the video's own still when the card brought none: run 395's sides stood pure black)
-    val thumb = now.video?.let { v -> v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" }
-    val toneFound by androidx.compose.runtime.produceState(com.lumera.app.ui.details.PosterColor.cached(thumb), thumb) {
-        value = runCatching { com.lumera.app.ui.details.PosterColor.of(context.applicationContext, thumb) }.getOrNull()
-    }
-    // (a Short whose colour isn't known yet gets YouTube's red wash, never black flanks: looks
-    // critic round 12 found m-98/99 black beside m-109's red)
-    // (calmed: its colour kept, its strength and brightness held down, so the sides glow rather
-    // than flood two thirds of the screen in red or brown: looks critic round 13, m-98/m-109)
-    val calm = remember(toneFound) {
-        val argb = toneFound ?: Yt.RedDeep.toArgb()
-        val hsv = FloatArray(3); android.graphics.Color.colorToHSV(argb, hsv)
-        hsv[1] = hsv[1].coerceAtMost(0.5f); hsv[2] = hsv[2].coerceAtMost(0.5f)
-        Color(android.graphics.Color.HSVToColor(hsv))
-    }
-    val tone by androidx.compose.animation.animateColorAsState(calm, androidx.compose.animation.core.tween(700), label = "shortsTone")
     BoxWithConstraints(modifier.fillMaxSize()) {
         val frame = min(maxWidth, maxHeight * aspect)
         val side = (maxWidth - frame) / 2
         // (a Short that is not upright leaves no dark at its sides: then nothing is drawn over it)
         if (side < 170.dp) return@BoxWithConstraints
-        // (Neon Tokyo OS: a soft copy of its own still across each side, out of focus, under the
-        // wash: two thirds of the screen stood near black; looks critic round 44, m-122)
-        if (com.lumera.app.os.NeonOs.active && thumb != null) androidx.compose.animation.Crossfade(thumb, animationSpec = androidx.compose.animation.core.tween(700), label = "shortsSides") { t ->
-            Box(Modifier.fillMaxSize()) {
-                val soft = remember(t) { coil.request.ImageRequest.Builder(context).data(t).size(9, 16).precision(coil.size.Precision.EXACT).build() }
-                listOf(Alignment.CenterStart, Alignment.CenterEnd).forEach { at ->
-                    AsyncImage(soft, null, contentScale = ContentScale.Crop, modifier = Modifier.align(at).width(side).fillMaxHeight().graphicsLayer { alpha = 0.34f })
-                }
-            }
-        }
-        Box(Modifier.fillMaxSize().drawBehind {
-            val w = side.toPx()
-            val c = tone.copy(alpha = 0.26f)
-            // (strongest by the video's edges and low down, out to night at the screen's edges)
-            drawRect(
-                androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 1f to c, startX = 0f, endX = w),
-                size = androidx.compose.ui.geometry.Size(w, size.height)
-            )
-            drawRect(
-                androidx.compose.ui.graphics.Brush.horizontalGradient(0f to c, 1f to Color.Transparent, startX = size.width - w, endX = size.width),
-                topLeft = Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height)
-            )
-            drawRect(
-                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.6f to Color.Transparent),
-                size = androidx.compose.ui.geometry.Size(w, size.height)
-            )
-            drawRect(
-                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.6f to Color.Transparent),
-                topLeft = Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height)
-            )
-        })
         val gap = 28.dp
         val column = min(side - gap - 36.dp, 300.dp)
 

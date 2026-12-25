@@ -751,6 +751,18 @@ fun YtPlayerScreen(
         if (os) LaunchedEffect(chatAside) { if (chatAside) android.util.Log.i("YtPlayer", "chat: beside the picture") }
         // (Neon Tokyo OS: the video's own colours round its frame while browsing, and beside its chat)
         if (os && (browseShown || asideShown)) WatchMoreBackdrop(now.video) { maxOf(browseIn.value, asideIn.value) }
+        // (the end page's pictures in memory by the time it stands there: [warmEndPage])
+        if (os) {
+            val warmCtx = LocalContext.current
+            LaunchedEffect(now.video?.id, now.upNext.firstOrNull()?.id, now.countdown?.next?.id) {
+                if (now.video == null || now.music || now.shorts || now.upNext.isEmpty()) return@LaunchedEffect
+                while (true) {
+                    val dur = player.duration
+                    if (dur > 0 && dur - player.currentPosition in 0..40_000L) { warmEndPage(warmCtx, now.countdown?.next, now.upNext); break }
+                    delay(5_000)
+                }
+            }
+        }
         val shortAside by animateFloatAsState(
             if (os && now.shorts && !browseShown && menu in SHORT_ASIDE_MENUS) 1f else 0f,
             tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "shortAside"
@@ -1035,7 +1047,7 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         // (in a column of its own beside the picture, clear of the clock and the deck while they show)
         val chat = now.chatKey
-        val column = Modifier.align(Alignment.TopEnd).padding(end = BESIDE_RIGHT, top = if (controls) 92.dp else BESIDE_TOP, bottom = if (controls) 214.dp else 36.dp).fillMaxHeight()
+        val column = Modifier.align(Alignment.TopEnd).padding(end = BESIDE_RIGHT, top = if (controls) 92.dp else BESIDE_TOP, bottom = if (controls) BESIDE_FOOT else 36.dp).fillMaxHeight()
         if (os) BesideTitle(now, chatAside && !controls && !browseShown && menu == null)
         if (os && chat != null && chatShown(now) && !browseShown && menu == null) {
             LiveChat(chat, if (chatAside) column else Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else if (os) 36.dp else 48.dp), compact = controls && !chatAside, watching = if (chatAside) "" else now.views,
@@ -1090,6 +1102,9 @@ fun YtPlayerScreen(
         // surround went black and the words left; looks critic round 20, m-113)
         val shortsUnder by animateFloatAsState(if (menu == null) 1f else 0.5f, tween(200), label = "shortsUnder")
         val shortsWords by animateFloatAsState(if (menu == null) 1f else 0f, tween(160), label = "shortsWords")
+        if (os && now.shorts && !controls && !browseShown && now.problem == null && now.countdown == null) ShortsSurround(
+            now, player, aside = { shortAside }, lit = { 0.3f + 0.7f * shortsUnder }
+        )
         if (os && now.shorts && !controls && !browseShown && now.problem == null && now.countdown == null) ShortsInfo(
             now, player, modifier = Modifier.graphicsLayer { alpha = shortsUnder; translationX = -shortAside * shortAsidePx(size.width, size.height, density) }, words = { shortsWords },
             acts = if (!shortsActs || menu != null) null else ShortsActs(
@@ -1392,6 +1407,10 @@ private fun PlayerHead(now: YtNowPlaying, clock: () -> Clock) {
         })
     }
     val edge = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter
+    // (beside its chat the words stand inside the picture, 16 dp in from its corner: the channel's
+    // round picture lay on the corner itself; looks critic round 45, m-107)
+    val besideChat = com.lumera.app.os.NeonOs.active && chatBesideOn.value && !now.shorts && now.chatKey != null && chatShown(now)
+    val inPicture = if (besideChat) Modifier.offset(x = 16.dp, y = 10.dp) else Modifier
     Row(Modifier.padding(start = edge, top = 40.dp, end = edge), verticalAlignment = Alignment.CenterVertically) {
         val os = com.lumera.app.ui.motion.NeonMotion.enabled
         if (now.channelAvatar != null && !(os && com.lumera.app.os.NeonOs.active)) {
@@ -1406,7 +1425,7 @@ private fun PlayerHead(now: YtNowPlaying, clock: () -> Clock) {
             // disc never reads as a hole (round 23: an empty dark disc)
             val who = now.channel.trim()
             Box(
-                Modifier.size(48.dp).graphicsLayer { alpha = if (now.title.isBlank()) breath.value else 1f }.clip(CircleShape)
+                inPicture.size(48.dp).graphicsLayer { alpha = if (now.title.isBlank()) breath.value else 1f }.clip(CircleShape)
                     .background(
                         if (who.isEmpty()) Color.White.copy(alpha = 0.08f)
                         else androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)
@@ -1501,7 +1520,7 @@ private fun PlayerHead(now: YtNowPlaying, clock: () -> Clock) {
         }
         // Neon Tokyo OS: one line for the title, and the words fade in as they arrive instead of popping
         val metaIn by animateFloatAsState(if (!os || now.views.isNotBlank() || now.published.isNotBlank()) 1f else 0f, tween(if (os) 360 else 200), label = "metaIn")
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).then(inPicture)) {
             val titleIn by animateFloatAsState(if (!os || now.title.isNotBlank()) 1f else 0f, tween(200), label = "titleIn")
             if (os && titleIn < 1f) {
                 val breath = loadingBreath()
@@ -1522,9 +1541,9 @@ private fun PlayerHead(now: YtNowPlaying, clock: () -> Clock) {
                 // feather there, out to nothing well past the last word)
                 padStart = 96.dp, padEnd = 132.dp, padY = 36.dp
             ) else Modifier
-            // (beside its chat the words end inside the picture they stand on; run 748, m-107)
-            val narrow = os && chatBesideOn.value && !now.shorts && now.chatKey != null && chatShown(now)
-            if (!os || titleIn > 0f) Column((if (narrow) Modifier.widthIn(max = 430.dp) else Modifier).then(pool)) {
+            // (beside its chat the words end inside the picture they stand on, as far from its right
+            // edge as they begin from its left; run 748, m-107)
+            if (!os || titleIn > 0f) Column((if (besideChat) Modifier.widthIn(max = BESIDE_WIDTH - 96.dp) else Modifier).then(pool)) {
                 // (dealt by Home's "Play something": which of the evening's it is; looks critic
                 // round 44 found nothing saying it was picked, m-120)
                 val dealt = if (os) remember(now.video?.id) { com.lumera.app.youtube.YtPlayback.eveningPlace(now.video?.id) } else null
@@ -1801,7 +1820,11 @@ private fun ControlDeck(
                 // (Neon Tokyo OS: while the picture over the knob shows, its bubble says the time:
                 // this one rests, so the time isn't said twice; looks critic round 16, m-74)
                 val timeAlpha by animateFloatAsState(1f, tween(160), label = "timeAlpha")
-                Text(shownPos, style = Yt.body(14.sp, Yt.Text).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it }, modifier = Modifier.graphicsLayer { alpha = timeAlpha })
+                // (how wide the two times are, so Up next stands on the screen's middle whatever they
+                // say: between "0:19" and "1:02:33" it stood off it; looks critic round 45, m-120)
+                val timeW = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+                val lengthW = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+                Text(shownPos, style = Yt.body(14.sp, Yt.Text).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it }, modifier = Modifier.onSizeChanged { timeW.intValue = it.width }.graphicsLayer { alpha = timeAlpha })
                 // (Neon Tokyo OS: the green under the bar named, the part still to come or playing:
                 // whole-OS critic round 55 found the band with no word for it, m-86)
                 val bandName by remember(now.segments) {
@@ -1855,7 +1878,7 @@ private fun ControlDeck(
                     verticalAlignment = Alignment.CenterVertically,
                     // (8 dp lower, clear of the scrub thumb's halo over the line: looks critic round 19, m-74)
                     modifier = Modifier.padding(top = 8.dp).widthIn(max = 500.dp)
-                        .graphicsLayer { alpha = hintIn }
+                        .graphicsLayer { alpha = hintIn; translationX = (lengthW.intValue - timeW.intValue) / 2f }
                         // (the dark glass of the deck's Channel and Follow pills, rimmed, the words in
                         // full white: pale white at 10 % was the deck's least readable words over
                         // bright water; looks critic round 39, m-96)
@@ -1884,7 +1907,7 @@ private fun ControlDeck(
                 // (Neon Tokyo OS: behind a live video's edge, by how much; whole seconds, so the
                 // words change once a second rather than at every clock read)
                 val liveLabel by remember { derivedStateOf { clock().behindLive.takeIf { it > 20_000 }?.let { "LIVE  ·  −${formatDuration(it)}" } ?: "LIVE" } }
-                Text(if (now.video?.isLive == true) liveLabel else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else if (osDeck) Color.White.copy(alpha = 0.8f) else Yt.Muted).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it })
+                Text(if (now.video?.isLive == true) liveLabel else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else if (osDeck) Color.White.copy(alpha = 0.8f) else Yt.Muted).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it }, modifier = Modifier.onSizeChanged { lengthW.intValue = it.width })
             }
             if (!osDeck) deck()
             if (now.upNext.isNotEmpty() && !osDeck) {
@@ -2076,6 +2099,8 @@ private fun SeekBar(
             } else drawRect(Yt.Sponsor.copy(alpha = 0.9f), Offset(x0, y), Size((x1 - x0).coerceAtLeast(2f).coerceAtMost(size.width - x0), h))
         }
         chapters.drop(1).forEach { c ->
+            // (none past the line's end: a chapter list longer than the video it came with)
+            if (c.startMs >= dur) return@forEach
             val x = size.width * (c.startMs.toFloat() / dur)
             drawRect(Color.Black, Offset(x - 1.5f, y - 1f), Size(3f, h + 2f))
         }

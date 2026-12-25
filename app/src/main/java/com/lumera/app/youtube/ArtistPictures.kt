@@ -12,7 +12,7 @@ internal object ArtistPictures {
     /** Those whose page has none, this session: not asked again. */
     private val none: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    private fun key(artist: String) = "wide:$artist"
+    private fun key(artist: String) = "whole:$artist"
 
     /** [artist]'s wide picture where it is known already. */
     fun known(artist: String): String? = ChannelPictures.of(key(artist))

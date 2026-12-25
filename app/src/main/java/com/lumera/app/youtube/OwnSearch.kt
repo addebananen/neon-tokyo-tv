@@ -25,15 +25,39 @@ internal object OwnSearch {
      * How well [q] finds something called [title] by [by]: 0 not at all (each word typed must begin
      * a word of either), 3 when the title begins with it all, 2 when the title holds it as typed.
      */
-    internal fun finds(q: String, title: String, by: String): Int {
+    internal fun finds(q: String, title: String, by: String, loose: Boolean = false): Int {
         val ask = plain(q)
         if (!enough(ask)) return 0
         val t = " " + plain(title)
         val whole = t + " " + plain(by)
         // (Japanese and Chinese run their words together: found anywhere in them)
         val gap = if (ask.any { it.code >= 0x2E80 }) "" else " "
-        if (ask.split(' ').any { gap + it !in whole }) return 0
+        if (ask.split(' ').any { gap + it !in whole }) return if (loose && gap.isNotEmpty() && nearly(ask, whole)) 1 else 0
         return if (t.startsWith(" $ask")) 3 else if (gap + ask in t) 2 else 1
+    }
+
+    /** Long enough that one letter wrong is still that word. */
+    private const val SURE = 5
+
+    /**
+     * Every word typed is there, some of them with one letter wrong or inside a longer word: "ligthouse"
+     * and "house" find the lighthouse (function critic round 45: a slip on the remote's keyboard found
+     * nothing). Short words stay exact.
+     */
+    private fun nearly(ask: String, whole: String): Boolean {
+        val words = whole.split(' ').filter { it.isNotEmpty() }
+        return ask.split(' ').all { w -> words.any { it.startsWith(w) || (w.length >= SURE && (w in it || slip(w, it) || slip(w, it.take(w.length)))) } }
+    }
+
+    /** Whether [a] is [b] but for one letter wrong, missing, or too many, or two that changed places. */
+    internal fun slip(a: String, b: String): Boolean {
+        if (kotlin.math.abs(a.length - b.length) > 1) return false
+        var i = 0
+        while (i < a.length && i < b.length && a[i] == b[i]) i++
+        if (i == a.length || i == b.length) return true
+        val x = a.substring(i); val y = b.substring(i)
+        return x.drop(1) == y.drop(1) || x.drop(1) == y || x == y.drop(1) ||
+            (x.length >= 2 && y.length >= 2 && x[0] == y[1] && x[1] == y[0] && x.drop(2) == y.drop(2))
     }
 
     private class Kept(val video: YtVideo, val at: Long, val word: String)
@@ -68,7 +92,9 @@ internal object OwnSearch {
         if (!enough(plain(q))) return null
         val songs = heard()
         val all = if (music) songs else { val w = watched(); w + songs + later(w.mapTo(HashSet()) { it.video.id }) }
-        val found = all.mapNotNull { k -> finds(q, k.video.title, k.video.channel).takeIf { it > 0 }?.let { it to k } }
+        // (and what it nearly says, when nothing here says it)
+        fun hits(loose: Boolean) = all.mapNotNull { k -> finds(q, k.video.title, k.video.channel, loose).takeIf { it > 0 }?.let { it to k } }
+        val found = hits(false).ifEmpty { hits(true) }
             .sortedWith(compareByDescending<Pair<Int, Kept>> { it.first }.thenByDescending { it.second.at })
             .map { it.second }.distinctBy { it.video.id }.take(ROW)
         return if (found.isEmpty()) null else YtRow(if (music) "Heard here" else "From this TV", found.map { it.card() }, null, 0)

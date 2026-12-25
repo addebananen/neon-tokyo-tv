@@ -55,6 +55,8 @@ private val BESIDE_GAP = 22.dp
 internal val BESIDE_WIDTH = 506.dp
 internal val BESIDE_HEIGHT = 285.dp
 private val BESIDE_CORNER = 16.dp
+/** From the screen's foot to the picture's: the chat ends there too while the deck is up. */
+internal val BESIDE_FOOT = 540.dp - BESIDE_TOP - BESIDE_HEIGHT
 
 /** How large the picture stands beside its chat, of the screen's width. */
 internal fun besideScale(w: Float, density: Float): Float =
