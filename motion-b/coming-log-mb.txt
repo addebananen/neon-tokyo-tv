@@ -1,0 +1,3 @@
+--------- beginning of system
+--------- beginning of main
+12-26 06:18:17.706  3324  4358 I NeonComing: row: 16 films, first The 12 Dates of Christmas Thursday

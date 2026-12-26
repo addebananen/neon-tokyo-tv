@@ -1,0 +1,7 @@
+Starting: Intent { act=android.intent.action.MAIN cat=[android.intent.category.HOME] cmp=com.neontokyo.tv/com.lumera.app.launcher.NeonHomeActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.neontokyo.tv/com.lumera.app.launcher.NeonHomeActivity
+TotalTime: 520
+WaitTime: 600
+Complete

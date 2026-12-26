@@ -1,0 +1,3 @@
+12-26 06:29:00.407  3251  3251 I NeonYouTube: autoplay off (test hook)
+12-26 06:29:09.109  3251  3251 I NeonYouTube: end card: rSpS2vbTQTc ended with Autoplay off
+12-26 06:29:12.422  3251  3251 I NeonYouTube: end card: rSpS2vbTQTc played again

@@ -1,0 +1,9 @@
+12-26 06:34:22.642  3324  3324 I NeonSignal: play http://localhost:8090/Tokyo%20Nights.mp4
+12-26 06:34:23.780  3324  3324 I ExoPlayerImpl: Init d5b7ef7 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+12-26 06:34:24.438  3324  3324 I NeonSignal: format video=null 0x0 fps=0.0 hdr=sdr bits=null decoder=OMX.google.h264.decoder tunneled=false audio=null ch=0 passthrough=null
+12-26 06:34:24.438  3324  3324 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=null ch=0 passthrough=null
+12-26 06:34:24.450  3324  3324 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=AAC ch=1 passthrough=null
+12-26 06:34:25.045  3324  3324 I NeonSignal: format video=H.264 960x540 fps=24.0 hdr=sdr bits=8 decoder=OMX.google.h264.decoder tunneled=false audio=AAC ch=1 passthrough=false
+12-26 06:34:25.140  3324  3324 I SeekThumbnailer: on for the test file
+12-26 06:34:50.743  3324 17010 I SeekThumbnailer: decoder for video/avc: OMX.google.h264.decoder (of OMX.google.h264.decoder)
+12-26 06:34:51.854  3324 17010 I SeekThumbnailer: first picture 20s in 1669 ms

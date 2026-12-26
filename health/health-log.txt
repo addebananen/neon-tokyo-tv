@@ -1,0 +1,46 @@
+--------- beginning of main
+12-26 06:16:43.214  2218  2237 I NeonHealth: health pass: StrictMode and the probe are on
+12-26 06:17:07.412  2634  2654 I NeonHealth: health pass: StrictMode and the probe are on
+12-26 06:17:31.331  2994  3012 I NeonHealth: health pass: StrictMode and the probe are on
+12-26 06:20:44.501  2994  2994 I NeonHealth: finishing com.lumera.app.MainActivity for the test
+12-26 06:21:12.251  2994  3012 I NeonHealth: sample base pss=517368 java=20813 native=179187 graphics=0 threads=119 fds=426 activities=3 leaked=0 strict=19/22 stalls=0
+12-26 06:21:12.260  2994  3012 I NeonHealth: threads base: DefaultDispatch=12, Binder:2994=10, ThreadPoolForeg=6, OkHttp Dispatch=6, OkHttp TaskRunn=5, arch_disk_io=4, pool-3-thread=4, RxCachedThreadS=3, NDK MediaCodec_=2, hwuiTask=2, Okio Watchdog=2, RxComputationTh=2
+12-26 06:22:47.178  2994  3012 I NeonHealth: sample round1 pss=530465 java=24932 native=179522 graphics=0 threads=113 fds=429 activities=2 leaked=0 strict=22/25 stalls=0
+12-26 06:22:47.225  2994  3012 I NeonHealth: threads round1: DefaultDispatch=11, Binder:2994=10, ThreadPoolForeg=6, OkHttp Dispatch=6, arch_disk_io=4, OkHttp TaskRunn=3, RxCachedThreadS=3, NDK MediaCodec_=2, hwuiTask=2, Okio Watchdog=2, AudioTrack=2, RxComputationTh=2
+12-26 06:24:20.665  2994  3012 I NeonHealth: sample round2 pss=508140 java=24699 native=151037 graphics=0 threads=95 fds=423 activities=2 leaked=0 strict=22/25 stalls=0
+12-26 06:24:20.675  2994  3012 I NeonHealth: threads round2: Binder:2994=10, DefaultDispatch=6, ThreadPoolForeg=6, arch_disk_io=4, NDK MediaCodec_=2, hwuiTask=2, AudioTrack=2, RxComputationTh=2, ThreadPoolSingl=2, ExoPlayer:Media=2, om.neontokyo.tv=1, Signal Catcher=1
+12-26 06:25:37.787  2994  3012 I NeonHealth: sample rebuilt pss=494471 java=18659 native=139523 graphics=0 threads=100 fds=412 activities=2 leaked=0 strict=23/29 stalls=0
+12-26 06:25:37.794  2994  3012 I NeonHealth: threads rebuilt: Binder:2994=10, DefaultDispatch=8, ThreadPoolForeg=6, arch_disk_io=4, NDK MediaCodec_=2, hwuiTask=2, AudioTrack=2, RxComputationTh=2, ThreadPoolSingl=2, ExoPlayer:Media=2, om.neontokyo.tv=1, Signal Catcher=1
+12-26 06:27:13.141  2994  3012 I NeonHealth: sample round3 pss=495743 java=23262 native=130088 graphics=0 threads=96 fds=405 activities=2 leaked=0 strict=23/30 stalls=0
+12-26 06:27:13.151  2994  3012 I NeonHealth: threads round3: Binder:2994=10, DefaultDispatch=7, arch_disk_io=4, OkHttp TaskRunn=3, ThreadPoolForeg=3, NDK MediaCodec_=2, hwuiTask=2, AudioTrack=2, RxComputationTh=2, ThreadPoolSingl=2, ExoPlayer:Media=2, om.neontokyo.tv=1
+12-26 06:28:47.814  2994  3012 I NeonHealth: sample round4 pss=497346 java=24322 native=125281 graphics=0 threads=93 fds=404 activities=2 leaked=0 strict=23/30 stalls=0
+12-26 06:28:47.827  2994  3012 I NeonHealth: threads round4: Binder:2994=10, DefaultDispatch=7, arch_disk_io=4, ThreadPoolForeg=3, NDK MediaCodec_=2, hwuiTask=2, AudioTrack=2, RxComputationTh=2, ThreadPoolSingl=2, ExoPlayer:Media=2, om.neontokyo.tv=1, Signal Catcher=1
+12-26 06:30:21.269  2994  3012 I NeonHealth: sample round5 pss=494514 java=20439 native=119323 graphics=0 threads=94 fds=405 activities=2 leaked=0 strict=23/30 stalls=0
+12-26 06:30:21.282  2994  3012 I NeonHealth: threads round5: Binder:2994=10, DefaultDispatch=7, arch_disk_io=4, ThreadPoolForeg=3, NDK MediaCodec_=2, hwuiTask=2, AudioTrack=2, RxComputationTh=2, ThreadPoolSingl=2, ExoPlayer:Media=2, om.neontokyo.tv=1, Signal Catcher=1
+12-26 06:31:54.104  2994  3012 I NeonHealth: sample round6 pss=494606 java=20807 native=114133 graphics=0 threads=93 fds=405 activities=2 leaked=0 strict=23/30 stalls=0
+12-26 06:31:54.124  2994  3012 I NeonHealth: threads round6: Binder:2994=10, DefaultDispatch=6, arch_disk_io=4, ThreadPoolForeg=3, NDK MediaCodec_=2, hwuiTask=2, AudioTrack=2, RxComputationTh=2, ThreadPoolSingl=2, ExoPlayer:Media=2, om.neontokyo.tv=1, Signal Catcher=1
+12-26 06:31:56.636  2994  3012 I NeonHealth: heap written /storage/emulated/0/Android/data/com.neontokyo.tv/files/health/heap.hprof 55296384
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 23 kinds, 30 in all
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 4x main DiskReadViolation ShizukuBridge.isEnabled:9 < SiriBootReceiver$Companion.tryStart:20 < NeonHomeActivity.onCreate:297
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 4x main DiskReadViolation MainActivity.splashEnabledAtLaunch:4 < MainActivity.onCreate:111
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 2x main DiskReadViolation PhoneRemote.prefs:3 < PhoneRemote.isOn:5 < OsSettingsKt.rowsOf:14333 < OsSettingsKt.access$rowsOf:0
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation ProfileConfigurationManager.prefs_delegate$lambda$0:5 < ProfileConfigurationManager.a:0 < ProfileConfigurationManager.getPrefs:2 < ProfileConfigurationManager.getLastActiveProfileId:0
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation LocalResume.load:17 < LocalResume.watching:1 < LocalResume.watching$default:6 < YtModel.localResume:14
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation YtLocalLists.items:33 < YtLocalLists.nope:23 < YtModel$loadHomeExtras$1$shorts$1.invokeSuspend:62
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation DisplayPrefs.prefs:7 < DisplayPrefs.uiPick:5 < OsSettingsKt.pictureName:16 < OsSettingsKt.rowsOf:279
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation RecentApps.list:25 < RecentApps.seen:21 < MainActivity.onPause:20
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation MusicListens.disliked:19 < YtLocalLists.nope:72 < YtModel$loadHomeExtras$1$shorts$1.invokeSuspend:62
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation PlaybackTrackSelectionStore.<init>:11 < DaggerLumeraApplication_HiltComponents_SingletonC$SingletonCImpl$SwitchingProvider.get:677 < DaggerLumeraApplication_HiltComponents_SingletonC$ActivityCImpl.injectMainActivity2:21 < DaggerLumeraApplication_HiltComponents_SingletonC$ActivityCImpl.injectMainActivity:0
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation ProfileConfigurationManager.getLastActiveProfileId:7 < MainActivity.splashEnabled:4 < MainActivity.splashEnabledAtLaunch:17 < MainActivity.onCreate:111
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation YtEngine.init:21 < YouTubeActivity.onCreate:125
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation CoverArt.init:16 < YouTubeActivity.onCreate:133
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation SourceSelectionStore.<init>:12 < DaggerLumeraApplication_HiltComponents_SingletonC$SingletonCImpl$SwitchingProvider.get:693 < DaggerLumeraApplication_HiltComponents_SingletonC$ActivityCImpl.injectMainActivity2:6 < DaggerLumeraApplication_HiltComponents_SingletonC$ActivityCImpl.injectMainActivity:0
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation DisplayPrefs.uiPick:14 < OsSettingsKt.pictureName:16 < OsSettingsKt.rowsOf:279 < OsSettingsKt.access$rowsOf:0
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation ChannelPictures.init:25 < YouTubeActivity.onCreate:37
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation YtFollows.all:19 < YtModel$loadHomeExtras$1.invokeSuspend:323 < YtModel.loadHomeExtras:16 < YtModel.ensure:145
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation YtLocalLists.items:39 < YtLocalLists.nope:23 < YtModel$loadHomeExtras$1$shorts$1.invokeSuspend:62
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation LocalResume.load:30 < LocalResume.watching:1 < LocalResume.watching$default:6 < YtModel.localResume:14
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation YtFollows.all:25 < YtModel$loadHomeExtras$1.invokeSuspend:323 < YtModel.loadHomeExtras:16 < YtModel.ensure:145
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation RecentApps.prefs:7 < RecentApps.list:18 < RecentApps.seen:21 < MainActivity.onPause:20
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation MusicListens.disliked:25 < YtLocalLists.nope:72 < YtModel$loadHomeExtras$1$shorts$1.invokeSuspend:62
+12-26 06:35:08.189  2994  3012 I NeonHealth: strict 1x main DiskReadViolation ChannelPictures.init:34 < YouTubeActivity.onCreate:37

@@ -1,0 +1,65 @@
+--------- beginning of main
+12-26 06:24:24.954  7550  7550 I PlaneSurface: showing 2131755030
+--------- beginning of system
+12-26 06:24:26.596  7550  7550 I PlaneSurface: let go
+12-26 06:24:26.898  7550  7550 I PlaneSurface: let go
+12-26 06:24:28.019  7550  7550 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 06:24:30.449  7550  7550 I SwitcherShots: In front: com.google.android.youtube.tv
+12-26 06:24:45.376  7550  7550 I SwitcherShots: Home over com.google.android.youtube.tv: its picture now
+12-26 06:24:45.417  7550  7550 I AppLeave: Home down, a first
+12-26 06:24:45.623  7550  7550 I AppLeave: Home zooms out of com.google.android.youtube.tv (waited 99 ms)
+12-26 06:24:45.624  7550  7550 I AppLeave: no system transition
+12-26 06:24:46.579  7550  7550 I SwitcherShots: In front: com.neontokyo.tv (no card)
+12-26 06:24:49.337  7550  7550 I PlaneSurface: showing 2131755026
+--------- beginning of crash
+12-26 06:25:30.095  7550  7550 W PlaneSurface: can't play the backdrop
+12-26 06:25:30.095  7550  7550 W PlaneSurface: androidx.media3.exoplayer.ExoPlaybackException: MediaCodecVideoRenderer error, index=0, format=Format(1, null, video/mp4, video/hevc, hvc1.1.6.L153.90, 5978262, und, [3840, 2160, 60.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1]), format_supported=NO_EXCEEDS_CAPABILITIES
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.BaseRenderer.createRendererException(SourceFile:10)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:180)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.render(Unknown Source:18)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.RendererHolder.render(Unknown Source:10)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.doSomeWork(Unknown Source:115)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:378)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at android.os.Handler.dispatchMessage(Handler.java:102)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at android.os.Looper.loop(Looper.java:223)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: Caused by: androidx.media3.exoplayer.video.MediaCodecVideoDecoderException: Decoder failed: OMX.google.hevc.decoder
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.createDecoderException(Unknown Source:4)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:163)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	... 7 more
+12-26 06:25:30.095  7550  7550 W PlaneSurface: Caused by: android.media.MediaCodec$CodecException: Error 0xffffffe0
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at android.media.MediaCodec.native_flush(Native Method)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at android.media.MediaCodec.flush(MediaCodec.java:2298)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.SynchronousMediaCodecAdapter.flush(Unknown Source:2)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.flushCodec(Unknown Source:5)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.flushOrReleaseCodec(Unknown Source:23)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.flushOrReinitializeCodec(Unknown Source:0)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.maybeDropBuffersToKeyframe(Unknown Source:56)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.shouldIgnoreFrame(Unknown Source:23)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.video.VideoFrameReleaseControl.getFrameReleaseAction(Unknown Source:217)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.video.MediaCodecVideoRenderer.processOutputBuffer(Unknown Source:72)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.drainOutputBuffer(Unknown Source:222)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	at androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.render(Unknown Source:81)
+12-26 06:25:30.095  7550  7550 W PlaneSurface: 	... 7 more
+12-26 06:25:30.095  7550  7550 I PlaneSurface: beyond the decoder: drawn instead
+12-26 06:25:30.868  7550  7550 I SwitcherShots: In front: com.google.android.youtube.tv
+12-26 06:25:31.565  7550  7550 I PlaneSurface: let go
+12-26 06:25:31.601  7550  7550 I PlaneSurface: let go
+12-26 06:25:40.657  7550  7550 I SwitcherShots: Home over com.google.android.youtube.tv: its picture now
+12-26 06:25:40.699  7550  7550 I AppLeave: Home down, a first (55281 ms after the last)
+12-26 06:25:40.733  7550  7550 I AppLeave: Home press one (as pressed)
+12-26 06:25:40.880  7550  7550 I AppLeave: Home zooms out of com.google.android.youtube.tv (waited 147 ms)
+12-26 06:25:40.881  7550  7550 I AppLeave: no system transition
+12-26 06:25:41.476  7550  7550 I AppLeave: Home down, the second (260 ms after the last)
+12-26 06:25:41.476  7550  7550 I SwitcherShots: In front: com.neontokyo.tv (no card)
+12-26 06:25:41.900  7550  7550 I AppLeave: Home press two (as pressed)
+12-26 06:25:41.900  7550  7550 I AppLeave: no system transition
+12-26 06:26:10.388  7550  7550 I SwitcherShots: In front: com.neontokyo.tv
+12-26 06:26:10.423  7550  7550 I PlaneSurface: let go
+12-26 06:26:13.177  7550  7550 I PlaneSurface: let go
+12-26 06:26:20.535  7550  7550 I SwitcherShots: Home over com.neontokyo.tv: its picture now
+12-26 06:26:20.575  7550  7550 I AppLeave: Home down, a first
+12-26 06:26:20.592  7550  7550 I AppLeave: Home press one (as pressed)
+12-26 06:26:20.648  7550  7550 I AppLeave: Home zooms out of com.neontokyo.tv (waited 56 ms)
+12-26 06:26:20.649  7550  7550 I AppLeave: no system transition
+12-26 06:26:21.253  7550  7550 I SwitcherShots: In front: com.neontokyo.tv (no card)

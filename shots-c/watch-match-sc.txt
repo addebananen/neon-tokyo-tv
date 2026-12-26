@@ -1,0 +1,31 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/rzs4t"}
+12-26 06:36:08.475  3309  3309 I WatchMatch: sheet: open http://10.0.2.15:8111/rzs4t
+12-26 06:36:20.899  3309  3309 I WatchMatch: mood Comedy
+12-26 06:36:21.653  3309 10964 I WatchMatch: from the film app's Home rows: 27
+12-26 06:36:21.653  3309 10964 I WatchMatch: pile: 110 (movie, Comedy)
+pile starts: tt11995650 tt34691287 tt37969426 tt39313557
+  I Play Rocky 2026 ['Biography', 'Drama'] 
+  In a Holidaze 2026 ['Comedy', 'Romance'] 
+  The Muppet Show 2026 ['Comedy', 'Family', 'Music'] 8.0
+  Bara till jul 2026 ['Comedy', 'Romance'] 
+poster through the box: 200 161188
+undo gave back: tt37969426
+match for the phones: The Muppet Show
+{"ok":true}
+--------- beginning of main
+12-26 06:36:51.671  3309  3309 I HandoffOpen: page of tt37969426 (movie) opened
+12-26 06:36:53.036  3309  3309 I HandoffOpen: page of tt37969426 shown (was menu)
+12-26 06:36:21.653  3309 10964 I WatchMatch: from the film app's Home rows: 27
+12-26 06:36:21.653  3309 10964 I WatchMatch: pile: 110 (movie, Comedy)
+12-26 06:36:28.064  3309 11222 I WatchMatch: page opened
+12-26 06:36:28.073  3309 11223 I WatchMatch: Adrian joined (1 in the room)
+12-26 06:36:28.081  3309 11224 I WatchMatch: Sara joined (2 in the room)
+12-26 06:36:28.089  3309 11225 I WatchMatch: Mia joined (3 in the room)
+12-26 06:36:28.519  3309  3309 I WatchMatch: sheet: 3 phones, 1 swiped, 0 close
+12-26 06:36:33.570  3309  3309 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+12-26 06:36:39.208  3309 11310 I WatchMatch: a swipe taken back
+12-26 06:36:39.225  3309 11311 I WatchMatch: match: The Muppet Show (tt37969426)
+12-26 06:36:43.535  3309  3309 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+12-26 06:36:43.536  3309  3309 I WatchMatch: match drawn The Muppet Show
+12-26 06:36:51.663  3309  3309 I WatchMatch: open The Muppet Show on the TV
+12-26 06:36:51.788  3309  3309 I WatchMatch: sheet: closed

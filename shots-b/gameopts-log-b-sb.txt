@@ -1,0 +1,32 @@
+--------- beginning of main
+12-26 06:16:51.265  3340  3340 I NeonHome: sheet over Home: false
+12-26 06:16:51.269  3340  3340 I NeonHome: unveiled
+12-26 06:16:51.269  3340  3340 I NeonHome: style DeepBlue
+12-26 06:18:48.495  3340  3340 I NeonHome: os intro: neon MERRY CHRISTMAS
+12-26 06:19:00.647  3340  3340 I NeonHome: os intro done
+12-26 06:19:03.443  3340  3340 I NeonHome: os intro: neon MERRY CHRISTMAS
+12-26 06:19:15.448  3340  3340 I NeonHome: os intro done
+12-26 06:19:18.535  3340  3340 I NeonHome: os intro: neon MERRY CHRISTMAS
+12-26 06:19:45.793  3340  3340 I NeonHome: os intro done
+12-26 06:19:58.642  3340  3340 I NeonHome: os intro: tide MERRY CHRISTMAS
+12-26 06:20:06.643  3340  3340 I NeonHome: os intro done
+12-26 06:20:09.370  3340  3340 I NeonHome: os intro: tide MERRY CHRISTMAS
+12-26 06:20:17.371  3340  3340 I NeonHome: os intro done
+12-26 06:20:19.581  3340  3340 I NeonHome: os intro: tide MERRY CHRISTMAS
+12-26 06:20:27.582  3340  3340 I NeonHome: os intro done
+12-26 06:23:59.519  3340  3340 I NeonHome: shoulder: Apps
+12-26 06:32:49.932  3340  3340 I NeonHome: sheet over Home: false
+12-26 06:32:49.933  3340  3340 I NeonHome: unveiled
+12-26 06:32:49.934  3340  3340 I NeonHome: style DeepBlue
+12-26 06:34:42.923  3340  3340 I NeonHome: sheet over Home: false
+12-26 06:34:42.923  3340  3340 I NeonHome: unveiled
+12-26 06:34:42.923  3340  3340 I NeonHome: style DeepBlue
+12-26 06:35:19.195  3340  3340 I NeonHome: sheet over Home: false
+12-26 06:35:19.195  3340  3340 I NeonHome: unveiled
+12-26 06:35:19.195  3340  3340 I NeonHome: style DeepBlue
+12-26 06:35:53.075  3340  3340 I NeonHome: sheet over Home: false
+12-26 06:35:53.075  3340  3340 I NeonHome: unveiled
+12-26 06:35:53.075  3340  3340 I NeonHome: style DeepBlue
+12-26 06:37:13.492  3340  3340 I NeonHome: sheet over Home: false
+12-26 06:37:13.492  3340  3340 I NeonHome: unveiled
+12-26 06:37:13.493  3340  3340 I NeonHome: style DeepBlue

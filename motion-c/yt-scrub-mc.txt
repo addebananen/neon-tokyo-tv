@@ -1,0 +1,3 @@
+12-26 06:19:39.938  3251  3251 I YtPlayer: scrub: picture at 61 s of 222 s, sheet ready
+12-26 06:19:45.084  3251  3251 I YtPlayer: scrub: picture at 71 s of 222 s, sheet ready
+12-26 06:19:53.464  3251  3251 I YtPlayer: scrub: picture gone after the last press

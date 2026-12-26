@@ -1,0 +1,2 @@
+- WARN: the film app showed no rows at its first start
+- WARN: relit film at half size: not checked: the relight was off (or the glass didn't come up) in the time given

@@ -1,0 +1,19 @@
+12-26 06:18:48.485  3340  3340 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-26 06:18:48.495  3340  3340 I NeonHome: os intro: neon MERRY CHRISTMAS
+12-26 06:19:00.647  3340  3340 I NeonStart: done held at 0.50 s
+12-26 06:19:00.647  3340  3340 I NeonHome: os intro done
+12-26 06:19:03.427  3340  3340 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-26 06:19:03.443  3340  3340 I NeonHome: os intro: neon MERRY CHRISTMAS
+12-26 06:19:03.464  3340  3340 I NeonStart: tag line ネオン東京 | · | MERRY CHRISTMAS ink -109..110, -3..3, -291..292 total 869
+12-26 06:19:15.448  3340  3340 I NeonStart: done held at 1.50 s
+12-26 06:19:15.448  3340  3340 I NeonHome: os intro done
+12-26 06:19:18.527  3340  3340 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-26 06:19:18.535  3340  3340 I NeonHome: os intro: neon MERRY CHRISTMAS
+12-26 06:19:45.792  3340  3340 I NeonStart: done scene 0.67 s in 25.82 s real, 20 frames
+12-26 06:19:45.793  3340  3340 I NeonHome: os intro done
+12-26 06:19:58.642  3340  3340 I NeonHome: os intro: tide MERRY CHRISTMAS
+12-26 06:20:06.643  3340  3340 I NeonHome: os intro done
+12-26 06:20:09.370  3340  3340 I NeonHome: os intro: tide MERRY CHRISTMAS
+12-26 06:20:17.371  3340  3340 I NeonHome: os intro done
+12-26 06:20:19.581  3340  3340 I NeonHome: os intro: tide MERRY CHRISTMAS
+12-26 06:20:27.582  3340  3340 I NeonHome: os intro done

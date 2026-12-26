@@ -1,0 +1,9 @@
+12-26 06:18:44.276  3251  3251 I NeonYouTube: card menu: Video yW3DHx51x-o (Card)
+12-26 06:18:44.318  3251  3251 I NeonYouTube: card menu rows: Play|Listen (sound only)|Play next|Add to queue|Save to Watch later|Save to a playlist on this TV|Go to Sony Pictures Entertainment|Not interested|Share
+12-26 06:18:48.388  3251  3251 I NeonYouTube: card menu: closed by Back
+12-26 06:23:16.452  3251  3251 I NeonYouTube: comments: 19 so far
+12-26 06:26:55.203  3251  3251 I NeonYouTube: up next in 9 s, over the video's end: rSpS2vbTQTc
+12-26 06:27:06.106  3251  3251 I NeonYouTube: up next: put away (went back in the video)
+12-26 06:28:37.423  3251  3251 I NeonYouTube: up next in 9 s, over the video's end: rSpS2vbTQTc
+12-26 06:28:52.010  3251  3251 I NeonYouTube: up next: playing rSpS2vbTQTc
+12-26 06:28:53.206  3251  3251 I NeonYouTube: up next: 1 other take(s) of rSpS2vbTQTc moved back

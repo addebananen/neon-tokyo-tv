@@ -1,0 +1,31 @@
+    mResumedActivity: ActivityRecord{7274084 u0 com.neontokyo.tv/com.lumera.app.MainActivity t5}
+  ResumedActivity: ActivityRecord{7274084 u0 com.neontokyo.tv/com.lumera.app.MainActivity t5}
+on screen: 
+12-26 06:45:09.481 25206 25206 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 06:45:09.587 25206 25206 I AndroidRuntime: Using default boot image
+12-26 06:45:09.587 25206 25206 I AndroidRuntime: Leaving lock profiling enabled
+12-26 06:45:09.724 25206 25206 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 06:45:10.009  3324  3324 I Choreographer: Skipped 31 frames!  The application may be doing too much work on its main thread.
+12-26 06:45:10.629  3324  3324 I Choreographer: Skipped 32 frames!  The application may be doing too much work on its main thread.
+12-26 06:45:10.920 25206 25206 D AndroidRuntime: Shutting down VM
+12-26 06:45:12.409   473  2182 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.MainActivity (has extras)} from uid 2000
+12-26 06:45:12.769  3324  3324 I ExoPlayerImpl: Init c4adf26 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+12-26 06:45:15.383  3324  3324 I NeonStart: done quiet curtain
+12-26 06:45:22.952 25481 25481 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 06:45:22.963 25481 25481 I AndroidRuntime: Using default boot image
+12-26 06:45:22.963 25481 25481 I AndroidRuntime: Leaving lock profiling enabled
+12-26 06:45:23.023 25481 25481 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 06:45:23.028   473   502 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.google.android.tvlauncher/.MainActivity (has extras)} from uid 0
+12-26 06:45:23.032 25481 25481 D AndroidRuntime: Shutting down VM
+12-26 06:45:23.644 24380 24380 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+12-26 06:45:23.644   473   509 D ArtManagerInternalImpl: /data/misc/iorapd/com.google.android.tvlauncher/1010908465/com.google.android.tvlauncher.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 06:47:35.849   473  1311 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LEANBACK_LAUNCHER] flg=0x10200000 cmp=com.neontokyo.tv/com.lumera.app.MainActivity} from uid 2000
+12-26 06:47:36.434   473   509 D ArtManagerInternalImpl: /data/misc/iorapd/com.neontokyo.tv/371/com.lumera.app.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 06:47:36.936  3324  3324 I Choreographer: Skipped 40 frames!  The application may be doing too much work on its main thread.
+12-26 06:47:37.523  3324  3324 I Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.
+12-26 06:47:38.110   327   341 E BufferQueueProducer: [SurfaceView - com.neontokyo.tv/com.lumera.app.MainActivity#1](id:14700000031,api:0,p:-1,c:327) disconnect: not connected (req=1)
+12-26 06:47:44.239 25905 25905 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 06:47:44.240 25905 25905 I AndroidRuntime: Using default boot image
+12-26 06:47:44.240 25905 25905 I AndroidRuntime: Leaving lock profiling enabled
+12-26 06:47:44.283 25905 25905 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 06:47:45.298 25905 25905 D AndroidRuntime: Shutting down VM

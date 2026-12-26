@@ -1,0 +1,2 @@
+12-26 06:29:02.560  3324  3324 I NeonGuide: page down: News 24
+12-26 06:29:05.376  3324  3324 I NeonGuide: page up: Tokyo Nights

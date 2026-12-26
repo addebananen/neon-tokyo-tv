@@ -1,0 +1,2 @@
+12-26 06:22:42.158  3309  3309 W GameClips: couldn't ask: Unable to find explicit activity class {com.neontokyo.tv/com.lumera.app.overlay.ReplayConsentActivity}; have you declared this activity in your AndroidManifest.xml?
+12-26 06:23:18.094  3309  3309 I GameClips: no clip: Instant replay is paused · Games to resume

@@ -1,0 +1,28 @@
+    mResumedActivity: ActivityRecord{7274084 u0 com.neontokyo.tv/com.lumera.app.MainActivity t5}
+  ResumedActivity: ActivityRecord{7274084 u0 com.neontokyo.tv/com.lumera.app.MainActivity t5}
+on screen: 
+12-26 06:43:41.249 24649 24649 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 06:43:41.250 24649 24649 I AndroidRuntime: Using default boot image
+12-26 06:43:41.251 24649 24649 I AndroidRuntime: Leaving lock profiling enabled
+12-26 06:43:41.292 24649 24649 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 06:43:41.294 24649 24649 D AndroidRuntime: Shutting down VM
+12-26 06:43:42.761 24668 24668 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 06:43:42.762 24668 24668 I AndroidRuntime: Using default boot image
+12-26 06:43:42.762 24668 24668 I AndroidRuntime: Leaving lock profiling enabled
+12-26 06:43:42.800 24668 24668 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 06:43:42.802 24668 24668 D AndroidRuntime: Shutting down VM
+12-26 06:43:44.248   473  3678 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.MainActivity (has extras)} from uid 2000
+12-26 06:44:51.321 24946 24946 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 06:44:51.322 24946 24946 I AndroidRuntime: Using default boot image
+12-26 06:44:51.322 24946 24946 I AndroidRuntime: Leaving lock profiling enabled
+12-26 06:44:51.366 24946 24946 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 06:44:51.368   473   502 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.google.android.tvlauncher/.MainActivity (has extras)} from uid 0
+12-26 06:44:51.369 24946 24946 D AndroidRuntime: Shutting down VM
+12-26 06:44:51.712   473   509 D ArtManagerInternalImpl: /data/misc/iorapd/com.google.android.tvlauncher/1010908465/com.google.android.tvlauncher.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 06:44:57.930   473  1311 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LEANBACK_LAUNCHER] flg=0x10200000 cmp=com.neontokyo.tv/com.lumera.app.MainActivity} from uid 2000
+12-26 06:44:58.090   473   509 D ArtManagerInternalImpl: /data/misc/iorapd/com.neontokyo.tv/371/com.lumera.app.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 06:45:06.240 25142 25142 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 06:45:06.241 25142 25142 I AndroidRuntime: Using default boot image
+12-26 06:45:06.241 25142 25142 I AndroidRuntime: Leaving lock profiling enabled
+12-26 06:45:06.288 25142 25142 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 06:45:07.303 25142 25142 D AndroidRuntime: Shutting down VM

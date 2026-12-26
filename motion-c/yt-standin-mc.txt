@@ -1,0 +1,9 @@
+12-26 06:18:16.025  3251  3251 I NeonYouTube: stand-in on: http://localhost:8091/standin.mp4 board=true subtitles=true
+12-26 06:18:44.318  3251  3251 I NeonYouTube: card menu rows: Play|Listen (sound only)|Play next|Add to queue|Save to Watch later|Save to a playlist on this TV|Go to Sony Pictures Entertainment|Not interested|Share
+12-26 06:18:51.875  3251  3251 I NeonYouTube: stand-in for dQw4w9WgXcQ: http://localhost:8091/standin.mp4
+12-26 06:19:00.760  3251  3251 I NeonYouTube: frame rate dQw4w9WgXcQ: 30.000 fps (measured from 29 fps frames), 960x540
+12-26 06:21:23.907  3251  3251 W NeonYouTube: stand-in for dQw4w9WgXcQ stopped (ERROR_CODE_DECODING_FAILED): prepared again from 135s, try 1
+12-26 06:21:25.148  3251  3251 W NeonYouTube: stand-in for dQw4w9WgXcQ stopped (ERROR_CODE_FAILED_RUNTIME_CHECK): prepared again from 135s, try 2
+--------- beginning of main
+--------- beginning of system
+--------- beginning of crash

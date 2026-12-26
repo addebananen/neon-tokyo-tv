@@ -1,0 +1,3 @@
+--------- beginning of main
+--------- beginning of system
+12-26 06:38:32.611  3324  3324 I SeekThumbnailer: on for the test file

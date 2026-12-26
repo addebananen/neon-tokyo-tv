@@ -1,0 +1,9 @@
+12-26 06:37:27.853 27431 27431 I NeonYouTube: listen again: Bohemian Rhapsody kept, 1 songs
+12-26 06:39:26.097 27431 27431 I NeonYouTube: listen again: Africa kept, 2 songs
+12-26 06:35:05.366 27431 27431 I NeonYouTube: music rows=20 (YouTube Music 10)
+12-26 06:35:48.781 27431 27431 I NeonYouTube: music rows=3 (YouTube Music 3)
+12-26 06:40:00.648 29520 29520 I NeonYouTube: music rows=22 (YouTube Music 11)
+12-26 06:40:01.602 29520 29520 I NeonYouTube: quick picks: 20 songs from the radios of TOTO, Queen
+12-26 06:37:01.173 27431 27465 I NeonYtMusic: radio from fJ9rUzIMcZQ (its record BSTsnWoslP4): 49 songs, 49 records (We Are the Champions / Queen, Dream On / Aerosmith, Hotel California / Eagles)
+12-26 06:40:00.998 29520 29699 I NeonYtMusic: radio from FTQbiNvZqaY (its record QAo_Ycocl1E): 49 songs, 49 records (Rosanna / Toto, Hotel California / Eagles, Waiting for a Girl like You / Foreigner)
+12-26 06:40:01.048 29520 29552 I NeonYtMusic: radio from fJ9rUzIMcZQ (its record BSTsnWoslP4): 49 songs, 47 records (We Are the Champions / Queen, More Than a Feeling / Boston, Dream On / Aerosmith)

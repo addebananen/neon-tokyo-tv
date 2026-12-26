@@ -1,0 +1,18 @@
+12-26 06:16:51.269  3340  3340 I NeonHome: style DeepBlue
+12-26 06:32:49.934  3340  3340 I NeonHome: style DeepBlue
+12-26 06:34:42.923  3340  3340 I NeonHome: style DeepBlue
+12-26 06:35:19.195  3340  3340 I NeonHome: style DeepBlue
+12-26 06:35:53.075  3340  3340 I NeonHome: style DeepBlue
+12-26 06:37:13.493  3340  3340 I NeonHome: style DeepBlue
+12-26 06:38:15.370  3340  3340 I NeonHome: style DeepBlue
+12-26 06:39:15.946  3340  3340 I NeonHome: style DeepBlue
+12-26 06:39:15.982  3340  3340 I HomeVeil: cross-window blur on (left to homeVeil)
+12-26 06:39:23.257  3340  3340 I HomeVeil: still 960x540 in 6672 ms (main held 903 ms)
+12-26 06:39:57.904  3340  3340 I HomeVeil: live while it changes
+12-26 06:40:02.632  3340  3340 I OsThemes: trying look:neontokyo
+12-26 06:40:07.615  3340  3340 I HomeVeil: still 960x540 in 2219 ms (main held 966 ms)
+12-26 06:40:17.887  3340  3340 I OsThemes: trying look:still
+12-26 06:40:27.311  3340  3340 I HomeVeil: still 960x540 in 1755 ms (main held 783 ms)
+12-26 06:40:39.862  3340  3340 I OsThemes: trying look:midnight
+12-26 06:40:43.684  3340  3340 I NeonHome: style Neon
+12-26 06:40:44.278  3340  3340 I HomeVeil: still 960x540 in 577 ms (main held 212 ms)

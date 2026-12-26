@@ -1,0 +1,3 @@
+--------- beginning of main
+--------- beginning of system
+ls: /sdcard/Android/data/com.neontokyo.tv/files/Movies/recordings/: Permission denied

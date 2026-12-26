@@ -1,0 +1,9 @@
+--------- beginning of main
+12-26 06:30:22.051  3324  3324 I NeonLive: start over: Hockey Live from 06:03 (26 min back)
+12-26 06:30:26.706  3324  3324 I NeonLive: back to live Hockey Live
+12-26 06:30:36.408  3324  3324 I NeonLive: pause Nordic Sport
+12-26 06:30:40.756  3324  3324 I NeonLive: back to live Nordic Sport
+12-26 06:30:45.314  3324  3324 I NeonLive: list: open at Nordic Sport
+12-26 06:30:52.086  3324  3324 I NeonLive: list: tune Hockey Live
+12-26 06:30:58.927  3324  3324 I NeonLive: digits: 4 -> Hockey Live
+12-26 06:31:02.972  3324  3324 I NeonLive: last channel: Nordic Sport

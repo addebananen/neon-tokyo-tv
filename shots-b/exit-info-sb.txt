@@ -1,0 +1,21 @@
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 1970-01-01 00:00:00.000
+  package: com.neontokyo.tv
+    Historical Process Exit for uid=10105
+        ApplicationExitInfo #0:
+          timestamp=2026-12-26 06:32:00.148
+          pid=6113
+          realUid=99000
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0
+          reason=13 (OTHER KILLS BY SYSTEM)
+          subreason=17 (ISOLATED NOT NEEDED)
+          status=0
+          importance=300
+          pss=53MB
+          rss=160MB
+          description=isolated not needed
+          state=empty
+          trace=null

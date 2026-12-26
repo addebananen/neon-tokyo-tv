@@ -1,0 +1,11 @@
+Bitmaps: 88, 125.1 MB as ARGB_8888; 10 of 4 MB or more
+ 14.1 MB  1920x1920  <- sun.misc.Cleaner.referent  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next
+ 14.0 MB  1916x1920  <- sun.misc.Cleaner.referent  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next
+ 14.0 MB  1920x1914  <- sun.misc.Cleaner.referent  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next
+ 12.4 MB  1919x1695  <- sun.misc.Cleaner.referent  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next
+  7.9 MB  1920x1080  <- sun.misc.Cleaner.referent  <- sun.misc.Cleaner.prev  <- sun.misc.Cleaner.prev  <- sun.misc.Cleaner.prev  <- sun.misc.Cleaner.prev
+  7.9 MB  1920x1080  <- sun.misc.Cleaner.referent  <- sun.misc.Cleaner.prev  <- sun.misc.Cleaner.prev  <- sun.misc.Cleaner.prev  <- sun.misc.Cleaner.prev
+  7.9 MB  1920x1080  <- sun.misc.Cleaner.referent  <- sun.misc.Cleaner.prev  <- sun.misc.Cleaner.prev  <- sun.misc.Cleaner.prev  <- sun.misc.Cleaner.prev
+  7.9 MB  1920x1080  <- sun.misc.Cleaner.referent  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next
+  7.9 MB  1920x1080  <- sun.misc.Cleaner.referent  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next
+  7.9 MB  1920x1080  <- sun.misc.Cleaner.referent  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next  <- sun.misc.Cleaner.next

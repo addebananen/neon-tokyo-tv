@@ -1,0 +1,4 @@
+12-26 06:25:50.739  3324  3324 I NeonFilm: episode menu: S1 E3
+menu shows Mark as
+12-26 06:26:06.971  3324  3324 I NeonFilm: spoilers hidden
+12-26 06:26:17.073  3324  3324 I NeonFilm: spoilers shown

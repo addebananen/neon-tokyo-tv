@@ -1,0 +1,2 @@
+12-26 06:33:32.778  3309  3309 I OsSearch: youtube: 7 for not a link at all
+12-26 06:33:42.778  3309  3309 I OsSearch: youtube: 10 for mario
