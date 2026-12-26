@@ -61,7 +61,10 @@ internal object GameCapture {
                     val hardware = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)
                     val soft = hardware?.copy(Bitmap.Config.ARGB_8888, false)
                     hardware?.recycle()
-                    soft?.let { pic -> (if (black(pic)) null else save(service, pic, game)).also { pic.recycle() } }
+                    // (an emulator's picture is never protected: its true fade to black is kept as it is,
+                    // never said to be "kept to itself"; function critic 13)
+                    val emulated = com.lumera.app.os.OsGames.inFront?.let { com.lumera.app.os.OsGames.serviceOf(it)?.name == "RetroArch" || it == com.lumera.app.os.RetroLibrary.DOLPHIN } == true
+                    soft?.let { pic -> (if (!emulated && black(pic)) null else save(service, pic, game)).also { pic.recycle() } }
                 } catch (e: Throwable) {
                     Log.w(TAG, "Capture failed: ${e.javaClass.simpleName}")
                     null

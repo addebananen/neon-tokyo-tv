@@ -477,7 +477,14 @@ class NeonOverlayService : AccessibilityService() {
                     keyHandler.postDelayed(guideHeld, GUIDE_HOLD_MS)
                     // A game streamed from elsewhere has its own guide on this button (Steam's),
                     // as has any game whose options give the button back to it
-                    if (!com.lumera.app.os.OsGames.barFor(this, game)) { guideToGame = true; return false }
+                    if (!com.lumera.app.os.OsGames.barFor(this, game)) {
+                        // (a Guide that is Android's Home underneath, an 8BitDo's, never reaches
+                        // the game: let through, it went Home and ended the PC's stream. It
+                        // brings the menu down instead, held it still goes Home; function critic 13)
+                        if (raw.keyCode == KeyEvent.KEYCODE_HOME) { guideBar = true; return true }
+                        guideToGame = true
+                        return false
+                    }
                     // Any other game: a short press brings the game bar down as it is let go
                     guideBar = true
                     return true
@@ -512,8 +519,15 @@ class NeonOverlayService : AccessibilityService() {
         // own menu (function critic round 2). A controller's buttons stay the game's.
         if (code == KeyEvent.KEYCODE_BACK && com.lumera.app.os.NeonOs.active && !fromPad(event)) {
             val game = com.lumera.app.os.OsGames.inFront
-            // (and over Dolphin: Back there opened Dolphin's own menu; function critic 12)
-            if (game != null && (com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" || game == com.lumera.app.os.RetroLibrary.DOLPHIN) && (control?.engaged != true)) {
+            // (and over Dolphin's game itself, function critic 12, only there: on Dolphin's own
+            // lists, settings and dialogs Back stays Dolphin's, and once the menu's "Dolphin's menu"
+            // card asks for it, the Back it sends goes through to the game; function critic 13)
+            val dolphinGame = game == com.lumera.app.os.RetroLibrary.DOLPHIN && foregroundClass?.contains("EmulationActivity") == true
+            if (game == com.lumera.app.os.RetroLibrary.DOLPHIN && passBackUntil > SystemClock.uptimeMillis()) {
+                if (event.action == KeyEvent.ACTION_UP) passBackUntil = 0L
+                return false
+            }
+            if (game != null && (com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" || dolphinGame) && (control?.engaged != true)) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     backToMenu = true
                     return true
@@ -887,6 +901,8 @@ class NeonOverlayService : AccessibilityService() {
     @Volatile private var guideFired = false
     /** The Guide's press went on to the game (a stream with a guide of its own): its let-go goes too. */
     @Volatile private var guideToGame = false
+    /** Until when a Back over Dolphin is Dolphin's (the menu's "Save states" card sent it for Dolphin's own menu). */
+    @Volatile private var passBackUntil = 0L
     private val guideHeld = Runnable {
         guideFired = true
         // (a classic game kept where it is first, its own save written: function critic 9)
@@ -925,7 +941,10 @@ class NeonOverlayService : AccessibilityService() {
             android.util.Log.i(TAG, "a controller dropped over $game: the game menu, paused")
             // (held open long only over a game that stands still under it, RetroArch's or Dolphin's:
             // over an app game that plays on, the menu goes by itself as ever; function critic 12)
-            val stands = com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" || game == com.lumera.app.os.RetroLibrary.DOLPHIN
+            // (Dolphin stands still only where root holds it: without, it plays on under the menu;
+            // function critic 13)
+            val stands = com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" ||
+                (game == com.lumera.app.os.RetroLibrary.DOLPHIN && com.lumera.app.os.RootShell.granted)
             openGameBar(game, -1, idleMs = if (stands) GameBar.HELD_MAX_MS else GameBar.IDLE_MS, why = "Controller disconnected")
         }, 1_500L)
     }
@@ -942,6 +961,12 @@ class NeonOverlayService : AccessibilityService() {
                 handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(at + 300L); performGlobalAction(GLOBAL_ACTION_HOME) }, 300L)
             }
             override fun modeChanged() { gameMode?.modeChanged() }
+            // Dolphin's own menu over its game: Back once the menu has gone and Dolphin plays again,
+            // let through to it (its save states and discs are Dolphin's; function critic 13)
+            override fun dolphinMenu() {
+                passBackUntil = SystemClock.uptimeMillis() + 2_500L
+                handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 450L)
+            }
             // (once the bar is out of the way: it leaves in 240 ms)
             override fun capture(game: String, taken: () -> Unit) { handler.postDelayed({ captureGame(game, taken = taken) }, 420L) }
             // (up to the moment the bar came down, so it is never in the clip)
