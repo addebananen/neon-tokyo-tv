@@ -395,6 +395,9 @@ fun YtSearch(
                 if (e.key == Key.Backspace) { setQuery(query.dropLast(1)); return@onPreviewKeyEvent true }
                 val c = e.nativeKeyEvent.unicodeChar
                 if (c == 0 || Character.isISOControl(c)) return@onPreviewKeyEvent false
+                // (from among the results the focus comes along at once: the card it stood on goes with the
+                // first letter, and the letters after it were heard by nothing; run 827)
+                if (com.lumera.app.os.NeonOs.active && resultsFocused) focusKeyboard()
                 setQuery(query + String(Character.toChars(c)))
                 true
             }

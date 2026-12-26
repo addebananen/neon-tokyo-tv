@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
@@ -218,7 +217,7 @@ private val LeadDim = androidx.compose.runtime.staticCompositionLocalOf<() -> Fl
  * lettering (looks critic round 66, m-143).
  */
 @Composable
-private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onHold: (() -> Unit)? = null, onLit: (Boolean) -> Unit = {}, folds: Boolean = false, onClick: () -> Unit) {
+private fun LeadChip(text: String, icon: ImageVector?, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onHold: (() -> Unit)? = null, onLit: (Boolean) -> Unit = {}, folds: Boolean = false, onClick: () -> Unit) {
     val sink = LocalFocusSink.current
     val self = remember { FocusRequester() }
     val dim = LeadDim.current
@@ -279,7 +278,8 @@ internal fun YtTopResult(v: com.lumera.app.youtube.YtVideo, first: FocusRequeste
                 if (song) LeadChip("Radio", Icons.Rounded.Radio, null, onFocused, last = true, onHold = hold) { does(CardAction.StartRadio) }
                 else {
                     if (artist) LeadChip("Radio", Icons.Rounded.Radio, null, onFocused, last = false, onHold = hold) { does(CardAction.PageRadio) }
-                    LeadChip("Open", Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, onFocused, last = true, onHold = hold, onClick = onOpen)
+                    // (words alone: with a mark of its own the third of them had no room for its last letter, run 827)
+                    LeadChip("Open", null, null, onFocused, last = true, onHold = hold, onClick = onOpen)
                 }
             }
         }
