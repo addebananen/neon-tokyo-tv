@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -113,8 +114,11 @@ internal object HomeMotion {
         private set
 
     internal val lateWakes = listOf(
-        SetChoice("same", "As by day", "The wake chosen above, whatever the hour"),
-        SetChoice("tide", "The rising tide", "The calmest wake: the sea rising slowly out of the night, no sign to light"),
+        // (round t6: "As by day" read short, and on its own page nothing stands "above" it)
+        SetChoice("same", "Same as by day", "The wake chosen in Wake, at any hour"),
+        // (named as its card in the theme picker's Wake tab, in its title case: round t5 read "The
+        // rising tide" here and "Rising tide" there as two things, round t7 "Rising tide" against "Rising Tide")
+        SetChoice("tide", "Rising Tide", "The calmest wake: the sea rising slowly out of the night, no sign to light"),
         SetChoice("off", "Straight to Home", "No wake at all from 10 at night to 6 in the morning")
     )
 
@@ -210,7 +214,15 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                     val said by androidx.compose.animation.core.animateFloatAsState(
                         if (com.lumera.app.os.OsAccess.still) 1f else 0f, androidx.compose.animation.core.tween(220), label = "StillLine"
                     )
-                    Row(Modifier.graphicsLayer { alpha = said }, verticalAlignment = Alignment.CenterVertically) {
+                    // (on a plate of its own, as a status chip: round t6 read the bare cyan line as a link)
+                    Row(
+                        Modifier
+                            .graphicsLayer { alpha = said }
+                            .clip(RoundedCornerShape(50))
+                            .background(androidx.compose.ui.graphics.Color(0xFF9FE3FF).copy(alpha = 0.12f))
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         NeonGlyph(Glyph.Pause, { androidx.compose.ui.graphics.Color(0xFF9FE3FF) }, Modifier.size(14.dp), plain = true)
                         Spacer(Modifier.width(8.dp))
                         BasicText(
@@ -233,7 +245,9 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !landed, onLanded = { landed = true }, wake = true)
                     }
                     Box(Modifier.padding(horizontal = 24.dp).width(1.dp).fillMaxHeight().background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f)))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    var rightHas by remember { mutableStateOf(false) }
+                    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                    Column(Modifier.weight(1f).onFocusChanged { rightHas = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val access = com.lumera.app.os.OsAccess
                         // Reduce motion turned on pauses the rows on the left: a focus left on one of
                         // them would sit on a faint, unchoosable chip (round 26), so it comes here
@@ -242,6 +256,9 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         val wasStill = remember { booleanArrayOf(access.still) }
                         LaunchedEffect(access.still) {
                             if (access.still && !wasStill[0]) {
+                                // (the paused chip lets go of the focus at once, whatever comes
+                                // next: round t5's panel still stood with the grey "Subtle" lit)
+                                if (!rightHas) runCatching { focusManager.clearFocus(force = true) }
                                 // (asked again until it lands: turned on from outside, as the box's
                                 // accessibility shortcut or the CI does, the panel's window may not
                                 // have the focus at that moment, and round 38's panel stood with the
@@ -268,7 +285,10 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                                 "On", look, primary = access.reduceMotion,
                                 modifier = Modifier.focusRequester(reduceOn).onFocusChanged { reduceOnIn = it.isFocused }
                                     .then(if (access.still) Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true } else waitOut),
-                                waiting = !landed && access.still
+                                // (lit as where the focus goes while it is on its way there, also
+                                // when Reduce motion was turned on from outside and the focus
+                                // hasn't landed yet: round t5)
+                                waiting = access.still && ((!landed) || (!reduceOnIn && !rightHas))
                             ) { access.set(context, reduceMotion = true) }
                         }
                         MotionRow("INCREASE CONTRAST", "Solid menus behind the words, and small writing brighter") {
@@ -349,10 +369,12 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
 private fun MotionRow(title: String, note: String, paused: Boolean = false, sayPaused: Boolean = true, buttons: @Composable () -> Unit) {
     val look = LocalHomeLook.current
     // (a paused row half there, still well readable: round 39 measured 2.5:1 at 38 %)
+    // (the name and note a step fainter than the chips, so the row reads as paused as a whole:
+    // round t6 saw BACKGROUND and its note stand out brighter than the paused chips under them)
     Column(Modifier.graphicsLayer { alpha = if (paused) 0.56f else 1f }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // (Neon Tokyo OS: the note under the name, as the panel's two columns are narrower)
         // (a little more air between the name and its note, round 53 found the captions dense)
-        if (com.lumera.app.os.NeonOs.active) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (com.lumera.app.os.NeonOs.active) Column(Modifier.graphicsLayer { alpha = if (paused) 0.8f else 1f }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             PanelNote(title, look)
             // (white at three quarters and a size up: round 32 found the look's pale tint at 11 sp
             // hard to read on the blue glass)

@@ -207,10 +207,12 @@ private fun ProfileList(
     // (for the CI, which shoots the sheet once a face has the focus)
     if (OsPicker) LaunchedEffect(landed) { if (landed) android.util.Log.i("HomeProfiles", "face in focus") }
     if (OsPicker) LaunchedEffect(Unit) {
-        repeat(200) {
+        repeat(200) { n ->
             kotlinx.coroutines.delay(150)
             if (landed) return@LaunchedEffect
             if (window.isWindowFocused) runCatching { first.requestFocus() }
+            // (for the CI: whether the sheet's window has the remote's keys while no face has the focus)
+            else if (n % 10 == 0) android.util.Log.i("HomeProfiles", "waiting: the sheet's window has no focus")
         }
     }
     Column(
@@ -324,6 +326,8 @@ private fun ProfileCard(
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focusedSurface by interaction.collectIsFocusedAsState()
     val focused = focusedHere || focusedSurface
+    // (for the CI: which face is lifted, and when it lets go)
+    if (OsPicker) LaunchedEffect(focused) { android.util.Log.i("HomeProfiles", "face ${profile.name}: ${if (focused) "lifted" else "not lifted"}") }
     val osLift by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else 150), label = "FaceLift")
     val osFace = 1f + 0.12f * osLift
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (OsPicker) 132.dp else 104.dp)) {
@@ -935,7 +939,8 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
             }
             BasicText(
                 text,
-                style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (sheetDone) 13.sp else 11.sp),
+                // (a sheet's Done says itself by a firmer word, not by a frame of its own: round t6)
+                style = TextStyle(fontFamily = look.font, fontWeight = if (sheetDone) FontWeight.SemiBold else look.weight, fontSize = if (sheetDone) 13.sp else 11.sp),
                 color = { if (turnsWhite) lerp(look.text, GlassInk, lit) else look.text },
                 maxLines = 1
             )
