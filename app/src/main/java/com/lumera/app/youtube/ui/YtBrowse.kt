@@ -1374,8 +1374,8 @@ fun YtGridScreen(
         val asked = screen.kind
         val got = runCatching { (screen.kinds.getOrNull(asked)?.second ?: screen.load)() }.getOrNull()
         if (!isActive) return@LaunchedEffect
-        // (another kind chosen before this one came: its answer is the page's, not this)
-        if (kind != asked) { if (!turning) loading = false; return@LaunchedEffect }
+        // (another kind's list stands on the page already: this one came too late)
+        if (screen.kind != asked) return@LaunchedEffect
         if (got != null || row == null) row = got
         if (got != null) readAt[0] = System.currentTimeMillis()
         loading = false

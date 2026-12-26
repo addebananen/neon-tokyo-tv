@@ -385,8 +385,8 @@ async function signed(msg) {
 }
 // Each message's own id, and in front when it was said: an OS TV hears no word twice, not one kept by
 // somebody else and sent again either (the signature covers it). It never goes backwards.
-let saidAt = Number(store.get('np_said', 0)) || 0;
-const msgId = () => { saidAt = Math.max(saidAt + 1, Date.now()); store.set('np_said', String(saidAt)); return saidAt.toString(36) + '.' + Math.random().toString(36).slice(2, 10); };
+let saidAt = 0;
+const msgId = () => { saidAt = Math.max(saidAt + 1, (Number(store.get('np_said', 0)) || 0) + 1, Date.now()); store.set('np_said', String(saidAt)); return saidAt.toString(36) + '.' + Math.random().toString(36).slice(2, 10); };
 let room = null;
 let lobby = null;
 let state = null;
@@ -1619,7 +1619,7 @@ function passOn() {
   // (let go of only once a TV is there to take it: a code mistyped, or a party just over, lost the song)
   const go = (n) => {
     if (turn !== passes || !toPass) return;
-    if (!room?.online || !(tvOnline === true || state)) { if (n) setTimeout(() => go(n - 1), 500); return; }
+    if (!room?.online || tvOnline !== true) { if (n) setTimeout(() => go(n - 1), 500); return; }
     const what = toPass; toPass = null;
     history.replaceState(null, '', location.pathname + roomHash(store.get('np_code', '')));
     tab('link'); sendLink(what);

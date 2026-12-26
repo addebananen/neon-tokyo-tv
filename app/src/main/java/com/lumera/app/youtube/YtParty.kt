@@ -148,13 +148,13 @@ object YtParty {
         /** Neon Tokyo OS: the key their phone signs with ([PartySign]; null: a page from before it), and when they came. */
         var key: java.security.PublicKey? = null, val came: Long = System.currentTimeMillis(),
         /** The key as the phone wrote it, kept with the room. */
-        var spki: String = "",
-        /** When their newest signed word was said, by their phone's own clock ([MessageTime]). */
-        var word: Long = 0L
+        var spki: String = ""
     )
+    /** A phone's key as it wrote it, and when its newest signed word was said, by its own clock ([MessageTime]). */
+    private class Known(val spki: String, var word: Long = 0L, var told: Long = 0L)
     /** Every key met at this party by its phone's id: one who left, or gave up their place, is still only themselves. */
-    private val known = object : LinkedHashMap<String, String>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 300
+    private val known = object : LinkedHashMap<String, Known>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Known>?) = size > 300
     }
     private val guests = LinkedHashMap<String, Guest>()
     /**
@@ -343,12 +343,12 @@ object YtParty {
         val s = YtPlayback.state.value
         val near = (s.upNext.map { it.id } + listOfNotNull(s.video?.id)).toHashSet()
         val o = JSONObject().put("in", i.code)
-            .put("g", JSONArray().apply { guests.forEach { (id, g) -> put(JSONObject().put("i", id).put("n", g.name).put("q", g.asked).put("s", g.seen / 60_000 * 60_000).put("c", g.came).put("k", g.spki).put("w", g.word)) } })
+            .put("g", JSONArray().apply { guests.forEach { (id, g) -> put(JSONObject().put("i", id).put("n", g.name).put("q", g.asked).put("s", g.seen / 60_000 * 60_000).put("c", g.came).put("k", g.spki)) } })
             .put("o", JSONObject().apply { owner.forEach { (v, g) -> if (v in near) put(v, g) } })
             .put("h", JSONArray(hosts.toList())).put("x", JSONArray(removed.toList())).put("l", JSONArray(lastGiven.toList()))
             .put("t", JSONObject().apply { taken.entries.toList().takeLast(80).forEach { (a, v) -> put(a, v) } })
-            .put("p", i.paused).put("r", i.last).put("e", i.closing).put("at", i.lastAt).put("ra", roundAt).put("from", roundFrom.orEmpty())
-            .put("kk", JSONObject().apply { known.entries.toList().takeLast(80).forEach { (id, k) -> if (id !in guests) put(id, k) } })
+            .put("p", i.paused).put("r", i.last).put("e", i.closing).put("at", i.lastAt).put("from", roundFrom.orEmpty())
+            .put("kk", JSONObject().apply { known.entries.toList().takeLast(120).forEach { (id, k) -> put(id, JSONObject().put("k", k.spki).put("w", k.word)) } })
         val text = o.toString()
         if (text == keptRoom) return
         keptRoom = text
@@ -362,16 +362,16 @@ object YtParty {
             fun ids(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
             o.optJSONArray("g")?.let { a -> for (n in 0 until a.length()) a.getJSONObject(n).let { g ->
                 val key = g.optString("k")
-                guests[g.getString("i")] = Guest(g.getString("n"), g.optLong("s", 1L).coerceAtLeast(1L), asked = g.optString("q"), key = PartySign.key(key), came = g.optLong("c"), spki = key, word = g.optLong("w"))
+                guests[g.getString("i")] = Guest(g.getString("n"), g.optLong("s", 1L).coerceAtLeast(1L), asked = g.optString("q"), key = PartySign.key(key), came = g.optLong("c"), spki = key)
             } }
             o.optJSONObject("o")?.let { m -> m.keys().forEach { v -> owner[v] = m.getString(v) } }
             o.optJSONObject("t")?.let { m -> m.keys().forEach { a -> taken[a] = m.getString(a) } }
-            o.optJSONObject("kk")?.let { m -> m.keys().forEach { id -> known[id] = m.getString(id) } }
+            o.optJSONObject("kk")?.let { m -> m.keys().forEach { id -> m.getJSONObject(id).let { k -> known[id] = Known(k.getString("k"), k.optLong("w")) } } }
             hosts += ids("h"); removed += ids("x")
-            // (last night's last round, or its hour, is not this day's: the TV turned on two hours after it opens as any other)
+            // (last night's last round, or its hour, is not this day's: a TV off for two hours since opens as any other)
             val now = System.currentTimeMillis()
-            val round = o.optBoolean("r") && now - o.optLong("ra") < STALE_ROUND_MS
-            if (round) { lastGiven += ids("l"); roundFrom = o.optString("from").ifEmpty { null }; roundAt = o.optLong("ra") }
+            val round = o.optBoolean("r") && now - ctx.getSharedPreferences("neon_party", Context.MODE_PRIVATE).getLong("made", 0L) < STALE_ROUND_MS
+            if (round) { lastGiven += ids("l"); roundFrom = o.optString("from").ifEmpty { null } }
             _info.value = _info.value?.copy(paused = o.optBoolean("p"), last = round, closing = round && o.optBoolean("e"), lastAt = o.optLong("at").takeIf { it > now - STALE_ROUND_MS } ?: 0L)
             updateGuests()
             Log.i("NeonYouTube", "party: the room as it was, ${guests.size} guests, ${owner.size} of their songs to come, ${removed.size} kept out")
@@ -469,7 +469,6 @@ object YtParty {
         known.clear()
         keptRoom = ""
         roundFrom = null
-        roundAt = 0L
         silentSince = 0L
         arrivals.clear()
         lobby = null
@@ -507,20 +506,18 @@ object YtParty {
         if (ends) YtPlayback.repeatOneOff()
         // (called by its hour, the plan is done; called by hand before it, and opened again, it still stands)
         _info.value = _info.value?.let { it.copy(paused = how == Adding.Paused, last = ends, closing = how == Adding.PlayOut, lastAt = if (ends && it.lastAt <= System.currentTimeMillis()) 0L else it.lastAt) }
-        if (ends && roundAt == 0L) roundAt = System.currentTimeMillis() else if (!ends) roundAt = 0L
         silentSince = 0L
         Log.i("NeonYouTube", "party adding ${when (how) { Adding.Open -> "open"; Adding.LastRound -> "last round"; Adding.PlayOut -> "closed, the queue plays out"; Adding.Paused -> "paused" }}")
         publishState(force = true)
         keepSoon()
-        // (no more songs, and none left to hear: it is over now, it waited for an end that never came)
-        if (how == Adding.PlayOut && nothingLeft()) playedOut()
+        // (no more songs, and none left to hear: it is over now, it waited for an end that never came; not
+        // a party that hasn't heard one yet, whose host only looks at what the line can say)
+        if (how == Adding.PlayOut && played.isNotEmpty() && nothingLeft()) playedOut()
     }
 
     /** Nothing plays, nor stands paused, and no one's song waits. */
     private fun nothingLeft(): Boolean = YtPlayback.roundQueue().isEmpty() && !YtPlayback.isPlaying() && !YtPlayback.pausedByHand()
 
-    /** When the last round was called (the wall clock; 0: it isn't on). */
-    private var roundAt = 0L
     private var silentSince = 0L
 
     /** A last round no one puts a song into, and nothing playing: over after ten minutes (an hour, with a song paused by hand). */
@@ -650,13 +647,13 @@ object YtParty {
         val heard = played.toList(); val by = playedBy.toList(); val picks = HashMap(pickedBy)
         val whose = HashMap(owner); val had = HashMap(given); val running = HashSet(hosts); val lastIn = HashSet(lastGiven)
         val waiting = YtPlayback.state.value.let { s -> (s.upNext.map { it.id } + listOfNotNull(s.video?.id)).mapNotNull { whose[it] }.toHashSet() }
-        val known = guests.filterKeys { it in waiting || it in running }.mapValues { (_, g) -> Guest(g.name, 1L, asked = g.asked, key = g.key, spki = g.spki, word = g.word) }
-        val called = roundAt; val from = roundFrom; val keys = HashMap(this.known)
+        val known = guests.filterKeys { it in waiting || it in running }.mapValues { (_, g) -> Guest(g.name, 1L, asked = g.asked, key = g.key, spki = g.spki) }
+        val from = roundFrom; val keys = HashMap(this.known)
         stop(moved = true)
         start(context) ?: return null
         owner.putAll(whose); given.putAll(had); hosts += running; lastGiven += lastIn
         guests.putAll(known); this.known.putAll(keys)
-        roundAt = called; roundFrom = from
+        roundFrom = from
         heard.forEach { v -> if (played.none { it.id == v.id }) played += v }
         playedBy += by; pickedBy.putAll(picks)
         if (was != null) _info.value = _info.value?.copy(paused = was.paused, last = was.last, closing = was.closing, lastAt = was.lastAt)
@@ -1122,13 +1119,19 @@ object YtParty {
         val askedName = m.optString("n").trim().take(24).ifEmpty { osEn("Gäst", "Guest") }
         // (a phone that signs is only itself: words in its name without its signature are someone
         // else's, and go no further; code critic round 57)
-        if (NeonOs.active && !own) (guests[g]?.key ?: known[g]?.let { PartySign.key(it) })?.let { key ->
+        if (NeonOs.active && !own) (guests[g]?.key ?: known[g]?.let { PartySign.key(it.spki) })?.let { key ->
             if (!PartySign.holds(key, PartySign.said { m.optString(it) }, m.optString("s"))) { Log.w("NeonYouTube", "party: ${m.optString("op").take(12)} in ${guests[g]?.name ?: "a guest"}'s name, not signed by their phone"); return }
             // (their own words, but said before: anyone in the room can keep them, and send them again once
             // the TV has started anew and forgotten which it has heard; code critic round 60)
-            guests[g]?.let { who ->
+            known[g]?.let { who ->
                 val at = MessageTime.of(mid)
-                if (MessageTime.stale(at, who.word)) { Log.w("NeonYouTube", "party: ${m.optString("op").take(12)} from ${who.name} is an old one, not heard again"); return }
+                if (MessageTime.stale(at, who.word)) {
+                    Log.w("NeonYouTube", "party: ${m.optString("op").take(12)} from ${guests[g]?.name ?: "a guest"} is an old one, not heard again")
+                    // (or an older page of the party still open on that phone: told what to do, once a minute)
+                    val now = System.currentTimeMillis()
+                    if (guests.containsKey(g) && now - who.told > 60_000L) { who.told = now; note(g, "oldpage", "Ladda om partysidan på mobilen", "Reload the party page on your phone") }
+                    return
+                }
                 if (at > who.word) who.word = at
             }
         }
@@ -1167,7 +1170,7 @@ object YtParty {
             }
             arrivals.addLast(nowMs)
         }
-        val guest = guests.getOrPut(g) { Guest(askedName, 0).also { new -> if (NeonOs.active) known[g]?.let { new.spki = it; new.key = PartySign.key(it) } } }
+        val guest = guests.getOrPut(g) { Guest(askedName, 0).also { new -> if (NeonOs.active) known[g]?.let { new.spki = it.spki; new.key = PartySign.key(it.spki) } } }
         val isNew = guest.seen == 0L
         // (Neon Tokyo OS: two phones with one name, both "Guest" when left blank, told apart as
         // "Guest" and "Guest 2": their songs, turns and rows ran together; function critic round 41)
@@ -1183,7 +1186,7 @@ object YtParty {
         guest.name = name
         // (the first key a phone comes with is the one it is known by)
         if (NeonOs.active && guest.key == null && !own) m.optString("k").takeIf { it.isNotEmpty() }?.let { k ->
-            PartySign.key(k)?.takeIf { PartySign.holds(it, PartySign.said { f -> m.optString(f) }, m.optString("s")) }?.let { guest.key = it; guest.spki = k; known[g] = k; guest.word = MessageTime.of(mid); keepSoon() }
+            PartySign.key(k)?.takeIf { PartySign.holds(it, PartySign.said { f -> m.optString(f) }, m.optString("s")) }?.let { guest.key = it; guest.spki = k; known[g] = Known(k, MessageTime.of(mid)); keepSoon() }
         }
         if (renamed) publishState(force = true)
         guest.seen = System.currentTimeMillis()

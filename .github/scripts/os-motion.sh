@@ -1317,7 +1317,7 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez show_one true > /dev/null 2>&1
   sleep 6
   # (the videos' own suggestions are asked of YouTube: a slow test machine had no answer yet; run 778)
-  for i in $(seq 1 20); do [ "$(yt_log | grep -c "because you watched: " || true)" -gt "${bwb:-0}" ] && break; sleep 1; done
+  for i in $(seq 1 35); do [ "$(yt_log | grep -c "because you watched: " || true)" -gt "${bwb:-0}" ] && break; sleep 1; done
   # (one row down at a time: whether Continue watching stands over them differs from run to run)
   key DPAD_DOWN; sleep 2
   yshot yt-home-rows-1

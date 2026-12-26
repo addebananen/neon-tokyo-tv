@@ -152,7 +152,9 @@ internal object YtSeries {
 
     /** [a] and [b] are episodes of one show. */
     fun oneShow(a: YtVideo, b: YtVideo): Boolean {
-        if (a.channelId == null || a.channelId != b.channelId) return false
+        // (one opened by its link alone may not know its channel's id: then the name says whose it is; run 783, m-109)
+        val oneChannel = if (a.channelId != null && b.channelId != null) a.channelId == b.channelId else a.channel.isNotBlank() && a.channel.trim().equals(b.channel.trim(), ignoreCase = true)
+        if (!oneChannel) return false
         val x = of(a.title) ?: return false
         return of(b.title)?.let { kin(x, it) } == true
     }
