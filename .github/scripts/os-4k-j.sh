@@ -35,7 +35,16 @@ j_show() { jam "$@"; sleep 7; }
 # the song line in a new state (focus, the switch): until the panel says it is drawn so
 j_song() { local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn song $want"); jam "$@"; for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn song $want")" -gt "$d0" ] && break; sleep 0.5; done; sleep 2; glass_caught_up 20 > /dev/null || true; }
 # another page: until the panel says that page is drawn, then the glass
-j_page() { local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn $want"); jam "$@"; for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn $want")" -gt "$d0" ] && break; sleep 0.5; done; sleep 8; glass_caught_up 20 > /dev/null || true; }
+j_page() {
+  local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn $want"); jam "$@"
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn $want")" -gt "$d0" ] && break; sleep 0.5; done
+  # (asked again when it never said so: run 816 shot the Amp page where Output was asked)
+  if [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn $want")" -le "$d0" ]; then
+    echo "  ($want not drawn: asked again)"; jam "$@"
+    for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn $want")" -gt "$d0" ] && break; sleep 0.5; done
+  fi
+  sleep 8; glass_caught_up 20 > /dev/null || true
+}
 cc_drawn() { adb logcat -d -s ControlCenter:I | grep -c "drawn"; }
 # the Control Center's front page, asked again if a broadcast came while the service was binding
 cc_open() {
@@ -129,6 +138,11 @@ j_song "focused chords on" --es chords on
 f0=$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")
 jam --es mode bass:7 --es page main --ei focus 2
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")" -gt "$f0" ] && break; sleep 0.5; done
+# (asked again when it never said so: run 816 shot the grid still on Warm under a Fuzz header)
+if [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")" -le "$f0" ]; then
+  echo "  (Fuzz not drawn: asked again)"; jam --es page main --ei focus 2
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")" -gt "$f0" ] && break; sleep 0.5; done
+fi
 # (the white plate is glass: it lags the drawing a moment, so until the glass has caught up)
 sleep 2; glass_caught_up 20 > /dev/null || true
 j_shot jam-panel-bass-fuzz

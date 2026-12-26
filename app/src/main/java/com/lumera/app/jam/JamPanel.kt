@@ -925,7 +925,7 @@ private fun TunerLine(accent: Color, plate: Boolean = false) {
             }
         )
         Spacer(Modifier.width(8.dp))
-        Words(if (inTune) "In tune" else "${if (n.cents > 0) "+" else "−"}${abs(n.cents).roundToInt()}¢", 11.sp, c, numbers = !inTune, shade = !plate)
+        Words(if (inTune) "In tune" else "${if (n.cents > 0) "+" else "−"}${abs(n.cents).roundToInt()} ¢", 11.sp, c, numbers = false, shade = !plate)
     }
 }
 

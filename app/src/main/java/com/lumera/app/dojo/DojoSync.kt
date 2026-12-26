@@ -306,7 +306,7 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
             )
             // (how steady the eight were, so the figure can be trusted at a glance)
             Spacer(Modifier.height(4.dp))
-            Say("Typical spread ±${t.spreadMs} ms", 14.sp, color = if (t.spreadMs <= 15) Mint else Soft, font = Heavy)
+            Say("±${t.spreadMs} ms spread", 14.sp, color = if (t.spreadMs <= 15) Mint else Soft, font = Heavy)
             if (t.demo) { Spacer(Modifier.height(4.dp)); Say("A demo: not kept", 13.sp, color = Soft) }
             else { Spacer(Modifier.height(10.dp)); Say("IN SYNC · LET’S PLAY", 20.sp, font = Display, color = Mint, glow = Mint) }
         }
