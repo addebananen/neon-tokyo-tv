@@ -376,6 +376,29 @@ class NeonOverlayService : AccessibilityService() {
             val cec = (event.source and android.view.InputDevice.SOURCE_HDMI) == android.view.InputDevice.SOURCE_HDMI
             if (event.deviceId != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD || cec) com.lumera.app.launcher.HomePress.pressed(event.eventTime)
         }
+        // Neon Tokyo OS (games): the remote's Home over a classic game with no menu up keeps the
+        // game where it is first (its auto slot written while RetroArch still has the focus), then
+        // goes Home, as the menu's Home does; a second press while it is kept is owed and made
+        // after, so twice still opens the app switcher (function critic 10: the usual way out
+        // skipped the save). Never the Home presses this service makes itself (a keyboard of no device).
+        if (code == KeyEvent.KEYCODE_HOME && com.lumera.app.os.NeonOs.box && gameBar?.isOpen != true && control?.engaged != true && !fromPad(event) &&
+            (event.deviceId != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD || (event.source and android.view.InputDevice.SOURCE_HDMI) == android.view.InputDevice.SOURCE_HDMI)
+        ) {
+            val game = com.lumera.app.os.OsGames.inFront
+            if (homesOwed.get() > 0 || (game != null && com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch")) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && homesOwed.getAndIncrement() == 0) {
+                    // (Home either way within 4 s, kept or not: a keep that never answered must
+                    // never leave the remote's Home swallowed)
+                    val go = {
+                        val n = homesOwed.getAndSet(0)
+                        repeat(n.coerceAtMost(2)) { i -> handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 40L + i * 260L) }
+                    }
+                    GameBar.keepThen(game) { go() }
+                    handler.postDelayed({ go() }, 4_000L)
+                }
+                return true
+            }
+        }
         // Neon Tokyo OS: an open panel of another part of the OS takes the remote first (the bass &
         // guitar mode's, see keyFirst)
         if (com.lumera.app.os.NeonOs.active) keyFirst?.invoke(event)?.let { return it }
@@ -814,6 +837,8 @@ class NeonOverlayService : AccessibilityService() {
     /** Neon Tokyo OS: the TV's low-latency mode while a game is in front. */
     private var gameMode: GameMode? = null
     private var padListener: android.hardware.input.InputManager.InputDeviceListener? = null
+    /** The remote's Home presses over a classic game, waiting for it to be kept first. */
+    private val homesOwed = java.util.concurrent.atomic.AtomicInteger(0)
     /** The Guide button (Xbox, PS, Home on a pad) went down here: its release is ours too. */
     @Volatile private var guideDown = false
     /** Held in a game long enough to leave it: the rest of the press is ours. */

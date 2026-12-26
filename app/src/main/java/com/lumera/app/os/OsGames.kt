@@ -194,6 +194,9 @@ object OsGames {
         return cal.get(java.util.Calendar.YEAR) * 100L + cal.get(java.util.Calendar.WEEK_OF_YEAR)
     }
 
+    /** The key a classic game's own play time is kept under ([addPlay], [playLine]), by its file. */
+    fun classicKey(path: String): String = "classic:$path"
+
     /** Adds [ms] of play to [pkg]'s time this week (a game leaving the front). */
     fun addPlay(context: Context, pkg: String, ms: Long) {
         if (ms < 30_000L || ms > 24 * 3_600_000L) return

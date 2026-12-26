@@ -682,15 +682,23 @@ internal class PadFinder(private val context: Context) {
         }
     }
 
-    // A controller Android now has as an input: the one just paired is connected
+    /** The pads Android already had as inputs when the sheet opened (and those since matched). */
+    private val hadPads = HashSet<String>()
+
+    // A controller Android now has as an input: the one just paired is connected. Only a pad that
+    // is new since the sheet opened, matched by its name first, else by its kind (function critic
+    // 10: a first DualSense coming back, or a pad's change, marked a second one still pairing)
     private val inputs = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = check(deviceId)
-        override fun onInputDeviceChanged(deviceId: Int) = check(deviceId)
+        override fun onInputDeviceChanged(deviceId: Int) {}
         override fun onInputDeviceRemoved(deviceId: Int) {}
         private fun check(deviceId: Int) {
             val device = android.view.InputDevice.getDevice(deviceId)?.takeIf { OsGames.isPad(it) } ?: return
+            if (!hadPads.add(device.descriptor)) return
             val kind = OsGames.kindOf(device.name, device.vendorId)
-            val n = near.firstOrNull { (it.state == NearPad.State.Paired || it.state == NearPad.State.Pairing) && it.kind == kind } ?: return
+            val waiting = near.filter { it.state == NearPad.State.Paired || it.state == NearPad.State.Pairing }
+            val n = waiting.firstOrNull { it.name.equals(device.name, ignoreCase = true) }
+                ?: waiting.firstOrNull { it.kind == kind } ?: return
             put(n.copy(state = NearPad.State.Connected))
             android.util.Log.i("PadPair", "${n.name}: connected")
             // It says hello in hand, and takes the OS's light
@@ -717,6 +725,10 @@ internal class PadFinder(private val context: Context) {
         // list stayed empty on the box)
         val flag = if (com.lumera.app.os.NeonOs.active) ContextCompat.RECEIVER_EXPORTED else ContextCompat.RECEIVER_NOT_EXPORTED
         runCatching { ContextCompat.registerReceiver(context, receiver, filter, flag) }
+        hadPads.clear()
+        context.getSystemService(InputManager::class.java)?.let { im ->
+            im.inputDeviceIds.forEach { id -> im.getInputDevice(id)?.takeIf { OsGames.isPad(it) }?.let { hadPads += it.descriptor } }
+        }
         context.getSystemService(InputManager::class.java)?.registerInputDeviceListener(inputs, main)
         scan()
     }

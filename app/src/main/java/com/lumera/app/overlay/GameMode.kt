@@ -42,7 +42,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             if (game == pkg) return
             val first = game == null
             // the time on the game before, as another takes the front
-            game?.let { OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
+            game?.let { addPlayed(it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
             if (!first) OsGames.since = android.os.SystemClock.elapsedRealtime()
             game = pkg
             OsGames.inFront = pkg
@@ -105,11 +105,21 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             .onFailure { Log.w(TAG, "could not hold game mode", it) }
     }
 
+    /**
+     * [ms] of play added to [pkg], and to the classic game it was playing (RetroArch's or Dolphin's
+     * game started last from Home): each classic game its own time, not every one RetroArch's
+     * (function critic 10).
+     */
+    private fun addPlayed(pkg: String, ms: Long) {
+        OsGames.addPlay(context, pkg, ms)
+        com.lumera.app.os.RetroLibrary.lastIn(context, pkg)?.let { OsGames.addPlay(context, OsGames.classicKey(it.path), ms) }
+    }
+
     fun release() {
         GameBar.wentAway()
         // (a classic game left: its saves copied out of RetroArch's own data, beside the games)
         game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" }?.let { com.lumera.app.os.RetroLibrary.backupSaves(context, it) }
-        game?.let { if (OsGames.since > 0L) OsGames.addPlay(context, it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
+        game?.let { if (OsGames.since > 0L) addPlayed(it, android.os.SystemClock.elapsedRealtime() - OsGames.since) }
         if (game != null) GameClips.gameChanged(context, null)
         game = null
         OsGames.inFront = null

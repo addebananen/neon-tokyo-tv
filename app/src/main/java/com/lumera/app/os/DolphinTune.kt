@@ -41,7 +41,11 @@ object DolphinTune {
                 has(android.view.MotionEvent.AXIS_LTRIGGER) || has(android.view.MotionEvent.AXIS_BRAKE)
             )
         }.map { DolphinPads.device(it.controllerNumber, it.name) }.toSet()
-        val files = DolphinPads.files(console, devices, rx)
+        // (pads whose triggers are only buttons, no axis: the GameCube click from the button)
+        val buttonTriggers = pads.filter { d ->
+            d.getMotionRange(android.view.MotionEvent.AXIS_LTRIGGER) == null && d.getMotionRange(android.view.MotionEvent.AXIS_BRAKE) == null
+        }.map { DolphinPads.device(it.controllerNumber, it.name) }.toSet()
+        val files = DolphinPads.files(console, devices, rx, buttonTriggers)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val written = files.keys.mapNotNull { n -> prefs.getString(n, null)?.let { n to it } }.toMap()
         val ports = (if (console == "Wii") "" else DolphinPads.portsScript(pkg, devices.size)) + DolphinPads.askedScript(pkg) + DolphinPads.gfxScript(pkg)
@@ -66,8 +70,11 @@ object DolphinTune {
     /** The script [settled] runs (no Android in it, for the tests). */
     internal fun settledScript(user: String, quietS: Int): String {
         val d = RootShell.quote(user)
+        // (its Cache left out: the shaders it compiles as the game boots kept the folder from ever
+        // settling; function critic 10)
+        val cache = RootShell.quote("$user/Cache")
         return "if [ ! -f $d/Config/Dolphin.ini ]; then echo no; else " +
-            "n=\$(find $d -type f -exec stat -c %Y {} + 2>/dev/null | sort -n | tail -n 1); " +
+            "n=\$(find $d -path $cache -prune -o -type f -exec stat -c %Y {} + 2>/dev/null | sort -n | tail -n 1); " +
             "t=\$(date +%s); if [ -n \"\$n\" ] && [ \$((t - n)) -ge $quietS ]; then echo settled; else echo busy; fi; fi"
     }
 

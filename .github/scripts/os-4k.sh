@@ -786,6 +786,13 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "unveiled$")
 glass_caught_up 30 || true
 sleep 2
 shot home-games-classic-sent
+# (the page stays up a while after its sheet has closed, at the same address: a folder half sent
+# from a computer goes on; function critic 10 found it gone with the sheet)
+if [ -n "${drop_url:-}" ]; then
+  drop_after=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$drop_port/$drop_token" || true)
+  echo "page after the sheet closed: $drop_after" >> "$OUT/game-drop.txt"
+  [ "$drop_after" = "200" ] || echo "::warning::the Add games page went with its sheet ($drop_after)"
+fi
 # Play from your PC: the setup and the PCs found on the network (stand-ins: an Apollo PC Moonlight
 # already knows, a Sunshine PC streaming), the first in focus
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")

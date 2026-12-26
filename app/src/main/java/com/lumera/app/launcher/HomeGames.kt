@@ -192,8 +192,10 @@ internal fun GamesTab(
     if (adding || HomeGamesHook.gameDrop) GameDropSheet(onClose = { adding = false; HomeGamesHook.gameDrop = false })
     var pcSetup by remember { mutableStateOf(false) }
     if (pcSetup || HomeGamesHook.pcSetup) {
-        // (the PCs Moonlight already knows: it keeps a launcher shortcut for each)
-        val known = remember(streamed) { (streamed.filter { !it.pinned }.map { it.name } + streamed.mapNotNull { it.host }).toSet() }
+        // (the PCs Moonlight already knows: it keeps a launcher shortcut for each, and its own list
+        // of paired PCs, read with the PC games; function critic 10: a PC paired in Moonlight with
+        // no shortcut opened Moonlight's list rather than playing)
+        val known = remember(streamed, pcLibrary) { (streamed.filter { !it.pinned }.map { it.name } + streamed.mapNotNull { it.host } + pcLibrary.pcs).toSet() }
         PcSheet(known, onClose = { pcSetup = false; HomeGamesHook.pcSetup = false })
     }
     var viewing by remember { mutableStateOf<Int?>(null) }

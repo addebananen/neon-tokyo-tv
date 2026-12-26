@@ -53,7 +53,9 @@ class RetroCommandTest {
     @Test
     fun handheldsScaleByWholeStepsAndSavesSitBesideTheGames() {
         assertTrue("video_scale_integer = \"true\"" in RetroCommand.settingsText(null, "GBA").lines())
-        assertTrue("audio_latency = \"64\"" in RetroCommand.settingsText(null, "GBA").lines())
+        assertTrue("audio_latency = \"48\"" in RetroCommand.settingsText(null, "GBA").lines())
+        assertTrue("audio_latency = \"48\"" in RetroCommand.settingsText(null).lines())
+        assertTrue("audio_latency = \"64\"" in RetroCommand.settingsText(null, "N64").lines())
         assertTrue("video_max_swapchain_images = \"2\"" in RetroCommand.settingsText(null, "SNES").lines())
         assertTrue("video_max_swapchain_images = \"3\"" in RetroCommand.settingsText(null, "N64").lines())
         assertTrue("video_font_enable = \"false\"" in RetroCommand.settingsText(null).lines())

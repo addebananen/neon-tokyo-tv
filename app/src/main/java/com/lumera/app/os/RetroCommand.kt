@@ -132,6 +132,9 @@ object RetroCommand {
      */
     // (not the GBA: mGBA run twice over each frame is too much for the box's small cores;
     // function critic 3)
+    /** Consoles whose frames can run long on the box's cores: their sound kept with more room. */
+    private val HEAVY_SOUND = setOf("N64", "DS", "PlayStation", "PSP", "PS2", "Saturn", "Dreamcast", "Mega-CD", "32X", "GameCube", "Wii")
+
     private val AHEAD = setOf("NES", "SNES", "Game Boy", "GB Color", "Mega Drive", "Master System", "Game Gear", "PC Engine", "Atari 2600")
 
     /** Handhelds: their small screens scaled by whole steps, every pixel the same size on the TV. */
@@ -237,9 +240,11 @@ object RetroCommand {
         // Vulkan's alone)
         appendLine("video_hard_sync = \"$ahead\"")
         appendLine("video_hard_sync_frames = \"0\"")
-        // Sound a box can keep up with at half RetroArch's Android default (128 ms, set for
-        // phones), so it stays with the picture
-        appendLine("audio_latency = \"64\"")
+        // Sound a box can keep up with, well under RetroArch's Android default (128 ms, set for
+        // phones), so it stays with the picture: 48 ms (function critic 10: 64 put the sound four
+        // frames behind), the 3D and disc consoles, whose frames can run long on the box's small
+        // cores, at 64 so the sound never breaks up
+        appendLine("audio_latency = \"${if (console in HEAVY_SOUND) 64 else 48}\"")
         // Sharp pixels, never smeared; a handheld's small screen by whole steps
         appendLine("video_smooth = \"false\"")
         // (the game's own picture, or the look chosen for it, [RetroPicture]: its preset beside

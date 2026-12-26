@@ -397,14 +397,10 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         by.filterKeys { it == LATELY || it == FAVOURITES } + mapOf(EVERY_CLASSIC to consoles.values.flatten())
                     else by
                 }
-                // Classic games whose box lies wide (Super Nintendo, Nintendo 64): two columns
-                // each, at the row's height, so the box fills its cover instead of standing small
-                // in a tall one (round 49: letterboxed)
-                val wide by produceState(emptySet<String>(), shown, com.lumera.app.os.RetroLibrary.artCame) {
-                    value = withContext(Dispatchers.IO) {
-                        shown.filter { g -> g.classic != null && com.lumera.app.os.RetroLibrary.isWide(context, g.classic) == true }.map { it.key }.toSet()
-                    }
-                }
+                // (a classic game whose box lies wide, Super Nintendo's and Nintendo 64's, stands
+                // in a 2:3 cover like every other, the whole box over a field of its own colours
+                // ([CoverFace]): spanning two columns it broke the grid's rhythm and cut some boxes'
+                // letters at both edges; games visual critics 4 and 5)
                 // (a cover in focus stands where the first row does, its group's name above it, clear
                 // of the foot where the next row's heads melt out: 6 of padding, the name's 28, 12 between)
                 val lead = with(androidx.compose.ui.platform.LocalDensity.current) { 46.dp.toPx() }
@@ -435,7 +431,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                 }
                                 list.forEach { g ->
                                     val i = index++
-                                    val twice = g.key in wide
+                                    val twice = false
                                     item(key = g.key, span = { GridItemSpan(if (twice) minOf(2, maxLineSpan) else 1) }) {
                                         Cover(
                                             g,
@@ -972,7 +968,9 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
         when {
             g.pc != null -> listOfNotNull(playedWords(PcLibrary.playedAt(context, g.pc)) ?: "Not played from here yet", "In HDR".takeIf { g.pc.hdr })
             g.classic != null -> listOfNotNull(
-                playedWords(if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L),
+                // (its own time this week, kept per game, else when it was last played)
+                (if (OsGames.demo) null else OsGames.playLine(context, OsGames.classicKey(g.classic.path)))
+                    ?: playedWords(if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L),
                 // (RetroArch's moment kept as it is left; Dolphin keeps only the game's own saves)
                 "Picks up where you left it".takeIf { RetroLibrary.ownEngine(g.classic.console.short) == null }
             )

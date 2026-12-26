@@ -78,7 +78,6 @@ internal fun GameDropSheet(onClose: () -> Unit) {
     var opened by remember { mutableStateOf(false) }
     var arrivals by remember { mutableStateOf(emptyList<GameDropServer.Arrival>()) }
     var onBox by remember { mutableStateOf(0) }
-    val server = remember { arrayOfNulls<GameDropServer>(1) }
     var receiving by remember { mutableStateOf(false) }
     val listener = remember {
         object : GameDropServer.Listener {
@@ -95,17 +94,17 @@ internal fun GameDropSheet(onClose: () -> Unit) {
         onDispose { view.keepScreenOn = false }
     }
     LaunchedEffect(Unit) {
-        val started = withContext(Dispatchers.IO) { GameDropServer.start(context, listener) }
+        // (the page kept up between openings: the same address, and what is still on its way goes on)
+        val started = withContext(Dispatchers.IO) { com.lumera.app.os.GameDropPage.open(context, listener) }
         if (started == null) {
             noNetwork = true
             android.util.Log.i("GameDrop", "open: no network")
         } else {
-            server[0] = started.first
-            address = started.second
-            android.util.Log.i("GameDrop", "open ${started.second}")
+            address = started
+            android.util.Log.i("GameDrop", "open $started")
         }
     }
-    DisposableEffect(Unit) { onDispose { server[0]?.stop(); server[0] = null; android.util.Log.i("GameDrop", "closed") } }
+    DisposableEffect(Unit) { onDispose { com.lumera.app.os.GameDropPage.closed(); android.util.Log.i("GameDrop", "closed") } }
     val qr = remember(address) { address?.let { com.lumera.app.ui.profiles.qrCode(it, 360) } }
     val retroArch = remember { OsGamesRetro.installed(context) }
 
