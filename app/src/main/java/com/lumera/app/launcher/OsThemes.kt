@@ -1310,7 +1310,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 Row(Modifier.padding(start = 56.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     // (on the card already worn OK has nothing to put on: it says so, and Back only
                     // closes; round t7 read "OK Use this wallpaper" on the card with the tick)
-                    val onWorn = lookWorn && wearing(focused)
+                    val onWorn = lookWorn && focused === inUsePick
                     if (onWorn) Row(verticalAlignment = Alignment.CenterVertically) {
                         NeonGlyph(Glyph.Check, Color.White.copy(alpha = 0.85f), Modifier.size(14.dp), plain = true)
                         HintWords("In use")
@@ -1752,7 +1752,7 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
             MiniHome(clock = false)
             val paint = remember { crtPaint() }
             val tag = remember { com.lumera.app.os.OsGreeting.now().uppercase() }
-            Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, Color(0xFF030B1F), tag, paint, osd = 0.1f); crtCardGlass() }
+            Canvas(Modifier.fillMaxSize()) { crtCardShade(); crtFrame(clock.value, Color(0xFF030B1F), tag, paint, osd = 0.1f); crtCardGlass() }
         }
         else -> {
             ThemePicture(theme)

@@ -680,6 +680,14 @@ private fun rowsOf(
     // Forget all phones asks twice: the first OK says what it does, the second does it
     var forgetArmed by remember(page) { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // (an undone Undo row says so for a few seconds, then goes: round t8 found it standing in the
+    // list for good, every row under it 77 px lower; the focus has gone on to the row under it)
+    val undone = OsSetUndo.now()?.undone == true
+    LaunchedEffect(undone) {
+        if (!undone) return@LaunchedEffect
+        kotlinx.coroutines.delay(6_000)
+        if (OsSetUndo.now()?.undone == true) { OsSetUndo.last = null; changed() }
+    }
     val still = OsAccess.reduceMotion
     val contrast = OsAccess.moreContrast
     val gameMode = OsGames.modeNow

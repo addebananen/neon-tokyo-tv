@@ -317,6 +317,17 @@ private fun DrawScope.filmLookMotif(id: String, light: Color, u: Float) {
         // (round t7: four or five dots and one small flake didn't read at card size; now a night
         // sky with one bright star, and frost growing in from the corner)
         "glass_midnight" -> {
+            // (round t8: still read as empty: a faint navy over the sky's corner, a crescent moon)
+            drawCircle(Brush.radialGradient(listOf(Color(0xFF2A3A6A).copy(alpha = 0.45f), Color.Transparent), Offset(150f * u, 12f * u), 44f * u), 44f * u, Offset(150f * u, 12f * u))
+            val moon = androidx.compose.ui.graphics.Path().apply {
+                op(
+                    androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(158f * u, 16f * u), 7f * u)) },
+                    androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(161.5f * u, 13.5f * u), 6.2f * u)) },
+                    androidx.compose.ui.graphics.PathOperation.Difference
+                )
+            }
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFEAF0FF).copy(alpha = 0.3f), Color.Transparent), Offset(158f * u, 16f * u), 14f * u), 14f * u, Offset(158f * u, 16f * u))
+            drawPath(moon, Color(0xFFF2F5FF).copy(alpha = 0.95f))
             listOf(
                 Triple(112f, 8f, 0.7f), Triple(121f, 18f, 0.45f), Triple(129f, 5f, 0.8f), Triple(136f, 14f, 0.5f),
                 Triple(143f, 24f, 0.4f), Triple(149f, 7f, 0.75f), Triple(157f, 17f, 0.55f), Triple(164f, 4f, 0.6f),

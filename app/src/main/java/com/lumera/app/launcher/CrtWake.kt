@@ -267,7 +267,7 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
             val r = tw * 0.75f + h * osd
             val sy = (h * osd * (if (second != null) 2.6f else 1.9f)) / r
             withTransform({ scale(1f, sy, c) }) {
-                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f * a), 0.6f to Color.Black.copy(alpha = 0.26f * a), 1f to Color.Transparent, center = c, radius = r), r, c)
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.6f * a), 0.6f to Color.Black.copy(alpha = 0.34f * a), 1f to Color.Transparent, center = c, radius = r), r, c)
             }
         }
         paint.color = android.graphics.Color.argb((a * 240).toInt(), 156, 255, 176)
@@ -291,6 +291,14 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
  * darker towards its rounded edges, a soft sheen on the curved glass, a dark bezel round it (round
  * t5: the card read as any picture with green letters, not as a TV).
  */
+/**
+ * Under the old set's card's letters (drawn before them): its top a little darker, where the green
+ * greeting stands (round t8 read it at about 2:1 on the bright film behind).
+ */
+internal fun DrawScope.crtCardShade() {
+    drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.46f), 0.38f to Color.Black.copy(alpha = 0.14f), 0.5f to Color.Transparent, endY = size.height))
+}
+
 internal fun DrawScope.crtCardGlass() {
     val w = size.width
     val h = size.height

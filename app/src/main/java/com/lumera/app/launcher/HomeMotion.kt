@@ -359,23 +359,26 @@ private fun MotionRow(title: String, note: String, paused: Boolean = false, sayP
     // (a paused row half there, still well readable: round 39 measured 2.5:1 at 38 %)
     // (round 60: at 56 % the paused words measured ~35 % white, ~4:1 with Increase contrast; at
     // 72 % they stay above 4.5:1 and the heading over them says why they are paused)
-    Column(Modifier.graphicsLayer { alpha = if (paused) (if (com.lumera.app.os.OsAccess.contrast) 0.8f else 0.72f) else 1f }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // (round t8: the words held, the chips well back, so a held row never reads as live: its words
+    // stay readable, its chips go to outlines of themselves)
+    val words = if (paused) (if (com.lumera.app.os.OsAccess.contrast) 0.8f else 0.72f) else 1f
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // (Neon Tokyo OS: the note under the name, as the panel's two columns are narrower)
         // (a little more air between the name and its note, round 53 found the captions dense)
-        if (com.lumera.app.os.NeonOs.active) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (com.lumera.app.os.NeonOs.active) Column(Modifier.graphicsLayer { alpha = words }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             PanelNote(title, look)
             // (white at three quarters and a size up: round 32 found the look's pale tint at 11 sp
             // hard to read on the blue glass)
             // (said once, on the first of the paused rows: round 35 read it three times over)
             BasicText(if (paused && sayPaused) "Paused while Reduce motion is on" else note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, lineHeight = 18.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f)))
-        } else Row(verticalAlignment = Alignment.CenterVertically) {
+        } else Row(Modifier.graphicsLayer { alpha = words }, verticalAlignment = Alignment.CenterVertically) {
             PanelNote(title, look)
             BasicText(
                 "   $note",
                 style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 11.sp, color = look.dim)
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
+        Row(Modifier.graphicsLayer { alpha = if (paused) 0.4f else 1f }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
     }
 }
 
