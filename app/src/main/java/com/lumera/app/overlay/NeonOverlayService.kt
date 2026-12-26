@@ -846,7 +846,7 @@ class NeonOverlayService : AccessibilityService() {
     private val guideHeld = Runnable {
         guideFired = true
         // (a classic game kept where it is first, its own save written: function critic 9)
-        GameBar.keepThen(foreground) { goHomeFromPad(SystemClock.uptimeMillis()) }
+        GameBar.keepThen(com.lumera.app.os.OsGames.inFront ?: foreground) { goHomeFromPad(SystemClock.uptimeMillis()) }
     }
     /** A short press of the Guide button in a game is under way: let go, it opens the game bar. */
     @Volatile private var guideBar = false
