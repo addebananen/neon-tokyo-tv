@@ -1,0 +1,19 @@
+12-26 09:35:51.103  2799  2799 I NeonLive: multiview: Hockey Live added (1)
+12-26 09:36:11.089  2799  2799 I NeonLive: multiview: Hockey Live, Nordic Sport
+12-26 09:36:11.418  2799  2799 I NeonLive: multiview: playing Hockey Live
+12-26 09:36:11.419  2799  2799 I NeonLive: multiview: playing Nordic Sport
+12-26 09:36:24.429  2799  2799 I NeonLive: multiview: sound from Nordic Sport
+12-26 09:36:33.324  2799  2799 I NeonLive: multiview: channel strip for Nordic Sport
+12-26 09:36:40.258  2799  2799 I NeonLive: multiview: Nordic Sport swapped for Neon One
+12-26 09:36:43.774  2799  2799 I NeonLive: multiview: sound to Hockey Live, Neon One has no picture
+12-26 09:36:43.774  2799  2799 I NeonLive: multiview: no picture on Neon One (ERROR_CODE_IO_BAD_HTTP_STATUS)
+12-26 09:36:48.343  2799  2799 I NeonLive: multiview: big picture, Neon One large
+12-26 09:36:51.311  2799  2799 I NeonLive: multiview: no picture on Neon One (ERROR_CODE_IO_BAD_HTTP_STATUS)
+12-26 09:36:53.556  2799  2799 I NeonLive: multiview: add a channel in focus
+12-26 09:36:58.382  2799  2799 I NeonLive: multiview: channel strip to add one
+12-26 09:37:02.607  2799  2799 I NeonLive: multiview: no picture on Neon One (ERROR_CODE_IO_BAD_HTTP_STATUS)
+12-26 09:37:02.607  2799  2799 I NeonLive: multiview: Tokyo Nights added
+12-26 09:37:05.968  2799  2799 I NeonLive: multiview: sound to Hockey Live, Tokyo Nights has no picture
+12-26 09:37:05.968  2799  2799 I NeonLive: multiview: no picture on Tokyo Nights (ERROR_CODE_IO_BAD_HTTP_STATUS)
+12-26 09:37:09.472  2799  2799 I NeonLive: multiview: grid
+12-26 09:37:13.611  2799  2799 I NeonLive: multiview: no picture on Tokyo Nights (ERROR_CODE_IO_BAD_HTTP_STATUS)

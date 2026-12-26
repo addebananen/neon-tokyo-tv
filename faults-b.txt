@@ -1,0 +1,57 @@
+--------- beginning of main
+--------- beginning of system
+12-26 09:16:16.411  2349  2349 W NeonHealth: the fault watch begins
+--------- beginning of crash
+12-26 09:21:14.121  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:21:47.948  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:24:28.293  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:24:49.469  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:25:06.086  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:25:23.591  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:27:45.849  2799  3025 W NeonHealth: STALL 14635 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.graphics.HardwareRenderer.nSetStopped(Native Method)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.graphics.HardwareRenderer.setStopped(HardwareRenderer.java:474)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.view.ViewRootImpl.setWindowStopped(ViewRootImpl.java:1710)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.view.WindowManagerGlobal.setStoppedState(WindowManagerGlobal.java:672)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.app.Activity.performStop(Activity.java:8209)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.app.ActivityThread.callActivityOnStop(ActivityThread.java:4850)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.app.ActivityThread.performStopActivityInner(ActivityThread.java:4829)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.app.ActivityThread.handleStopActivity(ActivityThread.java:4903)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.app.servertransaction.StopActivityItem.execute(StopActivityItem.java:40)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.app.servertransaction.TransactionExecutor.executeLifecycleState(TransactionExecutor.java:176)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:97)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2066)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:106)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.os.Looper.loop(Looper.java:223)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7656)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:592)
+12-26 09:27:45.849  2799  3025 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:947)
+12-26 09:30:09.499  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:30:44.268  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:31:12.643  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:32:57.881  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:33:04.745  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:33:08.358  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:33:18.595  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:33:42.757  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:33:58.179  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:34:46.365  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:35:25.485  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:35:56.896  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:36:10.255  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:37:27.113  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:37:37.706  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:37:48.765  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:38:21.223  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:38:57.367  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:39:13.256  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:39:42.118  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:40:02.520  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:40:23.418  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:40:39.567  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:41:06.867  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:41:49.555  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:42:59.699  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:57:24.552  2799  2799 I NeonFocus: a sheet's keys are guarded
+12-26 09:59:43.774 10295 10295 W NeonHealth: the fault watch ends

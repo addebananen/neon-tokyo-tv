@@ -1,0 +1,4 @@
+--------- beginning of main
+--------- beginning of system
+--------- beginning of crash
+12-26 09:18:47.445  2799  2799 I TitleMenu: open tt45368240

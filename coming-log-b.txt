@@ -1,0 +1,6 @@
+--------- beginning of main
+--------- beginning of system
+12-26 09:17:03.935  2799  4384 I NeonComing: row: 15 films, first Golmaal 5 ⁣Cinemas 8 Jan
+--------- beginning of crash
+12-26 09:20:32.502  2799  2799 I NeonComing: notify: Golmaal 5 (tt9598520) out at home
+12-26 09:20:37.493  2799  2799 I NeonComing: forget: Golmaal 5 (tt9598520) out at home

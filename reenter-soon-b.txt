@@ -1,0 +1,57 @@
+    mResumedActivity: ActivityRecord{1ee62ba u0 com.neontokyo.os/com.lumera.app.MainActivity t5}
+  ResumedActivity: ActivityRecord{1ee62ba u0 com.neontokyo.os/com.lumera.app.MainActivity t5}
+on screen: 
+12-26 09:52:04.868  5210  5210 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 09:52:06.285  2799  2799 I Choreographer: Skipped 72 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:06.332  5210  5210 D AndroidRuntime: Shutting down VM
+12-26 09:52:06.853  2799  2799 I ExoPlayerImpl: Release ada3a78 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30] [media3.common, media3.exoplayer, media3.decoder, media3.datasource, media3.extractor, media3.datasource.okhttp, media3.decoder.ffmpeg, media3.decoder.iamf, media3.decoder.mpegh, media3.ui, media3.session]
+12-26 09:52:07.290  2799  2799 I Choreographer: Skipped 56 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:07.886   471  3891 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.neontokyo.os/com.lumera.app.MainActivity (has extras)} from uid 2000
+12-26 09:52:08.231  2799  2799 I NeonStart: title line 'TOKYO NIGHTS' size 151 total 1374 start 273 ink 278..1644 shift -0.9
+12-26 09:52:10.199  2799  2799 I ExoPlayerImpl: Init 24701cd [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+12-26 09:52:11.240  2799  2799 I Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:11.793  2799  2799 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:12.815  2799  2799 I Choreographer: Skipped 53 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:13.813  2799  2799 I Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:14.741  2799  5265 I Choreographer: Skipped 39 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:14.869  2799  2799 I Choreographer: Skipped 35 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:15.881  2799  2799 I Choreographer: Skipped 42 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:18.301  2799  2799 I Choreographer: Skipped 63 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:19.693  2799  2799 I Choreographer: Skipped 69 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:21.086  2799  2799 I Choreographer: Skipped 82 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:21.602  2799  2799 I Choreographer: Skipped 30 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:23.033  2799  2799 I Choreographer: Skipped 58 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:23.690  2799  2799 I Choreographer: Skipped 38 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:24.317  2799  2799 I Choreographer: Skipped 37 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:25.252  2799  2799 I Choreographer: Skipped 55 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:26.159  2799  2799 I Choreographer: Skipped 52 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:26.160  2799  2799 I NeonStart: tag line ネオン東京 | · | NEON TOKYO ink -65..66, -2..2, -118..118 total 431
+12-26 09:52:26.857  2799  2799 I Choreographer: Skipped 37 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:28.648  2799  2799 I Choreographer: Skipped 107 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:29.266  2799  2799 I Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:30.314  2799  2799 I Choreographer: Skipped 62 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:30.890  2799  2799 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:32.862  2799  2799 I Choreographer: Skipped 118 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:33.971  2799  2799 I Choreographer: Skipped 65 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:34.332  2799  2799 I NeonStart: done scene 1.45 s in 25.72 s real, 44 frames
+12-26 09:52:37.862  2799  2852 W om.neontokyo.o: Profile data size exceeds 500000 bytes. It has 512885 bytes.
+12-26 09:52:43.661  5930  5930 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 09:52:43.683  5930  5930 I AndroidRuntime: Using default boot image
+12-26 09:52:43.683  5930  5930 I AndroidRuntime: Leaving lock profiling enabled
+12-26 09:52:44.218  5930  5930 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 09:52:44.256   471   501 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.google.android.tvlauncher/.MainActivity (has extras)} from uid 0
+12-26 09:52:44.257  5930  5930 D AndroidRuntime: Shutting down VM
+12-26 09:52:44.643   471   508 D ArtManagerInternalImpl: /data/misc/iorapd/com.google.android.tvlauncher/1010908465/com.google.android.tvlauncher.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 09:52:50.215   471  3761 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LEANBACK_LAUNCHER] flg=0x10200000 cmp=com.neontokyo.os/com.lumera.app.MainActivity} from uid 2000
+12-26 09:52:50.375   471   508 D ArtManagerInternalImpl: /data/misc/iorapd/com.neontokyo.os/8200/com.lumera.app.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 09:52:50.834  2799  2799 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+12-26 09:52:50.909   333   333 E Layer   : [Bounds for - com.neontokyo.os/com.lumera.app.MainActivity#0] No local sync point found
+12-26 09:52:50.909   333   333 E Layer   : [SurfaceView - com.neontokyo.os/com.lumera.app.MainActivity#0] Unexpected sync point frame number found
+12-26 09:52:50.909   333   333 E Layer   : [SurfaceView - com.neontokyo.os/com.lumera.app.MainActivity#0] No local sync point found
+12-26 09:52:50.909   333   333 E Layer   : [SurfaceView - com.neontokyo.os/com.lumera.app.MainActivity#0] No local sync point found
+12-26 09:52:58.732  6065  6065 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 09:52:58.734  6065  6065 I AndroidRuntime: Using default boot image
+12-26 09:52:58.734  6065  6065 I AndroidRuntime: Leaving lock profiling enabled
+12-26 09:52:58.782  6065  6065 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 09:52:59.799  6065  6065 D AndroidRuntime: Shutting down VM
+back into the app after a film (soon): a picture with no words on it (YAVG 72.0964): the film

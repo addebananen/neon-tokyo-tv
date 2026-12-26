@@ -1,0 +1,4 @@
+12-26 09:24:28.819  2799  2799 I NeonFilm: episode menu: S1 E3
+12-26 09:24:42.122  2799  2799 I NeonFilm: spoilers hidden
+12-26 09:24:54.480  2799  2799 I NeonFilm: spoilers shown
+12-26 09:25:24.605  2799  2799 I NeonFilm: story so far: 3 before S1 E6

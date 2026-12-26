@@ -1,0 +1,4 @@
+12-26 09:28:47.757  2799  2799 I NeonHome: search: OS search
+pid before the search key: 2799, after: 2799
+    mResumedActivity: ActivityRecord{1ee62ba u0 com.neontokyo.os/com.lumera.app.MainActivity t5}
+12-26 09:28:58.342  2799  2799 I OsSearch: back to Home

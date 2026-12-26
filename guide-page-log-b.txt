@@ -1,0 +1,2 @@
+12-26 09:29:23.829  2799  2799 I NeonGuide: page down: News 24
+12-26 09:29:26.714  2799  2799 I NeonGuide: page up: Neon One

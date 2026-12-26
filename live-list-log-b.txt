@@ -1,0 +1,10 @@
+12-26 09:31:50.362  2799  2799 I NeonLive: replay: Hockey Live 28 s behind live
+12-26 09:31:52.792  2799  2799 I NeonLive: replay: caught up, back to live Hockey Live
+12-26 09:31:52.905  2799  2799 I NeonLive: score: SHL: Luleå – Frölunda 3 – 1 live
+12-26 09:32:01.975  2799  2799 I NeonLive: pause Nordic Sport
+12-26 09:32:06.347  2799  2799 I NeonLive: back to live Nordic Sport
+12-26 09:32:11.034  2799  2799 I NeonLive: list: open at Nordic Sport
+12-26 09:32:17.315  2799  2799 I NeonLive: list: tune Hockey Live
+12-26 09:32:17.633  2799  2799 I NeonLive: score: SHL: Luleå – Frölunda 3 – 1 live
+12-26 09:32:23.234  2799  2799 I NeonLive: digits: 4 -> Hockey Live
+12-26 09:32:27.815  2799  2799 I NeonLive: last channel: Nordic Sport
