@@ -3965,7 +3965,9 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
                 fontStyle = look.fontStyle,
                 fontSize = 13.sp,
                 letterSpacing = 0.6.sp,
-                color = if (look.glowingText) look.dim else look.text.copy(alpha = 0.82f),
+                // (Neon Tokyo OS: under the theme picker the date comes up near the clock's own light,
+                // as the film being tried can be bright behind it; round t7 measured it at 69 %)
+                color = if (look.glowingText) look.dim else look.text.copy(alpha = 0.82f + 0.15f * pool()),
                 shadow = look.shade?.let { Shadow(it, blurRadius = 10f) }
             ),
             modifier = Modifier.graphicsLayer { alpha = ignite() }

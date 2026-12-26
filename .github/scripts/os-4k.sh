@@ -1383,7 +1383,11 @@ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-all.txt"
 # YouTube's looks (box-wide, from the theme picker's YouTube tab): the same screen in each, the focus
 # where it was; the ambient look lights the night with the video in focus once a card has it
 for look in classic oled tokyo_red synthwave theatre ambient; do
+  l0=$(adb logcat -d -s NeonYouTube:I | grep -c "look $look drawn")
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytlook "$look" > /dev/null 2>&1
+  # (until the look says it has been drawn: round 60 found every shot one look behind its name)
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "look $look drawn")" -gt "$l0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s NeonYouTube:I | grep -c "look $look drawn")" -gt "$l0" ] || echo "::warning::YouTube's $look look never said it was drawn"
   sleep 4
   [ "$look" = ambient ] && { key DPAD_RIGHT DPAD_LEFT; sleep 4; }
   # (the first change after the frame-time dump lands seconds late on the 4K emulator: round 45 shot Classic as Deep Blue)

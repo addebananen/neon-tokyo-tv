@@ -1798,7 +1798,19 @@ class YouTubeActivity : ComponentActivity() {
     private fun applyIntent(intent: Intent?) {
         // Neon Tokyo OS: a look for YouTube, box-wide (the CI's OS pass photographs each)
         // (test boxes only: a box's look is the person's own choice; function critic round 7)
-        if (intent?.hasExtra("ytlook") == true && ciBox) intent.getStringExtra("ytlook")?.let { com.lumera.app.os.OsAppLooks.chooseYouTube(this, it) }
+        if (intent?.hasExtra("ytlook") == true && ciBox) intent.getStringExtra("ytlook")?.let { key ->
+            com.lumera.app.os.OsAppLooks.chooseYouTube(this, key)
+            // (says when the look has been drawn, three frames on, so the CI shoots it then: on the
+            // 4K emulator a look took longer than the 4 s the shot waited and every shot showed the
+            // look before it, whole-OS round 60)
+            val frames = android.view.Choreographer.getInstance()
+            frames.postFrameCallback(object : android.view.Choreographer.FrameCallback {
+                var n = 0
+                override fun doFrame(frameTimeNanos: Long) {
+                    if (++n < 3) frames.postFrameCallback(this) else android.util.Log.i("NeonYouTube", "look $key drawn")
+                }
+            })
+        }
         intent?.removeExtra("ytlook")
         // Neon Tokyo OS test hook (the CI): a local film plays in place of YouTube's streams, which
         // YouTube never sends to a cloud address; taken only from this box's own localhost

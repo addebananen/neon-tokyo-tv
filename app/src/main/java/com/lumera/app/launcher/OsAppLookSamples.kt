@@ -314,15 +314,35 @@ internal fun DayLookSample(playing: Boolean, look: @Composable (phase: String) -
  */
 private fun DrawScope.filmLookMotif(id: String, light: Color, u: Float) {
     when (id) {
-        "glass_midnight" -> listOf(
-            Triple(118f, 9f, 0.75f), Triple(131f, 17f, 0.5f), Triple(144f, 7f, 0.85f), Triple(153f, 21f, 0.45f),
-            Triple(108f, 19f, 0.4f), Triple(139f, 29f, 0.35f), Triple(126f, 4f, 0.55f)
-        ).forEachIndexed { i, (x, y, a) -> drawCircle(Color.White.copy(alpha = a), (if (i % 3 == 0) 0.75f else 0.5f) * u, Offset(x * u, y * u)) }
+        // (round t7: four or five dots and one small flake didn't read at card size; now a night
+        // sky with one bright star, and frost growing in from the corner)
+        "glass_midnight" -> {
+            listOf(
+                Triple(112f, 8f, 0.7f), Triple(121f, 18f, 0.45f), Triple(129f, 5f, 0.8f), Triple(136f, 14f, 0.5f),
+                Triple(143f, 24f, 0.4f), Triple(149f, 7f, 0.75f), Triple(157f, 17f, 0.55f), Triple(164f, 4f, 0.6f),
+                Triple(104f, 22f, 0.4f), Triple(117f, 30f, 0.35f), Triple(132f, 34f, 0.3f), Triple(160f, 30f, 0.4f),
+                Triple(168f, 13f, 0.5f), Triple(108f, 13f, 0.55f), Triple(152f, 36f, 0.3f), Triple(125f, 25f, 0.45f)
+            ).forEachIndexed { i, (x, y, a) -> drawCircle(Color.White.copy(alpha = a), (if (i % 4 == 0) 0.95f else 0.65f) * u, Offset(x * u, y * u)) }
+            val star = Offset(140f * u, 11f * u)
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.5f), Color.Transparent), star, 7f * u), 7f * u, star)
+            drawLine(Color.White.copy(alpha = 0.8f), Offset(star.x - 4.5f * u, star.y), Offset(star.x + 4.5f * u, star.y), 0.5f * u)
+            drawLine(Color.White.copy(alpha = 0.8f), Offset(star.x, star.y - 4.5f * u), Offset(star.x, star.y + 4.5f * u), 0.5f * u)
+            drawCircle(Color.White, 1.2f * u, star)
+        }
         "glass_ice" -> {
-            val c = Offset(146f * u, 15f * u)
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.26f), Color.Transparent), c, 30f * u), 30f * u, c)
-            for (k in 0 until 3) rotate(k * 60f, c) {
-                drawLine(Color.White.copy(alpha = 0.7f), Offset(c.x, c.y - 6f * u), Offset(c.x, c.y + 6f * u), 0.6f * u)
+            val corner = Offset(172f * u, 0f)
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.1f), Color.Transparent), corner, 46f * u), 46f * u, corner)
+            listOf(Triple(150f, 12f, 8f), Triple(163f, 30f, 5.5f), Triple(132f, 7f, 4.5f)).forEach { (x, y, r) ->
+                val c = Offset(x * u, y * u)
+                for (k in 0 until 3) rotate(k * 60f, c) {
+                    drawLine(Color.White.copy(alpha = 0.85f), Offset(c.x, c.y - r * u), Offset(c.x, c.y + r * u), 0.8f * u)
+                    // (a flake's little branches near each tip)
+                    for (sgn in listOf(-1f, 1f)) {
+                        val t = Offset(c.x, c.y + sgn * r * 0.55f * u)
+                        drawLine(Color.White.copy(alpha = 0.7f), t, Offset(t.x - r * 0.3f * u, t.y + sgn * r * 0.28f * u), 0.6f * u)
+                        drawLine(Color.White.copy(alpha = 0.7f), t, Offset(t.x + r * 0.3f * u, t.y + sgn * r * 0.28f * u), 0.6f * u)
+                    }
+                }
             }
         }
         "glass_aurora" -> listOf(Color(0xFF5CFFB0), Color(0xFF39D4E0)).forEachIndexed { i, band ->
@@ -342,13 +362,13 @@ private fun DrawScope.filmLookMotif(id: String, light: Color, u: Float) {
         ).forEach { (x, y, a) ->
             rotate(a, Offset(x * u, y * u)) { drawOval(Color(0xFFFFB7D5).copy(alpha = 0.85f), Offset((x - 1.7f) * u, (y - 0.9f) * u), Size(3.4f * u, 1.8f * u)) }
         }
-        "glass_ultraviolet" -> for (k in 0 until 8) {
-            val x = (108f + k * 7f) * u
-            val top = (3f + (k % 3) * 4f) * u
-            val bottom = (26f + (k % 2) * 9f) * u
+        "glass_ultraviolet" -> for (k in 0 until 11) {
+            val x = (104f + k * 6.4f) * u
+            val top = (2f + (k % 3) * 5f) * u
+            val bottom = (28f + (k % 2) * 10f) * u
             drawLine(
-                Brush.verticalGradient(listOf(Color.Transparent, light.copy(alpha = 0.55f), Color.Transparent), startY = top, endY = bottom),
-                Offset(x, top), Offset(x - 2f * u, bottom), 0.55f * u
+                Brush.verticalGradient(listOf(Color.Transparent, light.copy(alpha = 0.7f), Color.Transparent), startY = top, endY = bottom),
+                Offset(x, top), Offset(x - 2.6f * u, bottom), 1.5f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round
             )
         }
     }

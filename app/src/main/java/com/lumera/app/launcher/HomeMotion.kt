@@ -204,39 +204,27 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
             ) {
                 // (OS: it holds Reduce motion and Increase contrast too: round 41 read "Motion" over
                 // the accessibility rows as the wrong name)
-                // Neon Tokyo OS: with Reduce motion on, one line says why the rows below are paused
-                // (round 36: said on the first paused row only, in place of what it does, it read
-                // as that row's own note), in the title's own row and only faded in, so turning it
-                // on never grows the panel (round 52: it grew and moved about 20 px)
-                if (os) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    PanelTitle("Motion & accessibility", look)
-                    Spacer(Modifier.weight(1f))
-                    val said by androidx.compose.animation.core.animateFloatAsState(
-                        if (com.lumera.app.os.OsAccess.still) 1f else 0f, androidx.compose.animation.core.tween(220), label = "StillLine"
-                    )
-                    // (on a plate of its own, as a status chip: round t6 read the bare cyan line as a link)
-                    Row(
-                        Modifier
-                            .graphicsLayer { alpha = said }
-                            .clip(RoundedCornerShape(50))
-                            .background(androidx.compose.ui.graphics.Color(0xFF9FE3FF).copy(alpha = 0.12f))
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        NeonGlyph(Glyph.Pause, { androidx.compose.ui.graphics.Color(0xFF9FE3FF) }, Modifier.size(14.dp), plain = true)
-                        Spacer(Modifier.width(8.dp))
-                        BasicText(
-                            "Reduce motion is on: Home holds still",
-                            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFF9FE3FF))
-                        )
-                    }
-                } else PanelTitle("Motion", look)
+                // (why Home's rows are paused is said beside their own heading below, round 60; the
+                // title row stands alone, so turning Reduce motion on never grows the panel)
+                PanelTitle(if (os) "Motion & accessibility" else "Motion", look)
                 if (!os) MotionRows(context, first, still = false, waiting = false)
                 else Row(Modifier.height(IntrinsicSize.Min)) {
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         // Each column under a heading of the same kind, so their rows start level
                         // (round 37: "Accessibility" stood alone, its rows a line below the left's)
-                        BasicText("Home", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
+                        // (and, with Reduce motion on, why its rows are paused, beside the heading over
+                        // them: round 60 asked the rows to say it, not only the line at the top)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BasicText("Home", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
+                            val held by androidx.compose.animation.core.animateFloatAsState(
+                                if (com.lumera.app.os.OsAccess.still) 1f else 0f, androidx.compose.animation.core.tween(220), label = "HomeHeld"
+                            )
+                            Row(Modifier.padding(start = 12.dp).graphicsLayer { alpha = held }, verticalAlignment = Alignment.CenterVertically) {
+                                NeonGlyph(Glyph.Pause, { androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f) }, Modifier.size(11.dp), plain = true)
+                                Spacer(Modifier.width(6.dp))
+                                BasicText("Held still by Reduce motion", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f)))
+                            }
+                        }
                         // With Reduce motion on, Home holds still whatever these say, so they step aside
                         // (three rows a side: round 42's panel had four here and two on the right,
                         // then a void; the TV's intro is the box's own, so it stands with those)
@@ -369,12 +357,12 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
 private fun MotionRow(title: String, note: String, paused: Boolean = false, sayPaused: Boolean = true, buttons: @Composable () -> Unit) {
     val look = LocalHomeLook.current
     // (a paused row half there, still well readable: round 39 measured 2.5:1 at 38 %)
-    // (the name and note a step fainter than the chips, so the row reads as paused as a whole:
-    // round t6 saw BACKGROUND and its note stand out brighter than the paused chips under them)
-    Column(Modifier.graphicsLayer { alpha = if (paused) 0.56f else 1f }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // (round 60: at 56 % the paused words measured ~35 % white, ~4:1 with Increase contrast; at
+    // 72 % they stay above 4.5:1 and the heading over them says why they are paused)
+    Column(Modifier.graphicsLayer { alpha = if (paused) (if (com.lumera.app.os.OsAccess.contrast) 0.8f else 0.72f) else 1f }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // (Neon Tokyo OS: the note under the name, as the panel's two columns are narrower)
         // (a little more air between the name and its note, round 53 found the captions dense)
-        if (com.lumera.app.os.NeonOs.active) Column(Modifier.graphicsLayer { alpha = if (paused) 0.8f else 1f }, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (com.lumera.app.os.NeonOs.active) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             PanelNote(title, look)
             // (white at three quarters and a size up: round 32 found the look's pale tint at 11 sp
             // hard to read on the blue glass)

@@ -259,6 +259,17 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
         val flicker = if (t in 0.33f..0.345f) 0.35f else 1f
         val a = said * flicker
         paint.textSize = h * osd
+        // (a soft pool of the set's dark glass under the letters, so the green reads on a bright
+        // picture too: round t7 measured about 2:1 over the light shaft, on the card and full size)
+        run {
+            val tw = paint.measureText(tag)
+            val c = Offset(w * 0.075f + tw / 2f, h * 0.065f + h * osd * (if (second != null) 0.95f else 0.65f))
+            val r = tw * 0.75f + h * osd
+            val sy = (h * osd * (if (second != null) 2.6f else 1.9f)) / r
+            withTransform({ scale(1f, sy, c) }) {
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f * a), 0.6f to Color.Black.copy(alpha = 0.26f * a), 1f to Color.Transparent, center = c, radius = r), r, c)
+            }
+        }
         paint.color = android.graphics.Color.argb((a * 240).toInt(), 156, 255, 176)
         paint.setShadowLayer(h * osd * 0.45f, 0f, 0f, android.graphics.Color.argb((a * 200).toInt(), 60, 255, 120))
         // (alone at the top left: Home's clock comes up there only once the letters have gone)
