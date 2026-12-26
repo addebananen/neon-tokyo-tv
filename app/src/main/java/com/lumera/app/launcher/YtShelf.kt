@@ -44,6 +44,16 @@ internal object YtShelf {
     /** The CI's stand-in: four of Blender's open films, as a feed would bring them. */
     @Volatile var demo = false
 
+    /** Which read is the one wanted: one under way when the TV changed hands is another's. */
+    @Volatile private var turn = 0
+
+    /** YouTube's guest mode came or went: what was read is another's, and is read again when next asked for. */
+    fun forget() {
+        turn++
+        fetchedAt = 0L
+        if (!demo) _entries.value = null
+    }
+
     fun lineOf(entry: ContinueEntry): String? = lines[entry.id]
 
     /** Plays [entry] (a video of the shelf) in the OS's own YouTube, from where it was left. */
@@ -73,6 +83,7 @@ internal object YtShelf {
         if (fetching || (now - fetchedAt < STALE_MS && _entries.value != null)) return
         fetching = true
         val app = context.applicationContext
+        val mine = turn
         scope.launch {
             try {
                 YtEngine.init(app)
@@ -87,6 +98,7 @@ internal object YtShelf {
                 val list = kotlinx.coroutines.coroutineScope {
                     picks.map { v -> async { entryOf(v, partway = v in partway, picture = bestPicture(v.id)) } }.awaitAll()
                 }
+                if (mine != turn) return@launch
                 // (nothing read is no reading: no network yet at boot, or YouTube not answering.
                 // What was there stays, and the next look asks again)
                 if (list.isNotEmpty() || _entries.value == null) _entries.value = list

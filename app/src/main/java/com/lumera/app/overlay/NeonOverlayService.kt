@@ -387,6 +387,8 @@ class NeonOverlayService : AccessibilityService() {
             keyLagMs = (SystemClock.uptimeMillis() - event.eventTime).toInt().takeIf { it in 0..2_000 }
         }
         val code = event.keyCode
+        // Neon Tokyo OS: someone is here (music left playing asks no one asleep: YtNight)
+        if (event.action == KeyEvent.ACTION_DOWN && com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtNight.boxKey()
         // Neon Tokyo OS: Home going down over an app has the app's screen taken at once, for Home
         // to zoom out of (before the system acts on the key, while the app still shows)
         if (code == KeyEvent.KEYCODE_HOME && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&

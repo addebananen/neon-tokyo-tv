@@ -41,6 +41,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -60,6 +65,7 @@ import com.lumera.app.youtube.YtNowPlaying
 import com.lumera.app.youtube.YtPlayback
 import kotlinx.coroutines.delay
 import androidx.compose.ui.text.withStyle
+import androidx.compose.animation.togetherWith
 
 /**
  * Neon Tokyo OS: what a key shows beside a Short, in place of the long video's deck: Like,
@@ -73,31 +79,48 @@ internal class ShortsActs(
     val onMore: (() -> Unit)? = null
 )
 
+/** Neon Tokyo OS: a Short's upright picture down to a few colours, smoothly up again: what lights the sides of it. */
+private object ShortsLight : coil.transform.Transformation {
+    override val cacheKey = "shorts-light-v1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        // (a lying still has the upright picture in its middle, black or a blur beside it)
+        val upright = if (input.width > input.height) {
+            val w = (input.height * 9 / 16).coerceIn(1, input.width)
+            android.graphics.Bitmap.createBitmap(input, (input.width - w) / 2, 0, w, input.height)
+        } else input
+        var w = 6
+        var h = 8
+        var b = android.graphics.Bitmap.createScaledBitmap(upright, 24, 32, true)
+        b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+        while (h < 256) {
+            w *= 2; h *= 2
+            b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+        }
+        return b
+    }
+}
+
 /**
- * Neon Tokyo OS: a Short as YouTube's TV app shows one. The upright video stands in the middle
- * (the player fits it there); on the dark either side of it, never over it, who made it, its
- * words and its likes at the right, and at the left the Shorts mark and the way to the one
- * before (Up) and after (Down). A thin line under the video runs with it as it loops.
+ * Neon Tokyo OS: the light of a Short over the rest of the screen: its own colours, out of focus and
+ * spread from edge to edge, the video's own frame cut out of them. It stays where it is as the video
+ * steps aside for a sheet ([aside], 0 to 1), so no side goes black (looks critic round 45).
  */
 @Composable
-internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = Modifier, acts: ShortsActs? = null, words: () -> Float = { 1f }) {
-    // The video's own shape and how far it is, read five times a second while this shows
+internal fun ShortsSurround(now: YtNowPlaying, player: Player, aside: () -> Float, lit: () -> Float) {
     var aspect by remember { mutableFloatStateOf(9f / 16f) }
-    var done by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(player) {
         while (true) {
             val size = player.videoSize
             if (size.width > 0 && size.height > 0) aspect = size.width * size.pixelWidthHeightRatio / size.height
-            val dur = player.duration
-            done = if (dur > 0) (player.currentPosition.toFloat() / dur).coerceIn(0f, 1f) else 0f
-            delay(200)
+            delay(300)
         }
     }
     // The Short's own colour, for the dark either side of it (looks critic round 5: two thirds of
     // the screen were plain black); never drawn over the video itself
     val context = androidx.compose.ui.platform.LocalContext.current
     // (the video's own still when the card brought none: run 395's sides stood pure black)
-    val thumb = now.video?.let { v -> v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" }
+    val own = now.video?.id?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+    val thumb = now.video?.thumb?.takeIf { it.isNotBlank() } ?: own
     val toneFound by androidx.compose.runtime.produceState(com.lumera.app.ui.details.PosterColor.cached(thumb), thumb) {
         value = runCatching { com.lumera.app.ui.details.PosterColor.of(context.applicationContext, thumb) }.getOrNull()
     }
@@ -112,32 +135,71 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         Color(android.graphics.Color.HSVToColor(hsv))
     }
     val tone by androidx.compose.animation.animateColorAsState(calm, androidx.compose.animation.core.tween(700), label = "shortsTone")
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = lit() }.drawWithContent {
+            // (the video's frame, where it stands now; one that isn't upright leaves no sides to light)
+            val f = kotlin.math.min(size.width, size.height * aspect)
+            if ((size.width - f) / 2f < 170.dp.toPx()) return@drawWithContent
+            val left = (size.width - f) / 2f - aside() * shortAsidePx(size.width, size.height, density)
+            val right = left + f
+            clipRect(left, 0f, right, size.height, androidx.compose.ui.graphics.ClipOp.Difference) {
+                drawRect(tone.copy(alpha = 0.3f))
+                this@drawWithContent.drawContent()
+                // (night at the top and, under the words, at the foot; a soft shade by the video's edges, so it stands out of its light)
+                drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.34f to Color.Black.copy(alpha = 0.1f), 0.55f to Color.Black.copy(alpha = 0.16f), 1f to Color.Black.copy(alpha = 0.6f)))
+                val shade = 64.dp.toPx()
+                drawRect(
+                    Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.34f), startX = left - shade, endX = left),
+                    topLeft = Offset(left - shade, 0f), size = androidx.compose.ui.geometry.Size(shade, size.height)
+                )
+                drawRect(
+                    Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent, startX = right, endX = right + shade),
+                    topLeft = Offset(right, 0f), size = androidx.compose.ui.geometry.Size(shade, size.height)
+                )
+            }
+        }
+    ) {
+        if (thumb != null) androidx.compose.animation.Crossfade(thumb to own, animationSpec = androidx.compose.animation.core.tween(700), label = "shortsSides") { (t, second) ->
+            var failed by remember(t) { mutableStateOf(false) }
+            val from = if (failed) second else t
+            val soft = remember(from) { coil.request.ImageRequest.Builder(context).data(from).size(180, 320).allowHardware(false).transformations(ShortsLight).build() }
+            AsyncImage(
+                soft, null, contentScale = ContentScale.FillBounds, onError = { if (!failed && second != t) failed = true },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.62f }
+            )
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: a Short as YouTube's TV app shows one. The upright video stands in the middle
+ * (the player fits it there); on the dark either side of it, never over it, who made it, its
+ * words and its likes at the right, and at the left the Shorts mark and the way to the one
+ * before (Up) and after (Down). A thin line under the video runs with it as it loops.
+ */
+@Composable
+internal fun ShortsInfo(
+    now: YtNowPlaying, player: Player, modifier: Modifier = Modifier, acts: ShortsActs? = null, words: () -> Float = { 1f },
+    /** which way the band last turned: 1 down, -1 up, 0 not yet ([ShortsBand]): the words go with it */
+    way: () -> Int = { 0 }
+) {
+    // The video's own shape and how far it is, read five times a second while this shows
+    var aspect by remember { mutableFloatStateOf(9f / 16f) }
+    var done by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(player) {
+        while (true) {
+            val size = player.videoSize
+            if (size.width > 0 && size.height > 0) aspect = size.width * size.pixelWidthHeightRatio / size.height
+            val dur = player.duration
+            done = if (dur > 0) (player.currentPosition.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            delay(200)
+        }
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val frame = min(maxWidth, maxHeight * aspect)
         val side = (maxWidth - frame) / 2
         // (a Short that is not upright leaves no dark at its sides: then nothing is drawn over it)
         if (side < 170.dp) return@BoxWithConstraints
-        Box(Modifier.fillMaxSize().drawBehind {
-            val w = side.toPx()
-            val c = tone.copy(alpha = 0.26f)
-            // (strongest by the video's edges and low down, out to night at the screen's edges)
-            drawRect(
-                androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 1f to c, startX = 0f, endX = w),
-                size = androidx.compose.ui.geometry.Size(w, size.height)
-            )
-            drawRect(
-                androidx.compose.ui.graphics.Brush.horizontalGradient(0f to c, 1f to Color.Transparent, startX = size.width - w, endX = size.width),
-                topLeft = Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height)
-            )
-            drawRect(
-                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.6f to Color.Transparent),
-                size = androidx.compose.ui.geometry.Size(w, size.height)
-            )
-            drawRect(
-                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.6f to Color.Transparent),
-                topLeft = Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height)
-            )
-        })
         val gap = 28.dp
         val column = min(side - gap - 36.dp, 300.dp)
 
@@ -170,10 +232,23 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
         // Right: who made it, its words, its likes
         // (Neon Tokyo OS: gone while a sheet from its More stands over them, the colour kept: they
         // showed through the sheet's glass beside its rows; looks critic round 21, m-113)
+        // (the words go the band's way, the next one's coming in behind the ones that leave)
+        androidx.compose.animation.AnimatedContent(
+            now, contentKey = { it.video?.id }, contentAlignment = Alignment.BottomStart, label = "shortsWords",
+            modifier = Modifier.align(Alignment.BottomStart).offset(x = side + frame + gap),
+            transitionSpec = {
+                val w = way()
+                val still = com.lumera.app.os.OsAccess.still || w == 0
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240, delayMillis = 90)) +
+                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(360, delayMillis = 40, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) { h -> if (still) 0 else w * h / 5 })
+                    .togetherWith(
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
+                            androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { h -> if (still) 0 else -w * h / 8 }
+                    ).using(null)
+            }
+        ) { now ->
         Column(
             Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = side + frame + gap)
                 // (Neon Tokyo OS: the words end on the safe line too, where the buttons under them end:
                 // looks critic round 27 found the title running to x1223, m-111)
                 .width(if (com.lumera.app.os.NeonOs.active) column - 20.dp else column)
@@ -227,14 +302,15 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 }
                 CutText(
                     // (a closing emoji kept on its word's line, never alone on one: looks critic round 27, m-112)
-                    playerTitle(title).let { if (com.lumera.app.os.NeonOs.active) it.replace(TRAILING_EMOJI, "\u00A0$1") else it },
+                    // (and without its tags, as on its card: they filled three of its four lines; looks critic round 46)
+                    playerTitle(if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.osTitle(title) else title).let { if (com.lumera.app.os.NeonOs.active) it.replace(TRAILING_EMOJI, "\u00A0$1") else it },
                     // (its lines balanced, no last word alone on one: looks critic round 32, m-112)
                     style = Yt.body(18.sp, Yt.Text, FontWeight.Medium).let { if (com.lumera.app.os.NeonOs.active) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else it }, maxLines = 4, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = if (channel.isBlank()) 0.dp else 12.dp)
                 )
             }
             val facts = listOfNotNull(now.views.ifBlank { null }, now.published.ifBlank { null }?.let { osDate(it) }).joinToString("  ·  ")
-            if (facts.isNotEmpty()) CutText(facts, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            if (facts.isNotEmpty()) CutText(facts, style = Yt.body(13.sp, if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.78f) else Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             // (Subscribe among the Short's own buttons, reached as they are: function critic round 5
             // found no way to subscribe from a Short, round 6 found the chip by the name out of reach;
             // five buttons sit a little closer, on smaller discs, to fit beside the video)
@@ -290,6 +366,7 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 Text(now.likeCount, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium))
             }
         }
+        }
 
         // Left: the Shorts mark, and Up / Down
         // (Neon Tokyo OS: gone under a sheet with the words at the right, the Short stepping left
@@ -303,7 +380,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
                 .padding(bottom = 48.dp),
             horizontalAlignment = Alignment.End
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // (as wide as the hints under it, so the mark and the keys share one left edge: looks
+            // critic round 38, m-101)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = if (com.lumera.app.os.NeonOs.active) Modifier.width(SHORTS_HINT) else Modifier) {
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(Yt.Red))
                 Spacer(Modifier.width(8.dp))
                 Text("SHORTS", style = YtType.eyebrow(12.sp, Yt.Text))
@@ -319,6 +398,9 @@ internal fun ShortsInfo(now: YtNowPlaying, player: Player, modifier: Modifier = 
     }
 }
 
+/** Neon Tokyo OS: the mark and the two keys at a Short's left, no wider than their longest word, so they end as near the video as the words at its right begin (looks critic round 44, m-122). */
+private val SHORTS_HINT = 92.dp
+
 /** Neon Tokyo OS: the emoji (and their joiners) a title ends with, and the gap before them. */
 private val TRAILING_EMOJI = Regex("""\s+((?:[\p{So}\p{Sk}\uFE0F\u200D]|[\uD800-\uDBFF][\uDC00-\uDFFF])+)\s*$""")
 
@@ -328,16 +410,18 @@ private fun ShortsHint(icon: androidx.compose.ui.graphics.vector.ImageVector, la
     // (Neon Tokyo OS: a key to press, not a pill: drawn as buttons they never took the focus, so
     // they read as broken; the remote's key in a keycap, what it does beside it; looks critic round 26)
     if (com.lumera.app.os.NeonOs.active) {
+        // (the key first, then the word, as every other hint in the OS, the two keys in one column:
+        // looks critic round 37, m-101)
         Row(
-            Modifier.graphicsLayer { alpha = if (shown) 1f else 0f }.padding(vertical = 3.dp),
+            Modifier.graphicsLayer { alpha = if (shown) 1f else 0f }.padding(vertical = 3.dp).width(SHORTS_HINT),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(label, style = Yt.body(13.sp, if (enabled) Yt.Muted else Yt.Muted.copy(alpha = 0.5f), FontWeight.Medium), textAlign = TextAlign.End)
             Box(
                 Modifier.size(26.dp).border(1.dp, ink.copy(alpha = if (enabled) 0.45f else 0.25f), RoundedCornerShape(7.dp)),
                 contentAlignment = Alignment.Center
             ) { Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp)) }
+            Text(label, style = Yt.body(13.sp, if (enabled) Yt.Muted else Yt.Muted.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
         }
         return
     }
@@ -401,8 +485,34 @@ internal fun androidx.compose.foundation.layout.RowScope.LiveChatHead(replay: Bo
  * right, newest at the foot, each on a small pool of its own (the video is never dimmed as a
  * whole). Fetched only while it shows.
  */
+private val chatGlyphs by lazy { android.graphics.Paint() }
+
+/**
+ * Neon Tokyo OS: a chat message with something to read: a letter or digit (not a modifier mark), an
+ * emoji or a heart or star, most of them drawable by the TV's fonts.
+ */
+internal fun chatSaysSomething(t: String): Boolean {
+    var total = 0
+    var shown = 0
+    var i = 0
+    while (i < t.length) {
+        val cp = t.codePointAt(i)
+        i += Character.charCount(cp)
+        val type = Character.getType(cp)
+        val letter = Character.isLetterOrDigit(cp) && type != Character.MODIFIER_LETTER.toInt()
+        val sign = cp >= 0x1F000 || cp == 0x2764 || cp == 0x2665 || cp == 0x2B50 || cp == 0x2728
+        if (!letter && !sign) continue
+        total++
+        if (runCatching { chatGlyphs.hasGlyph(String(Character.toChars(cp))) }.getOrDefault(true)) shown++
+    }
+    return total > 0 && shown * 2 >= total
+}
+
 @Composable
-internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null) {
+internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null, width: androidx.compose.ui.unit.Dp = 340.dp,
+    /** Neon Tokyo OS: a column of its own, as tall as it is given: the messages fill it from its foot ([YtChatBeside]) */
+    tall: Boolean = false
+) {
     val chatContext = androidx.compose.ui.platform.LocalContext.current
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
     // (Neon Tokyo OS: the message pinned over the chat, on its own line at the panel's top, as
@@ -432,8 +542,13 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         }
         // (a membership has its own line where it has no message: kept)
         if ((line.text.isBlank() && (!os || (line.note == null && line.amount == null))) || lines.any { it.id == line.id && line.id.isNotEmpty() }) return
+        // (Neon Tokyo OS: a message of a lone "." or "," takes a row and says nothing: one with no
+        // letter, digit or emoji left out, unless it carries a note or an amount; looks critic round 42, m-103)
+        // (nor one of modifier marks only, or of signs the TV's fonts can't draw: two rows of such
+        // stood empty in run 732; looks critic round 43, m-103)
+        if (os && line.note == null && line.amount == null && !chatSaysSomething(line.text)) return
         lines.add(line)
-        while (lines.size > 9) lines.removeAt(0)
+        while (lines.size > (if (os) 24 else 9)) lines.removeAt(0)
     }
     LaunchedEffect(chatKey, replayAt != null) {
         if (replayAt == null) {
@@ -486,7 +601,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
     // its LIVE line its eyebrow inside, on the 22 dp inset: the see-through pool, its own corner
     // and a black header floating apart read as three things; looks critic round 20, m-102)
     Column(
-        if (os) modifier.width(340.dp).clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.985f))
+        if (os) modifier.width(width).clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp)).padding(top = 16.dp, bottom = 10.dp)
         else modifier.width(320.dp),
         verticalArrangement = Arrangement.spacedBy(if (os) 0.dp else 6.dp)
@@ -563,14 +678,18 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
         // nine lines climbed over the title and the clock)
         // (Neon Tokyo OS: the messages as rows of one column on one pool, its width fixed, not a
         // pile of bubbles each as wide as its words: looks critic round 16, m-102)
+        // (the column's: the newest at its foot, the older ones up and out under the head)
         if (lines.isNotEmpty()) Column(
-            Modifier.fillMaxWidth(),
+            if (tall) Modifier.weight(1f).fillMaxWidth().clipToBounds().drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(0f to Yt.Panel, 1f to Yt.Panel.copy(alpha = 0f), endY = 44.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 44.dp.toPx()))
+            }.wrapContentHeight(Alignment.Bottom, unbounded = true) else Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(if (os) 0.dp else 6.dp)
         ) {
         // (Neon Tokyo OS: the panel's messages as big as the comments', six at a time: looks critic
         // round 26 read the chat as the smallest words in the app, m-102)
         val big = os && !compact
-        lines.takeLast(if (compact) 4 else if (big) 6 else 7).forEach { line ->
+        lines.takeLast(if (compact) 4 else if (tall) 16 else if (big) 6 else 7).forEach { line -> androidx.compose.runtime.key(line.id) {
             // (Neon Tokyo OS: a Super Chat on a pool of its own colour, its amount first: function
             // critic round 20 found Super Chats, memberships and badges all read as plain lines)
             val paid = if (os && line.color != 0L) Color(line.color.toInt()) else null
@@ -635,7 +754,7 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 // stickers dropped as empty lines)
                 if (os && line.sticker != null) AsyncImage(line.sticker, null, contentScale = ContentScale.Fit, modifier = Modifier.padding(start = 8.dp).size(if (compact) 32.dp else 40.dp))
             }
-        }
+        } }
         }
     }
 }
@@ -654,13 +773,19 @@ internal fun blankPicture(d: android.graphics.drawable.Drawable): Boolean = runC
     if (b.config == android.graphics.Bitmap.Config.HARDWARE) return@runCatching false
     val small = android.graphics.Bitmap.createScaledBitmap(b, 8, 8, true)
     var brightest = 0
+    var darkest = 255
+    var seen = 0
     for (y in 0 until 8) for (x in 0 until 8) {
         val c = small.getPixel(x, y)
         if ((c ushr 24) < 40) continue
         val l = (((c shr 16) and 255) * 3 + ((c shr 8) and 255) * 6 + (c and 255)) / 10
         if (l > brightest) brightest = l
+        if (l < darkest) darkest = l
+        seen++
     }
-    brightest < 30
+    // (and one flat tone with nothing on it, the grey stand-in a picture-less account gets: an
+    // empty grey disc beside a name; looks critic round 34)
+    brightest < 30 || (seen >= 16 && brightest - darkest < 12)
 }.getOrDefault(false)
 
 /**

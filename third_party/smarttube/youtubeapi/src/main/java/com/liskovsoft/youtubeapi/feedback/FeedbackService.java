@@ -31,7 +31,7 @@ public class FeedbackService {
     public void markAsNotInterested(String feedbackToken) {
         Call<FeedbackResponse> wrapper = mFeedbackApi.setNotInterested(
                 FeedbackApiHelper.getNotInterestedQuery(feedbackToken));
-        RetrofitHelper.get(wrapper); // ignore result
+        RetrofitHelper.act(wrapper); // ignore result
 
         TrackingService.instance().clearCache(); // fix when a user removed video from history and then play it immediately
     }

@@ -10,6 +10,14 @@ object SearchIntents {
     /** [query] searched in [app]: "youtube", "spotify" or "youtube music"; Google TV's search if that fails. */
     fun playIn(context: Context, app: String, query: String): Boolean {
         val q = Uri.encode(query)
+        // (Neon Tokyo OS: the box's own YouTube and music, where the words are searched; Google's app
+        // isn't on it, and "... on YouTube" said to the remote ended in a search on the web)
+        if (com.lumera.app.os.NeonOs.active && app != "spotify" && start(
+                context,
+                Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                    .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_FIND, query)
+                    .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_FIND_MUSIC, app == "youtube music")
+            )) return true
         val tries = when (app) {
             "spotify" -> listOf(
                 Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:$q")).setPackage("com.spotify.tv.android"),

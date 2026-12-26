@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +50,7 @@ import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.PlayArrow
 
 /**
  * Neon Tokyo OS: a channel's head, as YouTube's own apps have it: its round picture, its name, how
@@ -127,7 +129,8 @@ internal fun ChannelHeader(
         Log.i("NeonYouTube", "channel ${screen.title}: ${subscribers ?: "no count"}, subscribed=$subscribed")
     }
     val play = remember { FocusRequester() }
-    LaunchedEffect(videos.isNotEmpty()) { runCatching { delay(120); play.requestFocus() } }
+    val place = LocalYtPlace.current
+    LaunchedEffect(videos.isNotEmpty()) { place.settle(play, 120) }
     val shown by animateFloatAsState(if (avatar != null) 1f else 0f, tween(400), label = "avatar")
     // (Neon Tokyo OS: the channel's banner over its head, as YouTube's own apps have it, faded in
     // from the right half so the name and buttons stay on the night: looks critic round 25)
@@ -138,14 +141,16 @@ internal fun ChannelHeader(
             AsyncImage(
                 model = ImageRequest.Builder(context).data(b).size(1600, 330).crossfade(500).build(),
                 contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
+                // (the right 45 % alone, its face there, so it never stands behind the name and the
+                // buttons: looks critic round 34 found a face under "Rick Astley", m-104)
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.45f).fillMaxHeight()
                     // (dimmer, and melting over most of its height and from further left on a soft
                     // curve: a bright artist picture ended in a hard band at the head's foot and a cut
                     // at its left; looks critic round 28, m-103/m-104)
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; alpha = 0.4f }
                     .drawWithContent {
                         drawContent()
-                        drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.28f to Color.Transparent, 0.55f to Color.Black.copy(alpha = 0.45f), 0.88f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.4f), 0.7f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                         drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 0.3f to Color.Black.copy(alpha = 0.85f), 0.65f to Color.Black.copy(alpha = 0.35f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                     }
             )
@@ -213,7 +218,7 @@ internal fun ChannelHeader(
                     // (Neon Tokyo OS: Play all only once there is something to play: on a page that
                     // never came it took the focus and did nothing; function critic round 10)
                     if (videos.isNotEmpty() || !com.lumera.app.os.NeonOs.active) Box(Modifier.focusRequester(play)) {
-                        TextChip("\u25B6  Play all", lit = true) { if (videos.isNotEmpty()) onPlayAll(videos, false) }
+                        TextChip(if (com.lumera.app.os.NeonOs.active) "Play all" else "\u25B6  Play all", lit = true, icon = if (com.lumera.app.os.NeonOs.active) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null) { if (videos.isNotEmpty()) onPlayAll(videos, false) }
                     }
                     if (videos.size > 1) TextChip("Shuffle") { onPlayAll(videos, true) }
                     val on = subscribed
@@ -240,6 +245,21 @@ internal fun ChannelHeader(
                         scope.launch {
                             // What YouTube didn't take goes back on screen, with a word why
                             if (!YtEngine.subscribe(screen.channelId, !on)) { subscribed = on; YtPlayback.say("YouTube didn\u2019t take it, try again") }
+                        }
+                    }
+                    // Neon Tokyo OS: told when a channel one follows goes live ([YtBells])
+                    if (com.lumera.app.os.NeonOs.active && screen.channelId.startsWith("UC")) {
+                        val bellTick by com.lumera.app.youtube.YtBells.changes.collectAsState()
+                        val followTick by com.lumera.app.youtube.YtFollows.changes.collectAsState()
+                        val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
+                        val bell = remember(bellTick, screen.channelId) { com.lumera.app.youtube.YtBells.isSet(screen.channelId) }
+                        val mine = remember(followTick, subscribed, screen.channelId) { if (account != null) subscribed == true else com.lumera.app.youtube.YtFollows.isFollowed(screen.channelId) }
+                        if (!guest && (mine || bell)) TextChip(if (bell) "Told when live" else "Tell me when live", chosen = bell) {
+                            YtPlayback.say(when (com.lumera.app.youtube.YtBells.toggle(screen.channelId, screen.title)) {
+                                true -> "You\u2019ll be told when ${screen.title.take(40)} goes live"
+                                false -> "No longer told when ${screen.title.take(40)} goes live"
+                                null -> "${com.lumera.app.youtube.YtBells.MAX} channels have it already: take one off first"
+                            })
                         }
                     }
                     if (com.lumera.app.os.NeonOs.active && onSearch != null) TextChip("Search") { onSearch() }
@@ -273,8 +293,18 @@ internal object ChannelPictures {
     fun keep(id: String, url: String) {
         if (prefs == null && known.size >= 200 && !known.containsKey(id)) return
         if (known.put(id, url) == url) return
-        prefs?.let { p -> p.edit().putString("all", synchronized(known) { org.json.JSONObject(known.toMap()) }.toString()).apply() }
+        if (prefs == null) return
+        // (written once a row of pictures has come in, off the main thread: each picture wrote the
+        // whole list of 500 there as it came; function critic round 34)
+        writeJob?.cancel()
+        writeJob = writeScope.launch {
+            kotlinx.coroutines.delay(2_000)
+            val all = synchronized(known) { org.json.JSONObject(known.toMap()) }.toString()
+            prefs?.edit()?.putString("all", all)?.apply()
+        }
     }
+    private val writeScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    @Volatile private var writeJob: kotlinx.coroutines.Job? = null
     fun of(id: String): String? = known[id]
     private val counts = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun keepSubscribers(id: String, count: String) { if (counts.size < 200) counts[id] = count }

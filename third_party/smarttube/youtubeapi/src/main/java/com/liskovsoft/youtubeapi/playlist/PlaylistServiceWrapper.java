@@ -3,6 +3,7 @@ package com.liskovsoft.youtubeapi.playlist;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.liskovsoft.googlecommon.common.helpers.NeonEdition;
 import com.liskovsoft.mediaserviceinterfaces.data.ItemGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
@@ -39,13 +40,21 @@ public class PlaylistServiceWrapper extends PlaylistService {
         try {
             super.createPlaylist(playlistName, videoId);
         } catch (IllegalStateException e) {
-            // NOP
+            // Neon Tokyo OS: said to whoever asked, not kept here as if YouTube had made it
+            if (NeonEdition.os) {
+                throw e;
+            }
         }
         
         createCachedPlaylist(playlistName, videoId);
     }
 
     private static void createCachedPlaylist(String playlistName, @Nullable String videoId) {
+        // Neon Tokyo OS: YouTube's own lists are the only ones, and no copy is worth asking for the video's names
+        if (NeonEdition.os) {
+            return;
+        }
+
         MediaItem cachedVideo = PlaylistGroupServiceImpl.cachedItem;
 
         if (videoId == null) {
@@ -136,6 +145,10 @@ public class PlaylistServiceWrapper extends PlaylistService {
     }
 
     private void addToCachedPlaylist(String playlistId, String videoId) {
+        if (NeonEdition.os) {
+            return;
+        }
+
         ItemGroup playlistGroup = PlaylistGroupServiceImpl.findPlaylistGroup(playlistId);
 
         if (playlistGroup == null) {
@@ -175,7 +188,7 @@ public class PlaylistServiceWrapper extends PlaylistService {
         try {
             super.renamePlaylist(playlistId, newName);
         } catch (IllegalStateException e) {
-            if (Helpers.equals(e.getMessage(), "ErrorResponse: The caller does not have permission")) {
+            if (NeonEdition.os || Helpers.equals(e.getMessage(), "ErrorResponse: The caller does not have permission")) {
                 throw e;
             }
         }
@@ -206,6 +219,20 @@ public class PlaylistServiceWrapper extends PlaylistService {
                 && Helpers.containsIf(myPlaylists.getMediaItems(), group -> Helpers.equals(group.getPlaylistId(), playlistId))) {
             super.removePlaylist(playlistId);
         }
+    }
+
+    @Override
+    public void letGoOfPlaylist(String playlistId) {
+        super.letGoOfPlaylist(playlistId);
+
+        PlaylistGroupServiceImpl.removePlaylistGroup(playlistId);
+    }
+
+    @Override
+    public void deletePlaylist(String playlistId) {
+        super.deletePlaylist(playlistId);
+
+        PlaylistGroupServiceImpl.removePlaylistGroup(playlistId);
     }
 
     @Override

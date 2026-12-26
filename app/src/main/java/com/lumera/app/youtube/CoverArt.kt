@@ -49,8 +49,24 @@ object CoverRules {
      */
     fun fullArtist(title: String, channel: String): String? = split(title, channel)?.first
 
+    /** What a record's own title says after a dash of which take it is ("Paper Lanterns - Remastered 2011"): no song's name. */
+    private val TAKE = Regex(
+        """^(?:(?:19|20)\d{2}\s+)?(?:(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+(?:19|20)\d{2})?(?:\s+version)?|live(?:\s+(?:at|in|from|on)\b.*|\s+(?:version|session)|\s+(?:19|20)\d{2})?|from\s+["\u201C\u2018'].*|""" +
+            """(?:mono|stereo|demo|acoustic|instrumental|unplugged|original|extended|alternate|single|album|radio|bonus)(?:\s+(?:version|mix|edit|take|track|session))?|(?:[\p{L}\d'\u2019.&]+\s+){0,4}(?:remix|edit|mix|version|session))\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+
     private fun split(title: String, channel: String): Pair<String, String>? {
-        val clean = NOISE.replace(title, "").replace("|", "-").trim()
+        val clean = NOISE.replace(title, "").replace("|", "-").trim().let { t ->
+            // (the take left off, the song before it is what is looked for and shown: "Paper Lanterns -
+            // Live" stood in the queue as the song "Live" by Paper Lanterns)
+            val at = Regex("""\s+[-–—]\s+""").findAll(t).lastOrNull() ?: return@let t
+            // (never the song itself where the artist stands before the one dash there is: a song may
+            // well be called "Live" or "Original")
+            val head = t.substring(0, at.range.first).trim()
+            val whose = CHANNEL_NOISE.replace(channel.substringBefore('\u2022').substringBefore('\u00B7').trim(), "").trim()
+            if (com.lumera.app.os.NeonOs.active && !head.equals(whose, ignoreCase = true) && TAKE.containsMatchIn(t.substring(at.range.last + 1))) head else t
+        }
         val dash = Regex("""\s+[-–—]\s+""").find(clean)
         val (artist, track) = if (dash != null) {
             clean.substring(0, dash.range.first) to clean.substring(dash.range.last + 1)
@@ -152,17 +168,26 @@ object CoverArt {
     @Volatile private var loaded = false
     private var saveJob: kotlinx.coroutines.Job? = null
 
+    @Volatile private var started = false
+
     fun init(c: Context) {
-        if (file != null) return
-        file = java.io.File(c.applicationContext.filesDir, FILE)
+        if (started) return
+        started = true
+        val app = c.applicationContext
+        // (the files folder itself asked for off the main thread too: getFilesDir touches the disk,
+        // which StrictMode caught in YouTube's start; speed critic round 12)
         scope.launch {
+            file = java.io.File(app.filesDir, FILE)
             // (the covers picked by the earlier rules, some of them a live record's, let go)
-            if (com.lumera.app.os.NeonOs.active) runCatching { listOf("yt_covers-2.json", "yt_covers-3.json").forEach { java.io.File(c.applicationContext.filesDir, it).delete() } }
+            if (com.lumera.app.os.NeonOs.active) runCatching { listOf("yt_covers-2.json", "yt_covers-3.json").forEach { java.io.File(app.filesDir, it).delete() } }
             runCatching {
                 val f = file ?: return@runCatching
                 if (f.exists()) {
                     val o = JSONObject(f.readText())
-                    synchronized(known) { o.keys().forEach { k -> known[k] = o.optString(k) } }
+                    // (none found is kept with its day, a month: a new song's cover comes later than
+                    // the song, and was never looked for again; resilience critic, 25 Dec)
+                    if (com.lumera.app.os.NeonOs.active) synchronized(known) { o.keys().forEach { k -> told(o.optString(k), today())?.let { known[k] = it; if (it == NONE) noneOn[k] = o.optString(k).drop(1).toLongOrNull() ?: today() } } }
+                    else synchronized(known) { o.keys().forEach { k -> known[k] = o.optString(k) } }
                 }
             }.onFailure { Log.w(TAG, "Covers file unreadable, starting over: ${it.message}") }
             loaded = true
@@ -176,10 +201,15 @@ object CoverArt {
 
     /**
      * Neon Tokyo OS: a cover YouTube Music gave with the song (its album's square picture): kept
-     * in memory for this visit so no lookup guesses it, never over one found before.
+     * in memory for this visit so no lookup guesses it. Over one a lookup found before too, in the OS:
+     * the sleeve and the album's name beside it come from one place (critic of an evening with music,
+     * round 2).
      */
     fun given(id: String, url: String) {
-        synchronized(known) { if (known[id] == null || known[id] == NONE) known[id] = url }
+        synchronized(known) {
+            val had = known[id]
+            if (had == null || had == NONE || com.lumera.app.os.NeonOs.active && url.contains("googleusercontent.com") && !had.contains("googleusercontent.com")) known[id] = url
+        }
     }
 
     /** The cover for [v], looked up once; null when there is none (or none yet). */
@@ -202,7 +232,7 @@ object CoverArt {
     }
 
     private suspend fun lookupOnce(v: YtVideo): String? {
-        if (file == null) return null
+        if (!started) return null
         // The file first: a cover found on an earlier day is there without asking anyone
         while (!loaded) kotlinx.coroutines.delay(50)
         synchronized(known) { known[v.id] }?.let { return it.takeIf { u -> u != NONE } }
@@ -238,15 +268,33 @@ object CoverArt {
         return (answer as? Answer.Found)?.url
     }
 
+    /** The day each "none" was found on (OS). */
+    private val noneOn = HashMap<String, Long>()
+    private fun today() = System.currentTimeMillis() / 86_400_000L
+    private const val NONE_DAYS = 30L
+
+    /** What a cover's line on the disk says on [day]: its address, none, or nothing any more (a "none" of a month ago, or with no day). */
+    internal fun told(line: String, day: Long): String? =
+        if (!line.startsWith(NONE)) line.ifBlank { null } else line.drop(1).toLongOrNull()?.takeIf { day - it < NONE_DAYS }?.let { NONE }
+
     private fun keep(id: String, value: String) {
-        synchronized(known) { known[id] = value }
+        synchronized(known) { known[id] = value; if (value == NONE) noneOn[id] = today() else noneOn.remove(id) }
         // Written a few seconds after the last answer, all at once, off the main thread
         synchronized(this) {
             saveJob?.cancel()
             saveJob = scope.launch {
                 kotlinx.coroutines.delay(3_000)
-                val json = synchronized(known) { JSONObject(HashMap(known) as Map<*, *>).toString() }
-                runCatching { file?.writeText(json) }
+                if (com.lumera.app.os.NeonOs.active) {
+                    val json = synchronized(known) {
+                        noneOn.keys.retainAll(known.keys)
+                        JSONObject(known.mapValues { (k, v) -> if (v == NONE) NONE + (noneOn[k] ?: today()) else v }).toString()
+                    }
+                    // (whole or not at all: the power pulled in the middle left half a file, and none)
+                    runCatching { file?.let { f -> val part = java.io.File(f.path + ".part"); part.writeText(json); if (!part.renameTo(f)) { f.delete(); part.renameTo(f) } } }
+                } else {
+                    val json = synchronized(known) { JSONObject(HashMap(known) as Map<*, *>).toString() }
+                    runCatching { file?.writeText(json) }
+                }
             }
         }
     }

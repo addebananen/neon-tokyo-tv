@@ -27,9 +27,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material3.Icon
@@ -102,6 +104,8 @@ fun AddToQueueSheet(video: YtVideo?, queued: Int, onChoice: (QueueChoice) -> Uni
                     // (the song's cover looked up when it isn't known yet: function critic round 22)
                     val sheetCover by androidx.compose.runtime.produceState(com.lumera.app.youtube.CoverArt.known(v), v.id) {
                         if (value == null && com.lumera.app.os.NeonOs.active) value = com.lumera.app.youtube.CoverArt.find(v)
+                        // (its record's cover, as Now Playing and the queue show it: looks critic round 42)
+                        if (value == null && com.lumera.app.os.NeonOs.active) value = com.lumera.app.youtube.YtMusicApi.recordCover(v)
                     }
                     AsyncImage(sheetCover ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
@@ -150,14 +154,23 @@ private fun ChoiceButton(icon: ImageVector, label: String, hint: String, modifie
     }
 }
 
+/** Whether [text] says that something didn't go through. */
+internal fun toastRefuses(text: String): Boolean = REFUSALS.containsMatchIn(text)
+private val REFUSALS = Regex("try again|didn['\u2019]t|can['\u2019]t|couldn['\u2019]t|wasn['\u2019]t found|isn['\u2019]t answering|lost\\b|signed out|Not renamed|No network", RegexOption.IGNORE_CASE)
+
+/** How long [text] stands: two and a half seconds and a twentieth for each letter, six at most; what didn't go through never under four. */
+internal fun toastMs(text: String): Long = (2_500L + 50L * (text.length - 20).coerceAtLeast(0)).coerceAtMost(6_000L).coerceAtLeast(if (toastRefuses(text)) 4_000L else 0L)
+
 /** A pill that pops in at the top when a song lands in the queue, then floats away. */
 @Composable
 fun QueueToast(message: Pair<String, Long>?, modifier: Modifier = Modifier) {
     var shown by remember { mutableStateOf<String?>(null) }
+    val os = com.lumera.app.os.NeonOs.active
     LaunchedEffect(message?.second) {
         val m = message ?: return@LaunchedEffect
         shown = m.first
-        delay(2200)
+        if (os && toastRefuses(m.first)) android.util.Log.i("NeonYouTube", "said: ${m.first}")
+        delay(if (os) toastMs(m.first) else 2200L)
         shown = null
     }
     AnimatedVisibility(
@@ -170,14 +183,18 @@ fun QueueToast(message: Pair<String, Long>?, modifier: Modifier = Modifier) {
         shown?.let { last = it }
         Row(
             Modifier
+                .then(if (os) Modifier.widthIn(max = 520.dp) else Modifier)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color(0xF0FFFFFF))
                 .padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Yt.Night, modifier = Modifier.size(20.dp))
+            // (Neon Tokyo OS: what didn't go through carries its own mark, and long words a second
+            // line and the time to read them: critics, round 47)
+            val refused = os && toastRefuses(last)
+            Icon(if (refused) Icons.Rounded.ErrorOutline else Icons.AutoMirrored.Rounded.QueueMusic, null, tint = if (refused) Yt.Red else Yt.Night, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text(last, style = Yt.body(15.sp, Yt.Night, FontWeight.SemiBold), maxLines = 1)
+            Text(last, style = Yt.body(15.sp, Yt.Night, FontWeight.SemiBold), maxLines = if (os) 2 else 1, overflow = if (os) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip)
         }
     }
 }

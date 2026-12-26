@@ -34,7 +34,9 @@ object YtMusicParse {
         /** The song's place on its album (1, 2, …), 0 when not given. */
         val index: Int = 0,
         /** The album the song is on, where the item links it (its MPRE… page). */
-        val albumId: String? = null
+        val albumId: String? = null,
+        /** ... and its name, with its year where the item says it ("Harbour Days · 1984"). */
+        val record: String? = null
     )
 
     /** A shelf; [moreId] is the page its title or "See all" leads to (an artist's every song), if any. */
@@ -57,7 +59,9 @@ object YtMusicParse {
         val radioId: String? = null,
         /** An artist's header: their YouTube channel (its subscribe button's), and how many follow or hear them. */
         val channelId: String? = null,
-        val audience: String = ""
+        val audience: String = "",
+        /** An artist's header: their wide picture, large enough for a TV (null: none sent, or a square one). */
+        val banner: String? = null
     )
 
     private val SHELVES = setOf(
@@ -95,7 +99,9 @@ object YtMusicParse {
         var radioId: String? = null
         var channelId: String? = null
         var audience = ""
+        var banner: String? = null
         if (header != null) {
+            banner = wideOf(header["thumbnail"])
             title = text(header["title"])
             subtitle = text(header["subtitle"]).ifBlank { text(header["secondSubtitle"]) }
             artist = text(header["straplineTextOne"])
@@ -140,7 +146,7 @@ object YtMusicParse {
         if (title.isBlank()) {
             findFirst(root) { key, _ -> key == "musicDescriptionShelfRenderer" }?.let { description = description.ifBlank { text(it["description"]) } }
         }
-        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId, shuffleId, radioId, channelId, audience)
+        return Page(title, subtitle, artist, thumb, description, shelves, continuation(root), artistId, shuffleId, radioId, channelId, audience, banner)
     }
 
     /**
@@ -267,7 +273,7 @@ object YtMusicParse {
         val (artist, artistId) = artistOf(rest)
         val index = text(r.obj("index")).trim().toIntOrNull() ?: 0
         return Item(title, cleanSubtitle(words, time), biggestThumb(r["thumbnail"]), videoId, browseId, type, artist, artistId, time?.let { msOf(it) } ?: 0L, index,
-            albumId = if (videoId != null) albumOf(rest) else null)
+            albumId = if (videoId != null) albumOf(rest) else null, record = if (videoId != null) recordOf(rest) else null)
     }
 
     /** The top result of a search: a card of its own shape. */
@@ -318,11 +324,19 @@ object YtMusicParse {
 
     /** The first run that leads to an artist's page, else the first plain name after a type word. */
     private fun artistOf(runs: List<Pair<String, JsonObject?>>): Pair<String, String?> {
-        for ((t, nav) in runs) {
-            val b = nav?.obj("browseEndpoint") ?: continue
+        // (Neon Tokyo OS: two or more artists linked one after another, "A & B" or "A, B": learnt as
+        // a duet led by A, so the same names written as one channel elsewhere count as A's; a band
+        // with "&" in its name is one link and stays whole; function critic round 40)
+        val linked = runs.mapIndexedNotNull { i, (t, nav) ->
+            val b = nav?.obj("browseEndpoint") ?: return@mapIndexedNotNull null
             val type = b.obj("browseEndpointContextSupportedConfigs")?.obj("browseEndpointContextMusicConfig")?.str("pageType")
-            if (type == "MUSIC_PAGE_TYPE_ARTIST" || type == "MUSIC_PAGE_TYPE_USER_CHANNEL") return t.trim() to b.str("browseId")
+            if (type == "MUSIC_PAGE_TYPE_ARTIST" || type == "MUSIC_PAGE_TYPE_USER_CHANNEL") Triple(i, t.trim(), b.str("browseId")) else null
         }
+        if (linked.size >= 2) {
+            val between = runs.subList(linked.first().first, linked.last().first + 1).joinToString("") { it.first }
+            if (between.length <= 120 && '\u2022' !in between) MusicListens.learnDuet(between, linked.first().second)
+        }
+        linked.firstOrNull()?.let { return it.second to it.third }
         val words = runs.map { it.first.trim() }.filter { it.isNotEmpty() && it != "•" && it != "&" && it != "," }
         val name = words.firstOrNull { it.lowercase() !in TYPE_WORDS && !TIME.matches(it) && !it.matches(Regex("""^\d{4}$""")) && !it.endsWith(" views") && !it.endsWith(" plays") }
         return (name ?: "") to null
@@ -333,6 +347,31 @@ object YtMusicParse {
         val b = nav?.obj("browseEndpoint") ?: return@firstNotNullOfOrNull null
         val type = b.obj("browseEndpointContextSupportedConfigs")?.obj("browseEndpointContextMusicConfig")?.str("pageType")
         b.str("browseId")?.takeIf { type == "MUSIC_PAGE_TYPE_ALBUM" }
+    }
+
+    /** The album's name as its run says it, and the year standing after it. */
+    private fun recordOf(runs: List<Pair<String, JsonObject?>>): String? {
+        val at = runs.indexOfFirst { albumOf(listOf(it)) != null }
+        if (at < 0) {
+            // (a radio's song whose album has no page: "Mira Vale • Harbour Days • 1984")
+            val parts = runs.joinToString("") { it.first }.split(" \u2022 ").map { it.trim() }.filter { it.isNotEmpty() }
+            return if (parts.size >= 3 && YEAR.matches(parts.last())) "${parts[parts.size - 2]} \u00B7 ${parts.last()}" else null
+        }
+        val name = runs[at].first.trim().takeIf { it.isNotEmpty() } ?: return null
+        val year = runs.drop(at + 1).firstNotNullOfOrNull { r -> r.first.trim().takeIf { YEAR.matches(it) } }
+        return if (year == null) name else "$name \u00B7 $year"
+    }
+    private val YEAR = Regex("(?:19|20)\\d{2}")
+
+    /** [record] as Now Playing says it after the artist: nothing twice where the record is named as its song. */
+    fun recordLine(record: String?, title: String, yearAlone: Boolean = false): String? {
+        val r = record?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val name = r.substringBeforeLast(" \u00B7 ", r)
+        val year = r.substringAfterLast(" \u00B7 ", "").takeIf { YEAR.matches(it) }
+        // (a record named as its song says nothing, and its year alone is as often a new pressing's
+        // as the song's: function critic round 46)
+        fun bare(s: String) = s.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]"), "").filter { it.isLetterOrDigit() }
+        return if (bare(name) == bare(title)) year.takeIf { yearAlone } else if (year != null) "$name  \u00B7  $year" else r
     }
 
     /** "Song • Queen • A Night at the Opera • 5:55" → "Queen • A Night at the Opera": the time shows on its own. */
@@ -347,7 +386,8 @@ object YtMusicParse {
      * The songs of a radio or a queue (the "next" answer's playlist panel), in order. A song's
      * wrapper may carry its music video as a counterpart: that one is the same song, left out.
      */
-    fun queue(root: JsonElement, preferSongs: Boolean = false, swapped: MutableMap<String, String>? = null): List<Item> {
+    /** [videos]: each song's own video as YouTube Music pairs them ("" for a song with none). */
+    fun queue(root: JsonElement, preferSongs: Boolean = false, swapped: MutableMap<String, String>? = null, videos: MutableMap<String, String>? = null): List<Item> {
         val out = mutableListOf<Item>()
         walk(root) { key, value ->
             when {
@@ -361,13 +401,21 @@ object YtMusicParse {
                     val primary = w.obj("primaryRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) }
                     val song = w.arr("counterpart")?.firstNotNullOfOrNull { c -> c.obj()?.obj("counterpartRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) } }
                         ?.takeIf { it.type == Type.Song }
+                    if (videos != null) {
+                        val other = w.arr("counterpart")?.firstNotNullOfOrNull { c -> c.obj()?.obj("counterpartRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) } }?.takeIf { it.type != Type.Song }
+                        val (record, video) = if (primary?.type == Type.Song) primary to other else song to primary
+                        record?.videoId?.let { id -> videos[id] = video?.videoId.orEmpty() }
+                    }
                     if (primary != null && primary.type != Type.Song && song != null) {
-                        out += song.copy(albumId = song.albumId ?: primary.albumId)
+                        out += song.copy(albumId = song.albumId ?: primary.albumId, record = song.record ?: primary.record)
                         if (song.videoId != null && primary.videoId != null) swapped?.put(song.videoId, primary.videoId)
                     } else primary?.let { out += it }
                     false
                 }
-                key == "playlistPanelVideoRenderer" && value.isJsonObject -> { panelItem(value.asJsonObject)?.let { out += it }; false }
+                key == "playlistPanelVideoRenderer" && value.isJsonObject -> {
+                    panelItem(value.asJsonObject)?.let { out += it; if (it.type == Type.Song && it.videoId != null) videos?.putIfAbsent(it.videoId, "") }
+                    false
+                }
                 else -> true
             }
         }
@@ -392,7 +440,7 @@ object YtMusicParse {
         val time = text(r["lengthText"]).trim().takeIf { TIME.matches(it) }
         return Item(title, cleanSubtitle(runs.joinToString("") { it.first }.trim(), time), biggestThumb(r["thumbnail"]), videoId, null,
             typeOf(null, videoId, nav, null), artist.ifBlank { text(r["shortBylineText"]).trim() }, artistId, time?.let { msOf(it) } ?: 0L,
-            albumId = albumOf(runs))
+            albumId = albumOf(runs), record = recordOf(runs))
     }
 
     /**
@@ -490,21 +538,38 @@ object YtMusicParse {
      */
     fun immersiveBannerOf(root: JsonElement): String? {
         val header = findFirst(root) { key, _ -> key == "musicImmersiveHeaderRenderer" } ?: return null
-        val pictures = header.get("thumbnail") ?: return null
-        var best: String? = null
-        var bestW = -1
-        walk(pictures) { key, value ->
+        return widest(header.get("thumbnail"))?.first?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
+    }
+
+    /**
+     * Neon Tokyo OS: a header's wide picture across a TV's page: the widest sent, asked for 1,440 px
+     * wide where Google's picture link takes a size, and in the picture's own shape: YouTube Music's
+     * strip of it, 2.4 to 1, cuts heads off at the top (looks critic round 45). Null for a picture that isn't wide (an album's
+     * sleeve, an artist with a square one).
+     */
+    internal fun wideOf(pictures: JsonElement?): String? {
+        val (url, w, h) = widest(pictures) ?: return null
+        if (url.isBlank() || h <= 0 || w < h * 1.5f) return null
+        val u = if (url.startsWith("//")) "https:$url" else url
+        return if (u.contains("googleusercontent.com") || u.contains("ggpht.com")) u.replace(Regex("""=w\d+-h\d+(-p)?(?=-|$)"""), "=w1440") else u
+    }
+
+    /** The widest of [pictures], and its width and height as told. */
+    private fun widest(pictures: JsonElement?): Triple<String, Int, Int>? {
+        var best: Triple<String, Int, Int>? = null
+        walk(pictures ?: return null) { key, value ->
             if (key == "thumbnails" && value.isJsonArray) {
                 for (t in value.asJsonArray) {
                     val o = t.obj() ?: continue
                     val url = o.str("url") ?: continue
-                    val w = o.get("width")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
-                    if (best == null || w >= bestW) { best = url; bestW = w }
+                    fun side(name: String) = o.get(name)?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+                    val w = side("width")
+                    if (w >= (best?.second ?: -1)) best = Triple(url, w, side("height"))
                 }
                 false
             } else true
         }
-        return best?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
+        return best
     }
 
     /** Google's picture links carry their size ("=w120-h120-…"): asked again at 544, a TV card's size. */
@@ -539,6 +604,18 @@ object YtMusicParse {
             ?: widest(findFirst(header) { key, _ -> key == "tvBanner" }?.arr("thumbnails"))
             ?: widest(findFirst(header) { key, _ -> key == "banner" }?.arr("thumbnails"))
             ?: widest(findFirst(root) { key, _ -> key == "imageBannerViewModel" }?.obj("image")?.arr("sources"))
+        return url?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
+    }
+
+    /**
+     * Neon Tokyo OS: a channel page's own round picture from YouTube's web answer: the page
+     * header's avatar (its new view model or the older tabbed header's), the largest one.
+     */
+    fun channelAvatarOf(root: JsonElement): String? {
+        val header = root.obj()?.obj("header") ?: return null
+        val widest = { a: JsonArray? -> a?.mapNotNull { it.obj() }?.maxByOrNull { o -> o.get("width")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0 }?.str("url") }
+        val url = widest(findFirst(header) { key, _ -> key == "avatarViewModel" }?.obj("image")?.arr("sources"))
+            ?: widest(findFirst(header) { key, _ -> key == "c4TabbedHeaderRenderer" }?.obj("avatar")?.arr("thumbnails"))
         return url?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("//")) "https:$it" else it }
     }
 
