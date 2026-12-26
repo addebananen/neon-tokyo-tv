@@ -713,9 +713,9 @@ private fun rowsOf(
             // (undone, the row only says so: an info row, OK does nothing on it; quotes are the OS's
             // single curly ones, as Find and the picker's Back say them, round t6)
             if (u.undone) OsSetRow("undo", "\u2018${u.row}\u2019 is back", null, kind = RowKind.Info, glyph = Glyph.Check,
-                note = "Put back to \u2018${u.was}\u2019") {}
+                note = "Put back to \u2018${u.was}\u2019.") {}
             else OsSetRow("undo", "Undo \u2018${u.row}\u2019", null, kind = RowKind.Act, glyph = Glyph.Undo,
-                note = "Set to \u2018${u.now}\u2019 a few minutes ago. OK puts back \u2018${u.was}\u2019") {
+                note = "Set to \u2018${u.now}\u2019 ${if (System.currentTimeMillis() - u.at < 60_000L) "just now" else "a few minutes ago"}. OK puts back \u2018${u.was}\u2019.") {
                 android.util.Log.i("OsSettings", "undid ${u.row}")
                 u.undo()
                 OsSetUndo.last = OsSetUndo.Last(u.row, u.was, u.now, u.at, undone = true, undo = {})

@@ -116,9 +116,9 @@ internal object HomeMotion {
     internal val lateWakes = listOf(
         // (round t6: "As by day" read short, and on its own page nothing stands "above" it)
         SetChoice("same", "Same as by day", "The wake chosen in Wake, at any hour"),
-        // (named as its card in the theme picker's Wake tab: round t5 read "The rising tide" here
-        // and "Rising tide" there as two things)
-        SetChoice("tide", "Rising tide", "The calmest wake: the sea rising slowly out of the night, no sign to light"),
+        // (named as its card in the theme picker's Wake tab, in its title case: round t5 read "The
+        // rising tide" here and "Rising tide" there as two things, round t7 "Rising tide" against "Rising Tide")
+        SetChoice("tide", "Rising Tide", "The calmest wake: the sea rising slowly out of the night, no sign to light"),
         SetChoice("off", "Straight to Home", "No wake at all from 10 at night to 6 in the morning")
     )
 
