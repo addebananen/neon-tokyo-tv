@@ -383,7 +383,15 @@ internal fun OsMultiview(
             // and "Move the sound" stood on a tile with no sound, critic film round 45)
             // ("Move" alone where the framed one takes no sound: the Add tile, or a picture that
             // does not play, critic film round 46)
-            com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", if (onAddTile || channels.getOrNull(framed)?.id in dead) "Move" else "Move the sound")
+            // (in the grid the keys that reach the other row too: "◄ ► Move" alone hid how to
+            // get from the top row to the bottom one, critic film round 60)
+            val gridRows = !featured && channels.size >= 3
+            val moveKeys = when {
+                !gridRows -> "\u25C0 \u25B6"
+                onAddTile || framed >= columns -> "\u25C0 \u25B6 \u25B2"
+                else -> "\u25C0 \u25B6 \u25BC"
+            }
+            com.lumera.app.os.OsKeyHint(moveKeys, if (onAddTile || channels.getOrNull(framed)?.id in dead) "Move" else "Move the sound")
             com.lumera.app.os.OsKeyHint("OK", if (onAddTile) "Add a channel" else "Watch it alone")
             PlayPauseHint(if (featured) "Grid" else "Big picture")
             if (featured && channels.size == 3 && framed == 0 && onAdd != null && choices.isNotEmpty()) com.lumera.app.os.OsKeyHint("\u25B2", "Add a fourth")

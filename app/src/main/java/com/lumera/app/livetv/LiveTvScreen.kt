@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -1241,10 +1242,13 @@ fun LiveTvScreen(
                             // here alone it wore a bare bell, critic film round 59; OK still reminds)
                             val rec = recordable && LiveRecordings.has(c.id, o.start)
                             val recWords = if (!rec) null else if (LiveRecordings.follows(c.id, o.title)) "Will record  \u00B7  every time" else "Will record"
-                            val markLetter = if (rec) (if (LiveRecordings.follows(c.id, o.title)) 'e' else 's') else if (set) 'n' else 'b'
+                            // (the bell keeps the icon column, what OK does; the red mark heads the
+                            // grey line: in the column it read as "Record every", critic film round 60)
+                            val markLetter = if (set) 'n' else 'b'
+                            val recLetter = if (LiveRecordings.follows(c.id, o.title)) 'e' else 's'
                             val second = when {
-                                recWords != null && set -> "$recWords  \u00B7  reminder set$CHOICE_ON_FOCUS" + "OK takes it off"
-                                recWords != null -> "$recWords$CHOICE_ON_FOCUS" + "OK Remind"
+                                recWords != null && set -> "$CHOICE_MARK$recLetter$recWords  \u00B7  reminder set$CHOICE_ON_FOCUS" + "OK takes it off"
+                                recWords != null -> "$CHOICE_MARK$recLetter$recWords$CHOICE_ON_FOCUS" + "OK Remind"
                                 set -> "Reminder set$CHOICE_ON_FOCUS" + "OK takes it off"
                                 else -> "$CHOICE_ON_FOCUS" + "OK Remind"
                             }
@@ -1362,7 +1366,7 @@ fun LiveTvScreen(
                 if (multiviewable) {
                     val inIt = multiPicks.any { it.id == channel.id }
                     if (inIt) add("Remove from multiview" to { multiPicks = multiPicks.filterNot { it.id == channel.id } })
-                    else if (multiPicks.size < MULTIVIEW_MAX) add("Add to multiview" to {
+                    else if (multiPicks.size < MULTIVIEW_MAX) add("Add to multiview\nStays in the guide" to {
                         multiPicks = multiPicks + channel
                         android.util.Log.i("NeonLive", "multiview: ${channel.name} added (${multiPicks.size})")
                         Unit
@@ -2318,10 +2322,12 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         label.startsWith("Records\t") -> Icons.Rounded.Repeat
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
-        label.startsWith("Open multiview") -> Icons.Outlined.GridView
+        // (opening it its own mark, the grid going big: one grid for Add and Open said nothing of
+        // the difference, critic film round 60)
+        label.startsWith("Open multiview") -> Icons.Outlined.OpenInFull
         // (adding to it the same grid: a list-plus beside the grid read as two features, critic
         // film round 25; drawn in outline as the bells and stars beside it, round 32)
-        label == "Add to multiview" || label == "Remove from multiview" -> Icons.Outlined.GridView
+        label.startsWith("Add to multiview") || label.startsWith("Remove from multiview") -> Icons.Outlined.GridView
         label.startsWith("Skip this one") -> Icons.Rounded.SkipNext
         label.startsWith("Earlier on ") -> Icons.Rounded.History
         // (a programme from the archive: "18:00  ·  Morning Skate")
@@ -2495,7 +2501,11 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
             // while the focus was on TEAMS, its OK a plain word, critic film round 53)
             val whole = below.removePrefix(CHOICE_ON_FOCUS)
             val cut = whole.indexOf(CHOICE_ON_FOCUS)
-            val line = if (cut > 0) whole.substring(0, cut) else whole
+            val rawLine = if (cut > 0) whole.substring(0, cut) else whole
+            // (a state mark at the head of the grey line, CHOICE_MARK and its letter: the icon
+            // column keeps what OK does, critic film round 60)
+            val recLead = rawLine.takeIf { it.length > 2 && it.startsWith(CHOICE_MARK) }?.get(1)
+            val line = if (recLead != null) rawLine.substring(2) else rawLine
             val tail = if (cut > 0) whole.substring(cut + CHOICE_ON_FOCUS.length) else null
             val arrows = "\u25C0 \u25B6 "
             // (and one that opens with OK, its keycap: "OK reminds you of this one" was the one
@@ -2518,6 +2528,10 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = if (onFocusOnly) Modifier.graphicsLayer { alpha = lit } else Modifier
             ) {
+                if (recLead == 'e' || recLead == 's') {
+                    OsRecMark(recLead, Modifier.size(11.dp))
+                    Spacer(Modifier.width(5.dp))
+                }
                 if (line.startsWith(arrows)) {
                     // (the arrows drawn as icons, centred: as text they sat 4 px tall on the cap's
                     // foot, an empty grey box, critic film round 42)

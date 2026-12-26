@@ -203,8 +203,10 @@ internal fun OsFilmEnd(
                     Spacer(Modifier.width(16.dp))
                 }
                 Column(Modifier.weight(1f)) {
+                // (the kind only for a series: under a film's credits, every title of More like
+                // this a film, "Film · 2021" said what the row already does, critic film round 60)
                 val facts = listOfNotNull(
-                    if (p.type == "series") "Series" else "Film",
+                    if (p.type == "series") "Series" else null,
                     p.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
                     // (no "★ 7.8": TMDB's score beside the IMDb 8.0 that search and the page show for
                     // the same film read as two ratings, critic film round 24; its page has IMDb's)

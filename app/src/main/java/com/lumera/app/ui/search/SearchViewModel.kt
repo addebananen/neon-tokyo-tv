@@ -74,12 +74,23 @@ class SearchViewModel @Inject constructor(
             kotlinx.coroutines.withTimeoutOrNull(6_000L) { repository.resolveMetaDetails(item.type, item.id) }
         }.getOrNull() ?: return item
         if (meta.id != item.id && meta.name.isBlank()) return item
+        // (OS: the genres TMDB gives, as the title page shows them: the add-on's page was the
+        // catalog's own and still called Dune "Action" where its title page says "Science
+        // Fiction", critic film round 60)
+        val tmdbGenres = if (!com.lumera.app.os.NeonOs.active || (item.type != "movie" && item.type != "series")) null
+            else runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                    val mediaType = tmdbIds.normalizeMediaType(item.type)
+                    val id = tmdbIds.ensureTmdbId(item.id, mediaType) ?: return@withTimeoutOrNull null
+                    tmdbMetadata.fetchEnrichment(id, mediaType)?.genres
+                }
+            }.getOrNull()?.takeIf { it.isNotEmpty() }
         return item.copy(
             description = item.description?.takeIf { it.isNotBlank() } ?: meta.description,
             // (OS: the page's own genres first, as the title page reads them: the catalog that
             // found it called Dune "Action" where its page says "Science Fiction", critic film
             // round 58)
-            genres = if (com.lumera.app.os.NeonOs.active) meta.genres?.takeIf { it.isNotEmpty() } ?: item.genres
+            genres = if (com.lumera.app.os.NeonOs.active) tmdbGenres ?: meta.genres?.takeIf { it.isNotEmpty() } ?: item.genres
                 else item.genres?.takeIf { it.isNotEmpty() } ?: meta.genres,
             imdbRating = item.imdbRating?.takeIf { it.isNotBlank() } ?: meta.imdbRating,
             runtime = item.runtime?.takeIf { it.isNotBlank() } ?: meta.runtime,

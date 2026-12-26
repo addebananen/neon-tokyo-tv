@@ -117,6 +117,10 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
         coil.request.ImageRequest.Builder(stillContext).data(url).crossfade(220).build()
     }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "extraCard")
+    // (the title's picture that never came counts as none: the type stands in, never blank glass,
+    // critic film round 60's "Official Trailer 2")
+    var fallbackGone by remember(fallback) { mutableStateOf(false) }
+    val fallbackShown = !fallback.isNullOrBlank() && !fallbackGone
     val shape = RoundedCornerShape(Glass.CardCorner)
     Column(Modifier.width(264.dp)) {
         Box(
@@ -136,16 +140,17 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
                 .focusable()
         ) {
-            if (!fallback.isNullOrBlank()) AsyncImage(
+            if (!fallback.isNullOrBlank() && !fallbackGone) AsyncImage(
                 model = fallback,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                onError = { fallbackGone = true },
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.8f }
             )
             // (the title's picture standing in reads as a picture, with a small play mark at its
             // foot that says it is a video: dimmed to half under nothing, it read as an empty grey
             // slab, critic film round 38)
-            if (standIn && !fallback.isNullOrBlank()) Box(
+            if (standIn && fallbackShown) Box(
                 Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 12.dp, bottom = 12.dp)
@@ -162,7 +167,7 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
             // longer show the same picture side by side (critic film round 21)
             // (with a picture of its own under it, no word set over it: "TRAILER 2" painted on
             // repeated the name under the card, critic film round 26; with none at all, the type)
-            if (standIn && fallback.isNullOrBlank()) Column(
+            if (standIn && !fallbackShown) Column(
                 Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.Bottom
             ) {

@@ -3530,7 +3530,10 @@ private fun FocusableSeekBar(
         // Neon Tokyo OS: while the line has the focus, the time rides above the playhead in a
         // small glass pill, so a skip shows where it lands without looking down at the corner
         if (glow != null && duration > 0L) {
-            val shown by animateFloatAsState(if (isFocused && scrubbing) 1f else 0f, tween(180), label = "scrubTime")
+            // (while scrubbing whether or not the line holds the focus: a scrub begun with the
+            // bar down showed the seek picture with no time on it, the landing only at the far
+            // left, critic film rounds 58-60)
+            val shown by animateFloatAsState(if (scrubbing) 1f else 0f, tween(180), label = "scrubTime")
             var barW by remember { mutableIntStateOf(0) }
             var pillW by remember { mutableIntStateOf(0) }
             Box(Modifier.matchParentSize().onSizeChanged { barW = it.width })

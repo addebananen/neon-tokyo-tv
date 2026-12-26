@@ -311,7 +311,10 @@ private fun ComingUpTile(
             // (and how soon, where it fits: "· in 38 min", as every airing line in Live TV says it,
             // critic film round 53; dropped again when it would cut the channel's name)
             val soon = remember(u.key, u.at) {
-                if (u.kind == OsUpcoming.Kind.RECORD || u.kind == OsUpcoming.Kind.REMIND) com.lumera.app.livetv.osStartsIn(u.at, System.currentTimeMillis()) else null
+                // (minutes under an hour, halves above it, "in 2½ h", as Recordings and the Live TV
+                // menus give the same airing, critic film round 60)
+                if (u.kind == OsUpcoming.Kind.RECORD || u.kind == OsUpcoming.Kind.REMIND) com.lumera.app.livetv.osStartsIn(u.at, System.currentTimeMillis())
+                    ?.let { w -> "in " + w.removePrefix("in ").let { com.lumera.app.livetv.osHalfHours(it) ?: it } } else null
             }
             var soonFits by remember(u.key, soon) { androidx.compose.runtime.mutableStateOf(soon != null) }
             Text(
