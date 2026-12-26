@@ -314,6 +314,8 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                 var landed by remember { mutableStateOf(false) }
                 FocusOnceShown(first) { landed }
                 val grid = rememberLazyGridState()
+                // (another console starts at its first game, not as far down as the last one stood)
+                LaunchedEffect(chosen) { grid.scrollToItem(0) }
                 // (round 50: a wide box, a Super Nintendo's, two columns at the row's height, as in
                 // the game view, so it fills its cover instead of standing small in a tall one)
                 val wide by produceState(emptySet<String>(), shown, RetroLibrary.artCame) {

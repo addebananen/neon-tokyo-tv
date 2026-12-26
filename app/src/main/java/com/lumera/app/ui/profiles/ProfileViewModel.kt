@@ -121,7 +121,12 @@ class ProfileViewModel @Inject constructor(
         finishWizard()
     }
 
+    /** The profile is being saved: OK pressed twice on the last step made two of them. */
+    @Volatile private var finishing = false
+
     private fun finishWizard() {
+        if (finishing || _wizardStep.value !in 1..3) return
+        finishing = true
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             if (editingProfileId != null) {
                 val updatedProfile = _profiles.value.find { it.id == editingProfileId }?.copy(
@@ -160,7 +165,7 @@ class ProfileViewModel @Inject constructor(
             _wizardStep.value = 0
             editingProfileId = null
             pruneUnusedPhotos()
-        }
+        }.invokeOnCompletion { finishing = false }
     }
 
     /** A new photo for [profile], straight from the profile screen. */

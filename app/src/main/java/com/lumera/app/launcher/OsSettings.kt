@@ -790,8 +790,9 @@ private fun rowsOf(
                 "profile:${pr.id}", pr.name, (wornLookName(context, pr) ?: osThemeName(pr.style)) + if (pr.id == active?.id) " \u00b7 In use" else "", face = pr,
                 note = (if (pr.id == active?.id) "Your name, photo and own Home" else "Their name, photo and own Home") + " \u00b7 ${wornLookName(context, pr) ?: osThemeName(pr.style)}"
             ) { editProfile(pr.id) }
-        } + listOf(
-            OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
+        } + listOfNotNull(
+            // (six at most, as "Who's watching?" has room for)
+            if (profileList.size >= MaxProfiles) null else OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
                 note = "Someone else’s own Home: their name, photo, wallpaper and looks, their own Continue watching") { editProfile(NEW_PROFILE) },
             OsSetRow("profiles:wake", osTv("As the box wakes"), if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
                 glyph = Glyph.People,

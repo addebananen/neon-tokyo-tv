@@ -650,6 +650,8 @@ if [ -z "$LITE" ]; then
   if [ -n "$film_at" ]; then
     n0=$(adb logcat -d -s NeonStart:I 2>/dev/null | grep -c "done")
     adb shell am start -f 0x10008000 -n "$FILMS_ACT" --es nt_play "'$film_at'" > /dev/null 2>&1
+    # (a task begun anew asks who is watching first: run 781 waited there for a film)
+    sleep 8; films_in
     for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonStart:I 2>/dev/null | grep -c "done")" -gt "$n0" ] && break; sleep 1; done
     if [ "$(adb logcat -d -s NeonStart:I 2>/dev/null | grep -c "done")" -le "$n0" ]; then warn "no film to put away: the old film was not tried"
     else
@@ -670,6 +672,39 @@ if [ -z "$LITE" ]; then
     elif ! resumed | grep -q YouTubeActivity; then warn "YouTube wasn't in front after its process was put away ($(resumed))"
     else echo "YouTube put away and opened again: no old video"; fi
   fi
+  # A title's page with no network: it says so and opens by itself once the box is online (a light
+  # swept over it for ever), and one with more seasons than the screen is wide: the line moves
+  # along to them, and Down from it finds the episodes (the speed critic, round 19)
+  open_title() { adb shell am start -n "$FILMS_ACT" --ei nt_open_profile 1 --es nt_open_type "$1" --es nt_open_id "$2" --es nt_open_name "'$3'" > /dev/null 2>&1; }
+  focus_top() { ui_dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 'focused="true"' | grep -o 'bounds="\[[0-9]*,[0-9]*' | sed 's/.*,//'; }
+  adb shell svc wifi disable; adb shell svc data disable; sleep 4
+  open_title movie tt0111161 "The Shawshank Redemption"
+  if wait_for "No network right now" 40; then
+    adb exec-out screencap -p > "$OUT/health-page-offline.png"
+    adb shell svc wifi enable; adb shell svc data enable
+    if wait_for '"Play' 60; then echo "a page opened with no network opened by itself once online"
+    else fail "a title's page opened with no network never opened once the box was online"; fi
+  else
+    adb exec-out screencap -p > "$OUT/health-page-offline.png"
+    adb shell svc wifi enable; adb shell svc data enable
+    warn "a title's page with no network didn't say so"
+    sleep 10
+  fi
+  t0=$(date +%s)
+  open_title series tt0096697 "The Simpsons"
+  if wait_for '"Play' 60; then
+    echo "a page with 30+ seasons up after $(( $(date +%s) - t0 )) s"
+    key DPAD_DOWN; sleep 2; key DPAD_UP; sleep 1.5
+    for _ in $(seq 1 13); do key DPAD_RIGHT; sleep 0.4; done; sleep 1.5
+    adb exec-out screencap -p > "$OUT/health-many-seasons.png"
+    y0=$(focus_top)
+    screen_has 'Season 14' || warn "thirteen steps along the seasons and no Season 14 on the screen"
+    key DPAD_DOWN; sleep 2; y1=$(focus_top)
+    if [ -n "$y0" ] && [ -n "$y1" ]; then
+      if [ "$y1" -gt "$y0" ]; then echo "Down from the seasons to the episodes: $y0 -> $y1"
+      else fail "Down from the line of seasons went nowhere ($y0 -> $y1)"; fi
+    else warn "no focus read on the page of many seasons (${y0:-none}, ${y1:-none})"; fi
+  else warn "the page of a series with many seasons never came up"; fi
 fi
 
 # --- 5. The summary ----------------------------------------------------------------------------------

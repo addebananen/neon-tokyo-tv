@@ -83,6 +83,7 @@ import com.lumera.app.domain.episodeDisplayTitle
 import com.lumera.app.domain.episodePlaybackId
 import com.lumera.app.domain.episodeStreamId
 import com.lumera.app.domain.findNextEpisode
+import com.lumera.app.domain.seriesIdOf
 import com.lumera.app.ui.navigation.NavDestination
 import com.lumera.app.ui.navigation.NavDrawer
 import com.lumera.app.ui.navigation.TopNavigationBar
@@ -784,6 +785,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(KEY_PROCESS, PROCESS)
         if (splashOverlay == null) {
             outState.putBoolean(KEY_SPLASH_SHOWN, true)
             outState.putLong(KEY_SPLASH_SHOWN_AT, SystemClock.elapsedRealtime())
@@ -1037,7 +1039,13 @@ class MainActivity : ComponentActivity() {
             var selectedPlaybackPoster by rememberSaveable { mutableStateOf("") }
             var previousView by rememberSaveable { mutableStateOf("menu") }
             val playerState = remember { PlayerState() }
-
+            // (what the player was given, its sources and episodes, went with the old process)
+            remember {
+                if (safeState != null && safeState.getString(KEY_PROCESS) != PROCESS) {
+                    activeView = com.lumera.app.domain.viewInNewProcess(activeView, selectedMovieId)
+                }
+                true
+            }
 
             LaunchedEffect(currentProfile?.id) {
                 val profileId = currentProfile?.id
@@ -1848,6 +1856,22 @@ class MainActivity : ComponentActivity() {
                                 if (isSeriesPlayback && resolvedSeriesTitle.isNotBlank()) {
                                     selectedMovieTitle = resolvedSeriesTitle
                                 }
+                                // (a page opened from another title's: the next episode, and the page the
+                                // player goes back to, are this one's; they were the first one's, so a
+                                // series went on as another; the speed critic, round 19)
+                                detailsNavController.currentBackStackEntry
+                                    ?.takeIf { it.destination.route?.startsWith("detail/") == true }?.arguments
+                                    ?.let { page ->
+                                        val pageId = java.net.URLDecoder.decode(page.getString("id").orEmpty(), "UTF-8")
+                                        if (pageId.isNotBlank() && pageId != selectedMovieId) {
+                                            selectedMovieId = pageId
+                                            selectedMovieType = java.net.URLDecoder.decode(page.getString("type") ?: "movie", "UTF-8")
+                                            selectedAddonBaseUrl = page.getString("addon")?.takeIf { it.isNotEmpty() }
+                                            detailsResumePlaybackHint = null
+                                            selectedMovieLogo = ""
+                                            selectedMovieBackground = ""
+                                        }
+                                    }
                                 if (logo.isNotBlank()) selectedMovieLogo = logo
                                 playerState.currentEpisodeList = episodes
                                 playerState.currentStream = stream
@@ -2072,7 +2096,7 @@ class MainActivity : ComponentActivity() {
                             val shouldAutoplay = currentProfile?.autoplayNextEpisode == true && isSeries
                             val nextEpisode = remember(selectedPlaybackId, selectedMovieId, playerState.currentEpisodeList, isSeries) {
                                 if (isSeries && playerState.currentEpisodeList.isNotEmpty()) {
-                                    findNextEpisode(selectedMovieId, selectedPlaybackId, playerState.currentEpisodeList)
+                                    findNextEpisode(seriesIdOf(selectedPlaybackId, selectedMovieId), selectedPlaybackId, playerState.currentEpisodeList)
                                 } else null
                             }
                             val nextEpisodeInfo = remember(nextEpisode) {
@@ -2173,8 +2197,9 @@ class MainActivity : ComponentActivity() {
                                             rememberSourceSelection = currentProfile?.rememberSourceSelection ?: true
                                         )
 
-                                        val nextPlaybackId = episodePlaybackId(selectedMovieId, nextEpisode)
-                                        val nextStreamId = episodeStreamId(selectedMovieId, nextEpisode)
+                                        val seriesId = seriesIdOf(selectedPlaybackId, selectedMovieId)
+                                        val nextPlaybackId = episodePlaybackId(seriesId, nextEpisode)
+                                        val nextStreamId = episodeStreamId(seriesId, nextEpisode)
                                         val nextPlaybackTitle = episodeDisplayTitle(nextEpisode)
 
                                         playerState.episodeSwitchJob?.cancel()
@@ -2196,7 +2221,7 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
 
-                                            val streamsDeferred = async { try { addonRepository.getStreams("series", nextStreamId) } catch (_: Exception) { emptyList() } }
+                                            val streamsDeferred = async { try { addonRepository.getStreams("series", nextStreamId, patienceMs = if (com.lumera.app.os.NeonOs.active) 5_000L else null, waitFor = playerState.currentStream?.addonTransportUrl) } catch (_: Exception) { emptyList() } }
                                             val subtitlesDeferred = async { try { subtitleRepository.getSubtitles("series", nextStreamId) } catch (_: Exception) { emptyList() } }
 
                                             val rawStreams = streamsDeferred.await()
@@ -2327,8 +2352,9 @@ class MainActivity : ComponentActivity() {
                                 currentPlaybackId = selectedPlaybackId,
                                 onEpisodeSelected = if (playerState.currentEpisodeList.isNotEmpty()) {
                                     { episode, playerCurrentSourceUrl ->
-                                        val epPlaybackId = episodePlaybackId(selectedMovieId, episode)
-                                        val epStreamId = episodeStreamId(selectedMovieId, episode)
+                                        val seriesId = seriesIdOf(selectedPlaybackId, selectedMovieId)
+                                        val epPlaybackId = episodePlaybackId(seriesId, episode)
+                                        val epStreamId = episodeStreamId(seriesId, episode)
                                         val epTitle = episodeDisplayTitle(episode)
 
                                         playerState.episodeSwitchJob?.cancel()
@@ -2350,7 +2376,7 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
 
-                                            val streamsDeferred = async { try { addonRepository.getStreams("series", epStreamId) } catch (_: Exception) { emptyList() } }
+                                            val streamsDeferred = async { try { addonRepository.getStreams("series", epStreamId, patienceMs = if (com.lumera.app.os.NeonOs.active) 5_000L else null, waitFor = playerState.currentStream?.addonTransportUrl) } catch (_: Exception) { emptyList() } }
                                             val subtitlesDeferred = async { try { subtitleRepository.getSubtitles("series", epStreamId) } catch (_: Exception) { emptyList() } }
 
                                             val rawStreams2 = streamsDeferred.await()
@@ -2820,6 +2846,9 @@ class MainActivity : ComponentActivity() {
             java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "films-own-picture").apply { isDaemon = true } }
         }
 
+        /** This process, to tell a screen only rebuilt from an app Android ended and started again. */
+        private val PROCESS = java.util.UUID.randomUUID().toString()
+        private const val KEY_PROCESS = "process"
         private const val KEY_SPLASH_SHOWN = "splash_shown"
         private const val KEY_SPLASH_SHOWN_AT = "splash_shown_at"
         private const val KEY_SPLASH_ON = "splash_on"

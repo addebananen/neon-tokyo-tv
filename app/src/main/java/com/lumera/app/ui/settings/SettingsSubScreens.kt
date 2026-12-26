@@ -2165,7 +2165,7 @@ fun AboutSettings(
         if (updateState is UpdateState.ReadyToInstall) {
             Spacer(Modifier.height(16.dp))
             Text(
-                if ((updateState as UpdateState.ReadyToInstall).waits) "Download complete. Ready to install." else "Download complete. Installing...",
+                if (waits) (updateState as UpdateState.ReadyToInstall).why ?: "Download complete. Ready to install." else "Download complete. Installing...",
                 color = accentColor,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp)
             )

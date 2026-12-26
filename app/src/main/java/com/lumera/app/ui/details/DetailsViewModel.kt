@@ -136,6 +136,8 @@ class DetailsViewModel @Inject constructor(
         val resolvedId: String? = null, // IMDb ID resolved from tmdb: prefixes, used for stream/subtitle fetching
         val contentKey: String? = null, // Tracks which item this state belongs to
         val isLoading: Boolean = true,
+        /** Neither an add-on nor TMDB gave the page anything (no network, an add-on that is silent). */
+        val loadFailed: Boolean = false,
         val isLoadingStreams: Boolean = false,
         val resumePlaybackId: String? = null,
         val isMovieWatched: Boolean = false,
@@ -311,6 +313,7 @@ class DetailsViewModel @Inject constructor(
                 _state.update { now -> now.copy(
                     meta = null,
                     isLoading = false,
+                    loadFailed = true,
                     resumePlaybackId = null,
                     autoPlayStream = null,
                     addonSubtitles = emptyList(),
@@ -399,12 +402,7 @@ class DetailsViewModel @Inject constructor(
 
         val map = mutableMapOf<String, EpisodeProgress>()
         for (item in historyItems) {
-            val parts = item.id.split(":")
-            if (parts.size < 3) continue
-            // Extract season and episode from the playback ID
-            val hasStreamIndex = parts.size >= 4 && parts.last().toIntOrNull() != null
-            val season = parts[parts.size - if (hasStreamIndex) 3 else 2].toIntOrNull() ?: continue
-            val episode = parts[parts.size - if (hasStreamIndex) 2 else 1].toIntOrNull() ?: continue
+            val (season, episode) = com.lumera.app.domain.seasonEpisodeOf(seriesId, item.id) ?: continue
             val key = "S${season}:E${episode}"
 
             // Keep the most recent entry if there are duplicates
@@ -582,6 +580,19 @@ class DetailsViewModel @Inject constructor(
                     )
                 } else currentMeta
 
+                // (the OS shows the page now: a series with thirty seasons kept it dark until the
+                // last of them had been asked for, one after another; the speed critic, round 19)
+                val pageFirst = com.lumera.app.os.NeonOs.active && mediaType == "tv"
+                if (pageFirst) _state.update { now -> if (now.contentKey != contentKey) now else now.copy(
+                    meta = enrichedMeta,
+                    tmdbLoading = false,
+                    tmdbEnrichment = enrichment,
+                    tmdbRecommendations = recommendations,
+                    tmdbTrailer = trailer,
+                    tmdbExtras = extras,
+                    tmdbSelfId = tmdbId.toIntOrNull()
+                ) }
+
                 // Fetch per-episode enrichment for series (synopsis, runtime, thumbnails)
                 val episodeEnrichmentMap = if (mediaType == "tv" && tmdbId != null) {
                     val seasons = enrichedMeta?.videos
@@ -594,7 +605,8 @@ class DetailsViewModel @Inject constructor(
                     } else emptyMap()
                 } else emptyMap()
 
-                _state.update { now -> now.copy(
+                // (the seasons took their time: another title's page may be up by now)
+                _state.update { now -> if (now.contentKey != contentKey) now else now.copy(
                     meta = enrichedMeta,
                     tmdbLoading = false,
                     tmdbEnrichment = enrichment,
@@ -790,9 +802,11 @@ class DetailsViewModel @Inject constructor(
         prefetchedSubtitles = null
         prefetchedSelectionId = selectionId
         _state.update { now -> now.copy(bestSource = null, findingBestSource = true) }
+        val coming = SourcesSoFar()
+        prefetchSoFar = coming
         prefetchStreamsJob = viewModelScope.launch {
             try {
-                val (streams, subtitles) = fetchSources(type, id)
+                val (streams, subtitles) = fetchSources(type, id, coming)
                 prefetchedStreams = streams
                 prefetchedSubtitles = subtitles
             } catch (e: CancellationException) {
@@ -803,6 +817,18 @@ class DetailsViewModel @Inject constructor(
             showBestSource(type, key)
         }
     }
+
+    /** What has come of a title's sources while the slowest add-on is still awaited. */
+    private class SourcesSoFar {
+        val since = android.os.SystemClock.elapsedRealtime()
+        @Volatile var service: List<Stream> = emptyList()
+        @Volatile var addons: List<Stream> = emptyList()
+        @Volatile var subtitles: List<AddonSubtitle> = emptyList()
+        /** Everything, once everyone has answered (or run out of time). */
+        @Volatile var all: Pair<List<Stream>, List<AddonSubtitle>>? = null
+        fun now(): Pair<List<Stream>, List<AddonSubtitle>> = all ?: ((service + addons) to subtitles)
+    }
+    private var prefetchSoFar = SourcesSoFar()
 
     private var bestSourceJob: Job? = null
     private var prefetchedSelectionId: String? = null
@@ -915,19 +941,40 @@ class DetailsViewModel @Inject constructor(
      * The sources and addon subtitles for one title, fetched side by side. Subtitles are extra:
      * an addon that fails them costs nothing, and a failure never escapes past the caller's catch.
      */
-    private suspend fun fetchSources(type: String, id: String): Pair<List<Stream>, List<AddonSubtitle>> = coroutineScope {
-        val streams = async { repository.getStreams(type, id) }
-        val service = async { serviceStreams(type, id) }
+    private suspend fun fetchSources(type: String, id: String, coming: SourcesSoFar): Pair<List<Stream>, List<AddonSubtitle>> = coroutineScope {
+        val streams = async { repository.getStreams(type, id) { coming.addons = it } }
+        val service = async { serviceStreams(type, id).also { coming.service = it } }
         val subtitles = async {
             try {
-                subtitleRepository.getSubtitles(type, id)
+                subtitleRepository.getSubtitles(type, id).also { coming.subtitles = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 emptyList()
             }
         }
-        (service.await() + streams.await()) to subtitles.await()
+        ((service.await() + streams.await()) to subtitles.await()).also { coming.all = it }
+    }
+
+    private fun playable(stream: Stream) = !stream.url.isNullOrBlank() || !stream.infoHash.isNullOrBlank()
+
+    /**
+     * Neon Tokyo OS: waits for [fetch], but not for an add-on that hangs: that one held every
+     * other's sources back for up to 20 s (the speed critic, round 19). After a few seconds what has
+     * come is enough, and with a remembered source ([rememberedFor]) after a little longer, unless
+     * that very source is there already.
+     */
+    private suspend fun awaitSources(fetch: Job, coming: SourcesSoFar, rememberedFor: String?) {
+        if (!com.lumera.app.os.NeonOs.active) return fetch.join()
+        fun waited() = android.os.SystemClock.elapsedRealtime() - coming.since
+        withTimeoutOrNull((SOURCES_PATIENCE_MS - waited()).coerceAtLeast(1L)) { fetch.join() }
+        while (fetch.isActive) {
+            val here = coming.now().first
+            if (here.any(::playable) && (rememberedFor == null || waited() > REMEMBERED_PATIENCE_MS ||
+                    sourceSelectionStore.findPreferredStream(rememberedFor, here) != null)
+            ) return
+            delay(150L)
+        }
     }
 
     /**
@@ -982,17 +1029,34 @@ class DetailsViewModel @Inject constructor(
             ) }
 
             try {
-                val prefetchKey = "$type:$id"
-                if (prefetchedStreamKey == prefetchKey) prefetchStreamsJob?.join()
-                val prefetched = prefetchedStreams?.takeIf { prefetchedStreamKey == prefetchKey }
-                val (rawStreams, addonSubtitles) = if (prefetched != null) {
-                    prefetched to (prefetchedSubtitles ?: emptyList())
-                } else {
-                    fetchSources(type, id)
+                val rememberedFor = sourceSelectionId.takeIf { hasRemembered && !forceSourcePicker }
+                var coming = prefetchSoFar
+                var fetch = prefetchStreamsJob?.takeIf { prefetchedStreamKey == "$type:$id" }
+                if (fetch != null) awaitSources(fetch, coming, rememberedFor)
+                // (never asked for ahead of time, or that failed)
+                if (fetch == null || (!fetch.isActive && coming.all == null)) {
+                    val fresh = SourcesSoFar()
+                    coming = fresh
+                    fetch = launch {
+                        try {
+                            fetchSources(type, id, fresh)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // (what came before it failed is what there is)
+                        }
+                    }
+                    awaitSources(fetch, fresh, rememberedFor)
                 }
-
                 // The household's own service first, then the addons' sources best first
-                val (streams, hiddenByFilters) = rankForProfile(rawStreams, type == "series")
+                var ranked = rankForProfile(coming.now().first, type == "series")
+                if (ranked.first.isEmpty() && fetch.isActive) {
+                    // (the filters keep out all that has come: the slow ones may have more)
+                    fetch.join()
+                    ranked = rankForProfile(coming.now().first, type == "series")
+                }
+                val (streams, hiddenByFilters) = ranked
+                val addonSubtitles = coming.now().second
 
                 val preferredStream = if (forceSourcePicker || !rememberSourceSelection) {
                     null
@@ -1040,6 +1104,28 @@ class DetailsViewModel @Inject constructor(
                         hiddenByFilters = hiddenByFilters
                     )
                 ) }
+
+                // The ones still on their way go in under those shown, so nothing moves under the
+                // focus, as long as this list is the one that is open
+                if (fetch.isActive) {
+                    fetch.join()
+                    val (allRaw, allSubtitles) = coming.now()
+                    val (allStreams, allHidden) = rankForProfile(allRaw, type == "series")
+                    val shown = streams.toHashSet()
+                    val late = allStreams.filterNot { it in shown }
+                    if (late.isNotEmpty()) _state.update { now ->
+                        val open = now.sidebarState as? SidebarState.Sources
+                        if (open == null || open.streams !== streams) now else now.copy(
+                            addonSubtitles = allSubtitles,
+                            availableStreams = streams + late,
+                            sidebarState = SidebarState.Sources(
+                                displayTitle, streams + late,
+                                hiddenByFilters = allHidden,
+                                lateFrom = streams.size.takeIf { it > 0 }
+                            )
+                        )
+                    }
+                }
             } catch (e: CancellationException) {
                 // Closed or replaced by newer sources: leave the screen to whoever cancelled
                 throw e
@@ -1064,25 +1150,28 @@ class DetailsViewModel @Inject constructor(
 
     fun confirmClearProgress() {
         val meta = _state.value.meta ?: return
+        // (under the id the history is kept by, the IMDb one, which for some catalogs isn't the
+        // meta's own: cleared under that, nothing was; the speed critic, round 19)
+        val keptId = _state.value.resolvedId ?: meta.id
 
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             // Collect items to clear
             val historyItems = if (meta.type == "series") {
-                dao.getSeriesEpisodeHistory("${meta.id}:%")
+                dao.getSeriesEpisodeHistory("$keptId:%")
             } else {
-                listOfNotNull(dao.getHistoryItem(meta.id))
+                listOfNotNull(dao.getHistoryItem(keptId))
             }
 
             // Delete from local DB
             if (meta.type == "series") {
-                dao.deleteSeriesHistory("${meta.id}:%")
-                dao.deleteSeriesNextUp(meta.id)
-                sourceSelectionStore.clearSelectionsForPrefix(meta.id)
-                playbackTrackSelectionStore.clearSelectionsForPrefix(meta.id)
+                dao.deleteSeriesHistory("$keptId:%")
+                dao.deleteSeriesNextUp(keptId)
+                sourceSelectionStore.clearSelectionsForPrefix(keptId)
+                playbackTrackSelectionStore.clearSelectionsForPrefix(keptId)
             } else {
-                dao.deleteHistoryItem(meta.id)
-                sourceSelectionStore.clearSelection(meta.id)
-                playbackTrackSelectionStore.clearSelection(meta.id)
+                dao.deleteHistoryItem(keptId)
+                sourceSelectionStore.clearSelection(keptId)
+                playbackTrackSelectionStore.clearSelection(keptId)
             }
 
             // Delete from Trakt (playback progress + watched history)
@@ -1093,25 +1182,20 @@ class DetailsViewModel @Inject constructor(
             }
             // Remove watched episodes from Trakt history for series
             if (meta.type == "series") {
-                val streamId = _state.value.resolvedId ?: meta.id
-                val watchedEpisodes = historyItems.filter { it.watched }
-                for (ep in watchedEpisodes) {
-                    val parts = ep.id.split(":")
-                    if (parts.size >= 3) {
-                        val hasStreamIdx = parts.size >= 4 && parts.last().toIntOrNull() != null
-                        val season = parts[parts.size - if (hasStreamIdx) 3 else 2].toIntOrNull() ?: continue
-                        val episode = parts[parts.size - if (hasStreamIdx) 2 else 1].toIntOrNull() ?: continue
-                        traktSyncManager.pushEpisodeUnwatched(streamId, season, episode)
-                    }
+                for (ep in historyItems.filter { it.watched }) {
+                    val (season, episode) = com.lumera.app.domain.seasonEpisodeOf(keptId, ep.id) ?: continue
+                    traktSyncManager.pushEpisodeUnwatched(keptId, season, episode)
                 }
             }
 
             // Refresh episode progress map
-            val streamId = _state.value.resolvedId ?: meta.id
-            val updatedMap = if (meta.type == "series") buildEpisodeProgressMap(streamId) else emptyMap()
+            val updatedMap = if (meta.type == "series") buildEpisodeProgressMap(keptId) else emptyMap()
 
-            _state.update { now -> now.copy(
+            // (another title's page may be up by now)
+            _state.update { now -> if ((now.resolvedId ?: now.meta?.id) != keptId) now else now.copy(
                 resumePlaybackId = null,
+                isMovieWatched = false,
+                movieLeftMs = null,
                 episodeProgressMap = updatedMap
             ) }
         }
@@ -1170,4 +1254,7 @@ class DetailsViewModel @Inject constructor(
 /** How long the sources wait on the household IPTV service; a first visit fetches its whole library. */
 private const val SERVICE_TIMEOUT_MS = 20_000L
 private const val WARM_DELAY_MS = 900L
+/** How long an add-on that hangs holds the others' sources back, and a remembered source's own. */
+private const val SOURCES_PATIENCE_MS = 4_000L
+private const val REMEMBERED_PATIENCE_MS = 9_000L
 

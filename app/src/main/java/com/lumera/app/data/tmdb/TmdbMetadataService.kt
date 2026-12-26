@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import javax.inject.Inject
@@ -227,9 +228,11 @@ class TmdbMetadataService @Inject constructor(
         episodeCache[cacheKey]?.let { return@withContext it }
 
         val numericId = tmdbId.toIntOrNull() ?: return@withContext emptyMap()
-        val result = mutableMapOf<Pair<Int, Int>, TmdbEpisodeEnrichment>()
+        val result = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, TmdbEpisodeEnrichment>()
 
-        seasonNumbers.distinct().forEach { season ->
+        // (six at a time: one after another, a series with thirty seasons took half a minute)
+        val lanes = kotlinx.coroutines.sync.Semaphore(6)
+        seasonNumbers.distinct().map { season -> async { lanes.withPermit {
             try {
                 val response = tmdbApi.getTvSeasonDetails(numericId, season, apiKey, normalizedLanguage)
                 response.body()?.episodes.orEmpty().forEach { ep ->
@@ -242,10 +245,12 @@ class TmdbMetadataService @Inject constructor(
                         runtimeMinutes = ep.runtime
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to fetch TMDB season $season: ${e.message}")
             }
-        }
+        } } }.awaitAll()
 
         if (result.isNotEmpty()) episodeCache[cacheKey] = result
         result

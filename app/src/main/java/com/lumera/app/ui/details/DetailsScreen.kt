@@ -334,6 +334,8 @@ private fun DetailsScreenBody(
 
     val tmdbPending = state.tmdbEnabled && state.tmdbLoading
     val contentReady = showMovieContent && !tmdbPending
+    // (nothing came: said so, with a way on; the light swept for ever, the speed critic, round 19)
+    val osFailed = com.lumera.app.os.NeonOs.active && state.loadFailed && movie == null
 
     // Track whether focus is inside the hero area (any button).
     // While hero has focus, suppress vertical pivot scrolling (viewport stays fixed,
@@ -479,9 +481,10 @@ private fun DetailsScreenBody(
             // Neon Tokyo OS: the page's shade is there from the first frame with the picture, and
             // hands over to the page's own as that fades in
             Box(modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha }.then(heroShade))
-        } else if (!contentReady) {
+        } else if (!contentReady && !osFailed) {
             com.lumera.app.ui.components.DetailsLoadingSweep()
         }
+        if (osFailed) OsPageFailed(onRetry = { viewModel.loadDetails(type, id, addonBaseUrl) })
         if (showMovieContent && !tmdbPending) {
             val currentMovie = requireNotNull(movie)
             val detailsContext = LocalContext.current

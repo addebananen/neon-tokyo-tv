@@ -38,14 +38,18 @@ sealed class UpdateState {
     data class UpdateAvailable(val info: UpdateInfo) : UpdateState()
     data object UpToDate : UpdateState()
     data class Downloading(val progress: Float, val downloadedMb: Float = 0f, val totalMb: Float = 0f) : UpdateState()
-    /** Downloaded and handed to Android; or with [waits] kept for the owner to say when, as something was on. */
-    data class ReadyToInstall(val file: File, val waits: Boolean = false) : UpdateState()
+    /**
+     * Downloaded and handed to Android; or with [waits] kept for the owner to say when, as something
+     * was on ([why]: what keeps it still).
+     */
+    data class ReadyToInstall(val file: File, val waits: Boolean = false, val why: String? = null) : UpdateState()
     data class Error(val message: String) : UpdateState()
 }
 
 // GitHub Releases API response (only fields we need)
 /** Neon Tokyo OS releases: tag os-v<version>, APK neon-tokyo-os-<version>.apk. */
 private const val OS_TAG = "os-v"
+private const val RECORDING = "A recording is under way. Update when it is done."
 private const val OS_ASSET = "neon-tokyo-os"
 
 private data class GitHubRelease(
@@ -182,8 +186,14 @@ class AppUpdateManager @Inject constructor(
     /** Puts on the update that waited while something was on: the Updates page's button. */
     @Synchronized
     fun installWaiting() {
-        val file = (_state.value as? UpdateState.ReadyToInstall)?.takeIf { it.waits }?.file ?: return
-        if (download?.isActive == true || recording()) return
+        val kept = (_state.value as? UpdateState.ReadyToInstall)?.takeIf { it.waits } ?: return
+        val file = kept.file
+        if (download?.isActive == true) return
+        if (com.lumera.app.livetv.LiveRecordings.busy()) {
+            // (it stays: said as an error, the update that had been fetched was forgotten)
+            _state.value = kept.copy(why = RECORDING)
+            return
+        }
         _state.value = UpdateState.ReadyToInstall(file)
         download = scope.launch {
             try {
@@ -210,7 +220,7 @@ class AppUpdateManager @Inject constructor(
     /** A recording is under way: the update would end it halfway, so it waits, and says why. */
     private fun recording(): Boolean {
         if (!com.lumera.app.livetv.LiveRecordings.busy()) return false
-        _state.value = UpdateState.Error("A recording is under way. Update when it is done.")
+        _state.value = UpdateState.Error(RECORDING)
         return true
     }
 

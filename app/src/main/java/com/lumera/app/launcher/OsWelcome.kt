@@ -666,12 +666,15 @@ private fun PhoneStep(onNext: () -> Unit) {
         if (!remote.isOn(context)) remote.setOn(context, true)
         remote.ensureRunning()
         // (the page's server may still be finding its port)
-        repeat(24) {
+        // (and the box its network: it is looked for as long as the page is up, more slowly once it
+        // has said there is none; it gave up after six seconds, the speed critic, round 19)
+        var tries = 0
+        while (true) {
             val address = withContext(Dispatchers.IO) { remote.pairUrl(context) }
-            if (address != null && remote.port > 0) { url = address; return@LaunchedEffect }
-            delay(250)
+            if (address != null && remote.port > 0) { url = address; offline = false; return@LaunchedEffect }
+            if (++tries >= 24) offline = true
+            delay(if (offline) 2_000L else 250L)
         }
-        offline = true
     }
     val qr = remember(url) { url?.let { com.lumera.app.ui.profiles.qrCode(it, 420) } }
     LaunchedEffect(qr != null, joined) { if (qr != null) Log.i("OsWelcome", "phone code drawn" + if (joined) ", a phone joined" else "") }

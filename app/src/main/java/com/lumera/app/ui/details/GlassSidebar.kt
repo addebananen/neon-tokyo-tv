@@ -56,7 +56,9 @@ sealed class SidebarState {
         val streams: List<Stream>?,
         val selectedStreamId: String? = null,
         // Sources the addons found that the profile's source filters keep out
-        val hiddenByFilters: Int = 0
+        val hiddenByFilters: Int = 0,
+        /** Neon Tokyo OS: where the sources that came after the list was opened begin, under the others. */
+        val lateFrom: Int? = null
     ) : SidebarState()
 }
 
@@ -280,6 +282,7 @@ fun GlassSidebar(
                     streams = current.streams,
                     selectedStreamId = current.selectedStreamId,
                     hiddenByFilters = current.hiddenByFilters,
+                    lateFrom = current.lateFrom,
                     focusRequester = focusRequester,
                     onSourceClick = onSourceSelected,
                     onBack = onBack
@@ -404,6 +407,7 @@ fun SourcesContent(
     streams: List<Stream>?,
     selectedStreamId: String? = null,
     hiddenByFilters: Int = 0,
+    lateFrom: Int? = null,
     focusRequester: FocusRequester,
     onSourceClick: (Stream) -> Unit,
     onBack: () -> Unit
@@ -419,7 +423,7 @@ fun SourcesContent(
         } == true
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalOsSourceTitle provides title, LocalOsOneAddon provides oneAddon, LocalOsAllInstant provides allInstant) {
-        SourcesContentBody(title, streams, selectedStreamId, hiddenByFilters, focusRequester, onSourceClick, onBack)
+        SourcesContentBody(title, streams, selectedStreamId, hiddenByFilters, lateFrom, focusRequester, onSourceClick, onBack)
     }
 }
 
@@ -440,6 +444,7 @@ private fun SourcesContentBody(
     streams: List<Stream>?,
     selectedStreamId: String?,
     hiddenByFilters: Int,
+    lateFrom: Int?,
     focusRequester: FocusRequester,
     onSourceClick: (Stream) -> Unit,
     onBack: () -> Unit
@@ -578,11 +583,12 @@ private fun SourcesContentBody(
             }
             // Neon Tokyo OS: the ranked list read in groups, so it says why #1 is first:
             // Recommended, then English, then other languages (only when it is in that order)
-            val headers = remember(filtered, bestStream) {
-                if (!com.lumera.app.os.NeonOs.active || filtered.size < 3) emptyMap()
+            val early = if (lateFrom != null && filter == ALL_ADDONS) filtered.take(lateFrom) else filtered
+            val headers = remember(filtered, bestStream, lateFrom) {
+                val groups: Map<Int, String> = if (!com.lumera.app.os.NeonOs.active || early.size < 3) emptyMap()
                 else {
-                    val tiers = filtered.map { com.lumera.app.data.stream.SourceRanker.speechTier(it, anime = false) }
-                    val startAt = if (filtered.first() === bestStream) 1 else 0
+                    val tiers = early.map { com.lumera.app.data.stream.SourceRanker.speechTier(it, anime = false) }
+                    val startAt = if (early.first() === bestStream) 1 else 0
                     val ordered = (startAt until tiers.size - 1).all { tiers[it] <= tiers[it + 1] }
                     if (!ordered) emptyMap() else buildMap {
                         if (startAt == 1) put(0, "Recommended")
@@ -600,6 +606,7 @@ private fun SourcesContentBody(
                         if (size < 2) clear()
                     }
                 }
+                if (early.size < filtered.size) groups + (early.size to "Came a little later") else groups
             }
             LazyColumn(
                 state = listState,

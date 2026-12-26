@@ -118,7 +118,7 @@ internal fun HomeUpdatesDialog(updates: AppUpdateManager, onDismiss: () -> Unit)
                     UpdateState.UpToDate -> "You're on the newest version."
                     is UpdateState.UpdateAvailable -> "Version ${s.info.versionName} is out."
                     is UpdateState.Downloading -> if (s.totalMb > 0f) "Downloading… %.0f of %.0f MB".format(s.downloadedMb, s.totalMb) else "Downloading…"
-                    is UpdateState.ReadyToInstall -> if (s.waits) "Downloaded, and kept until you were done watching. Install it when it suits you."
+                    is UpdateState.ReadyToInstall -> if (s.waits) s.why ?: "Downloaded, and kept until you were done watching. Install it when it suits you."
                         else "Downloaded. Android asks you to confirm the install."
                     is UpdateState.Error -> s.message
                 }

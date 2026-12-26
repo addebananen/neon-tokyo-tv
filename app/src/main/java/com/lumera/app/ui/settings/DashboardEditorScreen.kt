@@ -1084,7 +1084,7 @@ fun DashboardEditorScreen(
                         }, Modifier.weight(1f), isPrimary = true, enabled = selectedCategoryId != null)
                     }
                     }
-                } else {
+                } else if (showDisableConfirm) {
                     val confirmFocusRequester = remember { FocusRequester() }
                     LaunchedEffect(Unit) { delay(100); confirmFocusRequester.requestFocus() }
 

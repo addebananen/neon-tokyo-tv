@@ -1038,6 +1038,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             row.key == "themes" -> { closeNow(); openHomePanel("themes") }
             row.key.startsWith("profile:") -> {
                 HomeProfiles.get(service).select(row.key.removePrefix("profile:"))
+                com.lumera.app.launcher.OsDayNight.follow(service)
                 refresh()
                 back()
             }
@@ -1321,7 +1322,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         CcLayout.playing = track != null
         if (track == null) {
             model.nowScrub = false
-            if (model.page == CcPage.Playing) {
+            // (and Up next with it: Back there led to a page with nothing playing, and did nothing)
+            if (model.page == CcPage.Playing || model.page == CcPage.Queue) {
                 model.page = CcPage.Main
                 model.focus = CcLayout.FIRST
             }

@@ -196,6 +196,9 @@ class TraktAuthManager @Inject constructor(
             )
 
             pollForToken(body, forProfile)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // (left, or asked for anew: no failure, and it stood as one the next time the page opened)
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Device auth failed", e)
             _authState.value = DeviceAuthState.Error(e.message ?: "Unknown error")
@@ -233,6 +236,8 @@ class TraktAuthManager @Inject constructor(
                     418 -> { _authState.value = DeviceAuthState.Error("Authorization denied"); return }
                     429 -> { interval += 1000L }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Poll attempt failed: ${e.message}")
             }

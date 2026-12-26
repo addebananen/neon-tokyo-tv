@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -121,28 +122,56 @@ internal fun OsEpisodeShelf(
         // page's 48 dp line)
         FocusPivotSpec(customOffset = with(density) { 48.dp.toPx() }, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() })
     }
+    // (the seasons' line moves only as far as it must, with the next one still showing)
+    val seasonLine = remember(density) {
+        val edge = with(density) { 140.dp.toPx() }
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+                offset < edge -> offset - edge
+                offset + size > containerSize - edge -> offset + size - (containerSize - edge)
+                else -> 0f
+            }
+        }
+    }
+    // The card Down lands on: the one Play would start, or, once the row has been moved past it, the
+    // one standing at its edge (Down did nothing then: the speed critic, round 19)
+    val landing by remember(entryIndex) {
+        derivedStateOf {
+            val seen = rowState.layoutInfo.visibleItemsInfo
+            if (seen.isEmpty() || seen.any { it.index == entryIndex }) entryIndex
+            else (seen.firstOrNull { it.offset >= -8 } ?: seen.last()).index
+        }
+    }
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
 
     Column(modifier.fillMaxWidth()) {
         // The seasons: chosen by moving onto one (the row below follows at once), as tvOS does
-        Row(
+        if (!many) Row(
             modifier = Modifier.padding(start = 48.dp, end = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (!many) {
-                Text(
-                    text = "Season $season",
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold).themed(),
-                    color = Color.White.copy(alpha = 0.92f)
-                )
-                Text(
-                    text = "  ·  ${episodes.size} episode" + if (episodes.size == 1) "" else "s",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp).themed(),
-                    color = Color.White.copy(alpha = 0.55f)
-                )
-            } else {
-                seasons.keys.forEachIndexed { i, number ->
+            Text(
+                text = "Season $season",
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold).themed(),
+                color = Color.White.copy(alpha = 0.92f)
+            )
+            Text(
+                text = "  ·  ${episodes.size} episode" + if (episodes.size == 1) "" else "s",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp).themed(),
+                color = Color.White.copy(alpha = 0.55f)
+            )
+        } else CompositionLocalProvider(LocalBringIntoViewSpec provides seasonLine) {
+            // (a line that moves sideways: from eight seasons on they no longer fit the screen, and
+            // the last ones had no width at all; the speed critic, round 19)
+            LazyRow(
+                state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (seasons.keys.indexOf(season) - 1).coerceAtLeast(0)),
+                modifier = Modifier.fillMaxWidth().osLeadingFade(clearUntil = 34.dp, opaqueAt = 41.dp, tail = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                contentPadding = PaddingValues(horizontal = 48.dp)
+            ) {
+                itemsIndexed(seasons.keys.toList(), key = { _, number -> number }) { i, number ->
                     SeasonPill(
                         label = "Season $number",
                         chosen = number == season,
@@ -198,7 +227,7 @@ internal fun OsEpisodeShelf(
                             else -> "UP NEXT"
                         },
                         modifier = Modifier
-                            .then(if (index == entryIndex) Modifier.focusRequester(entryRequester) else Modifier)
+                            .then(if (index == landing) Modifier.focusRequester(entryRequester) else Modifier)
                             .focusProperties {
                                 up = if (many) tabRequesters.getValue(season) else upRequester
                                 if (index == 0) left = FocusRequester.Cancel
@@ -243,7 +272,9 @@ private fun SeasonPill(label: String, chosen: Boolean, modifier: Modifier, onFoc
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, fontWeight = if (chosen || focused) FontWeight.SemiBold else FontWeight.Medium).themed(),
-            color = ink
+            color = ink,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

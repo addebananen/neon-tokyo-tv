@@ -110,6 +110,7 @@ fun HomeProfilesDialog(
     val direct = startOn != null || adding
     var editing by remember { mutableStateOf(if (adding) profiles.add("Profile ${profiles.profiles.value.size + 1}", HomeStyle.BASE).id else startOn) }
     fun doneEditing() { if (direct) onDismiss() else editing = null }
+    val context = LocalContext.current
     val look = LocalHomeLook.current
     // Neon Tokyo OS: Home blurs into light behind the picker, as behind Settings (round 27: Home
     // dimmed to near black here read as the grey-black wash every other sheet has left behind)
@@ -153,6 +154,7 @@ fun HomeProfilesDialog(
                         look = look,
                         onPick = {
                             profiles.select(it.id)
+                            OsDayNight.follow(context)
                             onDismiss()
                         },
                         // Neon Tokyo OS: a profile is changed on its own page in Settings (round t1)
@@ -215,7 +217,8 @@ private fun ProfileList(
         if (OsPicker) BasicText("Who\u2019s watching?", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White))
         else PanelTitle("Who's home?", look)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(if (OsPicker) 40.dp else 18.dp),
+            // (six across fit only closer together: at 40 dp the last one was squeezed to nothing)
+            horizontalArrangement = Arrangement.spacedBy(if (!OsPicker) 18.dp else if (list.size >= 5) 16.dp else 40.dp),
             modifier = Modifier.onFocusChanged { if (it.hasFocus) landed = true }
         ) {
             list.forEach { profile ->
@@ -240,7 +243,7 @@ private fun ProfileList(
     }
 }
 
-private const val MaxProfiles = 6
+internal const val MaxProfiles = 6
 
 /** Neon Tokyo OS draws the picker as tvOS does: full screen, big faces, no rings or hints. */
 private val OsPicker get() = com.lumera.app.os.NeonOs.active

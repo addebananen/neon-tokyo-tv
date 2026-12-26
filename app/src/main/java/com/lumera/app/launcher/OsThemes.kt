@@ -164,7 +164,7 @@ internal object OsDayNight {
     /** The look for the day ([byDay]) or the night chosen, and put on now if it is that time. */
     fun choose(context: Context, byDay: Boolean, key: String) {
         if (!com.lumera.app.os.NeonOs.active) return
-        prefs(context).edit().putString(if (byDay) "day" else "night", key).putString("worn", null).apply()
+        prefs(context).edit().putString(if (byDay) "day" else "night", key).noneWorn(prefs(context)).apply()
         load(context)
         android.util.Log.i("OsDayNight", "${if (byDay) "by day" else "after sunset"}: $key")
         follow(context)
@@ -180,9 +180,16 @@ internal object OsDayNight {
         if (!com.lumera.app.os.NeonOs.active) return
         val p = prefs(context)
         if (!on && !p.getBoolean("on", false)) return
-        p.edit().putBoolean("on", on).putString("worn", if (on && worn) phase() else null).apply()
+        p.edit().putBoolean("on", on).noneWorn(p).apply { if (on && worn) putString(wornBy(HomeProfiles.get(context).active().id), phase()) }.apply()
         android.util.Log.i("OsDayNight", "day & night ${if (on) "on" else "off"}")
         if (on) tick(context)
+    }
+
+    // (which look each profile has had put on: with one mark for the box, only the profile in use as
+    // the sun turned changed its look, and the others stayed in the day's; the speed critic, round 19)
+    private fun wornBy(profile: String) = "worn:$profile"
+    private fun android.content.SharedPreferences.Editor.noneWorn(p: android.content.SharedPreferences) = apply {
+        p.all.keys.filter { it.startsWith("worn") }.forEach { remove(it) }
     }
 
     /** Whether the sun is down where the box is (whatever light the sea is held in; the CI's test light counts). */
@@ -284,12 +291,13 @@ internal object OsDayNight {
         tick(app)
         val now = phase()
         val p = prefs(app)
-        if (p.getString("worn", null) == now) return
+        val profiles = HomeProfiles.get(app)
+        val profile = profiles.active()
+        if (p.getString(wornBy(profile.id), null) == now) return
         if (quietOnly && !HomeAmbient.on) return
         val pick = lookPicks().firstOrNull { it.key == if (now == "night") night else day } ?: return
-        val profiles = HomeProfiles.get(app)
-        putOn(app, profiles, profiles.active(), pick, scheduled = true)
-        p.edit().putString("worn", now).apply()
+        putOn(app, profiles, profile, pick, scheduled = true)
+        p.edit().putString(wornBy(profile.id), now).apply()
         android.util.Log.i("OsDayNight", "put on the $now look (${pick.key})")
     }
 
