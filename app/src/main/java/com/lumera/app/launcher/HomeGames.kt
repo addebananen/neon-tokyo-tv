@@ -539,7 +539,13 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
             // at 40 % glass by the screen's edge with its words gone)
             // (gone by the right keyline, where every row of the OS ends: whole-OS round 58 read the
             // Games tab's fifth card stopping hard at x 1218, no row ending at 1206)
-            val trail = remember(along) { com.lumera.app.launcher.glass.PaneTrail(Side + 56.dp, Side) { along.canScrollForward } }
+            val trail = remember(along) {
+                com.lumera.app.launcher.glass.PaneTrail(
+                    Side + 56.dp, Side, on = { along.canScrollForward },
+                    // (and the glass of a card scrolled past cut where its words are)
+                    startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null }
+                )
+            }
             androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.launcher.glass.LocalPaneTrail provides trail) {
             // Room after the last card so that the row's far end is a whole number of cards along:
             // there the last card stands in the last whole place the screen has, and the first one
@@ -670,9 +676,11 @@ private fun GameTile(
         focusRequester = focus,
         // OK held: the game's own options (its game mode, what the Guide button does)
         onLongClick = onHold,
-        // (the wide card stands first at the keyline: it grows into the margin, never toward
-        // "All your games"; whole-OS round 56 measured 4 px between them)
-        growFrom = if (wide) 1f else 0.5f,
+        // (the wide card grows from its middle as every card does, by 6 dp a side, so 7 dp stay
+        // before "All your games": whole-OS round 56 measured 4 px at 10 dp, games visual critic
+        // 8 read it growing 26 px into the margin from its right edge)
+        growFrom = 0.5f,
+        wideGrow = if (wide) 6.dp else 10.dp,
         caption = if (wide) null else app.name,
         captionAlways = true,
         // The picture is the card's own face, so it stays inside the glass's rounded edge while the

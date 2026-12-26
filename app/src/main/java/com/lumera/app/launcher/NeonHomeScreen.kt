@@ -2333,6 +2333,9 @@ internal fun NeonTile(
     // card grows from its right edge, into the margin, so it never closes the gap to the card
     // beside it (whole-OS round 56: 4 px left of "All your games")
     growFrom: Float = 0.5f,
+    // How far a wide card comes out each side in focus at most (the Games tab's Continue card
+    // grows from its middle by less, so both its sides move as every other card's do)
+    wideGrow: Dp = 10.dp,
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     val look = LocalHomeLook.current
@@ -2363,7 +2366,7 @@ internal fun NeonTile(
                 // Neon Tokyo OS: a wide card (a Today widget) comes forward by less, so it never
                 // closes the gap to its neighbour: two thirds as much, and at most 10 dp out each
                 // side (round 22: at half it read as hardly in focus)
-                if (com.lumera.app.os.NeonOs.active && width > 200.dp) 1f + minOf((s - 1f) * 0.65f, 20f / width.value) else s
+                if (com.lumera.app.os.NeonOs.active && width > 200.dp) 1f + minOf((s - 1f) * 0.65f, wideGrow.value * 2f / width.value) else s
             }
             else -> 1f
         },

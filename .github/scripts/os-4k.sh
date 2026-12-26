@@ -869,7 +869,9 @@ for _ in $(seq 1 30); do adb logcat -d -s PadTest:I | grep -q "open" && break; s
 adb logcat -d -s PadTest:I | grep -q "open" || echo "::warning::the controller test never opened"
 # (Home faded right out under it first, at most 20 s: round 36 shot it over Home's words mid-fade)
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
-sleep 4
+# (and Home's blur drawn under it: the slow 4K emulator draws it seconds after it says veiled, and
+# whole-OS round 58 and games visual critic 8 shot Home's titles sharp under the test)
+sleep 9
 shot games-pad-test
 key BACK; sleep 3
 key BACK; sleep 3

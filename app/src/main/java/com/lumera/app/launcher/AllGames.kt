@@ -587,7 +587,7 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
         }
 
 /** The area every PC game's logo is drawn at in the hero (dp²), whatever its shape. */
-private const val LOGO_AREA = 7_200f
+private const val LOGO_AREA = 6_400f
 
 /** How far over the grid's foot the covers start melting out (gone 28 dp further down). */
 private val FootMelt = 108.dp
@@ -891,13 +891,15 @@ private fun HeroPicture(g: AnyGame) {
                 )
                 // The box itself, standing at the right as a box on a shelf
                 val aspect = cover.width / cover.height.toFloat()
-                Box(Modifier.fillMaxSize().padding(end = Side + 20.dp, top = 34.dp, bottom = 82.dp), contentAlignment = Alignment.TopEnd) {
+                Box(Modifier.fillMaxSize().padding(end = Side, top = 30.dp, bottom = 70.dp), contentAlignment = Alignment.TopEnd) {
                     Image(
                         cover, null,
                         contentScale = ContentScale.Fit,
+                        // (on the right keyline and larger, as a box on a shelf, not a thumbnail
+                        // floating off it: games visual critic 8 measured 116x155 px ending at x 1180)
                         modifier = Modifier
-                            .heightIn(max = 146.dp)
-                            .widthIn(max = 230.dp)
+                            .heightIn(max = 150.dp)
+                            .widthIn(max = 260.dp)
                             .aspectRatio(aspect)
                             .graphicsLayer {
                                 shadowElevation = 24.dp.toPx()
@@ -924,16 +926,16 @@ private fun HeroPicture(g: AnyGame) {
                         )
                     }
                 )
-                Box(Modifier.fillMaxSize().padding(end = Side + 20.dp, top = 34.dp, bottom = 82.dp), contentAlignment = Alignment.TopEnd) {
+                Box(Modifier.fillMaxSize().padding(end = Side, top = 30.dp, bottom = 70.dp), contentAlignment = Alignment.TopEnd) {
                     CoverFace(
                         color = g.color,
                         art = null,
                         tag = cartridgeTag(c.console),
-                        glyph = Glyph.Gamepad,
+                        glyph = consoleGlyph(c.console),
                         title = "",
                         lit = 0f,
                         modifier = Modifier
-                            .heightIn(max = 146.dp)
+                            .heightIn(max = 150.dp)
                             .aspectRatio(CoverShape)
                             .graphicsLayer {
                                 shadowElevation = 24.dp.toPx()
@@ -1049,7 +1051,10 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
                 // word mark no longer stands twice the size of a square one; whole-OS round 58,
                 // 4k-74)
                 val aspect = (logo.width / logo.height.toFloat()).coerceIn(0.5f, 12f)
-                val tall = kotlin.math.sqrt(LOGO_AREA / aspect).coerceAtMost(46f)
+                // (a square mark may stand taller, to 52 of the box's 58 dp, and the wide ones
+                // a little smaller: games visual critic 8 still read Baldur's Gate 3 at half
+                // Cyberpunk's weight, held to 46 dp high)
+                val tall = kotlin.math.sqrt(LOGO_AREA / aspect).coerceAtMost(52f)
                 val across = (tall * aspect).coerceAtMost(340f)
                 Image(logo, g.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.size(across.dp, (across / aspect).dp))
             } else {
@@ -1161,6 +1166,7 @@ internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boole
             },
             glyph = when {
                 g.pc?.isFrontEnd == true -> if (g.title.contains("desktop", ignoreCase = true)) Glyph.Pc else Glyph.TvScreen
+                g.classic != null -> consoleGlyph(g.classic.console)
                 else -> Glyph.Gamepad
             },
             // (left off where the name is written under the cover, the search's: games critic 4
@@ -1259,7 +1265,21 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
             .drawWithContent {
                 drawContent()
                 if (lit < 1f) drawRect(Color(0xFF050A1A).copy(alpha = 0.24f * (1f - lit)))
-                if (lit > 0f) drawRoundRect(Color.White.copy(alpha = lit), cornerRadius = CornerRadius(10.dp.toPx()), style = Stroke(2.5.dp.toPx()))
+                if (lit > 0f) {
+                    val rim = 3.5.dp.toPx()
+                    drawRoundRect(Color.White.copy(alpha = lit), cornerRadius = CornerRadius(10.dp.toPx()), style = Stroke(rim))
+                    // (a dark line inside the white rim, so it reads on a white box too: games
+                    // visual critic 8 found Super Boss Gaiden's focus invisible, white on white)
+                    val line = 1.5.dp.toPx()
+                    val inset = rim / 2f + line / 2f
+                    drawRoundRect(
+                        Night.copy(alpha = 0.62f * lit),
+                        topLeft = Offset(inset, inset),
+                        size = androidx.compose.ui.geometry.Size(size.width - inset * 2f, size.height - inset * 2f),
+                        cornerRadius = CornerRadius((10.dp.toPx() - inset).coerceAtLeast(0f)),
+                        style = Stroke(line)
+                    )
+                }
             }
     ) {
         if (art != null) {
@@ -1279,7 +1299,9 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
                 val field = remember(art, frame) { runCatching { coloursOf(art, frame) }.getOrNull() }
                 if (field != null) Image(field, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
                 else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(shadeOf(color), Night, 0.72f), 1f to lerp(shadeOf(color), Night, 0.9f))))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Night.copy(alpha = 0.2f), 0.5f to Night.copy(alpha = 0.06f), 1f to Night.copy(alpha = 0.38f))))
+                // (the foot darkened by little: games visual critic 8 read Super Mario World's sinking to
+                // crimson-black)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Night.copy(alpha = 0.16f), 0.5f to Night.copy(alpha = 0.04f), 1f to Night.copy(alpha = 0.16f))))
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Image(
                         art, null,

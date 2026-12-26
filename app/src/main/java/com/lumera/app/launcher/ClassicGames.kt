@@ -97,6 +97,20 @@ private fun rememberArt(game: RetroLibrary.Game): ImageBitmap? {
 }
 
 /**
+ * What kind of machine a console is, for a plain cover's glyph: a handheld, a disc console, an
+ * arcade board, a PC, else a controller (games visual critic 8: ten of twelve plain covers wore
+ * the same gamepad).
+ */
+internal fun consoleGlyph(console: RetroLibrary.Console): Glyph = when (console.short) {
+    "GBA", "GB Color", "Game Boy", "DS", "Game Gear", "PSP", "Neo Geo Pocket", "Lynx", "WonderSwan" -> Glyph.Handheld
+    "GameCube", "Mega-CD", "Saturn", "Dreamcast", "PS2", "PlayStation", "Famicom Disk" -> Glyph.Disc
+    "Wii" -> Glyph.Wii
+    "Arcade" -> Glyph.Arcade
+    "DOS" -> Glyph.Pc
+    else -> Glyph.Gamepad
+}
+
+/**
  * A console's mark for a small plain cover, short enough for one line in 50 dp at 11 sp: its own
  * short name where that is short, else the mark retro players know it by.
  */
@@ -206,8 +220,10 @@ internal fun ClassicCard(
                 // The console under every card: its short name under a box of art, its whole name
                 // under a plain cover that already wears the short one (round 37: "SNES" under an
                 // SNES cover; visual critic 6: the dump's region, "World", read as the console)
-                val line = if (art != null) game.console.short else game.console.name
-                if (line != null) {
+                // (the whole name always, short marks only on covers: games visual critic 8 read "SNES"
+                // beside "Game Boy Color" in one row)
+                val line = game.console.name
+                run {
                     Spacer(Modifier.height(3.dp))
                     BasicText(
                         line,
@@ -346,13 +362,26 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                                 size = androidx.compose.ui.geometry.Size(size.width, f),
                                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                             )
+                            // and a row scrolled up past the top melts there too, only the part of
+                            // it that is cut (the box in focus is always whole, so never faded):
+                            // games visual critic 8 read the top row cut straight at y 58
+                            val info = grid.layoutInfo
+                            val top = info.visibleItemsInfo.firstOrNull()
+                            if (top != null && top.offset.y < info.viewportStartOffset) {
+                                val left = (top.offset.y + top.size.height - info.viewportStartOffset).toFloat()
+                                val t = (left + 8.dp.toPx()).coerceIn(1f, 64.dp.toPx())
+                                drawRect(
+                                    Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = t),
+                                    size = androidx.compose.ui.geometry.Size(size.width, t),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
+                            }
                         }
                 ) {
                     itemsIndexed(shown, key = { _, g -> g.path }, span = { _, g -> GridItemSpan(if (g.path in wide) minOf(2, maxLineSpan) else 1) }) { i, g ->
                         BoxCard(
                             g,
                             wide = g.path in wide,
-                            showConsole = chosen == null,
                             modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                             waiting = i == 0 && !landed,
                             onFocus = {
@@ -460,7 +489,6 @@ internal fun ClassicBox(game: RetroLibrary.Game, modifier: Modifier = Modifier) 
 private fun BoxCard(
     game: RetroLibrary.Game,
     wide: Boolean,
-    showConsole: Boolean,
     modifier: Modifier,
     waiting: Boolean,
     onFocus: () -> Unit,
@@ -504,7 +532,7 @@ private fun BoxCard(
                 color = game.console.color,
                 art = art,
                 tag = cartridgeTag(game.console),
-                glyph = Glyph.Gamepad,
+                glyph = consoleGlyph(game.console),
                 title = game.name,
                 lit = lit,
                 modifier = Modifier.fillMaxSize(),
@@ -514,22 +542,15 @@ private fun BoxCard(
         Spacer(Modifier.height(6.dp))
         // The name under the box in focus only, as tvOS names the poster in focus: at rest the box
         // says it (its art, or the plain cover's own words; round 36 read every name twice). One
-        // line, the console after it, so the rows sit close (round 43: 70 px between rows)
+        // line, the whole width for the name (games visual critic 8 read "Super Bos… SNES": the
+        // console there took the room; the list beside it and the box itself say the console)
         val said = if (art == null) 0f else lit
-        Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(
-                game.name,
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = said)),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (showConsole) BasicText(
-                "  ${game.console.short}",
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f * said)),
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        BasicText(
+            game.name,
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = said)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
     }
 }
