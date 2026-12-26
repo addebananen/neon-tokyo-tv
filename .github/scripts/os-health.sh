@@ -324,6 +324,17 @@ for i in $(seq 1 "$CYCLES"); do
     for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonGlass:I 2>/dev/null | grep -c "tide depth ready")" -gt "$d0" ] && { dok=1; break; }; sleep 0.5; done
     # (run 454: the depth never came in the whole soak, so this row measured a glass without it)
     [ -n "$dok" ] || [ -n "$LITE" ] || fail "the rebuilt glass had no depth 20 s after the rebuild: the rebuilt row has none of it in"
+    # In the TV app, back out of the rebuilt film and YouTube screens first, as every round does:
+    # left open they are a third live activity the round rows never have, which alone put the row
+    # 2-11 MB over round 2 (runs 51630351819, 51809585779, 51896775734; activities=3 against 2).
+    # A rebuilt screen something still holds shows as leaked= and in the heap all the same.
+    if [ -n "$LITE" ]; then
+      for a in "$YT_ACT" "$FILMS_ACT"; do
+        adb shell am start -n "$a" > /dev/null 2>&1; sleep 3
+        for _ in 1 2 3 4; do case "$(resumed)" in *"${a##*/}"*) key BACK; sleep 1.5 ;; *) break ;; esac; done
+      done
+      start_home > /dev/null; sleep 3
+    fi
     sleep 2
     sample rebuilt
     leak_heap rebuilt
