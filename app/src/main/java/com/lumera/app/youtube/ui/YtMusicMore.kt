@@ -80,16 +80,20 @@ internal fun SleepLine(album: Boolean, height: Dp, onLeft: () -> Unit, onDone: (
     var on by remember { mutableIntStateOf(first) }
     val here = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
     val came = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         android.util.Log.i("NeonYouTube", "sleep line: ${choices.joinToString(",")}, on $first")
         launch { came.animateTo(1f, tween(240)) }
         repeat(20) { if (inside) return@LaunchedEffect; runCatching { here.requestFocus() }; delay(40) }
     }
+    // (left for good, not between two of its choices: a row says for a moment that no one holds it as the
+    // focus goes from one to the next, and Right from 30 closed the line; runs 783-810)
+    LaunchedEffect(held, inside) { if (inside && !held) { delay(80); onLeft() } }
     BackHandler { onDone() }
     Column(
         Modifier.heightIn(min = height).graphicsLayer { alpha = came.value; translationX = 14.dp.toPx() * (1f - came.value) }
-            .onFocusChanged { if (it.hasFocus) inside = true else if (inside) onLeft() }
+            .onFocusChanged { held = it.hasFocus; if (it.hasFocus) inside = true }
     ) {
         Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Rounded.Bedtime, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))

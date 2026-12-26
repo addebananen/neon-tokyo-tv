@@ -57,6 +57,19 @@ internal fun AnimatedContentTransitionScope<*>.songTurn(step: Int, behind: Int =
         (if (deep) go + scaleOut(tween(SONG_TURN_MS, behind, Settle), targetScale = 0.94f) else go) using SizeTransform(clip = false) { _, _ -> tween(SONG_TURN_MS, 0, Settle) }
 }
 
+/** Neon Tokyo OS: the turn of a song foretold at rest: its sleeve grows out of the small one at [from] to its place at [to], over the one that leaves. */
+internal fun AnimatedContentTransitionScope<*>.songGrows(from: androidx.compose.ui.geometry.Rect, to: androidx.compose.ui.geometry.Rect): ContentTransform? {
+    val s = from.height / to.height.coerceAtLeast(1f)
+    // (a wide picture leaving a square sleeve's place, or the other way round, has another middle: the ordinary turn)
+    if (kotlin.math.abs(from.width / from.height.coerceAtLeast(1f) - to.width / to.height.coerceAtLeast(1f)) > 0.05f) return null
+    if (com.lumera.app.os.OsAccess.still || YtPlayback.steppedBackNow || from.height < 1f || s >= 0.9f) return null
+    // (the point that stands still as it grows: where the lines through the two sleeves' corners meet)
+    val still = androidx.compose.ui.graphics.TransformOrigin((from.left - to.left) / (to.width * (1f - s)), (from.top - to.top) / (to.height * (1f - s)))
+    val come = fadeIn(tween(90)) + scaleIn(tween(760, 0, Settle), initialScale = s, transformOrigin = still)
+    val go = fadeOut(tween(420, 120)) + scaleOut(tween(760, 0, Settle), targetScale = 0.94f)
+    return ContentTransform(come, go, targetContentZIndex = 1f, sizeTransform = SizeTransform(clip = false) { _, _ -> tween(SONG_TURN_MS, 0, Settle) })
+}
+
 /**
  * Neon Tokyo OS: the sleeve on its way between Now Playing and the resting screen: it travels from
  * one place to the other instead of fading out here and in there.

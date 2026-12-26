@@ -61,11 +61,12 @@ internal object YtNewMusic {
      * What of [records] (each with its shelf's word, "Album" or "Single") is new since [was]: all that
      * wasn't there, and not an old record that came up on the page now (its year, where it says one,
      * this or the last); at the first look (null, or one that found no records) the newest of each
-     * kind, when it is from [year].
+     * kind, when it is from [year] ([turn]: or from the one before, the first two months of a year, when
+     * December's records are still the new ones).
      */
-    internal fun fresh(records: List<Pair<String, YtVideo>>, was: Look?, year: Int): List<Pair<String, YtVideo>> =
+    internal fun fresh(records: List<Pair<String, YtVideo>>, was: Look?, year: Int, turn: Boolean = false): List<Pair<String, YtVideo>> =
         if (was != null && was.ids.isNotEmpty()) records.filter { it.second.id !in was.ids && (yearOf(it.second) ?: year) >= year - 1 }.take(3)
-        else records.groupBy { it.first }.values.mapNotNull { l -> l.firstOrNull() }.filter { yearOf(it.second) == year }
+        else records.groupBy { it.first }.values.mapNotNull { l -> l.firstOrNull() }.filter { r -> yearOf(r.second).let { it == year || turn && it == year - 1 } }
 
     private fun yearOf(v: YtVideo): Int? = YEAR.find(v.subtitle)?.value?.toIntOrNull()
 
@@ -82,6 +83,7 @@ internal object YtNewMusic {
         val due = who().filter { (id, _) -> now - (had[id]?.at ?: 0L) > LOOK_MS }.sortedBy { had[it.first]?.at ?: 0L }.take(AT_ONCE)
         if (due.isEmpty()) return false
         val year = Calendar.getInstance().get(Calendar.YEAR)
+        val turn = Calendar.getInstance().get(Calendar.MONTH) < Calendar.MARCH
         var some = 0
         var pages = 0
         for ((id, name) in due) {
@@ -93,7 +95,7 @@ internal object YtNewMusic {
                 pages++
                 val records = page.shelves.mapNotNull { r -> (if (r.title.contains("album", true)) "Album" else if (r.title.contains("single", true)) "Single" else null)?.let { w -> r.items.filter { it.id.startsWith("MPRE") }.map { w to it } } }.flatten().distinctBy { it.second.id }
                 val was = looks()[id]
-                val new = fresh(records, was, year)
+                val new = fresh(records, was, year, turn)
                 if (new.isNotEmpty()) some += new.size
                 keep(id, Look(System.currentTimeMillis(), was?.ids.orEmpty() + records.map { it.second.id }), new.map { (w, v) -> card(w, v, name, was?.ids?.isNotEmpty() == true, id) })
             }

@@ -98,6 +98,7 @@ import com.lumera.app.youtube.YtRow
 import com.lumera.app.youtube.YtSettings
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /**
  * Search, laid out as YouTube's own TV app does it: a keyboard on the left that the remote types
@@ -170,7 +171,8 @@ fun YtSearch(
     // focus. Just passing over Search in the menu leaves the focus in the menu.
     val ask by model.searchFocus.collectAsState()
     LaunchedEffect(ask) {
-        if (channel != null) { place.settle(keyRequesters[lastKey], 180); return@LaunchedEffect }
+        // (the history opens on the last thing watched: below, once it is there)
+        if (channel != null) { if (!inPast || query.isNotBlank() || place?.back == true) place.settle(keyRequesters[lastKey], 180); return@LaunchedEffect }
         if (ask != 0L && System.nanoTime() - ask < 2_000_000_000L) { delay(180); focusKeyboard() }
     }
 
@@ -240,6 +242,9 @@ fun YtSearch(
     // (the history by its days before a letter is typed, then what the words find in it)
     var pastPick by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.lumera.app.youtube.OwnSearch.Past.All) }
     var pastLooked by remember { mutableStateOf(false) }
+    // (signed in, page after page of it comes: nothing is missing in it before the last; critic, 26 Dec, round 3)
+    val pastBusy = inPast && model.pastBusy.collectAsState().value
+    val pastSize = if (inPast) model.past.collectAsState().value.size else 0
     var pastFound by remember { mutableStateOf<com.lumera.app.youtube.Feed?>(null) }
     if (inPast) {
         val all by model.past.collectAsState()
@@ -293,6 +298,10 @@ fun YtSearch(
     fun said(all: List<String>) {
         val first = all.firstOrNull { it.isNotBlank() }?.trim() ?: return
         if (!com.lumera.app.os.NeonOs.active || channel != null) { go(first); return }
+        // (said of the answer that stands there, "only the long ones": the same words, narrowed)
+        // (by what it was most likely, not by any of its other readings: a guess at the bottom of the
+        // list narrowed the answer that stood there, and the words said were never searched for)
+        if (model.narrow(first)) { landOnResults = true; return }
         val asked = com.lumera.app.youtube.YtAsk.read(first, model.searchMusic.value)
         alsoHeard = asked.words to all.drop(1).map { com.lumera.app.youtube.YtAsk.read(it, model.searchMusic.value).words }.filter { it.isNotBlank() && !it.equals(asked.words, true) }.distinctBy { it.lowercase() }.take(3)
         model.searchFilter.value = asked.filters.fold(0) { set, one -> mixFilter(set, one) }
@@ -310,10 +319,22 @@ fun YtSearch(
     // Neon Tokyo OS: the phone's keyboard types into the search while it shows (its Go searches)
     // (and again once a playlist's name, typed over the page, has been the one to take the words)
     androidx.compose.runtime.key(YtNaming.closed) { com.lumera.app.remote_input.phone.PhoneTypes(query, hint = if (inPast) "Search your history" else if (channel != null) "Search ${channel.title}" else "Search YouTube", app = "YouTube", onSubmit = { go(query) }) { setQuery(it) } }
+    // (the history opened: on the newest picture in it, the keys one step to the left; critic, 26 Dec, round 3)
+    if (inPast) LaunchedEffect(Unit) {
+        if (query.isNotBlank() || place?.back == true) return@LaunchedEffect
+        kotlinx.coroutines.withTimeoutOrNull(1_400) { androidx.compose.runtime.snapshotFlow { own.isNotEmpty() }.first { it } }
+        place?.first = keyRequesters[0]
+        repeat(if (own.isEmpty()) 0 else 12) {
+            if (resultsFocused) { place?.settled = true; return@LaunchedEffect }
+            runCatching { firstResult.requestFocus() }
+            delay(80)
+        }
+        if (!resultsFocused) place.settle(keyRequesters[lastKey])
+    }
     val haveResults = results.rows.isNotEmpty() && !results.loading
     // (Neon Tokyo OS: this TV's own finds are an answer too, and so is an empty one, whose button is
     // the way on; asked for until it holds: a suggestion chosen left the focus on its line; critic, 26 Dec)
-    val arrived = if (!com.lumera.app.os.NeonOs.active) haveResults else query.isNotBlank() && ((ownFor == query.trim() && (own.isNotEmpty() || inPast)) || (!results.loading && (haveResults || (channel == null && model.searchedFor == query.trim()))))
+    val arrived = if (!com.lumera.app.os.NeonOs.active) haveResults else query.isNotBlank() && ((ownFor == query.trim() && (own.isNotEmpty() || (inPast && (!pastBusy || pastFound?.rows?.isNotEmpty() == true)))) || (!results.loading && (haveResults || (channel == null && model.searchedFor == query.trim()))))
     LaunchedEffect(arrived, landOnResults) {
         if (!arrived || !landOnResults) return@LaunchedEffect
         // (held for two rounds it is there to stay, and whoever goes up from it now is left in peace)
@@ -333,7 +354,8 @@ fun YtSearch(
     }
 
     // Back from the results goes to the keyboard first, as on YouTube; Back there leaves Search
-    BackHandler(enabled = resultsFocused) { focusKeyboard() }
+    // (the history opens on its pictures, with nothing typed: Back leaves it at once)
+    BackHandler(enabled = resultsFocused && !(inPast && query.isBlank())) { focusKeyboard() }
 
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.let { said(it) }
@@ -373,6 +395,9 @@ fun YtSearch(
                 if (e.key == Key.Backspace) { setQuery(query.dropLast(1)); return@onPreviewKeyEvent true }
                 val c = e.nativeKeyEvent.unicodeChar
                 if (c == 0 || Character.isISOControl(c)) return@onPreviewKeyEvent false
+                // (from among the results the focus comes along at once: the card it stood on goes with the
+                // first letter, and the letters after it were heard by nothing; run 827)
+                if (com.lumera.app.os.NeonOs.active && resultsFocused) focusKeyboard()
                 setQuery(query + String(Character.toChars(c)))
                 true
             }
@@ -390,7 +415,7 @@ fun YtSearch(
             if (v == null) Spacer(Modifier.fillMaxWidth().height(1.dp))
             else Column(Modifier.fillMaxWidth()) {
                 Text(remember(v.title) { if (v.playable) playerTitle(v.title) else v.title }, style = Yt.body(21.sp, Yt.Text, FontWeight.SemiBold).copy(lineHeight = 27.sp), maxLines = 4, overflow = TextOverflow.Ellipsis)
-                val facts = remember(v) { if (v.kind == YtVideo.Kind.Channel) v.subtitle else com.lumera.app.youtube.HomeLead.facts(v) }
+                val facts = remember(v) { if (v.kind == YtVideo.Kind.Channel) v.subtitle else com.lumera.app.youtube.HomeLead.facts(v).replace(WHOLE, "\u00A0") }
                 if (facts.isNotBlank()) Text(facts, style = Yt.body(15.sp, Yt.Muted).copy(lineHeight = 21.sp), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             }
         }
@@ -467,7 +492,7 @@ fun YtSearch(
             }
         }
         }
-        Spacer(Modifier.width(24.dp))
+        Spacer(Modifier.width(if (com.lumera.app.os.NeonOs.active) 14.dp else 24.dp))
         // ── Right: the results, live ──
         Column(
             Modifier
@@ -478,7 +503,7 @@ fun YtSearch(
             // Neon Tokyo OS: a channel's own search says whose it is, its picture and name over the
             // results (looks critic round 7: nothing but the hint told it from the whole of YouTube)
             if (com.lumera.app.os.NeonOs.active && channel != null) ChannelScope(channel, inPast)
-            if (inPast) Row(Modifier.padding(start = 6.dp, bottom = 10.dp).onFocusChanged { chipsHeld = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (inPast) Row(Modifier.padding(start = RESULTS_IN, bottom = 10.dp).onFocusChanged { chipsHeld = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.lumera.app.youtube.OwnSearch.Past.entries.forEach { k -> FilterChip(k.word, on = k == pastPick) { pastPick = k } }
             }
             // Neon Tokyo OS: what kind of result, how new, how long, as YouTube's own filters
@@ -493,8 +518,26 @@ fun YtSearch(
                     }
                 }
             }
+            // (the words are a channel's own name: it stands first, its three newest under it. One searched
+            // for a channel and met everybody's clips of it; critic, 26 Dec, round 3)
+            var named by remember { mutableStateOf<Pair<YtVideo, List<YtVideo>>?>(null) }
+            if (com.lumera.app.os.NeonOs.active && channel == null && !forMusic) {
+                val filterNow by model.searchFilter.collectAsState()
+                LaunchedEffect(results.rows, query, filterNow) {
+                    val ask = com.lumera.app.youtube.OwnSearch.plain(query).replace(" ", "")
+                    val who = if (ask.length < 3 || filterNow != 0) null else results.rows.asSequence().flatMap { it.items.asSequence() }
+                        .firstOrNull { it.kind == YtVideo.Kind.Channel && it.channelId != null && com.lumera.app.youtube.OwnSearch.plain(it.title).replace(" ", "") == ask }
+                    if (who == null) { named = null; return@LaunchedEffect }
+                    // (asked again where the last ask was cut off by the answer's next part)
+                    if (named?.first?.channelId != who.channelId) named = who to emptyList()
+                    else if (named?.second?.isNotEmpty() == true) return@LaunchedEffect
+                    val new = com.lumera.app.youtube.YtEngine.channelUploads(who.channelId!!)?.items.orEmpty().filter { it.playable && !it.isUpcoming && it.id !in com.lumera.app.youtube.HomeRows.dropped }.take(3)
+                    android.util.Log.i("NeonYouTube", "search: the channel ${who.title.take(30)} first, ${new.size} new from it")
+                    if (new.size == 3) named = who to new
+                }
+            }
             // (a channel's: the videos named by the words first, its Shorts in a row of their own under them)
-            val (found, shorts) = remember(results, channel, pastFound, query.isBlank()) { if (inPast) (pastFound?.takeIf { query.isNotBlank() } ?: com.lumera.app.youtube.Feed()) to null else if (channel == null || !com.lumera.app.os.NeonOs.active) results to null else com.lumera.app.youtube.HomeRows.inChannel(results, query) }
+            val (found, shorts) = remember(results, channel, pastFound, pastBusy, own.isEmpty(), query.isBlank()) { if (inPast) ((pastFound?.takeIf { query.isNotBlank() } ?: com.lumera.app.youtube.Feed()).copy(loading = pastBusy && (query.isNotBlank() || own.isEmpty()))) to null else if (channel == null || !com.lumera.app.os.NeonOs.active) results to null else com.lumera.app.youtube.HomeRows.inChannel(results, query) }
             Box(Modifier.weight(1f)) {
                 SearchResults(
                     results = found,
@@ -511,6 +554,8 @@ fun YtSearch(
                     music = forMusic,
                     under = if (com.lumera.app.os.NeonOs.active && channel == null) filterWords(model.searchFilter.collectAsState().value, forMusic) else "",
                     past = if (inPast) (if (pastPick == com.lumera.app.youtube.OwnSearch.Past.All) "" else pastPick.word) else null,
+                    pastSize = pastSize,
+                    lead = named,
                     onUnfiltered = {
                         if (inPast) { model.searchEverywhere(query.trim()); return@SearchResults }
                         android.util.Log.i("NeonYouTube", "search: without filters")
@@ -541,7 +586,7 @@ private const val PAST_DAYS = 30
 @Composable
 private fun ChannelScope(channel: com.lumera.app.youtube.YtScreen.ChannelSearch, past: Boolean = false) {
     val who = channel.title.trim()
-    Row(Modifier.padding(start = 6.dp, top = 6.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(start = RESULTS_IN, top = 6.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(40.dp).clip(CircleShape)
                 .background(
@@ -646,7 +691,7 @@ private fun SearchFilters(chosen: Int, music: Boolean = false, onPick: (Int) -> 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         // (Neon Tokyo OS: the chips run out under a soft fade at the right, not a hard cut: looks
         // critic round 6; room at the end so the last chip comes out of it)
-        contentPadding = PaddingValues(start = 6.dp, end = if (com.lumera.app.os.NeonOs.active) 56.dp + SEARCH_END else 6.dp),
+        contentPadding = PaddingValues(start = if (com.lumera.app.os.NeonOs.active) RESULTS_IN else 6.dp, end = if (com.lumera.app.os.NeonOs.active) 56.dp + SEARCH_END else 6.dp),
         modifier = Modifier
             // (Neon Tokyo OS: the chips run on to the screen's very edge, past the page's own end
             // line, and fade there: they stopped in a hard cut 50 dp short of it; whole-OS critic round 53)
@@ -701,7 +746,9 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
 private const val KEY_COUNT = 32 + 6
 
 /** Neon Tokyo OS: the search page's own end line, off the screen's right edge. */
-private val SEARCH_END = 55.dp
+private val SEARCH_END = 45.dp
+/** Neon Tokyo OS: how far in the results stand, on both sides, for the ring round the card in focus. */
+private val RESULTS_IN = 16.dp
 
 /** What you typed, YouTube's red caret after it; becomes a real text field for the system keyboard. */
 @Composable
@@ -933,6 +980,9 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
 
 private val GAP_BEFORE_MARK = Regex("\\s+([:;,!?])")
 
+/** A number and what it counts, which a line never parts: "1 h" stood over "5 min". */
+private val WHOLE = Regex("(?<=\\d) (?=(?:h|min|views|view)\\b)|(?<=\\d h) (?=\\d)")
+
 /** A focused suggestion's whole line running on slowly, from a pause, with a gap before it comes round. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun Modifier.suggestionRuns(): Modifier = basicMarquee(
@@ -965,6 +1015,62 @@ private fun hits(rows: List<YtRow>): List<Hit> {
     return out
 }
 
+/**
+ * YouTube's answer with what the words name first: a channel by its own name with its newest right
+ * under it ([lead]), or the very episode asked for ("harbour days part 7"), which lay among the
+ * others of its show (critic, 26 Dec, round 3).
+ */
+private fun ordered(all: List<Hit>, query: String, lead: Pair<YtVideo, List<YtVideo>>?): List<Hit> {
+    if (lead != null) {
+        val (who, new) = lead
+        val row = all.firstOrNull { it.video.key == who.key }?.row ?: return all
+        val ids = new.mapTo(HashSet()) { it.id }
+        val own = YtRow(who.title, new, null, 0)
+        return listOf(Hit.Channel(who, row)) + new.map { Hit.Card(it, own) } + all.filter { it.video.key != who.key && it.video.id !in ids }
+    }
+    val asked = episodeAsked(query) ?: return all
+    // (among the first of them only: one from a later part would come in over what is being read)
+    val (named, others) = all.take(FIRST_HITS).partition { h -> h is Hit.Card && h.video.kind == YtVideo.Kind.Video && isEpisode(h.video.title, asked) }
+    return if (named.isEmpty()) all else named + others + all.drop(FIRST_HITS)
+}
+
+/** How many of YouTube's hits its first answer holds. */
+private const val FIRST_HITS = 20
+
+/** The episode [query] asks for by its number, null: none, or a number alone. */
+internal fun episodeAsked(query: String): com.lumera.app.youtube.YtSeries.Episode? =
+    com.lumera.app.youtube.YtSeries.of(query.trim())?.takeIf { it.show.length >= 3 }
+
+/** Whether [title] is the episode [asked] for: its number, its season when one was said, and its show's name. */
+internal fun isEpisode(title: String, asked: com.lumera.app.youtube.YtSeries.Episode): Boolean {
+    val e = com.lumera.app.youtube.YtSeries.of(title) ?: return false
+    if (e.number != asked.number || (asked.season > 0 && e.season != asked.season)) return false
+    return com.lumera.app.youtube.OwnSearch.plain(asked.show) in com.lumera.app.youtube.OwnSearch.plain(title).replace(" ", "")
+}
+
+/**
+ * YouTube Music's answer as its own shelves, albums right after what the words name: poured into one
+ * grid, a record searched for by its name lay far under twenty songs (critic of an evening with
+ * music, round 3). Where a song is what was named, the songs come first.
+ */
+internal fun musicShelves(rows: List<YtRow>): List<YtRow> {
+    // (YouTube's own hits after them, those not there already, in rows that go on growing)
+    val (theirs, own) = rows.partition { it.raw != null }
+    val shown = own.flatMapTo(HashSet()) { r -> r.items.map { it.id } }
+    val others = theirs.map { r -> r.copy(title = r.title.ifBlank { "On YouTube" }, items = r.items.filter { !it.isShorts && it.id !in shown }) }
+    val top = own.firstOrNull { it.title == "Top result" }
+    val song = top?.items?.firstOrNull()?.kind == YtVideo.Kind.Music
+    return own.sortedBy { r ->
+        when {
+            r === top -> 0
+            r.title == "Songs" -> if (song) 1 else 4
+            r.title == "Albums" -> 2
+            r.title == "Artists" -> 3
+            else -> 5
+        }
+    }.plus(others).filter { it.items.isNotEmpty() }
+}
+
 @Composable
 private fun SearchResults(
     results: com.lumera.app.youtube.Feed,
@@ -989,28 +1095,63 @@ private fun SearchResults(
     /** Neon Tokyo OS: the same words searched for without them */
     onUnfiltered: () -> Unit = {},
     /** Neon Tokyo OS: it is the history that is looked through, narrowed to this ("": all of it); null: it isn't */
-    past: String? = null
+    past: String? = null,
+    /** Neon Tokyo OS: ... and how many it holds */
+    pastSize: Int = 0,
+    /** Neon Tokyo OS: the channel whose name the words are, and its newest: first in the answer */
+    lead: Pair<YtVideo, List<YtVideo>>? = null
 ) {
     // (never "No results on YouTube" for "Live" of today: the filters are what is in the way)
     val filtered = under.isNotEmpty() && !results.unanswered
-    val hits = remember(results.rows) { hits(results.rows) }
+    val hits = remember(results.rows, lead, query) { hits(results.rows).let { if (com.lumera.app.os.NeonOs.active && past == null) ordered(it, query, lead) else it } }
+    // (each its own key wherever it stands: the channel's newest come in over what is in focus)
+    val hitKeys = remember(hits) {
+        if (com.lumera.app.os.NeonOs.active) countedKeys(hits.map { it.video.key }) else hits.mapIndexed { i, h -> "${h.video.key}#$i" }
+    }
     val grid = rememberLazyGridState()
+    val shelves = androidx.compose.foundation.lazy.rememberLazyListState()
+    val days = rememberLazyGridState()
+    // (YouTube Music's whole answer in its own shelves; under one of its chips it is one list, and a grid)
+    // (from the first of it: the grid giving way to the shelves as the answer came threw the focus away)
+    val inShelves = com.lumera.app.os.NeonOs.active && music && under.isEmpty() && past == null
+    val ofMusic = remember(results.rows, inShelves) { if (inShelves) musicShelves(results.rows) else emptyList() }
+    // (the first of the Top result large, the rest of it right under, with no name of their own)
+    val best = ofMusic.firstOrNull()?.takeIf { it.title == "Top result" }
+    val shelvesUnder = remember(ofMusic) { if (best == null) ofMusic else listOfNotNull(best.copy(title = "", items = best.items.drop(1)).takeIf { it.items.isNotEmpty() }) + ofMusic.drop(1) }
+    val shelfKeys = remember(shelvesUnder) { com.lumera.app.youtube.HomeRows.keys(shelvesUnder) }
+    LaunchedEffect(ofMusic) { if (ofMusic.isNotEmpty()) android.util.Log.i("NeonYouTube", "search shelves: ${ofMusic.joinToString { r -> "${r.title} ${r.items.size}" }}") }
+    // (room for the whole ring round a card at the page's side: it was sliced; looks critic round 66, m-171)
+    val inset = if (com.lumera.app.os.NeonOs.active) RESULTS_IN else 6.dp
     // One of this TV's rows, or the songs, across the grid and its own way to the side
     val shelf: @Composable (YtRow, Boolean, FocusRequester?) -> Unit = { row, square, first ->
-        androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides 6.dp) {
-            YtRowView(row, onOpen = { v, r -> open(v, r, v.kind == YtVideo.Kind.Music) }, onFocused = onFocused, onNeedMore = {}, square = square, firstRequester = first)
+        androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides inset) {
+            YtRowView(row, onOpen = { v, r -> open(v, r, v.kind == YtVideo.Kind.Music) }, onFocused = onFocused, onNeedMore = onNeedMore, square = square, firstRequester = first)
         }
     }
     fun allSongs(r: YtRow) = r.items.all { it.kind == YtVideo.Kind.Music }
     // New words, new answer: back to its top (a next page keeps the first hit, so it stays put)
     // (and to this TV's own finds, when they come over an answer already there)
     // (come back to, the answer is the same one: it stays where it stood)
+    // (by YouTube's own first hit: a channel put before it, a moment after, threw one back to the top)
     var answer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(hits.firstOrNull()?.video?.key, if (query.isBlank()) null else own.firstOrNull()?.title) {
-        val now = "${hits.firstOrNull()?.video?.key}|${if (query.isBlank()) null else own.firstOrNull()?.title}"
+    val firstHit = if (com.lumera.app.os.NeonOs.active) results.rows.firstNotNullOfOrNull { it.items.firstOrNull() }?.key else hits.firstOrNull()?.video?.key
+    LaunchedEffect(firstHit, if (query.isBlank()) null else own.firstOrNull()?.title) {
+        val now = "$firstHit|${if (query.isBlank()) null else own.firstOrNull()?.title}"
         if (now == answer) return@LaunchedEffect
         answer = now
         if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0)
+        if (shelves.firstVisibleItemIndex > 0) shelves.scrollToItem(0)
+    }
+    // (and what came in over the first hit is seen by whoever still stands at the top: the grid holds
+    // on to the card it had there, and the new ones lay over the edge)
+    val topHit = hitKeys.firstOrNull()
+    val topWas = remember { arrayOfNulls<String>(1) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(topHit) {
+        val was = topWas[0]
+        topWas[0] = topHit
+        if (was == null || topHit == null || was == topHit) return@LaunchedEffect
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+        if (grid.firstVisibleItemIndex > 0 && grid.layoutInfo.visibleItemsInfo.firstOrNull()?.key == was) grid.scrollToItem(0)
     }
     // (words typed and not asked for yet are waited for, not said to have found nothing)
     val waiting = results.loading || (!asked && (past != null || query.trim().length >= 2))
@@ -1022,11 +1163,50 @@ private fun SearchResults(
         query.isBlank() || !asked -> 2
         else -> 3
     }
+    // Under this TV's own finds: the answer on its way, or none
+    val rest: @Composable () -> Unit = {
+        if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
+        // (this TV's own finds stay, YouTube's answer said under them: they came and went
+        // again when YouTube failed or found nothing; function critic round 44)
+        else if (asked) Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (filtered) "Nothing on YouTube under $under" else results.error ?: "YouTube found nothing more", style = Yt.body(16.sp, Yt.Muted))
+            if (filtered) TextChip("Search without filters", lit = false, modifier = Modifier.padding(top = 14.dp)) { onUnfiltered() }
+            else if (results.error != null && onRetry != null) TextChip("Try again", lit = false, modifier = Modifier.padding(top = 14.dp)) { onRetry() }
+        }
+    }
     AnimatedContent(state, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "results") { s ->
         when (s) {
             1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+            // (the history, nothing typed: its days under each other, three to a line. A row for each day
+            // was one picture wide on most of them; critic, 26 Dec, round 3)
+            4 -> if (past != null) {
+                // (each card its own key, over all the days: one taken out hands the focus to the next)
+                val cards = remember(own) { countedKeys(own.flatMap { d -> d.items.map { it.key } }) }
+                val names = remember(own) { countedKeys(own.map { "day:${it.title}" }) }
+                val from = remember(own) { own.runningFold(0) { n, d -> n + d.items.size } }
+                val heir = remember { Heir() }
+                LaunchedEffect(cards) { heir.handOver(cards) }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3), state = days, modifier = Modifier.fillMaxSize().onFocusChanged { heir.focus(it.hasFocus) }.ytFootFade { true },
+                    contentPadding = PaddingValues(top = 20.dp, bottom = 150.dp, start = inset, end = inset),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    own.forEachIndexed { d, day ->
+                        item(key = names[d], span = { GridItemSpan(maxLineSpan) }) {
+                            Text(day.title, style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1, modifier = Modifier.padding(top = if (d == 0) 0.dp else 6.dp))
+                        }
+                        itemsIndexed(day.items, key = { i, _ -> cards[from[d] + i] }) { i, v ->
+                            val at = from[d] + i
+                            val m = if (at == 0) Modifier.focusRequester(firstRequester) else Modifier
+                            androidx.compose.runtime.CompositionLocalProvider(LocalYtAccountRow provides day.takeIf { it.list != null }, LocalYtPlaceRow provides day.title) {
+                                YtCard(v, onClick = { open(v, day, false) }, onFocused = { heir.held(cards[at], at); onFocused(v) }, modifier = if (at == heir.at) m.focusRequester(heir.spot) else m, fill = true)
+                            }
+                        }
+                    }
+                }
+            }
             // (nothing typed yet: the latest watched and heard here, to find again without a word)
-            4 -> YtRowsPivot(at = 24.dp) {
+            else YtRowsPivot(at = 24.dp) {
                 androidx.compose.foundation.lazy.LazyColumn(
                     Modifier.fillMaxSize().ytFootFade { true },
                     contentPadding = PaddingValues(top = 12.dp, bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -1043,7 +1223,8 @@ private fun SearchResults(
                 // (the history that holds nothing by those words: on to all of YouTube with them)
                 if (past != null) {
                     Text(
-                        if (query.isBlank() && past.isEmpty()) "Nothing watched yet" else if (query.isBlank()) "Nothing here under \u201C$past\u201D" else "Nothing you\u2019ve watched by that name" + if (past.isEmpty()) "" else " under \u201C$past\u201D",
+                        if (query.isBlank() && past.isEmpty()) "Nothing watched yet" else if (query.isBlank()) "Nothing here under \u201C$past\u201D"
+                        else if (pastSize > 1) "Not among the last $pastSize you watched" + (if (past.isEmpty()) "" else ", under \u201C$past\u201D") else "Nothing you\u2019ve watched by that name",
                         style = Yt.body(18.sp, Yt.Text, FontWeight.Medium)
                     )
                     if (query.isNotBlank()) TextChip("Search all of YouTube", lit = true, modifier = Modifier.padding(top = 16.dp).focusRequester(firstRequester)) { onUnfiltered() }
@@ -1055,7 +1236,30 @@ private fun SearchResults(
                 else if (results.error != null && onRetry != null) TextChip("Try again", lit = true, modifier = Modifier.padding(top = 16.dp)) { onRetry() }
                 else Text(osEn("Prova andra ord, eller kolla stavningen", "Try other words, or check the spelling"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
             }
-            else -> YtRowsPivot(at = 24.dp) {
+            else -> if (inShelves) YtRowsPivot(at = 24.dp) {
+                val mine = if (query.isBlank()) emptyList() else own
+                androidx.compose.foundation.lazy.LazyColumn(
+                    Modifier.fillMaxSize().ytFootFade { true }, state = shelves,
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    items(mine.size, key = { "own:${mine[it].title}" }) { i -> shelf(mine[i], allSongs(mine[i]), if (i == 0) firstRequester else null) }
+                    if (ofMusic.isEmpty()) item(key = "wait") { rest() }
+                    if (best != null) item(key = "top-result") {
+                        Column(Modifier.padding(horizontal = inset)) {
+                            Text(best.title, style = YtType.rowTitle(16.sp).copy(color = Yt.Text), modifier = Modifier.padding(bottom = 10.dp))
+                            val v = best.items.first()
+                            YtTopResult(v, if (mine.isEmpty()) firstRequester else null, onOpen = { open(v, best, v.kind == YtVideo.Kind.Music) }, onFocused = { onFocused(v) })
+                            // (another answer has its own: the last one's songs stood under it until read anew)
+                            androidx.compose.runtime.key(v.id) { YtTopSongs(v, onOpen = { s, r -> open(s, r, true) }, onFocused = onFocused) }
+                        }
+                    }
+                    items(shelvesUnder.size, key = { shelfKeys[it] }) { i ->
+                        val r = shelvesUnder[i]
+                        // (sleeves and faces stand square and round, music videos as the wide pictures they are)
+                        shelf(r, r.items.count { it.kind == YtVideo.Kind.Channel || it.thumb?.contains("googleusercontent.com") == true } * 2 >= r.items.size, if (i == 0 && best == null && mine.isEmpty()) firstRequester else null)
+                    }
+                }
+            } else YtRowsPivot(at = 24.dp) {
                 // (Neon Tokyo OS: an answer of albums, playlists or songs alone, each with its square
                 // sleeve, stands as square sleeves four to a line, as YouTube Music lays them: looks
                 // critic round 11 found sleeves in wide cards on a wash)
@@ -1069,7 +1273,7 @@ private fun SearchResults(
                     // channel and music answers showed none; looks critic round 24, m-106/m-109)
                     modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytFootFade { true } else Modifier,
                     // room under the last row for the mini player
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 150.dp, start = 6.dp, end = 6.dp),
+                    contentPadding = PaddingValues(top = if (com.lumera.app.os.NeonOs.active) 20.dp else 8.dp, bottom = 150.dp, start = inset, end = inset),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
@@ -1080,7 +1284,7 @@ private fun SearchResults(
                         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val cell = (maxWidth - 32.dp) / 3
                             androidx.compose.runtime.CompositionLocalProvider(LocalYtCardWidth provides cell.takeIf { com.lumera.app.os.NeonOs.active }) {
-                                Box(Modifier.outOfGrid(6.dp)) { shelf(r, allSongs(r), if (n == 0) firstRequester else null) }
+                                Box(Modifier.outOfGrid(inset)) { shelf(r, allSongs(r), if (n == 0) firstRequester else null) }
                             }
                         }
                     } }
@@ -1089,14 +1293,7 @@ private fun SearchResults(
                         Text(if (music) "On YouTube Music" else "On YouTube", style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1)
                     }
                     if (hits.isEmpty() && shorts == null) item(key = "wait", span = { GridItemSpan(maxLineSpan) }) {
-                        if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
-                        // (this TV's own finds stay, YouTube's answer said under them: they came and went
-                        // again when YouTube failed or found nothing; function critic round 44)
-                        else if (asked) Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (filtered) "Nothing on YouTube under $under" else results.error ?: "YouTube found nothing more", style = Yt.body(16.sp, Yt.Muted))
-                            if (filtered) TextChip("Search without filters", lit = false, modifier = Modifier.padding(top = 14.dp)) { onUnfiltered() }
-                            else if (results.error != null && onRetry != null) TextChip("Try again", lit = false, modifier = Modifier.padding(top = 14.dp)) { onRetry() }
-                        }
+                        rest()
                     }
                     // (the songs after YouTube's first two lines, whole lines on both sides of them)
                     var cells = 0
@@ -1125,20 +1322,20 @@ private fun SearchResults(
                     }
                     itemsIndexed(
                         hits.subList(0, cut),
-                        key = { i, h -> "${h.video.key}#$i" },
+                        key = { i, _ -> hitKeys[i] },
                         span = { _, h -> if (h is Hit.Channel) GridItemSpan(maxLineSpan) else GridItemSpan(1) }
                     ) { i, h -> one(i, h) }
                     if (cut < hits.size || (songs != null && !sleeves)) {
-                        songs?.let { r -> item(key = "songs", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.outOfGrid(6.dp)) { shelf(r, true, null) } } }
+                        songs?.let { r -> item(key = "songs", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.outOfGrid(inset)) { shelf(r, true, null) } } }
                         itemsIndexed(
                             hits.subList(cut, hits.size),
-                            key = { i, h -> "${h.video.key}#${cut + i}" },
+                            key = { i, _ -> hitKeys[cut + i] },
                             span = { _, h -> if (h is Hit.Channel) GridItemSpan(maxLineSpan) else GridItemSpan(1) }
                         ) { i, h -> one(cut + i, h) }
                     }
                     if (shorts != null) item(key = "shorts", span = { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.outOfGrid(6.dp)) {
-                            androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides 6.dp) {
+                        Box(Modifier.outOfGrid(inset)) {
+                            androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides inset) {
                                 YtRowView(shorts, onOpen = { v, r -> open(v, r, false) }, onFocused = onFocused, onNeedMore = {}, vertical = true, firstRequester = if (hits.isEmpty() && mine.isEmpty()) firstRequester else null)
                             }
                         }

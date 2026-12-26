@@ -20,6 +20,26 @@ class HomeRowsTest {
     }
 
     @Test
+    fun aLaterRowGivesUpWhatAnEarlierOneShows() {
+        val begun = row("Continue watching", v("a", 40))
+        val rows = listOf(begun, row("Trains", v("a"), v("b"), v("c")), row("Boats", v("b"), v("d"), v("e"), v("f"), v("g")), row("Few", v("c"), v("h"), v("i")))
+        val out = HomeRows.once(rows, listOf(begun))
+        // (what is begun stays in its row too, for Back to land on; a row of three stays as it came)
+        assertEquals(listOf("a", "b", "c"), out[1].items.map { it.id })
+        assertEquals(listOf("d", "e", "f", "g"), out[2].items.map { it.id })
+        assertEquals(3, out[3].items.size)
+    }
+
+    @Test
+    fun aFilmForSaleIsToldByItsLine() {
+        fun said(channel: String, line: String) = HomeRows.forSale(v("x").copy(channel = channel, subtitle = line))
+        assertTrue(said("", "Drama \u2022 1980"))
+        assertTrue(said("Action & adventure", "1994"))
+        assertTrue(!said("Harbour Days", "12K views \u2022 3 years ago"))
+        assertTrue(!said("Ola Berg", ""))
+    }
+
+    @Test
     fun shortsFetchedApartWhenTheFeedHasNone() {
         val feed = listOf(row("A", v("a")), row("B", v("b")))
         val out = HomeRows.arrange(feed, HomeExtras(shorts = row("Shorts från YouTube", v("s", shorts = true))))

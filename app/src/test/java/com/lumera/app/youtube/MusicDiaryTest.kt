@@ -34,6 +34,22 @@ class MusicDiaryTest {
     }
 
     @Test
+    fun aSongsLifeHereIsAWordWhenThereIsOne() {
+        val now = at(2026, 12, 26, 21)
+        val lately = sitting(now - 3 * hour, 40, first = 100)
+        val old = sitting(at(2026, 9, 5, 20), 20) + sitting(at(2025, 3, 5, 20), 10, first = 50)
+        val all = (old + lately).sortedBy { it.at }
+        assertEquals("Last heard in September", MusicDiary.lifeOf(song(3).id, now, all, zone))
+        assertEquals("Last heard in March 2025", MusicDiary.lifeOf(song(52).id, now, all, zone))
+        assertEquals("New here", MusicDiary.lifeOf("nothingyet0", now, all, zone))
+        assertNull(MusicDiary.lifeOf(song(105).id, now, all, zone))
+        // (what plays now, counted already, is still new)
+        assertEquals("New here", MusicDiary.lifeOf(song(77).id, now, all + MusicDiary.Play(song(77), now - 2 * min, 1), zone))
+        // (a box heard only a few songs on says nothing of any)
+        assertNull(MusicDiary.lifeOf("nothingyet0", now, lately, zone))
+    }
+
+    @Test
     fun anEveningIsASittingWithMusicEnough() {
         val fri = at(2026, 12, 11, 20)
         val sat = at(2026, 12, 12, 19)

@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -405,11 +406,12 @@ private fun Modifier.accountFades(top: () -> Boolean, foot: () -> Boolean): Modi
 
 /** Neon Tokyo OS: a row that lets something go: OK once says so on the row, OK again does it. */
 @Composable
-private fun ClearRow(title: String, subtitle: String, again: String = "Press OK again to clear", onClear: () -> Unit) {
+private fun ClearRow(title: String, subtitle: String, again: String? = null, onClear: () -> Unit) {
     var armed by remember { mutableStateOf(false) }
     // (the ask lapses after a few seconds, as the party's End party does)
     LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4_000); armed = false } }
-    SettingRow(if (armed) again else title, if (armed) title else subtitle) {
+    // (the second press says what goes for good, not only its own name again: looks critic round 48)
+    SettingRow(if (armed) again ?: "Press OK again to clear" else title, if (armed) (if (again == null) "$title. This can\u2019t be undone" else title) else subtitle) {
         if (armed) { armed = false; onClear() } else armed = true
     }
 }
@@ -657,7 +659,7 @@ fun YtLinkPhoneScreen() {
             Column(
                 Modifier
                     .padding(top = if (os) 56.dp else 0.dp)
-                    .width(400.dp)
+                    .width(if (os) 500.dp else 400.dp)
                     .clip(RoundedCornerShape(26.dp))
                     .background(Color.White.copy(alpha = 0.07f))
                     .border(1.dp, Yt.Line, RoundedCornerShape(26.dp))
@@ -666,7 +668,7 @@ fun YtLinkPhoneScreen() {
             ) {
                 Text("TV CODE", style = YtType.eyebrow(12.sp))
                 Spacer(Modifier.height(18.dp))
-                Box(Modifier.height(132.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.height(if (os) 84.dp else 132.dp), contentAlignment = Alignment.Center) {
                     AnimatedContent(code, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "tvcode") { c ->
                         if (c == null) NeonSpinner() else LinkCodeTiles(c)
                     }
@@ -740,32 +742,33 @@ private fun CodeTiles(code: String, room: androidx.compose.ui.unit.Dp? = null) {
 }
 
 /**
- * The code, one tile per letter, dropping in one after the other: in groups of three (YouTube's
- * own "123 456 789 012"), two groups a line, so twelve figures stand large in the card.
+ * The code, one tile per letter, dropping in one after the other: three groups of four on one line
+ * (two lines of six read as two codes; whole-OS critic rounds 57 and 58).
  */
 @Composable
 private fun LinkCodeTiles(code: String) {
-    val groups = code.split(' ', '-').filter { it.isNotEmpty() }
+    val groups = code.filterNot { it == ' ' || it == '-' }.chunked(4)
     var at = 0
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        groups.chunked(2).forEach { line ->
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        // (never more on a line than the card has room for, should YouTube make them longer)
+        groups.chunked(3).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 line.forEach { group ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         group.forEach { ch ->
                             val i = at++
                             val drop = remember(code) { Animatable(0f) }
                             LaunchedEffect(code) { delay(i * 70L); drop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 300f)) }
                             Box(
                                 Modifier
-                                    .size(width = 44.dp, height = 60.dp)
+                                    .size(width = 30.dp, height = 54.dp)
                                     .graphicsLayer { alpha = drop.value.coerceIn(0f, 1f); translationY = -30.dp.toPx() * (1 - drop.value) }
-                                    .clip(RoundedCornerShape(11.dp))
+                                    .clip(RoundedCornerShape(9.dp))
                                     .background(Yt.Panel)
-                                    .border(1.dp, Yt.Line, RoundedCornerShape(11.dp)),
+                                    .border(1.dp, Yt.Line, RoundedCornerShape(9.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(ch.toString(), style = YtType.display(34.sp))
+                                Text(ch.toString(), style = YtType.display(32.sp))
                             }
                         }
                     }
@@ -786,7 +789,9 @@ private fun ScanLine(modifier: Modifier) {
 }
 
 /**
- * A small now-playing pill over the tabs while music plays, so the music is one press away.
+ * A small now-playing pill over the tabs while music plays, so the music is one press away. Neon Tokyo
+ * OS: it tells what song came on, for five seconds, and goes: the way to it is the sleeve in the
+ * page's head (one mark for what plays, not three: looks critic round 66).
  */
 @Composable
 fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
@@ -814,7 +819,20 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
         kotlinx.coroutines.delay(8_000)
         tip = false
     }
-    AnimatedVisibility(v != null && now.music, modifier = modifier, enter = fadeIn() + slideInHorizontally { it / 2 }, exit = fadeOut()) {
+    val os = com.lumera.app.os.NeonOs.active
+    var fresh by remember { mutableStateOf(!os) }
+    var told by remember { mutableStateOf<String?>(null) }
+    if (os) androidx.compose.runtime.LaunchedEffect(v?.id.takeIf { now.music }, tabsShown) {
+        // (once a song: each Back from a page told it again; code critic round 65)
+        fresh = false
+        if (!tabsShown || !now.music || v == null || v.id == told) return@LaunchedEffect
+        kotlinx.coroutines.delay(400)
+        fresh = true
+        kotlinx.coroutines.delay(5_000)
+        fresh = false
+        told = v.id
+    }
+    AnimatedVisibility(v != null && now.music && (fresh || tip), modifier = modifier, enter = fadeIn() + slideInHorizontally { it / 2 }, exit = fadeOut()) {
         var focused by remember { mutableStateOf(false) }
         val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "mini")
         Row(
@@ -824,12 +842,14 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
                 .background(Yt.Panel)
                 .border(1.5.dp, Color.White.copy(alpha = 0.12f + 0.88f * f), RoundedCornerShape(36.dp))
                 .onFocusChanged { focused = it.isFocused }
-                .clickable(remember { MutableInteractionSource() }, indication = null) { onOpen(YtScreen.NowPlaying) }
+                .then(if (os) Modifier else Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { onOpen(YtScreen.NowPlaying) })
                 .padding(8.dp)
                 .width(320.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage("https://i.ytimg.com/vi/${v?.id}/mqdefault.jpg", null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(48.dp).clip(CircleShape))
+            Box {
+                AsyncImage((if (os) v?.let { com.lumera.app.youtube.CoverArt.known(it) } else null) ?: "https://i.ytimg.com/vi/${v?.id}/mqdefault.jpg", null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(48.dp).clip(CircleShape))
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 CutText(now.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -837,7 +857,8 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
                 else Text(now.channel, style = Yt.body(12.sp, Yt.Muted), maxLines = 1)
             }
             QueueBadge(now.queued, Modifier.padding(end = 8.dp))
-            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Yt.Text, modifier = Modifier.padding(end = 10.dp).size(26.dp))
+            // (no button in the OS, so no button's mark)
+            if (!os) Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Yt.Text, modifier = Modifier.padding(end = 10.dp).size(26.dp))
         }
     }
 }

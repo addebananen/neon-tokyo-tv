@@ -244,7 +244,7 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .news { margin: 10px 16px 0; padding: 10px 6px 10px 14px; border-radius: 16px; background: rgba(62,240,255,.10); border: 1px solid rgba(62,240,255,.3); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; animation: rise .4s var(--spring) both; }
 .news span { flex: 1; min-width: 0; }
 .news .x { flex: none; width: 40px; height: 36px; font-size: 20px; color: var(--muted); }
-.news .find { order: 3; flex: 1 0 100%; margin: 4px 8px 2px 0; padding: 10px 14px; border-radius: 99px; background: rgba(62,240,255,.16); color: var(--cyan); font-weight: 600; }
+.news .find { order: 3; flex: 1 0 calc(100% - 8px); margin: 4px 8px 2px 0; padding: 10px 14px; border-radius: 99px; background: rgba(62,240,255,.16); color: var(--cyan); font-weight: 600; }
 /* Two or more of one's own songs, at the top of the queue */
 .yoursHead { display: flex; align-items: center; justify-content: space-between; padding: 0 0 2px 8px; }
 .yoursHead b { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--sun); font-weight: 600; }
@@ -282,6 +282,11 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .allRow .more { width: 100%; min-height: 44px; border-radius: 14px; background: rgba(255,255,255,.08); color: var(--text); font-size: 14px; }
 .overFoot { padding: 6px 0 calc(12px + var(--safe-b)); }
 .overFoot .ghost { padding: 12px; }
+/* the night as a playlist in YouTube, one link for fifty songs */
+.overAll { display: flex; flex-wrap: wrap; gap: 8px; }
+.overAll a { flex: 1 1 40%; display: flex; align-items: center; justify-content: center; min-height: 48px; margin-bottom: 8px; padding: 0 14px; border-radius: 16px; background: rgba(255,255,255,.1); color: var(--text); font-weight: 600; font-size: 15px; text-decoration: none; text-align: center; }
+/* what was found a letter ago, until the new ones come */
+#results.stale .row { opacity: .5; transition: opacity .15s; }
 
 @keyframes pop { from { opacity: 0; transform: scale(.7); } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }

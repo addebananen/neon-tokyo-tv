@@ -179,7 +179,13 @@ internal object YtSession {
         val name = com.lumera.app.youtube.ui.playerTitle(k.song.title)
         return YtVideo(
             id = CARD, title = "Continue: $name",
-            subtitle = if (k.queued > 0) "${k.queued} in ${if (roomOpen(k)) "the party\u2019s" else "your"} queue" else if (n > 0) "The radio goes on after it" else k.song.channel,
+            // (whose song it is and what is left of it, then what comes after: "The radio goes on
+            // after it" said neither; critic of an evening with music, round 3)
+            subtitle = listOfNotNull(
+                k.song.channel.ifBlank { null },
+                (k.song.durationMs - k.placeMs).takeIf { k.song.durationMs > 0 && k.placeMs > 0 && it > 1_000L }?.let { "${com.lumera.app.youtube.ui.formatDuration(it)} left" },
+                if (k.queued > 0) "${k.queued} in ${if (roomOpen(k)) "the party\u2019s" else "your"} queue" else if (n > 0) "then the radio" else null
+            ).joinToString(" \u00B7 "),
             channel = "", channelId = null, thumb = CoverArt.known(k.song) ?: k.song.thumb, durationMs = 0L, badge = null,
             watchedPercent = if (k.song.durationMs > 0) (k.placeMs * 100 / k.song.durationMs).toInt().coerceIn(0, 100) else 0,
             isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null

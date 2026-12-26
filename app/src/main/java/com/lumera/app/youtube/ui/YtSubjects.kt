@@ -59,58 +59,41 @@ import androidx.compose.ui.unit.sp
 import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions
 import com.lumera.app.ui.motion.osLeadingFade
 import com.lumera.app.ui.motion.osTrailingFade
-import com.lumera.app.youtube.YtEngine
-import com.lumera.app.youtube.YtPlayback
 import com.lumera.app.youtube.YtRow
-import com.lumera.app.youtube.YtScreen
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.firstOrNull
 
 /** Neon Tokyo OS: a subject one can be in the mood for, its own colour and sign, and what YouTube is asked for it. */
-internal class Subject(val name: String, private val queries: List<String>, val tint: Color, val icon: ImageVector) {
-    /** This evening's way of asking, another tomorrow: the same page met one every evening (critic, 26 Dec, round 2). */
-    val query: String get() = com.lumera.app.youtube.YtPassed.tonight(queries, 1).firstOrNull() ?: queries.first()
+internal class Subject(val name: String, /** a shelf's name and what is searched for it */ private val ways: List<Pair<String, String>>, val tint: Color, val icon: ImageVector) {
+    /** Its shelves, another first each evening: the same page met one every evening (critic, 26 Dec, round 2). */
+    val shelves: List<Pair<String, String>> get() = com.lumera.app.youtube.YtPassed.tonight(ways, 1).let { first -> first + ways.filter { it !in first } }
 }
 
 /** Neon Tokyo OS: the doors over Explore, the calm and the wide ones first. */
 internal val SUBJECTS = listOf(
-    Subject("Nature", listOf("nature documentary", "wildlife film 4k", "ocean documentary"), Color(0xFF2E9E6B), Icons.Rounded.Forest),
-    Subject("Travel", listOf("travel documentary", "walking tour city", "train journey"), Color(0xFF2F8FC4), Icons.Rounded.FlightTakeoff),
-    Subject("Cooking", listOf("cooking", "chef cooks at home", "street food"), Color(0xFFD9822B), Icons.Rounded.Restaurant),
-    Subject("Science", listOf("science explained", "physics documentary", "how it works engineering"), Color(0xFF6C63D9), Icons.Rounded.Science),
-    Subject("Comedy", listOf("stand up comedy", "comedy sketch", "funny interview"), Color(0xFFD94F87), Icons.Rounded.TheaterComedy),
-    Subject("Tech", listOf("tech review", "how computers work", "gadgets this month"), Color(0xFF3C7DD9), Icons.Rounded.Memory),
-    Subject("Ice hockey", listOf("ice hockey highlights", "SHL h\u00F6jdpunkter", "NHL highlights"), Color(0xFF35A7B8), Icons.Rounded.SportsHockey),
-    Subject("Football", listOf("football highlights", "Allsvenskan h\u00F6jdpunkter", "Champions League highlights"), Color(0xFF4C9A3A), Icons.Rounded.SportsSoccer),
-    Subject("Cars", listOf("car review", "car restoration", "classic car drive"), Color(0xFFC4483C), Icons.Rounded.DirectionsCar),
-    Subject("Space", listOf("space documentary", "astronomy explained", "rocket launch"), Color(0xFF4B55B8), Icons.Rounded.RocketLaunch),
-    Subject("History", listOf("history documentary", "ancient history documentary", "history of the 20th century"), Color(0xFFB08A46), Icons.Rounded.AccountBalance),
-    Subject("Trailers", listOf("official trailer", "new movie trailer", "series trailer"), Color(0xFF9A4BC4), Icons.Rounded.Movie),
-    Subject("Concerts", listOf("live concert full", "festival full set", "live session"), Color(0xFFC43F9B), Icons.Rounded.MusicNote),
-    Subject("Calm", listOf("relaxing scenery 4k", "rain sounds window", "slow train ride 4k"), Color(0xFF4E8F86), Icons.Rounded.Spa)
+    Subject("Nature", listOf("Documentaries" to "nature documentary", "Wildlife" to "wildlife film 4k", "The ocean" to "ocean documentary"), Color(0xFF2E9E6B), Icons.Rounded.Forest),
+    Subject("Travel", listOf("Documentaries" to "travel documentary", "City walks" to "walking tour city", "By train" to "train journey"), Color(0xFF2F8FC4), Icons.Rounded.FlightTakeoff),
+    Subject("Cooking", listOf("Recipes" to "cooking", "Chefs at home" to "chef cooks at home", "Street food" to "street food"), Color(0xFFD9822B), Icons.Rounded.Restaurant),
+    Subject("Science", listOf("Explained" to "science explained", "Physics" to "physics documentary", "How it works" to "how it works engineering"), Color(0xFF6C63D9), Icons.Rounded.Science),
+    Subject("Comedy", listOf("Stand-up" to "stand up comedy", "Sketches" to "comedy sketch", "Funny interviews" to "funny interview"), Color(0xFFD94F87), Icons.Rounded.TheaterComedy),
+    Subject("Tech", listOf("Reviews" to "tech review", "How computers work" to "how computers work", "New gadgets" to "gadgets this month"), Color(0xFF3C7DD9), Icons.Rounded.Memory),
+    Subject("Ice hockey", listOf("Highlights" to "ice hockey highlights", "SHL" to "SHL h\u00F6jdpunkter", "NHL" to "NHL highlights"), Color(0xFF35A7B8), Icons.Rounded.SportsHockey),
+    Subject("Football", listOf("Highlights" to "football highlights", "Allsvenskan" to "Allsvenskan h\u00F6jdpunkter", "Champions League" to "Champions League highlights"), Color(0xFF4C9A3A), Icons.Rounded.SportsSoccer),
+    Subject("Cars", listOf("Reviews" to "car review", "Restorations" to "car restoration", "Classics" to "classic car drive"), Color(0xFFC4483C), Icons.Rounded.DirectionsCar),
+    Subject("Space", listOf("Documentaries" to "space documentary", "Astronomy" to "astronomy explained", "Launches" to "rocket launch"), Color(0xFF4B55B8), Icons.Rounded.RocketLaunch),
+    Subject("History", listOf("Documentaries" to "history documentary", "The ancient world" to "ancient history documentary", "The 20th century" to "history of the 20th century"), Color(0xFFB08A46), Icons.Rounded.AccountBalance),
+    Subject("Trailers", listOf("Official trailers" to "official trailer", "New films" to "new movie trailer", "Series" to "series trailer"), Color(0xFF9A4BC4), Icons.Rounded.Movie),
+    Subject("Concerts", listOf("Whole concerts" to "live concert full", "Festivals" to "festival full set", "Live sessions" to "live session"), Color(0xFFC43F9B), Icons.Rounded.MusicNote),
+    Subject("Calm", listOf("Scenery" to "relaxing scenery 4k", "Rain" to "rain sounds window", "Slow journeys" to "slow train ride 4k"), Color(0xFF4E8F86), Icons.Rounded.Spa)
 )
 
 /** What a subject's page can be narrowed to, and what YouTube calls it. */
-private val KINDS = listOf(
+internal val KINDS = listOf(
     "All" to 0, "Long" to SearchOptions.DURATION_OVER_20, "4\u201320 min" to SearchOptions.DURATION_BETWEEN_4_20,
     "New this week" to SearchOptions.UPLOAD_DATE_THIS_WEEK, "Live now" to SearchOptions.FEATURE_LIVE
 )
 
-/** What of an answer stands on a subject's page, its later pages too. */
-internal fun onSubject(r: YtRow): YtRow = r.copy(items = r.items.filter { it.playable && !it.isShorts })
-
-/** What YouTube has on [s]; an empty row when it has none, null when it didn't answer. */
-private suspend fun found(s: Subject, options: Int): YtRow? {
-    val asked = System.currentTimeMillis()
-    var failed = false
-    val r = YtEngine.search(s.query, options or SearchOptions.TYPE_VIDEO).catch { failed = true }.firstOrNull()?.firstOrNull()
-    if (r != null) return onSubject(r).copy(title = s.name)
-    return if (failed || YtEngine.noAnswerAt >= asked || !YtPlayback.onlineNow()) null else YtRow(s.name, emptyList(), null, 0)
-}
-
-/** [s]'s own page. */
-internal fun subjectPage(s: Subject): YtScreen.Grid =
-    YtScreen.Grid(s.name, "EXPLORE", kinds = KINDS.map { (name, options) -> name to suspend { found(s, options) } }) { found(s, 0) }
+/** What of an answer stands on a subject's page, its later pages too: none turned down, what has been seen last. */
+internal fun onSubject(r: YtRow): YtRow = r.copy(items = (com.lumera.app.youtube.HomeRows.recommended(r)?.items.orEmpty()).filter { it.playable && !it.isShorts }
+    .partition { !com.lumera.app.youtube.LocalResume.done(it.id) }.let { (fresh, seen) -> fresh + seen })
 
 /**
  * Neon Tokyo OS: Explore's first row, a door to each of [SUBJECTS]: the tab was YouTube's own four

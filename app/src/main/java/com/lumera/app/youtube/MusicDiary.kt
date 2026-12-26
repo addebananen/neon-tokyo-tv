@@ -54,6 +54,18 @@ internal object MusicDiary {
     /** The plays, the oldest first (none of the owner's while a guest has the TV). Reads the file the first time: not from the main thread. */
     fun plays(): List<Play> = if (YtGuest.has()) emptyList() else read ?: synchronized(this) { load(); read.orEmpty() }
 
+    /** What this TV remembers of the song [id] worth a word: never heard here, or not for a month and more; null: neither, or there is little to go by. */
+    fun lifeOf(id: String, now: Long, all: List<Play> = known(), zone: TimeZone = TimeZone.getDefault()): String? {
+        if (all.size < 60) return null
+        // (what plays now is in it already once it has played half a minute)
+        val last = all.lastOrNull { it.song.id == id && now - it.at > 20 * 60_000L } ?: return "New here"
+        if (now - last.at < 30L * 24 * 3_600_000) return null
+        fun of(at: Long) = Calendar.getInstance(zone).apply { timeInMillis = at }
+        val then = of(last.at)
+        val month = java.text.SimpleDateFormat("MMMM", Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(last.at))
+        return "Last heard in $month" + if (then.get(Calendar.YEAR) == of(now).get(Calendar.YEAR) || now - last.at < 300L * 24 * 3_600_000) "" else " ${then.get(Calendar.YEAR)}"
+    }
+
     private fun load(): ArrayList<Play> {
         kept?.let { return it }
         val began = android.os.SystemClock.uptimeMillis()

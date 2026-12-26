@@ -53,6 +53,7 @@ internal val LocalYtPlaceRow = compositionLocalOf { "" }
 internal fun placeKey(screen: YtScreen?): String? = when (screen) {
     is YtScreen.Grid -> "grid|${screen.title}|${screen.eyebrow}"
     is YtScreen.Channel -> "channel|${screen.channelId}"
+    is YtScreen.SubjectPage -> "subject|${screen.name}"
     is YtScreen.MusicPage -> "music|${screen.id}"
     // (a show's page goes by the episode to go on with, which is another one after watching)
     is YtScreen.ChannelSearch -> "in|${screen.channelId}"

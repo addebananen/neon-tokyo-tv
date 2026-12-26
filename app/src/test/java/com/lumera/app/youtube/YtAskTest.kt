@@ -33,6 +33,20 @@ class YtAskTest {
         read("s\u00F6k efter korta klipp om b\u00F6tning", "b\u00F6tning", SO.DURATION_UNDER_4)
     }
 
+    @Test fun `some minutes are the length between short and long`() {
+        read("something about ten minutes about harbours", "harbours", SO.DURATION_BETWEEN_4_20)
+        read("a ten minute video about boats", "boats", SO.DURATION_BETWEEN_4_20)
+        read("woodwork videos under 15 minutes", "woodwork videos", SO.DURATION_BETWEEN_4_20)
+        read("n\u00E5got ungef\u00E4r tio minuter om b\u00E5tar", "b\u00E5tar", SO.DURATION_BETWEEN_4_20)
+        read("segling kortare \u00E4n 15 minuter", "segling", SO.DURATION_BETWEEN_4_20)
+        read("sailing about 12 minutes", "sailing", SO.DURATION_BETWEEN_4_20)
+        // (a name with minutes in it is a name, and fifty minutes are not fifteen)
+        read("fifteen minutes to the harbour", "fifteen minutes to the harbour")
+        read("sailing under 4 minutes", "sailing", SO.DURATION_UNDER_4)
+        read("sailing under five minutes", "sailing", SO.DURATION_UNDER_4)
+        read("sailing over 50 minutes", "sailing", SO.DURATION_OVER_20)
+    }
+
     @Test fun `several at once`() {
         read("long videos about trains in 4k", "trains", SO.DURATION_OVER_20, SO.FEATURE_4K)
         read("new videos about sailing over twenty minutes", "sailing", SO.DURATION_OVER_20, SO.SORT_BY_UPLOAD_DATE)
@@ -58,6 +72,30 @@ class YtAskTest {
         read("long videos", "long videos", SO.DURATION_OVER_20)
         read("something new", "something new")
         read("a new day", "a new day")
+    }
+
+    @Test fun `what is said of the answer on the page narrows it`() {
+        fun says(said: String, vararg filters: Int) = assertEquals(said, filters.toList(), YtAsk.narrows(said))
+        says("only the long ones", SO.DURATION_OVER_20)
+        says("bara de l\u00E5nga", SO.DURATION_OVER_20)
+        says("longer", SO.DURATION_OVER_20)
+        says("de nyaste", SO.SORT_BY_UPLOAD_DATE)
+        says("just the newest ones please", SO.SORT_BY_UPLOAD_DATE)
+        says("kortare", SO.DURATION_UNDER_4)
+        says("something shorter", SO.DURATION_UNDER_4)
+        says("over an hour", SO.DURATION_OVER_20)
+        says("under fifteen minutes", SO.DURATION_BETWEEN_4_20)
+        says("only live", SO.FEATURE_LIVE)
+        says("live now", SO.FEATURE_LIVE)
+        says("the long ones from this week", SO.DURATION_OVER_20, SO.UPLOAD_DATE_THIS_WEEK)
+        says("visa de mest sedda", SO.SORT_BY_VIEW_COUNT)
+        says("all of them", 0)
+        says("visa alla", 0)
+    }
+
+    @Test fun `a new search is not taken for a word about the last one`() {
+        for (said in listOf("live", "long", "popular", "today", "all", "everything", "the long road", "only the brave", "show me Harbour Days", "new songs for the harbour", "live at the harbour", "longer days in the harbour", "", "the"))
+            assertNull(said, YtAsk.narrows(said))
     }
 
     @Test fun `links open what they are`() {

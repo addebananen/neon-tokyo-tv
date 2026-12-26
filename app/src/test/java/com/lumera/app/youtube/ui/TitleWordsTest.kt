@@ -15,6 +15,17 @@ class TitleWordsTest {
     }
 
     @Test
+    fun musicsAnswerStandsInItsOwnShelves() {
+        fun card(id: String, kind: com.lumera.app.youtube.YtVideo.Kind, line: String = "") = com.lumera.app.youtube.YtVideo.bare(id, id).copy(kind = kind, subtitle = line)
+        fun row(name: String, vararg v: com.lumera.app.youtube.YtVideo) = com.lumera.app.youtube.YtRow(name, v.toList(), null, 0)
+        val song = card("s", com.lumera.app.youtube.YtVideo.Kind.Music)
+        val record = card("r", com.lumera.app.youtube.YtVideo.Kind.Playlist, "Album \u2022 Mira Vale \u2022 2019")
+        val rest = arrayOf(row("Songs", song), row("Videos", song), row("Albums", record))
+        assertEquals(listOf("Top result", "Albums", "Songs", "Videos"), musicShelves(listOf(row("Top result", record), *rest)).map { it.title })
+        assertEquals(listOf("Top result", "Songs", "Albums", "Videos"), musicShelves(listOf(row("Top result", song), *rest)).map { it.title })
+    }
+
+    @Test
     fun ordinaryWordsAreLeftAlone() {
         assertEquals("Take a walk", holdSpacedLetters("Take a walk"))
         assertEquals("A to B", holdSpacedLetters("A to B"))

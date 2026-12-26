@@ -35,7 +35,7 @@ internal object ArtistPictures {
 
     /** [known], for a song's own [artist] or the artist called [name]. */
     fun known(artist: String?, name: String): String? =
-        artist?.let { known(it) } ?: named[name.trim().lowercase()]?.takeIf { it.isNotEmpty() }?.let { known(it) }
+        artist?.let { known(it) } ?: named[name.trim().lowercase()]?.takeIf { it.isNotEmpty() }?.let { known(it) } ?: known(name.trim().lowercase())
 
     /**
      * [of], for a song's own [artist], or the artist called [name] when the song came without one
@@ -48,6 +48,6 @@ internal object ArtistPictures {
         val id = named[key] ?: runCatching { YtMusicApi.artistNamed(name) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }.orEmpty()
             // (not found for want of a network is no answer)
             .also { if (it.isNotEmpty() || YtPlayback.onlineNow()) named[key] = it }
-        return if (id.isEmpty() || id == artist) null else of(id)
+        return if (id.isEmpty() || id == artist) null else of(id)?.also { keep(key, it) }
     }
 }

@@ -28,17 +28,31 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
 
     /** Reads what it is made of. False: the searches brought too little. */
     suspend fun fill(): Boolean {
+        Log.i("NeonYouTube", "stand-in account: being made")
+        // (at once, each with its own ten seconds: one after the other a slow one could hold them all, and the
+        // account never came in runs 799-827)
         val found = LinkedHashMap<String, YtVideo>()
-        for (q in listOf("city pop mix", "cabin build", "space documentary", "tokyo walk")) runCatching {
-            YtEngine.search(q).catch { }.takeWhile { found.size < 90 }.collect { rows ->
-                rows.flatMap { it.items }.filter { it.playable && !it.isShorts && !it.isLive && !it.isUpcoming && it.durationMs > 200_000 }.forEach { v -> found.putIfAbsent(v.id, v.copy(raw = null, watchedPercent = 0, playlistId = null)) }
-            }
+        kotlinx.coroutines.coroutineScope {
+            listOf("city pop mix", "cabin build", "space documentary", "tokyo walk").map { q ->
+                async {
+                    val mine = LinkedHashMap<String, YtVideo>()
+                    kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                        runCatching {
+                            YtEngine.search(q).catch { }.takeWhile { mine.size < 30 }.collect { rows ->
+                                rows.flatMap { it.items }.filter { it.playable && !it.isShorts && !it.isLive && !it.isUpcoming && it.durationMs > 200_000 }.forEach { v -> mine.putIfAbsent(v.id, v.copy(raw = null, watchedPercent = 0, playlistId = null)) }
+                            }
+                        }
+                    }
+                    mine
+                }
+            }.forEach { found.putAll(it.await()) }
         }
+        Log.i("NeonYouTube", "stand-in account: ${found.size} videos found")
         // (a signed-out search says whose a video is by its name alone: asked for, ten of them, so
         // there are channels to follow; run 776 had none)
         val whose = kotlinx.coroutines.coroutineScope {
             found.values.filter { it.channel.isNotBlank() && it.channelId?.startsWith("UC") != true }.distinctBy { it.channel }.take(10)
-                .map { v -> async { v.channel to runCatching { YtEngine.metadata(v) }.getOrNull() } }.map { it.await() }
+                .map { v -> async { v.channel to kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { YtEngine.metadata(v) }.getOrNull() } } }.map { it.await() }
         }.mapNotNull { (name, m) -> m?.channelId?.takeIf { it.startsWith("UC") }?.let { id -> m?.authorImageUrl?.let { faces[id] = it }; name to id } }.toMap()
         val all = found.values.map { v -> whose[v.channel]?.let { v.copy(channelId = it) } ?: v }
         everything = all

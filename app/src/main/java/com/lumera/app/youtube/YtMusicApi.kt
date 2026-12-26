@@ -88,7 +88,8 @@ object YtMusicApi {
                 .let { l -> if (com.lumera.app.os.NeonOs.active) l else l.take(1) }
                 // (and with its name known, that record alone)
                 .filter { s -> named == null || recordName(albumLines[s.id]) == recordName(named) }
-                .minByOrNull { s -> albumLines[s.id].orEmpty().substringAfterLast(" \u00B7 ", "").toIntOrNull() ?: 9999 }
+                // (and its own before a collection of the same year, or one with no year said)
+                .minWithOrNull(compareBy<YtVideo>({ s -> com.lumera.app.os.NeonOs.active && COLLECTION.containsMatchIn(albumLines[s.id].orEmpty()) && recordName(albumLines[s.id]) != recordName(s.title + " \u00B7 ") }, { s -> albumLines[s.id].orEmpty().substringAfterLast(" \u00B7 ", "").toIntOrNull() ?: 9999 }))
                 ?.let { hit ->
                     albumLines.putIfAbsent(v.id, albumLines[hit.id] ?: return@let)
                     albums[hit.id]?.let { page -> albums.putIfAbsent(v.id, page) }
@@ -100,6 +101,9 @@ object YtMusicApi {
         Log.i(TAG, "album of ${v.id}: ${if (albumLines[v.id] != null) "found" else "none"}")
         albumNews.value++
     }
+
+    /** Names a collection goes by, never a song's own record. */
+    private val COLLECTION = Regex("\\b(?:greatest hits|best of|very best|the collection|ultimate collection|anthology|the essential|essentials|biggest hits|now that\u2019s|now that's|various artists|karaoke|party songs|top \\d+)\\b", RegexOption.IGNORE_CASE)
 
     private fun recordName(line: String?): String = line.orEmpty().substringBeforeLast(" \u00B7 ").lowercase().filter { it.isLetterOrDigit() }
 
@@ -250,6 +254,12 @@ object YtMusicApi {
 
     /** The video of the record [id] (null: none, or not known yet). */
     fun videoOfSong(id: String): String? = songVideos[id]?.takeIf { it.isNotEmpty() && it != id }
+
+    /** Neon Tokyo OS: every song of the artist whose page [of] is, more than the few it shows; empty: YouTube Music gives no more. */
+    suspend fun allSongs(of: MusicPage): List<YtVideo> =
+        of.allSongsId?.let { id -> runCatching { page(id) }.getOrNull()?.songs }?.takeIf { it.size > of.songs.size }
+            ?: of.shuffleId?.let { id -> runCatching { watchList(id) }.getOrNull() }?.takeIf { it.size > of.songs.size }
+            ?: emptyList()
 
     /** Whether the record [id] is known to have no video: its picture is the sleeve standing still. */
     fun soundOnly(id: String): Boolean = songVideos[id] == ""
@@ -458,12 +468,18 @@ object YtMusicApi {
                 return@coroutineScope null
             }
             val rows = root?.let { rowsOf(YtMusicParse.shelves(it)) }.orEmpty().toMutableList()
+            // (Neon Tokyo OS: the top result comes in a shelf with no name as well, some of the times: a
+            // band searched for by its name stood under other artists' songs; run 805, m-127)
+            if (com.lumera.app.os.NeonOs.active && rows.none { it.title == TOP }) {
+                val i = rows.indexOfFirst { it.title == NAMELESS && it.items.size <= 6 }
+                if (i >= 0) rows.add(0, rows.removeAt(i).copy(title = TOP))
+            }
             val songs = songsRoot?.let { r -> rowsOf(YtMusicParse.shelves(r)).flatMap { it.items } }.orEmpty()
                 .filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id }.take(24)
             val at = rows.indexOfFirst { it.title == "Songs" }
             if (songs.size > (rows.getOrNull(at)?.items?.size ?: 0)) {
                 val row = YtRow("Songs", songs, null, 0)
-                if (at >= 0) rows[at] = row else rows.add(if (rows.firstOrNull()?.title == "Top result") 1 else 0, row)
+                if (at >= 0) rows[at] = row else rows.add(if (rows.firstOrNull()?.title == TOP) 1 else 0, row)
             }
             Log.i(TAG, "search '$query': ${rows.joinToString { r -> "${r.title} ${r.items.size}" }}")
             rows
@@ -572,9 +588,13 @@ object YtMusicApi {
 
     // ── Reading into the app's cards ──────────────────────────────────────────────────
 
+    /** What a shelf that comes with no name is called, and what a search's own best answer is. */
+    private const val NAMELESS = "YouTube Music"
+    private const val TOP = "Top result"
+
     private fun rowsOf(shelves: List<YtMusicParse.Shelf>): List<YtRow> = shelves.mapNotNull { s ->
         val items = s.items.mapNotNull { videoOf(it) }.distinctBy { it.key }
-        if (items.isEmpty()) null else YtRow(s.title.ifBlank { "YouTube Music" }, items, null, 0)
+        if (items.isEmpty()) null else YtRow(s.title.ifBlank { NAMELESS }, items, null, 0)
     }
 
     private fun videoOf(item: YtMusicParse.Item): YtVideo? {

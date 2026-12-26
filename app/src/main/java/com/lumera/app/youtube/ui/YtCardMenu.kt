@@ -67,6 +67,9 @@ import kotlinx.coroutines.launch
  * Neon Tokyo OS: OK held on a YouTube card opens what you can do with it, as YouTube's TV app
  * does (play or listen, play next, queue, Watch later, a playlist, the channel, not interested).
  */
+/** Neon Tokyo OS: does one of the card menu's moves ([CardAction]) with no menu: the activity's own hand. */
+internal val LocalCardMove = androidx.compose.runtime.staticCompositionLocalOf<(YtVideo, CardAction) -> Unit> { { _, _ -> } }
+
 object YtCardMenu {
     val shown = MutableStateFlow<YtVideo?>(null)
 
@@ -110,6 +113,12 @@ object YtCardMenu {
     internal var plays: (() -> Unit)? = null
         private set
 
+    /** Neon Tokyo OS: the album or artist whose songs are being asked for to play, by its card's id. */
+    internal val working = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /** Neon Tokyo OS: one of the menu's moves done from a button of its own (the search's Top result), as from a card. */
+    internal fun asCard() { place = Place.Card; onPage = false; listKey = null; listPage = false; later = false; account = null }
+
     internal fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false, later: Boolean = false, account: com.lumera.app.youtube.YtRow? = null, plays: (() -> Unit)? = null) {
         sharing.value = false
         this.plays = plays
@@ -144,6 +153,10 @@ object YtCardMenu {
 enum class CardAction {
     Play, Listen, PlayNext, AddToQueue, WatchLater, SaveToPlaylist, Channel, NotInterested, Open, SaveToLibrary,
     StartRadio, MoveUp, MoveDown, Remove, Dislike, Party,
+    /** Neon Tokyo OS: a queued song taken up, carried with the arrows and put down ([QueueCarry]). */
+    Carry,
+    /** Neon Tokyo OS: a song left out of the mixes for having been skipped twice, let back ([com.lumera.app.youtube.MusicListens.letBack]). */
+    LetBack,
     /** Neon Tokyo OS: an artist played most here, wanted more, or all that is known of them let go ([com.lumera.app.youtube.MusicListens.artistsRow]). */
     MoreOf, ForgetArtist,
     /** Neon Tokyo OS: the song liked, from its card or its row in the queue. */
@@ -326,6 +339,7 @@ private fun actionsFor(
     fun lessOf() {
         if (!com.lumera.app.os.NeonOs.active || video.kind != YtVideo.Kind.Music || !video.playable) return
         val name = nameCut(com.lumera.app.youtube.MusicListens.leadArtist(channelName(video))).ifBlank { return }
+        if (com.lumera.app.youtube.MusicListens.skippedOut(video.id)) add(CardAction.LetBack to "Let it back in your mixes")
         add(CardAction.LessOf to if (com.lumera.app.youtube.MusicListens.rests(video)) "Play $name as before" else "Less of $name")
     }
     // (a song liked where it is met: only the one playing had a Like; critic of an evening with music, 26 Dec)
@@ -368,8 +382,13 @@ private fun actionsFor(
         val own = at in 0 until now.queued
         add(CardAction.Play to "Play now")
         if (at != 0) add(CardAction.PlayNext to "Play next")
-        if (own && at > 0) add(CardAction.MoveUp to "Move up")
-        if (own && at < now.queued - 1) add(CardAction.MoveDown to "Move down")
+        // (a step up was a hold, a list and an OK, each time: ten songs up was forty presses; critic of
+        // an evening with music, rounds 1 to 4)
+        if (com.lumera.app.os.NeonOs.active) { if (own && now.queued > 1) add(CardAction.Carry to "Move it") }
+        else {
+            if (own && at > 0) add(CardAction.MoveUp to "Move up")
+            if (own && at < now.queued - 1) add(CardAction.MoveDown to "Move down")
+        }
         if (at >= 0) add(CardAction.Remove to "Remove from queue")
         likeIt()
         add(CardAction.StartRadio to "Start radio from this song")
@@ -523,7 +542,10 @@ private fun actionsFor(
             else if (video.raw?.feedbackToken != null) add(CardAction.NotInterested to "Not interested")
             // (Neon Tokyo OS, signed out: a video YouTube gave no way to turn down is turned down on
             // this TV, and one watched here can leave its history: function critic round 20)
-            else if (com.lumera.app.os.NeonOs.active && !signedIn && video.kind == YtVideo.Kind.Video && video.playable) add(CardAction.NotInterested to "Not interested")
+            // (signed in too, in what is put forward: "Because you watched" and the rows read from the disk
+            // carry no word to YouTube, and couldn't be refused; critic, 26 Dec, round 3)
+            else if (com.lumera.app.os.NeonOs.active && (!signedIn || (kept == null && place == YtCardMenu.Place.Card)) && video.kind == YtVideo.Kind.Video && video.playable &&
+                !(signedIn && com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video.id))) add(CardAction.NotInterested to "Not interested")
             // (Neon Tokyo OS: the channel itself turned down, as YouTube's TV app offers, kept on this
             // TV signed in or out; let back from any of its cards: function critic round 39)
             if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable && channelName(video).isNotBlank() && place == YtCardMenu.Place.Card) {
@@ -617,7 +639,11 @@ fun CardMenuSheet(
         val anchor = if (video != null) anchorNow else anchorKept
         // (the ring round the card's picture, as its focus ring stands, where the picture lies in
         // the card: looks critic round 35, m-71 against m-90; the page still dims round the whole card)
-        val ringAt = remember(anchor) {
+        // (looked at anew for each card: a round artist where a video's card had stood kept that one's
+        // square ring; looks critic round 66, m-239)
+        val askedFor = remember { arrayOfNulls<String>(1) }
+        if (video != null) askedFor[0] = video.key
+        val ringAt = remember(anchor, askedFor[0]) {
             val pic = YtFocusSpot.picture
             if (anchor != null && pic != null && anchor.contains(pic.center) && pic.width <= anchor.width + 1f) pic to YtFocusSpot.pictureCorner else null
         }
