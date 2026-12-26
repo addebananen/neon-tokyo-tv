@@ -54,11 +54,11 @@ object OsNotices {
     }
 
     @Synchronized
-    fun add(context: Context, glyph: Glyph, title: String, detail: String?, now: Long = System.currentTimeMillis()) {
+    fun add(context: Context, glyph: Glyph, title: String, detail: String?, now: Long = System.currentTimeMillis(), key: String? = null) {
         if (!NeonOs.active) return
         load(context)
         val again = list.any { it.title == title && it.glyph == glyph && now - it.at < SAME_MS }
-        list = merge(list, Notice(now, glyph, title, detail), now)
+        list = merge(list, Notice(now, glyph, title, detail, key = key), now)
         // (one that took an earlier one's place is not one more to read)
         if (!again || unread == 0) unread = (unread + 1).coerceAtMost(list.size)
         save(context)

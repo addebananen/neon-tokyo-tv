@@ -92,7 +92,7 @@ internal object YtBells {
             synchronized(this) { if (after != b) save(all().map { if (it.id == b.id) after else it }) }
             if (tell != null && isSet(b.id)) {
                 Log.i("NeonYouTube", "bells: ${b.name.take(40)} went live, ${tell.id}")
-                runCatching { com.lumera.app.os.OsNotices.add(ctx, com.lumera.app.launcher.Glyph.Bell, "${b.name} is live on YouTube", tell.title) }
+                runCatching { com.lumera.app.os.OsNotices.add(ctx, com.lumera.app.launcher.Glyph.Bell, "${b.name} is live on YouTube", tell.title, key = com.lumera.app.control.NoticeRules.LIVE + tell.id) }
                 YtReminders.fired.tryEmit(YtReminders.Fired(YtReminders.Reminder(tell.id, tell.title, b.name, System.currentTimeMillis()), 0L, live = true))
             }
             delay(1_500)

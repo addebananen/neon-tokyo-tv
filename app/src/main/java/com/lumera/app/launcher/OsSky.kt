@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import com.lumera.app.launcher.glass.DeepBlueTide
 import java.util.Calendar
 import kotlin.math.PI
@@ -170,16 +171,26 @@ internal fun SkyArc(sky: SkyDay, modifier: Modifier, marks: Boolean = false) {
             stars.forEachIndexed { i, (sx, sy) ->
                 drawCircle(Color.White.copy(alpha = 0.35f + 0.1f * (i % 3)), radius = (0.8f + 0.3f * (i % 2)) * density, center = Offset(w * sx, h * sy))
             }
-            val r = 7.5f * density
-            val c = Offset(w * 0.76f, h * 0.3f)
-            drawCircle(Brush.radialGradient(listOf(Color(0xFFDDE8FF).copy(alpha = 0.35f), Color.Transparent), center = c, radius = r * 3f), radius = r * 3f, center = c)
+            // (high in the corner, clear of the day's arc, and cool: h7 took a full moon sat on the
+            // arc's line for the sun still up after sunset)
+            val r = 7f * density
+            val c = Offset(w * if (marks) 0.8f else 0.82f, h * 0.2f)
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFC9D8FF).copy(alpha = 0.3f), Color.Transparent), center = c, radius = r * 2.6f), radius = r * 2.6f, center = c)
             // The dark of the moon, faint, then the lit part: the disc less a disc moved aside by how much is lit
             drawCircle(Color.White.copy(alpha = 0.1f), radius = r, center = c)
             val lit = sky.moon.toFloat().coerceIn(0f, 1f)
             if (lit > 0.03f) {
                 val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
                 val shade = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(c.x - 2f * r * lit, c.y - r * 0.04f), r * 1.02f)) }
-                drawPath(Path.combine(PathOperation.Difference, disc, shade), Color(0xFFEFF4FF))
+                val face = Path.combine(PathOperation.Difference, disc, shade)
+                drawPath(face, Color(0xFFE4ECFF))
+                // Its seas, faint grey-blue patches, so even a full moon reads as the moon
+                clipPath(face) {
+                    val sea = Color(0xFF8E9CC0).copy(alpha = 0.42f)
+                    drawCircle(sea, radius = r * 0.34f, center = Offset(c.x - r * 0.28f, c.y - r * 0.22f))
+                    drawCircle(sea, radius = r * 0.24f, center = Offset(c.x + r * 0.2f, c.y - r * 0.32f))
+                    drawCircle(sea, radius = r * 0.28f, center = Offset(c.x + r * 0.06f, c.y + r * 0.34f))
+                }
             }
         }
     }

@@ -397,6 +397,8 @@ internal object TodayCache {
     /** Whether the TV lets Neon Tokyo see what plays, and whether Spotify is on it, as last asked. */
     @Volatile var listening: Boolean? = null
     @Volatile var spotify: Boolean? = null
+    /** Neon Tokyo OS: the cards the row last showed, so one just added waits for its answer in its place. */
+    @Volatile var seenCards: Set<TodayCard>? = null
     /** Neon Tokyo OS: the row has waited for its cards once since Home started. */
     @Volatile var settled = false
 }
@@ -492,9 +494,15 @@ internal fun TodayRow(
     // Neon Tokyo OS: for the first few seconds a card still on its way keeps its place as a faint
     // pane, so the row never reflows from one card to two to three as the answers come in
     var waiting by remember { mutableStateOf(os && !TodayCache.settled) }
-    LaunchedEffect(Unit) {
-        if (!waiting) return@LaunchedEffect
-        delay(4_000)
+    // (and again for a card just added in Settings, or by the CI: h7 saw the row lay itself out
+    // three times as the weather, the game and the sky came one by one after the start's wait)
+    LaunchedEffect(cards) {
+        val seen = TodayCache.seenCards ?: cards
+        val added = cards.any { it !in seen }
+        TodayCache.seenCards = cards
+        if (!waiting && !(os && added)) return@LaunchedEffect
+        waiting = true
+        delay(if (added) 8_000 else 4_000)
         waiting = false
         TodayCache.settled = true
     }
@@ -1823,6 +1831,14 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
                         // round it (round 28: the window took the top half, and the hockey panel
                         // cut through Home's date)
                         window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                        // (and no status bar over it: a dialog is a window of its own, and a box
+                        // build that has one showed its clock and icons over the panel's night, as
+                        // Home itself never does: run 551's sky panel)
+                        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+                        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                        }
                     }
                     onDispose { }
                 }

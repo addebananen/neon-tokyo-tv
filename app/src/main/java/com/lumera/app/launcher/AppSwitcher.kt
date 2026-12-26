@@ -507,9 +507,11 @@ internal fun AppSwitcher(
             Row(
                 Modifier
                     // Neon Tokyo OS: at the foot on the left, where every sheet of the OS says its
-                    // keys (round 28: centred under the cards here alone)
+                    // keys (round 28: centred under the cards here alone), on the line the card in
+                    // front and its name start on, as a sheet's hints start on its words' line (h7:
+                    // the keys at the screen's edge, the card 184 px further in)
                     .then(
-                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 24.dp)
+                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = (screenW - cardW) / 2, bottom = 24.dp)
                         else Modifier.align(Alignment.TopCenter).offset(y = cardTop + cardH + 34.dp)
                     )
                     .graphicsLayer { alpha = shown.value * (1f - zoom.value) * 0.85f * (if (NeonOs.active) 1f - (sweep.value * 4f).coerceAtMost(1f) else 1f) },

@@ -387,6 +387,12 @@ private fun RunningTitle(text: String, run: Boolean, style: TextStyle) {
     }
 }
 
+/** The box's "playing" mark where a list says what plays (the queue's head): the bars, or the pause mark. */
+@Composable
+internal fun PlayingMark(playing: Boolean, color: Color, modifier: Modifier) {
+    if (playing) Bars(color, modifier) else NeonGlyph(Glyph.Pause, { color }, modifier, plain = true)
+}
+
 /** Three bars that rise and fall while something plays: the box's "playing" mark. */
 @Composable
 private fun Bars(color: Color, modifier: Modifier) {

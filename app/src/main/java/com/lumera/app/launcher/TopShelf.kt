@@ -247,10 +247,12 @@ internal fun TopShelf(
                     // held flat over the clock and date before it feathers out)
                     // (critic h6 / round 55: the date still stood on a thumbnail's lettering:
                     // deeper again, and wider, the flat middle reaching past the date's end)
+                    // (h7: the date still on "SPRING" in a thumbnail's lettering: the flat middle
+                    // held out to about x 620 and y 270 of 1280 x 720, near 0.7 there)
                     val c6 = Offset(size.width * 0.15f, size.height * 0.14f)
                     val r6 = size.width * 0.27f
-                    withTransform({ scale(1.6f, 1f, pivot = c6) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.74f), 0.5f to Color.Black.copy(alpha = 0.62f), 0.78f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
+                    withTransform({ scale(1.8f, 1f, pivot = c6) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.76f), 0.6f to Color.Black.copy(alpha = 0.68f), 0.85f to Color.Black.copy(alpha = 0.28f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
                     }
                     drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.4f), startX = size.width * 0.9f, endX = size.width))
                     // and a long soft band along the tabs, so no face or lit figure stands right
@@ -403,8 +405,18 @@ internal fun TopShelf(
                     val left = shelfLeft(shown.leftMs)
                     if (shown.progress in 0.02f..0.98f || left != null) {
                         Spacer(Modifier.height(10.dp))
+                        // (the words first and the bar last, so the bar ends on the line the title
+                        // and every line above it end on: h7 found it lined up with nothing, its
+                        // start moving with the words after it)
                         Row(Modifier.riseIn(260, shown.id), verticalAlignment = Alignment.CenterVertically) {
+                            if (left != null) {
+                                BasicText(
+                                    left,
+                                    style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f))
+                                )
+                            }
                             if (shown.progress in 0.02f..0.98f) {
+                                if (left != null) Spacer(Modifier.width(14.dp))
                                 Box(
                                     Modifier
                                         // One length for every title (round 42: three lengths in three
@@ -414,15 +426,6 @@ internal fun TopShelf(
                                         .drawBehind {
                                             drawRoundRect(accent, size = Size(size.width * shown.progress, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
                                         }
-                                )
-                            }
-                            if (left != null) {
-                                Spacer(Modifier.width(14.dp))
-                                // (in a slot of one width, so the line starts in the same place for every title)
-                                BasicText(
-                                    left,
-                                    modifier = Modifier.widthIn(min = 108.dp),
-                                    style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f))
                                 )
                             }
                         }
@@ -522,12 +525,13 @@ internal fun TopShelf(
                 Spacer(Modifier.width(16.dp))
             }
             list.indices.forEach { i ->
-                val lit = i == index
-                val w by animateDpAsState(if (lit) 18.dp else 6.dp, tween(320, easing = FastOutSlowInEasing), label = "shelfDot")
+                // (its light grows with its length, so a dot on its way is never a white dot beside
+                // a grey bar, as run 551's shelf caught mid turn)
+                val f by androidx.compose.animation.core.animateFloatAsState(if (i == index) 1f else 0f, tween(320, easing = FastOutSlowInEasing), label = "shelfDot")
                 Box(
                     Modifier
-                        .size(w, 6.dp)
-                        .background(if (lit) Color.White else Color.White.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
+                        .size((6f + 12f * f).dp, 6.dp)
+                        .background(Color.White.copy(alpha = 0.35f + 0.65f * f), RoundedCornerShape(3.dp))
                 )
             }
         }
