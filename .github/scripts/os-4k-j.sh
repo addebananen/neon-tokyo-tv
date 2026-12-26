@@ -143,8 +143,10 @@ if [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")" -le "$f0" ]; t
   echo "  (Fuzz not drawn: asked again)"; jam --es page main --ei focus 2
   for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")" -gt "$f0" ] && break; sleep 0.5; done
 fi
-# (the white plate is glass: it lags the drawing a moment, so until the glass has caught up)
+# (the white plate is glass: it lags the drawing a moment, so until the glass has caught up;
+# runs 816 and 818 still shot the grid a step behind the header, so a longer settle)
 sleep 2; glass_caught_up 20 > /dev/null || true
+sleep 8
 j_shot jam-panel-bass-fuzz
 # (the first pedal in focus: until it has turned into the plate)
 p0=$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")

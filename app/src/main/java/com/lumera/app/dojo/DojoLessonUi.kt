@@ -621,7 +621,8 @@ private fun GrooveLessonUi(l: GrooveLesson) {
                     Say("$i", 12.sp, font = Digits, color = if (on) Ink else Faint)
                 }
             }
-            Say("BEAT", 10.sp, color = Color.Transparent, font = Heavy, spacing = 2.sp)
+            // (hidden as a layer: a transparent colour still drew the text's shadow, run 818)
+            Say("BEAT", 10.sp, color = Faint, font = Heavy, spacing = 2.sp, modifier = Modifier.graphicsLayer { alpha = 0f })
         }
         Spacer(Modifier.weight(1f))
         // (the lane larger: the notes coming are what the eyes follow)
