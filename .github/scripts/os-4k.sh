@@ -1102,7 +1102,9 @@ fi
 
 if want c; then
 # (on a runner of its own, this part opens Home once first, as the box does at its start)
-want b || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 14; }
+# (the Today cards on, as part a has them: a part on its own emulator started Home on a new profile's
+# defaults, weather and hockey off, and its shots read as the Today row gone after a wake, round 58)
+want b || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_today all > /dev/null 2>&1; sleep 14; }
 # The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
 # profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"

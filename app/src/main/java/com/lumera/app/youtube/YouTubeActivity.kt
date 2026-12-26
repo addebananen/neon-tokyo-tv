@@ -2181,6 +2181,8 @@ class YouTubeActivity : ComponentActivity() {
         super.onResume()
         // (what asked for YouTube has been told by now: a stopped screen hears of it before this)
         cameBehind = false
+        resumed = true
+        if (com.lumera.app.os.NeonOs.box) com.lumera.app.jam.JamSongHud.browsing = hudPages
     }
 
     /** A video stood behind Home as YouTube came forward (it is made ready again before what was asked for is known). */
@@ -2458,12 +2460,6 @@ class YouTubeActivity : ComponentActivity() {
         // (another app in front: the bass mode's chord card is no longer kept off YouTube's pages)
         resumed = false
         if (com.lumera.app.os.NeonOs.box) com.lumera.app.jam.JamSongHud.browsing = false
-    }
-
-    override fun onResume() {
-        super.onResume()
-        resumed = true
-        if (com.lumera.app.os.NeonOs.box) com.lumera.app.jam.JamSongHud.browsing = hudPages
     }
 
     /** Whether YouTube's own pages (not a video, not Now Playing) were last in front; and whether this is. */

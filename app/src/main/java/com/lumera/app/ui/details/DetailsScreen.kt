@@ -499,6 +499,9 @@ private fun DetailsScreenBody(
             // Neon Tokyo OS: the page's shade is there from the first frame with the picture, and
             // hands over to the page's own as that fades in
             Box(modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha }.then(heroShade))
+            // (and, opened from outside the app, its name and a dimmed Play on the way: whole-OS round 58)
+            val loadingName = remember(type, id) { com.lumera.app.ui.components.DetailsHint.name("$type:$id") }
+            if (com.lumera.app.os.NeonOs.active && !contentReady && !osFailed && loadingName != null) OsPageLoading(loadingName)
         } else if (!contentReady && !osFailed) {
             com.lumera.app.ui.components.DetailsLoadingSweep()
         }

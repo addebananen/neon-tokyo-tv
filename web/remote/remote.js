@@ -362,7 +362,7 @@
         <div class="pages">
           <section class="page" data-page="remote">
             <div id="banner"></div>
-            <button class="room-note" id="room-note" hidden>${svg('popcorn')}<span class="words"><b>What should we watch?</b> is open</span><b class="pill">Join</b></button>
+            <button class="room-note" id="room-note" hidden>${svg('popcorn')}<span class="words"><b>What should we watch?</b></span><b class="pill">Join</b></button>
             <div class="np" id="np" hidden>
               <div class="np-words"><b id="np-title"></b><small id="np-sub"></small></div>
               <div class="np-line"><i id="np-at"></i></div>
@@ -1040,7 +1040,7 @@
           if (isOs() && state.field) { kb.dismissed = null; kb.show(state.field, false); }
           else if (isOs() && state.dpad && state.own === false) kb.show(null, false);
           else { switchTo('search'); q.focus(); }
-          toast('Tap the 🎤 on the keyboard and talk', false, 3200);
+          toast('Tap the keyboard\'s mic and talk', false, 3200);
         },
       });
       $('#mic').addEventListener('click', () => { haptic(true); voice.start(); });

@@ -364,10 +364,14 @@ class Backdrop(val request: ImageRequest, val wash: Boolean)
  */
 object DetailsHint {
     private val art = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
-    fun put(key: String, background: String?, poster: String?) {
+    private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun put(key: String, background: String?, poster: String?, name: String? = null) {
+        if (!name.isNullOrBlank()) { if (names.size > 64) names.clear(); names[key] = name }
         if (background == null && poster == null) return
         if (art.size > 64) art.clear()
         art[key] = background to poster
     }
     fun get(key: String): Pair<String?, String?>? = art[key]
+    /** Neon Tokyo OS: the title's name, when what opened the page knew it (a page opened from outside). */
+    fun name(key: String): String? = names[key]
 }

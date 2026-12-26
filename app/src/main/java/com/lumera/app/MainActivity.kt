@@ -1191,7 +1191,7 @@ class MainActivity : ComponentActivity() {
                 // (the art the opener already knows stands in on the page while it loads, as when a
                 // poster in the app opens it: from "What should we watch?" the page came up as a dark
                 // blank, whole-OS critic round 53)
-                com.lumera.app.ui.components.DetailsHint.put("${open.type}:${open.id}", open.background.ifBlank { null }, open.poster.ifBlank { null })
+                com.lumera.app.ui.components.DetailsHint.put("${open.type}:${open.id}", open.background.ifBlank { null }, open.poster.ifBlank { null }, open.name)
                 selectedMovieId = open.id
                 selectedMovieType = open.type
                 selectedMovieTitle = open.name

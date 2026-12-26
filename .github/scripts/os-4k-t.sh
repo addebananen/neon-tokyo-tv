@@ -20,7 +20,9 @@ t_wait() {
 adb shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS > /dev/null 2>&1 || echo "::warning::WRITE_SECURE_SETTINGS not granted"
 # (Home takes the screensaver as it starts: started again if it began before the grant)
 adb shell settings get secure screensaver_components 2>/dev/null | grep -q NeonDreamService || { adb shell am force-stop "$PKG"; sleep 2; }
-t_home
+# (with the Today cards on, as part a has them: on a new profile's defaults the row was empty and
+# the shots read as the Today row gone after a wake, round 58)
+t_home --es os_today all
 sleep 14
 [ "${T_HALF:-themes}" = settings ] && step=400
 shot home
