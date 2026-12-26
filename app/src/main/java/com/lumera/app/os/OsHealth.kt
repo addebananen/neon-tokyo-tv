@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.launch
 
 /**
  * Neon Tokyo OS's health journal: what went wrong on the box, kept on the box, so a crash, a
@@ -66,15 +67,39 @@ object OsHealth {
     /** The emulator draws in software and stalls for seconds by itself: only its long ones count. */
     private const val STALL_MS_EMULATOR = 5_000L
     private const val TICK_MS = 1_000L
+    private const val CALM_ANSWER_MS = 100L
+    /** No answer for this long (it is asked every second) is a main that is busy now. */
+    private const val CALM_SILENCE_MS = 2_000L
     private const val JOURNAL_MAX = 256 * 1024
     private const val MAX_STALLS = 40
     private const val MAX_STRICT_KINDS = 300
     private const val MAX_DUMPS = 4
+    private const val MAX_FAULT_KINDS = 200
     private val OWN = listOf("com.lumera.", "io.github.jqssun.", "fi.iki.elonen.")
     /** Native calls a thread sits in while it has nothing to do (see [idle]). */
     private val IDLE_WAITS = setOf("nativePollOnce", "poll", "recvfromBytes", "accept", "socketAccept", "socketRead0", "epollWait", "waitForMessage")
 
     @Volatile private var started = false
+
+    /** Since when every watchdog ask has been answered within [CALM_ANSWER_MS] (uptime ms; 0: the last was slow, or none yet). */
+    @Volatile private var calmSince = 0L
+
+    /**
+     * How long the main thread has answered each of the watchdog's asks (one a second) within
+     * [CALM_ANSWER_MS]: what the glass waits for before it uploads the film's depth (the speed
+     * critic, round 12: trace_00 asked for it 6.8 s into a main frozen by Home's first draws).
+     * [Long.MAX_VALUE] where the watchdog does not run (not the OS), so nothing waits on it.
+     */
+    fun mainCalmMs(): Long {
+        if (!started) return Long.MAX_VALUE
+        val since = calmSince
+        val now = SystemClock.uptimeMillis()
+        // (a main frozen right now answers nothing, so [calmSince] still tells of before it froze)
+        return if (since == 0L || now - answeredAt > CALM_SILENCE_MS) 0L else now - since
+    }
+
+    /** When main last answered the watchdog (uptime ms). */
+    @Volatile private var answeredAt = 0L
     @Volatile private var dir: File? = null
     private lateinit var app: Application
     private val io = Executors.newSingleThreadExecutor { r ->
@@ -101,6 +126,18 @@ object OsHealth {
     @Volatile var tideScaleTest: Float? = null
         private set
 
+    /** The CI's health pass makes the next glass slow to set up (`--es do slowglass`), once. */
+    private val slowGlass = java.util.concurrent.atomic.AtomicLong(0L)
+    fun slowGlassMs(): Long = if (testing) slowGlass.getAndSet(0L) else 0L
+
+    /**
+     * How much longer than on the box a wait may last: Android's own multiplier for hardware far
+     * slower than a device, which the CI sets on its emulators (drawn on the CPU, a frame can take
+     * seconds there). 1 on every real device.
+     */
+    @Volatile var patience = 1
+        private set
+
     /** When an activity of the OS last came to the front (uptime ms): someone is at the TV. */
     @Volatile var lastActiveAt = 0L
         private set
@@ -123,6 +160,7 @@ object OsHealth {
             dir = runCatching { File(app.getExternalFilesDir(null) ?: app.filesDir, "health").apply { mkdirs() } }.getOrNull()
             write("start pid ${android.os.Process.myPid()} ${processName()}")
             if (Build.VERSION.SDK_INT >= 30) runCatching { exits() }.onFailure { Log.w(TAG, "exit reasons: ${it.message}") }
+            if (emulator()) patience = prop("ro.hw_timeout_multiplier").toIntOrNull()?.coerceIn(1, 10) ?: 1
             testing = prop("debug.neon.health") == "1"
             if (testing) {
                 tideScaleTest = prop("debug.neon.tidescale").toFloatOrNull()?.takeIf { it > 0f && it < 1f }
@@ -159,6 +197,14 @@ object OsHealth {
         io.execute { write(text) }
     }
 
+    private val focusMisses = HashSet<String>()
+
+    /** A focus asked of something that isn't on the screen (OsFocus): where from, once each. */
+    fun focusMissed(e: Throwable) {
+        val from = e.stackTrace.firstOrNull { it.className.startsWith("com.lumera.app.") && !it.className.endsWith(".OsFocus") }?.toString() ?: "?"
+        if (synchronized(focusMisses) { focusMisses.size < 40 && focusMisses.add(from) }) note("focus asked of what isn't on the screen, at $from")
+    }
+
     // --- crashes and how the process last ended ------------------------------------------------
 
     /**
@@ -171,13 +217,56 @@ object OsHealth {
     fun guard(where: String): CoroutineContext =
         if (!NeonOs.active) EmptyCoroutineContext
         else CoroutineExceptionHandler { _, e ->
-            Log.e(TAG, "CAUGHT in $where", e)
-            note("CAUGHT in $where (the OS kept running)\n" + Log.getStackTraceString(e).take(6_000))
+            caught(where, e)
+        }
+
+    /** An exception that was lived through on the box; the CI's health pass counts each as a failure. */
+    fun caught(where: String, e: Throwable) {
+        // (the pass's own, thrown to see that the box lives on)
+        if (testing && e.message == OsSurvive.TEST) Log.i(TAG, "lived through the test's exception in $where")
+        else {
+            // (its whole trace the first times, then only how many: one that keeps coming back
+            // would write the journal full and push its own beginning out)
+            val times = faultKinds.getOrPut("$where ${e.javaClass.name} ${e.stackTrace.firstOrNull()}".take(300)) { AtomicInteger() }.incrementAndGet()
+            if (faultKinds.size > MAX_FAULT_KINDS) faultKinds.clear()
+            if (times <= 3) note("CAUGHT in $where (the OS kept running)\n" + Log.getStackTraceString(e).take(6_000))
+            else if (times == 10 || times == 100 || times % 1_000 == 0) note("CAUGHT in $where (the OS kept running): $times times now, ${e.javaClass.simpleName}")
+        }
+    }
+
+    private val faultKinds = ConcurrentHashMap<String, AtomicInteger>()
+
+    /** The process's faults lived through in the last minute, under its own lock (see OsSurvive.again). */
+    private val faults = ArrayDeque<Long>()
+
+    /**
+     * Work a screen waits for behind it (lists read as root, a folder scanned, pictures fetched).
+     * An exception in a coroutine the screen itself launched ends all of Compose's drawing, and
+     * the process with it; on the box it costs this work's result alone ([otherwise]).
+     */
+    suspend fun <T> behind(where: String, otherwise: T, work: suspend kotlinx.coroutines.CoroutineScope.() -> T): T =
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO, work)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!NeonOs.box) throw e
+            caught(where, e)
+            otherwise
         }
 
     private fun crashes() {
         val before = Thread.getDefaultUncaughtExceptionHandler()
+        val mainThread = Looper.getMainLooper().thread
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            // (the box: only that thread's or coroutine's work is lost, see OsSurvive; counted by
+            // the CI's health pass like every other exception caught)
+            if (NeonOs.box && OsSurvive.keeps(thread === mainThread, thread is android.os.HandlerThread, OsSurvive.ends(Thread.currentThread().stackTrace), e) &&
+                synchronized(faults) { OsSurvive.again(faults, SystemClock.uptimeMillis(), e, OsSurvive.LOOPING) }
+            ) {
+                runCatching { caught("thread ${thread.name}", e) }
+                return@setDefaultUncaughtExceptionHandler
+            }
             // Written here and now: the process is about to go
             runCatching {
                 val d = journal()
@@ -241,9 +330,15 @@ object OsHealth {
                     if (power != null && !power.isInteractive) { Thread.sleep(5_000); continue }
                     val answered = booleanArrayOf(false)
                     val askedAt = SystemClock.uptimeMillis()
-                    main.post { synchronized(answered) { answered[0] = true } }
+                    main.post {
+                        synchronized(answered) { answered[0] = true }
+                        answeredAt = SystemClock.uptimeMillis()
+                        if (answeredAt - askedAt <= CALM_ANSWER_MS) { if (calmSince == 0L) calmSince = askedAt } else calmSince = 0L
+                    }
                     Thread.sleep(TICK_MS)
                     if (synchronized(answered) { answered[0] }) continue
+                    val ranBefore = mainRan()
+                    val ranFrom = SystemClock.uptimeMillis()
                     var stack: Array<StackTraceElement>? = null
                     var besides: List<String> = emptyList()
                     while (!synchronized(answered) { answered[0] }) {
@@ -261,7 +356,7 @@ object OsHealth {
                         Thread.sleep(50)
                     }
                     if (SystemClock.uptimeMillis() < quietUntil) continue
-                    stack?.let { stalled(SystemClock.uptimeMillis() - askedAt, it, besides) }
+                    stack?.let { st -> stalled(SystemClock.uptimeMillis() - askedAt, st, besides, ranSaid(ranBefore, mainRan(), SystemClock.uptimeMillis() - ranFrom)) }
                 } catch (e: InterruptedException) {
                     return@thread
                 } catch (e: Throwable) {
@@ -272,12 +367,28 @@ object OsHealth {
         }
     }
 
-    private fun stalled(ms: Long, stack: Array<StackTraceElement>, besides: List<String>) {
+    /** The main thread's time on a core and in the queue for one so far (ns), or null. */
+    private fun mainRan(): LongArray? = runCatching {
+        File("/proc/self/task/${android.os.Process.myPid()}/schedstat").readText().trim().split(' ').let { longArrayOf(it[0].toLong(), it[1].toLong()) }
+    }.getOrNull()
+
+    /**
+     * What the main thread did in a freeze's last [ms]: busy itself, in the queue for a core, or
+     * waiting for something else. One look at its stack can't tell those apart (run 764: Compose's
+     * own drawing at the 5 s mark, while the emulator's GL held every core).
+     */
+    internal fun ranSaid(before: LongArray?, after: LongArray?, ms: Long): String {
+        if (before == null || after == null || ms <= 0) return ""
+        fun part(i: Int) = ((after[i] - before[i]) / 10_000 / ms).coerceIn(0, 100)
+        return " (on a core ${part(0)} % of it, in the queue for one ${part(1)} %)"
+    }
+
+    private fun stalled(ms: Long, stack: Array<StackTraceElement>, besides: List<String>, ran: String) {
         val kind = signature(stack, 3)
         val seen = stallKinds.getOrPut(kind) { AtomicInteger() }.incrementAndGet()
         if (stalls.incrementAndGet() > MAX_STALLS && seen > 1) return
         if (seen > 3 && seen % 10 != 0) return
-        note("STALL $ms ms (seen $seen x) main thread at:\n" + stack.take(28).joinToString("\n") { "    at $it" })
+        note("STALL $ms ms (seen $seen x)$ran main thread at:\n" + stack.take(28).joinToString("\n") { "    at $it" })
         // (one log line each: logcat cuts a message past 4 KB)
         besides.forEach { Log.w(TAG, it) }
     }
@@ -457,6 +568,26 @@ object OsHealth {
                     "sample" -> io.execute { sample(label) }
                     "strict" -> io.execute { strictSummary() }
                     "heap" -> io.execute { heap() }
+                    "slowglass" -> slowGlass.set(8_000L)
+                    // (a light hub that doesn't answer: Home asks it every 15 s)
+                    "hubaway" -> io.execute { com.lumera.app.launcher.HomeLights.linkForTest(app) }
+                    "hubgone" -> io.execute { com.lumera.app.launcher.HomeLights.forget(app, com.lumera.app.launcher.LightHub.HomeAssistant) }
+                    // (what nobody caught, on a thread and in coroutines: the process lives on)
+                    "throw" -> {
+                        kotlin.concurrent.thread(name = "neon-health-test") { error(OsSurvive.TEST) }
+                        for (on in listOf(kotlinx.coroutines.Dispatchers.Main, kotlinx.coroutines.Dispatchers.IO)) {
+                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + on).launch { error(OsSurvive.TEST) }
+                        }
+                        // (a queue's thread goes on to the next message)
+                        val lane = OsLane("neon-test-lane").apply { start() }
+                        android.os.Handler(lane.looper).run {
+                            post { error(OsSurvive.TEST) }
+                            post { Log.i(TAG, "lived through the lane's exception, its next message ran"); lane.quit() }
+                        }
+                        // (and a focus asked of nothing on the screen: here it would end the process)
+                        androidx.compose.ui.focus.FocusRequester().requestFocus()
+                        Log.i(TAG, "lived through a focus asked of nothing")
+                    }
                     // (the film app's warm start in the test: its screen finished in the running
                     // process, as Android's "don't keep activities" would; the shell's setting of
                     // it alone is only read as the system starts, run 544 found it brought HOT)
@@ -513,11 +644,28 @@ object OsHealth {
         Log.i(TAG, "sample $label pss=${mi.totalPss} java=$javaKb native=$nativeKb graphics=$gfx threads=${tasks.size} fds=$fds " +
             "activities=$alive leaked=${leaks.size} strict=${strict.size}/${strictTotal.get()} stalls=${stalls.get()}")
         if (leaks.isNotEmpty()) Log.w(TAG, "leaked $label: ${leaks.joinToString(",")}")
+        // What the PSS is made of, so growth can be told apart (run 784: 31 MB, none of it Java or native)
+        Log.i(TAG, "parts $label: " + mi.memoryStats.entries.filter { it.key.startsWith("summary.") }
+            .joinToString(" ") { "${it.key.removePrefix("summary.")}=${it.value}" } + " shared=${mi.totalSharedClean + mi.totalSharedDirty}")
         // Threads by name (numbers dropped): a name that keeps growing is a thread leak
         val names = tasks.mapNotNull { runCatching { File(it, "comm").readText().trim() }.getOrNull() }
             .groupingBy { it.replace(Regex("[-_ #]*\\d+$"), "").ifBlank { "?" } }.eachCount()
             .entries.sortedByDescending { it.value }.take(12)
         Log.i(TAG, "threads $label: " + names.joinToString(", ") { "${it.key}=${it.value}" })
+        // Open files by kind, the same way
+        val kinds = File("/proc/self/fd").list().orEmpty()
+            .mapNotNull { runCatching { android.system.Os.readlink("/proc/self/fd/$it") }.getOrNull() }
+            .groupingBy(::fileKind).eachCount().entries.sortedByDescending { it.value }.take(14)
+        Log.i(TAG, "files $label: " + kinds.joinToString(", ") { "${it.key}=${it.value}" })
+    }
+
+    /** What an open file is, from its link in /proc: "socket", "eventfd", or where a real file lies. */
+    private fun fileKind(link: String): String = when {
+        !link.startsWith("/") -> link.substringAfter("anon_inode:").substringBefore(":").trim('[', ']')
+        link.startsWith("/data/app/") -> "the app's own files"
+        link.contains("/files/") || link.contains("/cache/") || link.contains("/databases/") ->
+            link.substringAfter(app.packageName + "/").split("/").take(2).joinToString("/")
+        else -> link.trimStart('/').split("/", ":").take(2).joinToString("/").replace(Regex("\\d+"), "").take(28)
     }
 
     private fun strictSummary() {

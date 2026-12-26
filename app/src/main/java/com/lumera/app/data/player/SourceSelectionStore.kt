@@ -11,7 +11,8 @@ import javax.inject.Singleton
 class SourceSelectionStore @Inject constructor(
     @ApplicationContext context: Context
 ) {
-    private val prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+    // (at its first use: the film app's start makes this store on main, before its first frame)
+    private val prefs by lazy { context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE) }
 
     fun rememberSelection(playbackId: String, stream: Stream) {
         val scopedId = canonicalSourceScopeId(playbackId)

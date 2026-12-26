@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -41,7 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -127,10 +130,14 @@ internal fun OsTitleMenuSheet(
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 320f)) }
     LaunchedEffect(Unit) { android.util.Log.i("TitleMenu", "open ${item.id}") }
     com.lumera.app.ui.navigation.OsRailDim.While()
+    // (Back closes the menu wherever the focus went: with it in the rows behind, Back lit the rail
+    // and left the menu standing)
+    androidx.activity.compose.BackHandler { onDismiss() }
 
     Box(
         Modifier
             .fillMaxSize()
+            .keepFocusIn()
             .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) }
             // (the page under it dimmed further, the card opaque: the rows read through it,
             // critic film round 5; round 7: at 88 % the page's logo still read above the card,
@@ -246,6 +253,17 @@ internal fun OsTitleMenuSheet(
         }
     }
 }
+
+/** The arrows never leave what this holds for the page behind it; a focus asked for by name does (as it closes). */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private fun Modifier.keepFocusIn(): Modifier = this
+    .focusProperties {
+        exit = { way ->
+            if (way == FocusDirection.Left || way == FocusDirection.Right || way == FocusDirection.Up || way == FocusDirection.Down) FocusRequester.Cancel
+            else FocusRequester.Default
+        }
+    }
+    .focusGroup()
 
 @Composable
 private fun MenuRow(action: MenuAction, modifier: Modifier) {

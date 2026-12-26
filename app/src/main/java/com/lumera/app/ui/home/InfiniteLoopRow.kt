@@ -703,7 +703,9 @@ private fun InfiniteGridContent(
                 val generation = scrollIndex / sectionSize
                 val item = baseDataList[logicalIndex]
                 when (item) {
-                    is GridRowItem.MovieItem -> "${rowIndex}_${item.movie.id}_g$generation"
+                    // (its place too: an add-on may list a title twice, and TMDB numbers films and
+                    // series apart, so an id alone can come twice; the same key twice ends the app)
+                    is GridRowItem.MovieItem -> "${rowIndex}_${item.movie.id}_${logicalIndex}_g$generation"
                     is GridRowItem.ViewMoreItem -> "${rowIndex}_viewmore_g$generation"
                 }
             },

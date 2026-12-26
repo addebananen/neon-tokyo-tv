@@ -141,7 +141,7 @@ internal fun OsSearch(
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a film or a show")
     }
-    val canSpeak = remember { voiceIntent.resolveActivity(context.packageManager) != null }
+    val canSpeak = remember { VoiceSearch.available(context) }
 
     // The keys: the letters (or the digits and marks), then the voice (when the box has it), the
     // key that turns the page, space and delete
@@ -232,7 +232,11 @@ internal fun OsSearch(
     val live by com.lumera.app.livetv.LiveTv.state.collectAsState()
     val guide by com.lumera.app.livetv.LiveTv.guide.collectAsState()
     LaunchedEffect(Unit) {
-        if (live !is com.lumera.app.livetv.LiveTv.State.Ready && com.lumera.app.livetv.LiveTv.source(context) != null) {
+        // (the household's service is read from an encrypted store: its first opening asks the
+        // keystore, Tink and the disk, which held the search's first frame on main, the speed
+        // critic, round 12; OsWarm opens it ahead, and here it is read off main regardless)
+        val source = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.livetv.LiveTv.source(context) }
+        if (live !is com.lumera.app.livetv.LiveTv.State.Ready && source != null) {
             runCatching { com.lumera.app.livetv.LiveTv.load(context) }
         }
     }
@@ -1970,20 +1974,34 @@ private fun aboutQuery(v: com.lumera.app.youtube.YtVideo, query: String): Boolea
     return words.any { it in hay }
 }
 
-/** The last searches that led somewhere (a title or video opened), newest first, five at most. */
+/**
+ * Whether the box takes a spoken search: a call to the package manager, asked once a process
+ * (OsWarm asks it ahead), not in the search's first frame on main (the speed critic, round 12).
+ */
+internal object VoiceSearch {
+    @Volatile private var kept: Boolean? = null
+    fun available(c: android.content.Context): Boolean = kept ?: runCatching {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(c.packageManager) != null
+    }.getOrDefault(false).also { kept = it }
+}
+
+/** The last searches of a profile that led somewhere (a title or video opened), newest first, five at most. */
 internal object RecentSearches {
     private fun prefs(c: android.content.Context) = c.applicationContext.getSharedPreferences("os_search", android.content.Context.MODE_PRIVATE)
+    // (each profile's own: another profile saw them before the speed critic's round 16)
+    private fun key(c: android.content.Context) =
+        "recent." + c.applicationContext.getSharedPreferences("profile_configuration_prefs", android.content.Context.MODE_PRIVATE).getInt("last_active_profile_id", 0)
     fun list(c: android.content.Context): List<String> =
-        prefs(c).getString("recent", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        prefs(c).getString(key(c), "").orEmpty().split('\n').filter { it.isNotBlank() }
     fun add(c: android.content.Context, query: String) {
         val q = query.trim()
         if (q.length < 2) return
         val l = (listOf(q) + list(c).filterNot { it.equals(q, ignoreCase = true) }).take(5)
-        prefs(c).edit().putString("recent", l.joinToString("\n")).apply()
+        prefs(c).edit().putString(key(c), l.joinToString("\n")).apply()
     }
     fun remove(c: android.content.Context, query: String) {
         val l = list(c).filterNot { it.equals(query.trim(), ignoreCase = true) }
-        prefs(c).edit().putString("recent", l.joinToString("\n")).apply()
+        prefs(c).edit().putString(key(c), l.joinToString("\n")).apply()
     }
 }
 

@@ -80,7 +80,7 @@ class IntegrationsViewModel @Inject constructor(
                 _uiState.value = _uiState.value.copy(traktAuthState = authState)
                 // Push existing local watchlist + pull from Trakt after first auth
                 if (authState is DeviceAuthState.Success) {
-                    traktSyncManager.initialSync()
+                    traktSyncManager.syncWatchlist()
                 }
             }
         }
@@ -280,8 +280,12 @@ class IntegrationsViewModel @Inject constructor(
 
     // ── Trakt ──
 
+    private var traktAuth: kotlinx.coroutines.Job? = null
+
+    /** One code at a time: an older one, still asked about, put its own end over the new one's. */
     fun startTraktAuth() {
-        viewModelScope.launch { traktAuthManager.startDeviceAuth() }
+        traktAuth?.cancel()
+        traktAuth = viewModelScope.launch { traktAuthManager.startDeviceAuth() }
     }
 
     fun disconnectTrakt() {
@@ -289,6 +293,7 @@ class IntegrationsViewModel @Inject constructor(
     }
 
     fun resetTraktAuthState() {
+        traktAuth?.cancel()
         traktAuthManager.resetAuthState()
     }
 }

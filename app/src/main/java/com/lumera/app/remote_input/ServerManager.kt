@@ -21,7 +21,12 @@ data class ServerInfo(
  */
 class ServerManager {
 
+    @Volatile
     private var server: LinkServer? = null
+
+    // Set once the page is gone, so a server that finishes starting after that stops right away
+    @Volatile
+    private var closed = false
 
     companion object {
         private const val PORT_START = 8080
@@ -32,7 +37,12 @@ class ServerManager {
      * Attempts to start the server on an available port.
      * Returns ServerInfo on success, null on failure.
      */
-    suspend fun startServer(onLinkReceived: (String) -> Unit): ServerInfo? = withContext(Dispatchers.IO) {
+    suspend fun startServer(onLinkReceived: (String) -> Unit): ServerInfo? {
+        closed = false
+        return start(onLinkReceived)
+    }
+
+    private suspend fun start(onLinkReceived: (String) -> Unit): ServerInfo? = withContext(Dispatchers.IO) {
         // First, get the local IP
         val ip = NetworkUtils.getLocalIpAddress()
         if (ip == null) {
@@ -45,6 +55,10 @@ class ServerManager {
                 val linkServer = LinkServer(port, onLinkReceived)
                 linkServer.start()
                 server = linkServer
+                if (closed) {
+                    stopServer()
+                    return@withContext null
+                }
                 return@withContext ServerInfo(ip, port)
             } catch (e: BindException) {
                 // Port in use, try next
@@ -63,6 +77,7 @@ class ServerManager {
      * Stops the running server if any.
      */
     fun stopServer() {
+        closed = true
         server?.stop()
         server = null
     }

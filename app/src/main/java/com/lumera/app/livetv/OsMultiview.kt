@@ -112,6 +112,8 @@ internal fun OsMultiview(
     val choices = remember(others, channels) { others.filter { o -> channels.none { it.id == o.id } }.take(60) }
     val focus = remember { FocusRequester() }
     OsScoresWhileMatches(channels.mapNotNull { c -> guide[c.epgId]?.firstOrNull { it.isOn(System.currentTimeMillis()) }?.title }, System.currentTimeMillis())
+    val sound = rememberLiveSound()
+    LiveOnScreen.Counted()
     LaunchedEffect(Unit) {
         delay(60)
         runCatching { focus.requestFocus() }
@@ -257,6 +259,8 @@ internal fun OsMultiview(
                     val c = channels.getOrNull(next)
                     if (c != null && c.id !in dead) {
                         soundAt = next
+                        // (something else took the sound: moving it takes it back)
+                        if (!sound.ours) sound.take()
                         android.util.Log.i("NeonLive", "multiview: sound from ${c.name}")
                     } else android.util.Log.i("NeonLive", "multiview: ${c?.name} has no picture, the sound stays on ${channels.getOrNull(soundAt)?.name}")
                 }
@@ -316,7 +320,7 @@ internal fun OsMultiview(
                                 // small picture "… · 3…" lost it, critic film round 39)
                                 score = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.takeIf { !OsLiveScore.hidden }?.let { if (it.live) "\u25CF${it.words}" else it.words } },
                                 framed = i == framed && !onAddTile,
-                                sound = i == soundAt,
+                                sound = i == soundAt && sound.ours,
                                 onDead = { onDead(i) },
                                 modifier = Modifier.fillMaxWidth(),
                                 ratio = if (hh.value > 1f) w.value / hh.value else 16f / 9f,
@@ -634,6 +638,12 @@ private fun MultiviewTile(
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val deadNow by androidx.compose.runtime.rememberUpdatedState(onDead)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val cut = remember { com.lumera.app.ui.player.base.NetworkCut(context, scope) }
+    // A channel that stopped for another reason (the provider's own error, or its stream ended) is
+    // asked for again too, after a wait that grows: it stood dead until the multiview was left
+    val again = remember { LiveAgain(firstMs = 4_000L) }
+    var stopped by remember { mutableIntStateOf(0) }
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -659,6 +669,9 @@ private fun MultiviewTile(
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 shown = true
+                failed = false
+                cut.back()
+                again.plays()
                 android.util.Log.i("NeonLive", "multiview: playing ${channel.name}")
             }
 
@@ -667,6 +680,16 @@ private fun MultiviewTile(
                 shown = false
                 deadNow()
                 android.util.Log.i("NeonLive", "multiview: no picture on ${channel.name} (${error.errorCodeName})")
+                // (the network was gone for a moment: on again, live)
+                val waits = cut.lost(error) {
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                }
+                if (!waits) stopped++
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) stopped++
             }
         }
         player.addListener(listener)
@@ -676,6 +699,19 @@ private fun MultiviewTile(
             player.removeListener(listener)
             player.release()
         }
+    }
+    PlayerRests(player, live = true, onRest = cut::back)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(stopped) {
+        if (stopped == 0) return@LaunchedEffect
+        delay(again.waitMs())
+        // (never behind Home, where the pictures rest; back in front they start anew by themselves)
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@LaunchedEffect
+        if (player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) return@LaunchedEffect
+        // (an ended stream has to be stopped first: prepare does nothing to it)
+        player.stop()
+        player.seekToDefaultPosition()
+        player.prepare()
     }
     // The sound follows the frame, to a channel that plays
     LaunchedEffect(sound) { player.volume = if (sound) 1f else 0f }

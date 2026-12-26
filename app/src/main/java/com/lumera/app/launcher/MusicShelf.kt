@@ -266,10 +266,12 @@ private fun Meter(playing: Boolean, accent: Color, modifier: Modifier) {
     val live by animateFloatAsState(if (playing) 1f else 0f, tween(500), label = "meterLive")
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
+        var at = t.floatValue.toDouble()
         var last = withFrameNanos { it }
         while (true) {
             val now = awaitBeat()
-            t.floatValue += (now - last) / 1e9f
+            at = (at + (now - last) / 1e9) % SCENE_TURN_S
+            t.floatValue = at.toFloat()
             last = now
         }
     }

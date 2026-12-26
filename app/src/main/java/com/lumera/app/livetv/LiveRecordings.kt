@@ -100,6 +100,10 @@ object LiveRecordings {
     const val OVER_MS = 30 * 60_000L
     /** Below this much free room a recording does not start (and one under way stops). */
     private const val MIN_FREE = 1_500L * 1024 * 1024
+    /** Less than this from one connection and nothing was sent at all. */
+    private const val LITTLE = 64L * 1024
+    private const val FOLLOW_LOOK_MS = 15 * 60_000L
+    private const val FOLLOW_GUIDE_MS = 6 * 60 * 60_000L
 
     private val gson = Gson()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -133,6 +137,31 @@ object LiveRecordings {
         prefs().getStringSet("skipped", null)?.let { skipped.addAll(it) }
         save()
         list.filter { it.state == SCHEDULED || it.state == RECORDING }.forEach { arm(it) }
+        scope.launch { followOn(context.applicationContext) }
+    }
+
+    /**
+     * Keeps the followed programmes set when Live TV isn't opened: the guide reaches a day ahead and
+     * was only read as the channels showed, so two days away meant nothing recorded (the speed
+     * critic, round 17). Only while something is followed; the guide is let go again by itself.
+     */
+    private suspend fun followOn(context: Context) {
+        while (true) {
+            delay(FOLLOW_LOOK_MS)
+            if (rules.isEmpty() || !com.lumera.app.data.Online.connected(context)) continue
+            if (System.currentTimeMillis() - LiveTv.guideAt(context) in 0 until FOLLOW_GUIDE_MS) continue
+            try {
+                if (LiveTv.source(context) == null) continue
+                LiveTv.load(context)
+                val ready = LiveTv.state.value as? LiveTv.State.Ready ?: continue
+                keepFollowed(context, ready.index.channels, LiveTv.guide.value)
+                Log.i(TAG, "guide read for ${rules.size} followed")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w(TAG, "guide for the followed: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     fun follows(channelId: String, title: String): Boolean = rules.any { it.channelId == channelId && it.title.equals(title, ignoreCase = true) }
@@ -279,6 +308,9 @@ object LiveRecordings {
         }
         Log.i(TAG, "${if (on) "runs over" else "ends on time"}: ${list.firstOrNull { it.id == id }?.title}")
     }
+
+    /** One is being recorded now: the app must not be ended (an update would). */
+    fun busy(): Boolean = list.any { it.state == RECORDING }
 
     fun isRecording(channelId: String, start: Long): Boolean = active[idOf(channelId, start)]?.state == RECORDING
 
@@ -451,8 +483,14 @@ object LiveRecordings {
         jobs[r.id]?.cancel()
         if (r.state == SCHEDULED) alarm(r)
         jobs[r.id] = scope.launch {
-            val wait = r.start - EARLY_MS - System.currentTimeMillis()
-            if (wait > 0) delay(wait)
+            // (waited for in steps, short ones in the box's first quarter of an hour: one without a
+            // battery for its clock boots years back until the network tells the time, and a single
+            // wait counted from there slept through the programme)
+            while (true) {
+                val wait = r.start - EARLY_MS - System.currentTimeMillis()
+                if (wait <= 0) break
+                delay(minOf(wait, if (android.os.SystemClock.elapsedRealtime() < 15 * 60_000L) 20_000L else 30 * 60_000L))
+            }
             capture(r)
             jobs.remove(r.id)
         }
@@ -474,27 +512,35 @@ object LiveRecordings {
                 runCatching { acquire((until() - System.currentTimeMillis() + OVER_MS + 5 * 60_000L).coerceAtLeast(60_000L)) }
             }
         try {
-            FileOutputStream(out, true).use { os ->
+            RoomGuard(FileOutputStream(out, true), MIN_FREE / 3) { out.parentFile?.usableSpace ?: Long.MAX_VALUE }.use { os ->
                 var failures = 0
+                val hls = HlsKept()
                 while (coroutineContext.isActive && System.currentTimeMillis() < until()) {
                     if ((out.parentFile?.usableSpace ?: Long.MAX_VALUE) < MIN_FREE / 3) { problem = "The box ran out of room"; break }
                     try {
-                        // (how much came is the file's own length, read once it ends: written to
-                        // the list and the disk every 5 s and every HLS piece, each a whole gson of
-                        // the list queued on the disk, speed round 12)
-                        val got = keep(r.url, os, until) { }
+                        // (how much came is counted here only to tell a line that closed at once; what the
+                        // list keeps is the file's own length, read once it ends: written to the list and
+                        // the disk every 5 s and every HLS piece, each a whole gson of the list queued on
+                        // the disk, speed round 12)
+                        var came = 0L
+                        val got = keep(r.url, os, until, hls) { written -> came += written }
                         if (got == Kept.LOCKED) { problem = "The channel's stream is locked, so it can't be kept"; break }
                         // (a stream of a set length is a file, not a channel going on: kept whole
                         // once, not again and again: CI's looped test channel kept 697 MB in 28 s)
                         if (got == Kept.WHOLE) { Log.i(TAG, "${r.title}: the whole file is kept"); break }
+                        // (a line that closes with next to nothing sent is a failure too: asked for
+                        // again at once, for hours, it is what gets an account blocked)
+                        if (came < LITTLE && System.currentTimeMillis() < until()) throw java.io.IOException("the line closed after ${came / 1024} KB")
                         failures = 0
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
+                    } catch (e: RoomGuard.Full) {
+                        problem = "The box ran out of room"; break
                     } catch (e: Exception) {
                         failures++
                         Log.w(TAG, "${r.title}: ${e.message} (try $failures)")
                         // (a stream that drops comes back: the provider's own hiccups)
-                        delay(if (failures < 5) 2_000L else 10_000L)
+                        delay(if (failures < 5) 2_000L else if (failures < 30) 10_000L else 30_000L)
                     }
                 }
             }
@@ -517,11 +563,21 @@ object LiveRecordings {
     private enum class Kept { GOING, LOCKED, WHOLE }
 
     /**
+     * What one recording has of its HLS stream so far: a connection made again after a hiccup goes on
+     * after it (each kept what was still in the channel's window a second time: the speed critic,
+     * round 15).
+     */
+    private class HlsKept {
+        val seen = LinkedHashSet<String>()
+        var map: String? = null
+    }
+
+    /**
      * Writes the stream at [url] to [os] until [until] or the stream ends: [Kept.LOCKED] for an
      * encrypted HLS stream that can't be kept, [Kept.WHOLE] for one of a set length read to its
      * end. [onWritten] hears how much each piece added.
      */
-    private suspend fun keep(url: String, os: OutputStream, until: () -> Long, onWritten: (Long) -> Unit): Kept {
+    private suspend fun keep(url: String, os: OutputStream, until: () -> Long, hlsKept: HlsKept, onWritten: (Long) -> Unit): Kept {
         val request = Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()
         streamHttp.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw java.io.IOException("HTTP ${response.code}")
@@ -529,8 +585,19 @@ object LiveRecordings {
             val body = response.body ?: throw java.io.IOException("no body")
             val hls = "mpegurl" in type || url.substringBefore('?').lowercase().endsWith(".m3u8")
             if (hls) {
-                val text = body.string()
-                return if (keepHls(response.request.url.toString(), text, os, until, onWritten)) Kept.LOCKED else Kept.GOING
+                val text = playlist(body.string())
+                return if (keepHls(response.request.url.toString(), text, os, until, hlsKept, onWritten)) Kept.LOCKED else Kept.GOING
+            }
+            // (an error page answered as if it were the channel: a few KB of it was "the whole
+            // file", and the match was called recorded. Told by its first byte too, as some
+            // providers name the stream itself text: a TS packet starts with 'G')
+            if (type.startsWith("text/") || "json" in type) {
+                val first = body.source().let { if (it.request(1)) it.buffer[0].toInt() else -1 }
+                // (a playlist by neither its name nor its type)
+                if (first == '#'.code) {
+                    return if (keepHls(response.request.url.toString(), playlist(body.string()), os, until, hlsKept, onWritten)) Kept.LOCKED else Kept.GOING
+                }
+                if (first != 0x47) throw java.io.IOException("a page came, not the channel ($type)")
             }
             val sized = response.header("Content-Length")?.toLongOrNull()?.let { it > 0 } == true
             val input = body.byteStream()
@@ -551,7 +618,7 @@ object LiveRecordings {
         }
     }
 
-    private suspend fun keepHls(firstUrl: String, firstText: String, os: OutputStream, until: () -> Long, onWritten: (Long) -> Unit): Boolean {
+    private suspend fun keepHls(firstUrl: String, firstText: String, os: OutputStream, until: () -> Long, kept: HlsKept, onWritten: (Long) -> Unit): Boolean {
         var listUrl = firstUrl
         var text = firstText
         // a master list: the variant with the most bits
@@ -564,20 +631,25 @@ object LiveRecordings {
             listUrl = resolve(listUrl, variant.trim())
             text = fetchText(listUrl)
         }
-        val seen = LinkedHashSet<String>()
-        var mapDone = false
+        val seen = kept.seen
         while (coroutineContext.isActive && System.currentTimeMillis() < until()) {
             if (Regex("#EXT-X-KEY:METHOD=(?!NONE)").containsMatchIn(text)) return true
-            if (!mapDone) {
-                Regex("#EXT-X-MAP:URI=\"([^\"]+)\"").find(text)?.groupValues?.get(1)?.let { onWritten(fetchTo(resolve(listUrl, it), os)) }
-                mapDone = true
+            Regex("#EXT-X-MAP:URI=\"([^\"]+)\"").find(text)?.groupValues?.get(1)?.let { resolve(listUrl, it) }?.takeIf { it != kept.map }?.let {
+                onWritten(fetchTo(it, os))
+                kept.map = it
             }
             val segments = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
             for (s in segments) {
                 if (!coroutineContext.isActive || System.currentTimeMillis() >= until()) break
                 val u = resolve(listUrl, s)
                 if (!seen.add(u)) continue
-                onWritten(fetchTo(u, os))
+                try {
+                    onWritten(fetchTo(u, os))
+                } catch (e: java.io.IOException) {
+                    // (this one is still to come)
+                    seen.remove(u)
+                    throw e
+                }
             }
             while (seen.size > 400) seen.remove(seen.first())
             if ("#EXT-X-ENDLIST" in text) break
@@ -592,9 +664,13 @@ object LiveRecordings {
     private fun fetchText(url: String): String {
         streamHttp.newCall(Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()).execute().use { r ->
             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
-            return r.body?.string().orEmpty()
+            return playlist(r.body?.string().orEmpty())
         }
     }
+
+    /** [text] when it is a playlist; a page of the provider's in its place is a failure, not an empty list. */
+    private fun playlist(text: String): String =
+        if (text.trimStart('\uFEFF', ' ', '\r', '\n').startsWith("#EXTM3U")) text else throw java.io.IOException("a page came, not the channel's list")
 
     private fun fetchTo(url: String, os: OutputStream): Long {
         streamHttp.newCall(Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()).execute().use { r ->
@@ -639,4 +715,30 @@ internal fun osKeepWords(keep: Int): String = when {
     keep <= 0 -> "every one"
     keep == 1 -> "only the newest"
     else -> "the last $keep"
+}
+
+/**
+ * A recording's file that stops while the box still has [keep] bytes free ([free] is asked every
+ * [EVERY] bytes written). A channel's stream is one connection for hours: the room looked at only
+ * before each connection let a long match fill the box to its last byte, where the box's own
+ * settings and databases fail too.
+ */
+internal class RoomGuard(private val to: OutputStream, private val keep: Long, private val free: () -> Long) : OutputStream() {
+    class Full : java.io.IOException("no room left")
+
+    private var since = 0L
+
+    private fun check(n: Int) {
+        since += n
+        if (since < EVERY) return
+        since = 0L
+        if (free() < keep) throw Full()
+    }
+
+    override fun write(b: Int) { to.write(b); check(1) }
+    override fun write(b: ByteArray, off: Int, len: Int) { to.write(b, off, len); check(len) }
+    override fun flush() = to.flush()
+    override fun close() = to.close()
+
+    companion object { const val EVERY = 16L * 1024 * 1024 }
 }

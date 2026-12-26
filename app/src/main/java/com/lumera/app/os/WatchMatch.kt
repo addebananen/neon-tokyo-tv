@@ -225,9 +225,11 @@ class WatchMatch {
          */
         fun mix(titles: List<Title>, seed: Long, window: Int = 12): List<Title> {
             val random = java.util.Random(seed)
-            return titles.withIndex()
-                .sortedBy { (i, _) -> i + random.nextDouble() * window }
-                .map { it.value }
+            // (each title's place drawn once, before the sort: drawn anew at every comparison, the
+            // sort could find the order at odds with itself and give up, and the room had no films)
+            return titles.mapIndexed { i, t -> (i + random.nextDouble() * window) to t }
+                .sortedBy { it.first }
+                .map { it.second }
         }
 
         /**

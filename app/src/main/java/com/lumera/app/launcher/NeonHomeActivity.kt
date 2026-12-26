@@ -93,6 +93,25 @@ class NeonHomeActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Neon Tokyo OS: [block] on main once Home's main thread has answered the watchdog quickly for
+     * 2 s, [after] ms at the soonest and 15 s at the latest: the box's services (AirPlay, Cast,
+     * instant replay) started by the clock alone landed inside the first draws' freeze on a slow
+     * chip (the speed critic, round 12).
+     */
+    private fun afterCalm(after: Long, block: () -> Unit) {
+        val start = SystemClock.uptimeMillis()
+        val view = window.decorView
+        val check = object : Runnable {
+            override fun run() {
+                if (isDestroyed) return
+                if (SystemClock.uptimeMillis() - start >= AFTER_CALM_LATEST_MS || com.lumera.app.os.OsHealth.mainCalmMs() >= AFTER_CALM_MS) block()
+                else view.postDelayed(this, 500L)
+            }
+        }
+        view.postDelayed(check, after)
+    }
+
     override fun onResume() {
         super.onResume()
         // Neon Tokyo OS: back on Home means back to the UI's 4K60, whatever a film or app left behind
@@ -117,16 +136,16 @@ class NeonHomeActivity : ComponentActivity() {
             }
             // Instant replay back after a restart, where the box says yes to recording for good
             // (a moment after Home is up, once per start; never a dialog from here)
-            window.decorView.postDelayed({
+            afterCalm(4_000L) {
                 if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) com.lumera.app.overlay.GameClips.resume(this)
-            }, 4_000L)
+            }
             // Screen sharing on offer: phones list the box from the moment Home is up (started
             // while Home is in front, as Android lets a service start)
-            window.decorView.postDelayed({
+            afterCalm(2_500L) {
                 if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) com.lumera.app.os.share.ScreenShare.ensure(this)
                 // ...and under Cast in their YouTube app (cheap when already started)
                 com.lumera.app.youtube.YtCast.start(this)
-            }, 2_500L)
+            }
         }
         com.lumera.app.os.NeonOs.fullScreen(this)
         // New on this TV: the Control Center asks once, with the remote, for what it still needs
@@ -271,7 +290,7 @@ class NeonHomeActivity : ComponentActivity() {
             true
         }) ||
         (com.lumera.app.os.NeonOs.active && HomeAmbient.key(event)) ||
-            com.lumera.app.ui.motion.KeyPace.drop(event) || super.dispatchKeyEvent(event).also { handled ->
+            com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(event) }.also { handled ->
                 // Neon Tokyo OS: an arrow that found nowhere to go bumps the tile in focus that way
                 if (!handled && com.lumera.app.os.NeonOs.active) HomeEdge.missed(event)
             }
@@ -294,7 +313,14 @@ class NeonHomeActivity : ComponentActivity() {
         if (com.lumera.app.os.NeonOs.box) com.lumera.app.os.DecoderManager.report(this)
         // Neon Tokyo OS: how the box rests (Home's quiet, the screensaver, sleep), and its own
         // screensaver as the system's
-        if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsRest.load(this); com.lumera.app.os.OsRest.ensure(this) }
+        // (the screensaver's claim reads and writes Android's settings and looks a package up:
+        // binder calls, on a thread of their own rather than before Home's first frame, the speed
+        // critic, round 12)
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsRest.load(this)
+        if (com.lumera.app.os.NeonOs.box) {
+            val app = applicationContext
+            kotlin.concurrent.thread(name = "neon-rest-claim", isDaemon = true) { runCatching { com.lumera.app.os.OsRest.ensure(app) } }
+        }
         ContextCompat.registerReceiver(
             this,
             screen,
@@ -325,10 +351,18 @@ class NeonHomeActivity : ComponentActivity() {
         // on a real Home launch (e.g. just after the TV booted), bring the Siri Remote bridge back
         // if self-start is on and Shizuku is up; a no-op otherwise
         if (!preview) com.lumera.app.siri.SiriBootReceiver.tryStart(this, "home")
-        // The overlays (gear, number keys, the hand that presses Connect) back on if the TV dropped them
-        if (!preview && com.lumera.app.overlay.OverlayPrefs.keepOn(this)) android.util.Log.i("NeonHome", "overlay service switched back on")
-        // Just updated: the TV compiles the new version now rather than overnight, where it can
-        if (!preview) com.lumera.app.siri.SpeedCompile.maybeRun(this)
+        if (!preview) {
+            val app = applicationContext
+            val starts = {
+                // The overlays (gear, number keys, the hand that presses Connect) back on if the TV dropped them
+                if (com.lumera.app.overlay.OverlayPrefs.keepOn(app)) android.util.Log.i("NeonHome", "overlay service switched back on")
+                // Just updated: the TV compiles the new version now rather than overnight, where it can
+                com.lumera.app.siri.SpeedCompile.maybeRun(app)
+            }
+            // (Neon Tokyo OS: Android's settings and the package manager asked off main, not
+            // before Home's first frame: the speed critic, round 12)
+            if (com.lumera.app.os.NeonOs.active) kotlin.concurrent.thread(name = "neon-home-starts", isDaemon = true) { runCatching { starts() } } else starts()
+        }
         if (preview) previewStyle = intent.getStringExtra(EXTRA_STYLE)?.let(HomeStyle::of)
         if (preview) previewIcons = intent.getStringExtra(EXTRA_ICONS)?.let(IconPack::of)
         if (preview) previewTint = intent.getStringExtra(EXTRA_TINT)?.let(IconTint::of)
@@ -387,10 +421,15 @@ class NeonHomeActivity : ComponentActivity() {
     /**
      * Neon Tokyo OS: the screen sharing page, which isn't open to other apps, asked for through
      * Home (`--es share ready|music|mirror|video|connecting`: the CI's demo states, "ready" the
-     * real one).
+     * real one; "switch-off" and "switch-on" are its switch in Settings, so the time the
+     * receiver's stop holds Home can be read).
      */
     private fun shareAsk(intent: Intent): Boolean {
         if (!com.lumera.app.os.NeonOs.active || !intent.hasExtra("share")) return false
+        when (intent.getStringExtra("share")) {
+            "switch-off" -> { com.lumera.app.os.share.ScreenShare.setOn(this, false); return true }
+            "switch-on" -> { com.lumera.app.os.share.ScreenShare.setOn(this, true); return true }
+        }
         val demo = intent.getStringExtra("share")?.takeIf { it.isNotEmpty() && it != "ready" }
         runCatching {
             startActivity(Intent(this, ScreenShareActivity::class.java).apply { if (demo != null) putExtra("demo", demo) }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -535,6 +574,10 @@ class NeonHomeActivity : ComponentActivity() {
 
         /** Home started this soon after the box came up is its first start since booting. */
         private const val BOOT_INTRO_MS = 3 * 60_000L
+
+        /** How long Home's main must have answered quickly before the box's services start ([afterCalm]). */
+        private const val AFTER_CALM_MS = 2_000L
+        private const val AFTER_CALM_LATEST_MS = 15_000L
 
         /** Neon Tokyo OS: a panel of Home's to open, asked by the Control Center: inputs, bluetooth or motion. */
         const val EXTRA_PANEL = "panel"

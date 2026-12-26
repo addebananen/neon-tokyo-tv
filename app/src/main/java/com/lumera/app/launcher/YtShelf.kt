@@ -87,8 +87,10 @@ internal object YtShelf {
                 val list = kotlinx.coroutines.coroutineScope {
                     picks.map { v -> async { entryOf(v, partway = v in partway, picture = bestPicture(v.id)) } }.awaitAll()
                 }
-                _entries.value = list
-                fetchedAt = System.currentTimeMillis()
+                // (nothing read is no reading: no network yet at boot, or YouTube not answering.
+                // What was there stays, and the next look asks again)
+                if (list.isNotEmpty() || _entries.value == null) _entries.value = list
+                if (list.isNotEmpty()) fetchedAt = System.currentTimeMillis()
                 Log.i(TAG, "read ${list.size} (${partway.size} part way, signed in $signedIn)")
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e

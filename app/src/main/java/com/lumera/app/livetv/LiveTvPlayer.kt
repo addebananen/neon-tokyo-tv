@@ -122,6 +122,7 @@ fun LiveTvPlayer(
         LaunchedEffect(Unit) { onClose() }
         return
     }
+    LiveOnScreen.Counted()
     val context = LocalContext.current
     var index by remember { mutableIntStateOf(startIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))) }
     var banner by remember { mutableStateOf(true) }
@@ -151,6 +152,7 @@ fun LiveTvPlayer(
     // How many times this channel has been retried, and whether it was tried as HLS
     val attempt = remember { intArrayOf(0) }
     val triedHls = remember { booleanArrayOf(false) }
+    val refusedOnce = remember { booleanArrayOf(false) }
 
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
@@ -172,10 +174,14 @@ fun LiveTvPlayer(
             .setLoadControl(load)
             .setMediaSourceFactory(sources)
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            // Neon Tokyo OS: headphones that go pause the channel, as they do a film, rather than
+            // put it on the TV's speakers
+            .setHandleAudioBecomingNoisy(com.lumera.app.os.NeonOs.active)
             .build()
             .apply {
                 setWakeMode(C.WAKE_MODE_NETWORK)
                 playWhenReady = true
+                com.lumera.app.os.ModeSwitchSound.playOn(this)
             }
     }
 
@@ -184,6 +190,9 @@ fun LiveTvPlayer(
     // it runs behind live until Right (or another channel) brings it back to now
     var pausedSince by remember { mutableLongStateOf(0L) }
     var behindMs by remember { mutableLongStateOf(0L) }
+    // Neon Tokyo OS: a channel whose stream ended by itself, asked for again after a wait
+    val again = remember { LiveAgain() }
+    var ended by remember { mutableIntStateOf(0) }
     // Neon Tokyo OS: the start of the programme playing from the provider's archive ("Start
     // over"; 0 while live). It plays on behind live, as after a pause, until Right or its end
     var fromStart by remember { mutableLongStateOf(0L) }
@@ -361,13 +370,29 @@ fun LiveTvPlayer(
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
-                if (state == Player.STATE_READY) attempt[0] = 0
+                if (state == Player.STATE_READY) { attempt[0] = 0; refusedOnce[0] = false; again.plays() }
                 // The programme played from its start has caught up with its end: on live
                 if (state == Player.STATE_ENDED && fromStart != 0L) {
                     channels.getOrNull(index)?.let {
                         Log.i("NeonLive", "start over: ended, back to live ${it.name}")
                         tune(it)
                     }
+                } else if (state == Player.STATE_ENDED && com.lumera.app.os.NeonOs.active) ended++
+            }
+
+            // Neon Tokyo OS: paused by something else (another app took the sound, the headphones
+            // went) is a pause like the remote's: it says so, and Play plays on. (The keys put
+            // their own state right first, so this only hears what they didn't do.)
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!com.lumera.app.os.NeonOs.active) return
+                val t = System.currentTimeMillis()
+                if (!playWhenReady && pausedSince == 0L) {
+                    pausedSince = t
+                    Log.i("NeonLive", "paused by the box ($reason)")
+                } else if (playWhenReady && pausedSince != 0L) {
+                    // (a blink is no pause: the channel stays live)
+                    if (t - pausedSince > 2_000L) behindMs += t - pausedSince
+                    pausedSince = 0L
                 }
             }
 
@@ -390,7 +415,15 @@ fun LiveTvPlayer(
                         triedHls[0] = true
                         tune(current, asHls = true)
                     }
-                    // The provider said no (a channel not in the package, a login used up): retrying will not help
+                    // The provider said no: asked once more a moment later, as a plan with one connection
+                    // says no while the last channel (or the guide's preview) is still counted
+                    refusal(error) != null && !refusedOnce[0] -> {
+                        refusedOnce[0] = true
+                        buffering = false
+                        problem = PROVIDER_BUSY
+                        banner = true
+                    }
+                    // ...and again: a channel not in the package, a login used up; retrying will not help
                     refusal(error) != null -> {
                         buffering = false
                         problem = "Your provider refused this channel (${refusal(error)})"
@@ -421,13 +454,27 @@ fun LiveTvPlayer(
     // Home and Google's home, holding the TV's video decoder); back again, it tunes in live
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, player) {
+        var stoppedAt = 0L
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> player.stop()
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    stoppedAt = System.currentTimeMillis()
+                    player.stop()
+                }
                 androidx.lifecycle.Lifecycle.Event.ON_START -> if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
-                    player.seekToDefaultPosition()
-                    player.prepare()
-                    player.play()
+                    if (com.lumera.app.os.NeonOs.active && fromStart != 0L) {
+                        // Neon Tokyo OS: a programme played from its start goes on where it was
+                        // left (a paused one stays paused), further behind live by the time away
+                        if (pausedSince == 0L && stoppedAt != 0L) behindMs += (System.currentTimeMillis() - stoppedAt).coerceAtLeast(0L)
+                        player.prepare()
+                    } else {
+                        // (live again: a pause from before the box slept is over)
+                        pausedSince = 0L
+                        behindMs = 0L
+                        player.seekToDefaultPosition()
+                        player.prepare()
+                        player.play()
+                    }
                 }
                 else -> Unit
             }
@@ -436,11 +483,28 @@ fun LiveTvPlayer(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
+    // Neon Tokyo OS: the provider closed the line (it does after a long pause, or when it starts
+    // over itself), which is no error to the player: the last picture stood for good, and nothing
+    // but another channel helped (the speed critic, round 17)
+    LaunchedEffect(ended) {
+        if (ended == 0) return@LaunchedEffect
+        val wait = again.waitMs()
+        Log.i("NeonLive", "${channel.name}: the stream ended, asked for again in ${wait / 1000} s")
+        buffering = true
+        delay(wait)
+        // (paused meanwhile: when it is played on)
+        while (!player.playWhenReady) delay(500)
+        // (another channel, or the box asleep, has moved it on already)
+        if (player.playbackState == Player.STATE_ENDED) channels.getOrNull(index)?.let { tune(it, triedHls[0]) }
+    }
+
     LaunchedEffect(index) {
+        again.fresh()
         if (shownIndex != -1 && shownIndex != index) lastIndex = shownIndex
         shownIndex = index
         ahead = 0
         attempt[0] = 0
+        refusedOnce[0] = false
         triedHls[0] = false
         tune(channel)
         onChannel(channel)
@@ -461,7 +525,7 @@ fun LiveTvPlayer(
     // A pause that outlasts a few seconds of the stream is retried quietly
     LaunchedEffect(index, problem) {
         if (problem == null) return@LaunchedEffect
-        delay(8_000)
+        delay(if (problem == PROVIDER_BUSY) 4_000 else 8_000)
         // Never behind the home screen: that would take the TV's decoder back while away
         val inFront = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         if (inFront && problem != null && problem?.startsWith("Your provider refused") != true) { attempt[0] = 0; tune(channel, triedHls[0]) }
@@ -614,8 +678,8 @@ fun LiveTvPlayer(
                         if (e.nativeKeyEvent.repeatCount == 0) {
                             val t = System.currentTimeMillis()
                             if (pausedSince == 0L && code != AndroidKeyEvent.KEYCODE_MEDIA_PLAY) {
-                                player.pause()
                                 pausedSince = t
+                                player.pause()
                                 Log.i("NeonLive", "pause ${channel.name}")
                             } else if (pausedSince != 0L && code != AndroidKeyEvent.KEYCODE_MEDIA_PAUSE) {
                                 behindMs += t - pausedSince
@@ -958,6 +1022,9 @@ private fun Banner(
         }
     }
 }
+
+/** Said while a refusal is asked about once more, 4 s later. */
+private const val PROVIDER_BUSY = "Your provider is busy, trying once more"
 
 /** The HTTP status when the provider refused the stream outright (4xx), else null. */
 private fun refusal(error: PlaybackException): Int? =

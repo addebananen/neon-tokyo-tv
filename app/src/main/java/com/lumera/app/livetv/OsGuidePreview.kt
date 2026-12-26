@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.withStarted
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -143,6 +144,8 @@ internal fun OsGuidePreview(
             player.release()
         }
     }
+    PlayerRests(player, live = true)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(channel?.id, active, inFront) {
         shown = false
         failed = false
@@ -152,10 +155,13 @@ internal fun OsGuidePreview(
         if (!active || !inFront || target.url.isBlank()) return@LaunchedEffect
         // (warm: no wait, the viewer has just been watching it)
         if (!warm) delay(PREVIEW_AFTER_MS)
-        player.volume = if (warm) 1f else 0f
-        player.setMediaItem(MediaItem.Builder().setUri(target.url).setMediaId(if (warm) "${target.name} with sound" else target.name).build())
-        player.prepare()
-        player.play()
+        // (Home pressed within that moment: it starts once the guide is back on the screen)
+        lifecycle.withStarted {
+            player.volume = if (warm) 1f else 0f
+            player.setMediaItem(MediaItem.Builder().setUri(target.url).setMediaId(if (warm) "${target.name} with sound" else target.name).build())
+            player.prepare()
+            player.play()
+        }
     }
     // the focus moved on (or the warm channel's sound was let go): silent from here on
     LaunchedEffect(warm) { if (!warm) player.volume = 0f }

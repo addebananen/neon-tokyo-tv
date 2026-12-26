@@ -9,7 +9,6 @@ import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
@@ -44,7 +43,7 @@ internal class NeonGlassRenderer private constructor() {
     lateinit var input: Surface
         private set
 
-    private val thread = HandlerThread("NeonGlass").apply { start() }
+    private val thread = com.lumera.app.os.OsLane("NeonGlass").apply { start() }
     private val handler = Handler(thread.looper)
     private val panes = AtomicReference(FloatArray(0))
     @Volatile private var videoAspect = 0f
@@ -163,7 +162,16 @@ internal class NeonGlassRenderer private constructor() {
             // While Home's own frames draw the glass ([drawNow], panes moving: once a vsync), this
             // callback's draw would be a second full relit pass in the same 16 ms; the film's new
             // frame goes in with Home's next one instead. Once the panes rest it draws again.
-            if (SystemClock.elapsedRealtime() - askedDrawAt >= ASKED_SKIP_MS) tick()
+            if (SystemClock.elapsedRealtime() - askedDrawAt >= ASKED_SKIP_MS) {
+                try {
+                    tick()
+                } catch (e: Throwable) {
+                    // (the thread goes on after a fault on the box, see OsLane: so do its vsyncs)
+                    ticking = false
+                    handler.post(stillWake)
+                    throw e
+                }
+            }
             // No screen to draw on (Home behind an app, the screen off) and no film frame waiting:
             // the vsync callbacks stop, rather than wake this thread 60 times a second for hours;
             // a new surface ([attach]) or a film frame starts them again ([wake])
@@ -614,7 +622,8 @@ internal class NeonGlassRenderer private constructor() {
         // locked the film small for days before), waiting twice as long each time that failed
         val relitPlaying = progCopy != 0 && perfN >= 100 && perfRelit * 10 >= perfN * 8
         if (relitPlaying && p95 >= TIDE_LATE_MS && tideLevel < TIDE_SCALES.lastIndex && now >= TIDE_SETTLE_MS) {
-            if (tideUpFrom == tideLevel + 1) tideUpWait = (tideUpWait * 2).coerceAtMost(TIDE_UP_WAIT_MAX)
+            // (a size that has held half an hour didn't fail: the next blip waits ten minutes again)
+            tideUpWait = if (tideUpFrom == tideLevel + 1 && tideHeld < TIDE_HELD) (tideUpWait * 2).coerceAtMost(TIDE_UP_WAIT_MAX) else TIDE_UP_WAIT
             tideUpFrom = -1
             tideLevel++
             tideCalm = 0
@@ -622,6 +631,7 @@ internal class NeonGlassRenderer private constructor() {
         } else if (relitPlaying && tideLevel > 0 && p95 <= TIDE_CALM_MS) {
             if (++tideCalm >= tideUpWait) {
                 tideCalm = 0
+                tideHeld = 0
                 tideUpFrom = tideLevel
                 tideLevel--
                 Log.i("NeonGlassPerf", "relit film back at ${TIDE_SCALES[tideLevel]} of the screen (frames have had room for ${tideUpWait * 10 / 60} min)")
@@ -629,6 +639,7 @@ internal class NeonGlassRenderer private constructor() {
         } else if (relitPlaying) {
             tideCalm = 0
         }
+        if (relitPlaying) tideHeld++
         perfN = 0
         perfRelit = 0
         perfAt = now
@@ -1045,15 +1056,18 @@ internal class NeonGlassRenderer private constructor() {
     }
 
     /**
-     * Neon Tokyo OS, the box's first glass: 6 s after its first frame and 1.5 s after the last
-     * key; or, keys or not, 20 s after it (run 454's health pass: with a key every second and
-     * sheets over Home the whole soak, the third process never asked at all).
+     * Neon Tokyo OS, the box's first glass: 6 s after its first frame, 1.5 s after the last key,
+     * and with Home's main thread answering quickly for 3 s (round 12: the clock alone asked 6.8 s
+     * into a main still frozen by Home's first draws, and the 16 uploads landed inside it); or,
+     * keys or not, 20 s after it (run 454's health pass: with a key every second and sheets over
+     * Home the whole soak, the third process never asked at all).
      */
     private fun depthCalm(): Boolean {
         if (firstDrawnAt == 0L) return false
         val now = SystemClock.elapsedRealtime()
         if (now - firstDrawnAt >= DEPTH_LATEST_MS) return true
-        return now - firstDrawnAt >= DEPTH_AFTER_MS && (rippleAt == 0L || now - rippleAt >= DEPTH_CALM_MS)
+        return now - firstDrawnAt >= DEPTH_AFTER_MS && (rippleAt == 0L || now - rippleAt >= DEPTH_CALM_MS) &&
+            com.lumera.app.os.OsHealth.mainCalmMs() >= DEPTH_MAIN_CALM_MS
     }
 
     private fun askDepth() {
@@ -1353,12 +1367,17 @@ internal class NeonGlassRenderer private constructor() {
         private const val DEPTH_CALM_MS = 1_500L
         // (...and keys or not, this long after it; looked at this often until then)
         private const val DEPTH_LATEST_MS = 20_000L
+        /** How long Home's main must have answered the watchdog quickly before the depth is asked. */
+        private const val DEPTH_MAIN_CALM_MS = 3_000L
         private const val DEPTH_NUDGE_MS = 500L
         private const val DEPTH_FADE_MS = 1_200L
         /** Whether a glass of this process has asked for the depth yet (only the first waits). */
         @Volatile private var bootDepthAsked = false
         /** How long a renderer [warm] started waits for a Home to take it. */
         private const val EARLY_KEPT_MS = 20_000L
+        /** How long [create] waits before the plain surface shows the film meanwhile, and in all. */
+        private const val SLOW_MS = 3_500L
+        private const val LATE_MS = 30_000L
 
         /** A frame this late at the 95th percentile means the film behind Home stutters. */
         private const val TIDE_LATE_MS = 18
@@ -1372,11 +1391,14 @@ internal class NeonGlassRenderer private constructor() {
         /** Calm 10 s windows in a row before a step back up (10 min), doubled at each failed try, up to a day. */
         private const val TIDE_UP_WAIT = 60
         private const val TIDE_UP_WAIT_MAX = 8_640
+        private const val TIDE_HELD = 180
 
         /** Learned per process and kept by every glass after it (Home, the screensaver). */
         @Volatile private var tideLevel = 0
         private var tideCalm = 0
         private var tideUpWait = TIDE_UP_WAIT
+        // (10 s windows the film has played since the last step up)
+        private var tideHeld = 0
         private var tideUpFrom = -1
 
         /** A renderer whose GL setup has been asked for: [done] once [setup] has answered ([ok], in [setupMs]). */
@@ -1387,6 +1409,7 @@ internal class NeonGlassRenderer private constructor() {
             init {
                 r.handler.post {
                     val t = SystemClock.elapsedRealtime()
+                    com.lumera.app.os.OsHealth.slowGlassMs().let { if (it > 0) SystemClock.sleep(it) }
                     ok[0] = runCatching { r.setup() }.onFailure { Log.w(TAG, "setup failed", it) }.getOrDefault(false)
                     setupMs = SystemClock.elapsedRealtime() - t
                     done.countDown()
@@ -1432,15 +1455,23 @@ internal class NeonGlassRenderer private constructor() {
 
         /**
          * A renderer with its GL thread running, or null where the chip can't do it (the old path
-         * stays). Waits up to 3.5 s for its setup: never call it on the main thread.
+         * stays). Waits for its setup, up to [LATE_MS]: never call it on the main thread. [slow] is
+         * told once it has taken [SLOW_MS], so a film needn't wait for it on the plain surface.
          */
-        fun create(): NeonGlassRenderer? {
+        fun create(slow: () -> Unit = {}): NeonGlassRenderer? {
             val startedAt = SystemClock.elapsedRealtime()
             val s = synchronized(earlyLock) { early.also { early = null } } ?: Started(NeonGlassRenderer())
             val r = s.r
             // (a box has it up in a few milliseconds; a slow chip, the CI's software one under load,
-            // can take seconds to build the shaders, and runs 161-162 lost the glass at 1.5 s)
-            if (!s.done.await(3500, TimeUnit.MILLISECONDS) || !s.ok[0]) {
+            // can take seconds to build the shaders, and runs 161-162 lost the glass at 1.5 s, run
+            // 764 at 3.5 s, for the rest of Home's life)
+            var up = s.done.await(SLOW_MS, TimeUnit.MILLISECONDS)
+            if (!up) {
+                Log.w(TAG, "NeonGlass is slow to come up: the plain video surface until it is")
+                slow()
+                up = s.done.await(LATE_MS - SLOW_MS, TimeUnit.MILLISECONDS)
+            }
+            if (!up || !s.ok[0]) {
                 Log.w(TAG, "NeonGlass unavailable, using the plain video surface")
                 r.release()
                 return null

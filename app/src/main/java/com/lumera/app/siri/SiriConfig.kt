@@ -39,7 +39,7 @@ data class SiriConfig(
         p["tvHoldKey"] = tvHoldKey.toString()
         p["wakeFromRemote"] = wakeFromRemote.toString()
         p["address"] = address
-        FILE.outputStream().use { p.store(it, "Neon Tokyo Siri Remote bridge") }
+        com.lumera.app.data.WholeFile.write(FILE) { p.store(it, "Neon Tokyo Siri Remote bridge") }
     }
 
     /** Applies `key=value` pairs, as sent by the settings page. Unknown keys are ignored. */

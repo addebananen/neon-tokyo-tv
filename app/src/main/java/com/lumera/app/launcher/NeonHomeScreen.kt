@@ -329,6 +329,18 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     LaunchedEffect(Unit) {
         delay(if (com.lumera.app.os.NeonOs.active) 30_000 else 4000)
         if (updates.state.value is UpdateState.Idle) updates.checkForUpdate()
+        // (and once a day after that: a box that is never switched off looked once, and one that
+        // had no network just then not at all)
+        var looked = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            delay(30 * 60_000L)
+            val failed = updates.state.value is UpdateState.Error
+            if (!failed && updates.state.value !is UpdateState.UpToDate) continue
+            if (failed || android.os.SystemClock.elapsedRealtime() - looked > 24 * 60 * 60_000L) {
+                looked = android.os.SystemClock.elapsedRealtime()
+                updates.checkForUpdate()
+            }
+        }
     }
     // Only a move the remote made ticks: not the focus the screen sets itself as it opens
     val lastArrow = remember { longArrayOf(0L) }
@@ -1194,7 +1206,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             ButtonGlyph(Glyph.Bluetooth, ink)
                         }
                         // A newer version says so in words, whatever the profile's buttons show
-                        val newer = updateState is UpdateState.UpdateAvailable
+                        val newer = updateState is UpdateState.UpdateAvailable || (updateState as? UpdateState.ReadyToInstall)?.waits == true
                         RoundButton(
                             if (newer) "Update" else if (com.lumera.app.os.NeonOs.active) "Updates" else shortVersion(),
                             namesAlways || newer,
@@ -3391,6 +3403,8 @@ internal fun rememberFocusClock(focused: Boolean): State<Float> {
         if (!focused) return@LaunchedEffect
         // (Neon Tokyo OS: slows to a rest when the remote is left alone, see FocusRest)
         val rest = FocusRest()
+        // (counted as a Double, as Home's scenes are: see SCENE_TURN_S)
+        var at = seconds.floatValue.toDouble()
         var last = withFrameNanos { it }
         while (true) {
             // On the beat the little lights keep, so the two never take turns redrawing the screen
@@ -3402,7 +3416,8 @@ internal fun rememberFocusClock(focused: Boolean): State<Float> {
                 last = withFrameNanos { it }
                 continue
             }
-            seconds.floatValue += dt * pace
+            at = (at + dt * pace) % SCENE_TURN_S
+            seconds.floatValue = at.toFloat()
         }
     }
     return seconds

@@ -197,6 +197,7 @@ private fun ClipPlayer(
         player.addListener(listener)
         onDispose { player.removeListener(listener); player.release() }
     }
+    com.lumera.app.livetv.PlayerRests(player, live = false)
     // OK pauses and plays it again
     LaunchedEffect(player, playing) { player.playWhenReady = playing }
     // Where it is, for the line under it and the time in its words
@@ -235,6 +236,7 @@ internal fun CaptureViewer(
     if (at > captures.size - 1) at = captures.size - 1
     // OK pressed once: the foot asks before the picture goes (OK again deletes, Back keeps it)
     var asking by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     // The answer lit while it asks: Keep first, so OK pressed twice by habit never loses a picture
     // (critic round 33: Delete was lit and OK said Delete); Left and Right choose
     var deleteLit by remember { mutableStateOf(false) }
@@ -270,6 +272,14 @@ internal fun CaptureViewer(
                 android.util.Log.i("HomeCaptures", "shown ${at + 1} (small)")
             }
         }
+        // (only the one shown and its neighbours whole: a 4K picture is 33 MB, and paging through
+        // all 48 held a gigabyte and a half; the others go back to their small copies)
+        val near = listOfNotNull(captures.getOrNull(at - 1), now, captures.getOrNull(at + 1)).map { it.uri }
+        for (uri in whole.filter { it !in near }) {
+            whole -= uri
+            val small = CaptureThumbs.small[uri]
+            if (small != null) pictures[uri] = small else pictures.remove(uri)
+        }
         for (i in listOf(at, at + 1, at - 1)) {
             val c = captures.getOrNull(i) ?: continue
             // (one already read as a neighbour says so too: the CI waits for the word)
@@ -296,8 +306,15 @@ internal fun CaptureViewer(
     }
     fun delete() {
         val c = captures.getOrNull(at) ?: return
+        // (OK twice: the second found the picture gone already and said it couldn't be deleted)
+        if (deleting) return
+        deleting = true
         scope.launch {
-            val gone = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
+            val gone = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
+            } finally {
+                deleting = false
+            }
             asking = false
             if (gone) {
                 android.util.Log.i("HomeCaptures", "deleted ${at + 1} of ${captures.size}")

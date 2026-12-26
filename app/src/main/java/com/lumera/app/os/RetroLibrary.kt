@@ -921,9 +921,7 @@ object RetroLibrary {
     private fun keepScene(context: Context, game: Game, raw: ByteArray) {
         val small = scaled(raw, 720) ?: return
         runCatching {
-            val f = sceneFile(context, game)
-            f.parentFile?.mkdirs()
-            f.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            com.lumera.app.data.WholeFile.picture(sceneFile(context, game), small, android.graphics.Bitmap.CompressFormat.PNG)
         }
         scenes.put(game.path, small.asImageBitmap())
         Log.i(TAG, "scene for ${game.name} (${small.width}x${small.height})")
@@ -969,7 +967,8 @@ object RetroLibrary {
         scenes.get(game.path)?.let { return it }
         val f = sceneFile(context, game)
         if (!f.exists()) return null
-        val image = runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.asImageBitmap() ?: return null
+        // (a file no picture comes out of, cut by a power cut: fetched again)
+        val image = runCatching { BitmapFactory.decodeFile(f.path) }.onSuccess { if (it == null) f.delete() }.getOrNull()?.asImageBitmap() ?: return null
         scenes.put(game.path, image)
         return image
     }
@@ -982,7 +981,7 @@ object RetroLibrary {
         arts.get(game.path)?.let { return it }
         val own = artFile(context, game)
         if (!own.exists()) return null
-        val image = runCatching { BitmapFactory.decodeFile(own.path) }.getOrNull()?.asImageBitmap() ?: return null
+        val image = runCatching { BitmapFactory.decodeFile(own.path) }.onSuccess { if (it == null) own.delete() }.getOrNull()?.asImageBitmap() ?: return null
         arts.put(game.path, image)
         return image
     }
@@ -1021,11 +1020,7 @@ object RetroLibrary {
         fun keep(game: Game, raw: ByteArray?) {
             val small = raw?.let { scaled(it, ART_PX) }
             if (small == null) { missing += game.path; return }
-            val own = artFile(context, game)
-            runCatching {
-                own.parentFile?.mkdirs()
-                own.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            }
+            runCatching { com.lumera.app.data.WholeFile.picture(artFile(context, game), small, android.graphics.Bitmap.CompressFormat.PNG) }
             arts.put(game.path, small.asImageBitmap())
             came++
         }
@@ -1061,7 +1056,10 @@ object RetroLibrary {
         // Not on the box: libretro's own boxes, by the game's name or the game it is in libretro's
         // list of its console (a file sent to the box is called what its owner called it), see
         // [RetroCovers]. Each shows as it comes
-        val online = wanted.filter { g -> g.path in missing && g.db.isNotBlank() }.take(24)
+        val absent = wanted.filter { g -> g.path in missing && g.db.isNotBlank() }
+        val online = absent.take(48)
+        // (those past them haven't been asked for: at the next look, not after a restart)
+        absent.drop(online.size).forEach { missing -= it.path }
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var named = false
         for (g in online) {
@@ -1110,7 +1108,7 @@ object RetroLibrary {
     private fun nameAs(context: Context, path: String, name: String) {
         val all = namedAs(context) + (path to name)
         namedAs = all
-        runCatching { namesFile(context).writeText(all.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
+        runCatching { com.lumera.app.data.WholeFile.text(namesFile(context), all.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
         Log.i(TAG, "${path.substringAfterLast('/')} is called $name")
     }
 
@@ -1131,7 +1129,8 @@ object RetroLibrary {
      * them, else libretro's by name. Twelve to a call. Never on the main thread.
      */
     private fun fetchScenes(context: Context, games: List<Game>) {
-        val due = games.filter { g -> g.db.isNotBlank() && artFile(context, g).exists() && !sceneFile(context, g).exists() && sceneAsked.add(g.path) }.take(12)
+        val due = games.filter { g -> g.db.isNotBlank() && artFile(context, g).exists() && !sceneFile(context, g).exists() && g.path !in sceneAsked }.take(12)
+            .filter { sceneAsked.add(it.path) }
         if (due.isEmpty()) return
         var kept = 0
         for (g in due) {

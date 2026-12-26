@@ -56,30 +56,62 @@ object LocalName {
     var answering = false
         private set
 
+    private val wait = RetryWait()
+
+    /** Which start this is: a listener left from the one before ends, however soon the next came. */
+    @Volatile private var turn = 0
+
+    /** On another network, or on one at last: the name is claimed and told there. */
+    private val rejoin: () -> Unit = {
+        ipAt = 0L
+        wait.poke()
+        runCatching { socket?.close() }
+    }
+
+    @Synchronized
     fun start(context: Context) {
         if (!NeonOs.active || running) return
         running = true
+        val mine = ++turn
         prefs = context.applicationContext.getSharedPreferences("neon_local_name", Context.MODE_PRIVATE)
         runCatching {
             val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             lock = wifi?.createMulticastLock(TAG)?.apply { setReferenceCounted(false); acquire() }
         }
-        Thread(::run, "NeonLocalName").apply { isDaemon = true }.start()
+        // (again after a failure: Home is up before the network at boot, and the join has none to
+        // join on then: the name went unanswered until the next start)
+        Thread({
+            while (running && turn == mine) {
+                // (another network closes the socket whatever the listener is doing with it: it
+                // ends there and starts over on the new one)
+                try { listen() } catch (e: java.io.IOException) {
+                    answering = false
+                    runCatching { socket?.close() }
+                    if (running) Log.i(TAG, "started over: ${e.message}")
+                }
+                if (running && turn == mine) wait.await()
+            }
+        }, "NeonLocalName").apply { isDaemon = true }.start()
+        NetChange.watch(context, rejoin)
     }
 
+    @Synchronized
     fun stop() {
         running = false
+        NetChange.unwatch(rejoin)
         answering = false
         val s = socket
         // (a goodbye, TTL 0: phones drop the name at once instead of keeping it two minutes)
         ip()?.let { ip -> runCatching { s?.send(packet(announcement(ip, ttl = 0), multicast())) } }
         runCatching { s?.close() }
+        wait.poke()
         runCatching { lock?.takeIf { it.isHeld }?.release() }
     }
 
-    private fun run() {
+    private fun listen() {
+        var made: MulticastSocket? = null
         val s = try {
-            MulticastSocket(null as SocketAddress?).apply {
+            MulticastSocket(null as SocketAddress?).also { made = it }.apply {
                 reuseAddress = true
                 runCatching {
                     ParcelFileDescriptor.fromDatagramSocket(this).use {
@@ -92,10 +124,11 @@ object LocalName {
             }
         } catch (e: Exception) {
             Log.w(TAG, "can't answer for $NAME: ${e.message}")
-            running = false
+            runCatching { made?.close() }
             return
         }
         socket = s
+        wait.worked()
         claim(s, prefs?.getInt("n", 1) ?: 1)
         if (!running) { runCatching { s.close() }; return }
         answering = true
@@ -146,16 +179,17 @@ object LocalName {
             if (!running) return
             val asking = nameOf(n)
             var taken = false
-            var next = System.currentTimeMillis()
+            // (the running clock: the box's own is set in the middle of this at a boot without one)
+            var next = android.os.SystemClock.elapsedRealtime()
             var sent = 0
             val until = next + 3 * PROBE_MS + PROBE_MS
-            while (!taken && running && System.currentTimeMillis() < until) {
-                if (sent < 3 && System.currentTimeMillis() >= next) {
+            while (!taken && running && android.os.SystemClock.elapsedRealtime() < until) {
+                if (sent < 3 && android.os.SystemClock.elapsedRealtime() >= next) {
                     runCatching { s.send(packet(probe(ip, asking), multicast())) }
                     sent++
                     next += PROBE_MS
                 }
-                val wait = ((if (sent < 3) next else until) - System.currentTimeMillis()).coerceIn(1, PROBE_MS)
+                val wait = ((if (sent < 3) next else until) - android.os.SystemClock.elapsedRealtime()).coerceIn(1, PROBE_MS)
                 s.soTimeout = wait.toInt()
                 val p = DatagramPacket(buf, buf.size)
                 try { s.receive(p) } catch (t: java.net.SocketTimeoutException) { continue } catch (e: Exception) { return }

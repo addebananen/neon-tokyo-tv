@@ -6,11 +6,14 @@ import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.data.repository.AddonRepository
 import com.lumera.app.data.repository.AddonRepository.DiscoverCatalog
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -158,6 +161,7 @@ class SearchViewModel @Inject constructor(
 
     private var searchJob: Job? = null
     private var discoverJob: Job? = null
+    private var moreJob: Job? = null
     private var isLoadingMoreDiscover = false
     private var pendingDiscoverItems = mutableListOf<MetaItem>()
     private var allFetchedIds = mutableSetOf<String>()
@@ -229,6 +233,9 @@ class SearchViewModel @Inject constructor(
             return
         }
 
+        // (Neon Tokyo OS: on its way from the first moment. The half second before it asks showed
+        // "No films or series" at the third letter of every search: the speed critic, round 16)
+        if (com.lumera.app.os.NeonOs.active) _state.value = _state.value.copy(isLoading = true)
         searchJob = viewModelScope.launch {
             delay(500)
             performSearch(newQuery)
@@ -254,6 +261,8 @@ class SearchViewModel @Inject constructor(
                     (named + wished + rest).filter { seen.add(it.name.trim().lowercase() + "|" + it.releaseInfo?.take(4)) }
                 }
             }
+            // (a letter typed meanwhile: these are the last word's)
+            currentCoroutineContext().ensureActive()
             val movies = results.filter { it.type == "movie" }
             // Anime catalogs use their own "anime" type; they are shows, so list them with series
             val series = results.filter { it.type == "series" || it.type == "anime" }
@@ -263,6 +272,8 @@ class SearchViewModel @Inject constructor(
                 wish = if (wished.isNotEmpty()) wish?.words.orEmpty() else emptyList(),
                 wishLeftOut = if (wished.isNotEmpty()) osMoodOf(query)?.words.orEmpty().filter { it in wishDropped } else emptyList()
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _state.value = _state.value.copy(isLoading = false)
         }
@@ -378,6 +389,8 @@ class SearchViewModel @Inject constructor(
 
     private fun loadDiscoverContent() {
         discoverJob?.cancel()
+        // (and the page on its way for the last list: it landed among the new one's titles)
+        moreJob?.cancel()
         discoverJob = viewModelScope.launch {
             val catalog = _state.value.selectedCatalog ?: return@launch
             _state.value = _state.value.copy(isDiscoverLoading = true)
@@ -390,6 +403,7 @@ class SearchViewModel @Inject constructor(
                     genre = _state.value.selectedGenre,
                     skip = 0
                 )
+                ensureActive()
 
                 // Track all fetched IDs for deduplication
                 allFetchedIds.clear()
@@ -410,6 +424,8 @@ class SearchViewModel @Inject constructor(
                     hasMoreDiscover = hasMore,
                     isDiscoverLoading = false
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(isDiscoverLoading = false)
             }
@@ -417,7 +433,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun loadMoreDiscover() {
-        if (isLoadingMoreDiscover || !_state.value.hasMoreDiscover) return
+        if (isLoadingMoreDiscover || _state.value.isDiscoverLoading || !_state.value.hasMoreDiscover) return
 
         // First: reveal items from the pending buffer (no API call needed)
         if (pendingDiscoverItems.isNotEmpty()) {
@@ -443,7 +459,7 @@ class SearchViewModel @Inject constructor(
         }
 
         isLoadingMoreDiscover = true
-        viewModelScope.launch {
+        moreJob = viewModelScope.launch {
             try {
                 // Skip = total fetched count (visible + already consumed from pending)
                 val totalFetched = allFetchedIds.size
@@ -454,6 +470,7 @@ class SearchViewModel @Inject constructor(
                     genre = _state.value.selectedGenre,
                     skip = totalFetched
                 )
+                ensureActive()
                 // Deduplicate against all previously fetched items
                 val newUniqueItems = newItems.filter { item ->
                     allFetchedIds.add("${item.type}:${item.id}")

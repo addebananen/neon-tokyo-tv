@@ -103,7 +103,8 @@ fun CastDetailScreen(
                 )
             }
             is CastDetailState.Error -> {
-                Text(
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.details.OsPageFailed("The film database didn't answer. It may work in a moment.") { viewModel.retry() }
+                else Text(
                     text = state.message,
                     color = textColor.copy(alpha = 0.7f),
                     modifier = Modifier.align(Alignment.Center)

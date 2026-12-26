@@ -1,7 +1,9 @@
 package com.lumera.app.os
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SteamArtTest {
@@ -39,6 +41,18 @@ class SteamArtTest {
     fun namesAreComparedAsSteamWritesThem() {
         assertEquals("ittakestwo", SteamArt.norm("It Takes Two™"))
         assertEquals("rockandroll", SteamArt.norm("Rock & Roll"))
+    }
+
+    @Test
+    fun aGameIsDoneWithOnlyOnceEveryPictureIsKeptOrKnownNotToBe() {
+        assertTrue(SteamArt.settled(listOf(true, true, true), listRead = true))
+        // (Steam has no logo for it, and said so)
+        assertTrue(SteamArt.settled(listOf(true, true, false), listRead = true))
+        // (the network went between the cover and the logo)
+        assertFalse(SteamArt.settled(listOf(true, true, null), listRead = true))
+        // (Steam's list didn't come: the old addresses know nothing of the newer games)
+        assertFalse(SteamArt.settled(listOf(false, false, false), listRead = false))
+        assertTrue(SteamArt.settled(listOf(true, true, true), listRead = false))
     }
 
     @Test

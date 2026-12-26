@@ -41,6 +41,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -328,6 +329,7 @@ object YtPlayback {
             .setHandleAudioBecomingNoisy(true)
             .build()
         player.setWakeMode(C.WAKE_MODE_NETWORK)
+        com.lumera.app.os.ModeSwitchSound.playOn(player)
         if (com.lumera.app.os.NeonOs.active) {
             // the video's own frame rate, read from the frames as they show (frame-rate matching)
             player.setVideoFrameMetadataListener(frameMeter)
@@ -685,6 +687,9 @@ object YtPlayback {
             val source = if (continued) null else runCatching { withContext(Dispatchers.IO) { sourceFor(formats, video) } }
                 .onFailure { Log.w(TAG, "No source for ${video.id}", it) }
                 .getOrNull()
+            // (Next pressed meanwhile: runCatching took the cancel for a failure, and this video's "can't
+            // play" stood over the one that plays, or its sound came in: the speed critic, round 16)
+            ensureActive()
             if (source == null && !continued) {
                 _state.update { it.copy(loading = false, problem = osEn("Den här videon går inte att spela här än", "This video can't play here yet")) }
                 applyMetadata(meta.await())
@@ -694,6 +699,7 @@ object YtPlayback {
             // Neon Tokyo OS: the thumbnails along it, for the seek bar's preview
             if (com.lumera.app.os.NeonOs.active && !video.isLive) {
                 val board = runCatching { withContext(Dispatchers.IO) { YtStoryboard.of(formats.createStoryboard()) } }.getOrNull()
+                ensureActive()
                 if (board != null) _state.update { if (it.video?.id == video.id) it.copy(storyboard = board) else it }
             }
             if (com.lumera.app.os.NeonOs.active) soundOf(player, video, formats, settings)
@@ -1728,6 +1734,8 @@ object YtPlayback {
             if (_state.value.video?.id != video.id) return@launch
             val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
                 ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
+            ensureActive()
+            if (_state.value.video?.id != video.id) return@launch
             // (Neon Tokyo OS: a stream that ended mostly says so as a refused stream, its fresh
             // formats no longer live: the end card, as at an end that came as one; function critic
             // round 31 found "It stopped playing" over a broadcast that had simply finished)
@@ -1859,6 +1867,8 @@ object YtPlayback {
             if (_state.value.video?.id != video.id) return@launch
             val source = formats?.takeIf { !it.isUnplayable && it.containsMedia() }
                 ?.let { f -> runCatching { withContext(Dispatchers.IO) { sourceFor(f, video) } }.getOrNull() }
+            ensureActive()
+            if (_state.value.video?.id != video.id) return@launch
             if (source == null) {
                 _state.update { it.copy(loading = false, problem = stoppedText(error)) }
                 moveOnFromProblem(video)

@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -90,7 +89,7 @@ object OsSounds {
     // main thread every D-pad move paid that; run 454's journal: main 8.3 s in SoundPool._play,
     // the speed critic, round 9)
     private val player: Handler by lazy {
-        Handler(HandlerThread("neon-sounds", Process.THREAD_PRIORITY_AUDIO).apply { start() }.looper)
+        Handler(OsLane("neon-sounds", Process.THREAD_PRIORITY_AUDIO).apply { start() }.looper)
     }
 
     /**

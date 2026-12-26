@@ -108,7 +108,10 @@ object RootShell {
         return try {
             RootPipe(ProcessBuilder("su").start())
         } catch (e: Exception) {
-            refused = true
+            // (no su on the box says no for good; a start that failed just then, for want of memory
+            // or open files, is only that one: the speed critic, round 15)
+            val none = e.message.orEmpty().let { "error=2," in it || "error=13," in it || "No such file" in it || "Permission denied" in it }
+            if (!granted && none) refused = true
             Log.i(TAG, "no su: ${e.message}")
             null
         }

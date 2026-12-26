@@ -7,7 +7,6 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.graphics.Bitmap
-import android.os.HandlerThread
 import android.os.Handler
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
@@ -183,7 +182,7 @@ class NowPlaying(context: Context) {
 internal class NowPlayingHub private constructor(private val context: Context) {
     private val sessions = context.getSystemService(MediaSessionManager::class.java)
     private val component = ComponentName(context, NowPlayingListener::class.java)
-    private val thread = HandlerThread("NowPlaying", android.os.Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
+    private val thread = com.lumera.app.os.OsLane("NowPlaying", android.os.Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
     private val handler = Handler(thread.looper)
     private val _track = MutableStateFlow<Track?>(null)
     val track: StateFlow<Track?> = _track.asStateFlow()

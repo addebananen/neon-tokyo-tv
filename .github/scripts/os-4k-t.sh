@@ -102,18 +102,30 @@ adb shell input keyevent KEYCODE_MEDIA_PLAY
 if t_wait OsThemes "watching screensaver" "$w0" 10; then
   sleep 8
   shot themes-screensaver-watch
-  key DPAD_LEFT; sleep 5
+  key DPAD_LEFT
+  # (until Home is in front again: on the slow emulator the screensaver took 45 s to let go of its
+  # last frame, run 738, and every key and tab after it came a step too early)
+  for _ in $(seq 1 45); do
+    adb shell dumpsys activity activities 2>/dev/null | grep -m1 "ResumedActivity" | grep -q NeonHomeActivity && break
+    sleep 2
+  done
+  sleep 5
 else
   echo "::warning::Play never showed the screensaver full screen"
 fi
 # (back from the screensaver the picker's focus is not where the tab walk expects it: run 51079084501
-# walked on to Sound, so the picker is turned to its Wake tab as Look & feel turns it, and Down
-# brings the focus from the tabs onto the cards; run 51129730792 left it on the tabs)
-w0=$(t_count OsThemes "trying wake:")
-t_home --es panel themes:wake
-t_wait OsThemes "trying wake:" "$w0" 30 || echo "::warning::the picker never turned to its Wake tab"
-sleep 4
-key DPAD_DOWN; sleep 4
+# walked on to Sound, so the picker is closed and opened again on its Wake tab, as Look & feel opens
+# it, the focus on the card in use; asked for while it still stood, it never turned, runs 759 and 764)
+# (closed and asked for once more where the first Back was lost on a screen still held by the
+# screensaver's last frame, run 773)
+for a in 1 2; do
+  key BACK; sleep 4
+  w0=$(t_count OsThemes "shown")
+  t_home --es panel themes:wake
+  t_wait OsThemes "shown" "$w0" 45 && break
+  [ "$a" = 2 ] && echo "::warning::the picker never opened on its Wake tab"
+done
+sleep 5
 # The Old TV's card playing, then on to the still "Straight to Home" before the next tab (the slow
 # emulator draws a playing sample frame by frame)
 t_walk wake:crt 3
@@ -339,7 +351,8 @@ t_settings() {
   local n0 v0
   n0=$(t_count OsSettings "in focus"); v0=$(t_count NeonHome "veiled$")
   t_home --es panel "$1"
-  t_wait OsSettings "in focus" "$n0" 20 || echo "::warning::Settings ($1) opened with nothing in focus"
+  # (one drawn frame of the emulator's can take 14 s at 4K)
+  t_wait OsSettings "in focus" "$n0" 40 || echo "::warning::Settings ($1) opened with nothing in focus"
   t_wait NeonHome "veiled$" "$v0" 20
   sleep 7
 }
@@ -495,6 +508,8 @@ t_ok_until "values look:wakelate"
 sleep 4
 shot settings-look-wakelate
 key BACK; sleep 3
+# (Settings closed first: asked for the page it already stood on, it had no new focus to tell of)
+t_close
 # An own look: what is worn kept under a name (the hook stands in for the name sheet), named by
 # Look & feel's Look row and first among the picker's looks, then forgotten again
 t_home --es os_my_look save:Evenings; sleep 3
@@ -533,9 +548,13 @@ t_close
 adb logcat -d -s OsSettings:I OsRest:I OsProfiles:I OsCiHooks:I HomeProfiles:I | tail -n 120 > "$OUT/settings-t.txt" 2>&1
 
 # ---- Day & night: put on, then the evening (the sea held at night stands in for sunset) ----
+# (the sea held at day first: run after sunset, run 759, the night look went on with the switch itself)
+t_home --es tide day; sleep 3
 t_home --es os_daynight on; sleep 4
-t_home --es tide night; sleep 3
+# (counted before the sea is held at night: Home puts the look for now on as it comes back up, so
+# the night look was already on when this was counted after it, runs 729 and 738)
 n0=$(t_count OsDayNight "put on the night look")
+t_home --es tide night; sleep 3
 t_home --es os_daynight follow
 t_wait OsDayNight "put on the night look" "$n0" 15 || echo "::warning::Day & night never put on the night look"
 sleep 12

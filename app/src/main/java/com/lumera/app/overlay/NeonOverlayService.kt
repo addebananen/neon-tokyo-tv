@@ -90,7 +90,7 @@ class NeonOverlayService : AccessibilityService() {
     private var bindFound = false
 
     private fun keyLooper(): Looper =
-        keyThread?.looper ?: HandlerThread("NeonKeys", Process.THREAD_PRIORITY_URGENT_DISPLAY).also {
+        keyThread?.looper ?: com.lumera.app.os.OsLane("NeonKeys", Process.THREAD_PRIORITY_URGENT_DISPLAY).also {
             it.start()
             keyThread = it
         }.looper
@@ -331,6 +331,21 @@ class NeonOverlayService : AccessibilityService() {
             usbGames = UsbGames(this, { foreground == packageName && foregroundClass?.endsWith("NeonHomeActivity") == true }) { showBanner(it) }
                 .also { it.start() }
         }
+        // Neon Tokyo OS: started again behind a game (the box short of memory), it heard of no window
+        // and took the game for Home: no low latency, no replay, no play time, and a pad's Guide
+        // button left the game (the speed critic, round 17). Asked off the main thread: the app in
+        // front answers, in its own time
+        if (com.lumera.app.os.NeonOs.active && foreground == null) handler.postDelayed({
+            if (foreground == null) Thread({
+                val pkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return@Thread
+                handler.post {
+                    if (foreground == null) {
+                        Log.i(TAG, "in front as the service came up: $pkg")
+                        windowChanged(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, pkg, null)
+                    }
+                }
+            }, "neon-front").start()
+        }, 1_000L)
         // Neon Tokyo OS: reminders for programmes kept across restarts, and said over any app
         if (com.lumera.app.os.NeonOs.active) {
             com.lumera.app.livetv.LiveReminders.attach(this)
@@ -395,6 +410,9 @@ class NeonOverlayService : AccessibilityService() {
         // Home as ever, and takes the bar with it)
         val bar = gameBar
         if (bar != null && bar.isOpen && com.lumera.app.os.NeonOs.active) {
+            // (the volume stays the TV's own, as in the Control Center: the remote's volume and mute
+            // did nothing for as long as the menu was up; the speed critic, round 18)
+            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE) return false
             // (over a classic game, the remote's Home keeps the game where it is first, as the
             // menu's own Home does: function critic 9)
             if (code == KeyEvent.KEYCODE_HOME && bar.overClassic) {
@@ -610,6 +628,9 @@ class NeonOverlayService : AccessibilityService() {
         if (pkg == packageName && (diagnostics != null || hud != null || className?.contains("Toast") == true)) return
         foreground = pkg
         foregroundClass = className
+        inFront = pkg
+        if (pkg != packageName) screenInFront = null
+        else if (className?.endsWith("Activity") == true) screenInFront = className
         PhoneRemote.appChanged(pkg)
         // Game mode follows what is in front: a game takes it, Home or any other app lets it go
         // (our own screens count only as whole screens, not the overlay's panels over a game)
@@ -742,7 +763,12 @@ class NeonOverlayService : AccessibilityService() {
     override fun onDestroy() {
         // (the reminders' object would keep this service, gone, through its tick)
         com.lumera.app.livetv.LiveReminders.onSet = null
-        if (instance === this) instance = null
+        if (instance === this) {
+            instance = null
+            // (nobody hears what comes to the front any more)
+            inFront = null
+            screenInFront = null
+        }
         OsBanners.over = false
         PhoneRemote.worker.removeCallbacks(checkField)
         runCatching { unregisterReceiver(fromAdb) }
@@ -1079,23 +1105,32 @@ class NeonOverlayService : AccessibilityService() {
         padListener = listener
         input.registerInputDeviceListener(listener, handler)
         com.lumera.app.os.OsGames.lightAll(this)
-        // A pad running low says so once, as AirPods do (looked at every few minutes)
+        // A pad running low says so once, as AirPods do (looked at every few minutes). A round that
+        // fails (a pad going away as it is asked) is that round alone, not the end of them all
         scope.launch {
             val warned = HashSet<String>()
             while (true) {
                 delay(4 * 60_000L)
-                // The light bars follow the hour's light as it turns
-                com.lumera.app.os.OsGames.lightAll(this@NeonOverlayService)
-                input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> com.lumera.app.os.OsGames.isPad(d) } }
-                    .distinctBy { it.descriptor }
-                    .forEach { d ->
-                        val pad = com.lumera.app.os.OsGames.pad(d)
+                try {
+                    // The light bars follow the hour's light as it turns
+                    com.lumera.app.os.OsGames.lightAll(this@NeonOverlayService)
+                    val pads = withContext(Dispatchers.Default) {
+                        input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> com.lumera.app.os.OsGames.isPad(d) } }
+                            .distinctBy { it.descriptor }
+                            .map { d -> d.descriptor to com.lumera.app.os.OsGames.pad(d) }
+                    }
+                    pads.forEach { (id, pad) ->
                         val low = pad.battery != null && pad.battery <= 15 && !pad.charging
-                        if (low && warned.add(d.descriptor) && !com.lumera.app.control.Quiet.on(this@NeonOverlayService)) {
+                        if (low && warned.add(id) && !com.lumera.app.control.Quiet.on(this@NeonOverlayService)) {
                             showBanner(BannerNote(com.lumera.app.os.OsGames.glyphOf(pad.kind), com.lumera.app.os.OsGames.shortName(pad), "Battery low", pad.battery))
                         }
-                        if (!low) warned.remove(d.descriptor)
+                        if (!low) warned.remove(id)
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("NeonOverlay", "pads could not be looked at: ${e.message}")
+                }
             }
         }
     }
@@ -1217,6 +1252,13 @@ class NeonOverlayService : AccessibilityService() {
          * the panel opens and clear it as it closes.
          */
         @Volatile var keyFirst: ((KeyEvent) -> Boolean?)? = null
+
+        /** The app in front, as the service last heard; null until it has, or with the service off. */
+        @Volatile var inFront: String? = null
+            private set
+        /** Which of our own screens is in front (its class), null with another app there. */
+        @Volatile var screenInFront: String? = null
+            private set
 
         private const val TAG = "NeonOverlay"
         /**

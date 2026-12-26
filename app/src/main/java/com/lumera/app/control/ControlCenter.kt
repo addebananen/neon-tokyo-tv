@@ -499,7 +499,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private val sleepTick = object : Runnable {
         override fun run() = sleepStep()
     }
-    private val idle = Runnable { if (SystemClock.uptimeMillis() - lastKey >= IDLE_MS - 50) close() }
+    private val idleMs get() = IDLE_MS * com.lumera.app.os.OsHealth.patience
+    private val idle = Runnable { if (SystemClock.uptimeMillis() - lastKey >= idleMs - 50) close() }
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -518,6 +519,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             Log.i(TAG, "media and notifications listener on: ${com.lumera.app.launcher.NowPlaying.allow(service)}")
         }
         ContextCompat.registerReceiver(service, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED)
+        handler.postDelayed(netWarm, 8_000L)
     }
 
     fun detach() {
@@ -571,7 +573,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 if (action == KeyEvent.ACTION_DOWN) {
                     lastKey = SystemClock.uptimeMillis()
                     handler.removeCallbacks(idle)
-                    handler.postDelayed(idle, IDLE_MS)
+                    handler.postDelayed(idle, idleMs)
                     press(code, event.repeatCount)
                 } else if (action == KeyEvent.ACTION_UP && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE)) {
                     back()
@@ -657,7 +659,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         lastKey = SystemClock.uptimeMillis()
         if (isOpen) {
             handler.removeCallbacks(idle)
-            handler.postDelayed(idle, IDLE_MS)
+            handler.postDelayed(idle, idleMs)
         }
         val page = Shortcuts.page(shortcut)
         if (page != null) {
@@ -770,7 +772,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         CcShown.on = true
         sounds?.open()
         lastKey = SystemClock.uptimeMillis()
-        handler.postDelayed(idle, IDLE_MS)
+        handler.postDelayed(idle, idleMs)
         if (page != CcPage.Main) show(page)
         openFocus?.let { f -> if (CcLayout.CELLS.any { it.item == f }) model.focus = f }
         openFocus = null
@@ -798,6 +800,9 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun closeNow() {
         CcShown.on = false
+        // (the panel was gone, but Settings and the number keys stayed swallowed after a Power off
+        // from here, until something else opened it: the speed critic, round 16)
+        model.poweringOff = false
         stopOpening()
         model.still = null
         shortcutPage = null
@@ -1033,6 +1038,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             row.key == "themes" -> { closeNow(); openHomePanel("themes") }
             row.key.startsWith("profile:") -> {
                 HomeProfiles.get(service).select(row.key.removePrefix("profile:"))
+                com.lumera.app.launcher.OsDayNight.follow(service)
                 refresh()
                 back()
             }
@@ -1316,7 +1322,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         CcLayout.playing = track != null
         if (track == null) {
             model.nowScrub = false
-            if (model.page == CcPage.Playing) {
+            // (and Up next with it: Back there led to a page with nothing playing, and did nothing)
+            if (model.page == CcPage.Playing || model.page == CcPage.Queue) {
                 model.page = CcPage.Main
                 model.focus = CcLayout.FIRST
             }
@@ -1369,6 +1376,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private fun powerOff() {
         model.poweringOff = true
         handler.postDelayed({
+            com.lumera.app.os.SleepQuiet.now(service)
             val asleep = Build.VERSION.SDK_INT >= 28 && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
             if (!asleep) Toast.makeText(service, "This TV doesn't let apps turn it off", Toast.LENGTH_LONG).show()
             closeNow()
@@ -1401,6 +1409,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (left <= 0L) {
             setSleep(0, quiet = true)
             closeNow()
+            com.lumera.app.os.SleepQuiet.now(service)
             if (Build.VERSION.SDK_INT >= 28) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
             return
         }
@@ -1435,17 +1444,17 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun refresh() {
         model.clock = clockNow()
-        // The network once, right away, the first time; after that the last reading shows while a
-        // fresh one is made off the main thread, so the panel's opening spring never waits on it
+        // The last reading shows while a fresh one is made off the main thread, so the panel's
+        // opening spring never waits on it. Opened before there is any ([netWarm]): the connection
+        // alone right away; the networks around, a whole scan's list from the system, never here
+        // (the first opening stood still for it, run 752)
         if (!netKnown) {
             model.net = net.read()
             model.canName = net.canName
-            model.networks = net.networks(model.net.ssid)
             netKnown = true
-        } else {
-            handler.removeCallbacks(netRefresh)
-            handler.post(netRefresh)
         }
+        handler.removeCallbacks(netRefresh)
+        handler.post(netRefresh)
         val profiles = HomeProfiles.get(service)
         model.profiles = profiles.profiles.value
         model.profile = profiles.active()
@@ -1529,6 +1538,18 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                     if (model.page != CcPage.Wifi) model.net = read
                 }
             }
+        }
+    }
+
+    /** The first reading, made well before anyone opens the panel. */
+    private val netWarm = Runnable {
+        if (netKnown) return@Runnable
+        scope.launch {
+            val (info, named) = withContext(Dispatchers.IO) { net.read() to net.canName }
+            if (netKnown) return@launch
+            model.net = info
+            model.canName = named
+            netKnown = true
         }
     }
 

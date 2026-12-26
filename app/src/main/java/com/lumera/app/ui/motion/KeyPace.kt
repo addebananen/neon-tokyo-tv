@@ -19,9 +19,13 @@ object KeyPace {
     private const val UPDOWN_MS = 120L
     private const val HELD_GRACE_MS = 220L
 
-    /** True while a screen wants every repeat (the film player's scrubbing). */
+    /**
+     * How many screens want every repeat (a player's scrubbing). Counted: the film app and YouTube
+     * are one process, and one player going took it from the other, which then scrubbed in jerks.
+     */
     @Volatile
-    var free = false
+    internal var freeFor = 0
+    private val free get() = freeFor > 0
 
     private var lastAt = 0L
     @Volatile
@@ -67,8 +71,8 @@ object Glide {
 @androidx.compose.runtime.Composable
 fun FreeKeys() {
     androidx.compose.runtime.DisposableEffect(Unit) {
-        KeyPace.free = true
-        onDispose { KeyPace.free = false }
+        KeyPace.freeFor++
+        onDispose { KeyPace.freeFor-- }
     }
 }
 

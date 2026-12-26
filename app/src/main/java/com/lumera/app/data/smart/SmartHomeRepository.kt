@@ -168,7 +168,9 @@ class SmartHomeRepository @Inject constructor(
             cinemeta?.takeIf { !it.videos.isNullOrEmpty() }
                 ?: runCatching { repository.resolveMetaDetails("series", id) }.getOrNull()
         }
-        seriesCache[id] = Timed(System.currentTimeMillis(), meta)
+        // (one that didn't come is asked for again next time: kept as an answer, a moment without the
+        // network left the series out of the new episodes for three hours)
+        if (meta != null) seriesCache[id] = Timed(System.currentTimeMillis(), meta)
         return meta
     }
 
@@ -305,7 +307,8 @@ class SmartHomeRepository @Inject constructor(
             order = Int.MIN_VALUE + 3,
             items = items
         )
-        comingCache = Timed(System.currentTimeMillis(), row)
+        // (none came, or too few with their names: asked again in ten minutes, not in six hours)
+        comingCache = Timed(System.currentTimeMillis() - if (row == null) CATALOG_FRESH_MS - COMING_AGAIN_MS else 0L, row)
         row
     }
 
@@ -422,6 +425,7 @@ class SmartHomeRepository @Inject constructor(
         private const val GENRE_ROW_SIZE = 30
         private const val SERIES_FRESH_MS = 3 * 60 * 60 * 1000L
         private const val CATALOG_FRESH_MS = 6 * 60 * 60 * 1000L
+        private const val COMING_AGAIN_MS = 10 * 60 * 1000L
         private const val ROWS_FRESH_MS = 20 * 60 * 1000L
     }
 }

@@ -83,8 +83,12 @@ class YouTubeActivity : ComponentActivity() {
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         com.lumera.app.os.NeonOs.fullScreen(this)
+        // (opened again by Android after its process was put away: the intent is still the one that
+        // first started it, and an old video or a phone's cast began by itself, waking the TV; the
+        // speed critic, round 18. Only the tab it stood on is taken from it then)
+        val again = savedInstanceState != null
         // (a video cast from a phone's YouTube app wakes the box and, over HDMI-CEC, the TV)
-        if (intent?.getBooleanExtra("fromPhone", false) == true) com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
+        if (!again && intent?.getBooleanExtra("fromPhone", false) == true) com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
         if (intent?.getBooleanExtra(EXTRA_WATCH_MAIN, false) == true) MainWatch.start()
         if (intent?.getBooleanExtra("demo_quality", false) == true) YtPlayback.demoQualities = true
         YtPlayback.screens++
@@ -94,8 +98,10 @@ class YouTubeActivity : ComponentActivity() {
         model = YtModel(lifecycleScope)
         // (Neon Tokyo OS: a phone that stops casting closes the video it sent: back to the page
         // that was open, or out of YouTube if the cast opened it; the phone function critic)
-        openedByCast = savedInstanceState == null && intent?.getBooleanExtra("fromPhone", false) == true && intent?.hasExtra(EXTRA_VIDEO) == true
-        applyIntent(intent)
+        openedByCast = !again && intent?.getBooleanExtra("fromPhone", false) == true && intent?.hasExtra(EXTRA_VIDEO) == true
+        applyIntent(if (again) intent?.getStringExtra(EXTRA_TAB)?.let { Intent().putExtra(EXTRA_TAB, it) } else intent)
+        // (made anew with a video on, as after a change of text size: back on its own page)
+        if (again) YtPlayback.state.value.let { s -> if (s.video != null && !s.songMode) model.push(YtScreen.Player) }
         if (NeonOs.active) watchNetwork()
         if (NeonOs.active) lifecycleScope.launch { YtCast.stopped.collect { id -> castStopped(id) } }
         // (Neon Tokyo OS: a premiere asked to be reminded of says so as it begins, here and in the
@@ -346,6 +352,7 @@ class YouTubeActivity : ComponentActivity() {
         val media = keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
             keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
         if (media && YtPlayback.state.value.video != null) {
+            if (event.repeatCount > 0) return true
             val playing = YtPlayback.playerOrNull?.isPlaying == true
             if (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
                 (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE) == playing) YtPlayback.togglePause()
@@ -1135,6 +1142,7 @@ class YouTubeActivity : ComponentActivity() {
             return bare.copy(title = title, channel = intent?.getStringExtra("channel").orEmpty())
         }
         intent?.getStringExtra(EXTRA_VIDEO)?.let { id ->
+            android.util.Log.i("NeonYouTube", "opened with a video: $id")
             castVideo = if (intent?.getBooleanExtra("fromPhone", false) == true) id else null
             // Neon Tokyo OS: a video from a phone's YouTube app plays on in the phone's own queue
             val list = intent?.getStringExtra("list")?.takeIf { com.lumera.app.os.NeonOs.active && it.isNotBlank() }
@@ -1204,7 +1212,7 @@ class YouTubeActivity : ComponentActivity() {
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { super.dispatchKeyEvent(it) }
+        com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(it) } }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

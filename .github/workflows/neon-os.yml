@@ -33,6 +33,8 @@ on:
       - .github/scripts/os-4k-*.sh
       - .github/scripts/os-motion-*.sh
       - .github/scripts/os-health.sh
+      - .github/scripts/os-faults.sh
+      - .github/scripts/os-privboot.sh
       - app/**
       - third_party/airplay/**
       - tools/sk3/magisk/**
@@ -355,6 +357,65 @@ jobs:
           path: out/neon-tokyo-os-magisk.zip
           retention-days: 14
 
+
+  # The module's app and permission list on a real Android 12, enforced, and a boot: a missing
+  # privileged permission would loop the box's boot
+  priv-boot:
+    needs: [plan, module]
+    if: needs.plan.outputs.module == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-magisk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # (without its arm64 libraries: the emulator is x86_64)
+      - name: Prepare test APK
+        run: |
+          APK=$(ls neon-tokyo-os-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - name: Boot as a privileged app
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 35
+        with:
+          api-level: 31
+          target: default
+          arch: x86_64
+          profile: tv_1080p
+          ram-size: 3072M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none -writable-system -no-snapshot
+          disable-animations: true
+          script: bash .github/scripts/os-privboot.sh neon-os-test.apk neon-tokyo-os-magisk.zip priv-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: os-privboot
+          path: priv-out
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: What failed
+        if: failure()
+        run: |
+          while IFS= read -r l; do echo "::error::$l"; done < priv-out/FAILURES.txt || true
+          tail -n 40 priv-out/privboot.txt || true
+
   # The OS app in the SK3's 4K UI on an emulator: screenshots to the os-4k-screens branch.
   # In two parts side by side (Home, Today, the sea and the themes; then the quiet Home, waking,
   # the Control Center and YouTube), each on an emulator of its own
@@ -363,8 +424,9 @@ jobs:
     if: needs.plan.outputs.four_k != '[]'
     runs-on: ubuntu-latest
     # (part b, with Games' new sheets, ran past 40 minutes on 2026-12-19 and lost its last logs;
-    # part t, with the welcome and Settings after the picker, was cut at 52 in run 502)
-    timeout-minutes: 65
+    # part t, with the welcome and Settings after the picker, was cut at 52 in run 502; run 745's
+    # machines took twice their usual time and cut part c at 47)
+    timeout-minutes: 78
     strategy:
       fail-fast: false
       matrix:
@@ -403,7 +465,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         # (the step stops short of the job's own limit, so a part that runs long still keeps and
         # uploads the shots it took: two runs of part t on 2026-12-23 lost all theirs at 52 minutes)
-        timeout-minutes: 47
+        timeout-minutes: 60
         with:
           # Android 12 (API 31) as on the SK3: the Control Center's blurred glass (LiquidLens)
           # only runs from 31, so the pass shows what the box will
@@ -595,6 +657,15 @@ jobs:
         with:
           name: neon-tokyo-os-mapping
           path: mapping
+      # (a minute of moving test picture with a tone, for the soak to play)
+      - name: A film for the soak
+        continue-on-error: true
+        run: |
+          command -v ffmpeg > /dev/null || timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null \
+            || { timeout 150 sudo apt-get update -qq > /dev/null; timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null; }
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=960x540:r=24:d=60" -f lavfi -i "sine=d=60" \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -movflags +faststart health-film.mp4
+          ls -la health-film.mp4
       - name: Health pass
         uses: reactivecircus/android-emulator-runner@v2
         with:

@@ -69,6 +69,8 @@ internal class NeonAirPlayVideoPlayer(private val context: Context) : AirPlayVid
             stopNow(reportStopped = false)
             val p = ExoPlayer.Builder(context).build().also {
                 it.addListener(listener)
+                // (the box's sound is taken by AirPlayService, for the video and the phone's own sound
+                // session together: asked for here as well, each paused the other)
                 pendingSurface?.let { s -> it.setVideoSurface(s) }
                 it.volume = clientGain
             }

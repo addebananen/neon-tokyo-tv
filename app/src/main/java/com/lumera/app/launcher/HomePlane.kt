@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,12 @@ internal class Plane {
      */
     var onGlass by mutableStateOf<Set<Uri>>(emptySet())
 
+    /** Those of [failed] the TV's decoder can't do at all: never tried again. */
+    var beyond: Set<Uri> = emptySet()
+
+    /** How many times in a row a failed film has been tried again. */
+    var again = 0
+
     /** Whether [media] has to be drawn instead: there is none, or the TV can't play it. */
     fun drawn(media: PlaneMedia?) = media == null || media.uri in failed
 }
@@ -115,39 +122,63 @@ internal fun PlaneSurface(plane: Plane, media: PlaneMedia?, glass: Boolean = fal
     // does until the film's first frame. (Home's composition waited for it, up to 3.5 s on the
     // CI's software chip, "Home waited 2929 ms" in run 507, and on the box at the first start
     // after an update, when the glass's shaders compile again: the speed critic, round 10.)
-    val made = remember { GlassMade() }
+    val made = remember { GlassMade(plane) }
     DisposableEffect(made) {
-        NeonGlassRenderer.lane.execute {
-            // (a glass that can't be made, however it fails, leaves the plain video surface)
-            val r = runCatching { NeonGlassRenderer.create() }
-                .onFailure { android.util.Log.w("PlaneSurface", "no glass", it) }
-                .getOrNull()
-            mainLooper.post {
-                if (made.gone) r?.release() else made.made(r)
-            }
-        }
+        made.make()
         onDispose { made.gone = true }
     }
     if (!made.done) return
-    val view = remember(made) { PlaneView(context, made.renderer) }
-    PlaneFilm(plane, media, view, poster)
+    val renderer = made.renderer
+    key(renderer) { PlaneFilm(plane, media, remember { PlaneView(context, renderer) }, poster) }
 }
 
-/** A glass being set up for one PlaneSurface: [done] once [NeonGlassRenderer.create] has answered. */
-private class GlassMade {
-    var renderer: NeonGlassRenderer? = null
+/**
+ * The glass being set up for one PlaneSurface: [done] once there is a surface to show the film on,
+ * [renderer] the glass on it. A glass that is slow to come up (over 3.5 s: a loaded chip, its
+ * shaders built again after an update) or that can't be made just then leaves the plain video
+ * surface for now and takes over from it later: until run 764 one slow setup left Home without its
+ * glass, its film neither relit nor under glass, for as long as Home lived, weeks on the box.
+ */
+private class GlassMade(private val plane: Plane) {
+    var renderer by mutableStateOf<NeonGlassRenderer?>(null)
         private set
     var done by mutableStateOf(false)
         private set
 
     /** Set as the PlaneSurface leaves: a glass that comes up after that is let go at once. */
-    var gone = false
+    @Volatile var gone = false
 
-    fun made(r: NeonGlassRenderer?) {
-        renderer = r
-        done = true
+    fun make(tries: Int = 0) {
+        NeonGlassRenderer.lane.execute {
+            if (gone) return@execute
+            val r = runCatching { NeonGlassRenderer.create(slow = { mainLooper.post { done = true } }) }
+                .onFailure { android.util.Log.w("PlaneSurface", "no glass", it) }
+                .getOrNull()
+            mainLooper.post {
+                if (gone) {
+                    r?.release()
+                    return@post
+                }
+                // (the plain surface goes: the painting stands in again until the glass has drawn,
+                // and a film that surface couldn't show is tried once more, on the glass)
+                if (done && r != null) {
+                    plane.shown = null
+                    plane.beyond = emptySet()
+                    plane.failed = emptySet()
+                    android.util.Log.i("PlaneSurface", "the glass came up late: it takes over from the plain surface")
+                }
+                renderer = r
+                done = true
+                if (r == null && tries < GLASS_AGAIN_MS.size) {
+                    mainLooper.postDelayed({ if (!gone) make(tries + 1) }, GLASS_AGAIN_MS[tries])
+                }
+            }
+        }
     }
 }
+
+/** How long after a glass that couldn't be made it is tried again, each time. */
+private val GLASS_AGAIN_MS = longArrayOf(30_000L, 2 * 60_000L, 10 * 60_000L)
 
 private val mainLooper by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
 
@@ -264,6 +295,7 @@ private fun PlaneFilm(plane: Plane, media: PlaneMedia?, view: PlaneView, poster:
                         plane.onGlass = plane.onGlass + uri
                     } else {
                         android.util.Log.i("PlaneSurface", "beyond the decoder: drawn instead")
+                        plane.beyond = plane.beyond + uri
                         plane.failed = plane.failed + uri
                     }
                     return
@@ -426,6 +458,7 @@ private fun PlaneFilm(plane: Plane, media: PlaneMedia?, view: PlaneView, poster:
             if (moving) {
                 errors[0] = 0
                 renewals[0] = 0
+                plane.again = 0
             }
             last = at
             lastFrames = frames
@@ -436,6 +469,21 @@ private fun PlaneFilm(plane: Plane, media: PlaneMedia?, view: PlaneView, poster:
                 return@LaunchedEffect
             }
         }
+    }
+    // A film that failed is tried again, with a new player, after 30 s, 2 and 10 min and then every
+    // half hour in front: an app that kept the decoder as Home came back, or the media service
+    // starting again, left the painting for as long as Home lived (the speed critic, round 15)
+    val failed = plane.failed
+    LaunchedEffect(media, failed, started) {
+        val uri = media?.uri ?: return@LaunchedEffect
+        if (!started || uri !in failed || uri in plane.beyond) return@LaunchedEffect
+        delay(PLANE_AGAIN_MS[plane.again.coerceAtMost(PLANE_AGAIN_MS.lastIndex)])
+        plane.again++
+        errors[0] = 0
+        renewals[0] = 0
+        android.util.Log.i("PlaneSurface", "tried again after it failed (${plane.again})")
+        plane.failed = plane.failed - uri
+        generation++
     }
     if (view.renderer != null) {
         val showing = plane.shown != null
@@ -506,6 +554,9 @@ private const val PLANE_STUCK_CHECKS = 3
 
 // Tries again after an error, before the painting stands in for good
 private const val PLANE_TRIES = 3
+
+// How long after a film failed it is tried again, the last one over and over
+private val PLANE_AGAIN_MS = longArrayOf(30_000L, 2 * 60_000L, 10 * 60_000L, 30 * 60_000L)
 
 // New players a stuck film gets, after loading it again in the same one did not help
 private const val PLANE_RENEWALS = 1

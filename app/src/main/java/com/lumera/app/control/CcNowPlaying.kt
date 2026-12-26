@@ -516,7 +516,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         // The transport: the middle button larger, as Apple's play button is
         // (the app's own buttons at the ends, smaller: the row stays inside the page)
         Row(horizontalArrangement = Arrangement.spacedBy(if (track.extras.size >= 2) 14.dp else if (track.extras.isNotEmpty()) 18.dp else 22.dp), verticalAlignment = Alignment.CenterVertically) {
-            keys.filter { it != NowRules.Key.Open && it != NowRules.Key.Sound }.forEach { key ->
+            // (Up next is the line under them, not a key: it stood here as a blank round one)
+            keys.filter { it != NowRules.Key.Open && it != NowRules.Key.Sound && it != NowRules.Key.UpNext }.forEach { key ->
                 val extra = NowRules.extraAt(key, track.extras.size)?.let { track.extras.getOrNull(it) }
                 RoundKey(key, track.playing, focus == key && !model.nowScrub, model.pressedKey(key), pane, extra)
             }

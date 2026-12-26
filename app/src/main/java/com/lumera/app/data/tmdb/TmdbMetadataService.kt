@@ -2,15 +2,16 @@ package com.lumera.app.data.tmdb
 
 import android.util.Log
 import com.lumera.app.BuildConfig
+import com.lumera.app.data.RecentCache
 import com.lumera.app.data.model.tmdb.*
 import com.lumera.app.data.remote.TmdbApiService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import java.util.Optional
 import javax.inject.Singleton
@@ -23,11 +24,11 @@ class TmdbMetadataService @Inject constructor(
 ) {
     private val apiKey get() = BuildConfig.TMDB_API_KEY
 
-    private val enrichmentCache = ConcurrentHashMap<String, TmdbEnrichment>()
-    private val episodeCache = ConcurrentHashMap<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>()
-    private val personCache = ConcurrentHashMap<String, TmdbPersonDetail>()
-    private val recommendationsCache = ConcurrentHashMap<String, List<TmdbMetaPreview>>()
-    private val collectionCache = ConcurrentHashMap<String, List<TmdbMetaPreview>>()
+    private val enrichmentCache = RecentCache<String, TmdbEnrichment>(most = 80, forMs = 6 * RecentCache.HOUR_MS)
+    private val episodeCache = RecentCache<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>(most = 40, forMs = 6 * RecentCache.HOUR_MS)
+    private val personCache = RecentCache<String, TmdbPersonDetail>(most = 40, forMs = 24 * RecentCache.HOUR_MS)
+    private val recommendationsCache = RecentCache<String, List<TmdbMetaPreview>>(most = 80, forMs = 24 * RecentCache.HOUR_MS)
+    private val collectionCache = RecentCache<String, List<TmdbMetaPreview>>(most = 40, forMs = 24 * RecentCache.HOUR_MS)
 
     /**
      * Fetch full metadata enrichment for a title: details, credits, images, age ratings — all in parallel.
@@ -108,11 +109,11 @@ class TmdbMetadataService @Inject constructor(
             val productionCompanies = details?.productionCompanies.orEmpty().mapNotNull { company ->
                 val name = company.name?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 TmdbCompanyInfo(name = name, logo = buildImageUrl(company.logoPath, "w300"), tmdbId = company.id)
-            }
+            }.distinctBy { it.tmdbId to it.name }
             val networks = details?.networks.orEmpty().mapNotNull { network ->
                 val name = network.name?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 TmdbCompanyInfo(name = name, logo = buildImageUrl(network.logoPath, "w300"), tmdbId = network.id)
-            }
+            }.distinctBy { it.tmdbId to it.name }
 
             val poster = buildImageUrl(details?.posterPath, "w500")
             val backdrop = buildImageUrl(details?.backdropPath, "w1280")
@@ -127,7 +128,9 @@ class TmdbMetadataService @Inject constructor(
                     photo = buildImageUrl(member.profilePath, "w500"),
                     tmdbId = member.id
                 )
-            }
+                // (one actor in two parts is listed twice, and the cast row is keyed by the person:
+                // the same key twice ends the app)
+            }.distinctBy { it.tmdbId ?: it.name.lowercase() }
 
             // Crew: creators (TV), directors (movies), writers
             val creatorMembers = if (tmdbType == "tv") {
@@ -233,9 +236,11 @@ class TmdbMetadataService @Inject constructor(
         episodeCache[cacheKey]?.let { return@withContext it }
 
         val numericId = tmdbId.toIntOrNull() ?: return@withContext emptyMap()
-        val result = mutableMapOf<Pair<Int, Int>, TmdbEpisodeEnrichment>()
+        val result = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, TmdbEpisodeEnrichment>()
 
-        seasonNumbers.distinct().forEach { season ->
+        // (six at a time: one after another, a series with thirty seasons took half a minute)
+        val lanes = kotlinx.coroutines.sync.Semaphore(6)
+        seasonNumbers.distinct().map { season -> async { lanes.withPermit {
             try {
                 val response = tmdbApi.getTvSeasonDetails(numericId, season, apiKey, normalizedLanguage)
                 response.body()?.episodes.orEmpty().forEach { ep ->
@@ -248,10 +253,12 @@ class TmdbMetadataService @Inject constructor(
                         runtimeMinutes = ep.runtime
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to fetch TMDB season $season: ${e.message}")
             }
-        }
+        } } }.awaitAll()
 
         if (result.isNotEmpty()) episodeCache[cacheKey] = result
         result
@@ -293,7 +300,7 @@ class TmdbMetadataService @Inject constructor(
                     return@withContext items
                 }
             }
-            val rawResults = recommendations?.results.orEmpty().filter { it.id > 0 }
+            val rawResults = recommendations?.results.orEmpty().filter { it.id > 0 }.distinctBy { it.id }
 
             val sorted = rawResults.sortedWith(
                 compareByDescending<TmdbRecommendationResult> {
@@ -536,7 +543,7 @@ class TmdbMetadataService @Inject constructor(
 
         try {
             val collection = tmdbApi.getCollectionDetails(collectionId, apiKey, normalizedLanguage).body()
-            val parts = collection?.parts.orEmpty().sortedBy { it.releaseDate ?: "9999" }
+            val parts = collection?.parts.orEmpty().distinctBy { it.id }.sortedBy { it.releaseDate ?: "9999" }
 
             val items = parts.mapNotNull { part ->
                 val title = part.title ?: return@mapNotNull null
@@ -716,6 +723,7 @@ class TmdbMetadataService @Inject constructor(
             // Prioritize: official trailers > trailers > teasers > others
             results
                 .filter { it.site.equals("YouTube", ignoreCase = true) && !it.key.isNullOrBlank() }
+                .distinctBy { it.key }
                 .sortedWith(
                     compareByDescending<TmdbVideoResult> { it.official == true }
                         .thenByDescending { it.type.equals("Trailer", ignoreCase = true) }
@@ -833,7 +841,8 @@ class TmdbMetadataService @Inject constructor(
     }
 
     /**
-     * Fetch discover results for a company or network.
+     * Fetch discover results for a company or network, and how many pages there are ([NO_ANSWER]
+     * when TMDB didn't say: not the same as none left).
      */
     suspend fun fetchDiscover(
         entityId: Int,
@@ -874,10 +883,12 @@ class TmdbMetadataService @Inject constructor(
                     releaseInfo = year, rating = r.voteAverage
                 )
             } ?: emptyList()
-            Pair(items, resp?.totalPages ?: 1)
+            Pair(items, resp?.totalPages ?: NO_ANSWER)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to discover $mediaType for $kind $entityId: ${e.message}")
-            Pair(emptyList(), 1)
+            Pair(emptyList(), NO_ANSWER)
         }
     }
 
@@ -1062,6 +1073,8 @@ class TmdbMetadataService @Inject constructor(
     }
 
     companion object {
+        /** [fetchDiscover]'s number of pages when TMDB gave no answer. */
+        const val NO_ANSWER = -1
         private val DEFAULT_LANGUAGE_REGIONS = mapOf("pt" to "PT", "es" to "ES")
     }
 }

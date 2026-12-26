@@ -45,6 +45,8 @@ internal class OverlayWindow(
      * motion, not keys, reach it too: Android turns them into D-pad keys for a focused window.
      */
     private val onKey: ((android.view.KeyEvent) -> Boolean)? = null,
+    /** With [onKey]: the window has the focus, so keys no longer go to the app under it. */
+    private val onFocused: () -> Unit = {},
     private val content: @Composable (shown: Boolean) -> Unit
 ) : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
@@ -81,7 +83,7 @@ internal class OverlayWindow(
         // view up, and with a key root around it the ComposeView isn't that root; CI run
         // 51010528894 crashed on "ViewTreeLifecycleOwner not found from KeyRoot")
         val root: android.view.View = onKey?.let { take ->
-            KeyRoot(context, take).apply {
+            KeyRoot(context, take, onFocused).apply {
                 setViewTreeLifecycleOwner(this@OverlayWindow)
                 setViewTreeSavedStateRegistryOwner(this@OverlayWindow)
                 addView(compose)
@@ -165,7 +167,12 @@ internal class OverlayWindow(
  * read here and given to [take] as the L2/R2 keys a DualSense sends (function critic 9: the menu's
  * quick save and load never came from those pads).
  */
-private class KeyRoot(context: Context, private val take: (android.view.KeyEvent) -> Boolean) : android.widget.FrameLayout(context) {
+private class KeyRoot(context: Context, private val take: (android.view.KeyEvent) -> Boolean, private val onFocused: () -> Unit) : android.widget.FrameLayout(context) {
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) onFocused()
+    }
+
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = take(event) || super.dispatchKeyEvent(event)
 
     private var leftDown = false

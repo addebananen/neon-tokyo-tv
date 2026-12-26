@@ -263,9 +263,11 @@ if ($journal -match "No such file|Permission denied") { $journal = "" }
 Set-Content (Join-Path $health "journal.txt") $journal
 $crashes = ([regex]::Matches($journal, " (CRASH in |EXIT (CRASH|NATIVE_CRASH|ANR|INIT_FAILURE) )")).Count
 $stalls = ([regex]::Matches($journal, " STALL ")).Count
+$caught = ([regex]::Matches($journal, " CAUGHT in ")).Count
 $squeezes = ([regex]::Matches($journal, " (MEMORY |EXIT LOW_MEMORY)")).Count
 Row "Crashes and ANRs in the journal (since install)" "$crashes" "0" ($crashes -eq 0)
 Row "Freezes over 1.5 s in the journal" "$stalls" "0" ($stalls -eq 0)
+Row "Faults the OS lived through, in the journal" "$caught" "0" ($caught -eq 0)
 Row "Memory squeezes in the journal" "$squeezes" "" $null
 
 $script:rows | Format-Table -AutoSize | Out-String -Width 200 | Set-Content (Join-Path $Out "summary.txt")

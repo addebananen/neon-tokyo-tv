@@ -28,7 +28,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.provider.MediaStore
@@ -112,16 +111,19 @@ internal object GameClips {
      * asking (its app-op, set by the box's owner): taken again quietly, no dialog.
      */
     fun resume(context: Context) {
-        if (!com.lumera.app.os.NeonOs.active || Build.VERSION.SDK_INT < 29 || projection != null || asking || resumed) return
+        if (!com.lumera.app.os.NeonOs.active || Build.VERSION.SDK_INT < 29 || projection != null || asking) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (resumedAt != 0L && now - resumedAt < RESUME_AGAIN_MS) return
         if (seconds(context) <= 0 || !saysYes(context)) return
-        resumed = true
+        resumedAt = now
         Log.i(TAG, "taking the screen again (allowed for good)")
         turnOn(context, quiet = true)
     }
 
     @Volatile internal var asking = false
-    /** Taken again once per start at most (a failure never loops Home into the asking activity). */
-    @Volatile private var resumed = false
+    /** When it was last taken again: not twice in ten minutes (a failure never loops Home into the asking activity). */
+    @Volatile private var resumedAt = 0L
+    private const val RESUME_AGAIN_MS = 10 * 60_000L
 
     /** Android's own app-op for screen recording is "allow": no dialog will be shown. */
     @androidx.annotation.RequiresApi(29)
@@ -509,7 +511,7 @@ private class Replay(
         keepUs,
         offHeapStore(((bitRate / 8L + 20_000L) * (keepUs / 1_000_000L + 4L) * 115L / 100L).coerceIn(4L shl 20, 512L shl 20).toInt())
     )
-    private val thread = HandlerThread("replay-video").apply { start() }
+    private val thread = com.lumera.app.os.OsLane("replay-video").apply { start() }
     private val handler = Handler(thread.looper)
     private val video: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     @Volatile private var running = true
@@ -601,7 +603,10 @@ private class Replay(
             try {
                 while (running) {
                     val n = record.read(pcm, 0, pcm.size)
-                    if (n <= 0) continue
+                    // (a dead recorder says so at once, every time: the thread went round and round
+                    // on a core for the rest of the game: the speed critic, round 15)
+                    if (n < 0) error("the recorder answered $n")
+                    if (n == 0) { Thread.sleep(5); continue }
                     val count = n / 4
                     // Timed as the pictures are (the same clock), set right again if the sound
                     // drifted or paused by more than a tenth of a second

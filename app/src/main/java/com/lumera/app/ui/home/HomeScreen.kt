@@ -781,7 +781,9 @@ fun CinematicLayout(
                                     // Lazy pagination: load more items when scrolling near the end
                                     // Use snapshotFlow to avoid reading layoutInfo during composition
                                     val itemId = item.id
-                                    val itemSize = item.items.size
+                                    // (the size as it is now: the first page's, kept, asked for another page
+                                    // at every step right once one had come)
+                                    val itemSize by rememberUpdatedState(item.items.size)
                                     LaunchedEffect(rowListState, itemId) {
                                         snapshotFlow {
                                             rowListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -1368,7 +1370,7 @@ fun SimpleLayout(
                         // Lazy pagination: load more items when scrolling near the end
                         // Use snapshotFlow to avoid reading layoutInfo during composition
                         val itemId = item.id
-                        val itemSize = item.items.size
+                        val itemSize by rememberUpdatedState(item.items.size)
                         LaunchedEffect(rowListState, itemId) {
                             snapshotFlow {
                                 rowListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0

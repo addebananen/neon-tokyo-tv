@@ -44,8 +44,11 @@ h_open() { local d0; d0=$(h_drawn); hcc "$@"; H_ARGS=("$@"); H_AT=$(date +%s); h
 # The Control Center puts itself away after 45 s with no key (IDLE_MS), as it should; the software
 # GPU's waits and a 4K screencap can use them all before the walk's first key (run 51421703349:
 # 50 s after the video page opened, OK and Sound output met Home). Opened again, quickly, when
-# the next key would come later than 35 s after the opening
-h_fresh() { local d0; [ $(( $(date +%s) - ${H_AT:-0} )) -lt 35 ] && return 0; echo "the Control Center opened again: $(( $(date +%s) - H_AT )) s since it opened, its idle close is 45 s"; d0=$(h_drawn); hcc "${H_ARGS[@]}"; H_AT=$(date +%s); for _ in $(seq 1 40); do [ "$(h_drawn)" -gt "$d0" ] && break; sleep 0.5; done; sleep 3; }
+# the next key would come within 10 s of that close. (On an emulator set for slow hardware, x3
+# here, the close waits as many times longer, OsHealth.patience: run 749's keys took over 45 s
+# each and met Home)
+h_idle=45; case "${tm:-}" in [2-9]) h_idle=$((45 * tm)) ;; esac
+h_fresh() { local d0; [ $(( $(date +%s) - ${H_AT:-0} )) -lt $((h_idle - 10)) ] && return 0; echo "the Control Center opened again: $(( $(date +%s) - H_AT )) s since it opened, its idle close is $h_idle s"; d0=$(h_drawn); hcc "${H_ARGS[@]}"; H_AT=$(date +%s); for _ in $(seq 1 40); do [ "$(h_drawn)" -gt "$d0" ] && break; sleep 0.5; done; sleep 3; }
 
 # One opening that is not shot (the first one in part c said it was drawn yet showed Home alone)
 d0=$(h_drawn); hcc control:main; h_wait "$d0" 4; hoff
@@ -69,8 +72,11 @@ h_fresh
 hkey DPAD_CENTER; sleep 4
 h_shot cc-playing-video-paused
 # Down to "Sound output", OK: the Sound page; Back comes back to Now Playing on that row
+h_fresh
 hkey DPAD_DOWN DPAD_DOWN; sleep 3
 h_shot cc-playing-sound-focus
+# (the shot alone can outlast the idle close here, run 752: opened again, the row found again)
+h_at0=$H_AT; h_fresh; [ "$H_AT" = "$h_at0" ] || { hkey DPAD_DOWN DPAD_DOWN; sleep 3; }
 hkey DPAD_CENTER; sleep 6
 h_shot cc-playing-sound-page
 hkey BACK; sleep 5
@@ -258,12 +264,18 @@ yt2=$(adb logcat -d -s TopShelf:I | grep -c "showing")
 key DPAD_LEFT
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt2" ] && break; sleep 0.5; done
 sleep 2
-key MEDIA_PLAY_PAUSE; sleep 10
-# (run 534's slow emulator let one play key go unanswered, the shelf still showing: once more)
-if ! adb logcat -d -s TopShelf:I | grep -q "TopShelf: play "; then
-  echo "play key: no answer in 10 s, pressed again" >> "$h_log"
-  key MEDIA_PLAY_PAUSE; sleep 10
+# (run 534's slow emulator let one play key go unanswered, the shelf still showing; run 745's main
+# waited 72 s for one frame of the emulator's just here: up to a minute for the answer, twice)
+yt_played() {
+  for _ in $(seq 1 60); do adb logcat -d -s TopShelf:I | grep -q "TopShelf: play " && return 0; sleep 1; done
+  return 1
+}
+key MEDIA_PLAY_PAUSE
+if ! yt_played; then
+  echo "play key: no answer in a minute, pressed again" >> "$h_log"
+  key MEDIA_PLAY_PAUSE; yt_played
 fi
+sleep 8
 h_shot yt-shelf-play
 adb logcat -d -s TopShelf:I | grep "play " | tail -n 1 >> "$h_log"
 if [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ]; then

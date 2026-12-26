@@ -76,8 +76,28 @@ class SiriLink(
         class Run(val block: () -> Unit) : Op()
     }
 
+    // Bluetooth off and on again leaves the old connection dead without a word (one that waits for the
+    // remote to wake waits for ever): looked at every ten seconds, and the remote connected anew
+    private var sawOff = false
+    private var watching = false
+    private val watch = object : Runnable {
+        override fun run() {
+            if (adapter?.isEnabled != true) sawOff = true
+            else if (sawOff && !probing && !closed) {
+                sawOff = false
+                Log.i(TAG, "bluetooth is back")
+                device?.let { connect(it) } ?: start("")
+            }
+            handler.postDelayed(this, 10_000)
+        }
+    }
+
     /** Connects to [address] if given, else looks for an Apple remote among the paired devices. */
     fun start(address: String) {
+        if (!watching) {
+            watching = true
+            handler.postDelayed(watch, 10_000)
+        }
         val a = adapter
         if (a == null || !a.isEnabled) {
             state = "bluetooth-off"
@@ -133,6 +153,7 @@ class SiriLink(
     private fun connect(d: BluetoothDevice) {
         close()
         closed = false
+        sawOff = false
         device = d
         state = "connecting"
         knownGeneration = 0

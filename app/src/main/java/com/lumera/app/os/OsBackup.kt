@@ -6,8 +6,8 @@ import org.json.JSONObject
 
 /**
  * Neon Tokyo OS: the box's own settings as one file, to keep on a phone and bring back after a
- * reset or onto another box: the looks, Home, the clock faces, sounds, the Control Center's
- * choices, games, the app looks and accessibility. Nothing secret goes in it (no token, password
+ * reset or onto another box: the looks (one's own too), Home, the clock faces, the screensaver,
+ * sounds, the Control Center's choices, games, the app looks and accessibility. Nothing secret goes in it (no token, password
  * or key of any service: those are linked again) and nothing that only means something on this
  * box (paired Bluetooth devices, its notices).
  */
@@ -19,13 +19,21 @@ object OsBackup {
         "neon_home", "neon_home_profiles", "neon_home_widgets", "neon_home_today", "ui_look",
         "os_quiet_clock", "deep_blue_tide", "app_switcher", "cinema_lights", "neon_control",
         "neon_overlay", "neon_eq", "neon_os_sounds", "neon_os_games", "neon_os_app_looks",
-        "neon_os_access", "neon_os_welcome"
+        "neon_os_access", "neon_os_welcome",
+        // (the looks saved by name, day & night's two, the screensaver and when it comes, the
+        // welcome at wake, the picture's choices and what one asked to be told of: a box restored
+        // without them had lost its owner's own looks)
+        "neon_os_my_looks", "neon_os_day_night", "neon_dream", "neon_os_rest", "neon_os_profiles",
+        "neon_os_display", "neon_coming_soon"
     )
+
+    /** What was done on this very box, which a new one has yet to do (its screensaver set to ours). */
+    private val THIS_BOX = setOf("dream_taken")
 
     /** A key that holds a secret (a service's token, a password) is never written out or read in. */
     private val SECRET = Regex("(?i)(token|passw|secret|api_?key|auth|cookie|credential|session)")
 
-    fun keeps(file: String, key: String): Boolean = file in FILES && !SECRET.containsMatchIn(key)
+    fun keeps(file: String, key: String): Boolean = file in FILES && key !in THIS_BOX && !SECRET.containsMatchIn(key)
 
     /** Everything kept, as JSON. */
     fun export(context: Context, version: String): JSONObject {

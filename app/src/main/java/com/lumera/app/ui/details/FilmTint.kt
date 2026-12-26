@@ -107,7 +107,9 @@ fun FilmTint(posterUrl: String?, content: @Composable () -> Unit) {
     }
     val primary by animateColorAsState(
         targetValue = film?.let { Color(it) } ?: theme.primary,
-        animationSpec = tween(700),
+        // (Neon Tokyo OS: at once. The whole page reads this colour, so fading it composed all of it
+        // again on every frame of its own entrance; the speed critic, round 20)
+        animationSpec = if (com.lumera.app.os.NeonOs.active) androidx.compose.animation.core.snap() else tween(700),
         label = "film_tint"
     )
     LaunchedEffect(film) { NowPlayingMeta.accent = film }

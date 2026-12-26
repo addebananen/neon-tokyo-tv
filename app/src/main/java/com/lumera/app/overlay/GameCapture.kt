@@ -43,9 +43,12 @@ internal object GameCapture {
     /** Takes the screen as it is now; [done] runs on the main thread with the picture, or null. */
     fun take(service: AccessibilityService, game: String, done: (Uri?) -> Unit) {
         if (Build.VERSION.SDK_INT < 30) return done(null)
-        runCatching { shoot(service, game, done) }.onFailure {
-            Log.w(TAG, "No capture: ${it.javaClass.simpleName}")
-            done(null)
+        // (asked from the worker, so a slow answer never holds the game menu's own keys)
+        worker.execute {
+            runCatching { shoot(service, game, done) }.onFailure {
+                Log.w(TAG, "No capture: ${it.javaClass.simpleName}")
+                main.post { done(null) }
+            }
         }
     }
 
@@ -98,7 +101,9 @@ internal object GameCapture {
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
         return runCatching {
-            resolver.openOutputStream(uri)?.use { pic.compress(Bitmap.CompressFormat.JPEG, 93, it) } ?: error("no stream")
+            // (false: the box has no room left for it, and half a picture is none)
+            val whole = resolver.openOutputStream(uri)?.use { pic.compress(Bitmap.CompressFormat.JPEG, 93, it) } ?: error("no stream")
+            if (!whole) error("not written")
             resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
             uri
         }.getOrElse {

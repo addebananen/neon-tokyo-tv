@@ -15,7 +15,8 @@ class PlaybackTrackSelectionStore @Inject constructor(
         val subtitleDelayMs: Long? = null
     )
 
-    private val prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+    // (at its first use: the film app's start makes this store on main, before its first frame)
+    private val prefs by lazy { context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE) }
 
     fun getSelection(playbackId: String): Selection? {
         val scopedId = canonicalPlaybackId(playbackId) ?: return null

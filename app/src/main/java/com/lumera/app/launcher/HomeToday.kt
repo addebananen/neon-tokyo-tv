@@ -270,7 +270,7 @@ private fun rememberForecast(on: Boolean): Forecast? {
                 got?.let { forecast = it }
                 // Neon Tokyo OS: a fetch that failed (the box just woke and its Wi-Fi is not up yet)
                 // is tried again soon, a little later each time, not half an hour on
-                val fresh = got != null && System.currentTimeMillis() - got.now.at < HomeWeather.FRESH_MS
+                val fresh = got != null && HomeWeather.fresh(got)
                 if (com.lumera.app.os.NeonOs.active && !fresh) {
                     delay(retry)
                     retry = (retry * 2).coerceAtMost(HomeWeather.FRESH_MS)
@@ -295,6 +295,7 @@ private fun rememberHockey(on: Boolean): HockeyState? {
     LaunchedEffect(on, lifecycle, version) {
         if (!on) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var retry = 15_000L
             while (true) {
                 val team = HomeHockey.team(context)
                 val games = HomeHockey.games(context)
@@ -307,7 +308,15 @@ private fun rememberHockey(on: Boolean): HockeyState? {
                 val now = System.currentTimeMillis()
                 val hot = games?.any { it.live(now) || (it.coming && it.start - now in 0..15 * 60_000L) } == true
                 // Each minute while a game is on for a fresh score, else now and then
-                delay(if (hot) HomeHockey.LIVE_FRESH_MS else 15 * 60_000L)
+                // (Neon Tokyo OS: a fetch that failed is tried again soon, as the forecast's is: at
+                // boot Home is up before the network)
+                if (com.lumera.app.os.NeonOs.active && !hot && HomeHockey.stale(context)) {
+                    delay(retry)
+                    retry = (retry * 2).coerceAtMost(15 * 60_000L)
+                } else {
+                    retry = 15_000L
+                    delay(if (hot) HomeHockey.LIVE_FRESH_MS else 15 * 60_000L)
+                }
             }
         }
     }
@@ -356,6 +365,9 @@ private fun rememberLights(on: Boolean, bump: Int): LightsState {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val lookedLately = os && TodayCache.noBridgeAt > 0L && now - TodayCache.noBridgeAt < 60 * 60_000L
                 var found = TodayCache.bridge
+                // (with no network yet there is nothing to look on: a box that came up before its
+                // router looked in vain and offered no bridge for the hour after)
+                while (os && found == null && !lookedLately && !com.lumera.app.data.Online.connected(context)) delay(10_000L)
                 if (found == null && !lookedLately) {
                     found = HomeLights.findHueBridge(context)
                     if (found != null) TodayCache.bridge = found
@@ -1149,7 +1161,7 @@ private fun warmCrests(context: Context, games: List<HockeyGame>) {
     val loader = coil.Coil.imageLoader(context.applicationContext)
     games.asSequence().flatMap { sequenceOf(it.home.icon, it.away.icon) }.filterNotNull().distinct()
         .filter { warmedCrests.add(it) }
-        .forEach { url -> loader.enqueue(ImageRequest.Builder(context).data(url).decoderFactory(SvgDecoder.Factory()).size(96).build()) }
+        .forEach { url -> loader.enqueue(ImageRequest.Builder(context).data(url).decoderFactory(SvgDecoder.Factory()).size(HomeHockey.crestPx(context)).build()) }
 }
 
 /** The team's own colour, for its mark while no crest is there. */

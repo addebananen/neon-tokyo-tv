@@ -84,7 +84,9 @@ android {
             useSupportLibrary = true
         }
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // (the SK3 runs 64-bit apps: the 32-bit copies, 74 MB of torrent engine alone, went along
+            // in every update of the OS and were never used)
+            abiFilters += if (neonOs) listOf("arm64-v8a") else listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
@@ -285,6 +287,19 @@ abstract class OsManifestPermissions : DefaultTask() {
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 """
         if ("ScreenShareActivity" !in out) out = out.replaceFirst("</application>", "$share    </application>")
+        // The film app is kept through a keyboard, a remote or a screen size that comes and goes, as
+        // Home and YouTube are: Android made it anew in the middle of a film when a remote with
+        // letter keys woke up (the speed critic, round 17)
+        val films = Regex("<activity\\s[^>]*android:name=\"com\\.lumera\\.app\\.MainActivity\"[^>]*>").find(out)?.value
+        check(films != null) { "the OS manifest has no MainActivity to keep through a change of keyboard" }
+        if ("configChanges" !in films) out = out.replace(
+            films,
+            films.replace(
+                "android:name=\"com.lumera.app.MainActivity\"",
+                "android:name=\"com.lumera.app.MainActivity\"\n            " +
+                    "android:configChanges=\"keyboard|keyboardHidden|navigation|uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density\""
+            )
+        )
         // A page sent from the phone opens in the TV app that takes its links (Netflix, SVT Play):
         // Android 11+ shows the app which apps take web links only when it says it looks for them
         val webLinks = """
@@ -319,6 +334,60 @@ abstract class OsManifestPermissions : DefaultTask() {
     }
 }
 
+/**
+ * Neon Tokyo OS: a FocusRequester asked while its control isn't on the screen (a card scrolled
+ * away, a list that came back empty, a sheet closing) throws, and on the box that took Home and the
+ * film playing down with it; about a hundred places ask with no guard, in every app. Each call in
+ * the app's own classes goes through OsFocus instead, which drops the ask and says so in the
+ * journal. A call already inside a try keeps its throw: the code round it may count on it.
+ */
+abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisitorFactory<com.android.build.api.instrumentation.InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: com.android.build.api.instrumentation.ClassData): Boolean =
+        classData.className.startsWith("com.lumera.app.") && classData.className != "com.lumera.app.os.OsFocus" &&
+            !classData.className.startsWith("com.lumera.app.os.OsDialog")
+
+    override fun createClassVisitor(
+        classContext: com.android.build.api.instrumentation.ClassContext,
+        nextClassVisitor: org.objectweb.asm.ClassVisitor
+    ): org.objectweb.asm.ClassVisitor = Classes(nextClassVisitor)
+
+    class Classes(next: org.objectweb.asm.ClassVisitor) : org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
+        override fun visitMethod(access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?): org.objectweb.asm.MethodVisitor? =
+            super.visitMethod(access, name, descriptor, signature, exceptions)?.let { Calls(it) }
+    }
+
+    class Calls(next: org.objectweb.asm.MethodVisitor) : org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
+        private companion object {
+            const val DIALOG = "(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V"
+        }
+
+        // (a class reader names every try before the first instruction)
+        private val tries = ArrayList<Pair<org.objectweb.asm.Label, org.objectweb.asm.Label>>()
+        private val open = ArrayList<Pair<org.objectweb.asm.Label, org.objectweb.asm.Label>>()
+
+        override fun visitTryCatchBlock(start: org.objectweb.asm.Label, end: org.objectweb.asm.Label, handler: org.objectweb.asm.Label, type: String?) {
+            // (no type: a finally, which throws on)
+            if (type != null) tries += start to end
+            super.visitTryCatchBlock(start, end, handler, type)
+        }
+
+        override fun visitLabel(label: org.objectweb.asm.Label) {
+            open.removeAll { it.second === label }
+            open += tries.filter { it.first === label }
+            super.visitLabel(label)
+        }
+
+        override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
+            if (open.isEmpty() && owner == "androidx/compose/ui/focus/FocusRequester" && name == "requestFocus" && descriptor == "()V") {
+                super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsFocus", "request", "(Landroidx/compose/ui/focus/FocusRequester;)V", false)
+            } else if (owner == "androidx/compose/ui/window/AndroidDialog_androidKt" && name == "Dialog" && descriptor == DIALOG) {
+                // (a sheet's window has its own way for the keys, past the activity's: OsDialog guards it)
+                super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsDialogKt", "OsDialog", DIALOG, false)
+            } else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+        }
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(phoneRemoteAssets, PhoneRemoteAssets::outputDir)
@@ -327,6 +396,8 @@ androidComponents {
             variant.sources.assets?.addGeneratedSourceDirectory(osLiteAssets, OsLiteAssets::outputDir)
         }
         if ((project.findProperty("ntEdition") as String?) == "os") {
+            variant.instrumentation.transformClassesWith(FocusGuard::class.java, com.android.build.api.instrumentation.InstrumentationScope.PROJECT) {}
+            variant.instrumentation.setAsmFramesComputationMode(com.android.build.api.instrumentation.FramesComputationMode.COPY_FRAMES)
             val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
             val task = project.tasks.register<OsManifestPermissions>(name)
             variant.artifacts.use(task)

@@ -189,10 +189,10 @@ object OsGames {
     }
 
     /** The week a moment falls in, as a number that changes each Monday. */
-    private fun weekOf(millis: Long): Long {
-        val cal = java.util.Calendar.getInstance().apply { firstDayOfWeek = java.util.Calendar.MONDAY; timeInMillis = millis }
-        return cal.get(java.util.Calendar.YEAR) * 100L + cal.get(java.util.Calendar.WEEK_OF_YEAR)
-    }
+    internal fun weekOf(millis: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long =
+        // (weeks counted on, not numbered in their year: 1 January in the middle of one began the week's
+        // play over; day 0 of the count was a Thursday)
+        Math.floorDiv(java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toEpochDay() + 3L, 7L)
 
     /** Adds [ms] of play to [pkg]'s time this week (a game leaving the front). */
     fun addPlay(context: Context, pkg: String, ms: Long) {

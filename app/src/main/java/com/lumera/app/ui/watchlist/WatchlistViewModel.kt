@@ -21,7 +21,8 @@ class WatchlistViewModel @Inject constructor(
     private val repository: AddonRepository
 ) : ViewModel() {
 
-    private val resolveInFlight = mutableSetOf<String>()
+    // (added to on main, taken from by each lookup's own IO thread)
+    private val resolveInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     var lastFocusedKey: String? = null
 

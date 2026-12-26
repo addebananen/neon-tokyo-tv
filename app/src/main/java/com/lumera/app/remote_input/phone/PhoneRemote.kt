@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Process
 import android.util.Log
 import com.google.gson.JsonObject
@@ -49,7 +48,7 @@ object PhoneRemote {
 
     /** Where the phone's presses are carried out: never the main thread, which the TV draws on. */
     val worker: Handler by lazy {
-        Handler(HandlerThread("NeonPhoneRemote", Process.THREAD_PRIORITY_FOREGROUND).also { it.start() }.looper)
+        Handler(com.lumera.app.os.OsLane("NeonPhoneRemote", Process.THREAD_PRIORITY_FOREGROUND).also { it.start() }.looper)
     }
 
     /**
@@ -57,7 +56,7 @@ object PhoneRemote {
      * screen sharing) run here, so a key pressed meanwhile is never held behind them.
      */
     val slowWorker: Handler by lazy {
-        Handler(HandlerThread("NeonPhoneRemoteSlow", Process.THREAD_PRIORITY_DEFAULT).also { it.start() }.looper)
+        Handler(com.lumera.app.os.OsLane("NeonPhoneRemoteSlow", Process.THREAD_PRIORITY_DEFAULT).also { it.start() }.looper)
     }
 
     @Volatile

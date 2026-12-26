@@ -55,7 +55,7 @@ internal object HomeWatchingSource {
                 if (id == null) {
                     flowOf(null)
                 } else {
-                    combine(dao.getWatchHistoryFlowOf(id), dao.getActiveSeriesNextUpFlowOf(id)) { history, nextUp ->
+                    combine(dao.getUnfinishedHistoryFlowOf(id), dao.getActiveSeriesNextUpFlowOf(id)) { history, nextUp ->
                         HomeWatching(id, continueWatching(history, nextUp).take(SHOWN))
                     }
                 }
