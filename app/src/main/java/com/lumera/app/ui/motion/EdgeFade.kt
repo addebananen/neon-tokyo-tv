@@ -109,20 +109,62 @@ fun Modifier.osTrailingFade(width: Dp, clear: Dp = 0.dp, on: () -> Boolean = { t
     }
 
 /** Neon Tokyo OS: a list that runs on past its foot fades out over [height] instead of a hard cut. */
-fun Modifier.osBottomFade(height: Dp, on: () -> Boolean = { true }): Modifier =
+fun Modifier.osBottomFade(height: Dp, clearFoot: Dp = 0.dp, on: () -> Boolean = { true }): Modifier =
     if (!NeonOs.active) this else drawWithContent {
         if (!on()) { drawContent(); return@drawWithContent }
         val h = height.toPx().coerceAtMost(size.height)
         val from = size.height - h
+        // (gone [clearFoot] before the foot, so a mark drawn there, the "more" chevron, stands on
+        // nothing: on the last line's faded words it read as part of them, critic film round 29)
+        val end = (size.height - clearFoot.toPx()).coerceAtLeast(from + 1f)
         val reach = 96.dp.toPx()
         clipRect(-reach, -reach, size.width + reach, from) { this@drawWithContent.drawContent() }
         drawContext.canvas.saveLayer(Rect(-reach, from, size.width + reach, size.height), Paint())
         clipRect(-reach, from, size.width + reach, size.height) { this@drawWithContent.drawContent() }
         drawRect(
-            Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = from, endY = size.height),
+            Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = from, endY = end),
             topLeft = Offset(-reach, from),
             size = Size(size.width + 2 * reach, h),
             blendMode = BlendMode.DstIn,
         )
         drawContext.canvas.restore()
+    }
+
+/**
+ * Neon Tokyo OS: a small chevron at a scrolling card's foot, in its middle, while more lies below
+ * it: a fade alone that fell on a gap between lines read as the card's own padding (critic film
+ * round 25: the channel menu and Picture & sound looked to end where they went on).
+ */
+/**
+ * Neon Tokyo OS: an up chevron at a scrolled list's top right, the [osMoreBelow] cue's twin: the
+ * foot said more was below, the top said nothing of what had gone up (critic film round 34).
+ */
+fun Modifier.osMoreAbove(on: () -> Boolean): Modifier =
+    if (!NeonOs.active) this else drawWithContent {
+        drawContent()
+        if (!on()) return@drawWithContent
+        val w = 12.dp.toPx()
+        val h = 5.dp.toPx()
+        val cx = size.width - 22.dp.toPx()
+        val y0 = 6.dp.toPx()
+        val ink = Color.White.copy(alpha = 0.5f)
+        val stroke = 2.dp.toPx()
+        drawLine(ink, Offset(cx - w / 2f, y0 + h), Offset(cx, y0), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(ink, Offset(cx + w / 2f, y0 + h), Offset(cx, y0), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+    }
+
+fun Modifier.osMoreBelow(on: () -> Boolean): Modifier =
+    if (!NeonOs.active) this else drawWithContent {
+        drawContent()
+        if (!on()) return@drawWithContent
+        // (the up cue's twin, at the same right end and size: one centred at the foot and one at
+        // the head's right end read as two kinds of cue, critic film round 37)
+        val w = 12.dp.toPx()
+        val h = 5.dp.toPx()
+        val cx = size.width - 22.dp.toPx()
+        val y0 = size.height - 10.dp.toPx() - h
+        val ink = Color.White.copy(alpha = 0.5f)
+        val stroke = 2.dp.toPx()
+        drawLine(ink, Offset(cx - w / 2f, y0), Offset(cx, y0 + h), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(ink, Offset(cx + w / 2f, y0), Offset(cx, y0 + h), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
     }

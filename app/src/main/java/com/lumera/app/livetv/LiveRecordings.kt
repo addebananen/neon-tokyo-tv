@@ -49,11 +49,29 @@ object LiveRecordings {
         val state: String = SCHEDULED,
         val bytes: Long = 0L,
         /** Why it failed, in words ("The channel can't be kept: its stream is locked"). */
-        val problem: String? = null
+        val problem: String? = null,
+        /** How long past the programme's end it goes on (a match that runs over), in [stop] already. */
+        val over: Long = 0L,
+        /** The programme's story as the guide had it, to know a repeat of it again (null in old lists). */
+        val about: String? = null,
+        /** Where the viewer left it, ms (0: not begun, or seen to the end). */
+        val seenMs: Long = 0L,
+        /** Seen to its end (it moves under "Watched" in the list). */
+        val seen: Boolean = false,
+        /** Its length as the player found it, ms (0 until it has played). */
+        val lengthMs: Long = 0L
     )
 
-    /** A programme kept every time it is on a channel (YouTube TV's "Record every episode"). */
-    data class Rule(val channelId: String, val channelName: String, val title: String)
+    /**
+     * A programme kept every time it is on a channel (YouTube TV's "Record every episode"): with
+     * [keep] above 0 only the newest that many are kept, the older ones deleted as a new one is
+     * kept; with [newOnly] an airing the guide tells the same story of as one already kept or set
+     * (a repeat) is left (Plex DVR's rules, critic film round 26). Both off in lists from before.
+     */
+    data class Rule(val channelId: String, val channelName: String, val title: String, val keep: Int = 0, val newOnly: Boolean = false)
+
+    /** How many of a followed programme are kept when the rule keeps only the newest. */
+    const val KEEP_LAST = 5
 
     /** The programmes kept every time they are on; read in composition, so the menu follows it. */
     var rules by mutableStateOf<List<Rule>>(emptyList())
@@ -65,10 +83,21 @@ object LiveRecordings {
     var list by mutableStateOf<List<Recording>>(emptyList())
         private set
 
+    // (the guide's cells ask has / isRecording / isKept for every programme as they compose: a
+    // walk along the whole list each time, so a map kept as the list changes, speed round 12)
+    private val active by androidx.compose.runtime.derivedStateOf {
+        list.filter { it.state == SCHEDULED || it.state == RECORDING }.associateBy { it.id }
+    }
+    private val keptIds by androidx.compose.runtime.derivedStateOf {
+        list.filter { it.state == DONE }.mapTo(HashSet()) { it.id }
+    }
+
     private const val TAG = "NeonRecord"
     private const val PREFS = "neon_live_recordings"
     private const val EARLY_MS = 60_000L
     private const val LATE_MS = 60_000L
+    /** How far past its end a recording that is let run over goes on. */
+    const val OVER_MS = 30 * 60_000L
     /** Below this much free room a recording does not start (and one under way stops). */
     private const val MIN_FREE = 1_500L * 1024 * 1024
 
@@ -108,6 +137,70 @@ object LiveRecordings {
 
     fun follows(channelId: String, title: String): Boolean = rules.any { it.channelId == channelId && it.title.equals(title, ignoreCase = true) }
 
+    fun ruleOf(channelId: String, title: String): Rule? = rules.firstOrNull { it.channelId == channelId && it.title.equals(title, ignoreCase = true) }
+
+    /** Keeps only the newest [KEEP_LAST] of a followed programme ([on]), or every one again. */
+    fun keepLast(channelId: String, title: String, on: Boolean) = keepAt(channelId, title, if (on) KEEP_LAST else 0)
+
+    /**
+     * The next of the keep choices for a followed programme, every one, the last 10, 5, 3, the
+     * newest only, then every one again (critic film round 29: one choice of five was not a rule
+     * of one's own, as Channels DVR and TiVo let you pick how many).
+     */
+    fun keepNext(channelId: String, title: String, prune: Boolean = true) =
+        keepAt(channelId, title, osKeepAfter(ruleOf(channelId, title)?.keep ?: 0), prune)
+
+    /** One step back: Left on the rule's line in the channel menu. */
+    fun keepBack(channelId: String, title: String, prune: Boolean = true) =
+        keepAt(channelId, title, osKeepBefore(ruleOf(channelId, title)?.keep ?: 0), prune)
+
+    /**
+     * Lets go of what the rule no longer keeps, once its value is settled: stepped through in the
+     * channel menu, "only the newest" on the way from every one to the last 3 must not cost the
+     * recordings past the first.
+     */
+    fun settle(channelId: String, title: String) {
+        if ((ruleOf(channelId, title)?.keep ?: 0) > 0) prune(channelId, title)
+    }
+
+    private fun keepAt(channelId: String, title: String, keep: Int, prune: Boolean = true) {
+        rules = rules.map { if (it.channelId == channelId && it.title.equals(title, ignoreCase = true)) it.copy(keep = keep) else it }
+        saveRules()
+        Log.i(TAG, "${if (keep > 0) "keep the last $keep" else "keep every one"}: $title")
+        if (prune && keep > 0) prune(channelId, title)
+    }
+
+    /** Leaves repeats of a followed programme ([on]): airings telling a story already kept or set. */
+    fun newOnly(context: Context, channel: IptvChannel, title: String, on: Boolean, guide: List<Programme>?) {
+        rules = rules.map { if (it.channelId == channel.id && it.title.equals(title, ignoreCase = true)) it.copy(newOnly = on) else it }
+        saveRules()
+        Log.i(TAG, "${if (on) "new ones only" else "repeats too"}: $title")
+        if (on) {
+            // (repeats already set go off, as the rule now says)
+            list.filter { r ->
+                r.channelId == channel.id && r.state == SCHEDULED && r.title.equals(title, ignoreCase = true) && isRepeat(channel.id, title, r.about, r.start)
+            }.forEach { cancel(it.id) }
+        } else guide?.let { keepEvery(context, channel, it) }
+    }
+
+    /** Whether a recording of the same story of [title] on the channel is kept or set at another time. */
+    private fun isRepeat(channelId: String, title: String, about: String?, start: Long): Boolean {
+        val story = about?.trim()?.takeIf { it.length >= 12 } ?: return false
+        return list.any {
+            it.channelId == channelId && it.start < start && it.title.equals(title, ignoreCase = true) &&
+                it.state != FAILED && it.about?.trim() == story
+        }
+    }
+
+    /** With a rule that keeps only the newest, the older kept ones of the programme are deleted. */
+    private fun prune(channelId: String, title: String) {
+        val keep = ruleOf(channelId, title)?.keep?.takeIf { it > 0 } ?: return
+        list.filter { it.channelId == channelId && it.state == DONE && it.title.equals(title, ignoreCase = true) }
+            .sortedByDescending { it.start }
+            .drop(keep)
+            .forEach { old -> Log.i(TAG, "older than the last $keep: ${old.title} ${old.start}"); delete(old.id) }
+    }
+
     /** Keeps [title] on [channel] every time the guide has it, from now on. */
     fun follow(context: Context, channel: IptvChannel, title: String, guide: List<Programme>?) {
         init(context)
@@ -141,7 +234,12 @@ object LiveRecordings {
         val now = System.currentTimeMillis()
         programmes
             .filter { p -> p.stop > now && follows(channel.id, p.title) && idOf(channel.id, p.start) !in skipped && list.none { it.id == idOf(channel.id, p.start) } }
-            .forEach { p -> record(context, channel, p) }
+            .sortedBy { it.start }
+            .forEach { p ->
+                if (ruleOf(channel.id, p.title)?.newOnly == true && isRepeat(channel.id, p.title, p.description, p.start)) {
+                    Log.i(TAG, "a repeat, left: ${p.title} ${p.start}")
+                } else record(context, channel, p)
+            }
     }
 
     private fun saveRules() {
@@ -152,9 +250,37 @@ object LiveRecordings {
         prefs().edit().putString("rules", gson.toJson(rules)).putStringSet("skipped", skipped.toSet()).apply()
     }
 
-    fun has(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && (it.state == SCHEDULED || it.state == RECORDING) }
+    fun has(channelId: String, start: Long): Boolean = idOf(channelId, start) in active
 
-    fun isRecording(channelId: String, start: Long): Boolean = list.any { it.channelId == channelId && it.start == start && it.state == RECORDING }
+    /** Whether the airing has been kept (the guide's grey play mark; no look at the file). */
+    fun isKept(channelId: String, start: Long): Boolean = idOf(channelId, start) in keptIds
+
+    /** The airing's recording when the box has kept it whole (its file has something in it). */
+    fun keptOf(channelId: String, start: Long): Recording? =
+        list.firstOrNull { it.channelId == channelId && it.start == start && it.state == DONE && File(it.file).length() > 0 }
+
+    /** Whether the recording of [start] on the channel goes on past the programme's end. */
+    fun runsOver(channelId: String, start: Long): Boolean =
+        list.any { it.channelId == channelId && it.start == start && it.over > 0L && (it.state == SCHEDULED || it.state == RECORDING) }
+
+    /**
+     * Lets a recording set or under way go on [OVER_MS] past the programme's end, or end on time
+     * again: a match runs over, and its end was cut off (critic film round 25). One under way reads
+     * its end as it goes, so it takes the change at once.
+     */
+    fun runOver(id: String, on: Boolean) {
+        update(id) {
+            when {
+                it.state != SCHEDULED && it.state != RECORDING -> it
+                on && it.over == 0L -> it.copy(stop = it.stop + OVER_MS, over = OVER_MS)
+                !on && it.over > 0L -> it.copy(stop = it.stop - it.over, over = 0L)
+                else -> it
+            }
+        }
+        Log.i(TAG, "${if (on) "runs over" else "ends on time"}: ${list.firstOrNull { it.id == id }?.title}")
+    }
+
+    fun isRecording(channelId: String, start: Long): Boolean = active[idOf(channelId, start)]?.state == RECORDING
 
     /** Keeps [p] on [channel]; false when it is already kept, over, or there is no room for it. */
     fun record(context: Context, channel: IptvChannel, p: Programme): Boolean {
@@ -176,7 +302,8 @@ object LiveRecordings {
             start = p.start,
             stop = p.stop,
             url = channel.url,
-            file = File(folder, "$name.ts").absolutePath
+            file = File(folder, "$name.ts").absolutePath,
+            about = p.description.takeIf { it.isNotBlank() }
         )
         list = (listOf(r) + list.filterNot { it.id == r.id }).sortedByDescending { it.start }
         save()
@@ -188,6 +315,7 @@ object LiveRecordings {
     /** Stops one under way (what is kept stays) or takes off one still to come. */
     fun cancel(id: String) {
         jobs.remove(id)?.cancel()
+        unalarm(id)
         val r = list.firstOrNull { it.id == id } ?: return
         // (one airing of a followed programme taken off stays off: the rule doesn't set it again)
         if (r.state == SCHEDULED && follows(r.channelId, r.title)) { skipped += id; saveRules() }
@@ -203,6 +331,7 @@ object LiveRecordings {
 
     fun delete(id: String) {
         jobs.remove(id)?.cancel()
+        unalarm(id)
         val r = list.firstOrNull { it.id == id } ?: return
         runCatching { File(r.file).delete() }
         list = list.filterNot { it.id == id }
@@ -210,8 +339,53 @@ object LiveRecordings {
         Log.i(TAG, "deleted: ${r.title}")
     }
 
+    /** The kept recording a played file is ("file:///…/recordings/x.ts" or its path). */
+    private fun ofFile(url: String): Recording? {
+        val path = runCatching { android.net.Uri.parse(url).path }.getOrNull()?.takeIf { it.isNotEmpty() } ?: url
+        return list.firstOrNull { it.file == path && it.state == DONE }
+    }
+
+    /** A recording played once from its start whatever was seen of it (its menu's "Play from the start"). */
+    @Volatile var fromStartOnce: String? = null
+
+    /**
+     * Where the player picks a kept recording up: where it was left, unless it was seen to the end
+     * or asked from the start (Plex DVR's resume, critic film round 27). 0 for any other file.
+     */
+    fun resumeOf(url: String): Long {
+        if (fromStartOnce == url) { fromStartOnce = null; return 0L }
+        return ofFile(url)?.takeIf { !it.seen }?.seenMs ?: 0L
+    }
+
+    /** What was seen of a kept recording, as the player closed on it: where, and whether to the end. */
+    fun watched(url: String, positionMs: Long, durationMs: Long?, completed: Boolean) {
+        val r = ofFile(url) ?: return
+        val length = durationMs?.takeIf { it > 0L } ?: r.lengthMs
+        val done = completed || (length > 0L && positionMs >= length - 60_000L)
+        val at = if (done || positionMs < 15_000L) 0L else positionMs
+        update(r.id) { it.copy(seenMs = at, seen = done || (it.seen && at == 0L), lengthMs = length) }
+        Log.i(TAG, "watched: ${r.title} " + if (done) "to the end" else "to ${at / 1000} s")
+    }
+
+    /** Takes off every kept recording seen to its end (the list's "Delete the watched ones"). */
+    fun deleteWatched() {
+        list.filter { it.state == DONE && it.seen }.forEach { delete(it.id) }
+    }
+
     /** Free room on the box for recordings, in GB (one decimal), or null when it can't be read. */
     fun freeGb(): String? = folder()?.usableSpace?.let { String.format(java.util.Locale.ROOT, "%.1f", it / 1_073_741_824.0) }
+
+    /**
+     * About how many hours more the free room keeps, at the rate the kept recordings came in (2 GB
+     * an hour before there are any): "5.2 GB free" said nothing to a viewer, critic film round 46.
+     */
+    fun roomHours(): Int? {
+        val free = folder()?.usableSpace ?: return null
+        val done = list.filter { it.state == DONE && it.bytes > 0 && it.stop > it.start }
+        val perHour = done.takeIf { it.isNotEmpty() }?.let { d -> d.sumOf { it.bytes } * 3_600_000.0 / d.sumOf { it.stop - it.start } }
+            ?.takeIf { it > 50_000_000.0 } ?: 2_147_483_648.0
+        return (free / perHour).toInt()
+    }
 
     private fun folder(): File? {
         val c = app ?: return null
@@ -233,8 +407,49 @@ object LiveRecordings {
         save()
     }
 
+    /**
+     * Wakes the box for a recording set for later, and starts the app for it when it was not
+     * running: a delay alone was lost to an update, a restart or the box asleep (and on Android a
+     * delay doesn't count the time asleep), speed round 12. [LiveRecordingAlarm] hears it.
+     */
+    private fun alarm(r: Recording) {
+        val c = app ?: return
+        val at = r.start - EARLY_MS
+        if (at <= System.currentTimeMillis()) return
+        val am = c.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager ?: return
+        val pi = alarmIntent(c, r.id)
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
+        }.onFailure { Log.w(TAG, "no alarm for ${r.title}: ${it.message}") }
+    }
+
+    private fun unalarm(id: String) {
+        val c = app ?: return
+        val am = c.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager ?: return
+        runCatching { am.cancel(alarmIntent(c, id)) }
+    }
+
+    private fun alarmIntent(c: Context, id: String): android.app.PendingIntent =
+        android.app.PendingIntent.getBroadcast(
+            c, id.hashCode(),
+            android.content.Intent(c, LiveRecordingAlarm::class.java).setAction(LiveRecordingAlarm.DUE).putExtra("id", id),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+
+    /**
+     * The box woke for a recording, or started: reads the list (once) and sets every one still to
+     * come again by the clock on the wall, so one waiting through a sleep starts on time.
+     */
+    fun wake(context: Context) {
+        init(context)
+        list.filter { it.state == SCHEDULED }.forEach { arm(it) }
+        Log.i(TAG, "woke: ${list.count { it.state == SCHEDULED }} to record")
+    }
+
     private fun arm(r: Recording) {
         jobs[r.id]?.cancel()
+        if (r.state == SCHEDULED) alarm(r)
         jobs[r.id] = scope.launch {
             val wait = r.start - EARLY_MS - System.currentTimeMillis()
             if (wait > 0) delay(wait)
@@ -244,18 +459,30 @@ object LiveRecordings {
     }
 
     private suspend fun capture(r: Recording) {
-        val until = r.stop + LATE_MS
+        // (read as it goes: a recording let run over moves its end while it is kept)
+        val until = { (list.firstOrNull { it.id == r.id }?.stop ?: r.stop) + LATE_MS }
         update(r.id) { it.copy(state = RECORDING) }
         Log.i(TAG, "recording: ${r.title} on ${r.channelName}")
         val out = File(r.file)
         var problem: String? = null
+        // (the box kept awake while it records, to the end and a run-over past it: asleep, the
+        // stream stopped coming and the recording ended short, speed round 12)
+        val awake = (app?.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)
+            ?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "NeonTokyo:recording")
+            ?.apply {
+                setReferenceCounted(false)
+                runCatching { acquire((until() - System.currentTimeMillis() + OVER_MS + 5 * 60_000L).coerceAtLeast(60_000L)) }
+            }
         try {
             FileOutputStream(out, true).use { os ->
                 var failures = 0
-                while (coroutineContext.isActive && System.currentTimeMillis() < until) {
+                while (coroutineContext.isActive && System.currentTimeMillis() < until()) {
                     if ((out.parentFile?.usableSpace ?: Long.MAX_VALUE) < MIN_FREE / 3) { problem = "The box ran out of room"; break }
                     try {
-                        val got = keep(r.url, os, until) { written -> update(r.id) { it.copy(bytes = it.bytes + written) } }
+                        // (how much came is the file's own length, read once it ends: written to
+                        // the list and the disk every 5 s and every HLS piece, each a whole gson of
+                        // the list queued on the disk, speed round 12)
+                        val got = keep(r.url, os, until) { }
                         if (got == Kept.LOCKED) { problem = "The channel's stream is locked, so it can't be kept"; break }
                         // (a stream of a set length is a file, not a channel going on: kept whole
                         // once, not again and again: CI's looped test channel kept 697 MB in 28 s)
@@ -272,6 +499,7 @@ object LiveRecordings {
                 }
             }
         } finally {
+            runCatching { if (awake?.isHeld == true) awake.release() }
             val kept = out.length()
             update(r.id) {
                 it.copy(
@@ -282,6 +510,7 @@ object LiveRecordings {
                 )
             }
             Log.i(TAG, "kept: ${r.title}, ${kept / 1_048_576} MB${problem?.let { " ($it)" } ?: ""}")
+            if (kept > 0) runCatching { prune(r.channelId, r.title) }
         }
     }
 
@@ -292,7 +521,7 @@ object LiveRecordings {
      * encrypted HLS stream that can't be kept, [Kept.WHOLE] for one of a set length read to its
      * end. [onWritten] hears how much each piece added.
      */
-    private suspend fun keep(url: String, os: OutputStream, until: Long, onWritten: (Long) -> Unit): Kept {
+    private suspend fun keep(url: String, os: OutputStream, until: () -> Long, onWritten: (Long) -> Unit): Kept {
         val request = Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()
         streamHttp.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw java.io.IOException("HTTP ${response.code}")
@@ -309,7 +538,7 @@ object LiveRecordings {
             var pending = 0L
             var told = System.currentTimeMillis()
             var ended = false
-            while (coroutineContext.isActive && System.currentTimeMillis() < until) {
+            while (coroutineContext.isActive && System.currentTimeMillis() < until()) {
                 val n = input.read(buffer)
                 if (n < 0) { ended = true; break }
                 os.write(buffer, 0, n)
@@ -322,7 +551,7 @@ object LiveRecordings {
         }
     }
 
-    private suspend fun keepHls(firstUrl: String, firstText: String, os: OutputStream, until: Long, onWritten: (Long) -> Unit): Boolean {
+    private suspend fun keepHls(firstUrl: String, firstText: String, os: OutputStream, until: () -> Long, onWritten: (Long) -> Unit): Boolean {
         var listUrl = firstUrl
         var text = firstText
         // a master list: the variant with the most bits
@@ -337,7 +566,7 @@ object LiveRecordings {
         }
         val seen = LinkedHashSet<String>()
         var mapDone = false
-        while (coroutineContext.isActive && System.currentTimeMillis() < until) {
+        while (coroutineContext.isActive && System.currentTimeMillis() < until()) {
             if (Regex("#EXT-X-KEY:METHOD=(?!NONE)").containsMatchIn(text)) return true
             if (!mapDone) {
                 Regex("#EXT-X-MAP:URI=\"([^\"]+)\"").find(text)?.groupValues?.get(1)?.let { onWritten(fetchTo(resolve(listUrl, it), os)) }
@@ -345,7 +574,7 @@ object LiveRecordings {
             }
             val segments = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
             for (s in segments) {
-                if (!coroutineContext.isActive || System.currentTimeMillis() >= until) break
+                if (!coroutineContext.isActive || System.currentTimeMillis() >= until()) break
                 val u = resolve(listUrl, s)
                 if (!seen.add(u)) continue
                 onWritten(fetchTo(u, os))
@@ -378,4 +607,36 @@ object LiveRecordings {
     private fun resolve(base: String, ref: String): String =
         if (ref.startsWith("http://") || ref.startsWith("https://")) ref
         else base.toHttpUrlOrNull()?.resolve(ref)?.toString() ?: ref
+}
+
+/** The keep choices of a followed programme in turn: 0 (every one), 10, 5, 3, 1, then 0 again. */
+internal val OS_KEEP_STEPS = listOf(0, 10, 5, 3, 1)
+
+internal fun osKeepAfter(keep: Int): Int {
+    val at = OS_KEEP_STEPS.indexOf(keep)
+    // (a number kept from before the choices, 5 from the first rule or any other, steps on to the next smaller)
+    if (at < 0) return OS_KEEP_STEPS.drop(1).firstOrNull { it < keep } ?: 0
+    return OS_KEEP_STEPS[(at + 1) % OS_KEEP_STEPS.size]
+}
+
+/** The choice before [keep] (Left on the line): every one, then only the newest, 3, 5, 10. */
+internal fun osKeepBefore(keep: Int): Int {
+    val at = OS_KEEP_STEPS.indexOf(keep)
+    // (a number from before the choices steps back to the next larger)
+    if (at < 0) return OS_KEEP_STEPS.drop(1).lastOrNull { it > keep } ?: 0
+    return OS_KEEP_STEPS[(at - 1 + OS_KEEP_STEPS.size) % OS_KEEP_STEPS.size]
+}
+
+/** "the last 5", "only the newest": how many of a followed programme are kept, said in words. */
+/** How many a rule keeps, as its menu line's value: "Every one", "Last 10", "Newest only". */
+internal fun osKeepValue(keep: Int): String = when {
+    keep <= 0 -> "Every one"
+    keep == 1 -> "Newest only"
+    else -> "Last $keep"
+}
+
+internal fun osKeepWords(keep: Int): String = when {
+    keep <= 0 -> "every one"
+    keep == 1 -> "only the newest"
+    else -> "the last $keep"
 }

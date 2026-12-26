@@ -68,6 +68,9 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // Neon Tokyo OS: a premiere asked to be reminded of is looked for from the box's start, not
         // only once YouTube has been opened (it ends by itself when no reminder is left)
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtReminders.watch(this)
+        // Neon Tokyo OS on the box: Live TV recordings set for later go again as the app starts,
+        // not only once Live TV is opened (speed round 12), off the main thread
+        if (BuildConfig.NEON_OS) Thread { runCatching { com.lumera.app.livetv.LiveRecordings.init(this) } }.start()
     }
 
     override fun newImageLoader(): ImageLoader = imageLoader

@@ -1,5 +1,6 @@
 package com.lumera.app.ui.profiles
 
+import com.lumera.app.os.osLabelSpaced
 import com.lumera.app.ui.theme.themed
 
 import androidx.activity.compose.BackHandler
@@ -194,7 +195,7 @@ fun WelcomeView(onStart: () -> Unit, onTrakt: (() -> Unit)? = null) {
                 .padding(start = 96.dp)
                 .widthIn(max = 520.dp)
         ) {
-            NeonText("WELCOME TO", style = NeonType.eyebrow(15.sp).themed())
+            NeonText("WELCOME TO", style = NeonType.eyebrow(15.sp).themed().osLabelSpaced(3.5f))
             Spacer(Modifier.height(6.dp))
             if (com.lumera.app.os.NeonOs.active) OsNeonWordmark()
             else NeonText("NEON TOKYO", style = NeonType.display(64.sp).themed())
@@ -211,8 +212,13 @@ fun WelcomeView(onStart: () -> Unit, onTrakt: (() -> Unit)? = null) {
                 // profile is made, so its rows are theirs from the first Home, critic film round 20:
                 // "Create profile" was the only way in)
                 var traktFocused by remember { mutableStateOf(false) }
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OsPill("Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester))
+                // (the first pill grows from its left edge, so in focus it keeps the text column's
+                // line; from its centre it stood 7 px out of it, critic film round 24)
+                Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OsPill(
+                        "Create profile", onClick = onStart, modifier = Modifier.focusRequester(requester),
+                        growFrom = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                    )
                     if (onTrakt != null) OsPill("I use Trakt", onClick = onTrakt, modifier = Modifier.onFocusChanged { traktFocused = it.isFocused })
                 }
                 // (what the way in focus leads to, so it reads as a short start and not a gate,
@@ -223,7 +229,8 @@ fun WelcomeView(onStart: () -> Unit, onTrakt: (() -> Unit)? = null) {
                     Text(
                         if (trakt) "The same three steps, then your history from Trakt" else "Three short steps: your name, a picture and a look",
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                        color = Color.White.copy(alpha = 0.5f)
+                        // (.66: at .5 over the film's light it was still faint, critic film round 25)
+                        color = Color.White.copy(alpha = 0.66f)
                     )
                 }
             } else {
@@ -328,20 +335,27 @@ private fun OsTraktLinkStep(state: com.lumera.app.data.trakt.DeviceAuthState, on
 
 /** Neon Tokyo OS: the OS's own button, a white pill in focus and quiet glass out of it. */
 @Composable
-private fun OsPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun OsPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    growFrom: androidx.compose.ui.graphics.TransformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+) {
     var focused by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(if (focused) 1.06f else 1f, tween(160), label = "pill")
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .graphicsLayer { scaleX = lift; scaleY = lift }
+            .graphicsLayer { scaleX = lift; scaleY = lift; transformOrigin = growFrom }
             // (the size of the OS's other lead pills, a title page's Play and the player's
             // Continue watching: at 56 dp and 220 wide it stood a size above them, critic film round 3)
             .height(50.dp)
             .widthIn(min = 180.dp)
             .clip(RoundedCornerShape(25.dp))
-            .background(if (focused) Color(0xFFF4FBFF) else Color(0x330B1A33))
-            .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.18f), RoundedCornerShape(25.dp))
+            // (a firmer glass at rest, so the second key reads as a key over the bright sea:
+            // its rim all but went, critic film round 26)
+            .background(if (focused) Color(0xFFF4FBFF) else Color(0x590B1A33))
+            .border(1.5.dp, Color.White.copy(alpha = if (focused) 0f else 0.42f), RoundedCornerShape(25.dp))
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 30.dp)
@@ -374,7 +388,10 @@ fun ProfileSelectorView(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        NeonText(if (isGlass) "Neon Tokyo" else "NEON TOKYO", style = NeonType.eyebrow(color = if (isGlass) Glass.Dim else NeonPalette.Cyan).themed())
+        // (OS: the welcome's own spaced capitals, in its cyan, small: a plain grey "Neon Tokyo" read
+        // as another app's, critic film round 28)
+        if (com.lumera.app.os.NeonOs.active) NeonText("NEON TOKYO", style = NeonType.eyebrow(color = NeonPalette.Cyan.copy(alpha = 0.9f)).themed().copy(letterSpacing = 4.sp))
+        else NeonText(if (isGlass) "Neon Tokyo" else "NEON TOKYO", style = NeonType.eyebrow(color = if (isGlass) Glass.Dim else NeonPalette.Cyan).themed())
         Spacer(Modifier.height(8.dp))
         NeonText(if (com.lumera.app.os.NeonOs.active) "Who\u2019s watching?" else "Who's watching?", style = NeonType.headline(36.sp).themed())
 
@@ -680,14 +697,57 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(100); runCatching { keys.requestFocus() } }
     BackHandler { onCancel() }
+    // (the welcome's own Deep Blue behind the first step, dimmed under the keys: the step after
+    // the neon start stood on a plain blur, a page of another app, critic film round 53)
+    Box(Modifier.fillMaxSize()) {
+    if (initialName.isEmpty()) {
+        // (the girl in the light further right, clear of the keys: 5 px off their edge she read as
+        // part of the block, critic film round 54)
+        Image(
+            painter = painterResource(com.lumera.app.R.drawable.home_style_deepblue),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = 1.7f
+                scaleY = 1.7f
+                translationX = size.width * 0.31f
+            }
+        )
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                drawRect(Color(0xB3040A1C))
+                drawRect(Brush.radialGradient(listOf(Color(0x8C040A1C), Color.Transparent), center = center, radius = size.minDimension * 0.75f))
+            }
+        )
+        // (and the name the welcome lit, small at the top left: the step stood on its own, a page
+        // of no app, critic film round 54)
+        // (on the welcome's own line, 96 dp, where the big NEON TOKYO stood a step before, so it
+        // reads as the same mark gone to the corner: at 64 it lined up with nothing, critic film
+        // round 55)
+        OsNeonWordmarkSmall(Modifier.align(Alignment.TopStart).padding(start = 96.dp, top = 40.dp))
+    }
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (initialName.isEmpty()) {
-            Text("Step 1 of 3", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f))
-            Spacer(Modifier.height(8.dp))
+            // (with three dots for the three steps, the first lit, on the line's own height so the
+            // keys keep their place inside the title-safe line, critic film round 53)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                repeat(3) { i ->
+                    Box(
+                        Modifier
+                            .padding(end = 6.dp)
+                            .size(width = if (i == 0) 18.dp else 6.dp, height = 6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (i == 0) NeonPalette.Cyan.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.28f))
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text("Step 1 of 3", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.6f))
+            }
+            Spacer(Modifier.height(4.dp))
         }
         Text(
             if (initialName.isEmpty()) "What should we call you?" else "Update your name",
@@ -702,7 +762,9 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
             fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp,
             color = Color.White.copy(alpha = 0.6f)
         )
-        Spacer(Modifier.height(20.dp))
+        // (closer, so the keys' last row ends inside the title-safe line: Next stood 37 px from
+        // the screen's foot)
+        Spacer(Modifier.height(14.dp))
         // The name as it is typed, on a quiet line with a cyan caret, after the disc that will
         // stand for the profile until a picture is chosen (its first letter, as it is typed)
         Row(
@@ -741,12 +803,13 @@ private fun OsWizardNameStep(initialName: String, onNext: (String) -> Unit, onCa
             )
             Box(Modifier.padding(start = 2.dp).width(2.dp).height(26.dp).background(NeonPalette.Cyan.copy(alpha = 0.9f)))
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
         com.lumera.app.ui.search.OsNameKeys(
             nameState = nameState,
             onDone = { onNext(nameState.value.trim()) },
             entryRequester = keys
         )
+    }
     }
 }
 
@@ -1158,7 +1221,10 @@ fun ProfileCard(
                 }
                 .clip(CircleShape)
                 .background(if (glass) Color(0xFF16344F) else NeonPalette.Violet)
-                .border(3.dp, ringColor.copy(alpha = if (glass) 0f else borderAlpha), CircleShape)
+                // (OS: glass lifts the photo and rims it white as every OS focus does, the cards'
+                // and posters' own; by lift and pencil alone it was the one focus without a rim,
+                // critic film round 28)
+                .border(3.dp, if (glass && com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.92f * borderAlpha) else ringColor.copy(alpha = if (glass) 0f else borderAlpha), CircleShape)
                 .then(focusModifier)
                 .onPreviewKeyEvent { event ->
                     val isConfirm = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
@@ -1331,6 +1397,25 @@ fun AvatarGridItem(
         )
     }
 }
+}
+
+/** The wordmark small, for a corner: the same glass tube and halo, caps about 18 px. */
+@Composable
+private fun OsNeonWordmarkSmall(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tube = remember {
+        runCatching {
+            androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf")))
+        }.getOrNull()
+    }
+    val base = androidx.compose.ui.text.TextStyle(
+        fontFamily = tube ?: com.lumera.app.ui.theme.KanitFamily,
+        fontSize = 17.sp,
+        letterSpacing = 3.sp,
+        color = Color(0xFFF4FBFF).copy(alpha = 0.92f),
+        shadow = androidx.compose.ui.graphics.Shadow(Color(0xFF39C6FF).copy(alpha = 0.8f), blurRadius = 12f)
+    )
+    Text("NEON TOKYO", style = base, maxLines = 1, softWrap = false, modifier = modifier)
 }
 
 /**

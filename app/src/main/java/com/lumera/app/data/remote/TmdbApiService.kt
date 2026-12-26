@@ -107,6 +107,28 @@ interface TmdbApiService {
         @Query("api_key") apiKey: String
     ): Response<TmdbTvContentRatingsResponse>
 
+    // ── Where to watch (JustWatch's data, by country) ──
+
+    // ── A film's keywords (Neon Tokyo OS: "aftercreditsstinger", a scene after the credits) ──
+
+    @GET("movie/{movie_id}/keywords")
+    suspend fun getMovieKeywords(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<com.lumera.app.data.model.tmdb.TmdbKeywordsResponse>
+
+    @GET("movie/{movie_id}/watch/providers")
+    suspend fun getMovieWatchProviders(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<TmdbWatchProvidersResponse>
+
+    @GET("tv/{tv_id}/watch/providers")
+    suspend fun getTvWatchProviders(
+        @Path("tv_id") tvId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<TmdbWatchProvidersResponse>
+
     // ── Recommendations ──
 
     @GET("movie/{movie_id}/recommendations")
@@ -176,6 +198,15 @@ interface TmdbApiService {
         @Query("api_key") apiKey: String,
         @Query("language") language: String? = null
     ): Response<TmdbPersonCreditsResponse>
+
+    /** search/multi: films, series and people by a name, for a guide programme's own page. */
+    @GET("search/multi")
+    suspend fun searchMulti(
+        @Query("api_key") apiKey: String,
+        @Query("query") query: String,
+        @Query("language") language: String? = null,
+        @Query("include_adult") includeAdult: Boolean = false
+    ): Response<com.lumera.app.data.model.tmdb.TmdbMultiSearchResponse>
 
     @GET("search/person")
     suspend fun searchPerson(

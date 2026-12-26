@@ -1,5 +1,6 @@
 package com.lumera.app.livetv
 
+import com.lumera.app.ui.motion.osTrailingFade
 import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -16,12 +17,15 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -81,24 +86,47 @@ internal fun OsMultiview(
     /** The household's channels, favourites first, to swap one in from. */
     others: List<IptvChannel> = emptyList(),
     /** The picture at an index changes channel. */
-    onSwap: (Int, IptvChannel) -> Unit = { _, _ -> }
+    onSwap: (Int, IptvChannel) -> Unit = { _, _ -> },
+    /** A channel joins the pictures (up to four); null where none can. */
+    onAdd: ((IptvChannel) -> Unit)? = null
 ) {
     var framed by remember { mutableIntStateOf(0) }
+    // (two layouts, Play/Pause between them, as Apple TV's multiview: a grid, or the framed
+    // picture large with the others stacked beside it; two side by side left 40 % of the
+    // screen's height empty, critic film round 35)
+    var featured by remember { mutableStateOf(false) }
+    // (the sound stays on a channel that plays: framed on one with no picture, the sound followed
+    // the frame there and nothing was heard, critic film round 29)
+    var soundAt by remember { mutableIntStateOf(0) }
+    val dead = remember { androidx.compose.runtime.mutableStateListOf<String>() }
     // Down from the lower pictures: a strip of the other channels, OK swaps the one picked in for
     // the framed picture, without leaving (critic film round 23: YouTube TV changes a picture in
     // place; here channels came only from the guide's menu)
     var picking by remember { mutableStateOf(false) }
     var pick by remember { mutableIntStateOf(0) }
+    // (big picture with one beside it: the room over the small one holds "Add a channel", framed
+    // with Up; OK opens the strip to add one, critic film round 37: a 367 x 213 px black void
+    // stood there)
+    var onAddTile by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
     val choices = remember(others, channels) { others.filter { o -> channels.none { it.id == o.id } }.take(60) }
     val focus = remember { FocusRequester() }
+    OsScoresWhileMatches(channels.mapNotNull { c -> guide[c.epgId]?.firstOrNull { it.isOn(System.currentTimeMillis()) }?.title }, System.currentTimeMillis())
     LaunchedEffect(Unit) {
         delay(60)
         runCatching { focus.requestFocus() }
         android.util.Log.i("NeonLive", "multiview: ${channels.joinToString { it.name }}")
     }
-    // Two side by side; three or four in a square of two by two
+    // (a picture that fails while it has the sound hands it to the first that plays)
+    val onDead: (Int) -> Unit = { i ->
+        channels.getOrNull(i)?.let { c -> if (c.id !in dead) dead.add(c.id) }
+        if (i == soundAt) channels.indices.firstOrNull { j -> channels[j].id !in dead }?.let { j ->
+            soundAt = j
+            android.util.Log.i("NeonLive", "multiview: sound to ${channels[j].name}, ${channels.getOrNull(i)?.name} has no picture")
+        }
+    }
+    // Two side by side; three or four in a square of two by two (or the big picture)
     val columns = 2
-    val rows = (channels.size + columns - 1) / columns
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -117,23 +145,99 @@ internal fun OsMultiview(
                         Key.DirectionRight -> pick = (pick + 1).coerceAtMost(choices.lastIndex)
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                             choices.getOrNull(pick)?.let { c ->
-                                android.util.Log.i("NeonLive", "multiview: ${channels.getOrNull(framed)?.name} swapped for ${c.name}")
-                                onSwap(framed, c)
+                                if (adding && onAdd != null) {
+                                    android.util.Log.i("NeonLive", "multiview: ${c.name} added")
+                                    onAdd(c)
+                                    framed = n
+                                    soundAt = n
+                                } else {
+                                    android.util.Log.i("NeonLive", "multiview: ${channels.getOrNull(framed)?.name} swapped for ${c.name}")
+                                    onSwap(framed, c)
+                                    // (the channel swapped in is heard, as the framed one is)
+                                    soundAt = framed
+                                }
                             }
                             picking = false
+                            adding = false
+                            onAddTile = false
                         }
-                        Key.DirectionUp, Key.Back, Key.Escape -> picking = false
+                        Key.DirectionUp, Key.Back, Key.Escape -> { picking = false; adding = false }
                         else -> return@onPreviewKeyEvent false
                     }
                     return@onPreviewKeyEvent true
                 }
-                if (e.key == Key.DirectionDown && framed + columns >= n && choices.isNotEmpty()) {
+                val canAdd = onAdd != null && choices.isNotEmpty()
+                val addInBig = featured && n == 2 && canAdd
+                // (three in the grid: the square's fourth place holds it, right of the third and
+                // under the second, critic film round 38)
+                val addInGrid = !featured && n == 3 && canAdd
+                if (onAddTile) {
+                    if (!addInBig && !addInGrid) onAddTile = false
+                    else {
+                        when (e.key) {
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                adding = true
+                                picking = true
+                                pick = 0
+                                android.util.Log.i("NeonLive", "multiview: channel strip to add one")
+                            }
+                            Key.DirectionDown, Key.DirectionLeft -> if (addInBig || e.key == Key.DirectionLeft) onAddTile = false
+                            Key.DirectionUp -> if (addInGrid) {
+                                onAddTile = false
+                                framed = 1
+                                channels.getOrNull(1)?.let { c -> if (c.id !in dead) soundAt = 1 }
+                            }
+                            Key.Back, Key.Escape -> onClose()
+                            Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { onAddTile = false; featured = !featured }
+                            else -> {}
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                }
+                // (three in the big picture: Up from the large one adds a fourth, the strip at once,
+                // as the grid's fourth place does; nothing said how, critic film round 48)
+                if (featured && n == 3 && canAdd && framed == 0 && e.key == Key.DirectionUp) {
+                    adding = true
+                    picking = true
+                    pick = 0
+                    android.util.Log.i("NeonLive", "multiview: channel strip to add a fourth")
+                    return@onPreviewKeyEvent true
+                }
+                if ((addInBig && e.key == Key.DirectionUp) ||
+                    (addInGrid && ((framed == 2 && e.key == Key.DirectionRight) || (framed == 1 && e.key == Key.DirectionDown)))
+                ) {
+                    onAddTile = true
+                    android.util.Log.i("NeonLive", "multiview: add a channel in focus")
+                    return@onPreviewKeyEvent true
+                }
+                if (e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause) {
+                    featured = !featured
+                    android.util.Log.i("NeonLive", "multiview: ${if (featured) "big picture, ${channels.getOrNull(framed)?.name} large" else "grid"}")
+                    return@onPreviewKeyEvent true
+                }
+                // (the second of three in the grid has the fourth place under it: not the last row)
+                val lastRow = if (featured) framed == n - 1 else framed + columns >= n && !(addInGrid && framed == 1)
+                if (e.key == Key.DirectionDown && lastRow && choices.isNotEmpty()) {
                     picking = true
                     pick = 0
                     android.util.Log.i("NeonLive", "multiview: channel strip for ${channels.getOrNull(framed)?.name}")
                     return@onPreviewKeyEvent true
                 }
-                val next = when (e.key) {
+                val next = if (featured) when (e.key) {
+                    // (large, then the stack beside it in its order: Right and Down go on to
+                    // the next, Left and Up back)
+                    Key.DirectionLeft, Key.DirectionUp -> (framed - 1).coerceAtLeast(0)
+                    Key.DirectionRight, Key.DirectionDown -> (framed + 1).coerceAtMost(n - 1)
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        channels.getOrNull(framed)?.let { c ->
+                            android.util.Log.i("NeonLive", "multiview: ${c.name} on the whole screen")
+                            onFull(c)
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    Key.Back, Key.Escape -> { onClose(); return@onPreviewKeyEvent true }
+                    else -> return@onPreviewKeyEvent false
+                } else when (e.key) {
                     Key.DirectionLeft -> if (framed % columns > 0) framed - 1 else framed
                     Key.DirectionRight -> if (framed % columns < columns - 1 && framed + 1 < n) framed + 1 else framed
                     Key.DirectionUp -> if (framed - columns >= 0) framed - columns else framed
@@ -150,7 +254,11 @@ internal fun OsMultiview(
                 }
                 if (next != framed) {
                     framed = next
-                    android.util.Log.i("NeonLive", "multiview: sound from ${channels.getOrNull(next)?.name}")
+                    val c = channels.getOrNull(next)
+                    if (c != null && c.id !in dead) {
+                        soundAt = next
+                        android.util.Log.i("NeonLive", "multiview: sound from ${c.name}")
+                    } else android.util.Log.i("NeonLive", "multiview: ${c?.name} has no picture, the sound stays on ${channels.getOrNull(soundAt)?.name}")
                 }
                 true
             }
@@ -159,41 +267,109 @@ internal fun OsMultiview(
             // pictures began at 58 px against their 74, critic film round 23)
             .padding(horizontal = 55.dp, vertical = 28.dp)
     ) {
-        Column(
-            Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
-        ) {
-            for (r in 0 until rows) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
-                    for (c in 0 until columns) {
-                        val i = r * columns + c
-                        val channel = channels.getOrNull(i) ?: continue
+        // (a head over the pictures, what this is and where the sound comes from, the clock on
+        // its right as the channel banner has it: the pictures floated under an empty black band,
+        // critic film round 34)
+        val clock by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+            while (true) { kotlinx.coroutines.delay(15_000L); value = System.currentTimeMillis() }
+        }
+        Row(Modifier.align(Alignment.TopStart).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                listOfNotNull("MULTIVIEW", channels.getOrNull(soundAt)?.name?.let { "SOUND FROM ${it.uppercase()}" }).joinToString("  \u00B7  "),
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(hhmm(clock), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        }
+        // (every picture in one place, laid out by where it stands: moving between the grid and
+        // the big picture, each slides and grows to its new place, its player kept playing)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val addInGrid = !featured && channels.size == 3 && onAdd != null && choices.isNotEmpty()
+            val spots = remember(channels.size, featured, framed, maxWidth, maxHeight, addInGrid) {
+                multiviewSpots(channels.size, featured, framed, maxWidth.value, maxHeight.value, addSlot = addInGrid)
+            }
+            channels.forEachIndexed { i, channel ->
+                // (a picture swapped for another channel starts afresh: its own player, the old
+                // one let go)
+                androidx.compose.runtime.key(channel.id) {
+                    val spot = spots.getOrNull(i)
+                    if (spot != null) {
+                        val glide = androidx.compose.animation.core.spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.9f, stiffness = 380f)
+                        val x by androidx.compose.animation.core.animateDpAsState(spot.x.dp, glide, label = "mvX")
+                        val y by androidx.compose.animation.core.animateDpAsState(spot.y.dp, glide, label = "mvY")
+                        val w by androidx.compose.animation.core.animateDpAsState(spot.w.dp, glide, label = "mvW")
+                        val hh by androidx.compose.animation.core.animateDpAsState(spot.h.dp, glide, label = "mvH")
                         val t = System.currentTimeMillis()
-                        // (a picture swapped for another channel starts afresh: its own player,
-                        // the old one let go)
-                        androidx.compose.runtime.key(channel.id) {
-                        if (rows == 1) {
-                            // (two side by side: under each, how far it has got and what comes
-                            // next, where the screen stood empty, critic film round 23)
-                            Column(Modifier.weight(1f, fill = false).width(418.dp)) {
-                                MultiviewTile(
-                                    channel = channel,
-                                    onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
-                                    framed = i == framed,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                MultiviewInfo(guide[channel.epgId], i == framed)
-                            }
-                        } else MultiviewTile(
-                            channel = channel,
-                            onNow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }?.title,
-                            framed = i == framed,
-                            // (four in a square that leaves the keys' line its room at the foot)
-                            modifier = Modifier.weight(1f, fill = false).height(212.dp)
-                        )
+                        Column(Modifier.offset(x = x, y = y).width(w)) {
+                            // (a match on: its score after its name, as the channel list has it,
+                            // critic film round 38)
+                            val onNowShow = guide[channel.epgId]?.firstOrNull { it.isOn(t) }
+                            MultiviewTile(
+                                channel = channel,
+                                onNow = onNowShow?.title,
+                                // (the score its own words at the caption's end, never cut: in a
+                                // small picture "… · 3…" lost it, critic film round 39)
+                                score = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.takeIf { !OsLiveScore.hidden }?.let { if (it.live) "\u25CF${it.words}" else it.words } },
+                                framed = i == framed && !onAddTile,
+                                sound = i == soundAt,
+                                onDead = { onDead(i) },
+                                modifier = Modifier.fillMaxWidth(),
+                                ratio = if (hh.value > 1f) w.value / hh.value else 16f / 9f,
+                                // (three or more: the letters on every tile, and the time left on
+                                // none, the line at each tile's foot shows it: one side tile said
+                                // "57 min left" and its neighbour nothing, critic film round 51)
+                                // (and in the big picture with two: "Neon One" beside "HL" there,
+                                // critic film round 52)
+                                // (a tile with no lines under it says them in its foot, on a line
+                                // under its name: in the grid and the stacked column the live tile
+                                // lost "33 min left · Next 19:55 · SHL Studio" it had with two,
+                                // critic film round 56; the next one's name gives way first)
+                                left = null,
+                                facts = if (!spot.info) onNowShow?.let { p ->
+                                    val nx = guide[channel.epgId]?.firstOrNull { it.start >= p.stop }
+                                    listOfNotNull(leftOf(p.stop - t), nx?.let { "Next ${hhmm(it.start)}  \u00B7  ${it.title}" }).joinToString("  \u00B7  ")
+                                } else null,
+                                factsShort = if (!spot.info) onNowShow?.let { p ->
+                                    val nx = guide[channel.epgId]?.firstOrNull { it.start >= p.stop }
+                                    listOfNotNull(leftOf(p.stop - t), nx?.let { "Next ${hhmm(it.start)}" }).joinToString("  \u00B7  ")
+                                } else null,
+                                share = if (!spot.info) onNowShow?.let { p -> ((t - p.start).toFloat() / (p.stop - p.start).coerceAtLeast(1L)).coerceIn(0f, 1f) } else null
+                            )
+                            // (under a picture with room below it: how far it has got and what
+                            // comes next, where the screen stood empty, critic film round 23)
+                            if (spot.info) MultiviewInfo(guide[channel.epgId], i == framed, hidden = picking)
                         }
                     }
                 }
+            }
+            // ("Add a channel" in the room over a lone small picture)
+            if (featured && channels.size == 2 && onAdd != null && choices.isNotEmpty() && framed in 0..1) {
+                val big = spots.getOrNull(framed)
+                val small = spots.getOrNull(1 - framed)
+                if (big != null && small != null) {
+                    val top = big.y.coerceAtMost(small.y)
+                    val room = small.y - top - MV_GAP
+                    if (room >= 72f) MultiviewAddTile(
+                        focused = onAddTile,
+                        hint = "\u25B2  Up to add one",
+                        modifier = Modifier.offset(x = small.x.dp, y = top.dp).width(small.w.dp).height(room.dp)
+                    )
+                }
+            }
+            // (and in the grid's fourth place beside a third picture)
+            if (addInGrid) {
+                val second = spots.getOrNull(1)
+                val third = spots.getOrNull(2)
+                if (second != null && third != null) MultiviewAddTile(
+                    focused = onAddTile,
+                    hint = "\u25B6  Right to add one",
+                    modifier = Modifier.offset(x = second.x.dp, y = third.y.dp).width(second.w.dp).height((second.w * 9f / 16f).dp)
+                )
             }
         }
         // The keys, quiet, at the foot, as keycaps as everywhere else (critic film round 23: bare
@@ -203,19 +379,139 @@ internal fun OsMultiview(
             horizontalArrangement = Arrangement.spacedBy(22.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            com.lumera.app.os.OsKeyHint("\u25C0 \u25B6", "Move the sound")
-            com.lumera.app.os.OsKeyHint("OK", "Watch it alone")
-            if (choices.isNotEmpty() && framed + columns >= channels.size) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
-            com.lumera.app.os.OsKeyHint("Back", "Leave")
+            // (one order in every state, OK second: with the Add tile in focus ▶II came before OK
+            // and "Move the sound" stood on a tile with no sound, critic film round 45)
+            // ("Move" alone where the framed one takes no sound: the Add tile, or a picture that
+            // does not play, critic film round 46)
+            // (in the grid the keys that reach the other row too: "◄ ► Move" alone hid how to
+            // get from the top row to the bottom one, critic film round 60)
+            val gridRows = !featured && channels.size >= 3
+            val moveKeys = when {
+                !gridRows -> "\u25C0 \u25B6"
+                onAddTile || framed >= columns -> "\u25C0 \u25B6 \u25B2"
+                else -> "\u25C0 \u25B6 \u25BC"
+            }
+            com.lumera.app.os.OsKeyHint(moveKeys, if (onAddTile || channels.getOrNull(framed)?.id in dead) "Move" else "Move the sound")
+            com.lumera.app.os.OsKeyHint("OK", if (onAddTile) "Add a channel" else "Watch it alone")
+            PlayPauseHint(if (featured) "Grid" else "Big picture")
+            if (featured && channels.size == 3 && framed == 0 && onAdd != null && choices.isNotEmpty()) com.lumera.app.os.OsKeyHint("\u25B2", "Add a fourth")
+            if (onAddTile) Unit
+            else if (choices.isNotEmpty() && (if (featured) framed == channels.size - 1 else framed + columns >= channels.size && !(framed == 1 && channels.size == 3 && onAdd != null))) com.lumera.app.os.OsKeyHint("\u25BC", "Change this channel")
+            // (the words Back has everywhere else, critic film round 26: "Leave" only here)
+            com.lumera.app.os.OsKeyHint("Back", "Close")
         }
         if (picking) MultiviewStrip(
             choices = choices,
             pick = pick,
-            replacing = channels.getOrNull(framed)?.name.orEmpty(),
+            replacing = if (adding) "" else channels.getOrNull(framed)?.name.orEmpty(),
             guide = guide,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
+    }
+}
+
+/** The room over a lone small picture: "+ Add a channel", a quiet outline until framed. */
+@Composable
+private fun MultiviewAddTile(focused: Boolean, hint: String, modifier: Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier
+            .background(if (focused) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.03f), shape)
+            .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color.White.copy(alpha = 0.14f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Rounded.Add, contentDescription = null,
+                tint = Color.White.copy(alpha = if (focused) 0.95f else 0.5f),
+                modifier = Modifier.size(30.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Add a channel",
+                color = Color.White.copy(alpha = if (focused) 0.95f else 0.6f),
+                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                fontSize = 15.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (!focused) {
+                Spacer(Modifier.height(2.dp))
+                // (as a keycap, as every other hint: a bare glyph only here, critic film round 40)
+                com.lumera.app.os.OsKeyHint(hint.substringBefore("  "), hint.substringAfter("  "), wordColor = Color.White.copy(alpha = 0.5f))
+            }
+        }
+    }
+}
+
+/** Where a multiview picture stands, in dp from the pictures' area's top left, and whether its lines go under it. */
+internal data class MultiviewSpot(val x: Float, val y: Float, val w: Float, val info: Boolean, val h: Float = w * 9f / 16f)
+
+/** Every picture's height under its lines (the bar and "1 h left · Next …"). */
+private const val MV_INFO = 42f
+private const val MV_GAP = 14f
+
+/**
+ * The pictures' places in an area [full] x [tall] dp: the head over them takes the top 40 dp and
+ * the keys the foot's 40. The grid: two side by side, 418 dp wide with their lines, or four in a
+ * square 200 dp tall ([addSlot]: three keep the square's places, the fourth left to "Add a
+ * channel"). The big picture ([featured]): the framed one large with its lines, the
+ * others stacked beside it, top-aligned, the whole centred.
+ */
+internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float, tall: Float, addSlot: Boolean = false): List<MultiviewSpot> {
+    if (n <= 0) return emptyList()
+    val zoneTop = 40f
+    val zone = (tall - 80f).coerceAtLeast(120f)
+    fun h(w: Float) = w * 9f / 16f
+    if (featured && n >= 2) {
+        val k = n - 1
+        var small = if (k <= 2) 276f else 222f
+        while (small > 120f && k * h(small) + (k - 1) * MV_GAP > zone) small -= 2f
+        // (lines under the stacked one too when it stands alone and has the room)
+        val smallInfo = k == 1
+        fun bigFor(s: Float) = (full - MV_GAP - s).let { b -> if (h(b) + MV_INFO > zone) (zone - MV_INFO) * 16f / 9f else b }
+        val big = bigFor(small)
+        // (two stacked: the big picture and the column as they stand with one, the two tiles
+        // sharing the big picture's height, top and foot level with it: at 276 wide and 16:9 the
+        // column stood 13 px below the frame (round 53), and narrowed to fit, the big picture
+        // jumped as a channel was added and the column's caption was cut, critic film round 54)
+        val tileH = if (k == 2) (h(big) - MV_GAP) / 2f else h(small)
+        val stack = k * tileH + (k - 1) * MV_GAP + if (smallInfo) MV_INFO else 0f
+        val block = maxOf(h(big) + MV_INFO, stack)
+        val x0 = (full - (big + MV_GAP + small)) / 2f
+        val y0 = zoneTop + (zone - block) / 2f
+        val main = framed.coerceIn(0, n - 1)
+        // (the stack's foot on the big picture's, their lines level: hung from the top, the
+        // column under a lone small picture stood black, a quarter of the screen, critic film
+        // round 36)
+        val pictures = k * tileH + (k - 1) * MV_GAP
+        val stackTop = maxOf(y0, y0 + h(big) - pictures)
+        var j = 0
+        return List(n) { i ->
+            if (i == main) MultiviewSpot(x0, y0, big, true)
+            else MultiviewSpot(x0 + big + MV_GAP, stackTop + (j++) * (tileH + MV_GAP), small, smallInfo, tileH)
+        }
+    }
+    if (n <= 2) {
+        val w = minOf(418f, (full - MV_GAP) / 2f)
+        val y0 = zoneTop + (zone - (h(w) + MV_INFO)) / 2f
+        val x0 = (full - (n * w + (n - 1) * MV_GAP)) / 2f
+        return List(n) { i -> MultiviewSpot(x0 + i * (w + MV_GAP), y0, w, true) }
+    }
+    // (four in a square that leaves the keys' line its room at the foot, 200 dp tall, so the head
+    // over them keeps its room)
+    // (184 dp: at 200 the square met the head over it and stood 10 px over the keys, critic film
+    // round 39; centred in the zone between them)
+    val w = minOf(184f * 16f / 9f, (full - MV_GAP) / 2f)
+    val rowsTall = 2 * h(w) + MV_GAP
+    val y0 = zoneTop + (zone - rowsTall) / 2f
+    return List(n) { i ->
+        val r = i / 2
+        // (three with a place to add a fourth: the third at the left, as in the square of four)
+        val inRow = if (r == 0 || addSlot) 2 else n - 2
+        val x0 = (full - (inRow * w + (inRow - 1) * MV_GAP)) / 2f
+        MultiviewSpot(x0 + (i % 2) * (w + MV_GAP), y0 + r * (h(w) + MV_GAP), w, false)
     }
 }
 
@@ -238,8 +534,9 @@ private fun MultiviewStrip(
             .padding(top = 28.dp)
     ) {
         Text(
-            "IN PLACE OF ${replacing.uppercase()}",
-            color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
+            if (replacing.isEmpty()) "ADD A CHANNEL" else "IN PLACE OF ${replacing.uppercase()}",
+            // (grey, as every list's head: cyan names the one thing featured, critic film round 31)
+            color = Color.White.copy(alpha = 0.55f),
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.4.sp,
@@ -249,7 +546,10 @@ private fun MultiviewStrip(
         androidx.compose.foundation.lazy.LazyRow(
             state = row,
             userScrollEnabled = false,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // (the channels past the edge melt out there, as other rows' do: the last card was cut
+            // hard at the picture's edge, critic film round 26)
+            modifier = Modifier.osTrailingFade(48.dp) { row.canScrollForward }
         ) {
             items(choices.size) { i ->
                 val c = choices[i]
@@ -259,7 +559,7 @@ private fun MultiviewStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .width(220.dp)
-                        .height(56.dp)
+                        .height(62.dp)
                         .clip(shape)
                         .background(if (on) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f))
                         .border(1.dp, if (on) Color.Transparent else Color.White.copy(alpha = 0.12f), shape)
@@ -273,28 +573,67 @@ private fun MultiviewStrip(
                         else Text(osChannelLetters(c.name), color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     Spacer(Modifier.width(10.dp))
+                    // (its number, how long is left and a line of how far in, as the channel list
+                    // gives them, critic film round 38)
+                    val show = guide[c.epgId]?.firstOrNull { it.isOn(now) }
                     Column(Modifier.weight(1f)) {
-                        Text(c.name, color = if (on) Color(0xFF0A1530) else Color.White.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val onNow = guide[c.epgId]?.firstOrNull { it.isOn(now) }?.title
-                        if (onNow != null) Text(onNow, color = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${c.number}  \u00B7  ${c.name}", color = if (on) Color(0xFF0A1530) else Color.White.copy(alpha = 0.92f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val grey = if (on) Color(0xFF55607A) else Color.White.copy(alpha = 0.55f)
+                        // (the programme's name on a line of its own, cut at a whole word, the
+                        // guide's way: beside the time left "Shibuya After…" lost "Dark", critic
+                        // film rounds 45 and 46)
+                        if (show != null) OsGuideTitle(show.title, color = grey, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.fillMaxWidth())
+                        if (show != null) {
+                            Spacer(Modifier.height(3.dp))
+                            // (the time left at the end of how far in, in a slot of its own: "58 min
+                            // l…" kept the name and lost the time, critic film round 39; "58 min
+                            // left", as everywhere, round 44)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f).height(2.dp).background(if (on) Color(0x220A1530) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(1.dp))) {
+                                    Box(Modifier.fillMaxWidth(show.progress(now)).height(2.dp).background(if (on) Color(0xFF0B8FB8) else com.lumera.app.ui.components.NeonPalette.Cyan, RoundedCornerShape(1.dp)))
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(leftOf(show.stop - now), color = grey, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
+                            }
+                        }
                     }
                 }
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            com.lumera.app.os.OsKeyHint("OK", "Swap it in")
-            com.lumera.app.os.OsKeyHint("\u25B2", "Keep the pictures")
+        // (centred at the foot, where the multiview's own keys stand: at the strip's left edge the
+        // keys moved sides as it opened, critic film round 28)
+        Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.lumera.app.os.OsKeyHint("OK", if (replacing.isEmpty()) "Add it" else "Swap it in")
+            // (Back, as every other panel closes: "▲ Cancel" was the one, critic film round 41; Up still works)
+            com.lumera.app.os.OsKeyHint("Back", "Cancel")
         }
     }
 }
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean, modifier: Modifier) {
+private fun MultiviewTile(
+    channel: IptvChannel,
+    onNow: String?,
+    framed: Boolean,
+    sound: Boolean,
+    onDead: () -> Unit,
+    modifier: Modifier,
+    left: String? = null,
+    score: String? = null,
+    share: Float? = null,
+    /** The tile's width over its height: 16:9, a little wider for two stacked beside the big one. */
+    ratio: Float = 16f / 9f,
+    /** Under the name in the foot, "33 min left · Next 19:55 · SHL Studio", where no lines stand under the tile. */
+    facts: String? = null,
+    /** [facts] without the next one's name, where that won't fit. */
+    factsShort: String? = null
+) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    val deadNow by androidx.compose.runtime.rememberUpdatedState(onDead)
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -326,6 +665,7 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             override fun onPlayerError(error: PlaybackException) {
                 failed = true
                 shown = false
+                deadNow()
                 android.util.Log.i("NeonLive", "multiview: no picture on ${channel.name} (${error.errorCodeName})")
             }
         }
@@ -337,25 +677,38 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             player.release()
         }
     }
-    // The sound follows the frame
-    LaunchedEffect(framed) { player.volume = if (framed) 1f else 0f }
+    // The sound follows the frame, to a channel that plays
+    LaunchedEffect(sound) { player.volume = if (sound) 1f else 0f }
     val lit by animateFloatAsState(if (framed) 1f else 0f, tween(180), label = "multiview")
     val picture by animateFloatAsState(if (shown) 1f else 0f, tween(380), label = "multiviewPicture")
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier
-            .aspectRatio(16f / 9f)
+            .aspectRatio(ratio)
             .graphicsLayer { alpha = 0.72f + 0.28f * lit }
             .clip(shape)
             .background(Color(0xFF050B1E))
             .border(if (framed) 3.dp else 1.dp, Color.White.copy(alpha = 0.14f + 0.8f * lit), shape)
     ) {
-        // The channel's name while its picture comes (or when it has none)
-        Column(Modifier.fillMaxSize().padding(24.dp).graphicsLayer { alpha = 1f - picture }, verticalArrangement = Arrangement.Center) {
+        // (no picture: the one card for it, the guide window's, its letters over what is on,
+        // critic film round 39)
+        // (the channel by its name too, before what is on, cut at the programme's end: with the
+        // foot's label gone, "N1" alone named it, where the guide's card says "Neon One", critic
+        // film round 54)
+        if (failed) OsNoPicture(
+            letters = osChannelLetters(channel.name),
+            name = if (onNow != null) "${channel.name}  \u00B7  $onNow" else channel.name,
+            big = true,
+            modifier = Modifier.fillMaxSize().padding(bottom = 26.dp)
+        )
+        // The channel's name while its picture comes
+        else Column(Modifier.fillMaxSize().padding(24.dp).graphicsLayer { alpha = 1f - picture }, verticalArrangement = Arrangement.Center) {
             Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
             Spacer(Modifier.size(8.dp))
+            // (what is on, when the guide knows: the foot names the channel already, and "Neon One"
+            // stood twice in one tile, critic film round 28)
             Text(
-                if (failed) "${channel.name}  \u00B7  No picture" else channel.name,
+                onNow ?: channel.name,
                 color = Color.White.copy(alpha = 0.88f),
                 fontFamily = com.lumera.app.ui.theme.GlassFamily,
                 fontSize = 20.sp,
@@ -369,6 +722,10 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
             onRelease = { player.clearVideoTextureView(it) },
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture }
         )
+        // (the name line's height, so the speaker stands on its middle, as the score pill does:
+        // top-set it stood 7 px above it, critic film round 59)
+        var nameLineH by remember { mutableStateOf(0) }
+        val tileDensity = androidx.compose.ui.platform.LocalDensity.current
         // Its name and what is on, on a night foot; the framed one says the sound is its
         Row(
             Modifier
@@ -376,27 +733,167 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
                 .fillMaxWidth()
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))))
                 .padding(start = 14.dp, end = 14.dp, top = 22.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            // (the speaker on the name's line in every layout: with the facts line under it, it
+            // floated between the two, critic film round 58)
+            verticalAlignment = Alignment.Top
         ) {
-            if (shown) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF3B5C)))
-                Spacer(Modifier.width(7.dp))
+            // (no red dot before the name: every tile is live, and the guide, its menus and
+            // Recordings keep the bare red dot for "recording", critic film round 27)
+            // (the caption cut at a whole word, never on a dash or two letters, and the score after
+            // it with no hole between: "SH…", "SHL: Luleå –…" and a gap before "· 3 – 1", critic
+            // film round 40)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                // (on the screen's own text style: a bare TextStyle set the caption in Roboto beside
+                // the OS face under it, critic film round 41; measured with the same one)
+                val style = androidx.compose.material3.LocalTextStyle.current.merge(
+                    androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+                )
+                // (the score in the small live pill every other score has, its dot when live
+                // ("\u25CF" first): plain "· 3 – 1" here alone, critic film round 42)
+                val scoreLive = score?.startsWith("\u25CF") == true
+                val scoreWords = score?.removePrefix("\u25CF")
+                val pillStyle = style.merge(androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                val pillExtraPx = with(androidx.compose.ui.platform.LocalDensity.current) { (8.dp + 16.dp + if (scoreLive) 10.dp else 0.dp).roundToPx() }
+                // (with no picture the middle names the programme, so the foot the channel alone)
+                val programme = if (picture < 0.5f && onNow != null) null else onNow
+                val room = constraints.maxWidth
+                // (one caption in every layout, "Channel · Programme" and the score, the time left
+                // at the end only where it fits after them: in the grid the time took the room and
+                // the programme went, critic film round 44)
+                val leftStyle = style.merge(androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal))
+                val leftGapPx = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.roundToPx() }
+                // (once one tile of the layout needs the letters, every tile has them: "HL" beside
+                // "Neon One" and "Tokyo Nights" in one grid read as three kinds of name, critic film
+                // round 51)
+                // (the full name on every tile again, the programme cut first: with the no-picture
+                // tiles saying "Neon One · City Lights Quiz", the live one's "HL" was the odd one,
+                // critic film round 55; the letters only where the name and six letters won't fit)
+                val channelName = channel.name
+                val (words, showLeft) = remember(channelName, programme, scoreWords, scoreLive, left, room) {
+                    val scorePx = scoreWords?.let { measurer.measure(it, pillStyle, softWrap = false, maxLines = 1).size.width + pillExtraPx } ?: 0
+                    val leftPx = left?.let { measurer.measure(it, leftStyle, softWrap = false, maxLines = 1).size.width + leftGapPx } ?: 0
+                    fun fit(spare: Int) = osCaptionFit(channelName, programme) { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - spare - 2 }
+                    val withLeft = fit(leftPx)
+                    // (the channel's name gives way before the time left or the programme's end: on a
+                    // small live picture "Hockey Live · SHL: Luleå – Frölunda" left no room for
+                    // "33 min left", which every picture-less tile said, critic film round 46)
+                    // (whole, else cut at a whole word: in a side column "Hockey Live · SHL: Luleå…"
+                    // still left no room for the time, critic film round 47)
+                    // (after the channel's letters, "HL · SHL: Luleå…", so no tile loses its channel,
+                    // critic film round 49)
+                    // (the letters whenever the full name would cut the programme, and the time left
+                    // given up before the programme is cut: the bar at the tile's foot shows it, critic
+                    // film round 50: "Hockey Live · SHL: Luleå…" where "HL · SHL: Luleå – Frölunda" fit)
+                    val letters = osChannelLetters(channel.name)
+                    fun fits(text: String, spare: Int) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width <= room - scorePx - spare - 2
+                    fun lettersWhole(spare: Int) = programme?.let { "$letters  \u00B7  $it" }?.takeIf { fits(it, spare) }
+                    fun lettersCut(spare: Int) = programme?.let { p -> osProgrammeFit(p) { fits("$letters  \u00B7  $it", spare) } }?.let { "$letters  \u00B7  $it" }
+                    fun nameCut(spare: Int) = programme?.let { p -> osProgrammeFit(p) { fits("$channelName  \u00B7  $it", spare) } }?.let { "$channelName  \u00B7  $it" }
+                    val whole = "$channelName  \u00B7  ${programme.orEmpty()}"
+                    when {
+                        programme == null -> withLeft to (left != null)
+                        left != null && fits(whole, leftPx) -> whole to true
+                        fits(whole, 0) -> whole to false
+                        nameCut(0) != null -> nameCut(0)!! to false
+                        lettersWhole(0) != null -> lettersWhole(0)!! to false
+                        lettersCut(0) != null -> lettersCut(0)!! to false
+                        else -> channelName to (left != null)
+                    }
+                }
+                Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().onSizeChanged { nameLineH = it.height }, verticalAlignment = Alignment.CenterVertically) {
+                    // (none on a tile with no picture: its card names the channel in the middle, and
+                    // "N1" stood twice in one tile, critic film round 53; the mute mark stays)
+                    // (kept in its place unseen, so the facts line under it stands at the live
+                    // tile's height, critic film round 57)
+                    Text(
+                        words,
+                        color = Color.White.copy(alpha = if (failed) 0f else 0.9f),
+                        style = style,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (scoreWords != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Row(
+                            Modifier
+                                // (navy, as the banner's and the guide's: light glass on the
+                                // picture hid the 5 dp dot, critic film round 43)
+                                .background(Color(0xE60A1426), RoundedCornerShape(50))
+                                .padding(horizontal = 8.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (scoreLive) {
+                                Box(Modifier.size(5.dp).background(OsRecRed, androidx.compose.foundation.shape.CircleShape))
+                                Spacer(Modifier.width(5.dp))
+                            }
+                            Text(scoreWords, color = Color.White.copy(alpha = 0.92f), style = pillStyle, maxLines = 1, softWrap = false)
+                        }
+                    }
+                    // (a small picture with no lines under it says how long is left at its
+                    // caption's end: with three, the small ones lost the line they had with two,
+                    // critic film round 38)
+                    if (showLeft && left != null) {
+                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.weight(1f))
+                        Text(left, color = Color.White.copy(alpha = 0.62f), style = leftStyle, maxLines = 1, softWrap = false)
+                    }
+                }
+                // (on a tile with no picture too: Neon One lost "59 min left · Next 21:22" in the
+                // grid and the column, where the two-up said it under the tile, critic film round 57)
+                if (facts != null && facts.isNotBlank()) {
+                    var short by remember(facts) { mutableStateOf(false) }
+                    Text(
+                        if (short && factsShort != null) factsShort else facts,
+                        color = Color.White.copy(alpha = 0.62f),
+                        style = leftStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!short && it.hasVisualOverflow) short = true },
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                }
             }
-            Text(
-                listOfNotNull(channel.name, onNow).joinToString("  \u00B7  "),
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (framed) Icon(
-                Icons.AutoMirrored.Rounded.VolumeUp,
-                contentDescription = "Sound",
-                tint = com.lumera.app.ui.components.NeonPalette.Cyan,
-                modifier = Modifier.size(16.dp)
-            )
+            // (the speaker in a slot of its own: it touched the score's last digit, critic film round 40)
+            if (sound || (framed && failed)) Spacer(Modifier.width(10.dp))
+            val lineH = with(tileDensity) { nameLineH.toDp() }.coerceAtLeast(16.dp)
+            if (sound) Box(Modifier.height(lineH), contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.VolumeUp,
+                    contentDescription = "Sound",
+                    tint = com.lumera.app.ui.components.NeonPalette.Cyan,
+                    modifier = Modifier.size(16.dp)
+                )
+            } else if (framed && failed) Box(Modifier.height(lineH), contentAlignment = Alignment.Center) {
+                Icon(
+                    // (framed with nothing to hear: the speaker struck through, the sound left where it plays)
+                    Icons.AutoMirrored.Rounded.VolumeOff,
+                    contentDescription = "No sound",
+                    tint = Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        // (a picture with no lines under it: how far what is on has got, along its foot, as the
+        // two-picture layout's bar under it says, critic film round 46)
+        // (inside the frame on the framed one: under the white frame it went, critic film round 47)
+        if (share != null) Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                // (on the tile's inner edge in both: framed, it stood 16 px in from the sides
+                // while the others ran to the rim, critic film round 55)
+                .padding(start = if (framed) 3.dp else 0.dp, end = if (framed) 3.dp else 0.dp, bottom = if (framed) 3.dp else 0.dp)
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(1.dp))
+        ) {
+            // (cyan as every other live progress line, white on the framed one alone: white and
+            // grey here stood apart from the guide's, the strip's and On TV now's, critic film
+            // round 61)
+            Box(Modifier.fillMaxWidth(share).height(2.dp).background(if (framed) Color.White.copy(alpha = 0.92f) else com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f)))
         }
     }
 }
@@ -404,12 +901,16 @@ private fun MultiviewTile(channel: IptvChannel, onNow: String?, framed: Boolean,
 
 /** Under a tile of two: a thin bar of how far what is on has got, then "1 h 3 min left · Next 17:15 …". */
 @Composable
-private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean) {
+private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean, hidden: Boolean = false) {
     val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
         while (true) { kotlinx.coroutines.delay(30_000L); value = System.currentTimeMillis() }
     }
     val nn = remember(programmes, now / 60_000L) { programmes?.nowNext(now) }
     val on = nn?.now ?: return
+    // (gone while the strip of channels is up: its head "IN PLACE OF …" printed over these lines,
+    // critic film round 25)
+    val shown by animateFloatAsState(if (hidden) 0f else 1f, tween(if (hidden) 160 else 320), label = "multiviewInfo")
+    androidx.compose.foundation.layout.Column(Modifier.graphicsLayer { alpha = shown }) {
     Spacer(Modifier.size(12.dp))
     Box(
         Modifier
@@ -419,7 +920,7 @@ private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean) {
             .background(Color.White.copy(alpha = 0.2f))
     ) {
         val share = if (on.stop > on.start) ((now - on.start).toFloat() / (on.stop - on.start)).coerceIn(0f, 1f) else 0f
-        Box(Modifier.fillMaxWidth(share).height(2.dp).background(Color.White.copy(alpha = if (framed) 0.92f else 0.6f)))
+        Box(Modifier.fillMaxWidth(share).height(2.dp).background(if (framed) Color.White.copy(alpha = 0.92f) else com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f)))
     }
     Spacer(Modifier.size(8.dp))
     Text(
@@ -429,4 +930,36 @@ private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
+    }
+}
+
+/** The programme alone, as [osCaptionFit] cuts it: whole, else cut at a whole word ("SHL: Luleå…"), else null. */
+internal fun osProgrammeFit(programme: String, fits: (String) -> Boolean): String? {
+    if (fits(programme)) return programme
+    val words = programme.split(' ').filter { it.isNotBlank() }
+    for (k in words.size - 1 downTo 1) {
+        val part = words.take(k).joinToString(" ").trimEnd(' ', '\u2013', '\u2014', '-', ':', ',', ';', '\u00B7')
+        if (part.count { it.isLetterOrDigit() } < 6) continue
+        if (fits("$part\u2026")) return "$part\u2026"
+    }
+    return null
+}
+
+/**
+ * A multiview caption that fits ([fits]): "Hockey Live · SHL: Luleå – Frölunda" whole, else the
+ * programme cut at a whole word with the dots ("SHL: Luleå…", never on its dash or colon, never
+ * under six letters), else the channel alone.
+ */
+internal fun osCaptionFit(channel: String, programme: String?, fits: (String) -> Boolean): String {
+    if (programme.isNullOrBlank()) return channel
+    val whole = "$channel  \u00B7  $programme"
+    if (fits(whole)) return whole
+    val words = programme.split(' ').filter { it.isNotBlank() }
+    for (k in words.size - 1 downTo 1) {
+        val part = words.take(k).joinToString(" ").trimEnd(' ', '\u2013', '\u2014', '-', ':', ',', ';', '\u00B7')
+        if (part.count { it.isLetterOrDigit() } < 6) continue
+        val cut = "$channel  \u00B7  $part\u2026"
+        if (fits(cut)) return cut
+    }
+    return channel
 }

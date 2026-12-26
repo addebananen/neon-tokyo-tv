@@ -24,12 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,13 +103,17 @@ internal fun OsTitleMenuSheet(
             onDismiss()
             onOpen(item)
         })
-        add(MenuAction(if (film) "Go to the film" else "Go to the series", Icons.Rounded.Info) {
+        // ("About the film", as the Live TV menu names the same page: two names for one action,
+        // critic film round 46)
+        add(MenuAction(if (film) "About the film" else "About the series", Icons.Rounded.Info) {
             onDismiss()
             onOpen(item)
         })
         if (inList != null) add(
-            if (inList == true) MenuAction("Remove from watchlist", Icons.Rounded.Remove) { viewModel.setInMyList(item, false); onDismiss() }
-            else MenuAction("Add to watchlist", Icons.Rounded.Add) { viewModel.setInMyList(item, true); onDismiss() }
+            // (the bookmark, as the title page, the rail and the Watchlist say it: a "+" here alone,
+            // critic film round 45)
+            if (inList == true) MenuAction("Remove from watchlist", Icons.Rounded.Bookmark) { viewModel.setInMyList(item, false); onDismiss() }
+            else MenuAction("Add to watchlist", Icons.Rounded.BookmarkBorder) { viewModel.setInMyList(item, true); onDismiss() }
         )
         if (film) add(MenuAction("Mark as watched", Icons.Outlined.CheckCircle) { viewModel.markFilmWatched(item); onDismiss() })
         if (film && continues) add(MenuAction("Remove from Continue watching", Icons.Rounded.Close) { viewModel.forgetFilmProgress(item); onDismiss() })
@@ -130,8 +134,9 @@ internal fun OsTitleMenuSheet(
             .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) }
             // (the page under it dimmed further, the card opaque: the rows read through it,
             // critic film round 5; round 7: at 88 % the page's logo still read above the card,
-            // and a blur is not drawn on every box's Android)
-            .background(Color(0xF2050B1E))
+            // and a blur is not drawn on every box's Android; round 27: at 95 % the hero's white
+            // logo still stood out over the card's corner)
+            .background(Color(0xFA050B1E))
             .onPreviewKeyEvent { e ->
                 // Back closes the menu, nothing under it
                 if (e.key == Key.Back || e.key == Key.Escape) {
@@ -181,15 +186,35 @@ internal fun OsTitleMenuSheet(
                 val facts = listOfNotNull(
                     if (film) "Film" else "Series",
                     item.genres?.firstOrNull(),
-                    item.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
-                    if (film) com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null
+                    item.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
                 ).joinToString("  ·  ")
+                val length = if (film) com.lumera.app.domain.SmartHome.runtimeMinutes(item.runtime)?.takeIf { it > 0 }?.let { com.lumera.app.ui.details.osLength(it) } else null
+                // (the age rating in its box after the year, as Home's hero shows it for the same
+                // title behind this menu: the menu left it out, critic film round 25)
+                val age = OsHomeSeasons.ages[item.id]?.trim()?.takeIf { it.isNotEmpty() }
                 // (IMDb as its badge and the number, as the hero and the pause screen write it:
                 // "IMDb 8.1" in words was a third way, critic film round 11)
                 val imdb = item.imdbRating?.trim()?.takeIf { r -> r.isNotEmpty() && r != "0" && r != "0.0" }
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(facts, color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (age != null) {
+                        Text("  ·  ", color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp)
+                        Text(
+                            age,
+                            // (the line's own grey at medium weight, critic film round 27: bold it was the loudest fact)
+                            color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                            modifier = Modifier
+                                .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                                // (one size with Home's hero and the title page, 14 sp in a 20 sp
+                                // line, critic film round 26: the menu's box stood a third taller)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                    if (length != null) {
+                        Text("  ·  ", color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp)
+                        Text(length, color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp, maxLines = 1)
+                    }
                     if (imdb != null) {
                         if (facts.isNotEmpty()) Text("  ·  ", color = Color.White.copy(alpha = 0.6f), fontFamily = GlassFamily, fontSize = 14.sp)
                         androidx.compose.foundation.Image(

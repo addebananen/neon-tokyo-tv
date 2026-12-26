@@ -1,28 +1,50 @@
 package com.lumera.app.ui.watchlist
 
+import com.lumera.app.os.osLabelSpaced
+import com.lumera.app.os.osPageHead
 import com.lumera.app.ui.theme.themed
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.lumera.app.ui.motion.osTopFade
+import com.lumera.app.ui.motion.osBottomFade
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,11 +66,16 @@ fun WatchlistScreen(
     drawerRequester: FocusRequester,
     onMovieClick: (MetaItem) -> Unit,
     watchedIds: Set<String> = emptySet(),
+    /** OS: the empty list's one button, to the films to pick from. */
+    onBrowse: (() -> Unit)? = null,
     viewModel: WatchlistViewModel = hiltViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val savedMovies by viewModel.movieItems.collectAsState()
     val savedSeries by viewModel.seriesItems.collectAsState()
+    // Neon Tokyo OS: what was watched lately, under what is saved (Netflix's viewing history)
+    val watchedLately by viewModel.watchedLately.collectAsState()
+    val showWatched = com.lumera.app.os.NeonOs.active && watchedLately.isNotEmpty()
     var order by remember { mutableStateOf(WatchlistOrder.fromSaved(context)) }
     val movies = remember(savedMovies, order, watchedIds) { order.apply(savedMovies, watchedIds) }
     val series = remember(savedSeries, order, watchedIds) { order.apply(savedSeries, watchedIds) }
@@ -94,34 +121,194 @@ fun WatchlistScreen(
 
     // Resolve missing posters (e.g., items pulled from Trakt)
     LaunchedEffect(movies) { movies.forEach { viewModel.resolvePosterIfNeeded(it) } }
+    // (the days they came out, for "Newest release": a saved title keeps none)
+    LaunchedEffect(savedMovies, savedSeries, order) { if (order == WatchlistOrder.NEWEST) viewModel.learnReleased(savedMovies + savedSeries) }
     LaunchedEffect(series) { series.forEach { viewModel.resolvePosterIfNeeded(it) } }
 
     val isTopNav = currentProfile?.navPosition == "top"
     val startPadding = if (isTopNav) 50.dp else 120.dp
-    val topPadding = if (isTopNav) 24.dp else 16.dp
+    // (Neon Tokyo OS: WATCHLIST at the height LIVE TV's name has, 36 dp: at 24 dp the two pages'
+    // names stood at two heights, critic film round 36)
+    val topPadding = if (isTopNav) 24.dp else if (com.lumera.app.os.NeonOs.active) 28.dp else 16.dp
+
+    // (a list that had titles a moment ago is not "Nothing saved yet": the last one was taken off
+    // here, critic film round 29)
+    var hadTitles by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (movies.isNotEmpty() || series.isNotEmpty()) hadTitles = true
+    // (and one whose watched lately row was just cleared by hand: the first-run words stood
+    // there, critic film round 30)
+    var hadWatched by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (showWatched) hadWatched = true
+    val osAfter = com.lumera.app.os.NeonOs.active && (hadTitles || hadWatched)
+    // Neon Tokyo OS: what is coming up (recordings, reminders, days out waited for)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { com.lumera.app.os.OsComingSoon.load(context) }
+    val recordingsNow = if (com.lumera.app.BuildConfig.NEON_OS) com.lumera.app.livetv.LiveRecordings.list else emptyList()
+    val remindersNow = com.lumera.app.livetv.LiveReminders.all.toList()
+    val waitsNow = com.lumera.app.os.OsComingSoon.list
+    val upcoming = remember(recordingsNow, remindersNow, waitsNow) {
+        if (!com.lumera.app.os.NeonOs.active) emptyList()
+        else osUpcoming(recordingsNow, remindersNow, waitsNow, System.currentTimeMillis())
+    }
+    LaunchedEffect(upcoming.size) { if (upcoming.isNotEmpty()) android.util.Log.i("NeonFilm", "coming up: ${upcoming.size}, first ${upcoming.first().title}") }
+    val comingUpFirst = remember { FocusRequester() }
+
+    // Neon Tokyo OS: a title just cleared from Watched lately, and OK to undo it while its notice
+    // stands, 6 s (one hold cleared it for good with no way back, critic film round 46)
+    val forgotten by viewModel.forgotten.collectAsState()
+    val restoredId by viewModel.restored.collectAsState()
+    LaunchedEffect(forgotten) { if (forgotten != null) { kotlinx.coroutines.delay(6_000L); viewModel.keepForgotten() } }
+    var undoKeyUp by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalWatchedIds provides watchedIds) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (movies.isEmpty() && series.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+        val n = e.nativeKeyEvent
+        val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
+        when {
+            !ok -> false
+            forgotten != null && n.action == android.view.KeyEvent.ACTION_DOWN -> {
+                if (n.repeatCount == 0) { viewModel.undoForget(); undoKeyUp = true }
+                true
+            }
+            undoKeyUp && n.action == android.view.KeyEvent.ACTION_UP -> { undoKeyUp = false; true }
+            else -> false
+        }
+    }) {
+        if (com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty() && !showWatched && upcoming.isEmpty()) {
+            // (OS: the empty list as the list with only Watched lately has it, at the top left
+            // under WATCHLIST, one headline and one pill: centred here and top left there, the two
+            // read as two pages, critic film round 36)
+            Column(Modifier.fillMaxSize().padding(top = topPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeonText(
+                    text = watchlistCount(0, 0),
+                    style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f).osPageHead(),
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = startPadding, end = 50.dp)
+                )
+                Column(Modifier.padding(start = startPadding, end = 50.dp, top = 2.dp)) {
+                    NeonText("Nothing on your list yet", style = NeonType.headline(24.sp).themed())
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            when {
+                                osAfter && hadTitles -> "That was the last one. Press the bookmark on a film or series to add one again."
+                                osAfter -> "Watched lately is clear now. Press the bookmark on a film or series to save one here."
+                                else -> "Press the bookmark on a film or series to save one here."
+                            },
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                            color = Color.White.copy(alpha = 0.62f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (onBrowse != null) {
+                            Spacer(Modifier.width(18.dp))
+                            val browseSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                            val browseFocused by browseSource.collectIsFocusedAsState()
+                            val pill = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                            Box(
+                                Modifier
+                                    .focusRequester(entryRequester)
+                                    .height(36.dp)
+                                    .clip(pill)
+                                    .background(if (browseFocused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f))
+                                    .border(1.dp, Color.White.copy(alpha = if (browseFocused) 0f else 0.14f), pill)
+                                    .clickable(interactionSource = browseSource, indication = null) {
+                                        android.util.Log.i("NeonFilm", "watchlist: browse popular films")
+                                        onBrowse()
+                                    }
+                                    .focusable(interactionSource = browseSource)
+                                    .padding(horizontal = 18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "Browse popular films",
+                                    fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (browseFocused) Color(0xFF0A1426) else Color.White.copy(alpha = 0.86f)
+                                )
+                            }
+                            // (the last title or watched one just taken off here: the focus to the
+                            // pill at once, before the rail can take it)
+                            LaunchedEffect(Unit) {
+                                if (osAfter) { kotlinx.coroutines.delay(16); runCatching { entryRequester.requestFocus() } }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (!com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty() && !showWatched) {
+            // (OS: centred on the page's own column, right of the rail, with a button to press:
+            // centred on the whole frame with nothing to press, the focus fell into the rail,
+            // critic film round 31)
+            val os = com.lumera.app.os.NeonOs.active
+            Box(Modifier.fillMaxSize().then(if (os) Modifier.padding(start = startPadding, end = 50.dp) else Modifier), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed())
+                    NeonText("WATCHLIST", style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f).osPageHead())
                     Spacer(Modifier.height(8.dp))
-                    NeonText("Nothing saved yet", style = NeonType.headline(30.sp).themed())
+                    NeonText(if (osAfter) "Nothing on your list" else "Nothing on your list yet", style = NeonType.headline(30.sp).themed())
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "Press the bookmark on a film or series and it waits for you here.",
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
-                        color = NeonPalette.Lilac,
+                        text = when {
+                            osAfter && hadTitles -> "That was the last one. Press the bookmark on a film or series to add one again."
+                            osAfter -> "Watched lately is clear now. Press the bookmark on a film or series to save one here."
+                            else -> "Press the bookmark on a film or series and it waits for you here."
+                        },
+                        // (lines of even length: "here." stood alone on the second, critic film round 29)
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+                        // (OS: the grey of every other subline, not a tint of its own, round 30)
+                        color = if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.62f) else NeonPalette.Lilac,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(max = 420.dp)
+                        modifier = Modifier.widthIn(max = 460.dp)
                     )
+                    if (os && onBrowse != null) {
+                        Spacer(Modifier.height(24.dp))
+                        val browseSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        val browseFocused by browseSource.collectIsFocusedAsState()
+                        val pill = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
+                        Box(
+                            Modifier
+                                .focusRequester(entryRequester)
+                                .height(52.dp)
+                                .clip(pill)
+                                .background(if (browseFocused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.1f))
+                                .border(1.dp, Color.White.copy(alpha = if (browseFocused) 0f else 0.16f), pill)
+                                .clickable(interactionSource = browseSource, indication = null) {
+                                    android.util.Log.i("NeonFilm", "watchlist: browse popular films")
+                                    onBrowse()
+                                }
+                                .focusable(interactionSource = browseSource)
+                                .padding(horizontal = 26.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "Browse popular films",
+                                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (browseFocused) Color(0xFF0A1426) else Color.White
+                            )
+                        }
+                        // (the last title just taken off here: the focus goes to the button, not the rail)
+                        LaunchedEffect(Unit) {
+                            if (osAfter) { kotlinx.coroutines.delay(120); runCatching { entryRequester.requestFocus() } }
+                        }
+                    }
                 }
             }
         } else {
+            val pageScroll = androidx.compose.foundation.rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // (scrolled down, the page melts into the top edge instead of slicing through
+                    // WATCHLIST and its lines, critic film round 37)
+                    .osTopFade(56.dp, clear = 0.25f) { pageScroll.value > 0 }
+                    // (and into its foot while more lies below, as Home's rows do: Watched lately's
+                    // card was cut mid-title at the frame's foot, "Tokyo / Ni…", critic film round 61)
+                    .osBottomFade(80.dp) { pageScroll.canScrollForward }
+                    // (OS: a third row, so the page goes down to it)
+                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.verticalScroll(pageScroll) else Modifier)
                     .padding(top = topPadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -132,22 +319,95 @@ fun WatchlistScreen(
                 ) {
                     NeonText(
                         text = watchlistCount(movies.size, series.size),
-                        style = NeonType.eyebrow(13.sp).themed(),
+                        style = NeonType.eyebrow(13.sp).themed().osLabelSpaced(3f).osPageHead(),
                         maxLines = 1
                     )
                     Spacer(Modifier.weight(1f))
-                    com.lumera.app.ui.components.BrowsePill(
+                    fun reorder(to: WatchlistOrder) {
+                        order = to
+                        order.save(context)
+                        android.util.Log.i("NeonFilm", "watchlist order: ${order.label}")
+                        // Back to the start of each row so the new first title is in view
+                        viewModel.movieRowState.requestScrollToItem(0)
+                        viewModel.seriesRowState.requestScrollToItem(0)
+                    }
+                    // (OS: an order only for two titles or more: over "Nothing saved yet" it
+                    // offered to sort nothing, critic film round 33)
+                    if (!com.lumera.app.os.NeonOs.active || movies.size + series.size >= 2) com.lumera.app.ui.components.BrowsePill(
                         label = order.label,
                         leading = "⇅",
                         active = order != WatchlistOrder.RECENT,
-                        onClick = {
-                            order = order.next()
-                            order.save(context)
-                            // Back to the start of each row so the new first title is in view
-                            viewModel.movieRowState.requestScrollToItem(0)
-                            viewModel.seriesRowState.requestScrollToItem(0)
+                        onClick = { reorder(order.next()) },
+                        // (OS: Left and Right step through the orders on the pill itself, OK on
+                        // as before, critic film round 29; Left away from the pill was to nothing)
+                        modifier = if (!com.lumera.app.os.NeonOs.active) Modifier else Modifier.onPreviewKeyEvent { e ->
+                            if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (e.key) {
+                                androidx.compose.ui.input.key.Key.DirectionRight -> { reorder(order.next()); true }
+                                androidx.compose.ui.input.key.Key.DirectionLeft -> { reorder(order.previous()); true }
+                                else -> false
+                            }
                         }
                     )
+                }
+
+                // (OS: nothing saved, only what was watched lately: the page says so first, as the
+                // empty list does: WATCHLIST over "Watched lately" alone never said the list was
+                // empty, critic film round 32)
+                // (a headline and somewhere to go, as the empty page has them: one grey line alone
+                // read as a second, lesser empty state, critic film round 35)
+                if (com.lumera.app.os.NeonOs.active && movies.isEmpty() && series.isEmpty()) {
+                    Column(Modifier.padding(start = startPadding, end = 50.dp, top = 2.dp, bottom = 14.dp)) {
+                        // (a row's head, as Coming up's and Watched lately's, not a headline: at
+                        // title size over rows that have things in them the page read as empty,
+                        // critic film round 38)
+                        Text(
+                            "Nothing on your list yet",
+                            fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Press the bookmark on a film or series to save one here.",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                                color = Color.White.copy(alpha = 0.62f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (onBrowse != null) {
+                                Spacer(Modifier.width(18.dp))
+                                val browseSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                val browseFocused by browseSource.collectIsFocusedAsState()
+                                val pill = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                                Box(
+                                    Modifier
+                                        .height(36.dp)
+                                        .clip(pill)
+                                        .background(if (browseFocused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f))
+                                        .border(1.dp, Color.White.copy(alpha = if (browseFocused) 0f else 0.14f), pill)
+                                        .clickable(interactionSource = browseSource, indication = null) {
+                                            android.util.Log.i("NeonFilm", "watchlist: browse popular films")
+                                            onBrowse()
+                                        }
+                                        .focusable(interactionSource = browseSource)
+                                        .padding(horizontal = 18.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "Browse popular films",
+                                        fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (browseFocused) Color(0xFF0A1426) else Color.White.copy(alpha = 0.86f)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (movies.isNotEmpty()) {
@@ -199,6 +459,80 @@ fun WatchlistScreen(
                         externalListState = viewModel.seriesRowState
                     )
                 }
+
+                if (upcoming.isNotEmpty()) {
+                    // (the first row: the page stays at its top while the focus is in it, so
+                    // WATCHLIST keeps its place, as when the focus came back to it from Watched
+                    // lately: one focus stood at two heights 46 px apart, critic film round 52)
+                    var comingUpFocused by remember { androidx.compose.runtime.mutableStateOf(false) }
+                    val firstRow = movies.isEmpty() && series.isEmpty()
+                    LaunchedEffect(comingUpFocused, firstRow) {
+                        if (!comingUpFocused || !firstRow || !com.lumera.app.os.NeonOs.active) return@LaunchedEffect
+                        kotlinx.coroutines.delay(260)
+                        if (pageScroll.value > 0) pageScroll.animateScrollTo(0)
+                    }
+                    Box(Modifier.onFocusChanged { comingUpFocused = it.hasFocus }) {
+                    OsComingUpRow(
+                        list = upcoming,
+                        startPadding = startPadding,
+                        drawerRequester = drawerRequester,
+                        entryRequester = if (movies.isEmpty() && series.isEmpty()) entryRequester else null,
+                        firstRequester = comingUpFirst,
+                        onTune = { c -> com.lumera.app.livetv.LiveTv.want(c) },
+                        onOpen = { u -> if (u.id != null) onMovieClick(MetaItem(id = u.id, type = u.type ?: "movie", name = u.title)) },
+                        onCancel = { u ->
+                            when (u.kind) {
+                                OsUpcoming.Kind.RECORD, OsUpcoming.Kind.RECORDING ->
+                                    com.lumera.app.livetv.LiveRecordings.cancel(u.key.removePrefix("rec:"))
+                                OsUpcoming.Kind.REMIND ->
+                                    com.lumera.app.livetv.LiveReminders.all.removeAll { it.channelId == u.channelId && it.start == u.at }
+                                OsUpcoming.Kind.OUT -> Unit
+                            }
+                        },
+                        holdsOff = forgotten != null
+                    )
+                    }
+                }
+
+                if (showWatched) {
+                    OsWatchedRow(
+                        list = watchedLately,
+                        startPadding = startPadding,
+                        drawerRequester = drawerRequester,
+                        entryRequester = if (movies.isEmpty() && series.isEmpty() && upcoming.isEmpty()) entryRequester else null,
+                        // (the last one forgotten: the focus up to the row above, Coming up or the
+                        // first, and the rail stays shut, critic film round 37)
+                        upRequester = if (upcoming.isNotEmpty()) comingUpFirst else if (movies.isNotEmpty() || series.isNotEmpty()) entryRequester else null,
+                        onOpen = onMovieClick,
+                        onForget = { viewModel.forget(it) },
+                        // (after Undo the focus to the title put back, critic film round 47)
+                        focusId = restoredId,
+                        onFocusedId = { viewModel.restored.value = null },
+                        holdsOff = forgotten != null
+                    )
+                }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = forgotten != null,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it / 2 },
+            exit = androidx.compose.animation.fadeOut(),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = com.lumera.app.ui.player.os.OsMini.NOTICE_TOP, end = 48.dp)
+        ) {
+            var shownName by remember { mutableStateOf("") }
+            forgotten?.let { shownName = it.name }
+            // (one line, clear of the page's own words and button: two lines covered "Browse
+            // popular films", critic film round 47)
+            Row(
+                Modifier
+                    .background(Color(0xF00A1426), androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .border(1.dp, Color.White.copy(alpha = 0.1f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Cleared $shownName", fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 240.dp))
+                Spacer(Modifier.width(14.dp))
+                com.lumera.app.os.OsKeyHint("OK", "Undo")
             }
         }
     }
@@ -216,15 +550,20 @@ internal fun watchlistCount(movies: Int, series: Int): String = buildList {
 internal enum class WatchlistOrder(val label: String) {
     RECENT("Recently added"),
     UNWATCHED("Unwatched first"),
+    // (by when it came out, the newest first, as Apple TV and Plex sort a list, critic film round 29)
+    NEWEST("Newest release"),
     AZ("A–Z"),
     OLDEST("Oldest saved");
 
     fun next(): WatchlistOrder = entries[(ordinal + 1) % entries.size]
+    fun previous(): WatchlistOrder = entries[(ordinal - 1 + entries.size) % entries.size]
 
     /** [saved] arrives newest first from the database. */
     fun apply(saved: List<MetaItem>, watched: Set<String>): List<MetaItem> = when (this) {
         RECENT -> saved
         UNWATCHED -> saved.sortedBy { it.id in watched }
+        // (the day when known, else the year it gives; with neither, last)
+        NEWEST -> saved.sortedByDescending { m -> m.released?.take(10)?.takeIf { it.length >= 4 } ?: m.releaseInfo?.let { Regex("\\d{4}").find(it)?.value } ?: "" }
         AZ -> saved.sortedBy { it.name.removePrefix("The ").lowercase() }
         OLDEST -> saved.asReversed()
     }
@@ -236,5 +575,133 @@ internal enum class WatchlistOrder(val label: String) {
         fun fromSaved(context: android.content.Context): WatchlistOrder =
             com.lumera.app.ui.components.BrowsePrefs.choice(context, "watchlist_order")
                 ?.let { saved -> entries.firstOrNull { it.name == saved } } ?: RECENT
+    }
+}
+
+/**
+ * Neon Tokyo OS: "Watched lately", once per title, newest first, each poster saying when ("Today",
+ * "Monday", "2 Dec"); OK opens its page, OK held takes it out of the history and so out of the
+ * rows it feeds (Netflix's viewing history, critic film round 26).
+ */
+@Composable
+private fun OsWatchedRow(
+    list: List<OsWatched>,
+    startPadding: androidx.compose.ui.unit.Dp,
+    drawerRequester: FocusRequester,
+    entryRequester: FocusRequester?,
+    upRequester: FocusRequester? = null,
+    onOpen: (MetaItem) -> Unit,
+    onForget: (OsWatched) -> Unit,
+    /** A title to put the focus on once it is in the row (one Undo put back), then [onFocusedId]. */
+    focusId: String? = null,
+    onFocusedId: () -> Unit = {},
+    /** No hold hint while the Undo notice stands: OK then only undoes. */
+    holdsOff: Boolean = false
+) {
+    val now = remember { System.currentTimeMillis() }
+    var focusedAt by remember { mutableStateOf(-1) }
+    // (after a title is forgotten the focus goes to the one that takes its place)
+    var refocus by remember { mutableStateOf<Int?>(null) }
+    val requesters = remember(list.size) { List(list.size) { FocusRequester() } }
+    // (OK stays held after a title is taken off: the rest of that hold, on whichever card the
+    // focus has gone to, is swallowed until the key comes up, so one hold takes off one title)
+    var swallowUntilUp by remember { mutableStateOf(false) }
+    // (the title goes when the key comes up, not while it is held: taken off at once, the last
+    // one left the row empty, the focus fell to the rail's profile and the key's release opened
+    // "Who's watching?", critic film round 28; held, the card dims to say it is going)
+    var going by remember { mutableStateOf<OsWatched?>(null) }
+    LaunchedEffect(list, focusId) {
+        val i = focusId?.let { id -> list.indexOfFirst { it.item.id == id } } ?: -1
+        if (i >= 0 && i < requesters.size) {
+            kotlinx.coroutines.delay(80)
+            runCatching { requesters[i].requestFocus() }
+            onFocusedId()
+        }
+    }
+    LaunchedEffect(list) {
+        val at = refocus ?: return@LaunchedEffect
+        refocus = null
+        if (requesters.isNotEmpty()) runCatching { requesters[at.coerceIn(0, requesters.lastIndex)].requestFocus() }
+    }
+    Column(Modifier.padding(top = 10.dp, bottom = 40.dp)) {
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = startPadding, bottom = 14.dp).height(28.dp)
+        ) {
+            Text(
+                "Watched lately",
+                fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                fontSize = 18.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = Color.White.copy(alpha = 0.9f)
+            )
+            if (focusedAt >= 0 && !holdsOff) {
+                Spacer(Modifier.width(18.dp))
+                // (it clears the title from what was watched, not from the list, critic film round 33)
+                com.lumera.app.os.OsHoldHint("Hold to clear it from Watched lately")
+            }
+        }
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = startPadding, end = 160.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            itemsIndexed(list, key = { _, w -> w.item.id }) { i, w ->
+                Column(Modifier.width(140.dp).graphicsLayer { alpha = if (going?.item?.id == w.item.id) 0.35f else 1f }) {
+                    // (the first grows to the right only, on the head's line, critic film round 34)
+                    androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides (i == 0)) {
+                    com.lumera.app.ui.components.LumeraCard(
+                        title = w.item.name,
+                        posterUrl = w.item.poster,
+                        onClick = { if (!swallowUntilUp) onOpen(w.item) },
+                        isWatched = w.done,
+                        modifier = Modifier
+                            .focusRequester(requesters[i])
+                            .then(if (i == 0 && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
+                            .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
+                            .onFocusChanged { f -> if (f.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 }
+                            .onPreviewKeyEvent { e ->
+                                val n = e.nativeKeyEvent
+                                val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
+                                when {
+                                    !ok -> false
+                                    swallowUntilUp -> {
+                                        if (n.action == android.view.KeyEvent.ACTION_UP) {
+                                            swallowUntilUp = false
+                                            going?.let { g ->
+                                                going = null
+                                                // (the last one: the focus to this page's place in the rail
+                                                // first, before the row goes)
+                                                if (list.size <= 1) {
+                                                    val up = upRequester?.let { r -> runCatching { r.requestFocus() }.isSuccess } == true
+                                                    if (!up) runCatching { drawerRequester.requestFocus() }
+                                                }
+                                                onForget(g)
+                                            }
+                                        }
+                                        true
+                                    }
+                                    // (held some 0.8 s: the key's repeats have begun)
+                                    n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount >= 6 -> {
+                                        swallowUntilUp = true
+                                        refocus = i
+                                        going = w
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                    )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        osWatchedWhen(w.at, now),
+                        fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = if (focusedAt == i) 0.8f else 0.5f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }

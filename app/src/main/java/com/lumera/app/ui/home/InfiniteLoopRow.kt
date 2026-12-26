@@ -533,6 +533,10 @@ private fun LinearContent(
                         } else false
                     }
             ) {
+                // (the first poster grows to the right only, its rim on the row head's line: grown
+                // from its middle it stood 6 dp past the line when the row came in from above,
+                // critic film round 34)
+                androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides (isFirstItem || com.lumera.app.ui.components.LocalCardPinLeft.current)) {
                 if (isLandscapeCards) {
                     val enriched = enrichedItems["${item.type}:${item.id}"]
                     LumeraLandscapeCard(
@@ -577,7 +581,7 @@ private fun LinearContent(
                         )
                     }
                 }
-            }
+            } }
         }
     }
 }

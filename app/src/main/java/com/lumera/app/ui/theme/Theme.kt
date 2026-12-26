@@ -40,6 +40,8 @@ fun LumeraTheme(
         targetValue = Color(theme.primaryColor.toInt()),
         animationSpec = tween(THEME_ANIMATION_DURATION)
     )
+    // (the look's light for the focus rings, kept apart from a page's own poster tint)
+    androidx.compose.runtime.SideEffect { com.lumera.app.ui.motion.OsLookLight.primary = primaryColor }
     val backgroundColor by animateColorAsState(
         targetValue = Color(theme.backgroundColor.toInt()),
         animationSpec = tween(THEME_ANIMATION_DURATION)

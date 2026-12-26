@@ -270,10 +270,12 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
 
             // (Neon Tokyo OS: "Actor", not TMDB's "Acting", critic film round 7)
             (if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.search.osRoleOf(person.knownFor) else person.knownFor)?.let {
+                // (OS: in the grey of the facts under it, as search's top result writes the job:
+                // cyan here and grey there, critic film round 27)
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = accentColor
+                    color = if (com.lumera.app.os.NeonOs.active) textColor.copy(alpha = 0.78f) else accentColor
                 )
             }
 
@@ -487,7 +489,7 @@ private fun FilmographyPoster(
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
                 // (OS: the white ring every other poster wears in focus, not the look's colour)
-                color = if (isFocused) (if (os) Color.White else accentColor) else Color.Transparent,
+                color = if (isFocused) (if (os) com.lumera.app.ui.motion.OsLookLight.ring else accentColor) else Color.Transparent,
                 shape = cardShape
             )
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }

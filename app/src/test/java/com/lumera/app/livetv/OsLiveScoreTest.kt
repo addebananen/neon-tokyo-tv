@@ -1,0 +1,73 @@
+package com.lumera.app.livetv
+
+import com.lumera.app.launcher.HockeyGame
+import com.lumera.app.launcher.HockeyTeam
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OsLiveScoreTest {
+    private val hour = 60 * 60_000L
+    private val now = 1_800_000_000_000L
+    private val lulea = HockeyTeam("LHF", "Luleå", "Luleå Hockey", null)
+    private val frolunda = HockeyTeam("FHC", "Frölunda", "Frölunda HC", null)
+
+    private fun game(home: HockeyTeam, away: HockeyTeam, h: Int?, a: Int?, state: String, start: Long = now - hour / 2, ot: Boolean = false) =
+        HockeyGame("g", start, state, home, away, h, a, ot, false, null, null)
+
+    @Test fun theSidesStandInTheTitlesOrder() {
+        // Frölunda at home, 1-2: the title names Luleå first, so Luleå's 2 comes first
+        val g = game(frolunda, lulea, 1, 2, "live")
+        val s = OsLiveScore.of("SHL: Luleå – Frölunda", listOf(g), now, now - hour, now + 2 * hour)!!
+        assertEquals(2, s.first)
+        assertEquals(1, s.second)
+        assertTrue(s.live)
+        assertEquals("2 \u2013 1", s.words)
+    }
+
+    @Test fun namesWithoutMarksOrWithTheClubsWholeName() {
+        assertTrue(OsLiveScore.named(lulea, "Lulea"))
+        assertTrue(OsLiveScore.named(lulea, "Luleå Hockey"))
+        assertTrue(OsLiveScore.named(frolunda, "Frölunda"))
+        assertTrue(OsLiveScore.named(lulea, "LHF"))
+        assertFalse(OsLiveScore.named(lulea, "Lu"))
+        assertFalse(OsLiveScore.named(frolunda, "Färjestad"))
+    }
+
+    @Test fun overWithOvertimeSaysSo() {
+        val g = game(lulea, frolunda, 3, 2, "post-game", start = now - 3 * hour, ot = true)
+        val s = OsLiveScore.of("SHL: Luleå – Frölunda", listOf(g), now, now - 3 * hour - hour / 2, now)!!
+        assertFalse(s.live)
+        assertEquals("OT", s.extra)
+    }
+
+    @Test fun notBeforeThePuckDropsNorAnotherDaysGame() {
+        val coming = game(lulea, frolunda, null, null, "pre-game", start = now + hour)
+        assertNull(OsLiveScore.of("SHL: Luleå – Frölunda", listOf(coming), now, now - hour / 2, now + 3 * hour))
+        val lastWeek = game(lulea, frolunda, 4, 0, "post-game", start = now - 7 * 24 * hour)
+        assertNull(OsLiveScore.of("SHL: Luleå – Frölunda", listOf(lastWeek), now, now - hour, now + 2 * hour))
+        assertNull(OsLiveScore.of("Hockey Tonight", listOf(game(lulea, frolunda, 1, 0, "live")), now, now - hour, now + hour))
+    }
+
+    @Test fun aGoalNamesWhoScored() {
+        val was = OsLiveScore.Score(2, 1, true)
+        assertEquals("Goal for Frölunda  \u00B7  2 \u2013 2", OsLiveScore.goal("SHL: Luleå – Frölunda", was, OsLiveScore.Score(2, 2, true)))
+        assertNull(OsLiveScore.goal("SHL: Luleå – Frölunda", was, was))
+        assertNull(OsLiveScore.goal("SHL: Luleå – Frölunda", null, was))
+    }
+
+    @Test fun theCisMadeUpGame() {
+        val g = OsLiveScore.fakeGame("Luleå 2–1 Frölunda", now)!!
+        val s = OsLiveScore.of("SHL: Luleå – Frölunda", listOf(g), now, now - hour, now + 2 * hour)!!
+        assertEquals("2 \u2013 1", s.words)
+        assertTrue(s.live)
+    }
+
+    @Test
+    fun theScorerIsReadFromTheNotice() {
+        org.junit.Assert.assertEquals("Luleå", OsLiveScore.scorer("Goal for Luleå  \u00B7  3 \u2013 1"))
+        org.junit.Assert.assertNull(OsLiveScore.scorer("Something else"))
+    }
+}

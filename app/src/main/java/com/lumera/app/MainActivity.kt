@@ -131,6 +131,23 @@ private data class PlayerSubtitlePayload(
     val language: String?
 )
 
+/** Neon Tokyo OS: what was picked when a film went into the corner, given back when it comes out. */
+private data class MiniSnap(
+    val playbackId: String,
+    val playbackType: String,
+    val playbackTitle: String,
+    val playbackPoster: String,
+    val videoUrl: String,
+    val trailerAudioUrl: String,
+    val movieId: String,
+    val movieType: String,
+    val movieTitle: String,
+    val moviePoster: String,
+    val movieBackground: String,
+    val movieLogo: String,
+    val addonBaseUrl: String?
+)
+
 private data class PendingSourceSelection(
     val playbackId: String,
     val launchedStream: Stream,
@@ -743,9 +760,15 @@ class MainActivity : ComponentActivity() {
         // still a while off can be seen coming up); a minute otherwise
         com.lumera.app.livetv.LiveReminders.leadMs = (intent?.getIntExtra("nt_remind_lead", 0) ?: 0).takeIf { it > 0 }?.let { it * 60_000L } ?: 60_000L
         intent?.removeExtra("nt_play")
+        // A made-up SHL game on now for Live TV's score (the CI's OS pass: "Luleå 2–1 Frölunda")
+        intent?.getStringExtra("nt_score")?.let { com.lumera.app.livetv.OsLiveScore.fake = it.takeIf(String::isNotBlank) }
+        intent?.removeExtra("nt_score")
         // A search to open the Search page on (the CI's OS pass), as the phone remote's search does
         intent?.getStringExtra("nt_search")?.takeIf { it.isNotBlank() }?.let { com.lumera.app.remote_input.phone.RemoteSearch.want(it) }
         intent?.removeExtra("nt_search")
+        // A tab to open (the CI's OS pass: "watchlist" for its Watched lately row)
+        intent?.getStringExtra("nt_tab")?.takeIf { it.isNotBlank() }?.let { NtTab.wanted.value = it }
+        intent?.removeExtra("nt_tab")
         // A playlist and guide to open Live TV on (the CI's OS pass serves made-up channels)
         intent?.getStringExtra("nt_iptv")?.takeIf { it.isNotBlank() }?.let { url ->
             val epg = intent.getStringExtra("nt_epg").orEmpty()
@@ -955,7 +978,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        poweringOff || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { super.dispatchKeyEvent(it) }
+        poweringOff || com.lumera.app.ui.player.os.OsMini.key(event) || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { super.dispatchKeyEvent(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         com.lumera.app.os.OsSounds.init(this)
@@ -1045,6 +1068,46 @@ class MainActivity : ComponentActivity() {
                     activeView = if (selectedMovieId.isNotBlank()) "details" else "menu"
                 }
                 0
+            }
+            // Neon Tokyo OS: a film in the corner. The page it came from comes back under it; what
+            // was picked then is held, so pages opened meanwhile never change what plays, and given
+            // back when it comes out full screen
+            var viewBeforePlayer by remember { mutableStateOf("menu") }
+            LaunchedEffect(activeView) { if (activeView != "player") viewBeforePlayer = activeView }
+            var miniSnap by remember { mutableStateOf<MiniSnap?>(null) }
+            val osMini = com.lumera.app.ui.player.os.OsMini
+            SideEffect {
+                osMini.full = {
+                    miniSnap?.let { m ->
+                        selectedPlaybackId = m.playbackId
+                        selectedPlaybackType = m.playbackType
+                        selectedPlaybackTitle = m.playbackTitle
+                        selectedPlaybackPoster = m.playbackPoster
+                        selectedVideoUrl = m.videoUrl
+                        selectedTrailerAudioUrl = m.trailerAudioUrl
+                        selectedMovieId = m.movieId
+                        selectedMovieType = m.movieType
+                        selectedMovieTitle = m.movieTitle
+                        selectedMoviePoster = m.moviePoster
+                        selectedMovieBackground = m.movieBackground
+                        selectedMovieLogo = m.movieLogo
+                        selectedAddonBaseUrl = m.addonBaseUrl
+                    }
+                    miniSnap = null
+                    osMini.on = false
+                    activeView = "player"
+                }
+            }
+            val goMini: () -> Unit = {
+                miniSnap = MiniSnap(
+                    selectedPlaybackId, selectedPlaybackType, selectedPlaybackTitle, selectedPlaybackPoster,
+                    selectedVideoUrl, selectedTrailerAudioUrl, selectedMovieId, selectedMovieType,
+                    selectedMovieTitle, selectedMoviePoster, selectedMovieBackground, selectedMovieLogo,
+                    selectedAddonBaseUrl
+                )
+                osMini.on = true
+                // (a loose file started from nowhere has no page of its own: the film app's home)
+                activeView = viewBeforePlayer.takeIf { it != "player" && (it != "details" || selectedMovieId.isNotBlank()) } ?: "menu"
             }
 
 
@@ -1174,6 +1237,7 @@ class MainActivity : ComponentActivity() {
                 }
                 ntPlay.value = null
                 android.util.Log.i("NeonSignal", "play $url")
+                osMini.close("another film")
                 selectedPlaybackId = ""
                 // (a video sent from the phone goes by its own name; a test file by the file's)
                 val fileName = ntPlayTitle?.takeIf { it.isNotBlank() }
@@ -1237,9 +1301,25 @@ class MainActivity : ComponentActivity() {
                         // MAIN APP CONTENT
                         LaunchedEffect(Unit) { onSplashAppReady() }
                         var currentNav by remember { mutableStateOf(NavDestination.Home) }
+                        // (Live TV plays its own picture: the corner film stops there, its place kept)
+                        LaunchedEffect(currentNav) { if (currentNav == NavDestination.LiveTv) osMini.close("Live TV") }
                         val wantedChannel by com.lumera.app.livetv.LiveTv.wanted.collectAsState()
-                        LaunchedEffect(wantedChannel) { if (wantedChannel != null) currentNav = NavDestination.LiveTv }
+                        // (from a title page too: "On TV now" there tunes the channel, so the page gives way)
+                        LaunchedEffect(wantedChannel) { if (wantedChannel != null) { if (activeView == "details") activeView = "menu"; currentNav = NavDestination.LiveTv } }
                         // A search typed or said on the phone remote: the Search tab takes it
+                        val ntTab by NtTab.wanted.collectAsState()
+                        LaunchedEffect(ntTab) {
+                            if (ntTab == "watchlist") {
+                                activeView = "menu"
+                                currentNav = NavDestination.Watchlist
+                                NtTab.wanted.value = null
+                            } else if (ntTab == "home" && com.lumera.app.os.NeonOs.active) {
+                                // (OS test hook: the film app's home, as the corner film's test starts from it)
+                                activeView = "menu"
+                                currentNav = NavDestination.Home
+                                NtTab.wanted.value = null
+                            }
+                        }
                         val remoteSearch by com.lumera.app.remote_input.phone.RemoteSearch.wanted.collectAsState()
                         LaunchedEffect(remoteSearch) {
                             if (remoteSearch != null) {
@@ -1374,7 +1454,10 @@ class MainActivity : ComponentActivity() {
                                                 // frame between two quick presses can't split them
                                                 val now = event.nativeKeyEvent.eventTime
                                                 if (now - lastBackPressMs < DOUBLE_BACK_EXIT_WINDOW_MS) {
-                                                    powerOff()
+                                                    // (with a film in the corner, Back twice brings it back full
+                                                    // screen rather than leaving the app)
+                                                    if (!osMini.toFull()) powerOff()
+                                                    lastBackPressMs = 0L
                                                     true
                                                 } else {
                                                     lastBackPressMs = now
@@ -1527,7 +1610,19 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = liveTvEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.LiveTv]!!,
                                                         // (the box's recordings play in Neon's own film player, as a file)
-                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null
+                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null,
+                                                        // (OS: a programme's own film or series page, from the channel menu)
+                                                        onOpenTitle = if (com.lumera.app.os.NeonOs.active) { hit ->
+                                                            pendingOpen.value = OpenRequest(
+                                                                profileId = OPEN_ANY_PROFILE,
+                                                                type = hit.type,
+                                                                id = "tmdb:${hit.tmdbId}",
+                                                                name = hit.name,
+                                                                poster = hit.poster.orEmpty(),
+                                                                background = hit.background.orEmpty(),
+                                                                logo = ""
+                                                            )
+                                                        } else null
                                                     )
                                                 }
                                                 NavDestination.Watchlist -> {
@@ -1537,6 +1632,10 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = watchlistEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Watchlist]!!,
                                                         watchedIds = watchlistHomeVm.state.collectAsState().value.watchedIds,
+                                                        onBrowse = {
+                                                            currentNav = NavDestination.Movies
+                                                            drawerRequesters[NavDestination.Movies]?.requestFocus()
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1710,7 +1809,19 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = liveTvEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.LiveTv]!!,
                                                         // (the box's recordings play in Neon's own film player, as a file)
-                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null
+                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null,
+                                                        // (OS: a programme's own film or series page, from the channel menu)
+                                                        onOpenTitle = if (com.lumera.app.os.NeonOs.active) { hit ->
+                                                            pendingOpen.value = OpenRequest(
+                                                                profileId = OPEN_ANY_PROFILE,
+                                                                type = hit.type,
+                                                                id = "tmdb:${hit.tmdbId}",
+                                                                name = hit.name,
+                                                                poster = hit.poster.orEmpty(),
+                                                                background = hit.background.orEmpty(),
+                                                                logo = ""
+                                                            )
+                                                        } else null
                                                     )
                                                 }
                                                 NavDestination.Watchlist -> {
@@ -1720,6 +1831,10 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = watchlistEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Watchlist]!!,
                                                         watchedIds = watchlistHomeVm.state.collectAsState().value.watchedIds,
+                                                        onBrowse = {
+                                                            currentNav = NavDestination.Movies
+                                                            drawerRequesters[NavDestination.Movies]?.requestFocus()
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1845,7 +1960,14 @@ class MainActivity : ComponentActivity() {
                             }
 
                             // Shared onPlayClick lambda for all detail screens
-                            val onPlayClick: (String, String, String, String, String, String, com.lumera.app.data.model.stremio.Stream, List<com.lumera.app.domain.AddonSubtitle>, List<com.lumera.app.data.model.stremio.Stream>, List<com.lumera.app.data.model.stremio.MetaVideo>) -> Unit = { url, playbackId, playbackType, playbackTitle, seriesTitle, logo, stream, addonSubtitles, availableStreams, episodes ->
+                            val onPlayClick: (String, String, String, String, String, String, com.lumera.app.data.model.stremio.Stream, List<com.lumera.app.domain.AddonSubtitle>, List<com.lumera.app.data.model.stremio.Stream>, List<com.lumera.app.data.model.stremio.MetaVideo>) -> Unit = play@{ url, playbackId, playbackType, playbackTitle, seriesTitle, logo, stream, addonSubtitles, availableStreams, episodes ->
+                                // (Neon Tokyo OS: Play on the page of the film in the corner brings it
+                                // back full screen; anything else stops it first, its place kept)
+                                if (osMini.on) {
+                                    val m = miniSnap
+                                    if (m != null && m.playbackId == playbackId && m.videoUrl == url && osMini.toFull()) return@play
+                                    osMini.close("another film")
+                                }
                                 val resolvedPlaybackTitle = playbackTitle.ifBlank { selectedMovieTitle }
                                 val resolvedSeriesTitle = seriesTitle.ifBlank { selectedMovieTitle }
                                 val isSeriesPlayback = playbackType.equals("series", ignoreCase = true) ||
@@ -1970,6 +2092,7 @@ class MainActivity : ComponentActivity() {
                                                     val source = extractor.extractPlaybackSource(youtubeKey)
                                                     isTrailerLoading = false
                                                     if (source != null) {
+                                                        osMini.close("a trailer")
                                                         selectedVideoUrl = source.videoUrl
                                                         selectedTrailerAudioUrl = source.audioUrl ?: ""
                                                         selectedPlaybackId = "trailer_$youtubeKey"
@@ -2052,8 +2175,10 @@ class MainActivity : ComponentActivity() {
                         com.lumera.app.ui.components.PosterFlightLayer()
                         // Neon Tokyo OS: the lights go down before a film
                         com.lumera.app.ui.motion.LightsOutLayer()
-                        if (view == "player") {
-                            com.lumera.app.ui.motion.FreeKeys()
+                        // (and where a corner film stopped by Back held stood, for 4 s)
+                        if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.player.os.OsMiniStopped()
+                        if (view == "player" || osMini.on) {
+                            if (!osMini.on) com.lumera.app.ui.motion.FreeKeys()
                             if (selectedVideoUrl.isBlank() && torrentProgress == null) {
                                 LaunchedEffect(Unit) { activeView = "details" }
                             } else {
@@ -2625,8 +2750,21 @@ class MainActivity : ComponentActivity() {
                                     detailsResumePlaybackHint = null
                                     android.util.Log.i("NeonMoments", "film end: page of $type $id")
                                 },
+                                // Neon Tokyo OS: the film plays on in the corner while the viewer looks round
+                                mini = osMini.on,
+                                onMini = if (com.lumera.app.os.NeonOs.active) goMini else null,
                                 onBack = { sessionResult ->
                                     torrentProgress = null
+                                    // (stopped in the corner: what it was started with, the page shown stays)
+                                    val snap = miniSnap.takeIf { osMini.on }
+                                    miniSnap = null
+                                    if (snap != null) osMini.saidStopped(sessionResult.positionMs, sessionResult.isCompleted)
+                                    val endedUrl = snap?.videoUrl ?: selectedVideoUrl
+                                    val endedId = snap?.playbackId ?: selectedPlaybackId
+                                    // (a kept Live TV recording remembers where it was left)
+                                    if (com.lumera.app.BuildConfig.NEON_OS && endedUrl.startsWith("file:")) {
+                                        com.lumera.app.livetv.LiveRecordings.watched(endedUrl, sessionResult.positionMs, sessionResult.durationMs, sessionResult.isCompleted)
+                                    }
                                     // A next episode still being looked up must not start after the player is gone
                                     playerState.episodeSwitchJob?.cancel()
                                     playerState.episodeSwitchJob = null
@@ -2634,19 +2772,20 @@ class MainActivity : ComponentActivity() {
                                     playerState.pendingEpisodeSwitch = null
                                     handlePlayerSessionEnd(
                                         sessionResult = sessionResult,
-                                        selectedPlaybackId = selectedPlaybackId,
+                                        selectedPlaybackId = endedId,
                                         playbackTrackSelectionStore = playbackTrackSelectionStore,
                                         sourceSelectionStore = sourceSelectionStore,
                                         pendingSourceSelection = playerState.pendingSourceSelection,
                                         onConsumePendingSelection = { playerState.pendingSourceSelection = null },
-                                        onResumeHintResolved = { detailsResumePlaybackHint = it },
+                                        // (the page under a corner film may be another title's)
+                                        onResumeHintResolved = { if (snap == null || snap.movieId == selectedMovieId) detailsResumePlaybackHint = it },
                                         rememberSourceSelection = currentProfile?.rememberSourceSelection ?: true
                                     )
                                     stopService(Intent(this@MainActivity, TorrentService::class.java))
-                                    if (selectedPlaybackId.startsWith("trailer_")) {
+                                    if (endedId.startsWith("trailer_")) {
                                         trailerReturnToken++
                                     }
-                                    activeView = "details"
+                                    if (snap == null) activeView = "details"
                                 }
                             )
                             }
@@ -2845,4 +2984,9 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_AUTOPLAY = "nt_open_autoplay"
         const val EXTRA_OPEN_FROM = "nt_open_from"
     }
+}
+
+/** A tab the CI's OS pass asked for by intent ("nt_tab"), taken by the app's navigation once. */
+internal object NtTab {
+    val wanted = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }

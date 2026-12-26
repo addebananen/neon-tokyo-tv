@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.material.icons.rounded.Theaters
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -71,8 +72,12 @@ internal fun OsFilmEnd(
     modifier: Modifier = Modifier,
     /** What the profile thought of the film (-1, 1, 2; 0 not said), and saying it; null: no rating. */
     rating: Int = 0,
-    onRate: ((Int) -> Unit)? = null
+    onRate: ((Int) -> Unit)? = null,
+    /** A scene the film keeps in or after its credits ("A scene after the credits"), or null. */
+    scene: String? = null
 ) {
+    // (Back gives the credits the screen again: with a scene to come, that is what it is for)
+    val backWord = if (scene != null) "Stay for the scene" else "Watch the credits"
     val first = remember { FocusRequester() }
     val like = remember { FocusRequester() }
     // The pick in focus in the row (the last one while the rating has focus)
@@ -99,9 +104,11 @@ internal fun OsFilmEnd(
             Modifier
                 .padding(start = PlayerEdge + 442.dp + 32.dp, top = FilmEndTop + 4.dp, end = PlayerEdge)
         ) {
+            // (grey, as the player's other small heads, SUBTITLES, SCENES, SOURCES: the one cyan
+            // head is the pick's, WATCH NEXT, critic film round 27)
             Text(
                 "CREDITS",
-                color = NeonPalette.Cyan.copy(alpha = 0.92f),
+                color = Color.White.copy(alpha = 0.55f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.4.sp
@@ -116,6 +123,20 @@ internal fun OsFilmEnd(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            // A scene still to come in the credits, so the viewer stays for it (TMDB's keywords)
+            if (scene != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Rounded.Theaters,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.82f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(scene, color = Color.White.copy(alpha = 0.82f), fontSize = 15.sp, maxLines = 1)
+                }
+            }
             // How was it: Up from the row (Netflix's thumbs, with a third for a favourite); it
             // steers the profile's own rows and goes to Trakt when linked
             if (onRate != null) {
@@ -144,14 +165,16 @@ internal fun OsFilmEnd(
                         rateFocus == rating -> "Remove rating"
                         else -> "Change rating"
                     })
-                    EndKey("Back", "Watch the credits")
+                    EndKey("Back", backWord)
                 }
             }
             // (quieter while the rating has the focus, never so faint it reads as switched off:
             // at .42 its title stood at 4.1:1 and its story at 2.6:1, whole-OS round 56; and
             // headed by what it is, the pick to watch next)
-            picked?.let { p -> Column(Modifier.alpha(if (rating_) 0.7f else 1f)) {
-                Spacer(Modifier.height(20.dp))
+            // (the head keeps its whole cyan while the rating has the focus, as UP NEXT and TOP
+            // RESULT do: dimmed with the pick it read teal, critic film round 33)
+            picked?.let { p -> Column {
+                Spacer(Modifier.height(16.dp))
                 Text(
                     "WATCH NEXT",
                     color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f),
@@ -159,18 +182,20 @@ internal fun OsFilmEnd(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.4.sp
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 // (a still of the pick beside its words, so the column shows where OK goes: words
                 // alone read as notes about the film just seen, critic film round 11)
-                Row(verticalAlignment = Alignment.Top) {
+                // (the still 120 x 68 and the facts on the name's line: with two lines of story
+                // the block ran into "More like this", critic film round 33)
+                Row(Modifier.alpha(if (rating_) 0.7f else 1f), verticalAlignment = Alignment.Top) {
                 p.backdrop?.takeIf { it.isNotBlank() }?.let { still ->
                     AsyncImage(
                         model = still,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(144.dp)
-                            .height(81.dp)
+                            .width(120.dp)
+                            .height(68.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color.White.copy(alpha = 0.06f))
                             .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
@@ -178,31 +203,38 @@ internal fun OsFilmEnd(
                     Spacer(Modifier.width(16.dp))
                 }
                 Column(Modifier.weight(1f)) {
+                // (the kind only for a series: under a film's credits, every title of More like
+                // this a film, "Film · 2021" said what the row already does, critic film round 60)
+                val facts = listOfNotNull(
+                    if (p.type == "series") "Series" else null,
+                    p.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
+                    // (no "★ 7.8": TMDB's score beside the IMDb 8.0 that search and the page show for
+                    // the same film read as two ratings, critic film round 24; its page has IMDb's)
+                ).joinToString("  ·  ")
                 Text(
-                    p.name,
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        append(p.name)
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.Normal))
+                        append("   $facts")
+                        pop()
+                    },
                     color = Color.White.copy(alpha = 0.96f),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val facts = listOfNotNull(
-                    if (p.type == "series") "Series" else "Film",
-                    p.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } },
-                    p.rating?.takeIf { it > 0.0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) }
-                ).joinToString("  ·  ")
-                Spacer(Modifier.height(2.dp))
-                Text(facts, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
                 p.description?.takeIf { it.isNotBlank() }?.let {
-                    Spacer(Modifier.height(5.dp))
-                    // (on a whole word, critic film round 19: "finds hi…"; one line since the
-                    // WATCH NEXT head: two ran down level with the row's head, round 24)
+                    Spacer(Modifier.height(3.dp))
+                    // (on a whole word, critic film round 19: "finds hi…"; two lines, the
+                    // column no taller than the still beside it: one said nothing, "Paul
+                    // Atreides, a brilliant and…", critic film round 32)
                     com.lumera.app.os.OsWholeWordText(
                         it,
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                        maxLines = 1
+                        lineHeight = 16.sp,
+                        maxLines = 2
                     )
                 }
                 }
@@ -211,7 +243,7 @@ internal fun OsFilmEnd(
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                         EndKey("OK", "Open its page")
-                        EndKey("Back", "Watch the credits")
+                        EndKey("Back", backWord)
                     }
                 }
             } }
@@ -235,7 +267,11 @@ internal fun OsFilmEnd(
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                 contentPadding = PaddingValues(start = PlayerEdge, end = PlayerEdge)
             ) {
-                itemsIndexed(items.take(10), key = { _, it -> it.tmdbId }) { i, item ->
+                // (the ones out at home first, then those still to come or in cinemas only, with
+                // their chip: "Dune: Part Three" stood among them as if it played, critic film
+                // round 46)
+                val shown = items.take(10).sortedBy { com.lumera.app.os.OsComingSoon.rowChip(it.releaseDate, film = it.type == "movie") != null }
+                itemsIndexed(shown, key = { _, it -> it.tmdbId }) { i, item ->
                     // (Up from any poster: the rating, "Like it" first)
                     val up = if (onRate != null) Modifier.focusProperties { this.up = like } else Modifier
                     EndPoster(item, up.then(if (i == 0) Modifier.focusRequester(first) else Modifier), onFocused = { picked = item }) { onOpen(item) }
@@ -259,7 +295,7 @@ private fun EndPoster(item: TmdbMetaPreview, modifier: Modifier, onFocused: () -
                 .graphicsLayer { scaleX = lift; scaleY = lift }
                 .clip(shape)
                 .background(Color(0xFF101828))
-                .border(if (focused) 2.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
+                .border(if (focused) 2.dp else 0.dp, if (focused) com.lumera.app.ui.motion.OsLookLight.ring else Color.Transparent, shape)
                 .clickable(interactionSource = source, indication = null, onClick = onClick)
                 .focusable(interactionSource = source)
         ) {
@@ -273,6 +309,27 @@ private fun EndPoster(item: TmdbMetaPreview, modifier: Modifier, onFocused: () -
                     maxLines = 3,
                     modifier = Modifier.align(Alignment.Center).padding(8.dp)
                 )
+            }
+            // A title not out at home says so, as the title page's rows do ("In cinemas")
+            val notOut = remember(item.releaseDate, item.type) { com.lumera.app.os.OsComingSoon.rowChip(item.releaseDate, film = item.type == "movie") }
+            if (notOut != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(5.dp)
+                        .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
+                        .border(1.dp, Color.White.copy(alpha = if (focused) 0.95f else 0.6f), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text(notOut, color = Color.White, style = androidx.tv.material3.MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         // (no name under each poster: the one in focus is named whole in the column on the right,

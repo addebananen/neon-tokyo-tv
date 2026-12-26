@@ -118,6 +118,20 @@ object NowPlayingMeta {
         cast = members
     }
 
+    /** The title's age rating ("PG-13"), from its page's TMDB facts, for the notice at the start. */
+    @Volatile private var age: String? = null
+    @Volatile private var ageOf: String? = null
+
+    fun setAge(metaId: String, rating: String?) {
+        ageOf = metaId
+        age = rating?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun ageFor(playbackId: String): String? {
+        val m = forId(playbackId) ?: return null
+        return if (ageOf == m.id) age else null
+    }
+
     fun castFor(playbackId: String): List<com.lumera.app.data.tmdb.TmdbCastInfo> {
         val m = forId(playbackId) ?: return emptyList()
         return if (castOf == m.id) cast else emptyList()
@@ -140,7 +154,9 @@ data class PauseInfo(
     val description: String?,
     val rating: String?,
     /** The best-billed faces (Neon Tokyo OS): name, part, photo */
-    val cast: List<PauseCast> = emptyList()
+    val cast: List<PauseCast> = emptyList(),
+    /** The age rating, said for a few seconds as the film starts (Neon Tokyo OS) */
+    val advisory: String? = null
 )
 
 data class PauseCast(val name: String, val part: String?, val photo: String?)
@@ -368,9 +384,40 @@ internal fun CinematicPauseOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.step(2)
             ) {
-                if (!info.factsLine.isNullOrBlank()) {
+                // (OS: the age rating the film said as it started, in its box after the year as on
+                // Home's hero and the title page: the pause dropped it, critic film round 25)
+                val age = info.advisory?.trim()?.takeIf { com.lumera.app.os.NeonOs.active && it.isNotEmpty() }
+                val facts = info.factsLine
+                if (!facts.isNullOrBlank() && age != null) {
+                    val factStyle = MaterialTheme.typography.bodyMedium
+                    val factInk = Color.White.copy(alpha = 0.78f)
+                    // ("Film  ·  Drama  ·  2024  ·  6 min": the box goes after the year)
+                    val parts = facts.split("\u00B7").map { it.trim() }.filter { it.isNotEmpty() }
+                    val yearAt = parts.indexOfLast { it.length == 4 && it.all(Char::isDigit) }
+                    val cut = if (yearAt >= 0) yearAt + 1 else parts.size
+                    val head = parts.take(cut).joinToString("  \u00B7  ")
+                    val rest = parts.drop(cut).joinToString("  \u00B7  ")
+                    if (head.isNotEmpty()) {
+                        Text(head, style = factStyle, color = factInk, maxLines = 1)
+                        Text("\u00B7", style = factStyle, color = factInk)
+                    }
+                    // (the line's own grey at medium weight, critic film round 27)
                     Text(
-                        text = info.factsLine,
+                        text = age,
+                        style = factStyle.copy(fontWeight = FontWeight.Medium),
+                        color = factInk,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                    if (rest.isNotEmpty()) {
+                        Text("\u00B7", style = factStyle, color = factInk)
+                        Text(rest, style = factStyle, color = factInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                } else if (!facts.isNullOrBlank()) {
+                    Text(
+                        text = facts,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.78f),
                         maxLines = 1,
@@ -893,8 +940,33 @@ internal fun NextUpCard(
                 // (OK plays it now: said too, as the reminder and the film end say both keys,
                 // critic film round 4)
                 // (round 7: the OS's one keycap)
+                // (the countdown runs as a fill behind "OK Play now", left to right, with the
+                // seconds at its end: the ring stood at the card's far right, away from the key
+                // it counted down for, critic film round 35)
                 if (running) {
-                    com.lumera.app.os.OsKeyHint("OK", "Play now", wordColor = Color.White.copy(alpha = 0.66f))
+                    val fill = com.lumera.app.ui.components.NeonPalette.Cyan
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(15.dp))
+                            .drawBehind {
+                                drawRect(Color.White.copy(alpha = 0.08f))
+                                // (the time left as Skip intro and Start over show theirs, a round
+                                // cyan line along the pill's foot clear of its ends: a fill behind
+                                // the keycap was a third way of counting, critic film round 36)
+                                val inset = 14.dp.toPx()
+                                val y = size.height - 3.dp.toPx()
+                                val run = (size.width - 2 * inset).coerceAtLeast(0f)
+                                drawLine(fill.copy(alpha = 0.22f), Offset(inset, y), Offset(inset + run, y), strokeWidth = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                                drawLine(fill, Offset(inset, y), Offset(inset + run * (1f - ring).coerceIn(0f, 1f), y), strokeWidth = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            }
+                            .padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 7.dp)
+                    ) {
+                        com.lumera.app.os.OsKeyHint(
+                            "OK",
+                            if (countdownSeconds > 0) "Play now  \u00b7  $countdownSeconds s" else "Play now",
+                            wordColor = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
                     Spacer(Modifier.width(14.dp))
                 }
                 // ("Watch the credits", as the film end says it: "Keep watching" meant going on to
@@ -907,7 +979,8 @@ internal fun NextUpCard(
             )
         }
         val counting = osCard && running && countdownSeconds > 0
-        Box(
+        // (OS: no ring, the fill behind "OK Play now" counts; the whole card is the button)
+        if (!osCard) Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(if (osCard) 44.dp else 38.dp)

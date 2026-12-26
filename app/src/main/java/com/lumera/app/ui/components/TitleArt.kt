@@ -49,6 +49,13 @@ fun logoRequest(context: Context, url: String): ImageRequest =
  */
 class LogoFit(val maxWidth: androidx.compose.ui.unit.Dp, val maxHeight: androidx.compose.ui.unit.Dp, val area: Float)
 
+/**
+ * Neon Tokyo OS: a title's hero logo, about 300 × 64 dp to the eye, within 380 × 80 dp, on Home
+ * and on its own page alike (critic film round 34: OK on Home's 495 px Dune logo opened a page
+ * with it at 331 px, a shrink where the page should grow).
+ */
+val OsHeroLogoFit = LogoFit(androidx.compose.ui.unit.Dp(380f), androidx.compose.ui.unit.Dp(80f), 19_200f)
+
 private fun logoFitSize(drawable: android.graphics.drawable.Drawable, fit: LogoFit): androidx.compose.ui.unit.DpSize? {
     val w = drawable.intrinsicWidth
     val h = drawable.intrinsicHeight

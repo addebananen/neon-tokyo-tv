@@ -236,7 +236,12 @@ private fun OsTypePoster(title: String, caption: String?, modifier: Modifier) {
                 Modifier
                     .padding(bottom = 8.dp)
                     .size(width = 22.dp, height = 2.dp)
-                    .background(lerp(accent, Color.White, 0.25f), androidx.compose.foundation.shape.RoundedCornerShape(1.dp))
+                    // (OS: the one cyan dash every no-picture card has, Up next's and the windows':
+                    // lavender here beside pale cyan there, critic film round 41)
+                    .background(
+                        if (com.lumera.app.os.NeonOs.active) NeonPalette.Cyan.copy(alpha = 0.9f) else lerp(accent, Color.White, 0.25f),
+                        androidx.compose.foundation.shape.RoundedCornerShape(1.dp)
+                    )
             )
             // (a word too long for the card steps the name down rather than breaking inside it)
             var size by remember(title) { androidx.compose.runtime.mutableFloatStateOf(21f) }

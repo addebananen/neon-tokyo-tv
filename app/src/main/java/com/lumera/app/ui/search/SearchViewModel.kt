@@ -19,8 +19,50 @@ import javax.inject.Inject
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val repository: AddonRepository,
-    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService
+    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService,
+    private val tmdbIds: com.lumera.app.data.tmdb.TmdbService
 ) : ViewModel() {
+
+    /**
+     * Neon Tokyo OS: the top result's age rating, kept where Home keeps them, so its facts carry
+     * the same boxed "PG-13" as Home, the title page and the menu (critic film round 26).
+     */
+    /**
+     * Neon Tokyo OS: whether a result is out at home yet, for its poster's chip
+     * ([com.lumera.app.os.OsComingSoon.searchChips]); only titles of this year and on are asked.
+     */
+    suspend fun notOutOf(item: com.lumera.app.data.model.stremio.MetaItem) {
+        if (!com.lumera.app.os.NeonOs.active || (item.type != "movie" && item.type != "series")) return
+        val chips = com.lumera.app.os.OsComingSoon.searchChips
+        if (chips.containsKey(item.id)) return
+        val year = item.releaseInfo?.take(4)?.toIntOrNull() ?: return
+        if (year < java.time.LocalDate.now().year) return
+        val day = item.released?.takeIf { it.length >= 10 } ?: runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                val mediaType = tmdbIds.normalizeMediaType(item.type)
+                val id = tmdbIds.ensureTmdbId(item.id, mediaType) ?: return@withTimeoutOrNull null
+                tmdbMetadata.fetchEnrichment(id, mediaType)?.releaseInfo
+            }
+        }.getOrNull()
+        val chip = com.lumera.app.os.OsComingSoon.rowChip(day, film = item.type == "movie").orEmpty()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { chips[item.id] = chip }
+        if (chip.isNotEmpty()) android.util.Log.i("OsSearch", "not out: ${item.name} · $chip")
+    }
+
+    suspend fun ageOf(item: com.lumera.app.data.model.stremio.MetaItem) {
+        if (!com.lumera.app.os.NeonOs.active || (item.type != "movie" && item.type != "series")) return
+        if (com.lumera.app.ui.home.OsHomeSeasons.ages.containsKey(item.id)) return
+        val age = runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                val mediaType = tmdbIds.normalizeMediaType(item.type)
+                val id = tmdbIds.ensureTmdbId(item.id, mediaType) ?: return@withTimeoutOrNull null
+                tmdbMetadata.fetchEnrichment(id, mediaType)?.ageRating?.trim().orEmpty()
+            }
+        }.getOrNull() ?: return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            com.lumera.app.ui.home.OsHomeSeasons.ages[item.id] = age
+        }
+    }
 
     /**
      * The best match whole, as its title page reads it: a search catalog's item is often only a
@@ -32,9 +74,24 @@ class SearchViewModel @Inject constructor(
             kotlinx.coroutines.withTimeoutOrNull(6_000L) { repository.resolveMetaDetails(item.type, item.id) }
         }.getOrNull() ?: return item
         if (meta.id != item.id && meta.name.isBlank()) return item
+        // (OS: the genres TMDB gives, as the title page shows them: the add-on's page was the
+        // catalog's own and still called Dune "Action" where its title page says "Science
+        // Fiction", critic film round 60)
+        val tmdbGenres = if (!com.lumera.app.os.NeonOs.active || (item.type != "movie" && item.type != "series")) null
+            else runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                    val mediaType = tmdbIds.normalizeMediaType(item.type)
+                    val id = tmdbIds.ensureTmdbId(item.id, mediaType) ?: return@withTimeoutOrNull null
+                    tmdbMetadata.fetchEnrichment(id, mediaType)?.genres
+                }
+            }.getOrNull()?.takeIf { it.isNotEmpty() }
         return item.copy(
             description = item.description?.takeIf { it.isNotBlank() } ?: meta.description,
-            genres = item.genres?.takeIf { it.isNotEmpty() } ?: meta.genres,
+            // (OS: the page's own genres first, as the title page reads them: the catalog that
+            // found it called Dune "Action" where its page says "Science Fiction", critic film
+            // round 58)
+            genres = if (com.lumera.app.os.NeonOs.active) tmdbGenres ?: meta.genres?.takeIf { it.isNotEmpty() } ?: item.genres
+                else item.genres?.takeIf { it.isNotEmpty() } ?: meta.genres,
             imdbRating = item.imdbRating?.takeIf { it.isNotBlank() } ?: meta.imdbRating,
             runtime = item.runtime?.takeIf { it.isNotBlank() } ?: meta.runtime,
             logo = item.logo?.takeIf { it.isNotBlank() } ?: meta.logo,
