@@ -47,6 +47,8 @@ internal class OverlayWindow(
     private val onKey: ((android.view.KeyEvent) -> Boolean)? = null,
     /** With [onKey]: the window has the focus, so keys no longer go to the app under it. */
     private val onFocused: () -> Unit = {},
+    /** Where the content sits in its window (the top right by default, as the banners). */
+    private val align: Alignment = Alignment.TopEnd,
     private val content: @Composable (shown: Boolean) -> Unit
 ) : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
@@ -75,7 +77,7 @@ internal class OverlayWindow(
             // Right-aligned in a window as wide as the screen: a window that wraps its content is
             // measured at the narrow dialog width first, which squeezed the HUD's chips
             setContent {
-                Box(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { content(shown.value) }
+                Box(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentAlignment = align) { content(shown.value) }
             }
         }
         // (a window worked with a controller: its keys to [onKey] before anything else sees them)
@@ -156,6 +158,7 @@ internal class OverlayWindow(
     companion object {
         const val RIGHT = Gravity.END or Gravity.CENTER_VERTICAL
         const val TOP_RIGHT = Gravity.END or Gravity.TOP
+        const val TOP_LEFT = Gravity.START or Gravity.TOP
         const val FULL = Gravity.FILL
     }
 }

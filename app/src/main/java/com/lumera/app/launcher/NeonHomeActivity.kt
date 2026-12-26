@@ -125,6 +125,8 @@ class NeonHomeActivity : ComponentActivity() {
         // screen-sharing and Cast receivers (the TCL is the screen itself, and Google TV's own
         // Chromecast takes the phone's Cast)
         if (com.lumera.app.os.NeonOs.box) {
+            // (the bass mode's chord card stays off Home: the Today card says the chord there)
+            com.lumera.app.jam.JamSongHud.homeInFront = true
             com.lumera.app.os.HdmiModeOwner.home(this)
             // A mode picked in the Control Center's Picture page shows at once behind it
             com.lumera.app.os.DisplayPrefs.onChange = { runOnUiThread { com.lumera.app.os.HdmiModeOwner.home(this) } }
@@ -163,6 +165,7 @@ class NeonHomeActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         com.lumera.app.os.DisplayPrefs.onChange = null
+        if (com.lumera.app.os.NeonOs.box) com.lumera.app.jam.JamSongHud.homeInFront = false
     }
 
     override fun onStop() {

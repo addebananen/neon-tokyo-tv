@@ -1,0 +1,297 @@
+# Neon Tokyo OS 4K pass, part j: the bass & guitar mode (com.lumera.app.jam) and Bass Dojo (the
+# bass thread's own part). os-4k.sh sources this for part j after its setup (the emulator at
+# 3840x2160 and density 640, the app installed with its permissions, the log cleared); its helpers
+# (shot, fail, glass_caught_up) and $OUT/$PKG are set.
+# The emulator has no sound card and no sound (-noaudio): the engine runs on its own clock
+# (`--es jam sim`) with its test bass as the instrument, through the same amps, pedals and guard.
+step=200
+j_log="$OUT/jam.txt"
+: > "$j_log"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 14
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+for _ in $(seq 1 30); do adb logcat -d -s NeonOverlay:I | grep -q Connected && break; sleep 1; done
+sleep 3
+
+jam() { adb shell am broadcast -a com.neontokyo.os.JAM "$@" > /dev/null 2>&1; }
+j_drawn() { adb logcat -d -s JamPanel:I | grep -c "drawn"; }
+# Plain screencaps (a uiautomator dump takes Accessibility over and drops the overlay service)
+# (never over the "isn't responding" dialog the slow software GPU brings now and then: the watcher
+# answers it with Wait, the shot waits for that and for the screen to draw again)
+j_anr() { adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; }
+j_shot() {
+  step=$((step + 1))
+  if j_anr; then for _ in $(seq 1 30); do j_anr || break; sleep 2; done; sleep 5; echo "step $1 waited for an ANR dialog"; fi
+  adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"
+}
+# a shot at once, no ANR check first (for what lasts only a moment: a banner, a wrong note)
+j_now() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+# the panel opened fresh, then shot once drawn and the glass caught up
+j_open() { local d0; d0=$(j_drawn); jam --es jam panel "$@"; for _ in $(seq 1 40); do [ "$(j_drawn)" -gt "$d0" ] && break; sleep 0.5; done; sleep 8; glass_caught_up 20 > /dev/null || true; }
+j_close() { jam --es jam close; sleep 3; }
+# a page or a line in focus inside the open panel; the software GPU takes a while to draw it
+j_show() { jam "$@"; sleep 7; }
+# the song line in a new state (focus, the switch): until the panel says it is drawn so
+j_song() { local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn song $want"); jam "$@"; for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn song $want")" -gt "$d0" ] && break; sleep 0.5; done; sleep 2; glass_caught_up 20 > /dev/null || true; }
+# another page: until the panel says that page is drawn, then the glass
+j_page() {
+  local want=$1 d0; shift; d0=$(adb logcat -d -s JamPanel:I | grep -c "drawn $want"); jam "$@"
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn $want")" -gt "$d0" ] && break; sleep 0.5; done
+  # (asked again when it never said so: run 816 shot the Amp page where Output was asked)
+  if [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn $want")" -le "$d0" ]; then
+    echo "  ($want not drawn: asked again)"; jam "$@"
+    for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn $want")" -gt "$d0" ] && break; sleep 0.5; done
+  fi
+  sleep 8; glass_caught_up 20 > /dev/null || true
+}
+cc_drawn() { adb logcat -d -s ControlCenter:I | grep -c "drawn"; }
+# the Control Center's front page, asked again if a broadcast came while the service was binding
+cc_open() {
+  local d0; d0=$(cc_drawn)
+  adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:main > /dev/null 2>&1
+  for _ in $(seq 1 40); do [ "$(cc_drawn)" -gt "$d0" ] && break; sleep 0.5; done
+  if [ "$(cc_drawn)" -le "$d0" ]; then
+    adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:main > /dev/null 2>&1
+    for _ in $(seq 1 40); do [ "$(cc_drawn)" -gt "$d0" ] && break; sleep 0.5; done
+  fi
+}
+
+# The engine is there (the library loaded, the modes read from it)
+for _ in $(seq 1 20); do adb logcat -d -s NeonJam:* | grep -q . && break; sleep 1; done
+adb logcat -d -s NeonJam:* | head -n 20 >> "$j_log"
+grep -q "no engine" "$j_log" && fail "bass mode: the engine's library didn't load: $(grep "no engine" "$j_log" | head -1)"
+
+# Plays (the demo bass): a banner says so (the mode, briefly), Home's Today row gets the bass card
+b_drawn() { adb logcat -d -s OsBanner:I | grep -c "drawn"; }
+# (a banner is shot once the OS says it is drawn all the way in)
+# (shot ($2) the moment it is drawn: a banner holds 3.4 s, and the ANR check and the log dump
+# before a shot took longer than that on the 4K emulator: run 401 drew it and shot Home alone)
+b_wait() {
+  local b0=$1
+  for _ in $(seq 1 120); do [ "$(b_drawn)" -gt "$b0" ] && break; sleep 0.25; done
+  # (the 4K emulator puts a frame on the screen seconds after it is drawn: the Home & Control
+  # Center part shoots its banners 5 s after "drawn", and catches them)
+  sleep 5
+  [ -n "${2:-}" ] && j_shot "$2"
+  # (what the banner did, for the record: shown, drawn, waiting its turn, or a failure)
+  { echo "=== $(date +%T)"; adb logcat -d -s OsBanner:* JamWidgets:* OverlayWindow:* | tail -n 12; } >> "$OUT/jam-banner.txt"
+  [ "$(b_drawn)" -gt "$b0" ] || echo "::warning::a bass banner was never drawn"
+}
+b0=$(b_drawn)
+# (the banners hold 25 s for these pictures: reading the log took longer than their 2-3 s)
+jam --ei bannerhold 25000 --es mode bass:2 --es jam sim
+b_wait "$b0" jam-banner-live
+# (until the long-held banner has gone again)
+sleep 20
+# (plain screencaps all through: a uiautomator dump would drop the overlay service)
+j_shot jam-home-today
+# The song's chords (the music app's chord view): a demo song (C Am F G, 2 s each) in the ear YouTube's
+# sound reaches; its chord in a corner card over the screen, on Home's card and the Control Center's tile
+# (Home's Today card says the chord itself; the corner card shows over an app, here YouTube)
+jam --es song demo
+for _ in $(seq 1 40); do adb logcat -d -s JamSong:I | grep -q "chord" && break; sleep 0.5; done
+sleep 8
+j_shot jam-home-chord
+# (on the box the card keeps off YouTube's own pages and shows over a video or Now Playing; this
+# emulator plays no video, so the card is asked over YouTube's home page for the picture)
+jam --es song pages
+sleep 1
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1
+for _ in $(seq 1 40); do adb logcat -d -s JamSongHud:I | grep -q "shown" && break; sleep 0.5; done
+sleep 10
+j_shot jam-song-hud
+sleep 4
+j_shot jam-song-hud2
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 8
+# the banner when a sound card is plugged in
+b0=$(b_drawn)
+jam --es banner card
+b_wait "$b0" jam-banner-card
+jam --ei bannerhold 0
+sleep 5
+adb logcat -d -s NeonJam:I | grep -q "simulated" || fail "bass mode: the demo never started"
+
+# The Control Center: the bass tile under Now Playing, live (one opening unshot first, as the
+# main pass does: the first can say drawn and still not be on the screen)
+cc_open; sleep 4
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show off > /dev/null 2>&1
+sleep 3
+cc_open
+sleep 13
+glass_caught_up 20 > /dev/null || true
+j_shot jam-cc-tile
+adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show off > /dev/null 2>&1
+sleep 3
+
+# The panel: the modes with their number keys, the meter, the tuner, the pedals, the levels
+j_open
+j_shot jam-panel-bass
+# the song line in focus (its chord, the key, the root on the neck), then its switch off: the tuner again
+j_song "focused chords on" --es page main --ei focus 1
+j_shot jam-panel-song
+j_song "focused chords off" --es chords off
+j_shot jam-panel-chords-off
+j_song "focused chords on" --es chords on
+# (Fuzz chosen and in focus: until it has turned into the plate)
+f0=$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")
+jam --es mode bass:7 --es page main --ei focus 2
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")" -gt "$f0" ] && break; sleep 0.5; done
+# (asked again when it never said so: run 816 shot the grid still on Warm under a Fuzz header)
+if [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")" -le "$f0" ]; then
+  echo "  (Fuzz not drawn: asked again)"; jam --es page main --ei focus 2
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn mode Fuzz")" -gt "$f0" ] && break; sleep 0.5; done
+fi
+# (the white plate is glass: it lags the drawing a moment, so until the glass has caught up;
+# runs 816 and 818 still shot the grid a step behind the header, so a longer settle)
+sleep 2; glass_caught_up 20 > /dev/null || true
+sleep 8
+j_shot jam-panel-bass-fuzz
+# (the first pedal in focus: until it has turned into the plate)
+p0=$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")
+jam --es page main --ei focus 3
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")" -gt "$p0" ] && break; sleep 0.5; done
+sleep 2; glass_caught_up 20 > /dev/null || true
+j_shot jam-panel-pedals
+j_page Amp --es page amp --ei focus 1
+j_shot jam-panel-amp
+j_page Output --es page output --ei focus 1
+j_shot jam-panel-output
+# A warning: the guard caught a loop (the panel says what it did, in the tuner's place)
+j_page Main --es page main --ei focus 2 --es problem feedback
+j_shot jam-panel-feedback
+j_show --es problem off
+j_close
+
+# The guitar: its own ten modes and pedals
+jam --es mode guitar:8 --es jam guitar-sim
+sleep 4
+j_open
+j_shot jam-panel-guitar
+j_close
+
+# Stopped: the card and the tile say it is ready, not live (and the song's ear stops listening)
+jam --es song off
+# (the song's lines kept now, before the Dojo's long run pushes them out of the log)
+adb logcat -d -s JamSong:* JamSongHud:* > "$OUT/jam-song.txt"
+jam --es jam stop
+sleep 4
+jam --es mode bass:2
+
+# Bass Dojo: its own app on Home's row, then the app itself, every lesson kind played by the demo
+# bass (no sound card here: the engine's own clock, the test source playing the notes asked)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 8
+# (its tile is the row's last, after the four favourites: the focus walks to it, a press or two
+# more stay on it; slow enough that the tiles passed have settled back, and the focus lands)
+for _ in 1 2 3 4 5 6 7; do adb shell input keyevent 22; sleep 2; done
+sleep 9
+j_shot dojo-home-tile
+dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /dev/null 2>&1; }
+# a Dojo in use: some stars, 240 XP (the first lesson's XP takes it to the yellow belt)
+# (through the DUMP-protected debug broadcast; "saves": the demo's results are kept for these pictures)
+jam --es dojo "'fresh;saves;xp:240;stars:notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1'"
+sleep 2
+# (it opens on Continue: the next lesson, one press away)
+dojo --es open home --ei focus -1
+sleep 12
+j_shot dojo-home
+dojo --es open home --ei focus 2
+sleep 6
+j_shot dojo-home-groove
+dojo --es open levels --es skill notes --ei level 2
+sleep 6
+j_shot dojo-levels
+# the Dojo's log lines so far that say $1 (the waits below count from them)
+d_count() { adb logcat -d -s BassDojo:I | grep -c "$1"; }
+# wait (up to $2 s) for one more log line saying $1 than there were ($3)
+d_wait() { for _ in $(seq 1 $(( $2 * 4 ))); do [ "$(d_count "$1")" -gt "$3" ] && return 0; sleep 0.25; done; echo "WARN: no '$1' from the Dojo" >> "$j_log"; return 1; }
+# Find the note, level 3 (all four strings): the question, a hit, a wrong note, the result
+w0=$(d_count "wrong ")
+# (the wrong note held 7 s for its picture: a frame a second, and the log read takes seconds)
+jam --ei bannerhold 7000
+dojo --es open lesson --es skill notes --ei level 2
+sleep 3
+j_shot dojo-note-ready
+j_shot dojo-note-play
+# (the demo slips on the third note: the wrong one, said on the neck and under it for 2.4 s)
+d_wait "wrong " 25 "$w0" && sleep 2.5
+j_now dojo-note-wrong
+jam --ei bannerhold 0
+for _ in $(seq 1 40); do adb logcat -d -s BassDojo:I | grep -q "result" && break; sleep 1; done
+# (once its stars have all landed: the software GPU draws slowly)
+for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -q "stars landed" && break; sleep 0.5; done
+sleep 3
+j_shot dojo-note-result
+# Groove, the rock groove at 90: the count-in, the highway mid-bar, the result
+c0=$(d_count "groove count"); b2=$(d_count "groove bar 2"); b4=$(d_count "groove bar 4")
+dojo --es open lesson --es skill groove --ei level 2
+# (one frame a second here: the count's beats can skip one, so the first that comes; the screen
+# shows a frame or two late)
+d_wait "groove count" 25 "$c0" && sleep 1
+j_shot dojo-groove-count
+d_wait "groove bar 2" 20 "$b2" && sleep 1
+j_shot dojo-groove-play
+d_wait "groove bar 4" 20 "$b4" && sleep 0.5
+j_shot dojo-groove-play2
+for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -c "result" | grep -q 2 && break; sleep 1; done
+for _ in $(seq 1 30); do [ "$(adb logcat -d -s BassDojo:I | grep -c "stars landed")" -ge 2 ] && break; sleep 0.5; done
+sleep 3
+j_shot dojo-groove-result
+# Root grooves: the chord, the root, in time
+dojo --es open lesson --es skill roots --ei level 0
+sleep 9
+j_shot dojo-roots-play
+# Scales: the map first, the degrees and the steps
+dojo --es open lesson --es skill scales --ei level 0
+sleep 9
+j_shot dojo-scale-play
+# a number key picks another bass sound: the Dojo says it at the bottom (not the OS banner over its score)
+# (held 10 s for the picture; the 4K emulator's screen shows a frame or two late)
+jam --ei bannerhold 10000
+t0=$(adb logcat -d -s BassDojo:I | grep -c "tone said")
+adb shell input keyevent 10
+for _ in $(seq 1 30); do [ "$(adb logcat -d -s BassDojo:I | grep -c "tone said")" -gt "$t0" ] && break; sleep 0.3; done
+sleep 2
+j_shot dojo-tone
+jam --ei bannerhold 0
+# Echo the bass: listen, then play it back
+dojo --es open lesson --es skill echo --ei level 2
+sleep 10
+j_shot dojo-echo-play
+# Tune up: the needle, then every string in tune
+t0=$(d_count "all in tune")
+dojo --es open tuner
+sleep 7
+j_shot dojo-tuner
+# (the demo tunes the four strings in about 18 s: then the next step, said under it)
+d_wait "all in tune" 35 "$t0" && sleep 4
+adb logcat -d -s BassDojo:I | grep "tuned " | tail -4 >> "$j_log"
+j_shot dojo-tuner-done
+# Play in sync: Home's last card, the clicks plucked (the demo bass about 90 ms late, as a TV
+# would let it be heard), then the delay measured
+dojo --es open home --ei focus 9
+sleep 6
+j_shot dojo-home-sync
+dojo --es open sync
+sleep 8
+j_shot dojo-sync-play
+sleep 10
+j_shot dojo-sync-done
+adb logcat -d -s BassDojo:* | tail -n 30 >> "$j_log"
+adb logcat -d -s BassDojo:I | grep -q "play notes 3" || fail "Bass Dojo: the note lesson never started"
+grep -q "BassDojo.*result" "$j_log" || fail "Bass Dojo: no lesson reached its result"
+grep -q "BassDojo.*sync" "$j_log" || fail "Bass Dojo: Play in sync never opened"
+
+adb logcat -d -s NeonJam:* JamPanel:* JamWidgets:* JamDebug:* | tail -n 60 >> "$j_log"
+tail -n 24 "$OUT/jam-song.txt" >> "$j_log"
+grep -q "JamPanel.*open" "$j_log" || fail "bass mode: the panel never opened"
+grep -q "JamPanel.*drawn" "$j_log" || fail "bass mode: the panel was never drawn"
+# the demo song is C Am F G: its chords heard, and the switch turned them off and on
+for want in "chord C" "chord Am" "chord F" "chord G"; do
+  grep -q "JamSong.*$want\b" "$OUT/jam-song.txt" || fail "song chords: never heard $want in the demo song"
+done
+grep -q "JamSong.*chords off" "$OUT/jam-song.txt" || fail "song chords: the switch never turned them off"
+grep -q "JamSongHud.*shown" "$OUT/jam-song.txt" || fail "song chords: the corner card never showed"
+cat "$j_log" | tail -n 30

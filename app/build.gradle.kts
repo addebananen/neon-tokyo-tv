@@ -37,6 +37,8 @@ android {
         // The fonts lie in the APK as they are, so Android maps them from the file: the emoji font
         // (10 MB) unpacked stood on the Java heap for good (the speed critic, round 21)
         androidResources { noCompress += "ttf" }
+        // the bass & guitar mode's sound engine (native/neon-jam, built by the CI into here)
+        sourceSets["main"].jniLibs.srcDir("src/os/jniLibs")
     }
     // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
     // Google TV app gets src/tv/java's stand-ins that say there is none
@@ -58,6 +60,8 @@ android {
         // too now (NeonOs.lite), so both start the same way
         resValue("bool", "nt_home_no_preview", "true")
         resValue("color", "nt_home_cover", "#FF040A14")
+        // Neon Tokyo OS: the bass & guitar mode and Bass Dojo (com.lumera.app.jam, .dojo) exist only there
+        resValue("bool", "nt_os_jam", "$neonOs")
         minSdk = 26
         targetSdk = 34
         // CI passes -PntVersionCode / -PntVersionName so every build is a new, updatable release

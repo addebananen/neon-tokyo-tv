@@ -1,0 +1,584 @@
+package com.lumera.app.dojo
+
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.lumera.app.jam.Jam
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+/**
+ * One lesson being played: the questions, what was heard, the combo and the score. The screen
+ * draws its state; [tick] runs every frame with what the ear heard.
+ */
+internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boolean) {
+    val level: Level get() = skill.levels[index]
+    protected val r = Random(SystemClock.uptimeMillis())
+
+    var combo by mutableIntStateOf(0)
+        protected set
+    var bestCombo by mutableIntStateOf(0)
+        protected set
+    var points by mutableIntStateOf(0)
+        protected set
+    /** The last judgement, and when (for its pop). */
+    var judge by mutableStateOf<Judge?>(null)
+        protected set
+    var judgeAt by mutableLongStateOf(0L)
+        protected set
+    var done by mutableStateOf(false)
+        protected set
+    var result by mutableStateOf<DojoProgress.Result?>(null)
+        protected set
+
+    abstract val accuracy: Float
+    /** What the run says to practise (the notes missed most, the bar furthest off the beat), or null. */
+    open val practise: String? get() = null
+    abstract fun start()
+    abstract fun tick(onsets: List<Onset>, notes: List<Heard>)
+    open fun key(code: Int): Boolean = false
+    open fun stop() {}
+
+    protected fun judged(j: Judge) {
+        judge = j
+        judgeAt = SystemClock.uptimeMillis()
+        if (j == Judge.Miss || j == Judge.Wrong) {
+            combo = 0
+            DojoSound.play(DojoSound.Fx.Miss)
+        } else {
+            combo++
+            bestCombo = maxOf(bestCombo, combo)
+            DojoSound.hit(combo, j == Judge.Perfect)
+        }
+        points += j.points + (if (j.points > 0) minOf(combo, 20) * 5 else 0)
+    }
+
+    open fun starsFor(a: Float): Int = when {
+        a >= 0.95f -> 3
+        a >= 0.8f -> 2
+        a >= 0.6f -> 1
+        else -> 0
+    }
+
+    protected fun finish() {
+        if (done) return
+        stop()
+        val a = accuracy
+        val s = starsFor(a)
+        // (a demo, the Dojo playing itself with no sound card, earns nothing: it shows what it would)
+        result = if (demo && !DojoProgress.demoSaves) DojoProgress.preview(skill.id, index, s, bestCombo)
+        else DojoProgress.finish(skill.id, index, s, a, bestCombo)
+        android.util.Log.i("BassDojo", "result ${skill.id} ${index + 1}: $s stars, ${(a * 100).toInt()} %, combo $bestCombo, +${result?.xp} XP${if (result?.beltUp == true) ", new belt" else ""}")
+        done = true
+    }
+
+    /** Engine frames in [ms] from now. */
+    protected fun framesIn(ms: Float): Long = Jam.frame() + (ms * Jam.sampleRate() / 1000f).toLong()
+}
+
+/**
+ * The note lessons: find a note, the whole neck, scales and arpeggios, play by ear, echo. Each
+ * question is a few notes to play in order; a wrong note is shown and the same note asked again.
+ */
+internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skill, index, demo) {
+    enum class Phase { Ready, Listen, Play, Between }
+
+    val questions = ArrayList<Theory.Question>()
+    /** Questions that show the map (learning) before those from memory. */
+    private val learnCount: Int
+    var q by mutableIntStateOf(0)
+        private set
+    var t by mutableIntStateOf(0)
+        private set
+    var phase by mutableStateOf(Phase.Ready)
+        private set
+    /** The last note played that wasn't the one asked (shown on the neck and in words). */
+    var wrong by mutableStateOf<Heard?>(null)
+        private set
+    var wrongAt by mutableLongStateOf(0L)
+        private set
+    /** Notes played right in this question, in order (lit on the neck). */
+    val played = mutableStateListOf<Int>()
+    var hits by mutableIntStateOf(0)
+        private set
+    var misses by mutableIntStateOf(0)
+        private set
+    /** For the timed level: how much of this note's time is left, 1..0. */
+    var clock by mutableFloatStateOf(1f)
+        private set
+    private var askedAt = 0L
+    var phaseAt = 0L
+        private set
+    private var missedThis = false
+    private var demoQueued = -1
+    val game = level.game
+    val bpm = 92f
+
+    init {
+        val g = game
+        var last: Int? = null
+        when (g) {
+            is Game.Fret -> repeat(8) {
+                val qq = Theory.fretQuestion(r, g.strings, g.frets, g.naturals, last)
+                last = qq.targets.first().pc
+                questions += qq
+            }
+            is Game.Neck -> {
+                val (learn, test) = Theory.neckTargets(r, g.strings, g.all, g.across, null)
+                // (the learning pass is a short walk up the string with the map; then from memory)
+                val walk = learn.filter { it.f <= 12 }.take(8)
+                for (s in walk) questions += neckQuestion(s, true, g.seconds)
+                for (s in test.take(if (g.across) 16 else 10)) questions += neckQuestion(s, false, g.seconds)
+            }
+            is Game.Pattern -> {
+                var lastRoot: Int? = null
+                repeat(4) {
+                    val qq = Theory.patternQuestion(r, g.scales, g.chords, lastRoot, nth = if (index == 0) it else null)
+                    lastRoot = qq.targets.first().midi
+                    questions += qq
+                }
+            }
+            is Game.EarBass -> repeat(4) { questions += Theory.earBassQuestion(r, g.degs, g.keys, g.bass, g.first) }
+            is Game.Echo -> repeat(4) { questions += Theory.echoQuestion(r, g.pool, g.len, g.minor, g.anyStart, g.step) }
+            else -> {}
+        }
+        learnCount = when (g) {
+            is Game.Neck -> questions.count { it.map != null }
+            is Game.Pattern -> 1
+            else -> 0
+        }
+    }
+
+    private fun neckQuestion(s: Theory.Spot, learn: Boolean, seconds: Float) = Theory.Question(
+        "Whole neck", "Play ${s.name} on the ${Theory.STRING_NAMES[s.s]} string",
+        listOf(Theory.Target(Theory.pc(s.midi), s.name, s.midi, s)), listOf(s.s), 0..Theory.FRETS,
+        map = if (learn) listOf(s) else null, seconds = seconds
+    )
+
+    /** How long a wrong note is shown (longer only for the CI's pictures, the jam debug's bannerhold). */
+    val wrongMs: Long get() = maxOf(2_400L, com.lumera.app.jam.JamWidgets.ciHoldMs)
+
+    val question: Theory.Question? get() = questions.getOrNull(q)
+    val target: Theory.Target? get() = question?.targets?.getOrNull(t)
+    /** Whether the neck shows where the notes are (learning) or not (from memory). */
+    val showMap: Boolean get() = q < learnCount || (game is Game.Fret && phase == Phase.Between)
+    val listens: Boolean get() = phase == Phase.Play
+
+    override val accuracy: Float get() = if (hits + misses == 0) 0f else hits.toFloat() / (hits + misses)
+
+    /** Each note missed, said with its place where the lesson knows it, and how often. */
+    private val missed = LinkedHashMap<String, Int>()
+
+    private fun missedNow() {
+        val tg = target ?: return
+        val sp = tg.spot
+        val k = if (sp != null && (game is Game.Fret || game is Game.Neck)) "${tg.name} on the ${Theory.STRING_NAMES[sp.s]} string" else tg.name
+        missed[k] = (missed[k] ?: 0) + 1
+    }
+
+    override val practise: String?
+        get() = missed.entries.sortedByDescending { it.value }.take(2).takeIf { it.isNotEmpty() }
+            ?.joinToString(" · ", prefix = "Tip · these slipped: ") { (k, n) -> if (n > 1) "$k ×$n" else k }
+
+    override fun start() {
+        phase = Phase.Ready
+        phaseAt = SystemClock.uptimeMillis()
+    }
+
+    private fun ask() {
+        val qq = question ?: return finish()
+        t = 0
+        played.clear()
+        wrong = null
+        missedThis = false
+        if (qq.play.isNotEmpty()) {
+            phase = Phase.Listen
+            phaseAt = SystemClock.uptimeMillis()
+            DojoSound.perform(qq.play, bpm) {
+                if (phase == Phase.Listen) toPlay()
+            }
+        } else toPlay()
+    }
+
+    private fun toPlay() {
+        phase = Phase.Play
+        phaseAt = SystemClock.uptimeMillis()
+        askedAt = phaseAt
+        clock = 1f
+    }
+
+    override fun tick(onsets: List<Onset>, notes: List<Heard>) {
+        val now = SystemClock.uptimeMillis()
+        when (phase) {
+            Phase.Ready -> if (now - phaseAt > 1_600) ask()
+            Phase.Between -> if (now - phaseAt > 750) { q++; if (q >= questions.size) finish() else ask() }
+            Phase.Listen -> {}
+            Phase.Play -> {
+                if (demo) autoplay()
+                for (n in notes) heard(n)
+                val qq = question
+                if (phase == Phase.Play && qq != null && qq.seconds > 0f) {
+                    clock = 1f - (now - askedAt) / (qq.seconds * 1000f)
+                    if (clock <= 0f) {
+                        // out of time: a miss, and on to the next
+                        misses++
+                        missedNow()
+                        judged(Judge.Miss)
+                        phase = Phase.Between
+                        phaseAt = now
+                    }
+                }
+            }
+        }
+    }
+
+    private fun heard(n: Heard) {
+        val tg = target ?: return
+        if (Theory.pc(n.midi) == tg.pc) {
+            played += n.midi
+            hits++
+            val fast = SystemClock.uptimeMillis() - askedAt < 3_000
+            judged(if (!missedThis && fast) Judge.Perfect else Judge.Nice)
+            wrong = null
+            askedAt = SystemClock.uptimeMillis()
+            if (t + 1 >= (question?.targets?.size ?: 0)) {
+                phase = Phase.Between
+                phaseAt = SystemClock.uptimeMillis()
+            } else t++
+        } else {
+            // (the note just asked for before this one, still ringing or played again: not wrong)
+            if (t > 0 && Theory.pc(n.midi) == question?.targets?.getOrNull(t - 1)?.pc) return
+            misses++
+            missedNow()
+            missedThis = true
+            wrong = n
+            wrongAt = SystemClock.uptimeMillis()
+            judged(Judge.Wrong)
+            android.util.Log.i("BassDojo", "wrong ${Theory.pcName(n.midi)}, asked ${target?.name}")
+        }
+    }
+
+    /** The demo plays the answers itself (with one slip, so the picture shows what a miss does). */
+    private fun autoplay() {
+        if (demoQueued == q * 100 + t) return
+        demoQueued = q * 100 + t
+        val tg = target ?: return
+        val slip = q == 2 && t == 0
+        val gap = if ((question?.targets?.size ?: 1) > 1) 520f else 1_100f
+        if (slip) Jam.testNote((tg.midi + 2).toFloat(), framesIn(gap))
+        // (after the slip, a moment to see what a wrong note does before the right one comes)
+        Jam.testNote(tg.midi.toFloat(), framesIn(if (slip) gap + (wrongMs - 200L).toFloat() else gap))
+    }
+
+    override fun key(code: Int): Boolean {
+        // Up (or play/pause) plays the question again
+        if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY) {
+            val qq = question ?: return false
+            if (qq.play.isNotEmpty() && phase == Phase.Play) {
+                DojoSound.perform(qq.play, bpm * 0.85f)
+                return true
+            }
+        }
+        return false
+    }
+
+    override fun stop() { DojoSound.stop(); if (demo) Jam.testClear() }
+}
+
+/**
+ * The groove lessons: the engine's click, one bar to count in, then hits judged against the
+ * click to the millisecond (the sound card's round trip taken out). In Root grooves each hit
+ * must also be the chord's root (or fifth).
+ */
+internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skill, index, demo) {
+    class Hit(val beat: Float, val pc: Int?, val label: String?, val chord: String?) {
+        var judge by mutableStateOf<Judge?>(null)
+        var errMs by mutableFloatStateOf(0f)
+        var onset = -1L
+    }
+
+    val bpm: Float
+    val bars: Int
+    val hits = ArrayList<Hit>()
+    /** The bars' chords (Root grooves) or null. */
+    val chart: List<Theory.GrooveBar>?
+    var beatNow by mutableFloatStateOf(-1f)
+        private set
+    var started by mutableStateOf(false)
+        private set
+    /** Average timing of the hits, ms (positive: late). */
+    var meanMs by mutableFloatStateOf(0f)
+    /** How far the notes' timing spread round that mean (ms, one standard deviation). */
+    var spreadMs by mutableFloatStateOf(0f)
+        private set
+    private var startAt = 0L
+    private var lastKick = 0L
+
+    /** The lesson can't start: the engine isn't playing (the screen says why). */
+    var waiting by mutableStateOf(false)
+        private set
+    private val leak = ClickLeak()
+    /** The sound card's adapter leaks the click into its input (left out; the screen says so). */
+    var leaking by mutableStateOf(false)
+        private set
+    private var queued = false
+    private var counted = -1
+    private var barSaid = 0
+
+    init {
+        when (val g = level.game) {
+            is Game.Groove -> {
+                bpm = g.bpm; bars = g.bars; chart = null
+                val pat = Theory.RHYTHMS.getValue(g.pattern)
+                for (b in 0 until bars) for (h in pat) hits += Hit(4f + b * 4 + h, null, null, null)
+            }
+            is Game.Roots -> {
+                val ch = Theory.chartOf(g.key, g.degs + g.degs, g.perBar)
+                bpm = g.bpm; bars = g.degs.size * 2; chart = ch
+                for (b in 0 until bars) {
+                    val bar = ch[b]
+                    g.hits.forEachIndexed { i, h ->
+                        // (the bar's notes over its hits: root first, then the fifth from the middle)
+                        val k = if (g.perBar.size > 1) (i * g.perBar.size / g.hits.size) else 0
+                        hits += Hit(4f + b * 4 + h, bar.pcs[k], bar.labels[k], bar.name)
+                    }
+                }
+            }
+            else -> { bpm = 90f; bars = 4; chart = null }
+        }
+    }
+
+    val lastBeat: Float get() = 4f + bars * 4
+
+    override val practise: String?
+        get() {
+            // by bar: its notes missed, and how far its notes were off the beat on average
+            val byBar = hits.groupBy { ((it.beat - 4f) / 4f).toInt() + 1 }
+            val missedBar = byBar.maxByOrNull { (_, hs) -> hs.count { it.judge == Judge.Miss } }
+            val nMissed = missedBar?.value?.count { it.judge == Judge.Miss } ?: 0
+            if (nMissed > 0) return "Tip · bar ${missedBar!!.key} needs another go: ${if (nMissed == 1) "a note" else "$nMissed notes"} missed"
+            val off = byBar.mapValues { (_, hs) -> hs.filter { it.judge != null && it.judge != Judge.Miss }.map { it.errMs }.takeIf { it.isNotEmpty() }?.average()?.toFloat() ?: 0f }
+            val worst = off.maxByOrNull { abs(it.value) } ?: return null
+            return if (abs(worst.value) >= 15f) "Tip · bar ${worst.key} ran ${abs(worst.value).roundToInt()} ms ${if (worst.value > 0) "late" else "early"}" else null
+        }
+    /** Notes played where the groove has none (muted strums between the beats count too). */
+    var extras by mutableIntStateOf(0)
+        private set
+    override val accuracy: Float get() = if (hits.isEmpty()) 0f else hits.sumOf { it.judge?.points ?: 0 } / (100f * (hits.size + extras))
+
+    override fun starsFor(a: Float): Int = when {
+        a >= 0.9f -> 3
+        a >= 0.75f -> 2
+        a >= 0.55f -> 1
+        else -> 0
+    }
+
+    override fun start() {
+        startAt = SystemClock.uptimeMillis()
+        // (the output's measured delay: the demo bass plays on the engine's own clock, none)
+        DojoClick.shiftFrames = if (demo) 0L else DojoSync.shiftFrames()
+        DojoClick.start(bpm)
+    }
+
+    private val windowMs: Float get() = minOf(140f, 60_000f / bpm * 0.3f)
+
+    /** How loud the notes played on the groove were (dB). */
+    private val hitDb = ArrayList<Float>()
+
+    /**
+     * A sound far quieter than the notes played (18 dB under their median): a string ringing on
+     * by itself, a hand brushing it, not a note played between the beats.
+     */
+    private fun ghost(db: Float): Boolean {
+        if (hitDb.size < 2) return false
+        val s = hitDb.sorted()
+        return db < s[s.size / 2] - 18f
+    }
+
+    override fun tick(onsets: List<Onset>, notes: List<Heard>) {
+        val b = DojoClick.beatNow()
+        if (b == null) {
+            // no click yet: the engine isn't playing (no card, a card still starting, a failure).
+            // Said after a moment; once it plays, the click starts from beat one.
+            val now = SystemClock.uptimeMillis()
+            if (now - startAt > 2_500) waiting = true
+            if (Jam.live && now - startAt > 1_500 && now - lastKick > 2_000) { lastKick = now; DojoClick.start(bpm) }
+            return
+        }
+        waiting = false
+        if (!started) { started = true }
+        beatNow = b
+        val sr = Jam.sampleRate()
+        if (demo && !queued) queueDemo()
+        // the count-in's numbers tick with the click
+        val c = b.toInt()
+        if (c != counted && c in 0..3) { counted = c; android.util.Log.i("BassDojo", "groove count ${c + 1}") }
+        // (each bar as it starts, for the pictures)
+        if (b >= 4f) {
+            val bar = ((b - 4f) / 4f).toInt() + 1
+            if (bar != barSaid && bar <= bars) { barSaid = bar; android.util.Log.i("BassDojo", "groove bar $bar") }
+        }
+        for (o in onsets) {
+            // the click leaking back through a headset adapter is not a pluck
+            val period0 = (DojoClick.periodFrames() ?: 0.0).toFloat().coerceAtLeast(1f)
+            val oBeat = b - (Jam.frame() - o.frame) / period0
+            if (!demo && oBeat < 3.7f) { if (leak.countIn(o, sr.toFloat())) { leaking = leak.leaking; continue } }
+            else if (!demo && leak.isClick(o, sr.toFloat())) continue
+            var best: Hit? = null
+            var bestMs = Float.MAX_VALUE
+            for (h in hits) {
+                if (h.judge != null) continue
+                val f = DojoClick.frameOf(h.beat) ?: continue
+                val ms = (o.frame - f) * 1000f / sr
+                if (abs(ms) < abs(bestMs)) { bestMs = ms; best = h }
+            }
+            val h = best
+            if (h == null || abs(bestMs) > windowMs) {
+                // nothing to hit here: an extra note, unless it is near a hit already played (a
+                // pluck's own buzz) or outside the groove (the count-in, after the end)
+                val period = (DojoClick.periodFrames() ?: 0.0).toFloat().coerceAtLeast(1f)
+                val atBeat = b - (Jam.frame() - o.frame) / period
+                val nearPlayed = hits.any { it.onset >= 0 && abs(it.onset - o.frame) < windowMs * sr / 1000f }
+                if (!nearPlayed && atBeat > 3.7f && atBeat < lastBeat + 0.3f && !ghost(o.db)) extras++
+                continue
+            }
+            h.errMs = bestMs
+            h.onset = o.frame
+            hitDb.add(o.db)
+            val j = when {
+                abs(bestMs) <= 25f -> Judge.Perfect
+                abs(bestMs) <= 50f -> Judge.Great
+                else -> Judge.Good
+            }
+            h.judge = j
+            judged(j)
+            val got = hits.filter { it.judge != null && it.judge != Judge.Miss }
+            meanMs = if (got.isEmpty()) 0f else got.map { it.errMs }.average().toFloat()
+            spreadMs = if (got.size < 2) 0f else kotlin.math.sqrt(got.map { (it.errMs - meanMs) * (it.errMs - meanMs) }.average()).toFloat()
+        }
+        // the root's pitch, once the tuner has it
+        if (chart != null) for (n in notes) {
+            val h = hits.firstOrNull { it.onset >= 0 && abs(it.onset - n.frame) < sr * 0.03f } ?: continue
+            if (h.pc != null && Theory.pc(n.midi) != h.pc && h.judge != Judge.Wrong) {
+                h.judge = Judge.Wrong
+                judged(Judge.Wrong)
+            }
+        }
+        // what went by unplayed
+        for (h in hits) {
+            if (h.judge != null) continue
+            val f = DojoClick.frameOf(h.beat) ?: continue
+            if (Jam.frame() - f > windowMs * sr / 1000f) { h.judge = Judge.Miss; judged(Judge.Miss) }
+        }
+        if (b > lastBeat + 1f) finish()
+    }
+
+    /** The demo plays the groove itself, a little human: mostly within a few ms, a few late. */
+    private fun queueDemo() {
+        queued = true
+        hits.forEachIndexed { i, h ->
+            val f = DojoClick.frameOf(h.beat) ?: return@forEachIndexed
+            val jitter = when (i % 7) { 3 -> 34f; 5 -> -18f; else -> (r.nextFloat() - 0.5f) * 16f }
+            val midi = h.pc?.let { 28 + Math.floorMod(it - 28, 12) } ?: 33
+            Jam.testNote(midi.toFloat(), f + (jitter * Jam.sampleRate() / 1000f).toLong())
+        }
+    }
+
+    override fun stop() { DojoClick.stop(); if (demo) Jam.testClear() }
+}
+
+/**
+ * Tune up: the four strings, each one done when it has been in tune for 0.6 s. The pitch read
+ * wavers a few cents on a real string (and more as it fades), so the needle follows a smoothed
+ * reading, "in tune" holds from 4 cents in to 6 cents out, and a moment's slip (under 0.25 s)
+ * neither stops nor restarts the count.
+ */
+internal class Tuner(val demo: Boolean) {
+    val strings = intArrayOf(28, 33, 38, 43)
+    val tuned = mutableStateListOf(false, false, false, false)
+    var string by mutableIntStateOf(-1)
+        private set
+    var cents by mutableFloatStateOf(0f)
+        private set
+    /** The string in tune right now (with its hysteresis). */
+    var inTune by mutableStateOf(false)
+        private set
+    /** How far the string in tune is through its 0.6 s, 0 to 1. */
+    var hold by mutableFloatStateOf(0f)
+        private set
+    /** The string is ringing now (false a moment after it fades: the needle has nothing to say). */
+    var heard by mutableStateOf(false)
+        private set
+    var allAt by mutableLongStateOf(0L)
+        private set
+    /** A string was heard within the last 1.5 s: a stray note now is its fading partial, not a new one. */
+    var recent by mutableStateOf(false)
+        private set
+    private var heardAt = 0L
+    private var held = 0L
+    private var lastAt = 0L
+    private var slipSince = 0L
+    private var queued = false
+
+    fun tick() {
+        if (demo && !queued) {
+            queued = true
+            val sr = Jam.sampleRate()
+            // (the demo plucks each open string, a little sharp first, then in tune)
+            var at = Jam.frame() + (sr * 0.8f).toLong()
+            for (m in strings) {
+                Jam.testNote(m + 0.22f, at); at += (sr * 1.4f).toLong()
+                Jam.testNote(m.toFloat(), at); at += (sr * 4.0f).toLong()
+            }
+        }
+        val now = SystemClock.uptimeMillis()
+        // (the time since the last reading, a long stall not counted whole; the smoothing goes by
+        // time too, so a slow frame reads as it should and not as a fraction of a step)
+        val dt = if (lastAt == 0L) 0L else (now - lastAt).coerceAtMost(400L)
+        lastAt = now
+        recent = heardAt > 0L && now - heardAt < 1_500L
+        val n = Jam.note
+        if (n == null) { slip(now); return }
+        // the open string nearest; or one an octave or two away, close (the 12th fret's
+        // harmonic, or a low string heard an octave up as it fades)
+        var m = n.midi
+        var i = strings.indices.minByOrNull { abs(strings[it] - m) } ?: return
+        if (abs(strings[i] - m) > 2.5f) {
+            // (and three octaves: a low E fading can read as its 8th harmonic)
+            val folded = floatArrayOf(m - 12f, m - 24f, m - 36f, m + 12f).firstOrNull { f -> strings.any { abs(it - f) <= 1f } }
+            if (folded == null) { string = -1; slip(now); return }
+            m = folded
+            i = strings.indices.minByOrNull { abs(strings[it] - m) } ?: return
+        }
+        val raw = (m - strings[i]) * 100f
+        heard = true
+        heardAt = now
+        // another string: the reading starts afresh
+        if (i != string) { string = i; cents = raw; held = 0L; hold = 0f; inTune = false }
+        else cents += (raw - cents) * (1f - kotlin.math.exp(-dt / 40f))
+        inTune = if (inTune) abs(cents) <= 6f else abs(cents) <= 4f
+        if (!inTune) { slip(now); return }
+        slipSince = 0L
+        held += dt
+        hold = (held / 600f).coerceIn(0f, 1f)
+        if (held >= 600L && !tuned[i]) {
+            tuned[i] = true
+            DojoSound.play(DojoSound.Fx.Tuned)
+            android.util.Log.i("BassDojo", "tuned ${Theory.STRING_NAMES[i]}")
+            if (tuned.all { it }) { allAt = now; DojoSound.play(DojoSound.Fx.Complete); android.util.Log.i("BassDojo", "all in tune") }
+        }
+    }
+
+    /** Out of tune or no note: the count waits a quarter second before it starts again. */
+    private fun slip(now: Long) {
+        if (slipSince == 0L) slipSince = now
+        if (now - slipSince > 250L) { held = 0L; hold = 0f; inTune = false; heard = false }
+    }
+}

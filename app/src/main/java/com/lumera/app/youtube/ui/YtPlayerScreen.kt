@@ -1213,6 +1213,13 @@ fun YtPlayerScreen(
             (controls || opening && !chatAside && !browseShown && YtFlight.flight == null) && now.problem == null,
             enter = fadeIn(tween(200)), exit = fadeOut(tween(320))
         ) { Box(Modifier.fillMaxSize()) { PlayerHead(now, besideChat = chatAside && !browseShown) { clock } } }
+        // Neon Tokyo OS: the bass mode's chord card (top left) steps aside while the title,
+        // the controls or a menu are up there
+        if (os) {
+            val covered = controls || browseShown || menu != null
+            LaunchedEffect(covered) { com.lumera.app.jam.JamSongHud.covered = covered }
+            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.lumera.app.jam.JamSongHud.covered = false } }
+        }
 
         AnimatedVisibility(
             controls && now.problem == null,

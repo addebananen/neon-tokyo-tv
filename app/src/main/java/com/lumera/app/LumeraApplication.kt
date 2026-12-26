@@ -71,6 +71,13 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // Neon Tokyo OS on the box: Live TV recordings set for later go again as the app starts,
         // not only once Live TV is opened (speed round 12), off the main thread
         if (BuildConfig.NEON_OS) Thread { runCatching { com.lumera.app.livetv.LiveRecordings.init(this) } }.start()
+        // Neon Tokyo OS: the bass & guitar mode watches for a sound card from the start (after the
+        // first frame, so it never slows the way in)
+        if (com.lumera.app.os.NeonOs.box) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ com.lumera.app.jam.Jam.init(this) }, 1_500L)
+            // Bass Dojo, the bass practice app, as an app of its own on Home
+            com.lumera.app.dojo.DojoEntry.register()
+        }
     }
 
     override fun newImageLoader(): ImageLoader = imageLoader
