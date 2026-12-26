@@ -430,7 +430,7 @@ fun YtCard(
     val accountRowNow = LocalYtAccountRow.current
     val lift by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "lift")
     val channel = video.kind == YtVideo.Kind.Channel
-    val width = if (vertical) Yt.ShortCard else if (square || channel) Yt.SquareCard else LocalYtCardWidth.current ?: Yt.CardWidth
+    val width = if (vertical) Yt.ShortCard else if (channel) LocalYtDisc.current ?: Yt.SquareCard else if (square) Yt.SquareCard else LocalYtCardWidth.current ?: Yt.CardWidth
     val ratio = if (vertical) 9f / 16f else if (square || channel) 1f else 16f / 9f
     // Songs show their album's cover, looked up once, instead of a frame of their video
     val cover by if (square && !channel && com.lumera.app.youtube.CoverArt.wanted(video)) {
@@ -751,6 +751,7 @@ fun YtCard(
         // Under the title, as on YouTube: the channel, the views and how long ago, on one grey line
         val ownChannel = LocalYtOwnChannel.current
         val rowWordNow = LocalYtRowWord.current
+        val keepsAge = LocalYtKeepsAge.current
         // (Neon Tokyo OS: a followed channel with something new since it was last opened says so, as
         // YouTube's own list of them does with its dot)
         val news = com.lumera.app.os.NeonOs.active && channel && com.lumera.app.youtube.YtChannelNews.hasNews(video)
@@ -761,6 +762,8 @@ fun YtCard(
         val sub = when {
             news -> ""
             channel -> video.subtitle
+            // (when it begins is on its badge, in the evening's own words)
+            com.lumera.app.os.NeonOs.active && video.isUpcoming && com.lumera.app.youtube.YtWhen.starts(video) != null -> com.lumera.app.youtube.YtWhen.withoutStart(com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle))
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
         }.let { line ->
             // (Neon Tokyo OS: a list with no line of its own says what it is, so its row keeps the
@@ -818,7 +821,7 @@ fun YtCard(
                 // (an ellipsis on the line doesn't always count as overflow: ask the line itself too)
                 onTextLayout = {
                     if (com.lumera.app.os.NeonOs.active && cutSub == null && (it.hasVisualOverflow || (it.lineCount > 0 && it.isLineEllipsized(0)))) {
-                        val shorter = ytShorter(parts)
+                        val shorter = (if (keepsAge) withoutViews(parts) else null) ?: ytShorter(parts)
                         if (shorter != parts) parts = shorter
                         else if (it.lineCount > 0) cutAtWord(subLine, it.getLineStart(0), it.getLineEnd(0, visibleEnd = true))?.let { c -> cutSub = c }
                     }
@@ -861,7 +864,7 @@ private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVide
     when {
         quiet -> {}
         video.isLive -> Pill("LIVE", Yt.Red, Modifier.align(Alignment.BottomEnd).padding(8.dp))
-        video.isUpcoming -> Pill(com.lumera.app.os.osEn("SNART", "UPCOMING"), Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
+        video.isUpcoming -> Pill((if (com.lumera.app.os.NeonOs.active) remember(video.subtitle) { com.lumera.app.youtube.YtWhen.starts(video)?.let { com.lumera.app.youtube.YtWhen.startsWord(it) }?.uppercase() } else null) ?: com.lumera.app.os.osEn("SNART", "UPCOMING"), Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
         // (in the OS a list whose own line already names it wears no badge over its art: round 30's
         // PLAYLIST chips sat on the covers' lettering, under "YouTube Music · Playlist")
         video.kind == YtVideo.Kind.Playlist && com.lumera.app.os.NeonOs.active && saysItsKind(video) -> {}
@@ -870,8 +873,17 @@ private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVide
         // (a stream kept in History while it was still on wears YouTube's red LIVE: round 35)
         video.badge != null && video.kind != YtVideo.Kind.Channel -> Pill(video.badge, if (video.badge == "LIVE" && com.lumera.app.os.NeonOs.active) Yt.Red else Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
     }
+    // (Neon Tokyo OS: seen to its end, here or on the account: the line whole and the word for it, where
+    // the card's own line doesn't say so: signed out, a film seen last night looked like a new one;
+    // critic of finding something to watch, 26 Dec)
+    val over = com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable && !video.isLive && !video.isUpcoming &&
+        com.lumera.app.youtube.LocalResume.version.collectAsState().value.let { v -> remember(video.id, video.watchedPercent, v) {
+            com.lumera.app.youtube.LocalResume.done(video.id) || (com.lumera.app.youtube.YtLists.over(video.watchedPercent, video.durationMs) && com.lumera.app.youtube.LocalResume.get(video.id) == null)
+        } }
+    if (over && !quiet && !video.isShorts && LocalYtAccountRow.current?.list != com.lumera.app.youtube.YtLists.HISTORY && !com.lumera.app.youtube.OwnSearch.saysWatched(video))
+        Pill("Watched", Color(0xE6000000), Modifier.align(Alignment.BottomStart).padding(8.dp))
     // (Neon Tokyo OS: where it was left on this box when YouTube gives no mark, as signed out)
-    val watched = if (video.watchedPercent > 0 || !com.lumera.app.os.NeonOs.active || video.durationMs <= 180_000 || video.kind != YtVideo.Kind.Video) video.watchedPercent
+    val watched = if (over) 100 else if (video.watchedPercent > 0 || !com.lumera.app.os.NeonOs.active || video.durationMs <= 180_000 || video.kind != YtVideo.Kind.Video) video.watchedPercent
         else com.lumera.app.youtube.LocalResume.version.collectAsState().value.let { v -> remember(video.id, v) { com.lumera.app.youtube.LocalResume.get(video.id)?.let { (it * 100 / video.durationMs).toInt().coerceIn(0, 100) } ?: 0 } }
     if (watched > 0) {
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x59FFFFFF))) {
@@ -913,7 +925,9 @@ fun YtRowView(
     /** Neon Tokyo OS: the row ends in "See all", its page with Play all (the library's rows). */
     onSeeAll: (() -> Unit)? = null,
     /** Neon Tokyo OS: what the See all tile says under it, where the row's own count isn't the whole (an artist's albums). */
-    seeAllNote: String? = null
+    seeAllNote: String? = null,
+    /** Neon Tokyo OS: the focus went on to the See all tile, on no card any more. */
+    onSeeAllFocused: () -> Unit = {}
 ) {
     val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
     val gutter = LocalYtGutter.current
@@ -1014,7 +1028,7 @@ fun YtRowView(
                 }
                 // (a row YouTube still has more of says so, "40+ videos": function critic round 23
                 // read its first page's count as the whole)
-                SeeAllTile(seeAllNote ?: "${row.items.size}${if (row.canGrow) "+" else ""} $noun", square, vertical, onSeeAll, disc = noun == "channels")
+                SeeAllTile(seeAllNote ?: "${row.items.size}${if (row.canGrow) "+" else ""} $noun", square, vertical, onSeeAll, disc = noun == "channels", onFocused = onSeeAllFocused)
             }
         }
         }
@@ -1027,9 +1041,10 @@ fun YtRowView(
  * long rows, History and Liked, with no way to play them through).
  */
 @Composable
-private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClick: () -> Unit, /** round, as the channels before it */ disc: Boolean = false) {
+private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClick: () -> Unit, /** round, as the channels before it */ disc: Boolean = false, onFocused: () -> Unit = {}) {
     var focused by remember { mutableStateOf(false) }
-    val width = if (vertical) Yt.ShortCard else if (square || disc) Yt.SquareCard else Yt.CardWidth
+    val small = LocalYtDisc.current
+    val width = if (vertical) Yt.ShortCard else if (disc) small ?: Yt.SquareCard else if (square) Yt.SquareCard else Yt.CardWidth
     val ratio = if (vertical) 9f / 16f else if (square || disc) 1f else 16f / 9f
     val lit by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "seeAll")
     Column(Modifier.width(width)) {
@@ -1045,15 +1060,15 @@ private fun SeeAllTile(count: String, square: Boolean, vertical: Boolean, onClic
                 .background(if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, 0.10f * lit) else androidx.compose.ui.graphics.lerp(Yt.Raised, Color.White, lit))
                 // (no rim at rest, a plate like a card's picture: beside a focused card its line read
                 // as a second focus ring; looks critic round 26, m-116)
-                .onFocusChanged { focused = it.isFocused }
+                .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
                 .focusProperties { right = FocusRequester.Cancel }
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             val ink = if (com.lumera.app.os.NeonOs.active) Yt.Text else androidx.compose.ui.graphics.lerp(Yt.Text, Color(0xFF0F0F0F), lit)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("See all", style = Yt.body(17.sp, ink, FontWeight.SemiBold))
-                Text(count, style = Yt.body(13.sp, ink.copy(alpha = 0.66f)).copy(fontFeatureSettings = "tnum"))
+                Text("See all", style = Yt.body(if (disc && small != null) 14.sp else 17.sp, ink, FontWeight.SemiBold))
+                Text(count, style = Yt.body(if (disc && small != null) 11.sp else 13.sp, ink.copy(alpha = 0.66f)).copy(fontFeatureSettings = "tnum"))
             }
         }
     }
@@ -1541,6 +1556,18 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
  * round 55 found 54 px there, under Home's 73 and the film app's 64.
  */
 internal val LocalYtGutter = androidx.compose.runtime.staticCompositionLocalOf { Yt.Gutter }
+
+/** Neon Tokyo OS: where what is new is looked for (a search, Subscriptions) a card's line keeps its age before its views. */
+/** Neon Tokyo OS: the size of the round channels in a row that only leads on to what is under it (Subscriptions'), null: as large as sleeves. */
+internal val LocalYtDisc = androidx.compose.runtime.compositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
+
+internal val LocalYtKeepsAge = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** [parts] without the views, where the age stands after them (null: one of the two isn't there). */
+internal fun withoutViews(parts: List<String>): List<String>? {
+    val views = parts.indexOfFirst { it.endsWith(" views", ignoreCase = true) || it.endsWith(" view", ignoreCase = true) }
+    return if (views > 0 && parts.any { it.endsWith(" ago") }) parts.filterIndexed { i, _ -> i != views } else null
+}
 
 /** Neon Tokyo OS: the channel whose own page this is (its name is left off its cards there). */
 internal val LocalYtOwnChannel = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }

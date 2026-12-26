@@ -1,0 +1,106 @@
+package com.lumera.app.youtube
+
+import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions as SO
+
+/**
+ * Neon Tokyo OS: a search said aloud, or sent from the phone's remote, read for what it asks beside
+ * its words: "long videos about trains" searches for trains, over twenty minutes; "jazz live nu" for
+ * jazz that streams now (critic of finding something to watch, 26 Dec: every word went to YouTube as
+ * a word, and the filters could only be set by the remote afterwards). What was read shows as the
+ * chips chosen over the results, so it can be seen and taken back.
+ *
+ * Only what is said is read so: what is typed letter by letter has the chips beside it.
+ */
+internal object YtAsk {
+    /** What to search for, and the filters it named, in the order they were said. */
+    data class Asked(val words: String, val filters: List<Int>)
+
+    private class Way(val filter: Int, val words: Regex)
+
+    private fun rx(s: String) = Regex(s, RegexOption.IGNORE_CASE)
+
+    /** A video by any name one asks for it by. Never "film": a short film is a kind of film. */
+    private const val VIDEOS = "(?:videos?|videor|clips?|klipp)"
+
+    // (Only at the front, or only at the end, where they say how or when: "live at the harbour" and
+    // "a long way home" are names and stay whole.)
+    private val WAYS = listOf(
+        Way(SO.DURATION_OVER_20, rx("^(?:really |riktigt )?(?:long|longer|l\u00E5ng|l\u00E5nga|l\u00E4ngre) $VIDEOS\\b")),
+        Way(SO.DURATION_OVER_20, rx("\\b(?:over|longer than|more than|\u00F6ver|l\u00E4ngre \u00E4n|mer \u00E4n) (?:20|twenty|tjugo) (?:minutes?|mins?|minuter)\\b")),
+        Way(SO.DURATION_UNDER_4, rx("^(?:really |riktigt )?(?:short|shorter|kort|korta|kortare) $VIDEOS\\b")),
+        Way(SO.DURATION_UNDER_4, rx("\\b(?:under|shorter than|less than|kortare \u00E4n|mindre \u00E4n) (?:4|four|fyra) (?:minutes?|mins?|minuter)\\b")),
+        Way(SO.FEATURE_LIVE, rx("^(?:live ?streams?|live ?str\u00F6mmar|direkts\u00E4ndningar?)\\b")),
+        Way(SO.FEATURE_LIVE, rx("\\b(?:live(?: right| just)? now|live(?: just)? nu|direkt(?: just)? nu|s\u00E4nder(?: just)? nu)$")),
+        Way(SO.UPLOAD_DATE_TODAY, rx("\\b(?:from |uploaded |fr\u00E5n |uppladdat )?(?:today|idag|i dag)$")),
+        Way(SO.UPLOAD_DATE_THIS_WEEK, rx("\\b(?:from |uploaded |fr\u00E5n )?(?:this week|den h\u00E4r veckan|denna vecka|i veckan)$")),
+        Way(SO.UPLOAD_DATE_THIS_MONTH, rx("\\b(?:from |uploaded |fr\u00E5n )?(?:this month|den h\u00E4r m\u00E5naden|denna m\u00E5nad)$")),
+        Way(SO.SORT_BY_UPLOAD_DATE, rx("^(?:the |de )?(?:newest|latest|new|senaste|nyaste|nya) $VIDEOS\\b")),
+        Way(SO.SORT_BY_VIEW_COUNT, rx("^(?:the |de )?(?:most (?:viewed|watched|popular)|mest (?:sedda|visade|popul\u00E4ra)) $VIDEOS\\b")),
+        Way(SO.FEATURE_4K, rx("\\b(?:in|i) 4 ?k$")),
+        Way(SO.TYPE_CHANNEL, rx("^(?:channels?|kanal|kanaler) (?=(?:about|on|for|with|om|f\u00F6r|med)\\b)")),
+        Way(SO.TYPE_PLAYLIST, rx("^(?:playlists?|spellista|spellistor) (?=(?:about|of|for|with|om|f\u00F6r|med|av)\\b)"))
+    )
+
+    /** How one begins to ask, which is no part of what is asked for. */
+    private val PLEASE = rx("^(?:please )?(?:search(?: youtube)? for|look for|s\u00F6k(?: p\u00E5 youtube)? efter|leta efter)\\s+")
+    /** ... and this only before a kind of video: "show me" may well begin a song's name. */
+    private val SHOW = rx("^(?:find|show me|show|give me|hitta|visa mig|visa|ge mig)\\s+(?:some |n\u00E5gra |lite )?")
+    private val JOIN = rx("^(?:about|on|of|with|from|by|for|om|med|av|fr\u00E5n|p\u00E5|f\u00F6r)\\s+")
+
+    /** What [said] asks for; in a search of [music] every word is a word. */
+    fun read(said: String, music: Boolean = false): Asked {
+        val whole = said.trim().trim('.', '!', '?', ',').replace(Regex("\\s+"), " ")
+        val bare = whole.replace(PLEASE, "").trim().ifEmpty { whole }
+        if (music) return Asked(bare, emptyList())
+        val found = ArrayList<Int>()
+        fun take(from: String): String? {
+            for (w in WAYS) {
+                val m = w.words.find(from) ?: continue
+                val left = (from.removeRange(m.range)).trim().replace(Regex("\\s+"), " ")
+                found += w.filter
+                return if (m.range.first == 0) left.replace(JOIN, "") else left
+            }
+            return null
+        }
+        // ("show me long videos about trains": the way of asking goes with the kind it asks for)
+        val plain = bare.replace(SHOW, "")
+        var words = (if (plain != bare) take(plain) else null) ?: bare
+        while (found.size < 4) words = take(words) ?: break
+        words = words.trim(' ', ',')
+        // (nothing left to search for: they were the words themselves)
+        return if (words.length < 2) Asked(bare, emptyList()) else Asked(words, found.distinct())
+    }
+
+    /** A YouTube link typed, pasted or sent into the search: what to open instead of searching for it. */
+    sealed interface Link {
+        data class Video(val id: String, val music: Boolean) : Link
+        data class Playlist(val id: String, val music: Boolean) : Link
+        data class Channel(val id: String) : Link
+        /** A channel by its "@name", which only a search can find. */
+        data class Handle(val name: String) : Link
+    }
+
+    private val LINK = rx("(?:https?://)?((?:www\\.|m\\.|music\\.)?youtube\\.com|youtu\\.be)(/\\S*)")
+
+    /** The link [text] holds, with or without "https://"; null: it is words to search for. */
+    fun link(text: String): Link? {
+        val m = LINK.find(text.trim()) ?: return null
+        val music = m.groupValues[1].startsWith("music.", ignoreCase = true)
+        val rest = m.groupValues[2].trimEnd('.', ',', ')', '!', '"', '\u201D')
+        val path = rest.substringBefore('?').substringBefore('#').trim('/').split('/')
+        val query = rest.substringAfter('?', "").substringBefore('#').split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        fun video(s: String?) = s?.takeIf { Regex("[A-Za-z0-9_-]{11}").matches(it) }?.let { Link.Video(it, music) }
+        val first = path.firstOrNull().orEmpty()
+        // (a list whole, but a video opened in one is that video)
+        val list = query["list"]?.takeIf { it.length in 2..64 && it.all { c -> c.isLetterOrDigit() || c == '_' || c == '-' } }
+        return when {
+            m.groupValues[1].equals("youtu.be", ignoreCase = true) -> video(first)
+            first == "watch" -> video(query["v"])
+            first == "playlist" -> list?.let { Link.Playlist(it, music) }
+            first in setOf("shorts", "live", "embed", "v") -> video(path.getOrNull(1))
+            first == "channel" -> path.getOrNull(1)?.takeIf { it.startsWith("UC") && it.length == 24 }?.let { Link.Channel(it) }
+            first.startsWith("@") && first.length > 3 -> Link.Handle(first)
+            else -> null
+        }
+    }
+}

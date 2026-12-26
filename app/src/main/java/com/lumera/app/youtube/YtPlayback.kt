@@ -2776,7 +2776,11 @@ object YtPlayback {
                 val kept = s.upNext.filter { it.id in leftIds }
                 val keptIds = kept.map { it.id }.toHashSet()
                 (kept + left.filterNot { it.id in keptIds }.shuffled()).take(60)
-            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) || it.id in nopeVideos || YtLocalLists.turnedDownBeside(it, s.video) }.take(if (musicRadioNow != null) 60 else 40)
+            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) || it.id in nopeVideos || YtLocalLists.turnedDownBeside(it, s.video) }
+                // (what has been seen to its end comes after what hasn't, never first of all that plays
+                // by itself; not in a list, whose order is its own: critic, 26 Dec)
+                .let { r -> if (!os || s.songMode || s.video?.playlistId != null) r else r.partition { LocalResume.done(it.id) || (YtLists.over(it.watchedPercent, it.durationMs) && LocalResume.get(it.id) == null) }.let { (seen, fresh) -> fresh + seen } }
+                .take(if (musicRadioNow != null) 60 else 40)
                 .let { r -> if (s.shuffled && !s.ownQueue) r.shuffled() else r }
             // (an episode is followed by the next one, whatever else YouTube would like seen; found
             // among YouTube's own suggestions when the row it came from didn't hold it: gap critic, 25 Dec)

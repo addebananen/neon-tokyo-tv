@@ -7,6 +7,28 @@ import java.util.TimeZone
 
 /** What the search finds among what was watched here ([OwnSearch]) and how it says when. */
 class OwnSearchTest {
+    private fun v(id: String, sub: String = "", min: Int = 10, kind: YtVideo.Kind = YtVideo.Kind.Video) =
+        YtVideo(id, "Paper Lanterns", sub, "Mira Vale", null, null, min * 60_000L, null, 0, false, false, false, kind, null, -1, null)
+
+    @Test fun aCardIsKeptWithoutWhenItWasWatched() {
+        val was = v("a", "12K views \u2022 2 years ago")
+        assertEquals("12K views \u2022 2 years ago", OwnSearch.bare(v("a", "Watched today"), was).subtitle)
+        assertEquals("", OwnSearch.bare(v("a", "Watched today"), null).subtitle)
+        assertEquals("5K views", OwnSearch.bare(v("a", "5K views"), was).subtitle)
+        assertTrue(OwnSearch.saysWatched(v("a", "Watched yesterday")))
+        assertTrue(!OwnSearch.saysWatched(v("a", "12K views")))
+    }
+
+    @Test fun ownFindsKeepToTheFilters() {
+        val o = com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.DURATION_OVER_20
+        assertTrue(OwnSearch.passes(0)!!(v("a")))
+        assertTrue(!OwnSearch.passes(o)!!(v("a", min = 10)))
+        assertTrue(OwnSearch.passes(o)!!(v("a", min = 45)))
+        // (what is live, or came this week, isn't known here: nothing of this TV's own is shown)
+        assertEquals(null, OwnSearch.passes(com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.FEATURE_LIVE))
+        assertEquals(null, OwnSearch.passes(o or com.liskovsoft.mediaserviceinterfaces.data.SearchOptions.UPLOAD_DATE_THIS_WEEK))
+    }
+
     @Test fun findsByTheStartsOfWords() {
         assertEquals(3, OwnSearch.finds("paper lan", "Paper Lanterns (Live)", "Mira Vale"))
         assertEquals(2, OwnSearch.finds("lanterns", "Paper Lanterns (Live)", "Mira Vale"))

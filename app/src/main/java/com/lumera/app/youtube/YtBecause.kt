@@ -59,8 +59,31 @@ internal object YtBecause {
         return (fits.sortedByDescending { near(it).coerceAtMost(4) } + other.take(fits.size)).take(16)
     }
 
+    /**
+     * "More like this", from any card's menu: what YouTube puts beside [seed], those of its channel or
+     * about the same first, what has been seen last of all (null: YouTube didn't answer).
+     */
+    suspend fun alike(seed: YtVideo): YtRow? {
+        val meta = YtEngine.metadata(seed.copy(playlistId = null)) ?: return null
+        val nope = YtLocalLists.nope()
+        val full = seed.copy(channelId = seed.channelId ?: meta.channelId, channel = seed.channel.ifBlank { meta.author.orEmpty() })
+        val all = meta.suggestions.orEmpty().flatMap { g -> g.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) } }
+        return alike(full, all) { v -> v.id in nope || v.id in HomeRows.dropped || YtLocalLists.channelTurnedDown(v) }.takeIf { it.isNotEmpty() }?.let { YtRow(name(full), it, null, 0) }
+    }
+
+    internal fun alike(seed: YtVideo, among: List<YtVideo>, seen: (YtVideo) -> Boolean = { LocalResume.done(it.id) || YtLists.over(it.watchedPercent, it.durationMs) }, not: (YtVideo) -> Boolean): List<YtVideo> {
+        val about = words(seed)
+        fun near(v: YtVideo) = (if (v.channelId != null && v.channelId == seed.channelId) 1 else 0) + words(v).count { it in about }.coerceAtMost(3)
+        val all = among.filter { v -> v.playable && v.kind == YtVideo.Kind.Video && v.id != seed.id && !v.isShorts && !v.isUpcoming && !not(v) }.distinctBy { it.id }
+        val (old, fresh) = all.partition(seen)
+        return fresh.sortedByDescending { near(it) } + old
+    }
+
     /** "Because you watched Harbour Days": the show's name, or the title's own first part, cut at a word. */
-    fun title(v: YtVideo): String {
+    fun title(v: YtVideo): String = "$WORDS ${name(v)}"
+
+    /** What [v] is called for short. */
+    fun name(v: YtVideo): String {
         val show = if (YtSeries.of(v.title) != null) YtSeries.name(listOf(v.title)).takeIf { it.length >= 5 }.orEmpty() else ""
         val whole = show.ifEmpty { v.title.trim() }
         val first = whole.split(Regex("""\s*[|\u2502\uFF5C]\s*|\s[-\u2013\u2014]\s""")).firstOrNull { it.isNotBlank() }?.trim() ?: whole
@@ -68,7 +91,7 @@ internal object YtBecause {
         // name shouted whole is said as a name; run 774)
         val said = calm((if (first.length >= 8) first else whole).replace(OWNERS, ""))
         val cut = if (said.length <= MOST) said else said.take(MOST + 1).substringBeforeLast(' ', said.take(MOST)).trimEnd(' ', ',', ':', ';', '-', '\u2013', '(', '&').replace(DANGLING, "")
-        return "$WORDS $cut"
+        return cut
     }
 
     /** A name shouted all in capitals, written as a name is (an abbreviation of up to three letters left alone). */

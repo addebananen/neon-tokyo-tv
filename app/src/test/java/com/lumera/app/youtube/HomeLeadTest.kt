@@ -212,4 +212,25 @@ class HomeLeadTest {
         assertNull(HomeLead.place(listOf("a"), "a"))
         assertNull(HomeLead.place(listOf("a", "b"), null))
     }
+
+    @Test
+    fun whatIsOnAirLeadsWhenThatWasAskedFor() {
+        val rows = listOf(row("News", v("a"), v("n", live = true)), row("Sports", v("s", live = true)))
+        assertEquals(id("n"), HomeLead.onAir(rows)!!.video.id)
+        assertEquals("Live now", HomeLead.onAir(rows)!!.why)
+        assertNull(HomeLead.onAir(listOf(row("News", v("a")))))
+    }
+
+    @Test
+    fun aCardsFactsAreSaidWhole() {
+        assertEquals("Ola Berg  \u00B7  20K views  \u00B7  3d ago  \u00B7  12 min", HomeLead.facts(v("a")))
+        assertEquals("Ola Berg  \u00B7  20K views  \u00B7  3d ago  \u00B7  6 min left", HomeLead.facts(v("a", 50)))
+    }
+
+    @Test
+    fun longerThanAnHourOnlyWhenAskedFor() {
+        val rows = listOf(row("Nature", v("a", min = 90), v("b", min = 30)))
+        assertEquals(listOf(id("b")), HomeLead.something(rows, HomeExtras(), { false }, { it }).map { it.id })
+        assertEquals(listOf(id("a"), id("b")), HomeLead.something(rows, HomeExtras(), { false }, { it }, longest = Long.MAX_VALUE).map { it.id })
+    }
 }

@@ -1,5 +1,6 @@
 package com.lumera.app.youtube
 
+import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions
 import java.text.Normalizer
 
 /**
@@ -79,6 +80,38 @@ internal object OwnSearch {
         r.items.filter { (it.playable || it.kind == YtVideo.Kind.Playlist) && (!music || HomeRows.looksLikeMusic(it)) }.map { Kept(it, 0L, word, account = true) }
     }
 
+    private val SAID = Regex("^(?:(?:Watched|Heard) (?:here|today|yesterday|before|[A-Z]|\\d)|(?:Liked|In Watch later)(?: \u00B7|$))")
+
+    /**
+     * [v] without what a card of these says under its name ("Watched Tuesday \u00B7 Harbour Days"),
+     * for it to be kept: kept so, last week's word stood on it for good. [was]: as it was kept before.
+     */
+    internal fun bare(v: YtVideo, was: YtVideo?): YtVideo =
+        if (!SAID.containsMatchIn(v.subtitle)) v else v.copy(subtitle = was?.subtitle?.takeUnless { SAID.containsMatchIn(it) }.orEmpty())
+
+    /** Whether a card's own line already says that it was watched. */
+    internal fun saysWatched(v: YtVideo): Boolean = v.subtitle.startsWith("Watched ") && SAID.containsMatchIn(v.subtitle)
+
+    /** The history's cards, each with the day it was watched (critic of finding something to watch, 26 Dec: they never said when). */
+    fun dated(items: List<YtVideo>): List<YtVideo> = items.map { v -> LocalResume.whenSeen(v.id).takeIf { it > 0L }?.let { Kept(v, it, "Watched").card() } ?: v }
+
+    /**
+     * What of this TV's own the search's filter [bits] lets through (null: nothing here can be told
+     * apart by it): a length is known here, but not when it was put up, nor whether it streams now.
+     */
+    internal fun passes(bits: Int): ((YtVideo) -> Boolean)? {
+        if (bits == 0 || bits == -1) return { true }
+        val no = SearchOptions.TYPE_CHANNEL or SearchOptions.FEATURE_LIVE or SearchOptions.FEATURE_4K or SearchOptions.FEATURE_HDR or
+            SearchOptions.UPLOAD_DATE_LAST_HOUR or SearchOptions.UPLOAD_DATE_TODAY or SearchOptions.UPLOAD_DATE_THIS_WEEK or SearchOptions.UPLOAD_DATE_THIS_MONTH or SearchOptions.UPLOAD_DATE_THIS_YEAR
+        if (bits < 0 || bits and no != 0) return null
+        val min = 60_000L
+        return { v ->
+            (bits and SearchOptions.TYPE_PLAYLIST == 0 || v.kind == YtVideo.Kind.Playlist) && (bits and SearchOptions.TYPE_VIDEO == 0 || v.kind == YtVideo.Kind.Video) &&
+                (bits and SearchOptions.DURATION_UNDER_4 == 0 || v.durationMs in 1 until 4 * min) && (bits and SearchOptions.DURATION_BETWEEN_4_20 == 0 || v.durationMs in 4 * min..20 * min) &&
+                (bits and SearchOptions.DURATION_OVER_20 == 0 || v.durationMs > 20 * min)
+        }
+    }
+
     private fun watched(): List<Kept> = LocalResume.history(200).map { Kept(it, LocalResume.whenSeen(it.id), "Watched") }
 
     private fun heard(): List<Kept> {
@@ -111,10 +144,11 @@ internal object OwnSearch {
     }
 
     /** What [q] finds among what was watched, heard, liked or put away here (null: nothing); songs alone in a music search. */
-    fun find(q: String, music: Boolean): YtRow? {
+    fun find(q: String, music: Boolean, filter: Int = 0): YtRow? {
         if (!enough(plain(q))) return null
+        val passes = passes(filter) ?: return null
         val songs = heard()
-        val all = (if (music) songs else { val w = watched(); w + songs + later(w.mapTo(HashSet()) { it.video.id }) }) + shelf() + theirs(music)
+        val all = ((if (music) songs else { val w = watched(); w + songs + later(w.mapTo(HashSet()) { it.video.id }) }) + shelf() + theirs(music)).filter { passes(it.video) }
         // (and what it nearly says, when nothing here says it)
         fun hits(loose: Boolean) = all.mapNotNull { k -> finds(q, k.video.title, k.video.channel, loose).takeIf { it > 0 }?.let { it to k } }
         val found = hits(false).ifEmpty { hits(true) }

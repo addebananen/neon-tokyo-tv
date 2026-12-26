@@ -87,6 +87,7 @@ class YouTubeActivity : ComponentActivity() {
         YtHabits.init(this)
         YtPassed.init(this)
         YtFollows.init(this)
+        YtLooked.init(this)
         YtNewMusic.init(this)
         YtReminders.init(this)
         YtLocalLists.init(this)
@@ -1002,6 +1003,10 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast(if (YtEngine.account.value != null) "$name can be recommended again here. Your YouTube account keeps its own choice" else "$name can be recommended again")
             }
             com.lumera.app.youtube.ui.CardAction.Episodes -> YtShows.around(video)?.let { openShow(it) }
+            com.lumera.app.youtube.ui.CardAction.Alike -> {
+                android.util.Log.i("NeonYouTube", "more like ${video.id}")
+                model.push(YtScreen.Grid(YtBecause.name(video), "MORE LIKE THIS") { YtBecause.alike(video) })
+            }
             com.lumera.app.youtube.ui.CardAction.CardPlay -> playListCard(video, shuffle = false)
             com.lumera.app.youtube.ui.CardAction.CardShuffle -> playListCard(video, shuffle = true)
             com.lumera.app.youtube.ui.CardAction.Subscribe -> lifecycleScope.launch {
@@ -1326,7 +1331,7 @@ class YouTubeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS: an evening dealt from Home, one video after another ([HomeLead])
         if (NeonOs.active && video.id == HomeLead.SOMETHING) {
-            val run = HomeLead.something(model.home.value.rows, model.homeExtras.value, { LocalResume.seen(it) })
+            val run = model.something()
             android.util.Log.i("NeonYouTube", "play something: ${run.size} videos dealt")
             if (run.isEmpty()) model.toast("Nothing new to play just now") else {
                 // (what one queued by hand stays, after the first: function critic round 44)
@@ -1874,6 +1879,18 @@ class YouTubeActivity : ComponentActivity() {
             "subscriptions" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Subscriptions
             "account" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Account
         }
+        // Neon Tokyo OS: words said to the remote, or sent from the phone's: searched here, the first
+        // thing found in focus, a video that plays going on in the corner as behind any page
+        intent?.getStringExtra(EXTRA_FIND)?.trim()?.takeIf { NeonOs.active && it.isNotEmpty() }?.let { said ->
+            val music = intent?.getBooleanExtra(EXTRA_FIND_MUSIC, false) == true
+            intent?.removeExtra(EXTRA_FIND)
+            val s = YtPlayback.state.value
+            if (model.stack.value.lastOrNull() == YtScreen.Player && !s.music) {
+                if (s.video != null && (s.problem == null || s.upcomingAt > 0L) && !s.shorts) mini.value = true else YtPlayback.leaveVideo()
+            }
+            while (model.pop()) Unit
+            model.find(said, music)
+        }
         // Neon Tokyo OS test hook: a search with a filter (`--es yt_search "city pop|Live"`)
         if (intent?.hasExtra("yt_search") == true && ciBox) intent.getStringExtra("yt_search")?.split('|')?.let { parts ->
             val q = parts[0].trim()
@@ -2348,6 +2365,9 @@ class YouTubeActivity : ComponentActivity() {
         const val EXTRA_TAB = "tab"
         const val EXTRA_VIDEO = "video"
         const val EXTRA_SIGN_IN = "signin"
+        /** Neon Tokyo OS: words to search for, as they were said ([YtAsk]), and whether it is music that is asked for. */
+        const val EXTRA_FIND = "find"
+        const val EXTRA_FIND_MUSIC = "find_music"
         /** The CI performance run's lag finder ([MainWatch]). */
         const val EXTRA_WATCH_MAIN = "watch_main"
         private const val UNSET = "\u0000"

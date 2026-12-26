@@ -1629,6 +1629,18 @@ adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab 
 sleep 16
 yshot yt-explore
 yt_log | grep -E "explore: " | tail -n 6 > "$OUT/yt-explore.txt" 2>&1 || true
+# (a door to each subject first: the page behind one, and that page narrowed to long videos; critic
+# of finding something to watch, 26 Dec)
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1
+key DPAD_CENTER; sleep 7
+yshot yt-subject
+key DPAD_UP; sleep 0.8
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 0.8
+key DPAD_CENTER; sleep 7
+yshot yt-subject-long
+yt_log | grep -E "Nature, " | tail -n 2 >> "$OUT/yt-explore.txt" 2>&1 || true
+grep -qE "Nature, Long: [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore's first door, narrowed to long videos, found none ($(tail -n 1 "$OUT/yt-explore.txt" | cut -c1-160))"
+key BACK; sleep 1
 # (YouTube took its Trending page away in 2025 and run 557's came back empty: any of the four counts)
 grep -qE "explore: [A-Za-z]+ [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore found no rows on any of its pages"
 # Library signed out: what this TV kept, the videos begun here first (function critic round 18)
@@ -1744,6 +1756,36 @@ yt_log | grep -E "search: [0-9]+ " | tail -n 6 > "$OUT/yt-search-own.txt" 2>&1 |
 grep -q "Watched here" "$OUT/yt-search-own.txt" || echo "::warning::The empty search did not show what was watched here"
 grep -q "From this TV" "$OUT/yt-search-own.txt" || echo "::warning::A search for a video watched here did not find it on this TV"
 key BACK; sleep 1; key BACK; sleep 1
+
+# Asked for in words, as the remote's voice sends them: how long is the search's own filter, the rest
+# its words; and a filter with nothing under it says so with the way out (critic of finding
+# something to watch, 26 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es find "'long videos about trains'" > /dev/null 2>&1
+sleep 11
+yshot yt-find-said
+yt_log | grep -E "find: " | tail -n 1 > "$OUT/yt-find.txt" 2>&1 || true
+grep -qE 'find: "trains" filter [1-9]' "$OUT/yt-find.txt" || echo "::warning::Long videos about trains, said, did not become a search for trains with a length ($(cut -c1-160 "$OUT/yt-find.txt"))"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'zqxv harbourlanterns 88172|Live'" > /dev/null 2>&1
+sleep 9
+yshot yt-search-nothing-under
+key BACK; sleep 1; key BACK; sleep 1
+
+# How long one has, chosen beside Home's name: a quarter of an hour, then what is live; and the card
+# in focus said large at the top once the page's own name has gone (the same critic)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab home > /dev/null 2>&1
+sleep 4
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.2
+key DPAD_UP; sleep 0.8
+key DPAD_CENTER; sleep 11
+yshot yt-time
+yt_log | grep -E "home time: " | tail -n 3 > "$OUT/yt-time.txt" 2>&1 || true
+grep -qE "home time: About 15 min, [1-9]" "$OUT/yt-time.txt" || echo "::warning::The time chosen beside Home's name showed nothing that fits ($(tr '\n' ' ' < "$OUT/yt-time.txt" | cut -c1-200))"
+quick DPAD_CENTER DPAD_CENTER DPAD_CENTER; sleep 7
+yshot yt-time-live
+key DPAD_CENTER; sleep 2
+quick DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2.5
+yshot yt-reading-line
+key BACK; sleep 1
 
 fi
 
@@ -2358,9 +2400,25 @@ for i in $(seq 1 50); do [ "$(yt_log | grep -c "stand-in account: ready" || true
 if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   sleep 9
   yshot yt-in-home
+  # (more like a card, from its menu: YouTube's own suggestions as a page to choose from)
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1
+  if card_menu "More like this" 2 && menu_pick "More like this"; then
+    sleep 0.5; key DPAD_CENTER; sleep 7
+    yshot yt-more-like-this
+    screen_has "MORE LIKE THIS" || echo "::warning::More like this opened no page"
+  else
+    echo "::warning::The card's menu had no More like this ($(menu_rows | cut -c1-200))"
+  fi
+  key BACK; sleep 1.2
   yta --es tab subscriptions; sleep 6
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
   yshot yt-in-subscriptions
+  # (what the channels put up, laid out as an evening paper: critic of finding something, 26 Dec)
+  key DPAD_DOWN; sleep 1.2
+  yshot yt-in-paper
+  yt_log | grep -E "subscriptions: " | tail -n 1 > "$OUT/yt-in-paper.txt" 2>&1 || true
+  grep -qE "subscriptions: .*(New |Latest )" "$OUT/yt-in-paper.txt" || echo "::warning::Subscriptions was not laid out as a paper ($(cut -c1-160 "$OUT/yt-in-paper.txt"))"
+  key DPAD_UP; sleep 1
   # (every channel followed, A to Z, behind the row's last tile)
   for i in $(seq 1 13); do quick DPAD_RIGHT; done; sleep 1
   yshot yt-in-channels-end

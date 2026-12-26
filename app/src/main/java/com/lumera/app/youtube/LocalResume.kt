@@ -65,7 +65,7 @@ internal object LocalResume {
         // (a look-in neither adds a card to Continue watching nor moves one already there to its
         // front: its place is only updated where it stands; function critic round 39)
         if (!counts && !places.containsKey(video.id)) return
-        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+        cards[video.id] = OwnSearch.bare(video, cards[video.id]).copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
         if (counts) { touch(video.id); put(video.id, posMs); return }
         places[video.id] = posMs
         persist()
@@ -152,7 +152,7 @@ internal object LocalResume {
         // round 34 found a stream in History with nothing on its picture; "LIVE" for one still on
         // when it was left, a round-the-clock stream never called over, and under it the channel
         // alone, never "… watching" beside an ended stream: critics round 35)
-        cards[video.id] = video.copy(raw = null, badge = badge, watchedPercent = 0, playlistId = null, playlistIndex = 0, isLive = false, durationMs = 0L,
+        cards[video.id] = OwnSearch.bare(video, cards[video.id]).copy(raw = null, badge = badge, watchedPercent = 0, playlistId = null, playlistIndex = 0, isLive = false, durationMs = 0L,
             subtitle = bylineName(video.channel))
         liveKeptAt[video.id] = System.currentTimeMillis()
         touch(video.id)
@@ -238,7 +238,7 @@ internal object LocalResume {
     @Synchronized fun finish(video: YtVideo, playedMs: Long) {
         load()
         if (keeping() && video.id !in hist && watchedEnough(video, playedMs)) {
-            cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+            cards[video.id] = OwnSearch.bare(video, cards[video.id]).copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
             touch(video.id)
         }
         // (a video already in History, scrubbed to its last seconds, not moved back to its top:
@@ -277,7 +277,7 @@ internal object LocalResume {
         videos.forEach { places.remove(it.id); finished.remove(it.id); finished.add(it.id) }
         while (finished.size > SEEN_MAX) finished.remove(finished.first())
         if (here) {
-            cards[last.id] = last.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
+            cards[last.id] = OwnSearch.bare(last, cards[last.id]).copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0)
             touch(last.id)
         }
         persist()
@@ -317,7 +317,7 @@ internal object LocalResume {
         finished.remove(video.id)
         // (its length kept as it was known: one opened from a link had none, and its card no time left)
         val length = if (video.durationMs > 0L) video.durationMs else cards[video.id]?.durationMs ?: 0L
-        cards[video.id] = video.copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, durationMs = length)
+        cards[video.id] = OwnSearch.bare(video, cards[video.id]).copy(raw = null, badge = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, durationMs = length)
         touch(video.id)
         // (one begun and slept through at once is still there to go on with: under half a minute it
         // is no place at all; function critic round 44)

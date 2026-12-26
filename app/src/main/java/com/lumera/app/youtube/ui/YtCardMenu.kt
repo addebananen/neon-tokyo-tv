@@ -196,6 +196,8 @@ enum class CardAction {
     FromFirst,
     /** ... and the page of all of them, in order ([com.lumera.app.youtube.YtShows]). */
     Episodes,
+    /** Neon Tokyo OS: a page of videos like the card's: what YouTube puts beside it, those about the same first. */
+    Alike,
     /** Neon Tokyo OS, signed in: a video taken out of the account's list it was shown in: Watch later, the likes, a playlist, the history. */
     LeaveAccount,
     /** Neon Tokyo OS, signed in: what has been seen to its end taken out of the account's Watch later. */
@@ -551,9 +553,24 @@ private fun actionsFor(
             if (com.lumera.app.os.NeonOs.active && !signedIn && (com.lumera.app.youtube.MusicListens.isLiked(video.id) ||
                     com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.LIKED, video.id))) add(CardAction.Unlike to "Remove from Liked on this TV")
             if (kept == com.lumera.app.youtube.YtLists.LIKES) add(CardAction.LeaveAccount to if (video.kind == YtVideo.Kind.Music) "Remove from Liked songs" else "Remove from Liked videos")
+            // (a video's menu in the order one uses it: what to do with it, more like it, and away with
+            // it, then all the rest; Not interested stood eleventh, below the menu's foot; critic, 26 Dec)
+            if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable && place == YtCardMenu.Place.Card) {
+                if (!video.isLive && !video.isShorts && !video.isUpcoming) add(CardAction.Alike to "More like this")
+                val now = toList()
+                clear()
+                addAll(now.sortedBy { (a, _) -> VIDEO_ORDER.indexOf(a).let { if (it < 0) VIDEO_ORDER.size else it } })
+            }
         }
     }
 }
+
+/** The first rows of a video card's menu; what isn't here comes after them, as it was put. */
+private val VIDEO_ORDER = listOf(
+    CardAction.Play, CardAction.NotSeen, CardAction.Seen, CardAction.SeenTo, CardAction.FromFirst, CardAction.Episodes, CardAction.LetGo,
+    CardAction.PlayNext, CardAction.LeaveAccount, CardAction.WatchLater, CardAction.ClearAccount, CardAction.ClearWatched, CardAction.Alike,
+    CardAction.Restore, CardAction.NotInterested, CardAction.RestoreChannel, CardAction.NotChannel, CardAction.Channel, CardAction.MoreFrom, CardAction.AddToQueue, CardAction.SaveToPlaylist
+)
 
 /**
  * The card menu: the card's picture and name at the top of a glass panel at the right, its

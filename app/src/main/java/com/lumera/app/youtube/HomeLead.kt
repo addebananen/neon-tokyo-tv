@@ -59,6 +59,11 @@ internal object HomeLead {
         return null
     }
 
+    /** The first stream on air in [rows], leading Home once only what is live was asked for ([YtWhen.Time.Live]). */
+    fun onAir(rows: List<YtRow>): Lead? = rows.firstNotNullOfOrNull { r ->
+        r.items.firstOrNull { it.playable && it.isLive && it.title.isNotBlank() && it.id.length == 11 }?.let { Lead(Kind.Live, it, "Live now", who(it), r) }
+    }
+
     /**
      * What the music tab leads with: the music as it was left, while there is a way back to it
      * ([YtSession]), else "Your mix" ([MusicListens]), said to be this [hour]'s when the picks are;
@@ -101,6 +106,16 @@ internal object HomeLead {
     /** "Red Arcade · 1.8M views · 2y ago", as the cards under it say it. */
     internal fun line(v: YtVideo): String = HomeRows.cardLine(named(v.channel), v.subtitle.trim()).split(" \u2022 ").filter { it.isNotBlank() }
         .mapIndexed { i, p -> HomeRows.shortAge(p).let { if (it != p) "$it ago" else if (i > 0 && COUNT.matches(p)) "$p views" else p } }.joinToString("  \u00B7  ")
+
+    /** [line] with how long it is, or what is left of it, or when it begins: a card's facts said whole, over the rows. */
+    internal fun facts(v: YtVideo): String {
+        if (v.kind == YtVideo.Kind.Channel) return ""
+        val dot = "  \u00B7  "
+        val starts = if (v.isUpcoming) YtWhen.starts(v)?.let { YtWhen.startsWord(it) } else null
+        val parts = line(v).split(dot).filterNot { starts != null && YtWhen.withoutStart(it).isBlank() }
+        val long = starts ?: if (v.isLive || v.isUpcoming) "" else if (v.watchedPercent in 1..94) left(v) else lasts(v)
+        return (parts + long).filter { it.isNotBlank() }.joinToString(dot)
+    }
 
     /** "24 min", how long [v] is ("" when it isn't known). */
     private fun lasts(v: YtVideo): String {
@@ -145,11 +160,12 @@ internal object HomeLead {
     /**
      * An evening dealt from the page: the channels one follows first in line, then YouTube's rows,
      * none seen or begun, no songs, four minutes to an hour, one from a channel until the others
-     * have had theirs. [order] deals them (a shuffle; the tests' own).
+     * have had theirs. [order] deals them (a shuffle; the tests' own). [longest]: past an hour only
+     * when that long was asked for ([YtWhen.Time]).
      */
-    fun something(rows: List<YtRow>, extras: HomeExtras, seen: (String) -> Boolean, order: (List<YtVideo>) -> List<YtVideo> = { it.shuffled() }): List<YtVideo> {
+    fun something(rows: List<YtRow>, extras: HomeExtras, seen: (String) -> Boolean, order: (List<YtVideo>) -> List<YtVideo> = { it.shuffled() }, longest: Long = 60 * 60_000L): List<YtVideo> {
         fun fits(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isLive && !v.isUpcoming &&
-            v.durationMs in 4 * 60_000L..60 * 60_000L && v.watchedPercent < 5 && !seen(v.id) && !HomeRows.looksLikeMusic(v)
+            v.durationMs in 4 * 60_000L..longest && v.watchedPercent < 5 && !seen(v.id) && !HomeRows.looksLikeMusic(v)
         val own = extras.subs?.items.orEmpty().filter { fits(it) }.take(8)
         val page = rows.filterNot { HomeRows.isShorts(it) }.take(10).flatMap { r -> r.items.filter { fits(it) }.take(5) }
         val dealt = (order(own) + order(page)).distinctBy { it.id }
