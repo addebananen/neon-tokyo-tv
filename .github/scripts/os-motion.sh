@@ -1036,7 +1036,7 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # opened with the remote's key and closed with Back, which leaves the focus on the button)
   hold_controls 40
   adb shell input keyevent --longpress 175; sleep 2; key BACK; sleep 1.5
-  key DPAD_CENTER; sleep 1.5; key DPAD_CENTER; sleep 1.5
+  key DPAD_CENTER; sleep 2.5; key DPAD_CENTER; sleep 2
   yshot yt-captions-on
   hold_controls 0
   yt_log | grep -E "note: .*[Cc]aptions" | tail -n 2 > "$OUT/yt-caption-toggle.txt" 2>&1 || true
@@ -1446,6 +1446,12 @@ sleep 9
 yshot ytm-search-albums
 adb logcat -d -s NeonYtMusic:I | grep -E "search 'queen' \(Albums\)" | tail -n 1 >> "$OUT/yt-search.txt" 2>&1 || true
 if ! grep -qE "\(Albums\): [1-9]" "$OUT/yt-search.txt"; then echo "::warning::YouTube Music's Albums chip found no albums"; fi
+# (and with no chip its whole answer, in its own shelves, the albums right after what the words name)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'queen|All|music'" > /dev/null 2>&1
+sleep 9
+yshot ytm-search
+yt_log | grep -E "search shelves: " | tail -n 1 >> "$OUT/yt-search.txt" 2>&1 || true
+grep -qE "search shelves: .*Albums" "$OUT/yt-search.txt" || echo "::warning::YouTube Music's answer did not stand in its own shelves"
 # Shorts in the menu down the left (started afresh on Home): the menu opens on Home, Down is
 # Shorts, OK goes straight into the Shorts player as YouTube's TV app does
 # (and the restart opens on Home as it last looked, read from the disk, before YouTube has answered:
@@ -1691,10 +1697,10 @@ fi
 # (the history searched in by itself: its days, then a word typed; critic, 26 Dec, round 2)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_past true > /dev/null 2>&1; sleep 5
 yshot yt-past
-adb shell input text "the"; sleep 3
+adb shell input text "big"; sleep 3
 yshot yt-past-word
 yt_log | grep -E "history: .* of .* for" | tail -n 3 > "$OUT/yt-past.txt" 2>&1 || true
-grep -qE 'history: [1-9][0-9]* of [1-9][0-9]* for "the"' "$OUT/yt-past.txt" || echo "::warning::The history's own search showed nothing of what was watched ($(tr '\n' ' ' < "$OUT/yt-past.txt" | cut -c1-200))"
+grep -qE 'history: [1-9][0-9]* of [1-9][0-9]* for "big"' "$OUT/yt-past.txt" || echo "::warning::The history's own search showed nothing of what was watched ($(tr '\n' ' ' < "$OUT/yt-past.txt" | cut -c1-200))"
 key BACK; sleep 1; key BACK; sleep 1
 # The account page: what the TV keeps, paused or cleared there (function critic round 21)
 # (the tab opens with the rail in focus, open over the page: Right goes into the page first, as
@@ -1884,8 +1890,11 @@ grep -qE "mark: .* at [2-9][0-9]* of [1-9]" "$OUT/ytm-mark.txt" || echo "::warni
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez no_words true --ez rest true > /dev/null 2>&1; sleep 13
 shot ytm-rest-record; ycrash ytm-rest-record
 yt_log | grep -q "rest: the back of the sleeve, song [1-9]" || echo "::warning::A record's song with no words did not show the back of its sleeve at rest"
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez no_words false > /dev/null 2>&1
+# (awake, the words' own place holds the record's songs then)
 key DPAD_UP; sleep 1
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1; sleep 5
+shot ytm-no-words; ycrash ytm-no-words
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez no_words false --ez lyrics false > /dev/null 2>&1; sleep 1
 key BACK; sleep 2
 shot ytm-album-marked; ycrash ytm-album-marked
 key BACK; sleep 1.5
@@ -2106,7 +2115,9 @@ sla=$(yt_log | grep -c "sleep line: " || true)
 key DPAD_CENTER
 for i in 1 2 3 4 5 6; do sleep 1; [ "$(yt_log | grep -c "sleep line: " || true)" -gt "$sla" ] && break; done; sleep 1
 # (Off is the last of its choices, one further along where the song's album is known; run 783)
-sl=$(yt_log | grep -oE "sleep line: [-0-9,]+" | tail -n 1 | tr ',' '\n' | wc -l || true)
+# (its line in the log ends in a comma, which counted for a choice of its own: one Right too many
+# left the line for the queue; run 799)
+sl=$(yt_log | grep -oE "sleep line: [-0-9,]+" | tail -n 1 | sed 's/,$//' | tr ',' '\n' | wc -l || true)
 for i in $(seq 3 "${sl:-6}"); do key DPAD_RIGHT; sleep 0.3; done
 key DPAD_CENTER; sleep 1
 yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer was not put off from its line"
@@ -2186,7 +2197,9 @@ psb=$(yt_log | grep -c "party sheet: closed by Back" || true)
 key BACK; sleep 2
 psa=$(yt_log | grep -c "party sheet: closed by Back" || true)
 if [ "${psa:-0}" -le "${psb:-0}" ]; then echo "::warning::Back did not close the party's sheet (run 369 and 387: it stayed over the music)"; fi
-pg '{"op":"skip","g":"gerik00002","n":"Erik"}'; sleep 3
+pg '{"op":"skip","g":"gerik00002","n":"Erik"}'; sleep 1
+# (on Now Playing: the shot showed the artist's page the sheet had stood over)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez now_playing true > /dev/null 2>&1; sleep 2.5
 yshot ytm-party-skipped
 # The host's phone calls the last round: one song more each, the second turned away; then open again
 case "$host" in Sara) hg=gsara00001 ;; Erik) hg=gerik00002 ;; Moa) hg=gmoa000003 ;; Lea) hg=glea000004 ;; *) hg="" ;; esac
@@ -2337,7 +2350,9 @@ key DPAD_CENTER; sleep 2
 yshot ytm-party-kept
 # (Done; then the rest with no party on: 8 s in, a song with timed words gives its room to them, its
 # name small and the line sung large; the first key only wakes it)
+# (one known to have them: the party's last had none, and the rest showed what comes next; run 793)
 key DPAD_CENTER; sleep 1.5
+yts --es music fJ9rUzIMcZQ --es title "'Bohemian Rhapsody'" --es channel "'Queen'"; sleep 10
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1; sleep 14
 yshot ytm-rest-words
 yt_log | grep -q "rest: the words large" || echo "::warning::At rest a song with timed words did not give them the room"

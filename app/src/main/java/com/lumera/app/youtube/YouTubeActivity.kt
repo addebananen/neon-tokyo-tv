@@ -519,7 +519,14 @@ class YouTubeActivity : ComponentActivity() {
                     // (over a film, under the line its title stands on: "Liked on this TV" lay across a
                     // long title, run 751's m-130)
                     val overFilm = NeonOs.active && stack.lastOrNull() == YtScreen.Player
-                    QueueToast(toast, Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 92.dp else 28.dp, end = if (overSong) 340.dp else 0.dp))
+                    // (on a tab or a page at the foot of the screen, from where the rows begin: at the top it
+                    // lay over the page's own name and its buttons; looks critic round 48)
+                    val foot = NeonOs.active && !overFilm && !overSong && !partyOpen
+                    QueueToast(
+                        toast,
+                        if (foot) Modifier.align(Alignment.BottomStart).padding(start = 124.dp, bottom = 14.dp)
+                        else Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 92.dp else 28.dp, end = if (overSong) 340.dp else 0.dp)
+                    )
                 }
             }
         }}
@@ -1216,7 +1223,7 @@ class YouTubeActivity : ComponentActivity() {
                         playVideos(vids, action == com.lumera.app.youtube.ui.CardAction.PageShuffle, uploadsAfter = false)
                     // (queued as videos too, never as songs: function critic round 19)
                     com.lumera.app.youtube.ui.CardAction.PagePlayNext, com.lumera.app.youtube.ui.CardAction.PageAddToQueue -> {
-                        val some = vids.take(50)
+                        val some = vids.take(WHOLE_PAGE)
                         val s = YtPlayback.state.value
                         val idle = s.video == null || (YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED && s.upNext.isEmpty())
                         val next = action == com.lumera.app.youtube.ui.CardAction.PagePlayNext && !idle
@@ -1240,7 +1247,7 @@ class YouTubeActivity : ComponentActivity() {
                     playAll(all, true)
                 }
                 com.lumera.app.youtube.ui.CardAction.PagePlayNext -> {
-                    val some = songs.take(50)
+                    val some = songs.take(WHOLE_PAGE)
                     // (with nothing playing the first song would start as the last one put "next":
                     // they go in in order, the first starting; function critic round 8)
                     val s = YtPlayback.state.value
@@ -1251,7 +1258,7 @@ class YouTubeActivity : ComponentActivity() {
                     model.toast(if (idle) "Playing ${page.title.ifBlank { video.title }}" else "${some.size} songs play next")
                 }
                 com.lumera.app.youtube.ui.CardAction.PageAddToQueue -> {
-                    val some = songs.take(50)
+                    val some = songs.take(WHOLE_PAGE)
                     val s = YtPlayback.state.value
                     val idle = s.video == null || (YtPlayback.playerOrNull?.playbackState == androidx.media3.common.Player.STATE_ENDED && s.upNext.isEmpty())
                     some.forEach { YtPlayback.enqueue(this@YouTubeActivity, it, next = false) }
@@ -1888,6 +1895,7 @@ class YouTubeActivity : ComponentActivity() {
             if (YtPlayback.testOffline) lifecycleScope.launch { offlineSaid() } else YtPlayback.netAway(null)
         }
         // Neon Tokyo OS test hook: Now Playing's pane on the song's words (the CI's lyrics shot)
+        if (intent?.hasExtra("lyrics") == true && !intent.getBooleanExtra("lyrics", false) && ciBox) { YtSettings.get(this).showLyrics = false; intent.removeExtra("lyrics") }
         if (intent?.getBooleanExtra("lyrics", false) == true && ciBox) {
             // (on Now Playing: a song playing behind another screen comes forward first)
             if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
@@ -1905,6 +1913,11 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("related")
             if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
             lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.relatedAsked.tryEmit(Unit) }
+        }
+        // Neon Tokyo OS test hook: Now Playing over whatever stands
+        if (intent?.getBooleanExtra("now_playing", false) == true && ciBox) {
+            intent.removeExtra("now_playing")
+            if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
         }
         // Neon Tokyo OS test hooks: the sleep timer's line under the song, and the queue opened on what was played
         if (intent?.getBooleanExtra("sleep_line", false) == true && ciBox) {
@@ -2234,10 +2247,15 @@ class YouTubeActivity : ComponentActivity() {
             return
         }
         if (!s.music || s.video == null || YtPlayback.playerOrNull?.isPlaying != true || YtNight.quiet() < after) return
-        if (model.stack.value.isNotEmpty() || model.tab.value == YtTab.Search || model.partySheet.value || model.pendingAdd.value != null || model.renaming.value != null) return
+        // (over a record's or an artist's own page too: left there with its songs playing, the TV stood
+        // lit on a list all night; critic of an evening with music, round 3)
+        if (model.stack.value.lastOrNull().let { it != null && it !is YtScreen.MusicPage } || (model.stack.value.isEmpty() && model.tab.value == YtTab.Search) || model.partySheet.value || model.pendingAdd.value != null || model.renaming.value != null) return
         if (YtNight.card.value != null || YtNight.dark.value || com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) return
         toPlaying("left alone")
     }
+
+    /** The most of a page that goes into the queue at once: a record of sixty songs lost its last ten (critic of an evening with music, round 3). */
+    private val WHOLE_PAGE get() = if (NeonOs.active) 150 else 50
 
     /** A party's wall comes after this long with no key. */
     private val PARTY_WALL_MS = 45_000L

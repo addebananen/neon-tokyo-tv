@@ -140,7 +140,7 @@ private fun HandCard(v: YtVideo, why: String, place: Int, modifier: Modifier, on
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Yt.Raised).ytPictureSpot(focused, 0.dp, id = v.id, url = stills[tried], key = { picKey[0] }, lift = 1.04f)) {
             AsyncImage(
                 remember(v.id, tried) {
-                    coil.request.ImageRequest.Builder(context).data(stills[tried])
+                    coil.request.ImageRequest.Builder(context).data(stills[tried]).noBars()
                         .apply { v.thumb?.takeIf { it.isNotBlank() }?.let { placeholderMemoryCacheKey(it) } }.crossfade(200).build()
                 },
                 null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),

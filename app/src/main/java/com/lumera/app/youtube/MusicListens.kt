@@ -48,6 +48,9 @@ internal object MusicListens {
         if (com.lumera.app.os.NeonOs.active && !YtSettings.get(ctx).keepHistory) return
         if (!v.playable || v.isLive || v.isShorts || v.title.isBlank() || v.id in disliked()) return
         val kept = v.copy(raw = null, watchedPercent = 0, playlistId = null, playlistIndex = 0, badge = null)
+            // (found by a line of its words, its card's second line is that line: here it is the artist's)
+            .let { if (com.lumera.app.os.NeonOs.active && it.channel.isNotBlank()) it.copy(subtitle = it.channel) else it }
+        if (com.lumera.app.os.NeonOs.active) heardOut(kept.id)
         val now = (listOf(kept) + all()).distinctBy { it.id }.take(MAX)
         heardAt[kept.id] = System.currentTimeMillis()
         // (heard as part of the album or playlist playing, or on its own: a song outside it ends
@@ -94,7 +97,8 @@ internal object MusicListens {
         heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
         MusicDiary.clear()
         YtMarks.clear()
-        runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(KEY).remove(PLAYS).remove(TASTE).remove(PICKS).remove(PAGES).apply() }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(KEY).remove(PLAYS).remove(TASTE).remove(PICKS).remove(PAGES).remove(SKIPS).apply() }
+        skipCache = null
         version++
         changes.value = version
         Log.i("NeonYouTube", "listen again: all heard songs let go")
@@ -103,7 +107,7 @@ internal object MusicListens {
     /** Another's songs from now on, read when next asked for ([YtGuest]). */
     @Synchronized fun turned() {
         cache = null; savedCache = null; videoLists = emptySet(); nopeCache = null; likedCache = null; seedsCache = null
-        playsCache = null; pagesCache = null; picksRow = null; picksFor = null; picksAt = 0L; mixShown = emptyList(); restCache = null; gone = null; pickedHour = null
+        playsCache = null; pagesCache = null; picksRow = null; picksFor = null; picksAt = 0L; mixShown = emptyList(); restCache = null; skipCache = null; gone = null; pickedHour = null
         heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
         version++
         changes.value = version
@@ -468,11 +472,45 @@ internal object MusicListens {
     fun skippedEarly(v: YtVideo) {
         val ctx = app ?: return
         if (com.lumera.app.os.NeonOs.active && !YtSettings.get(ctx).keepHistory) return
+        if (com.lumera.app.os.NeonOs.active) skippedOnce(v.id)
         if (taste()[v.channel.ifBlank { v.id }] == null) return
         count(v, -DEALT)
         runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(TASTE, tasteJson()).apply() }
         Log.i("NeonYouTube", "taste: ${v.channel.take(24)} counts for less, skipped at once")
     }
+
+    // ---- A song skipped twice (critic of an evening with music, round 3: only its artist counted
+    // for less, and the same song came back the next evening) ----
+
+    private const val SKIPS = "skips"
+    private const val SKIP_MS = 30L * 24 * 3_600_000
+    @Volatile private var skipCache: Map<String, List<Long>>? = null
+
+    @Synchronized private fun skips(): Map<String, List<Long>> = skipCache ?: runCatching {
+        val o = JSONObject(app?.let { YtGuest.prefs(it, PREFS) }?.getString(SKIPS, "{}") ?: "{}")
+        val now = System.currentTimeMillis()
+        o.keys().asSequence().associateWith { k -> o.optJSONArray(k)?.let { a -> (0 until a.length()).map { i -> a.optLong(i) } }.orEmpty().filter { now - it < SKIP_MS } }.filterValues { it.isNotEmpty() }
+    }.getOrDefault(emptyMap()).also { skipCache = it }
+
+    @Synchronized private fun keepSkips(m: Map<String, List<Long>>) {
+        val ctx = app ?: return
+        val kept = m.entries.sortedByDescending { it.value.last() }.take(300).associate { it.key to it.value }
+        skipCache = kept
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(SKIPS, JSONObject().apply { kept.forEach { (k, l) -> put(k, JSONArray().apply { l.forEach { put(it) } }) } }.toString()).apply() }
+    }
+
+    @Synchronized private fun skippedOnce(id: String) {
+        val now = System.currentTimeMillis()
+        val had = skips()[id].orEmpty().filter { now - it < SKIP_MS }
+        keepSkips(skips() + (id to (had + now).takeLast(3)))
+        if (had.isNotEmpty()) Log.i("NeonYouTube", "taste: $id skipped again, left out for a month")
+    }
+
+    /** [id] was heard: whatever skips it had are forgotten. */
+    @Synchronized private fun heardOut(id: String) { if (id in skips()) keepSkips(skips() - id) }
+
+    /** Whether [v] is one to leave out of what is picked, mixed and dealt: its artist rests, or it was itself skipped at once twice this last month. */
+    fun leftOut(v: YtVideo): Boolean = rests(v) || skips()[v.id]?.let { l -> val now = System.currentTimeMillis(); l.count { now - it < SKIP_MS } >= 2 } == true
 
     // ---- "Less of" an artist (gap critic, 25 Dec: only a whole dislike, song by song, said "not so much of this") ----
 
@@ -841,7 +879,7 @@ internal object MusicListens {
 
     /** The songs "Your mix" starts with: the Quick picks as the shelf shows them (as last made when it showed none). */
     fun mixSongs(): List<YtVideo> {
-        val picks = mixShown.filter { it.id !in HomeRows.dropped }.ifEmpty { picksRow?.items.orEmpty().filter { it.id != MIX_ID && it.playable } }
+        val picks = mixShown.filter { it.id !in HomeRows.dropped && !leftOut(it) }.ifEmpty { picksRow?.items.orEmpty().filter { it.id != MIX_ID && it.playable && !leftOut(it) } }
         // (with songs of one's own among them, one in three: liked here, and the songs heard of the
         // artists played most, as YouTube Music's own mix holds what one plays as well as what is
         // new; it held none of them; function critic round 41)
@@ -856,7 +894,7 @@ internal object MusicListens {
         val loved = (runCatching { HomeRows.likedSongsFor(HomeRows.accountKey()) }.getOrDefault(emptyList()) + liked()).distinctBy { it.id }
         val known = (all() + diary.asReversed().map { it.song }).distinctBy { it.id }
         val mine = (loved.take(30) + known.filter { artistKeyOf(it.channel) in topArtists }.take(80))
-            .filter { it.playable && !rests(it) && it.id !in nope && it.id !in HomeRows.dropped && picks.none { p -> p.id == it.id } }
+            .filter { it.playable && !leftOut(it) && it.id !in nope && it.id !in HomeRows.dropped && picks.none { p -> p.id == it.id } }
             .distinctBy { it.id }.shuffled().take((picks.size / 2).coerceAtLeast(2))
         if (mine.isEmpty()) return picks
         val out = ArrayList<YtVideo>(picks.size + mine.size)
@@ -909,7 +947,7 @@ internal object MusicListens {
         pickedHour = if (hour.isEmpty()) null else hourNow()
         // (kept while the same artists lead and six hours haven't passed, the songs heard since
         // left out; made again when either changes: function critic round 13 found it never remade)
-        picksRow?.let { r -> if (picksFor == key && fresh) { val left = r.items.filter { it.id !in heard }; if (left.size >= 6) return withFamiliar(r.copy(items = left), heardAll, counts) } }
+        picksRow?.let { r -> if (picksFor == key && fresh) { val left = r.items.filter { it.id !in heard && !leftOut(it) }; if (left.size >= 6) return withFamiliar(r.copy(items = left), heardAll, counts) } }
         // (YouTube Music's Songs search for the seeds' artists asked at the same time as the radios,
         // not after them and YouTube's picks, 12 s each: with the radios refused no row came before
         // the tab was left; function critic round 35)
@@ -937,7 +975,7 @@ internal object MusicListens {
             seeds.map { s ->
                 async { runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtMusicApi.radio(s.id) } }.getOrNull().orEmpty() }
             }.awaitAll()
-        }.map { l -> l.filter { it.playable && !it.isLive && !it.isShorts && it.id !in heard && !rests(it) } }
+        }.map { l -> l.filter { it.playable && !it.isLive && !it.isShorts && it.id !in heard && !leftOut(it) } }
         searchStart.cancel()
         val out = LinkedHashMap<String, YtVideo>()
         val perArtist = HashMap<String, Int>()
@@ -992,7 +1030,7 @@ internal object MusicListens {
         searchAhead.cancel()
         if (out.size < 6) {
             Log.i("NeonYouTube", "quick picks: only ${out.size} songs from ${seeds.size} radios and YouTube's picks, no row")
-            return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard }) }?.takeIf { it.items.size >= 6 }?.let { withFamiliar(it, heardAll, counts) }
+            return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard && !leftOut(it) }) }?.takeIf { it.items.size >= 6 }?.let { withFamiliar(it, heardAll, counts) }
         }
         val row = YtRow(osEn("Snabbval", "Quick picks"), out.values.toList(), null, 0)
         picksFor = key
@@ -1012,7 +1050,7 @@ internal object MusicListens {
     private fun withFamiliar(row: YtRow, heardAll: List<YtVideo>, counts: Map<String, Double>): YtRow {
         val recent = heardAll.take(5).map { it.id }.toSet()
         val nope = disliked()
-        val known = heardAll.filter { it.id !in recent && it.id !in nope && row.items.none { r -> r.id == it.id } }
+        val known = heardAll.filter { it.id !in recent && it.id !in nope && !leftOut(it) && row.items.none { r -> r.id == it.id } }
             .groupBy { artistKey(it) }.entries
             .sortedByDescending { counts[it.key] ?: it.value.size.coerceAtMost(1).toDouble() }
             .mapNotNull { e -> e.value.firstOrNull() }.take(4)
@@ -1052,7 +1090,7 @@ internal object MusicListens {
     fun keptPicks(): YtRow? {
         if (picksRow == null) loadPicks()
         val heard = all().map { it.id }.toSet() + disliked()
-        return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard && !rests(it) }) }?.takeIf { it.items.size >= 6 }
+        return picksRow?.let { r -> r.copy(items = r.items.filter { it.id !in heard && !leftOut(it) }) }?.takeIf { it.items.size >= 6 }
     }
 
     // ---- Albums and playlists played (function critic round 14: Listen again held songs alone) ----

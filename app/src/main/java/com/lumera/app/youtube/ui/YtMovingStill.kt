@@ -134,12 +134,33 @@ internal fun stillBars(w: Int, h: Int, light: (Int, Int) -> Int): Pair<Int, Int>
 
 /** [b] without its black bars, as its card's own picture fills the card; null when it shows nothing. */
 private fun tidy(b: android.graphics.Bitmap): ImageBitmap? {
-    val (side, over) = stillBars(b.width, b.height) { x, y -> b.getPixel(x, y).let { ((it shr 16 and 255) * 3 + (it shr 8 and 255) * 6 + (it and 255)) / 10 } } ?: return null
+    val (side, over) = stillBars(b.width, b.height) { x, y -> lightOf(b.getPixel(x, y)) } ?: return null
     // (a pixel more than the bar, whose edge is soft)
     val x = if (side == 0) 0 else side + 2
     val y = if (over == 0) 0 else over + 2
     return (if (x == 0 && y == 0) b else android.graphics.Bitmap.createBitmap(b, x, y, b.width - 2 * x, b.height - 2 * y)).asImageBitmap()
 }
+
+/**
+ * A large still without the black bars drawn into it: an old video's stood as two black posts beside
+ * its picture on Home's lead card, on the end page and round a Short (looks critic round 48).
+ */
+internal object NoBars : coil.transform.Transformation {
+    override val cacheKey = "no-bars-v1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        val (side, over) = stillBars(input.width, input.height) { x, y -> lightOf(input.getPixel(x, y)) } ?: return input
+        // (dark all the way in to the most a bar can be: a face against the night, not a bar)
+        val x = if (side == 0 || side >= input.width / 5) 0 else side + 2
+        val y = if (over == 0 || over >= input.height / 5) 0 else over + 2
+        if (x == 0 && y == 0) return input
+        return android.graphics.Bitmap.createBitmap(input, x, y, input.width - 2 * x, input.height - 2 * y)
+    }
+}
+
+/** ... asked for with a picture's own request, in the OS. */
+internal fun coil.request.ImageRequest.Builder.noBars() = apply { if (com.lumera.app.os.NeonOs.active) transformations(NoBars) }
+
+private fun lightOf(p: Int) = ((p shr 16 and 255) * 3 + (p shr 8 and 255) * 6 + (p and 255)) / 10
 
 /** Those stills, large where the video has them large (none of a video too new or taken away). */
 private suspend fun moments(context: android.content.Context, id: String): List<ImageBitmap> = withContext(Dispatchers.Default) {

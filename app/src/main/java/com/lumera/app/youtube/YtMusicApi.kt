@@ -88,7 +88,8 @@ object YtMusicApi {
                 .let { l -> if (com.lumera.app.os.NeonOs.active) l else l.take(1) }
                 // (and with its name known, that record alone)
                 .filter { s -> named == null || recordName(albumLines[s.id]) == recordName(named) }
-                .minByOrNull { s -> albumLines[s.id].orEmpty().substringAfterLast(" \u00B7 ", "").toIntOrNull() ?: 9999 }
+                // (and its own before a collection of the same year, or one with no year said)
+                .minWithOrNull(compareBy<YtVideo>({ s -> com.lumera.app.os.NeonOs.active && COLLECTION.containsMatchIn(albumLines[s.id].orEmpty()) && recordName(albumLines[s.id]) != recordName(s.title + " \u00B7 ") }, { s -> albumLines[s.id].orEmpty().substringAfterLast(" \u00B7 ", "").toIntOrNull() ?: 9999 }))
                 ?.let { hit ->
                     albumLines.putIfAbsent(v.id, albumLines[hit.id] ?: return@let)
                     albums[hit.id]?.let { page -> albums.putIfAbsent(v.id, page) }
@@ -100,6 +101,9 @@ object YtMusicApi {
         Log.i(TAG, "album of ${v.id}: ${if (albumLines[v.id] != null) "found" else "none"}")
         albumNews.value++
     }
+
+    /** Names a collection goes by, never a song's own record. */
+    private val COLLECTION = Regex("\\b(?:greatest hits|best of|very best|the collection|ultimate collection|anthology|the essential|essentials|biggest hits|now that\u2019s|now that's|various artists|karaoke|party songs|top \\d+)\\b", RegexOption.IGNORE_CASE)
 
     private fun recordName(line: String?): String = line.orEmpty().substringBeforeLast(" \u00B7 ").lowercase().filter { it.isLetterOrDigit() }
 

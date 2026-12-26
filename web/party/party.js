@@ -417,8 +417,8 @@ function loadMine(code) {
 const isMine = (s) => !!s && mine.has(s.id) && (!s.by || !shownAs || s.by === shownAs || s.by === myName);
 // (what this TV knows: 2 = its host's phone has the guests, the queue, the timer and the last round's hour)
 const knows = (n) => (state?.v2 || 0) >= n;
-// (nothing goes in: paused, or the queue playing out)
-const shut = () => !!(state?.lock || state?.cl);
+// (nothing goes in: paused, the queue playing out, or this phone's one song of the last round in it already)
+const shut = () => !!(state?.lock || state?.cl || (knows(3) && state?.last && lastMine));
 const clock = (ms) => new Date(ms).toLocaleTimeString(LANG === 'sv' ? 'sv-SE' : undefined, { hour: '2-digit', minute: '2-digit' });
 // (to the nearest five minutes: the songs' lengths are partly a guess)
 const about = (ms) => clock(Math.round(ms / 300000) * 300000);

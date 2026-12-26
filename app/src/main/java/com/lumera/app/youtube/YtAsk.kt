@@ -28,6 +28,13 @@ internal object YtAsk {
     /** Twenty minutes or more, YouTube's one step for long. */
     private const val LONG = "(?:(?:[2-9]\\d|1\\d\\d|twenty|thirty|forty|fifty|sixty|ninety|tjugo|trettio|fyrtio|femtio|sextio|nittio)[ -]?(?:minutes?|mins?|minuters?)|(?:an|one|two|half an|en|tv\u00E5|en halv|1|2|3) (?:hours?|timmars?|timmes?|timme))"
 
+    /** Five to nineteen minutes, YouTube's step between its short and its long (function critic round 48: "about ten minutes" was searched for as words). */
+    private const val MID = "(?:(?:[5-9]|1\\d|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|fem|sex|sju|\u00E5tta|nio|tio|elva|tolv|tretton|fjorton|femton|sexton|sjutton|arton|nitton)[ -]?(?:minutes?|mins?|minuters?))"
+    /** ... and ten or more of them, what "under" can say of that step: under five is a short one. */
+    private const val FEW = "(?:(?:1\\d|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|tio|elva|tolv|tretton|fjorton|femton|sexton|sjutton|arton|nitton)[ -]?(?:minutes?|mins?|minuters?))"
+    private const val ABOUT = "(?:about |around |roughly |ungef\u00E4r |omkring |cirka )"
+    private const val FOR = "(?: long| l\u00E5ng| l\u00E5ngt| l\u00E5nga)?"
+
     // (Only at the front, or only at the end, where they say how or when: "live at the harbour" and
     // "a long way home" are names and stay whole.)
     private val WAYS = listOf(
@@ -39,7 +46,12 @@ internal object YtAsk {
         Way(SO.DURATION_OVER_20, rx("(?:^|(?<= ))(?:over|longer than|more than|at least|\u00F6ver|l\u00E4ngre \u00E4n|mer \u00E4n|minst) $LONG\\b")),
         Way(SO.DURATION_OVER_20, rx("\\b(?:that(?:'s| is|\u2019s)|som \u00E4r) (?:about |around |ungef\u00E4r |omkring )?$LONG(?: long| l\u00E5ng| l\u00E5nga)?$")),
         Way(SO.DURATION_UNDER_4, rx("^$ONE(?:really |riktigt )?(?:short|shorter|kort|korta|kortare) $VIDEOS\\b")),
-        Way(SO.DURATION_UNDER_4, rx("\\b(?:under|shorter than|less than|kortare \u00E4n|mindre \u00E4n) (?:4|four|fyra) (?:minutes?|mins?|minuter)\\b")),
+        Way(SO.DURATION_UNDER_4, rx("\\b(?:under|shorter than|less than|kortare \u00E4n|mindre \u00E4n) (?:[4-9]|four|five|six|seven|eight|nine|fyra|fem|sex|sju|\u00E5tta|nio) (?:minutes?|mins?|minuter)\\b")),
+        Way(SO.DURATION_BETWEEN_4_20, rx("^$ONE$ABOUT?$MID$FOR $VIDEOS\\b")),
+        Way(SO.DURATION_BETWEEN_4_20, rx("^$SOME(?:that(?:'s| is|\u2019s) |som \u00E4r )?$ABOUT?$MID$FOR$THEN")),
+        Way(SO.DURATION_BETWEEN_4_20, rx("\\b(?:under|shorter than|less than|kortare \u00E4n|mindre \u00E4n) $FEW(?![\\w-])")),
+        Way(SO.DURATION_BETWEEN_4_20, rx("\\b(?:that(?:'s| is|\u2019s)|som \u00E4r) $ABOUT?$MID$FOR$")),
+        Way(SO.DURATION_BETWEEN_4_20, rx("(?:^|(?<= ))$ABOUT$MID$FOR$")),
         Way(SO.FEATURE_LIVE, rx("^(?:live ?streams?|live ?str\u00F6mmar|direkts\u00E4ndningar?)\\b")),
         Way(SO.FEATURE_LIVE, rx("\\b(?:live(?: right| just)? now|live(?: just)? nu|direkt(?: just)? nu|s\u00E4nder(?: just)? nu)$")),
         // ("today" alone is a word like any other, "a good day today")

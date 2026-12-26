@@ -359,7 +359,11 @@ internal fun OsPartySheet(
 private val RULE_ROW = 33.dp
 
 /** [at] as the box's clock says it. */
-internal fun clock(context: android.content.Context, at: Long): String = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(at))
+// (in the OS as the player and the history write it, 19:40: the party and the rest screen said "7:40 PM"
+// beside them; looks critic round 48)
+internal fun clock(context: android.content.Context, at: Long): String =
+    if (com.lumera.app.os.NeonOs.active) java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(at))
+    else android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(at))
 
 /** About when the last round has played ("02:10"), looked at again as its songs come and go; null while it isn't on, or can't be told. */
 @Composable
@@ -515,7 +519,7 @@ private fun BigCode(info: YtParty.Info) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) Color(0xFF3EF0FF) else Yt.Sun))
             Spacer(Modifier.width(8.dp))
-            Text(when { !info.online -> "PARTY \u00B7 CONNECTING"; info.scanOnly -> "PARTY \u00B7 QR ONLY"; else -> "PARTY \u00B7 OPEN" }, style = YtType.eyebrow(11.sp, Yt.Sun))
+            Text(partyWord(info), style = YtType.eyebrow(11.sp, Yt.Sun))
         }
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(BIG_QR).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
@@ -541,6 +545,15 @@ private fun BigCode(info: YtParty.Info) {
 }
 private val BIG_QR = 192.dp
 
+/** How the room is doing, in a word: during its last round it read "open", with nothing more to put in (looks critic round 48). */
+internal fun partyWord(info: YtParty.Info): String = "PARTY \u00B7 " + when {
+    !info.online -> "CONNECTING"
+    com.lumera.app.os.NeonOs.active && info.last -> "LAST ROUND"
+    com.lumera.app.os.NeonOs.active && info.paused -> "PAUSED"
+    info.scanOnly -> "QR ONLY"
+    else -> "OPEN"
+}
+
 /** The code, the address and the QR, with how the room is doing. */
 @Composable
 private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
@@ -560,7 +573,7 @@ private fun CodeCard(info: YtParty.Info, events: Boolean = true) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (info.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        when { !info.online -> "PARTY \u00B7 CONNECTING"; info.scanOnly -> "PARTY \u00B7 QR ONLY"; else -> "PARTY \u00B7 OPEN" },
+                        partyWord(info),
                         style = YtType.eyebrow(11.sp, Yt.Sun)
                     )
                 }

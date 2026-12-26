@@ -162,7 +162,7 @@ internal fun ShortsSurround(now: YtNowPlaying, player: Player, aside: () -> Floa
         if (thumb != null) androidx.compose.animation.Crossfade(thumb to own, animationSpec = androidx.compose.animation.core.tween(700), label = "shortsSides") { (t, second) ->
             var failed by remember(t) { mutableStateOf(false) }
             val from = if (failed) second else t
-            val soft = remember(from) { coil.request.ImageRequest.Builder(context).data(from).size(180, 320).allowHardware(false).transformations(ShortsLight).build() }
+            val soft = remember(from) { coil.request.ImageRequest.Builder(context).data(from).size(180, 320).allowHardware(false).transformations(NoBars, ShortsLight).build() }
             AsyncImage(
                 soft, null, contentScale = ContentScale.FillBounds, onError = { if (!failed && second != t) failed = true },
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.62f }

@@ -161,8 +161,9 @@ internal object YtWhen {
     /** How long one has to watch: Home shows what fits, and "Play something" deals from it. */
     enum class Time(val word: String, val from: Long, val to: Long, val options: Int) {
         Any("Any length", 0L, Long.MAX_VALUE, 0),
-        Quarter("About 15 min", 5 * MINUTE, 18 * MINUTE, SearchOptions.DURATION_BETWEEN_4_20),
-        Half("About 30 min", 18 * MINUTE, 40 * MINUTE, SearchOptions.DURATION_OVER_20),
+        // (ten minutes at the least: "About 15 min" laid out videos of seven; function critic round 48)
+        Quarter("About 15 min", 10 * MINUTE, 20 * MINUTE, SearchOptions.DURATION_BETWEEN_4_20),
+        Half("About 30 min", 20 * MINUTE, 40 * MINUTE, SearchOptions.DURATION_OVER_20),
         Hour("An hour or more", 40 * MINUTE, Long.MAX_VALUE, SearchOptions.DURATION_OVER_20),
         Live("Live now", 0L, 0L, SearchOptions.FEATURE_LIVE);
 

@@ -98,6 +98,13 @@ class SongJoinTest {
         assertEquals(12.0 + 15.0 - 3.0, joined(3_000, tone(12.0, 9_000) + still(4.0), still(2.0) + tone(15.0, 9_000)).heard.size / rate.toDouble(), 0.03)
     }
 
+    @Test fun aSongThatEndsOnTheNoteStillGetsItsBreath() {
+        // (all the silence is the next one's: seven tenths of it are left, not one)
+        val tv = joined(0, tone(12.0, 9_000), still(3.0) + tone(15.0, 9_000))
+        assertEquals(12.0 + 0.7 + 15.0, tv.heard.size / rate.toDouble(), 0.03)
+        assertTrue(tv.loud(12.05, 12.6) < 100)
+    }
+
     @Test fun aShortBreathIsLeftAsItIs() {
         val a = tone(12.0, 9_000) + still(0.3)
         val b = still(0.2) + tone(15.0, 9_000)

@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -404,11 +405,12 @@ private fun Modifier.accountFades(top: () -> Boolean, foot: () -> Boolean): Modi
 
 /** Neon Tokyo OS: a row that lets something go: OK once says so on the row, OK again does it. */
 @Composable
-private fun ClearRow(title: String, subtitle: String, again: String = "Press OK again to clear", onClear: () -> Unit) {
+private fun ClearRow(title: String, subtitle: String, again: String? = null, onClear: () -> Unit) {
     var armed by remember { mutableStateOf(false) }
     // (the ask lapses after a few seconds, as the party's End party does)
     LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4_000); armed = false } }
-    SettingRow(if (armed) again else title, if (armed) title else subtitle) {
+    // (the second press says what goes for good, not only its own name again: looks critic round 48)
+    SettingRow(if (armed) again ?: "Press OK again to clear" else title, if (armed) (if (again == null) "$title. This can\u2019t be undone" else title) else subtitle) {
         if (armed) { armed = false; onClear() } else armed = true
     }
 }
@@ -784,6 +786,12 @@ private fun ScanLine(modifier: Modifier) {
     }
 }
 
+/** As wide as it is laid out while [open] is 1, [to] while it is 0: what is past that is left to the clip round it. */
+private fun Modifier.foldsTo(to: androidx.compose.ui.unit.Dp, open: () -> Float) = layout { m, c ->
+    val p = m.measure(c)
+    layout((to.toPx() + (p.width - to.toPx()) * open()).toInt(), p.height) { p.place(0, 0) }
+}
+
 /**
  * A small now-playing pill over the tabs while music plays, so the music is one press away.
  */
@@ -816,6 +824,20 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
     AnimatedVisibility(v != null && now.music, modifier = modifier, enter = fadeIn() + slideInHorizontally { it / 2 }, exit = fadeOut()) {
         var focused by remember { mutableStateOf(false) }
         val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "mini")
+        // (Neon Tokyo OS: a new song is told for a moment, then the bar folds to its cover, and opens
+        // again in focus: it stood over the last card of every row; looks critic round 48)
+        val os = com.lumera.app.os.NeonOs.active
+        var fresh by remember { mutableStateOf(true) }
+        var told by remember { mutableStateOf<String?>(null) }
+        if (os) androidx.compose.runtime.LaunchedEffect(v?.id, tabsShown) {
+            // (once a song: each Back from a page opened it again; code critic round 65)
+            if (!tabsShown || v == null || v.id == told) return@LaunchedEffect
+            fresh = true
+            kotlinx.coroutines.delay(5_000)
+            fresh = false
+            told = v.id
+        }
+        val wide = animateFloatAsState(if (!os || focused || fresh || tip) 1f else 0f, androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "miniWide")
         Row(
             Modifier
                 .graphicsLayer { val s = 1f + 0.05f * f; scaleX = s; scaleY = s }
@@ -825,10 +847,17 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
                 .onFocusChanged { focused = it.isFocused }
                 .clickable(remember { MutableInteractionSource() }, indication = null) { onOpen(YtScreen.NowPlaying) }
                 .padding(8.dp)
+                .foldsTo(48.dp) { wide.value }
                 .width(320.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage("https://i.ytimg.com/vi/${v?.id}/mqdefault.jpg", null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(48.dp).clip(CircleShape))
+            Box(contentAlignment = Alignment.Center) {
+                AsyncImage((if (os) v?.let { com.lumera.app.youtube.CoverArt.known(it) } else null) ?: "https://i.ytimg.com/vi/${v?.id}/mqdefault.jpg", null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(48.dp).clip(CircleShape))
+                // (folded, a paused song says so on its cover)
+                if (os && !playing) Box(Modifier.size(48.dp).graphicsLayer { alpha = 1f - wide.value }.clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Pause, null, tint = Yt.Text, modifier = Modifier.size(22.dp))
+                }
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 CutText(now.title, style = Yt.body(14.sp, Yt.Text, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)

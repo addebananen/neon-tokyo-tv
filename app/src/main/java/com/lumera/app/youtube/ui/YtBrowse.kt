@@ -670,7 +670,7 @@ fun FeedScreen(
     val forTime by model.forTime.collectAsState()
     val timed = isHome && com.lumera.app.os.NeonOs.active && !offline && timeNow != com.lumera.app.youtube.YtWhen.Time.Any
     val arranged = remember(raw.rows, extras, isHome, onDisk, if (timed) forTime else null, timed) {
-        val page = if (isHome) com.lumera.app.youtube.HomeRows.arrange(raw.rows, extras) else raw.rows
+        val page = if (isHome) com.lumera.app.youtube.HomeRows.arrange(raw.rows, extras, model.focused.value?.id) else raw.rows
         listOfNotNull(onDisk) + if (timed) com.lumera.app.youtube.YtWhen.fitting(page + forTime.rows, forTime.time) else page
     }
     val watchedNow = if (isHome) com.lumera.app.youtube.LocalResume.version.collectAsState().value else 0
@@ -1096,7 +1096,9 @@ private fun BoxScope.ReadingLine(model: YtModel, list: androidx.compose.foundati
     val shown = on && away
     var said by remember { mutableStateOf<YtVideo?>(null) }
     val lastAt = remember { longArrayOf(0L) }
-    LaunchedEffect(card?.key, shown) {
+    LaunchedEffect(card, shown) {
+        // (the same card told anew, a playlist just renamed: said as it is now, with no blink)
+        if (shown && card != null && said?.key == card?.key) { said = card; return@LaunchedEffect }
         val now = android.os.SystemClock.uptimeMillis()
         val running = now - lastAt[0] < 280L
         lastAt[0] = now

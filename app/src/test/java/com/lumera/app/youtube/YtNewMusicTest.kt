@@ -16,6 +16,8 @@ class YtNewMusicTest {
     @Test fun `the first look takes the newest of each kind, from this year`() {
         assertEquals(listOf("MPREharbour"), YtNewMusic.fresh(page, null, 2026).map { it.second.id })
         assertTrue(YtNewMusic.fresh(page, null, 2027).isEmpty())
+        // (but in January, December's records are still the new ones)
+        assertEquals(listOf("MPREharbour"), YtNewMusic.fresh(page, null, 2027, turn = true).map { it.second.id })
     }
 
     @Test fun `later only what was not there before`() {

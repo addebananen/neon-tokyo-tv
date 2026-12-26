@@ -390,7 +390,7 @@ fun YtSearch(
             if (v == null) Spacer(Modifier.fillMaxWidth().height(1.dp))
             else Column(Modifier.fillMaxWidth()) {
                 Text(remember(v.title) { if (v.playable) playerTitle(v.title) else v.title }, style = Yt.body(21.sp, Yt.Text, FontWeight.SemiBold).copy(lineHeight = 27.sp), maxLines = 4, overflow = TextOverflow.Ellipsis)
-                val facts = remember(v) { if (v.kind == YtVideo.Kind.Channel) v.subtitle else com.lumera.app.youtube.HomeLead.facts(v) }
+                val facts = remember(v) { if (v.kind == YtVideo.Kind.Channel) v.subtitle else com.lumera.app.youtube.HomeLead.facts(v).replace(WHOLE, "\u00A0") }
                 if (facts.isNotBlank()) Text(facts, style = Yt.body(15.sp, Yt.Muted).copy(lineHeight = 21.sp), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             }
         }
@@ -933,6 +933,9 @@ private fun SuggestionLine(text: String, icon: ImageVector, typed: String, muted
 
 private val GAP_BEFORE_MARK = Regex("\\s+([:;,!?])")
 
+/** A number and what it counts, which a line never parts: "1 h" stood over "5 min". */
+private val WHOLE = Regex("(?<=\\d) (?=(?:h|min|views|view)\\b)|(?<=\\d h) (?=\\d)")
+
 /** A focused suggestion's whole line running on slowly, from a pause, with a gap before it comes round. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun Modifier.suggestionRuns(): Modifier = basicMarquee(
@@ -965,6 +968,29 @@ private fun hits(rows: List<YtRow>): List<Hit> {
     return out
 }
 
+/**
+ * YouTube Music's answer as its own shelves, albums right after what the words name: poured into one
+ * grid, a record searched for by its name lay far under twenty songs (critic of an evening with
+ * music, round 3). Where a song is what was named, the songs come first.
+ */
+internal fun musicShelves(rows: List<YtRow>): List<YtRow> {
+    // (YouTube's own hits after them, those not there already, in rows that go on growing)
+    val (theirs, own) = rows.partition { it.raw != null }
+    val shown = own.flatMapTo(HashSet()) { r -> r.items.map { it.id } }
+    val others = theirs.map { r -> r.copy(title = r.title.ifBlank { "On YouTube" }, items = r.items.filter { !it.isShorts && it.id !in shown }) }
+    val top = own.firstOrNull { it.title == "Top result" }
+    val song = top?.items?.firstOrNull()?.kind == YtVideo.Kind.Music
+    return own.sortedBy { r ->
+        when {
+            r === top -> 0
+            r.title == "Songs" -> if (song) 1 else 4
+            r.title == "Albums" -> 2
+            r.title == "Artists" -> 3
+            else -> 5
+        }
+    }.plus(others).filter { it.items.isNotEmpty() }
+}
+
 @Composable
 private fun SearchResults(
     results: com.lumera.app.youtube.Feed,
@@ -995,10 +1021,17 @@ private fun SearchResults(
     val filtered = under.isNotEmpty() && !results.unanswered
     val hits = remember(results.rows) { hits(results.rows) }
     val grid = rememberLazyGridState()
+    val shelves = androidx.compose.foundation.lazy.rememberLazyListState()
+    // (YouTube Music's whole answer in its own shelves; under one of its chips it is one list, and a grid)
+    // (from the first of it: the grid giving way to the shelves as the answer came threw the focus away)
+    val inShelves = com.lumera.app.os.NeonOs.active && music && under.isEmpty() && past == null
+    val ofMusic = remember(results.rows, inShelves) { if (inShelves) musicShelves(results.rows) else emptyList() }
+    val shelfKeys = remember(ofMusic) { com.lumera.app.youtube.HomeRows.keys(ofMusic) }
+    LaunchedEffect(ofMusic) { if (ofMusic.isNotEmpty()) android.util.Log.i("NeonYouTube", "search shelves: ${ofMusic.joinToString { r -> "${r.title} ${r.items.size}" }}") }
     // One of this TV's rows, or the songs, across the grid and its own way to the side
     val shelf: @Composable (YtRow, Boolean, FocusRequester?) -> Unit = { row, square, first ->
         androidx.compose.runtime.CompositionLocalProvider(LocalYtGutter provides 6.dp) {
-            YtRowView(row, onOpen = { v, r -> open(v, r, v.kind == YtVideo.Kind.Music) }, onFocused = onFocused, onNeedMore = {}, square = square, firstRequester = first)
+            YtRowView(row, onOpen = { v, r -> open(v, r, v.kind == YtVideo.Kind.Music) }, onFocused = onFocused, onNeedMore = onNeedMore, square = square, firstRequester = first)
         }
     }
     fun allSongs(r: YtRow) = r.items.all { it.kind == YtVideo.Kind.Music }
@@ -1011,6 +1044,7 @@ private fun SearchResults(
         if (now == answer) return@LaunchedEffect
         answer = now
         if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0)
+        if (shelves.firstVisibleItemIndex > 0) shelves.scrollToItem(0)
     }
     // (words typed and not asked for yet are waited for, not said to have found nothing)
     val waiting = results.loading || (!asked && (past != null || query.trim().length >= 2))
@@ -1021,6 +1055,17 @@ private fun SearchResults(
         past != null && asked -> 3
         query.isBlank() || !asked -> 2
         else -> 3
+    }
+    // Under this TV's own finds: the answer on its way, or none
+    val rest: @Composable () -> Unit = {
+        if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
+        // (this TV's own finds stay, YouTube's answer said under them: they came and went
+        // again when YouTube failed or found nothing; function critic round 44)
+        else if (asked) Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (filtered) "Nothing on YouTube under $under" else results.error ?: "YouTube found nothing more", style = Yt.body(16.sp, Yt.Muted))
+            if (filtered) TextChip("Search without filters", lit = false, modifier = Modifier.padding(top = 14.dp)) { onUnfiltered() }
+            else if (results.error != null && onRetry != null) TextChip("Try again", lit = false, modifier = Modifier.padding(top = 14.dp)) { onRetry() }
+        }
     }
     AnimatedContent(state, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "results") { s ->
         when (s) {
@@ -1055,7 +1100,21 @@ private fun SearchResults(
                 else if (results.error != null && onRetry != null) TextChip("Try again", lit = true, modifier = Modifier.padding(top = 16.dp)) { onRetry() }
                 else Text(osEn("Prova andra ord, eller kolla stavningen", "Try other words, or check the spelling"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 6.dp))
             }
-            else -> YtRowsPivot(at = 24.dp) {
+            else -> if (inShelves) YtRowsPivot(at = 24.dp) {
+                val mine = if (query.isBlank()) emptyList() else own
+                androidx.compose.foundation.lazy.LazyColumn(
+                    Modifier.fillMaxSize().ytFootFade { true }, state = shelves,
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    items(mine.size, key = { "own:${mine[it].title}" }) { i -> shelf(mine[i], allSongs(mine[i]), if (i == 0) firstRequester else null) }
+                    if (ofMusic.isEmpty()) item(key = "wait") { rest() }
+                    items(ofMusic.size, key = { shelfKeys[it] }) { i ->
+                        val r = ofMusic[i]
+                        // (sleeves and faces stand square and round, music videos as the wide pictures they are)
+                        shelf(r, r.items.count { it.kind == YtVideo.Kind.Channel || it.thumb?.contains("googleusercontent.com") == true } * 2 >= r.items.size, if (i == 0 && mine.isEmpty()) firstRequester else null)
+                    }
+                }
+            } else YtRowsPivot(at = 24.dp) {
                 // (Neon Tokyo OS: an answer of albums, playlists or songs alone, each with its square
                 // sleeve, stands as square sleeves four to a line, as YouTube Music lays them: looks
                 // critic round 11 found sleeves in wide cards on a wash)
@@ -1089,14 +1148,7 @@ private fun SearchResults(
                         Text(if (music) "On YouTube Music" else "On YouTube", style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1)
                     }
                     if (hits.isEmpty() && shorts == null) item(key = "wait", span = { GridItemSpan(maxLineSpan) }) {
-                        if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
-                        // (this TV's own finds stay, YouTube's answer said under them: they came and went
-                        // again when YouTube failed or found nothing; function critic round 44)
-                        else if (asked) Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (filtered) "Nothing on YouTube under $under" else results.error ?: "YouTube found nothing more", style = Yt.body(16.sp, Yt.Muted))
-                            if (filtered) TextChip("Search without filters", lit = false, modifier = Modifier.padding(top = 14.dp)) { onUnfiltered() }
-                            else if (results.error != null && onRetry != null) TextChip("Try again", lit = false, modifier = Modifier.padding(top = 14.dp)) { onRetry() }
-                        }
+                        rest()
                     }
                     // (the songs after YouTube's first two lines, whole lines on both sides of them)
                     var cells = 0

@@ -380,7 +380,7 @@ private fun driftY(t: Float) = if (com.lumera.app.os.NeonOs.active) (8f * sin(t)
 @Composable
 private fun RestClock(modifier: Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    fun now() = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date())
+    fun now() = clock(context, System.currentTimeMillis())
     val time by produceState(now()) {
         while (true) { kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L + 50L); value = now() }
     }

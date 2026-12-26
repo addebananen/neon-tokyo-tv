@@ -33,6 +33,20 @@ class YtAskTest {
         read("s\u00F6k efter korta klipp om b\u00F6tning", "b\u00F6tning", SO.DURATION_UNDER_4)
     }
 
+    @Test fun `some minutes are the length between short and long`() {
+        read("something about ten minutes about harbours", "harbours", SO.DURATION_BETWEEN_4_20)
+        read("a ten minute video about boats", "boats", SO.DURATION_BETWEEN_4_20)
+        read("woodwork videos under 15 minutes", "woodwork videos", SO.DURATION_BETWEEN_4_20)
+        read("n\u00E5got ungef\u00E4r tio minuter om b\u00E5tar", "b\u00E5tar", SO.DURATION_BETWEEN_4_20)
+        read("segling kortare \u00E4n 15 minuter", "segling", SO.DURATION_BETWEEN_4_20)
+        read("sailing about 12 minutes", "sailing", SO.DURATION_BETWEEN_4_20)
+        // (a name with minutes in it is a name, and fifty minutes are not fifteen)
+        read("fifteen minutes to the harbour", "fifteen minutes to the harbour")
+        read("sailing under 4 minutes", "sailing", SO.DURATION_UNDER_4)
+        read("sailing under five minutes", "sailing", SO.DURATION_UNDER_4)
+        read("sailing over 50 minutes", "sailing", SO.DURATION_OVER_20)
+    }
+
     @Test fun `several at once`() {
         read("long videos about trains in 4k", "trains", SO.DURATION_OVER_20, SO.FEATURE_4K)
         read("new videos about sailing over twenty minutes", "sailing", SO.DURATION_OVER_20, SO.SORT_BY_UPLOAD_DATE)

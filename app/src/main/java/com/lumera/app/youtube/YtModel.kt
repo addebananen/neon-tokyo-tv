@@ -130,7 +130,7 @@ object HomeRows {
      * Your own recommendations as YouTube sends them, with where you left off first and one row
      * of Shorts a few rows down ([SHORTS_AT]), whether YouTube put it there or not.
      */
-    fun arrange(rows: List<YtRow>, extras: HomeExtras): List<YtRow> {
+    fun arrange(rows: List<YtRow>, extras: HomeExtras, focused: String? = null): List<YtRow> {
         val inFeed = rows.firstOrNull { isShorts(it) }
         // YouTube's own "continue watching" row goes when ours is there, whatever language it came in
         val rest = rows.filterNot { isShorts(it) }.filterNot { extras.resume != null && RESUME.containsMatchIn(it.title) }
@@ -160,8 +160,36 @@ object HomeRows {
             if (shorts != null && rest.isNotEmpty()) add(if (com.lumera.app.os.NeonOs.active) shorts.copy(seat = "shorts") else shorts)
             extras.live?.takeIf { it.items.isNotEmpty() && rest.isNotEmpty() }?.let { add(it) }
             addAll(rest.drop(SHORTS_AT))
+        }.let { l -> if (com.lumera.app.os.NeonOs.active) once(l, listOfNotNull(extras.resume, extras.series), focused) else l }
+    }
+
+    /**
+     * No card twice on the page: a later row gives up what a row over it shows, when four or more of
+     * its own are left (function critic round 48). What is begun ([begun]) counts for none: a card just
+     * watched from comes into Continue watching, and stays in its row for Back to land on. So does the
+     * card in focus ([focused]), and a row whose first card goes keeps its key ([keys]) and its place.
+     */
+    internal fun once(rows: List<YtRow>, begun: List<YtRow> = emptyList(), focused: String? = null): List<YtRow> {
+        val seen = HashSet<String>()
+        return rows.map { r ->
+            if (isShorts(r) || begun.any { it.title == r.title }) return@map r
+            val left = r.items.filter { it.id.isEmpty() || it.id !in seen || it.id == focused }
+            val row = if (left.size == r.items.size || left.size < 4) r
+                else r.copy(items = left, seat = r.seat ?: if (r.raw != null) "${r.title}|${r.items.first().key}" else null)
+            row.items.forEach { if (it.id.isNotEmpty()) seen += it.id }
+            row
         }
     }
+
+    /**
+     * A film to rent or buy, or one with adverts, among a video's suggestions: its line says a kind
+     * and a year ("Drama \u2022 1980") and no channel. It asks to be paid for, or never plays here.
+     */
+    fun forSale(v: YtVideo): Boolean = v.kind == YtVideo.Kind.Video && SALE.matches(cardLine(v.channel, v.subtitle).trim())
+    private val SALE = Regex("\\p{L}[\\p{L} &/\u2019'-]{2,34}\\s*[\u2022\u00B7]\\s*(?:19|20)\\d\\d")
+
+    /** A row's name as it is compared, whatever its capitals and marks. */
+    fun nameKey(title: String): String = title.lowercase().filter { it.isLetterOrDigit() }
 
     const val SHORTS_AT = 3
 
@@ -1941,7 +1969,7 @@ class YtModel(private val scope: CoroutineScope) {
                 val tvRows = ytmCame || !com.lumera.app.os.NeonOs.active
                 // (YouTube Music's own shelves without an artist who rests, or a song disliked here)
                 val shelves = if (com.lumera.app.os.NeonOs.active) YtLocalLists.without(musicHome) else musicHome
-                val all = if (mood != null) shelves else buildList {
+                val all = if (mood != null) shelves else buildList<YtRow> {
                     // (named apart from a shelf of YouTube Music's own with the same name)
                     val picksRow = picks?.let { p -> if (musicHome.any { it.title.equals(p.title, true) }) p.copy(title = osEn("Valt åt dig", "Picked for you")) else p }
                         // (Neon Tokyo OS: led by "Your mix", the picks and an endless radio after them:
@@ -1979,12 +2007,15 @@ class YtModel(private val scope: CoroutineScope) {
                     else { addAll(musicHome); addAll(mine) }
                     // The feed's own liked row would only repeat ours
                     // (and a row of all liked videos from YouTube's own music feed never shows: only music here)
-                    if (tvRows) addAll(rows.filterNot { r -> (liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked))) || (HomeRows.likedTitle(r.title) && !HomeRows.isMusicTitle(r.title)) })
+                    // (nor what YouTube Music's own shelves already say: the TV feed's rows came a second
+                    // time under them; critic of an evening with music, round 3)
+                    val names = if (com.lumera.app.os.NeonOs.active) mapTo(HashSet<String>()) { HomeRows.nameKey(it.title) } else emptySet<String>()
+                    if (tvRows) addAll(rows.filterNot { r -> (names.isNotEmpty() && HomeRows.nameKey(r.title) in names) || (liked != null && (HomeRows.likedTitle(r.title) || (firstLiked != null && r.items.firstOrNull()?.key == firstLiked))) || (HomeRows.likedTitle(r.title) && !HomeRows.isMusicTitle(r.title)) })
                 }
                 // (a card taken out with Not interested stays out as the tab is made again)
                 // (one's own playlists and likes keep it)
                 val kept = if (droppedIds.isEmpty()) all else all.map { r -> if (!ownList(music, r) && r.items.any { it.id in droppedIds }) r.copy(items = r.items.filter { it.id !in droppedIds }) else r }.filter { it.items.isNotEmpty() }
-                val fresh = HomeRows.keepGrown(music.value.rows, kept.take(24))
+                val fresh = HomeRows.keepGrown(music.value.rows, kept.take(if (com.lumera.app.os.NeonOs.active) 18 else 24))
                 // (nothing to show yet: the rows on screen stay)
                 if (!landed && fresh.isEmpty()) return
                 landed = true
@@ -2251,6 +2282,7 @@ class YtModel(private val scope: CoroutineScope) {
             val shown = rows.distinctBy { if (com.lumera.app.os.NeonOs.active) it.title + "#" + it.type + "#" + it.list.orEmpty() else it.title }.take(LIBRARY_ROWS)
             library.value = Feed(if (held && YtEngine.account.value != null) freshen(library.value.rows, shown) else shown, loading = false, loadedAt = if (os) readAt(library, partly) else System.currentTimeMillis(),
                 error = if (rows.isEmpty()) emptyAccountNote(askedAt, osEn("Logga in för att se ditt bibliotek", "Sign in to see your library"), "Nothing in your library yet") else null)
+            if (shown.any { it.type == YtLocalLists.ARTISTS_TYPE }) artistFaces()
         }
     }
 
@@ -2314,6 +2346,27 @@ class YtModel(private val scope: CoroutineScope) {
         else YtLocalLists.cardsRow()?.takeIf { it.title == title && it.type == type }
             // (two of the account's lists may share a name: the one asked for)
             ?: library.value.rows.firstOrNull { it.title == title && it.type == type && (list == null || it.list == list) }
+
+    private var facesJob: Job? = null
+    private val facesAsked = HashSet<String>()
+
+    /** "Artists you play most" by their own pictures, asked for once each: a song's sleeve stood for many of them (looks critic round 48). */
+    private fun artistFaces() {
+        if (!com.lumera.app.os.NeonOs.active || facesJob?.isActive == true) return
+        facesJob = scope.launch {
+            // (after what one came for has its pictures)
+            delay(2_500)
+            val without = withContext(Dispatchers.Default) { MusicListens.artists(20) }.filter { it.key !in facesAsked && ArtistPictures.known(it.channelId, it.name) == null }
+            var found = 0
+            for (a in without.take(10)) {
+                if (YtPlayback.offline.value) break
+                facesAsked += a.key
+                if (try { ArtistPictures.of(a.channelId, a.name) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } != null) found++
+                delay(250)
+            }
+            if (found > 0) libraryNow()
+        }
+    }
 
     /** Neon Tokyo OS, signed out: the library's rows of this TV's own made again at once, after a save, a like or a play. */
     private fun libraryNow() {

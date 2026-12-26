@@ -183,7 +183,7 @@ fun QueueToast(message: Pair<String, Long>?, modifier: Modifier = Modifier) {
         shown?.let { last = it }
         Row(
             Modifier
-                .then(if (os) Modifier.widthIn(max = 520.dp) else Modifier)
+                .then(if (os) Modifier.widthIn(max = 480.dp) else Modifier)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color(0xF0FFFFFF))
                 .padding(horizontal = 18.dp, vertical = 10.dp),

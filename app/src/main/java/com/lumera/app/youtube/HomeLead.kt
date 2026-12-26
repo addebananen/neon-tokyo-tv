@@ -133,15 +133,18 @@ internal object HomeLead {
     /** "24 min", how long [v] is ("" when it isn't known). */
     private fun lasts(v: YtVideo): String {
         val min = (v.durationMs + 30_000L) / 60_000L
-        return if (v.durationMs <= 0L) "" else if (min < 1) "Under a minute" else if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+        return if (v.durationMs <= 0L) "" else if (min < 1) "Under a minute" else if (min >= 60) hours(min) else "$min min"
     }
 
     /** "14 min left", from the length and how much was seen. */
     internal fun left(v: YtVideo): String {
         if (v.durationMs <= 0L) return ""
         val min = ((v.durationMs * (100 - v.watchedPercent.coerceIn(0, 100)) / 100) + 30_000L) / 60_000L
-        return if (min < 1) "Almost done" else if (min >= 60) "${min / 60} h ${min % 60} min left" else "$min min left"
+        return if (min < 1) "Almost done" else if (min >= 60) "${hours(min)} left" else "$min min left"
     }
+
+    /** "1 h 5 min", and an hour to the minute "1 h", not "1 h 0 min". */
+    private fun hours(min: Long): String = "${min / 60} h" + if (min % 60 == 0L) "" else " ${min % 60} min"
 
     /**
      * [rows], each with its key ([HomeRows.keys]), without the card that leads: standing large at the

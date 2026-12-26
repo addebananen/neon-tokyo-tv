@@ -191,7 +191,10 @@ internal class SongJoin(private val out: Out) {
         } else {
             val cut = silence > GAP_MS + LEAD_MS
             val keep = if (cut) minOf(aFrames, end + was.rate * GAP_MS / 1000) else aFrames
-            val skip = if (cut) (lead - now.rate * LEAD_MS / 1000).coerceAtLeast(0) else 0
+            // (a last song that ended on the note left no silence of its own to keep: the breath is the
+            // next one's then, or the two ran into each other; critic of an evening with music, round 3)
+            val kept = (keep - end) * 1000L / was.rate
+            val skip = if (cut) (lead - (now.rate * (LEAD_MS + GAP_MS - kept) / 1000).toInt()).coerceAtLeast(0) else 0
             // (the two can't be laid over each other, their sound isn't alike: one down, then the other up)
             val half = if (same) 0 else minOf((w.fadeMs * was.rate / 2000).toInt(), end)
             if (half > 0) ramp(a, end - half, half, was.channels, down = true)

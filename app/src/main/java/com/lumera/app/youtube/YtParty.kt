@@ -212,6 +212,9 @@ object YtParty {
     fun start(context: Context): Info? {
         _info.value?.let { return it }
         if (NeonOs.active) YtPlayback.partyChanged()
+        // (a sleep timer set before anyone came stopped the music and darkened the screen in the
+        // middle of the party; function critic round 48)
+        if (NeonOs.active && YtPlayback.sleep.value != null) { YtPlayback.setSleep(null); YtPlayback.say("Sleep timer off for the party") }
         val ctx = context.applicationContext
         app = ctx
         val code = roomCode(ctx)

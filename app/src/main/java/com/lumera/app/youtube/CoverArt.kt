@@ -116,7 +116,7 @@ object CoverRules {
     fun lead(artist: String): String =
         artist.replace(Regex("""(\s*[,&/×+]|\s+(x|with|vs\.?)|\s+and(?=\s+\p{Lu}))\s+.*$"""), "").trim()
 
-    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    internal fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
     /** A song's name bare, for comparing: its upload's words ("(Official Video)") and featured artists gone, letters and digits only. */
     fun plainTitle(title: String): String = norm(FEAT.replace(NOISE.replace(title, ""), ""))

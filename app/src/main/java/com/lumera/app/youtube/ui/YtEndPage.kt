@@ -273,7 +273,7 @@ internal fun warmEndPage(context: android.content.Context, next: YtVideo?, upNex
     val (hero, cards) = endPicks(next, upNext)
     val loader = coil.Coil.imageLoader(context)
     val px = context.resources.displayMetrics.density
-    hero?.let { loader.enqueue(coil.request.ImageRequest.Builder(context).data("https://i.ytimg.com/vi/${it.id}/maxresdefault.jpg").size((660 * px).toInt(), (372 * px).toInt()).build()) }
+    hero?.let { loader.enqueue(coil.request.ImageRequest.Builder(context).data("https://i.ytimg.com/vi/${it.id}/maxresdefault.jpg").size((660 * px).toInt(), (372 * px).toInt()).noBars().build()) }
     (listOfNotNull(hero) + cards).forEach { v ->
         val w = (Yt.CardWidth.value * px).toInt()
         v.thumb?.takeIf { it.isNotBlank() }?.let { loader.enqueue(coil.request.ImageRequest.Builder(context).data(it).size(w, w * 9 / 16).build()) }
@@ -303,7 +303,7 @@ private fun BoxScope.Hero(v: YtVideo, dim: Boolean, shown: () -> Float, words: (
         AsyncImage(
             // (its card's small still at once where it is in memory, the large one over it)
             remember(v.id, tried) {
-                coil.request.ImageRequest.Builder(context).data(stills[tried])
+                coil.request.ImageRequest.Builder(context).data(stills[tried]).noBars()
                     .apply { v.thumb?.takeIf { it.isNotBlank() }?.let { placeholderMemoryCacheKey(it) } }.crossfade(260).build()
             },
             null, contentScale = ContentScale.Crop,

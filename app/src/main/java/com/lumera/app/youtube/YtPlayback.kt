@@ -2836,6 +2836,9 @@ object YtPlayback {
             val picks = (listOfNotNull(next) + suggestions).let { l ->
                 if (os && s.songMode) l.filter { it.durationMs == 0L || it.durationMs in 60_000L..12 * 60_000L } else l
             }.let { l ->
+                // (no film for sale plays after a video, nor stands on its end page; function critic round 48)
+                if (os && s.video?.playlistId == null) l.filterNot { HomeRows.forSale(it) } else l
+            }.let { l ->
                 // (Neon Tokyo OS: other takes of the video playing go behind the rest, so YouTube's
                 // own next and the countdown don't offer the same song again: function critic round 32)
                 if (!os || s.songMode) l else {
@@ -3017,26 +3020,37 @@ object YtPlayback {
             val s = _state.value
             val v = s.video ?: return@launch
             if (!s.songMode || YtParty.info.value != null) return@launch
-            // (what is left of the radio playing, as it came, leaning the new way: a mix one started was
-            // thrown out for the playing song's own radio, and didn't come back with "As it comes")
-            val played = s.history.mapTo(HashSet()) { it.id } + heardNow() + v.id
-            val was = musicRadio
-            val rest = (if (was.none { it.id == v.id }) emptyList() else if (radioRaw.size >= was.size - 1) radioRaw else was).filterNot { it.id in played }
-            if (rest.size < 3) { musicRadioFor = null; fetchMusicRadio(v); return@launch }
-            val list = leaning(rest, v)
-            // (asked for anew while this was dealt: that answer is the one to go by)
-            if (musicRadio !== was) return@launch
-            val left = list.mapTo(HashSet()) { it.id }
-            musicRadio = was.takeWhile { it.id != v.id }.filterNot { it.id in left } + v + list
-            _state.update { st ->
-                if (st.video?.id != v.id || !st.songMode) return@update st
-                val own = st.upNext.take(st.queued)
-                val nope = MusicListens.disliked()
-                val radio = list.filterNot { it.id in nope || own.any { o -> o.id == it.id } }
-                st.copy(upNext = (own + if (st.shuffled && !st.ownQueue) radio.shuffled() else radio).take(200))
-            }
+            if (!leanRest(s, v)) { musicRadioFor = null; fetchMusicRadio(v) }
         }
     }
+
+    /**
+     * What is left of the radio playing, as it came, leaning the way chosen: a mix one started was
+     * thrown out for the playing song's own radio, and didn't come back with "As it comes" (false: too
+     * little is left of it to deal).
+     */
+    private suspend fun leanRest(s: YtNowPlaying, v: YtVideo): Boolean {
+        val played = s.history.mapTo(HashSet()) { it.id } + heardNow() + v.id
+        val was = musicRadio
+        val rest = (if (was.none { it.id == v.id }) emptyList() else if (radioRaw.size >= was.size - 1) radioRaw else was).filterNot { it.id in played }
+        if (rest.size < 3) return false
+        val list = leaning(rest, v)
+        // (asked for anew while this was dealt: that answer is the one to go by)
+        if (musicRadio !== was) return true
+        val left = list.mapTo(HashSet()) { it.id }
+        musicRadio = was.takeWhile { it.id != v.id }.filterNot { it.id in left } + v + list
+        // (what Shuffle off goes back to leans as well)
+        if (_state.value.shuffled && unshuffled != null) unshuffled = musicRadio.map { it.id }
+        _state.update { st ->
+            if (st.video?.id != v.id || !st.songMode) return@update st
+            val own = st.upNext.take(st.queued)
+            val nope = MusicListens.disliked()
+            val radio = list.filterNot { it.id in nope || own.any { o -> o.id == it.id } }
+            st.copy(upNext = (own + if (st.shuffled && !st.ownQueue) radio.shuffled() else radio).take(200))
+        }
+        return true
+    }
+
     /** The radio playing as YouTube Music gave it, whichever way it leans. */
     private var radioRaw: List<YtVideo> = emptyList()
 
@@ -3812,7 +3826,7 @@ object YtPlayback {
      * Neon Tokyo OS: [songs] as a radio (an artist's Radio, YouTube Music's own list for them):
      * they follow as a radio does, not as "Your queue" (critic round 4: 49 songs landed there).
      */
-    fun playRadioList(context: Context, songs: List<YtVideo>) {
+    fun playRadioList(context: Context, songs: List<YtVideo>, leans: Boolean = true) {
         val list = songs.distinctBy { it.id }
         val first = list.firstOrNull() ?: return
         // (songs queued by hand, yours or a party's guests', stay first: an artist's Radio wiped
@@ -3827,6 +3841,12 @@ object YtPlayback {
         // (shuffled, the radio's own order is what Shuffle off goes back to)
         unshuffled = if (_state.value.shuffled) list.map { it.id } else null
         Log.i("NeonYouTube", "radio list from ${first.id}: ${list.size} songs${if (own.isNotEmpty()) ", after ${own.size} queued by hand" else ""}")
+        // (an artist's Radio goes the way "Radio plays" says as well, a song's radio did alone; critic of
+        // an evening with music, round 3)
+        if (leans && com.lumera.app.os.NeonOs.active && _radioLeans.value != YtSteer.AsItComes) {
+            leansJob?.cancel()
+            leansJob = scope.launch { val s = _state.value; if (s.video?.id == first.id && s.songMode && YtParty.info.value == null) leanRest(s, first) }
+        }
     }
 
     /**
@@ -3835,7 +3855,8 @@ object YtPlayback {
      * goes on, not one song's radio (function critic round 40).
      */
     fun playMix(context: Context, songs: List<YtVideo>) {
-        playRadioList(context, songs)
+        // (one's own picks as they were dealt)
+        playRadioList(context, songs, leans = false)
         mixSeedsNow = songs.map { it.id }.take(12)
         Log.i("NeonYouTube", "your mix: ${songs.size} songs, then a radio blended from the picks")
     }
@@ -4586,7 +4607,7 @@ object YtPlayback {
             val others = ok.filterNot { sameSong(endedTitle, endedChannels, it) }
             val ownChannel = ended.channelId ?: _state.value.channelId
             // (the same channel's first, then the rest, up to ten in all)
-            val picks = (others.filter { ownChannel != null && it.channelId == ownChannel } + others).distinctBy { it.id }.take(10 - fromUploads.size)
+            val picks = (others.filter { ownChannel != null && it.channelId == ownChannel } + others.filterNot { HomeRows.forSale(it) }).distinctBy { it.id }.take(10 - fromUploads.size)
             if (picks.isNotEmpty() && _state.value.video?.id == ended.id && _state.value.upNext == fromUploads) {
                 Log.i("NeonYouTube", "up next: ${picks.first().id}${if (picks.size > 1) " and ${picks.size - 1} more" else ""} from a search for \"$words\" after ${ended.id}")
                 _state.update { if (it.video?.id == ended.id && it.upNext == fromUploads) it.copy(upNext = fromUploads + picks) else it }
@@ -5498,7 +5519,7 @@ object YtPlayback {
         // (nor does a song passed over on an album one chose, or in a queue one made)
         val album = YtMusicApi.albumOf(v.id)
         if (synchronized(byHand) { v.id in byHand } || album != null && album == pickedSong?.let { YtMusicApi.albumOf(it) }) return
-        if (player.currentPosition in 2_000L until 30_000L) MusicListens.skippedEarly(v)
+        if (player.currentPosition in 2_000L until 30_000L) MusicListens.skippedEarly(songOf(s) ?: v)
     }
 
     /** Neon Tokyo OS: a song heard as music for 30 s (or half of a shorter one) goes into the box's Listen again. */
@@ -5721,7 +5742,13 @@ object YtPlayback {
         if (com.lumera.app.os.NeonOs.active && !video.isShorts && !_state.value.songMode) {
             val dur = player.duration
             val played = if (playedFor == id) playedMs else 0L
-            val known = if (video.durationMs <= 0 && dur > 0) video.copy(durationMs = dur) else video
+            // (with the names the player has learnt: opened from a card that said no channel, an episode
+            // was kept with none, and its show stood in Continue watching and in Your series both;
+            // function critic round 48)
+            val s = _state.value
+            val known = video.copy(
+                durationMs = if (video.durationMs <= 0 && dur > 0) dur else video.durationMs, title = video.title.ifBlank { s.title },
+                channel = video.channel.ifBlank { s.channel }, channelId = video.channelId ?: s.channelId)
             if (dur > 0 && pos >= dur - 20_000) {
                 LocalResume.finish(known, played)
                 // (an episode seen to its end: the next one takes its place in Continue watching)

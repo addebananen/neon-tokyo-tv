@@ -962,7 +962,8 @@ fun YtRowView(
     // finding something to watch, 26 Dec, round 2)
     val most = if (onSeeAll != null && com.lumera.app.os.NeonOs.active) (if (row.items.firstOrNull()?.kind == YtVideo.Kind.Channel) SEE_ALL_DISCS else SEE_ALL_CARDS) else Int.MAX_VALUE
     val cards = remember(row.items, most) { if (row.items.size > most + 2) row.items.take(most) else row.items }
-    LaunchedEffect(row.items.size, row.canGrow) {
+    // (and a page that held only what stands on the page already leaves the row as long as it was: the next is asked for all the same)
+    LaunchedEffect(row.items.size, row.canGrow, if (com.lumera.app.os.NeonOs.active) row.raw?.nextPageKey else null) {
         snapshotFlow { focusedIndex }
             .distinctUntilChanged()
             .filter { row.canGrow && cards.size == row.items.size && it >= row.items.size - 6 }
