@@ -2667,6 +2667,12 @@ key DPAD_CENTER; sleep 7
 shot ytm-record; ycrash ytm-record
 yt_log | grep "record of " | tail -n 2 > "$OUT/ytm-record.txt" 2>&1 || true
 grep -qE "record of .*song [1-9][0-9]* of [1-9]" "$OUT/ytm-record.txt" || echo "::warning::Now Playing did not find where on its record the song is"
+# (Up from the bar stands on the artist and the record, each a door to its page; critic of an evening
+# with music, round 4)
+key DPAD_UP; sleep 0.6; key DPAD_UP; sleep 1.2
+shot ytm-names; ycrash ytm-names
+yt_log | grep -q "now playing: on the artist's name" || echo "::warning::Up from Now Playing's bar did not reach the artist's name"
+key DPAD_DOWN; sleep 0.6; key DPAD_DOWN; sleep 0.6
 # (heard there for its half minute, the record keeps the place: its page and its card say so)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 150000 > /dev/null 2>&1; sleep 4
 yt_log | grep "mark: " | tail -n 3 > "$OUT/ytm-mark.txt" 2>&1 || true
@@ -2675,6 +2681,10 @@ grep -qE "mark: .* at [2-9][0-9]* of [1-9]" "$OUT/ytm-mark.txt" || echo "::warni
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez no_words true --ez rest true > /dev/null 2>&1; sleep 13
 shot ytm-rest-record; ycrash ytm-rest-record
 yt_log | grep -q "rest: the back of the sleeve, song [1-9]" || echo "::warning::A record's song with no words did not show the back of its sleeve at rest"
+# (and in a song's last fifteen seconds the next one is foretold)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 14000 > /dev/null 2>&1; sleep 4.5
+shot ytm-foretold; ycrash ytm-foretold
+yt_log | grep -q "rest: the next song foretold" || echo "::warning::At rest the next song was not foretold in the last seconds"
 # (awake, the words' own place holds the record's songs then)
 key DPAD_UP; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics true > /dev/null 2>&1; sleep 5
@@ -2888,7 +2898,29 @@ key DPAD_RIGHT; sleep 1
 adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot ytm-queue-menu
 yt_log | grep -q "card menu: .*(Queue)" || echo "::warning::OK held on a queue song did not open its menu (run 375: Back left the focus on Play, Right went to Next)"
-key BACK; sleep 1.5
+# (Move it: the first song taken up, a step down with the arrows and put down there; then again from
+# its second place, a step down and Back: put where it was; critic of an evening with music, round 4)
+mvn=$(yt_log | grep "card menu rows: " | tail -n 1 | sed 's/.*card menu rows: //' | tr '|' '\n' | grep -n "Move it" | head -n 1 | cut -d: -f1 || true)
+if [ -n "$mvn" ]; then
+  for _ in $(seq 2 "$mvn"); do quick DPAD_DOWN; done
+  key DPAD_CENTER; sleep 1.2
+  key DPAD_DOWN; sleep 0.8
+  yshot ytm-queue-carry
+  key DPAD_CENTER; sleep 0.8
+  yt_log | grep -E "queue: .* (taken up|put down|put back)" | tail -n 4 > "$OUT/ytm-queue-carry.txt" 2>&1 || true
+  grep -q "put down, 2 of" "$OUT/ytm-queue-carry.txt" || echo "::warning::A song of the queue was not carried a step down with the arrows ($(tr '\n' ' ' < "$OUT/ytm-queue-carry.txt" | cut -c1-200))"
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
+  for _ in $(seq 2 "$mvn"); do quick DPAD_DOWN; done
+  key DPAD_CENTER; sleep 1.2
+  key DPAD_DOWN; sleep 0.8
+  key BACK; sleep 0.8
+  yt_log | grep -E "queue: .* (taken up|put down|put back)" | tail -n 2 > "$OUT/ytm-queue-back.txt" 2>&1 || true
+  grep -q "put back, 2 of" "$OUT/ytm-queue-back.txt" || echo "::warning::The queue's second song, carried from its menu, was not put back where it was ($(tr '\n' ' ' < "$OUT/ytm-queue-back.txt" | cut -c1-200))"
+  key DPAD_UP; sleep 0.8
+else
+  echo "::notice::The queue had one song or none of one's own: nothing to move"
+  key BACK; sleep 1.5
+fi
 # (the sleep timer from ten at night: its choices in one line under the song, the last one taken in
 # focus; the moon on the deck after, and off again from its line; critic of an evening with music)
 yts() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" "$@" > /dev/null 2>&1; }

@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -131,11 +132,14 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
         }
             val wide = cover?.contains("ytimg") == true
             val step = songStep(56.dp)
+            // (Neon Tokyo OS: the next song foretold over the last seconds of this one, words or not, and
+            // its small sleeve grows into the large one as it begins; critic of an evening with music, round 4)
+            val told = remember { Foretold() }
             // The sleeve, a square one [square] on a side, a video's own picture [wideBy] across
             val sleeve: @Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit = { square, wideBy ->
                 androidx.compose.animation.AnimatedContent(
                     SongFace(video?.id, cover), contentKey = { it.id }, contentAlignment = Alignment.CenterStart,
-                    transitionSpec = { songTurn(step) }, label = "restSleeve",
+                    transitionSpec = { told.at?.takeIf { targetState.id != null && targetState.id == told.id && place != null }?.let { songGrows(it, place!!) } ?: songTurn(step) }, label = "restSleeve",
                     modifier = Modifier
                         .onGloballyPositioned { c -> c.boundsInRoot().let { r -> if (r.width > 1f && r != place) place = r } }
                         .graphicsLayer {
@@ -209,9 +213,10 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     .graphicsLayer { alpha = ((night.value - 0.5f) * 2f).coerceIn(0f, 1f); translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }.then(if (tall) Modifier.height(320.dp) else Modifier)) {
                     val by = now.video?.id?.let { now.addedBy[it] }
                     val sleepWords = restSleepWords()
+                    val why = rememberWhy(now.video?.id)
                     Text(
-                        (if (by != null) "PICKED BY ${by.uppercase()}" else "NOW PLAYING") + (sleepWords?.let { "  \u00B7  \u263E $it" } ?: ""),
-                        style = YtType.eyebrow(12.sp, Color.White.copy(alpha = 0.7f)), maxLines = 1
+                        (if (by != null) "PICKED BY ${by.uppercase()}" else why?.uppercase() ?: "NOW PLAYING") + (sleepWords?.let { "  \u00B7  \u263E $it" } ?: ""),
+                        style = YtType.eyebrow(12.sp, Color.White.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(8.dp))
                     // (Neon Tokyo OS: the song's name large as the rest comes and as a new song begins,
@@ -294,7 +299,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                         // (a song with no words to sing: what comes after it stands over its line)
                         var quiet by remember(video?.id) { androidx.compose.runtime.mutableStateOf(false) }
                         androidx.compose.runtime.LaunchedEffect(video?.id) { kotlinx.coroutines.delay(6_000); quiet = true }
-                        val next = now.upNext.firstOrNull()?.takeIf { quiet && timed == null && now.repeat != com.lumera.app.youtube.YtRepeat.One && it.title.isNotBlank() }
+                        val next = now.upNext.firstOrNull()?.takeIf { quiet && timed == null && now.repeat != com.lumera.app.youtube.YtRepeat.One && it.title.isNotBlank() && !told.shows }
                         androidx.compose.animation.AnimatedVisibility(next != null, enter = fadeIn(tween(600)), exit = fadeOut(tween(200))) {
                             val n = remember { arrayOfNulls<com.lumera.app.youtube.YtVideo>(1) }.also { if (next != null) it[0] = next }[0]
                             if (n != null) Column {
@@ -319,6 +324,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     )
                 }
             }
+            if (com.lumera.app.os.NeonOs.active) NextForetold(now, told, pos, dur, Modifier.align(Alignment.BottomStart).padding(start = (if (wide) 400.dp else 320.dp) + 56.dp, bottom = 36.dp)) { alpha = ((night.value - 0.5f) * 2f).coerceIn(0f, 1f); translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }
             }
             // (Neon Tokyo OS: the time, small, on the sleeve's side of the screen's top: at rest it is
             // the room's picture for hours, and what one looks up for at night; critic of an evening
@@ -339,6 +345,50 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 val party by com.lumera.app.youtube.YtParty.info.collectAsState()
                 party?.let { p -> RestPartyCard(p, Modifier.align(Alignment.BottomEnd).padding(end = 64.dp, bottom = 30.dp)) }
             }
+    }
+}
+
+/** The song foretold at rest: which, where its small sleeve stands, and whether it shows now. */
+private class Foretold {
+    var id: String? = null
+    var at: androidx.compose.ui.geometry.Rect? = null
+    var shows by androidx.compose.runtime.mutableStateOf(false)
+}
+
+/** How long before a song's end the next one is told of. */
+private const val FORETOLD_MS = 15_000L
+
+/** Neon Tokyo OS: the next song's small sleeve and name under the one ending, its last seconds. */
+@Composable
+private fun NextForetold(now: YtNowPlaying, told: Foretold, pos: () -> Long, dur: () -> Long, modifier: Modifier, drift: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit) {
+    val sleep by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
+    val last by remember(now.video?.id) { derivedStateOf { val d = dur(); d > 45_000L && d - pos() < FORETOLD_MS } }
+    // (not where it comes back to itself, nor where the music stops here)
+    val next = now.upNext.firstOrNull()?.takeIf { it.title.isNotBlank() && !now.loading && now.repeat != com.lumera.app.youtube.YtRepeat.One && sleep?.endOfSong != true && !(sleep?.endOfAlbum == true && com.lumera.app.youtube.YtMusicApi.albumOf(it.id) != sleep?.album) }
+    val shows = last && next != null
+    androidx.compose.runtime.SideEffect {
+        if (shows != told.shows) { told.shows = shows; if (shows) android.util.Log.i("NeonYouTube", "rest: the next song foretold, ${next?.id}") }
+        if (shows) told.id = next?.id
+    }
+    // (its place let go of a while after: a song picked by hand later comes in as songs do)
+    androidx.compose.runtime.LaunchedEffect(shows) { if (!shows) { kotlinx.coroutines.delay(2_500); told.id = null } }
+    val n = remember { arrayOfNulls<com.lumera.app.youtube.YtVideo>(1) }.also { if (shows) it[0] = next }[0]
+    Box(modifier.onGloballyPositioned { c -> c.positionInRoot().let { at -> val side = c.size.height.toFloat(); told.at = androidx.compose.ui.geometry.Rect(at.x, at.y, at.x + side, at.y + side) } }.height(56.dp).graphicsLayer(drift)) {
+        androidx.compose.animation.AnimatedVisibility(shows, enter = fadeIn(tween(700)) + androidx.compose.animation.slideInVertically(tween(700)) { it / 3 }, exit = fadeOut(tween(90))) {
+            if (n != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    com.lumera.app.youtube.CoverArt.known(n) ?: n.thumb ?: "https://i.ytimg.com/vi/${n.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(56.dp).graphicsLayer { shape = RoundedCornerShape(8.dp); clip = true }.background(Yt.Raised)
+                )
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text("NEXT", style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.6f)), maxLines = 1)
+                    CutText(
+                        listOf(playerTitle(n.title), com.lumera.app.youtube.bylineName(n.channel)).filter { it.isNotBlank() }.joinToString("  \u00B7  "),
+                        style = Yt.body(17.sp, Color.White.copy(alpha = 0.86f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)
+                    )
+                }
+            }
+        }
     }
 }
 

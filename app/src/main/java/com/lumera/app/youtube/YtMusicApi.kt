@@ -255,6 +255,12 @@ object YtMusicApi {
     /** The video of the record [id] (null: none, or not known yet). */
     fun videoOfSong(id: String): String? = songVideos[id]?.takeIf { it.isNotEmpty() && it != id }
 
+    /** Neon Tokyo OS: every song of the artist whose page [of] is, more than the few it shows; empty: YouTube Music gives no more. */
+    suspend fun allSongs(of: MusicPage): List<YtVideo> =
+        of.allSongsId?.let { id -> runCatching { page(id) }.getOrNull()?.songs }?.takeIf { it.size > of.songs.size }
+            ?: of.shuffleId?.let { id -> runCatching { watchList(id) }.getOrNull() }?.takeIf { it.size > of.songs.size }
+            ?: emptyList()
+
     /** Whether the record [id] is known to have no video: its picture is the sleeve standing still. */
     fun soundOnly(id: String): Boolean = songVideos[id] == ""
 

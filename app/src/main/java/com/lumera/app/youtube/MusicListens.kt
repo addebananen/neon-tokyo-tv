@@ -506,11 +506,17 @@ internal object MusicListens {
         if (had.isNotEmpty()) Log.i("NeonYouTube", "taste: $id skipped again, left out for a month")
     }
 
+    /** The song [id] may come up in the mixes and the radios again: its skips are forgotten. */
+    fun letBack(id: String) { heardOut(id); Log.i("NeonYouTube", "taste: $id let back in") }
+
     /** [id] was heard: whatever skips it had are forgotten. */
     @Synchronized private fun heardOut(id: String) { if (id in skips()) keepSkips(skips() - id) }
 
     /** Whether [v] is one to leave out of what is picked, mixed and dealt: its artist rests, or it was itself skipped at once twice this last month. */
-    fun leftOut(v: YtVideo): Boolean = rests(v) || skips()[v.id]?.let { l -> val now = System.currentTimeMillis(); l.count { now - it < SKIP_MS } >= 2 } == true
+    fun leftOut(v: YtVideo): Boolean = rests(v) || skippedOut(v.id)
+
+    /** Whether the song [id] was passed over at once twice this last month. */
+    fun skippedOut(id: String): Boolean = skips()[id]?.let { l -> val now = System.currentTimeMillis(); l.count { now - it < SKIP_MS } >= 2 } == true
 
     // ---- "Less of" an artist (gap critic, 25 Dec: only a whole dislike, song by song, said "not so much of this") ----
 

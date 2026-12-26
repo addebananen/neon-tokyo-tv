@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,6 +76,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Radio
@@ -167,7 +169,14 @@ private const val REST_AFTER_MS = 45_000L
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit, onPartyOptions: () -> Unit = {}, onOpen: (YtVideo) -> Unit = {}) {
+fun YtMusicScreen(
+    active: Boolean = true, onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit, onPartyOptions: () -> Unit = {},
+    /** Neon Tokyo OS: a song of the record (or the artist's) beside one with no words, and all of them */
+    onRecord: (YtVideo, com.lumera.app.youtube.YtRow) -> Unit = { _, _ -> },
+    /** Neon Tokyo OS: the page of who sings, or of the record, from their names under the title */
+    onPage: (com.lumera.app.youtube.YtScreen) -> Unit = {},
+    onOpen: (YtVideo) -> Unit = {}
+) {
     val context = LocalContext.current
     val player = remember { YtPlayback.player(context) }
     val now by YtPlayback.state.collectAsState()
@@ -193,6 +202,10 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     var pastOpen by remember { mutableStateOf(false) }
     val pastRequester = remember { FocusRequester() }
     var returnTo by remember { mutableStateOf<FocusRequester?>(null) }
+    // Neon Tokyo OS: the pane's row last in focus, in Related and beside a song with no words: what a
+    // sheet or a menu opened from it gives the focus back to (it went to the tab, and the next song to
+    // queue was six presses down again; critics of an evening with music, rounds 2 to 4)
+    val paneRow = remember { arrayOfNulls<FocusRequester>(1) }
     val firstRowRequester = remember { FocusRequester() }
     val tabRequester = remember { FocusRequester() }
     // The right pane shows the queue or the song's words; the choice stays for the next songs
@@ -250,6 +263,10 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     // press went into the hidden feed underneath.
     var inside by remember { mutableStateOf(false) }
     var inPane by remember { mutableStateOf(false) }
+    // (the song turned while the focus stood on its artist's name: it goes to the bar under it, not to
+    // Play, where the OK meant for the name paused the music)
+    val barRequester = remember { FocusRequester() }
+    val namesLeft = remember { longArrayOf(0L) }
     val pastSongs = if (NeonOs.active) remember(now.history, now.upNext, now.video?.id) { playedBefore(now) } else emptyList()
     val queueList = rememberLazyListState(pastSongs.size.coerceAtMost(1))
     // (where the queue's own first song stands in its list)
@@ -267,6 +284,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             repeat(4) { delay(70); if (runCatching { moreRequester.requestFocus() }.isSuccess) return@collect }
         }
     }
+    LaunchedEffect(lyricsOn, relatedOn, now.video?.id) { paneRow[0] = null }
     LaunchedEffect(inside, active) {
         // (back in, the way back from a menu is spent)
         if (inside) returnTo = null
@@ -277,7 +295,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             if (inside) return@LaunchedEffect
             val target = when {
                 returnTo != null && attempt < 4 -> returnTo!!
+                attempt < 2 && namesLeft[0] > 0L && android.os.SystemClock.uptimeMillis() - namesLeft[0] < 700L -> barRequester
                 attempt >= 4 -> playRequester
+                inPane && attempt < 2 && paneRow[0] != null -> paneRow[0]!!
                 inPane && !lyricsOn && !relatedOn && YtPlayback.state.value.upNext.isNotEmpty() -> {
                     // the first song may be scrolled away: bring it back so it can take focus
                     if (queueList.firstVisibleItemIndex != queueTop()) runCatching { queueList.scrollToItem(queueTop()) }
@@ -426,6 +446,13 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 val between = if (spare >= 170.dp || !com.lumera.app.os.NeonOs.active) inner * 1.5f else minOf(24.dp, spare / 3)
                 val rowWidth = discs + inner * (around - 1) + between
                 val title = now.title.ifBlank { video?.title.orEmpty() }.ifBlank { if (now.loading) "Loading…" else "Now playing" }
+                // (the names under the title take the focus from the bar alone: from the queue it goes to
+                // the buttons, as before)
+                var onBar by remember { mutableStateOf(false) }
+                var onNames by remember { mutableStateOf(false) }
+                // (the artist's name takes Up from the bar, whichever name stands nearer its middle)
+                val artistDoor = remember { FocusRequester() }
+                var artistOpen by remember { mutableStateOf(false) }
                 // (a song that can't play says so where the artist stands, and the next one comes by itself)
                 val artist = now.problem?.let { p -> if (now.upNext.isNotEmpty()) "Can't play this song · the next one is coming" else p }
                     ?: now.channel.ifBlank { video?.channel.orEmpty() }.ifBlank { "YouTube Music" }
@@ -466,12 +493,16 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                             return@AnimatedContent
                         }
                         Column {
+                            rememberWhy(face.id)?.let { Text(it, style = Yt.body(13.sp, Color.White.copy(alpha = 0.55f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 2.dp)) }
                             CutText(title, style = Yt.body(26.sp, Color.White, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                                CutText(
-                                    artist, style = Yt.body(16.sp, Color.White.copy(alpha = 0.7f), FontWeight.Medium),
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp).onFocusChanged { if (onNames && !it.hasFocus) namesLeft[0] = android.os.SystemClock.uptimeMillis(); onNames = it.hasFocus }) {
+                                // (the names lead to their pages, one step up from the bar: More was the only
+                                // way, some fourteen presses; critic of an evening with music, round 4)
+                                val whose = video?.takeIf { face.id == now.video?.id && now.problem == null }?.let { v -> artistOf(v)?.let { (id, name) ->
+                                    if (v.raw == null && v.kind == YtVideo.Kind.Music) com.lumera.app.youtube.YtScreen.MusicPage(id, name) else com.lumera.app.youtube.YtScreen.Channel(id, name)
+                                } }
+                                if (face.id == now.video?.id) androidx.compose.runtime.SideEffect { artistOpen = NeonOs.active && whose != null }
+                                NameDoor(artist, Color.White.copy(alpha = 0.7f), Modifier.weight(1f, fill = false), "artist", open = { onBar || onNames }, requester = artistDoor, onClick = whose?.let { { onPage(it) } })
                                 // (the record it is on, quieter, where YouTube Music names it and the
                                 // line has the room; looks critic round 44)
                                 val albumNews by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
@@ -495,7 +526,11 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                                 }
                                 val said = listOfNotNull(named, nth?.takeIf { artist.length + (named?.length ?: 0) <= 50 }).joinToString("  \u00B7  ")
                                 if (said.isNotEmpty() && now.problem == null && face.guest == null)
-                                    Text("  \u00B7  $said", style = Yt.body(16.sp, Color.White.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
+                                {
+                                    Text("  \u00B7  ", style = Yt.body(16.sp, Color.White.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
+                                    val on = video?.id?.takeIf { it == now.video?.id }?.let { com.lumera.app.youtube.YtMusicApi.albumOf(it) }
+                                    NameDoor(said, Color.White.copy(alpha = 0.5f), Modifier, "record", open = { onBar || onNames }, onClick = on?.let { { onPage(com.lumera.app.youtube.YtScreen.MusicPage(it, "")) } })
+                                }
                                 face.guest?.let { by ->
                                     // (Neon Tokyo OS: who picked it in the party's amber words, as the
                                     // queue's rows say it, not a filled chip here alone: looks critic round 16)
@@ -512,8 +547,8 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         }
                     }
                     Spacer(Modifier.height(18.dp))
-                    Box(Modifier.width(rowWidth)) {
-                        MusicProgress({ pos.longValue }, { dur.longValue }, downTo = playRequester, onSeekBy = { d ->
+                    Box(Modifier.width(rowWidth).onFocusChanged { onBar = it.hasFocus }) {
+                        MusicProgress({ pos.longValue }, { dur.longValue }, downTo = playRequester, upTo = if (artistOpen) artistDoor else null, self = barRequester, onSeekBy = { d ->
                             val end = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
                             val t = (player.currentPosition + d).coerceIn(0, end)
                             player.seekTo(t)
@@ -558,7 +593,11 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         // (a list with a glass on it: a list with a plus is Save to a playlist everywhere else)
                         DeckSlot(disc) { DeckButton(Icons.AutoMirrored.Rounded.ManageSearch, "Search & queue", compact = true, tight = true, disc = disc, onClick = onSearch) }
                         Spacer(Modifier.width(inner))
-                        DeckSlot(disc) { DeckButton(Icons.Rounded.SmartDisplay, "Show video", compact = true, tight = true, disc = disc) { onShowVideo() } }
+                        DeckSlot(disc) {
+                            // (dimmed where the record is known to have none: OK there only said so)
+                            val none = video?.id?.let { com.lumera.app.youtube.YtMusicApi.soundOnly(it) } == true
+                            Box(Modifier.graphicsLayer { alpha = if (none) 0.38f else 1f }) { DeckButton(Icons.Rounded.SmartDisplay, if (none) "No video" else "Show video", compact = true, tight = true, disc = disc) { onShowVideo() } }
+                        }
                         Spacer(Modifier.width(inner))
                         if (moon) {
                             DeckSlot(disc) { DeckButton(Icons.Rounded.Bedtime, sleepLabel(sleepNow).replace(": ", "  \u00B7  "), lit = sleepNow != null, requester = moonRequester, compact = true, tight = true, disc = disc) { sleepOn = true } }
@@ -689,9 +728,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     } else Modifier
                 AnimatedContent(if (relatedOn) 2 else if (lyricsOn) 1 else 0, modifier = paneFade, transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(140)) }, label = "pane") { pane ->
                     if (pane == 2) {
-                        RelatedPane(now.video, onOpen)
+                        androidx.compose.runtime.CompositionLocalProvider(LocalPaneRow provides paneRow) { RelatedPane(now.video, onOpen) }
                     } else if (pane == 1) {
-                        LyricsPane(now, { pos.longValue }, onOpen) { t -> player.seekTo(t); pos.longValue = t }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalPaneRow provides paneRow) { LyricsPane(now, { pos.longValue }, onRecord) { t -> player.seekTo(t); pos.longValue = t } }
                     } else Column {
                         AnimatedVisibility(party != null, enter = fadeIn(tween(240)) + scaleIn(spring(dampingRatio = 0.7f), initialScale = 0.9f), exit = fadeOut(tween(200))) {
                             // (Neon Tokyo OS: once guests are in, one short band, the code still on it
@@ -699,7 +738,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                             // 40 % of the pane; looks critic round 35, m-138)
                             party?.let { PartyCard(it, compact = NeonOs.active && it.guests.isNotEmpty(), onOpen = onPartyOptions) }
                         }
-                        QueueList(now, firstRowRequester, queueList, away, onSearch, pastSongs, pastOpen, pastRequester,
+                        // (a song's menu closed goes back to the song it was about: it went to the first, and
+                        // "Move it" moved the focus instead of the song; code critic round 68)
+                        androidx.compose.runtime.CompositionLocalProvider(LocalPaneRow provides paneRow) { QueueList(now, firstRowRequester, queueList, away, onSearch, pastSongs, pastOpen, pastRequester,
                             onPast = { returnTo = pastRequester; pastOpen = true }, onFold = { pastOpen = false },
                             onAgain = { v -> pastOpen = false; YtPlayback.playAgain(context, v) }) { v ->
                             if (NeonOs.active) { YtPlayback.pickFromQueue(context, v); return@QueueList }
@@ -709,7 +750,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                             val keep = if (at < now.queued) now.upNext.drop(at + 1).take((now.queued - at - 1).coerceAtLeast(0))
                                 else if (NeonOs.active) now.upNext.take(now.queued) else emptyList()
                             YtPlayback.play(context, v, keep, true)
-                        }
+                        } }
                     }
                 }
             }
@@ -953,7 +994,7 @@ private fun sleepLeft(s: com.lumera.app.youtube.YtPlayback.Sleep): String =
     if (s.endOfSong) "Pauses after this song" else if (s.endOfAlbum) "Pauses after this album" else "Pauses in ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} min"
 
 @Composable
-private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequester, onSeekBy: (Long) -> Unit) {
+private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequester, upTo: FocusRequester? = null, self: FocusRequester? = null, onSeekBy: (Long) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "mp")
     Column(Modifier.width(560.dp)) {
@@ -962,7 +1003,8 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
                 .fillMaxWidth()
                 .height(18.dp)
                 // Down lands on Play, the middle of the row, not on whichever end is nearest
-                .focusProperties { down = downTo }
+                .focusProperties { down = downTo; if (upTo != null) up = upTo }
+                .then(if (self != null) Modifier.focusRequester(self) else Modifier)
                 .onFocusChanged { focused = it.isFocused }
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1558,6 +1600,57 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
     }
 }
 
+/** Neon Tokyo OS: the pane's row last in focus ([YtMusicScreen]). */
+private val LocalPaneRow = androidx.compose.runtime.staticCompositionLocalOf<Array<FocusRequester?>?> { null }
+
+/** The row this is on, remembered as the one in focus. */
+@Composable
+private fun Modifier.paneRow(focused: Boolean): Modifier {
+    val last = LocalPaneRow.current ?: return this
+    val me = remember { FocusRequester() }
+    androidx.compose.runtime.SideEffect { if (focused) last[0] = me }
+    return this.focusRequester(me)
+}
+
+/** Neon Tokyo OS: who sings and which record, under the title: plain words until the focus comes, and a way to their page. */
+@Composable
+private fun NameDoor(words: String, ink: Color, modifier: Modifier, whose: String, open: () -> Boolean, requester: FocusRequester? = null, onClick: (() -> Unit)?) {
+    if (!NeonOs.active || onClick == null) {
+        CutText(words, style = Yt.body(16.sp, ink, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        return
+    }
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "name")
+    CutText(
+        words, style = Yt.body(16.sp, plateInk(ink, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .drawBehind {
+                if (f > 0.01f) {
+                    val by = 9.dp.toPx(); val up = 3.dp.toPx()
+                    drawRoundRect(Color(0xFFF5F5F7), topLeft = Offset(-by, -up), size = Size(size.width + by * 2, size.height + up * 2), cornerRadius = CornerRadius((size.height + up * 2) / 2), alpha = f)
+                }
+            }
+            .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
+            .onFocusChanged { if (it.isFocused && !focused) android.util.Log.i("NeonYouTube", "now playing: on the $whose's name"); focused = it.isFocused }
+            .focusProperties { canFocus = open() }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+    )
+}
+
+/**
+ * Neon Tokyo OS: why the song [id] plays, when nobody chose it: what dealt it, and whether it is new here
+ * or was heard long ago. Null: it was picked, or there is nothing to say (critic of an evening with
+ * music, round 4: what is dealt is trusted when it says where it came from).
+ */
+@Composable
+internal fun rememberWhy(id: String?): String? {
+    val dealt = remember(id) { if (id != null && id == YtPlayback.state.value.video?.id) YtPlayback.dealer() else null } ?: return null
+    val life by androidx.compose.runtime.produceState<String?>(null, id) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.MusicDiary.lifeOf(id!!, System.currentTimeMillis()) }
+    }
+    return listOfNotNull(dealt, life).joinToString("  \u00B7  ")
+}
+
 @Composable
 private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
     var focused by remember { mutableStateOf(false) }
@@ -1586,7 +1679,7 @@ private fun RelatedRow(v: YtVideo, onOpen: (YtVideo) -> Unit) {
             .onFocusChanged { focused = it.isFocused }
             // (Neon Tokyo OS: OK held opens the song's menu, as on every card: Play next, Add to
             // queue, Start radio, Go to the artist; function critic round 7 found Related with none)
-            .then(if (NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(v) }.ytFocusSpot(focused) else Modifier)
+            .then(if (NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(v) }.ytFocusSpot(focused).paneRow(focused) else Modifier)
             .clickable(remember { MutableInteractionSource() }, indication = null) { onOpen(v) }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1643,7 +1736,7 @@ private sealed interface LyricsLoad {
  * Plain words simply scroll. Only the line's brightness moves, read while drawing.
  */
 @Composable
-private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onOpen: (YtVideo) -> Unit, onSeek: (Long) -> Unit) {
+private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onRecord: (YtVideo, com.lumera.app.youtube.YtRow) -> Unit, onSeek: (Long) -> Unit) {
     val video = now.video
     // (Neon Tokyo OS: when neither place answered, Try again rather than "no lyrics": function
     // critic round 5)
@@ -1670,7 +1763,7 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onOpen: (YtVideo) -> 
                 if (NeonOs.active && com.lumera.app.youtube.LyricsFinder.instrumental(video?.id)) "Instrumental: this one has no words" else osEn("Ingen text hittades till den här låten", "No lyrics found for this song"),
                 style = Yt.body(15.sp, Yt.Muted), modifier = Modifier.padding(top = if (NeonOs.active) 10.dp else 24.dp, start = if (NeonOs.active) 8.dp else 4.dp)
             )
-            if (NeonOs.active && video != null) androidx.compose.runtime.key(video.id) { RecordSongs(video, onOpen) }
+            if (NeonOs.active && video != null) androidx.compose.runtime.key(video.id) { RecordSongs(video, now.channelId, onRecord) }
         }
         is LyricsLoad.Found -> LyricsLines(l.lyrics, pos, onSeek)
     }
@@ -1678,22 +1771,39 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onOpen: (YtVideo) -> 
 
 /** Neon Tokyo OS: where a song has no words, the songs of the record it is on: the pane was one grey line over empty glass (critic of an evening with music, round 3). */
 @Composable
-private fun RecordSongs(video: YtVideo, onOpen: (YtVideo) -> Unit) {
+private fun RecordSongs(video: YtVideo, channelId: String?, onRecord: (YtVideo, com.lumera.app.youtube.YtRow) -> Unit) {
+    val context = LocalContext.current
     val albumNews by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
-    val record by androidx.compose.runtime.produceState(com.lumera.app.youtube.YtRecord.known(video), video.id, albumNews) { value = com.lumera.app.youtube.YtRecord.find(video) }
-    val rec = record?.takeIf { it.songs > 2 } ?: return
+    // (a single's record is the song itself: what its artist is best known for then; round 4)
+    val beside by androidx.compose.runtime.produceState(com.lumera.app.youtube.YtRecord.known(video)?.takeIf { it.songs > 2 }?.let { Beside(it.page.title, it.page.songs, it.at, it.page.artist, true) }, video.id, channelId, albumNews) {
+        val record = com.lumera.app.youtube.YtRecord.find(video)
+        value = if (record != null && record.songs > 2) Beside(record.page.title, record.page.songs, record.at, record.page.artist, true)
+            else (video.channelId ?: channelId)?.takeIf { it.startsWith("UC") }
+                ?.let { id -> (com.lumera.app.youtube.YtPagesKept.musicPage(id)?.page as? com.lumera.app.youtube.YtMusicApi.MusicPage) ?: com.lumera.app.youtube.YtPagesKept.read(id) }
+                ?.takeIf { it.songs.size > 1 }?.let { a -> Beside("Top songs", a.songs, a.songs.indexOfFirst { it.id == video.id } + 1, a.title, false) }
+    }
+    val rec = beside ?: return
     val list = androidx.compose.foundation.lazy.rememberLazyListState((rec.at - 2).coerceAtLeast(0))
-    Text(rec.page.title.uppercase(), style = YtType.eyebrow(11.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, top = 18.dp, bottom = 4.dp))
+    Text(rec.title.uppercase(), style = YtType.eyebrow(11.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, top = 18.dp, bottom = 4.dp))
     LazyColumn(
         state = list, verticalArrangement = Arrangement.spacedBy(2.dp),
         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 40.dp),
         modifier = Modifier.osBottomFade(56.dp) { list.canScrollForward }.osTopFade(28.dp, clear = 0.2f) { list.canScrollBackward }
     ) {
-        itemsIndexed(rec.page.songs, key = { i, v -> "$i-${v.id}" }) { i, v ->
-            QueueRow(v, null, i, null, nr = i + 1, on = i + 1 == rec.at, artist = rec.page.artist, place = YtCardMenu.Place.Card, onPick = onOpen)
+        itemsIndexed(rec.songs, key = { i, v -> "$i-${v.id}" }) { i, v ->
+            QueueRow(v, null, i, null, nr = if (rec.record) i + 1 else 0, on = i + 1 == rec.at, artist = if (rec.record) rec.artist else "", place = YtCardMenu.Place.Card, onPick = {
+                // (still to come in what plays, it plays from there; else the record goes on from it:
+                // picked alone, the rest of the album was gone; round 4)
+                val s = YtPlayback.state.value
+                if (s.upNext.take(s.queued).any { it.id == v.id }) YtPlayback.pickFromQueue(context, v)
+                else onRecord(v, com.lumera.app.youtube.YtRow(rec.title, rec.songs, null, com.lumera.app.youtube.YtRow.WHOLE))
+            })
         }
     }
 }
+
+/** What stands beside a song with no words: its record's songs, or its artist's best known. */
+private class Beside(val title: String, val songs: List<YtVideo>, val at: Int, val artist: String, val record: Boolean)
 
 @Composable
 private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long, onSeek: (Long) -> Unit) {
@@ -1718,6 +1828,9 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
     // evening with music, round 2)
     var hand by remember(lyrics) { mutableStateOf<Int?>(null) }
     fun step(by: Int): Boolean {
+        // (up from the words that follow the song is up to the tabs, however far in it is: it was a press
+        // for every line sung so far; Down begins the picking; critic of an evening with music, round 4)
+        if (hand == null && by < 0) { handAt = 0L; return false }
         var to = (hand ?: current) + by
         while (to in lines.indices && lyricGap(lines[to].text)) to += by
         // (up from the first line is up to the tabs)
@@ -1834,7 +1947,7 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
         // fade ends before it: looks critic round 25 read the two run together)
         if (NeonOs.active) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
         // (and what the remote does with them, while it is on them)
-        val said = if (!intro || !focused) "" else hand?.let { "OK plays from ${formatDuration(lines[it].atMs.coerceAtLeast(1_000L))}" } ?: "Up and down pick a line to play from"
+        val said = if (!intro || !focused) "" else hand?.let { "OK plays from ${formatDuration(lines[it].atMs.coerceAtLeast(1_000L))}" } ?: "Down picks a line to play from"
         Text(if (said.isNotEmpty()) said else osEn("Text: ${lyrics.source}", "Lyrics: ${lyrics.source}"), style = Yt.body(if (said.isNotEmpty()) 12.sp else 11.sp, if (hand != null && said.isNotEmpty()) Yt.Text else Yt.Muted), modifier = Modifier.padding(top = if (NeonOs.active) 8.dp else 6.dp, start = if (NeonOs.active) 16.dp else 6.dp))
     }
 }
@@ -2096,7 +2209,7 @@ private fun QueueList(
                     Text(then, style = YtType.eyebrow(if (NeonOs.active) 11.sp else 10.sp, Yt.Muted), modifier = Modifier.padding(start = if (NeonOs.active) 8.dp else 0.dp, top = 12.dp, bottom = 4.dp)) // (on the covers' line, as Related's headings: looks critic round 17, m-121)
                 }
                 // (the network away: the songs not on this TV's disk stand dimmed)
-                QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, dim = away != null && v.id !in has, nr = if (now.addedBy[v.id] != null || i >= now.queued) 0 else numbers[v.id] ?: 0, artist = record?.page?.artist.orEmpty(), onPick = onPick)
+                QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, dim = away != null && v.id !in has, moves = NeonOs.active && i < now.queued, nr = if (now.addedBy[v.id] != null || i >= now.queued) 0 else numbers[v.id] ?: 0, artist = record?.page?.artist.orEmpty(), onPick = onPick)
             }
         }
         // (Neon Tokyo OS: with nothing yet after the queue, what will come after it said under it,
@@ -2132,9 +2245,50 @@ private fun QueueList(
     }
 }
 
+/**
+ * Neon Tokyo OS: the song of the queue being carried: taken up from its menu ("Move it"), the arrows
+ * take it up and down with the list opening round it, OK puts it down and Back puts it where it was.
+ */
+internal object QueueCarry {
+    var id by mutableStateOf<String?>(null)
+        private set
+    /** The song it stood before when it was taken up (null: it was the last). */
+    private var before: String? = null
+
+    private fun line() = YtPlayback.state.value.let { it.upNext.take(it.queued) }
+
+    fun take(song: String) {
+        val l = line()
+        val at = l.indexOfFirst { it.id == song }
+        if (at < 0 || l.size < 2) return
+        before = l.getOrNull(at + 1)?.id
+        id = song
+        android.util.Log.i("NeonYouTube", "queue: $song taken up, ${at + 1} of ${l.size}")
+    }
+
+    fun step(by: Int) { id?.let { YtPlayback.moveInQueue(it, by) } }
+
+    fun putDown(kept: Boolean) {
+        val song = id ?: return
+        id = null
+        val l = line()
+        val at = l.indexOfFirst { it.id == song }
+        // (back before the song it stood before: the ones ahead may have played meanwhile)
+        if (!kept && at >= 0) {
+            val rest = l.filterNot { it.id == song }
+            val to = before?.let { b -> rest.indexOfFirst { it.id == b }.takeIf { it >= 0 } } ?: if (before == null) rest.size else at
+            if (to != at) YtPlayback.moveInQueue(song, to - at)
+        }
+        android.util.Log.i("NeonYouTube", "queue: $song put ${if (kept) "down" else "back"}, ${line().indexOfFirst { it.id == song } + 1} of ${l.size}")
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun QueueRow(
     v: YtVideo, by: String?, index: Int, requester: FocusRequester?, dim: Boolean = false, dimTo: Float = 0.42f,
+    /** Neon Tokyo OS: one of the songs queued, which its menu can take up and the arrows carry ([QueueCarry]). */
+    moves: Boolean = false,
     /** Neon Tokyo OS: its number on the record that plays (0: it is a song on its own, with its cover), whether it is the one playing, and whose record it is. */
     nr: Int = 0, on: Boolean = false, artist: String = "",
     place: YtCardMenu.Place = YtCardMenu.Place.Queue, onPick: (YtVideo) -> Unit
@@ -2143,6 +2297,19 @@ private fun QueueRow(
     val lit by animateFloatAsState(if (dim && !focused) dimTo else 1f, tween(300), label = "qDim")
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "q")
     val enter = rememberQueueEntrance(index)
+    val carried = moves && QueueCarry.id == v.id
+    val lift by animateFloatAsState(if (carried) 1f else 0f, Yt.focusSpring, label = "qLift")
+    val seen = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val okDown = remember { booleanArrayOf(false) }
+    if (carried) {
+        androidx.activity.compose.BackHandler { QueueCarry.putDown(kept = false) }
+        // (the list follows it past its edge, once it is laid out in its new place)
+        LaunchedEffect(index) { repeat(2) { androidx.compose.runtime.withFrameNanos { } }; runCatching { seen.bringIntoView() } }
+        // (the menu it was taken up from gives the focus back in a moment; lost for longer, it is put down where it is)
+        LaunchedEffect(focused) { if (!focused) { delay(2_500); QueueCarry.putDown(kept = true) } }
+        // (it starts to play, or its list goes: let go of, or it was still "in the hand" the next time it queued)
+        androidx.compose.runtime.DisposableEffect(v.id) { onDispose { okDown[0] = false; if (QueueCarry.id == v.id) QueueCarry.putDown(kept = true) } }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -2150,9 +2317,23 @@ private fun QueueRow(
             // critic round 41 found 68 dp rows here beside Related's 76)
             // (a record's songs closer, as they are printed on its sleeve)
             .then(if (NeonOs.active) Modifier.height(if (nr > 0) 52.dp else 76.dp) else Modifier)
-            .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * lit; translationX = 28.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * f; scaleX = s; scaleY = s }
+            .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * lit; translationX = 28.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * f + 0.03f * lift; scaleX = s; scaleY = s }
+            .then(if (moves) Modifier.bringIntoViewRequester(seen).onPreviewKeyEvent { e ->
+                val down = e.type == KeyEventType.KeyDown
+                if (!carried) false
+                else when (e.key) {
+                    Key.DirectionUp -> { if (down) QueueCarry.step(-1); true }
+                    Key.DirectionDown -> { if (down) QueueCarry.step(1); true }
+                    Key.DirectionLeft, Key.DirectionRight -> true
+                    // (the OK that chose "Move it" may be let go of here: only one pressed here puts it down)
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { if (down) okDown[0] = true else if (okDown[0]) { okDown[0] = false; QueueCarry.putDown(kept = true) }; true }
+                    else -> false
+                }
+            } else Modifier)
             // In focus the row lights up like the buttons: a bright glass plate in a neon rim
             .drawBehind {
+                // (in the hand: the rim of YouTube's red round it, so a song carried isn't a song lit)
+                if (lift > 0.01f) drawRoundRect(Yt.Glow, topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()), size = Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()), cornerRadius = CornerRadius(15.dp.toPx()), alpha = 0.9f * lift.coerceAtMost(1f), style = Stroke(2.5.dp.toPx()))
                 if (f > 0.01f) {
                     val r = CornerRadius(12.dp.toPx())
                     // (Neon Tokyo OS: the white plate with dark words of the album's rows and the
@@ -2168,7 +2349,7 @@ private fun QueueRow(
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             // Neon Tokyo OS: OK held on a song: play it now, move it, take it out, a radio from it
-            .then(if (NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(v, place) }.then(if (place == YtCardMenu.Place.Card) Modifier.ytFocusSpot(focused) else Modifier) else Modifier)
+            .then(if (NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(v, place) }.then(if (place == YtCardMenu.Place.Card) Modifier.ytFocusSpot(focused) else Modifier).paneRow(focused) else Modifier)
             .clickable(remember { MutableInteractionSource() }, indication = null) { onPick(v) }
             .padding(horizontal = 8.dp, vertical = if (nr > 0) 4.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2200,8 +2381,9 @@ private fun QueueRow(
             val second = if (hers) "" else if (NeonOs.active) listOfNotNull(song?.first ?: v.channel.ifBlank { null }, by?.let { "♪ $it" }).joinToString("  ·  ") else ""
             // (a short last word is kept with the one before it: round 45 saw "Vol." end a line, "9" alone under it)
             val name = song?.second ?: v.title
-            CutText(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(name) else name, style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty() && nr == 0) 2 else 1, overflow = TextOverflow.Ellipsis)
-            if (NeonOs.active) {
+            CutText(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(name) else name, style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty() && nr == 0 && !carried) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (carried) CutText("Up and down moves it  \u00B7  OK puts it down", style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.7f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            else if (NeonOs.active) {
                 // (only the guest's name in the party's amber, the singer as on every row: critic round 6)
                 if (second.isNotEmpty()) Text(
                     androidx.compose.ui.text.buildAnnotatedString {
@@ -2226,7 +2408,8 @@ private fun QueueRow(
             // (48 dp, an hour's "1:01:18" still whole: at 56 and a 16 dp gap, titles were cut a word
             // short of the time, run 638's "We Are the Champi…")
             Spacer(Modifier.width(12.dp))
-            Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum") /* (even digits down the column: looks critic round 19) */, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(48.dp))
+            if (carried) Box(Modifier.width(48.dp), contentAlignment = Alignment.CenterEnd) { Icon(Icons.Rounded.UnfoldMore, null, tint = plateInk(Yt.Text, f), modifier = Modifier.size(22.dp)) }
+            else Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum") /* (even digits down the column: looks critic round 19) */, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(48.dp))
         } else if (!NeonOs.active && v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted))
     }
 }

@@ -113,6 +113,9 @@ object YtCardMenu {
     internal var plays: (() -> Unit)? = null
         private set
 
+    /** Neon Tokyo OS: the album or artist whose songs are being asked for to play, by its card's id. */
+    internal val working = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     /** Neon Tokyo OS: one of the menu's moves done from a button of its own (the search's Top result), as from a card. */
     internal fun asCard() { place = Place.Card; onPage = false; listKey = null; listPage = false; later = false; account = null }
 
@@ -150,6 +153,10 @@ object YtCardMenu {
 enum class CardAction {
     Play, Listen, PlayNext, AddToQueue, WatchLater, SaveToPlaylist, Channel, NotInterested, Open, SaveToLibrary,
     StartRadio, MoveUp, MoveDown, Remove, Dislike, Party,
+    /** Neon Tokyo OS: a queued song taken up, carried with the arrows and put down ([QueueCarry]). */
+    Carry,
+    /** Neon Tokyo OS: a song left out of the mixes for having been skipped twice, let back ([com.lumera.app.youtube.MusicListens.letBack]). */
+    LetBack,
     /** Neon Tokyo OS: an artist played most here, wanted more, or all that is known of them let go ([com.lumera.app.youtube.MusicListens.artistsRow]). */
     MoreOf, ForgetArtist,
     /** Neon Tokyo OS: the song liked, from its card or its row in the queue. */
@@ -332,6 +339,7 @@ private fun actionsFor(
     fun lessOf() {
         if (!com.lumera.app.os.NeonOs.active || video.kind != YtVideo.Kind.Music || !video.playable) return
         val name = nameCut(com.lumera.app.youtube.MusicListens.leadArtist(channelName(video))).ifBlank { return }
+        if (com.lumera.app.youtube.MusicListens.skippedOut(video.id)) add(CardAction.LetBack to "Let it back in your mixes")
         add(CardAction.LessOf to if (com.lumera.app.youtube.MusicListens.rests(video)) "Play $name as before" else "Less of $name")
     }
     // (a song liked where it is met: only the one playing had a Like; critic of an evening with music, 26 Dec)
@@ -374,8 +382,13 @@ private fun actionsFor(
         val own = at in 0 until now.queued
         add(CardAction.Play to "Play now")
         if (at != 0) add(CardAction.PlayNext to "Play next")
-        if (own && at > 0) add(CardAction.MoveUp to "Move up")
-        if (own && at < now.queued - 1) add(CardAction.MoveDown to "Move down")
+        // (a step up was a hold, a list and an OK, each time: ten songs up was forty presses; critic of
+        // an evening with music, rounds 1 to 4)
+        if (com.lumera.app.os.NeonOs.active) { if (own && now.queued > 1) add(CardAction.Carry to "Move it") }
+        else {
+            if (own && at > 0) add(CardAction.MoveUp to "Move up")
+            if (own && at < now.queued - 1) add(CardAction.MoveDown to "Move down")
+        }
         if (at >= 0) add(CardAction.Remove to "Remove from queue")
         likeIt()
         add(CardAction.StartRadio to "Start radio from this song")

@@ -525,14 +525,13 @@ private fun ArtistPage(
                             if (com.lumera.app.os.NeonOs.active) TextChip("Play", lit = true, icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow, modifier = Modifier.focusRequester(first)) {
                                 android.util.Log.i("NeonYouTube", "artist play ${page.id}: ${page.songs.size} songs")
                                 onPlay(page.songs, false)
+                                com.lumera.app.youtube.YtPlayback.goOnWith(page.songs) { YtMusicApi.allSongs(page) }
                             }
                             TextChip("Shuffle", lit = !com.lumera.app.os.NeonOs.active, modifier = if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.focusRequester(first)) {
                                 if (busy) return@TextChip
                                 busy = true
                                 scope.launch {
-                                    val all = page.allSongsId?.let { id -> runCatching { YtMusicApi.page(id) }.getOrNull()?.songs }?.takeIf { it.size > page.songs.size }
-                                        ?: page.shuffleId?.let { id -> runCatching { YtMusicApi.watchList(id) }.getOrNull() }?.takeIf { it.size > page.songs.size }
-                                        ?: page.songs
+                                    val all = YtMusicApi.allSongs(page).ifEmpty { page.songs }
                                     busy = false
                                     android.util.Log.i("NeonYouTube", "artist shuffle ${page.id}: ${all.size} songs")
                                     onPlay(all, true)

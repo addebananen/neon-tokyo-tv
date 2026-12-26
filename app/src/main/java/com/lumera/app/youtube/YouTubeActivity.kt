@@ -360,6 +360,11 @@ class YouTubeActivity : ComponentActivity() {
                                 onPartyOptions = { model.partySheet.value = true },
                                 // (Neon Tokyo OS: a song from Related asks where it goes, as its pane says:
                                 // played at once it took the place of everything queued; critic round 6)
+                                // (a song of the record beside one with no words: the record goes on from it)
+                                onRecord = { v, row ->
+                                    if (YtPlayback.state.value.video?.id != v.id) placePick(v, row, asMusic = true, plain = true)
+                                },
+                                onPage = { model.push(it) },
                                 onOpen = { v ->
                                     val s = YtPlayback.state.value
                                     if (NeonOs.active && v.playable && !v.isLive && YtMusicApi.pageOf(v) == null && v.kind != YtVideo.Kind.Channel &&
@@ -414,7 +419,7 @@ class YouTubeActivity : ComponentActivity() {
                                 model, screen, open,
                                 onPlay = { songs, shuffle -> playAll(songs, shuffle) },
                                 onRadio = { v -> YtPlayback.startRadio(this@YouTubeActivity, v); model.push(YtScreen.NowPlaying) },
-                                onRadioList = { songs -> mini.value = false; miniGrowing.value = false; YtPlayback.playRadioList(this@YouTubeActivity, songs); model.push(YtScreen.NowPlaying) }
+                                onRadioList = { songs -> mini.value = false; miniGrowing.value = false; YtPlayback.playRadioList(this@YouTubeActivity, songs, by = "Radio from ${(YtPagesKept.musicPage(screen.id)?.page as? YtMusicApi.MusicPage)?.title ?: screen.title}"); model.push(YtScreen.NowPlaying) }
                             )
                         }
                         }
@@ -853,12 +858,23 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep, com.lumera.app.youtube.ui.CardAction.SongFade, com.lumera.app.youtube.ui.CardAction.RadioLeans -> {}
             // (a song card listened to starts with nothing queued, so YouTube's radio follows it)
             com.lumera.app.youtube.ui.CardAction.StartRadio -> {
-                if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Card) openCard(video, null, true)
+                // (at a party it is asked where it goes as before: a guest's song is never cut off by itself)
+                val asked = NeonOs.active && YtParty.info.value == null
+                if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Card && !asked) openCard(video, null, true)
                 else YtPlayback.startRadio(this, video)
+                // (asked for by its name it is the radio, and starts: as a song picked it asked "Play or
+                // queue", and queued there was no radio; critic of an evening with music, round 4)
+                if (asked && place == com.lumera.app.youtube.ui.YtCardMenu.Place.Card) {
+                    mini.value = false
+                    miniGrowing.value = false
+                    if (model.stack.value.lastOrNull() != YtScreen.NowPlaying) model.push(YtScreen.NowPlaying)
+                }
                 model.toast("Radio from ${com.lumera.app.youtube.CoverRules.query(video.title, video.channel)?.second ?: video.title}")
             }
             com.lumera.app.youtube.ui.CardAction.MoveUp -> YtPlayback.moveInQueue(video.id, -1)
             com.lumera.app.youtube.ui.CardAction.MoveDown -> YtPlayback.moveInQueue(video.id, 1)
+            com.lumera.app.youtube.ui.CardAction.Carry -> com.lumera.app.youtube.ui.QueueCarry.take(video.id)
+            com.lumera.app.youtube.ui.CardAction.LetBack -> { MusicListens.letBack(video.id); model.toast("It can come up in your mixes again") }
             com.lumera.app.youtube.ui.CardAction.Remove -> {
                 YtPlayback.removeFromQueue(video.id)
                 if (YtParty.info.value != null) YtParty.songGone(video, "takenout", null)
@@ -1225,8 +1241,12 @@ class YouTubeActivity : ComponentActivity() {
      */
     private fun playPageFromCard(video: YtVideo, action: com.lumera.app.youtube.ui.CardAction) {
         if (pageJob?.isActive == true) return
+        // (what was pressed says it is on its way: [YtTopResult])
+        com.lumera.app.youtube.ui.YtCardMenu.working.value = video.id
         pageJob = lifecycleScope.launch {
-            val page = runCatching { YtMusicApi.page(video.id) }.getOrNull()
+            // (its page as it was read ahead, when it was rested on)
+            val page = (YtPagesKept.musicPage(video.id)?.takeIf { YtPagesKept.fresh(it, back = false, list = video.id.startsWith("VL")) }?.page as? YtMusicApi.MusicPage)
+                ?: runCatching { YtPagesKept.read(video.id) }.getOrNull()
             val songs = page?.songs.orEmpty().filter { it.playable && it.id.isNotEmpty() }.distinctBy { it.id }
             if (page == null || songs.isEmpty()) {
                 android.util.Log.w("NeonYouTube", "card menu: $action ${video.id}: YouTube Music sent no songs")
@@ -1262,13 +1282,13 @@ class YouTubeActivity : ComponentActivity() {
                 return@launch
             }
             when (action) {
-                com.lumera.app.youtube.ui.CardAction.PagePlay -> playAll(songs, false)
+                com.lumera.app.youtube.ui.CardAction.PagePlay -> {
+                    playAll(songs, false)
+                    if (page.type == YtMusicParse.Type.Artist) YtPlayback.goOnWith(songs) { YtMusicApi.allSongs(page) }
+                }
                 com.lumera.app.youtube.ui.CardAction.PageShuffle -> {
                     // (an artist's Shuffle is all their songs, as the page's own is)
-                    val all = page.allSongsId?.let { id -> runCatching { YtMusicApi.page(id) }.getOrNull()?.songs }?.takeIf { it.size > songs.size }
-                        ?: page.shuffleId?.let { id -> runCatching { YtMusicApi.watchList(id) }.getOrNull() }?.takeIf { it.size > songs.size }
-                        ?: songs
-                    playAll(all, true)
+                    playAll(YtMusicApi.allSongs(page).ifEmpty { songs }, true)
                 }
                 com.lumera.app.youtube.ui.CardAction.PagePlayNext -> {
                     val some = songs.take(WHOLE_PAGE)
@@ -1289,15 +1309,18 @@ class YouTubeActivity : ComponentActivity() {
                     model.toast(if (idle) "Playing ${page.title.ifBlank { video.title }}" else "${some.size} songs added to the queue")
                 }
                 else -> {
+                    val was = YtPlayback.state.value.video?.id
                     val radio = page.radioId?.let { id -> runCatching { YtMusicApi.watchList(id) }.getOrNull() }.orEmpty()
+                    // (something picked while it was on its way: that is what plays)
+                    if (NeonOs.active && YtPlayback.state.value.video?.id != was) return@launch
                     mini.value = false
                     miniGrowing.value = false
-                    if (radio.size >= 3) YtPlayback.playRadioList(this@YouTubeActivity, radio) else YtPlayback.startRadio(this@YouTubeActivity, songs.first())
+                    if (radio.size >= 3) YtPlayback.playRadioList(this@YouTubeActivity, radio, by = "Radio from ${page.title.ifBlank { video.title }}") else YtPlayback.startRadio(this@YouTubeActivity, songs.first())
                     model.push(YtScreen.NowPlaying)
                     model.toast("Radio from ${page.title.ifBlank { video.title }.take(40)}")
                 }
             }
-        }
+        }.also { job -> job.invokeOnCompletion { com.lumera.app.youtube.ui.YtCardMenu.working.compareAndSet(video.id, null) } }
     }
 
     private fun closeAddSheet() {
@@ -1428,7 +1451,7 @@ class YouTubeActivity : ComponentActivity() {
                 }.orEmpty()
                 if (radio.size >= 3) {
                     android.util.Log.i("NeonYouTube", "mixed for you: ${video.title}, the artist's own radio of ${radio.size} songs")
-                    YtPlayback.playRadioList(this@YouTubeActivity, radio)
+                    YtPlayback.playRadioList(this@YouTubeActivity, radio, by = video.title)
                 } else {
                     android.util.Log.i("NeonYouTube", "mixed for you: ${video.title} from ${seed.id}, its radio after it")
                     YtPlayback.startRadio(this@YouTubeActivity, seed.copy(kind = YtVideo.Kind.Music))
@@ -1618,7 +1641,7 @@ class YouTubeActivity : ComponentActivity() {
         // (songs queued by hand, yours or a party's guests', stay first, as Spotify keeps them:
         // function critic round 6 found Play wiping every guest's song)
         val own = keptQueue(first)
-        YtPlayback.play(this, first, (own + list.drop(1)).distinctBy { it.id }, true, own = own.size)
+        YtPlayback.play(this, first, (own + list.drop(1)).distinctBy { it.id }, true, own = own.size, whole = true)
         android.util.Log.i("NeonYouTube", "play all: ${list.size} songs${if (shuffle) ", shuffled" else ""}")
         model.push(YtScreen.NowPlaying)
     }
@@ -1682,7 +1705,10 @@ class YouTubeActivity : ComponentActivity() {
         val oneList = row != null && row.items.size > 1 && row.items.all { it.playlistId != null && it.playlistId == video.playlistId }
         if (NeonOs.active && !asMusic && row != null) YtPlayback.followSeries(video, row.items, oneList)
         val episodes = if (NeonOs.active && !asMusic && fromList && queue.isNotEmpty()) YtSeries.after(video, row!!.items, oneList = oneList) else emptyList()
-        YtPlayback.play(this, video, (own + episodes + queue).distinctBy { it.id }, asMusic, own = own.size)
+        // (the rest of a record or a playlist, one chose: a row of picks or of hits is not)
+        val whole = NeonOs.active && asMusic && row != null && (row.type == YtRow.WHOLE || fromList || model.stack.value.lastOrNull() is YtScreen.MusicPage)
+        if (whole && row?.type == YtRow.WHOLE) YtPlayback.shuffleOff()
+        YtPlayback.play(this, video, (own + episodes + queue).distinctBy { it.id }, asMusic, own = own.size, whole = whole)
         model.push(if (asMusic) YtScreen.NowPlaying else YtScreen.Player)
     }
 
@@ -2279,7 +2305,8 @@ class YouTubeActivity : ComponentActivity() {
         if (!s.music || s.video == null || YtPlayback.playerOrNull?.isPlaying != true || YtNight.quiet() < after) return
         // (over a record's or an artist's own page too: left there with its songs playing, the TV stood
         // lit on a list all night; critic of an evening with music, round 3)
-        if (model.stack.value.lastOrNull().let { it != null && it !is YtScreen.MusicPage } || (model.stack.value.isEmpty() && model.tab.value == YtTab.Search) || model.partySheet.value || model.pendingAdd.value != null || model.renaming.value != null) return
+        // (and over the search and a playlist: the keyboard stood there all evening; round 4)
+        if (model.stack.value.lastOrNull().let { it != null && it !is YtScreen.MusicPage && it !is YtScreen.Grid } || model.partySheet.value || model.pendingAdd.value != null || model.renaming.value != null) return
         if (YtNight.card.value != null || YtNight.dark.value || com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) return
         toPlaying("left alone")
     }

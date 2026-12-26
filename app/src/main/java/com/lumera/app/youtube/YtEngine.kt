@@ -849,6 +849,9 @@ data class YtRow(
         if (more == null) copy(raw = null) else copy(items = (items + more.items).distinctBy { it.key }, raw = more.raw)
 
     companion object {
+        /** Neon Tokyo OS, a [type]: a record's or an artist's songs in their order: one picked plays on through the rest of them. */
+        const val WHOLE = -77
+
         fun from(group: MediaGroup?): YtRow? {
             group ?: return null
             val list = group.mediaItems.orEmpty().mapNotNull { YtVideo.from(it) }

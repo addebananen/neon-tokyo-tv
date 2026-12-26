@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.youtube.YtParty
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Neon Tokyo OS: the party's own sheet. The code to join stays at the left, as it was; at the
@@ -183,6 +184,16 @@ internal fun OsPartySheet(
                         // Neon Tokyo OS: the first one in is most often whoever lit the party: their phone
                         // then has the volume, the skips and the end without a walk to the remote. The row
                         // stays and says so, for one press to take it back.
+                        // (more than one, and nobody's phone runs it: the same asked of them all, two
+                        // presses into a guest's row before that; party critic, 26 Dec, round 4)
+                        val asks = os && people.size > 1 && people.none { it.host }
+                        var choosing by remember { mutableStateOf(false) }
+                        val firstGuest = remember { FocusRequester() }
+                        val toList = androidx.compose.runtime.rememberCoroutineScope()
+                        if (asks) PickRow(
+                            PickItem(8, "Whose phone runs the party?", if (choosing) "OK on their name" else "Pick a guest"), on = false, more = false, dot = false,
+                            modifier = Modifier.height(RULE_ROW)
+                        ) { choosing = true; toList.launch { runCatching { list.scrollToItem(0) }; delay(40); runCatching { firstGuest.requestFocus() } } }
                         if (os) people.singleOrNull()?.let { one ->
                             PickRow(
                                 PickItem(7, if (one.host) "${one.name}\u2019s phone runs the party" else "Is ${one.name}\u2019s phone yours?", if (one.host) "Take it back" else "Let it run the party"), on = false, more = false, dot = false,
@@ -197,10 +208,11 @@ internal fun OsPartySheet(
                             // half under the edge)
                             // (no fade while the remote is in the list: it dimmed the lit row at the foot)
                             var inList by remember { mutableStateOf(false) }
+                            LaunchedEffect(inList) { if (!inList && choosing) { delay(200); choosing = false } }
                             LazyColumn(
                                 Modifier
                                     .onFocusChanged { inList = it.hasFocus }
-                                    .heightIn(max = if (os) RULE_ROW * 3 else 120.dp)
+                                    .heightIn(max = if (asks) RULE_ROW * 2 else if (os) RULE_ROW * 3 else 120.dp)
                                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                                     .drawWithContent {
                                         drawContent()
@@ -217,7 +229,12 @@ internal fun OsPartySheet(
                                     },
                                 state = list
                             ) {
-                                items(people, key = { it.id }) { person -> GuestRow(person) { takenOut = person.name } }
+                                items(people, key = { it.id }) { person ->
+                                    GuestRow(
+                                        person, enter = firstGuest.takeIf { person.id == people.first().id },
+                                        choose = if (choosing && asks) ({ choosing = false; YtParty.setHost(person.id, true) }) else null
+                                    ) { takenOut = person.name }
+                                }
                             }
                         }
                     }
@@ -406,6 +423,9 @@ private fun PartyOver(over: YtParty.Over, onKeep: () -> Boolean, onClose: () -> 
     var kept by remember(over) { mutableStateOf(false) }
     // (signed in, YouTube makes the playlist, which takes a while: the toasts say how it went)
     val ownAccount = remember { com.lumera.app.youtube.YtEngine.account.value != null }
+    // (ended from the TV the music plays on, for those who stay: the way to silence it is here too;
+    // from a phone it had faded away, from the remote it took another trip; party critic, 26 Dec, round 4)
+    var plays by remember(over) { mutableStateOf(com.lumera.app.youtube.YtPlayback.isPlaying()) }
     LaunchedEffect(kept) { repeat(12) { if (!has) runCatching { keep.requestFocus() }; delay(40) } }
     val covers = remember(over) { over.songs.mapNotNull { com.lumera.app.youtube.CoverArt.known(it) ?: it.thumb?.takeIf { t -> t.isNotBlank() } }.distinct().take(5) }
     Column(
@@ -426,6 +446,7 @@ private fun PartyOver(over: YtParty.Over, onKeep: () -> Boolean, onClose: () -> 
             if (kept) TextChip("Done", lit = true, modifier = Modifier.focusRequester(keep), onClick = onClose)
             else {
                 TextChip("Keep it as a playlist", lit = true, modifier = Modifier.focusRequester(keep)) { if (onKeep()) kept = true }
+                if (plays) TextChip("Stop the music") { runCatching { keep.requestFocus() }; plays = false; com.lumera.app.youtube.YtPlayback.fadeAway() }
                 TextChip("Done", onClick = onClose)
             }
         }
@@ -443,7 +464,11 @@ private fun Eyebrow(text: String) {
  * was all there was, and it took the TV's remote to turn the music down).
  */
 @Composable
-private fun GuestRow(person: YtParty.Person, onRemoved: () -> Unit = {}) {
+private fun GuestRow(
+    person: YtParty.Person, enter: FocusRequester? = null,
+    /** The sheet asks whose phone runs the party: OK here answers it. */
+    choose: (() -> Unit)? = null, onRemoved: () -> Unit = {}
+) {
     var open by remember(person.id) { mutableStateOf(false) }
     var inside by remember(person.id) { mutableStateOf(false) }
     val own = remember(person.id) { FocusRequester() }
@@ -483,9 +508,9 @@ private fun GuestRow(person: YtParty.Person, onRemoved: () -> Unit = {}) {
     BackHandler(enabled = open) { runCatching { own.requestFocus() }; open = false }
     Column(Modifier.onFocusChanged { inside = it.hasFocus }) {
         PickRow(
-            PickItem(person.id.hashCode(), person.name, note), on = open, more = false, dot = false,
-            modifier = Modifier.height(if (os) RULE_ROW else 44.dp).focusRequester(own)
-        ) { open = !open }
+            PickItem(person.id.hashCode(), person.name, if (choose != null) "Runs it from their phone" else note), on = open, more = false, dot = false,
+            modifier = Modifier.height(if (os) RULE_ROW else 44.dp).focusRequester(own).then(if (enter != null) Modifier.focusRequester(enter) else Modifier)
+        ) { if (choose != null) choose() else open = !open }
         if (open) {
             PickRow(
                 PickItem(1, if (person.host) "Take the party back" else "Let them run the party", if (person.host) "" else "Volume, skip, pause, end"), on = false, more = false, dot = false,

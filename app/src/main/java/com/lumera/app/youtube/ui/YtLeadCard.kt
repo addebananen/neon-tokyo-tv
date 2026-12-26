@@ -1,6 +1,9 @@
 package com.lumera.app.youtube.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -246,15 +249,23 @@ internal fun YtTopResult(v: com.lumera.app.youtube.YtVideo, first: FocusRequeste
     val artist = v.kind == com.lumera.app.youtube.YtVideo.Kind.Channel
     // (a song's streams are asked for as it stands there: OK is heard at once)
     if (song) androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(1_200); com.lumera.app.youtube.YtPlayback.warm(v) }
+    // (and an album's or an artist's songs read ahead: Play stood mute until the network had answered;
+    // critic of an evening with music, round 4)
+    else androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(500); com.lumera.app.youtube.YtPagesKept.warm(v) }
+    val busy = YtCardMenu.working.collectAsState().value == v.id
     val here = remember { FocusRequester() }
     Row(
         modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f)).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AsyncImage(
-            com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb, null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(108.dp).clip(if (artist) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(12.dp))
-        )
+        Box(contentAlignment = Alignment.Center) {
+            AsyncImage(
+                com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb, null, contentScale = ContentScale.Crop,
+                modifier = Modifier.size(108.dp).clip(if (artist) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(12.dp))
+                    .graphicsLayer { alpha = if (busy) 0.45f else 1f }
+            )
+            if (busy) NeonSpinner(size = 34.dp)
+        }
         Column(Modifier.padding(start = 18.dp).weight(1f)) {
             Text(v.title, style = Yt.body(22.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
@@ -272,5 +283,57 @@ internal fun YtTopResult(v: com.lumera.app.youtube.YtVideo, first: FocusRequeste
                 }
             }
         }
+    }
+}
+
+/** How many of its songs stand under the large answer, in two columns. */
+private const val TOP_SONGS = 8
+
+/**
+ * Neon Tokyo OS: the record's first songs, or what its artist is best known for, right under the large
+ * answer: "that album, the fourth song" took a page of its own (critic of an evening with music, round
+ * 4). One picked plays on through the rest. Their room is kept while they are on their way.
+ */
+@Composable
+internal fun YtTopSongs(v: com.lumera.app.youtube.YtVideo, onOpen: (com.lumera.app.youtube.YtVideo, com.lumera.app.youtube.YtRow) -> Unit, onFocused: (com.lumera.app.youtube.YtVideo) -> Unit) {
+    if (v.playable) return
+    var asked by remember(v.id) { mutableStateOf(false) }
+    val page by androidx.compose.runtime.produceState(com.lumera.app.youtube.YtPagesKept.musicPage(v.id)?.page as? com.lumera.app.youtube.YtMusicApi.MusicPage, v.id) {
+        if (value == null) { kotlinx.coroutines.delay(600); value = runCatching { com.lumera.app.youtube.YtPagesKept.read(v.id) }.getOrNull() }
+        asked = true
+    }
+    val songs = page?.songs.orEmpty().filter { it.playable }.take(TOP_SONGS)
+    if (songs.isEmpty() && asked) return
+    val rows = if (songs.isEmpty()) TOP_SONGS / 2 else (songs.size + 1) / 2
+    val artist = v.kind == com.lumera.app.youtube.YtVideo.Kind.Channel
+    val all = remember(page) { page?.let { com.lumera.app.youtube.YtRow(it.title, it.songs, null, com.lumera.app.youtube.YtRow.WHOLE) } }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(40.dp * rows), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        for (side in 0..1) Column(Modifier.weight(1f)) {
+            for (i in side * rows until minOf((side + 1) * rows, songs.size)) TopSong(songs[i], if (artist) 0 else i + 1, onFocused) { all?.let { onOpen(songs[i], it) } }
+        }
+    }
+}
+
+@Composable
+private fun TopSong(v: com.lumera.app.youtube.YtVideo, nr: Int, onFocused: (com.lumera.app.youtube.YtVideo) -> Unit, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "topSong")
+    // (its menu opens beside it, and closed gives the focus back here)
+    val sink = LocalFocusSink.current
+    val self = remember { FocusRequester() }
+    Row(
+        Modifier.fillMaxWidth().height(40.dp)
+            .drawBehind { if (f > 0.01f) drawRoundRect(Color(0xFFF5F5F7), cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()), alpha = f) }
+            .focusRequester(self)
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) { sink(self); onFocused(v) } }
+            .ytFocusSpot(focused)
+            .holdForMenu { YtCardMenu.ask(v) }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (nr > 0) Text("$nr", style = Yt.body(13.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum"), textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, modifier = Modifier.padding(end = 12.dp).width(20.dp))
+        CutText(playerTitle(v.title), style = Yt.body(15.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum"), maxLines = 1, modifier = Modifier.padding(start = 12.dp))
     }
 }

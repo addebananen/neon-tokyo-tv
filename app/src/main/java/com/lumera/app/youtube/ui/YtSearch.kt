@@ -1246,6 +1246,8 @@ private fun SearchResults(
                             Text(best.title, style = YtType.rowTitle(16.sp).copy(color = Yt.Text), modifier = Modifier.padding(bottom = 10.dp))
                             val v = best.items.first()
                             YtTopResult(v, if (mine.isEmpty()) firstRequester else null, onOpen = { open(v, best, v.kind == YtVideo.Kind.Music) }, onFocused = { onFocused(v) })
+                            // (another answer has its own: the last one's songs stood under it until read anew)
+                            androidx.compose.runtime.key(v.id) { YtTopSongs(v, onOpen = { s, r -> open(s, r, true) }, onFocused = onFocused) }
                         }
                     }
                     items(shelvesUnder.size, key = { shelfKeys[it] }) { i ->
