@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -56,12 +57,13 @@ internal fun TonePill() {
                     if (!told[0] && shown.value > 0.98f) { told[0] = true; android.util.Log.i("BassDojo", "tone said") }
                     val r = CornerRadius(size.height / 2)
                     drawRoundRect(Ink.copy(alpha = 0.9f), cornerRadius = r)
-                    drawRoundRect(Cyan.copy(alpha = 0.55f), cornerRadius = r, style = Stroke(1.5.dp.toPx()))
+                    // (a neutral rim: cyan fought the purple of Scales and the green of Root grooves, round 14)
+                    drawRoundRect(Color.White.copy(alpha = 0.32f), cornerRadius = r, style = Stroke(1.5.dp.toPx()))
                 }
                 .padding(horizontal = 18.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BassMark(Cyan, Modifier.size(18.dp), plain = true)
+            BassMark(Color.White, Modifier.size(18.dp), plain = true)
             Spacer(Modifier.width(10.dp))
             Say(t.first, 15.sp, font = Heavy)
         }

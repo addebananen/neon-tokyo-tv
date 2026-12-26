@@ -156,7 +156,8 @@ private fun signed(v: Float, unit: String): String = when {
     else -> "−${"%.1f".format(-v).removeSuffix(".0")} $unit"
 }
 
-private fun pct(v: Float) = "${(v * 100).roundToInt()} %"
+// (no space: as the rest of the OS writes it, "70%", round 14)
+private fun pct(v: Float) = "${(v * 100).roundToInt()}%"
 
 /**
  * The bass and guitar mode's own Control Center: hangs in the top right over whatever plays (a
@@ -572,9 +573,10 @@ private fun MainPage() {
     Column(Modifier.width(W.dp).onSizeChanged { JamPanel.mainHeight = it.height }) {
         Header(accent)
         // (the spacing a little tighter for the larger words: the sheet keeps its margin at the foot)
-        Spacer(Modifier.height(10.dp))
+        // (tighter again: the sheet's foot sat under the TV's title-safe line, round 14)
+        Spacer(Modifier.height(8.dp))
         Meter(accent)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         ModeGrid(accent)
         val focusMode = if (JamPanel.row == JamRow.Modes) Jam.modes.getOrNull(JamPanel.col) else Jam.current
         // (a warning takes the song line's place at the same height: nothing under it moves)
@@ -587,13 +589,13 @@ private fun MainPage() {
             else -> focusPedal?.let { p -> val on = Jam.on(p.on); "${p.name} · ${if (on) "on" else "off"} · ${p.what} · OK turns it ${if (on) "off" else "on"}" } ?: focusMode?.what ?: ""
         }
         Words(words, 12.sp, Soft, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Pedals()
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         LevelLine("Level", dbText(Jam.levelDb), ((Jam.levelDb + 40f) / 46f).coerceIn(0f, 1f), JamPanel.row == JamRow.Level, accent, mark = 40f / 46f)
         Spacer(Modifier.height(6.dp))
         LevelLine("YouTube music", pct(Jam.music), Jam.music, JamPanel.row == JamRow.Music, Color.White.copy(alpha = 0.85f))
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Bottom()
     }
 }
@@ -708,7 +710,8 @@ private fun Meter(accent: Color) {
     val guarding = m.duckDb > 0.5f || Jam.problem == JamProblem.Feedback
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Words("Out", 11.sp, Soft)
+            // (larger and brighter: a tiny grey "Out" was lost, round 14)
+            Words("Out", 12.5.sp, Color.White.copy(alpha = 0.85f))
             Spacer(Modifier.width(8.dp))
             Box(
                 Modifier.weight(1f).height(10.dp).drawBehind {
@@ -957,16 +960,22 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
     val told = remember(focused, chosen) { booleanArrayOf(!(focused && chosen)) }
     Box(
         Modifier
-            .size(w.dp, 48.dp)
+            .size(w.dp, 44.dp)
             .graphicsLayer { val s = 1f + 0.07f * lit; scaleX = s; scaleY = s }
             .ccPane(shape, { lit })
             .drawBehind {
                 if (!told[0] && lit > 0.98f && on > 0.98f) { told[0] = true; Log.i("JamPanel", "drawn mode ${m.name}") }
-                if (on > 0f && lit < 1f) drawOutline(shape.createOutline(size, layoutDirection, this), accent.copy(alpha = 0.9f * on * (1f - lit)))
+                // (the mode playing: a tint, a rim and its dot, never a solid fill; the white plate
+                // is focus alone, as everywhere in the OS, round 14)
+                if (on > 0f && lit < 1f) {
+                    val o = shape.createOutline(size, layoutDirection, this)
+                    drawOutline(o, accent.copy(alpha = 0.22f * on * (1f - lit)))
+                    drawOutline(o, accent.copy(alpha = on * (1f - lit)), style = Stroke(2.dp.toPx()))
+                }
             }
     ) {
         val key = if (m.index == 9) "0" else "${m.index + 1}"
-        val dark = lit > 0.5f || on > 0.5f
+        val dark = lit > 0.5f
         // its number key, as a keycap: the remote's digits pick the sound from anywhere
         Box(
             Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 5.dp).size(15.dp).drawBehind {
@@ -977,7 +986,8 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
             Words(key, 9.sp, if (dark) Ink.copy(alpha = 0.7f) else Soft, numbers = true, shade = false)
         }
         // (the mode playing keeps a mark when focus turns it white: its colour's dot at the top right)
-        if (on > 0f) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 7.dp).size(7.dp).drawBehind { drawCircle(accent.copy(alpha = on * lit.coerceAtLeast(0f))) })
+        // (its dot at rest too: one mark for "playing", with focus or without)
+        if (on > 0f) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 7.dp).size(7.dp).drawBehind { drawCircle(accent.copy(alpha = on)) })
         // (five to a row for the guitar: a little smaller, so "Acoustic" keeps air at its sides)
         Words(m.name, if (Jam.guitar) 11.5.sp else 12.5.sp, if (dark) Ink else Color.White, Modifier.align(Alignment.Center).padding(top = 6.dp, start = 6.dp, end = 6.dp), align = TextAlign.Center, shade = !dark)
     }
@@ -1258,6 +1268,9 @@ private fun ListPage(p: JamPage) {
     }
 }
 
+/** The accent deepened a touch, for a bar on the white focus plate (a black bar there read as a fault, round 14). */
+private fun onPlate(c: Color) = androidx.compose.ui.graphics.lerp(c, Ink, 0.22f)
+
 @Composable
 private fun LineUi(l: JLine, focused: Boolean) {
     if (l is JLine.Head) {
@@ -1293,9 +1306,9 @@ private fun LineUi(l: JLine, focused: Boolean) {
                         if (c != null) {
                             val a = size.width * minOf(c, f)
                             val b = size.width * maxOf(c, f)
-                            drawRoundRect(if (lit > 0.5f) Ink else accentOf(Jam.guitar), Offset(a, 0f), Size((b - a).coerceAtLeast(2.dp.toPx()), size.height), r)
+                            drawRoundRect(if (lit > 0.5f) onPlate(accentOf(Jam.guitar)) else accentOf(Jam.guitar), Offset(a, 0f), Size((b - a).coerceAtLeast(2.dp.toPx()), size.height), r)
                             drawRect(ink.copy(alpha = 0.5f), Offset(size.width * c - 0.5.dp.toPx(), -2.dp.toPx()), Size(1.dp.toPx(), size.height + 4.dp.toPx()))
-                        } else drawRoundRect(if (lit > 0.5f) Ink else accentOf(Jam.guitar), size = Size(size.width * f, size.height), cornerRadius = r)
+                        } else drawRoundRect(if (lit > 0.5f) onPlate(accentOf(Jam.guitar)) else accentOf(Jam.guitar), size = Size(size.width * f, size.height), cornerRadius = r)
                     }
                 )
                 // (the ceiling's ruler: where the slider's ends and middle are in dB, so "−6 dB"

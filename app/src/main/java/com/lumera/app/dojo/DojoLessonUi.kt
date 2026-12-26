@@ -165,7 +165,7 @@ private fun Combo(lesson: Lesson) {
 
 /** The judgement word, popping in big and settling, then fading. */
 @Composable
-private fun JudgePop(lesson: Lesson, modifier: Modifier, sub: String? = null, size: TextUnit = 30.sp) {
+private fun JudgePop(lesson: Lesson, modifier: Modifier, sub: String? = null, size: TextUnit = 30.sp, subSize: TextUnit = 22.sp) {
     val j = lesson.judge ?: return
     val at = lesson.judgeAt
     val now = clockMs()
@@ -181,7 +181,7 @@ private fun JudgePop(lesson: Lesson, modifier: Modifier, sub: String? = null, si
     }) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Say(j.word, size, color = j.color, font = Display, glow = j.color, align = TextAlign.Center)
-            if (sub != null && j != Judge.Miss && j != Judge.Wrong) Say(sub, 22.sp, color = Color.White, font = Heavy)
+            if (sub != null && j != Judge.Miss && j != Judge.Wrong) Say(sub, subSize, color = Color.White, font = Heavy)
         }
     }
 }
@@ -390,12 +390,19 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF141B2E), Color(0xFF0D1324))), Offset(left, top - 22.dp.toPx()), Size(right - left, bottom - top + 44.dp.toPx()), CornerRadius(12.dp.toPx()))
         // inlays (not under a wrong note's rings or the answer: the rings ran into the dots, round 13)
         val w0 = l.wrong
-        val busy = if (w0 != null && now() - l.wrongAt < l.wrongMs) {
-            (0 until 4).map { w0.midi - Theory.STRING_MIDI[it] }.toSet() + listOfNotNull(if (!l.showMap) answerPlace(l, q)?.second else null)
+        // (only a dot a ring really touches: the middle dots sit between the D and A strings, the
+        // 12th's between G and D and between A and E; a whole fret's dot went for a ring on the E
+        // string far from it, round 14)
+        val busy: Set<Pair<Int, Int>> = if (w0 != null && now() - l.wrongAt < l.wrongMs) {
+            ((0 until 4).map { it to (w0.midi - Theory.STRING_MIDI[it]) } + listOfNotNull(if (!l.showMap) answerPlace(l, q) else null)).toSet()
         } else emptySet()
-        for (f in frets) if (f in setOf(3, 5, 7, 9) && f !in busy) drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(f), (top + bottom) / 2))
+        fun touched(f: Int, strings: List<Int>) = strings.any { (it to f) in busy }
+        for (f in frets) if (f in setOf(3, 5, 7, 9) && !touched(f, listOf(1, 2))) drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(f), (top + bottom) / 2))
         // (the 12th's two dots between the strings, as on a bass: between G and D, between A and E)
-        if (12 in frets && 12 !in busy) { drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(12), top + (bottom - top) / 6f)); drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(12), bottom - (bottom - top) / 6f)) }
+        if (12 in frets) {
+            if (!touched(12, listOf(2, 3))) drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(12), top + (bottom - top) / 6f))
+            if (!touched(12, listOf(0, 1))) drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(12), bottom - (bottom - top) / 6f))
+        }
         // frets (the nut thicker)
         for (f in frets.first..frets.last + 1) {
             val fx = left + (f - frets.first) * fw
@@ -573,11 +580,13 @@ private fun GrooveLessonUi(l: GrooveLesson) {
     val accent = l.skill.color
     val b = l.beatNow
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(44.dp))
+        // (tighter above, so the beat row sits higher and the verdict has its own line under it:
+        // "PERFECT" beside "BEAT 1 2 3 4" read as one phrase, round 14)
+        Spacer(Modifier.height(36.dp))
         // the count-in, then the bar and beat
         val counting = b < 4f
         val beatInBar = if (b >= 0f) ((b % 4f).toInt() + 1) else 0
-        Box(Modifier.height(96.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(84.dp), contentAlignment = Alignment.Center) {
             if (!l.started && l.waiting) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // the engine isn't playing: what is wrong, and what to do
                 val p = com.lumera.app.jam.Jam.problem
@@ -664,7 +673,7 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
         val lastHit = l.hits.filter { it.judge == Judge.Perfect || it.judge == Judge.Great || it.judge == Judge.Good }.maxByOrNull { it.beat }
         val off = lastHit?.errMs?.roundToInt()
         // (the reward the largest thing on the screen at the moment it lands, round 12)
-        JudgePop(l, Modifier.align(Alignment.TopCenter).offset(y = (-40).dp).height(36.dp), size = 46.sp, sub = off?.let { if (abs(it) < 6) "on the beat" else if (it > 0) "$it ms late" else "${-it} ms early" })
+        JudgePop(l, Modifier.align(Alignment.TopCenter).offset(y = (-14).dp).height(36.dp), size = 46.sp, subSize = 18.sp, sub = off?.let { if (abs(it) < 6) "on the beat" else if (it > 0) "$it ms late" else "${-it} ms early" })
     }
     Canvas(Modifier.matchParentSize()) {
         now()
@@ -718,7 +727,11 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
                             // (larger and white: grey at 12 sp it was hard to read, round 13; the
                             // footer says once what it means)
                             val tt = laid.getOrPut("tag$tag") { words.measure(tag, TextStyle(color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, fontFamily = Heavy)) }
-                            drawText(tt, topLeft = Offset(c.x - tt.size.width / 2f, c.y + 25.dp.toPx()), alpha = e)
+                            // (on a dark backing of its own, a little higher: the beat line ran
+                            // through it, round 14)
+                            val tagTop = c.y + 24.dp.toPx()
+                            drawRoundRect(Night.copy(alpha = 0.92f * e), Offset(c.x - tt.size.width / 2f - 5.dp.toPx(), tagTop - 1.dp.toPx()), Size(tt.size.width + 10.dp.toPx(), tt.size.height + 2.dp.toPx()), CornerRadius(4.dp.toPx()))
+                            drawText(tt, topLeft = Offset(c.x - tt.size.width / 2f, tagTop), alpha = e)
                         }
                     }
                 }
@@ -833,16 +846,17 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
             val nextAt = if (r.stars < 3) (0..100).firstOrNull { lesson.starsFor(it / 100f) > r.stars } else null
             if (nextAt != null) {
                 Spacer(Modifier.height(2.dp))
+                // (one star and the words: "★★★ at 95 %" under two stars read as a third result, round 14)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Stars(r.stars + 1, Modifier.size(width = (16 * (r.stars + 1) + 4 * r.stars).dp, height = 14.dp), of = r.stars + 1)
+                    Stars(1, Modifier.size(width = 16.dp, height = 14.dp), of = 1)
                     Spacer(Modifier.width(8.dp))
-                    Say("at $nextAt % accuracy", 13.sp, color = Soft, font = Heavy)
+                    Say("${listOf("First", "Second", "Third").getOrElse(r.stars) { "Next" }} star at $nextAt% accuracy", 13.sp, color = Soft, font = Heavy)
                 }
                 Spacer(Modifier.height(8.dp))
             } else Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Stat("SCORE", "${lesson.points}")
-                Stat("ACCURACY", "${(lesson.accuracy * 100).roundToInt()} %")
+                Stat("ACCURACY", "${(lesson.accuracy * 100).roundToInt()}%")
                 Stat("BEST COMBO", "×${lesson.bestCombo}")
                 // (said in words: late or early, not a sign to decode)
                 if (lesson is GrooveLesson) {

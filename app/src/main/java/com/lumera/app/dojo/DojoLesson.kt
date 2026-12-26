@@ -179,13 +179,17 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     private fun missedNow() {
         val tg = target ?: return
         val sp = tg.spot
-        val k = if (sp != null && (game is Game.Fret || game is Game.Neck)) "${tg.name} on the ${Theory.STRING_NAMES[sp.s]} string" else tg.name
+        // (the place only where the level asks for one string, and then with its fret: "A on the E
+        // string, fret 5"; where any string counts, the note alone, or the tip named a string the
+        // lesson never asked for, round 14)
+        val one = question?.strings?.size == 1
+        val k = if (sp != null && one && (game is Game.Fret || game is Game.Neck)) "${tg.name} on the ${Theory.STRING_NAMES[sp.s]} string, ${if (sp.f == 0) "open" else "fret ${sp.f}"}" else tg.name
         missed[k] = (missed[k] ?: 0) + 1
     }
 
     override val practise: String?
         get() = missed.entries.sortedByDescending { it.value }.take(2).takeIf { it.isNotEmpty() }
-            ?.joinToString(" · ", prefix = "Tip · these slipped: ") { (k, n) -> if (n > 1) "$k ×$n" else k }
+            ?.joinToString(" · ", prefix = "Practise: ") { (k, n) -> if (n > 1) "$k ×$n" else k }
 
     override fun start() {
         phase = Phase.Ready
