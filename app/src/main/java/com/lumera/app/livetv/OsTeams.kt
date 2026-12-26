@@ -157,5 +157,6 @@ object OsTeams {
     /** A team has its matches reminded of or recorded: the guide is worth reading for it with Live TV closed. */
     val any: Boolean get() = followed.isNotEmpty() || recorded.isNotEmpty()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + com.lumera.app.os.OsHealth.guard("a followed team"))
+    // (made when first used: the rules for reading titles above are tested without Android)
+    private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Default + com.lumera.app.os.OsHealth.guard("a followed team")) }
 }
