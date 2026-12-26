@@ -275,6 +275,9 @@ fun Modifier.depthEnter(key: Any?): Modifier = composed {
 @Composable
 fun LightsOutLayer() {
     val go = NeonMotion.going
+    // A veil left down (the app put away mid-way, its screen rebuilt): lifted as the screen comes,
+    // never a black screen over everything
+    LaunchedEffect(Unit) { if (NeonMotion.going == null && NeonMotion.dark.value > 0f) NeonMotion.dark.snapTo(0f) }
     LaunchedEffect(go) {
         val start = go ?: return@LaunchedEffect
         NeonMotion.dark.animateTo(1f, tween(460, easing = LinearEasing))

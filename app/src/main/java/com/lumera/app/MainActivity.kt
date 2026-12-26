@@ -861,6 +861,9 @@ class MainActivity : ComponentActivity() {
     @Volatile
     private var splashOnReturn = true
 
+    /** This screen was rebuilt from a saved state (see the player's note in [onCreate]'s content). */
+    private var restoredFromState = false
+
     // Back after a while away (Home pressed, the TV asleep), the app switches on with its intro
     override fun onRestart() {
         super.onRestart()
@@ -968,6 +971,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         super.onCreate(safeState)
+        restoredFromState = safeState != null
         com.lumera.app.os.NeonOs.fullScreen(this)
         OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
         takeNtPlay(intent)
@@ -1030,6 +1034,18 @@ class MainActivity : ComponentActivity() {
             var selectedPlaybackPoster by rememberSaveable { mutableStateOf("") }
             var previousView by rememberSaveable { mutableStateOf("menu") }
             val playerState = remember { PlayerState() }
+            // Opened again from a saved state (the TV rebuilt the app while it was away, or dropped
+            // it mid-film and started it anew): the player is never rebuilt from that state. Its
+            // sources and stream are gone with the old screen (a torrent's local stream with the old
+            // process), and it came back as a black screen after Who's watching (Adrian, 26 Dec).
+            // Back on the film's page instead, where Play resumes from where it was.
+            remember {
+                if (restoredFromState && activeView == "player") {
+                    android.util.Log.i("NeonFilms", "back from a saved state: the film's page, not the player")
+                    activeView = if (selectedMovieId.isNotBlank()) "details" else "menu"
+                }
+                0
+            }
 
 
             LaunchedEffect(currentProfile?.id) {
