@@ -527,4 +527,5 @@ html.os .page.with-room.with-np .pad { min-height: 110px; }
 html.os .page.with-room.with-np { gap: 9px; }
 html.os .page.with-room.with-np .room-note { padding-top: 6px; padding-bottom: 6px; }
 html.os .page.with-room.with-np .np { min-height: 56px; padding-top: 4px; padding-bottom: 4px; }
-html.os .page.with-room.with-np .keys.labelled { row-gap: 22px; margin-bottom: 2px; }
+html.os .page.with-room.with-np .keys.labelled { row-gap: 20px; margin-bottom: 12px; }
+/* (the keys' names hang 18 px under them: with less below, the mute key cut into "Control", round 58) */

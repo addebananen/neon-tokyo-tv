@@ -57,7 +57,7 @@ async function visit(browser, port, kind, phone) {
       const pad = await page.waitForFunction(() => document.querySelector('.page.with-room.with-np') && Math.round(document.querySelector('#pad').getBoundingClientRect().height), null, { timeout: 5000 })
         .then((h) => h.jsonValue(), () => 0);
       if (!pad) ok(`${name}: nothing plays on the stand-in, the pad is whole`);
-      else if (pad < (name.includes('Pixel') ? 260 : 150)) fail(`${name}: with a room and what plays up the touchpad is ${pad} px`);
+      else if (pad < (name.includes('Pixel') ? 260 : 145)) fail(`${name}: with a room and what plays up the touchpad is ${pad} px`);
       else ok(`${name}: with a room and what plays up the touchpad keeps ${pad} px`);
     }
     else if (roomNote) fail(`${name}: a "join the room" strip on the Google TV app's page`);
