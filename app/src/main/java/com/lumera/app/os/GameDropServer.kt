@@ -31,6 +31,8 @@ class GameDropServer(
         fun onChanged(files: List<Arrival>)
         /** A file started or stopped arriving; on the main thread. */
         fun onReceiving(now: Boolean) {}
+        /** The page asked for anything (any thread). */
+        fun onRequest() {}
     }
 
     /** One file sent: how far it has come, and what the box made of it. */
@@ -59,6 +61,9 @@ class GameDropServer(
         val uri = session.uri
         if (uri == "/ping") return DisconnectBanner.pingResponse()
         if (uri != base && !uri.startsWith("$base/")) return plain(Response.Status.NOT_FOUND, "Not found")
+        // (every ask under the token keeps the page awake, a capture being downloaded too;
+        // function critic 12 found only the page itself and files counted)
+        listener.onRequest()
         return when (uri.removePrefix(base)) {
             "", "/" -> if (session.method == Method.GET) {
                 main.post { listener.onOpened() }
@@ -291,6 +296,7 @@ object GameDropPage {
         override fun onOpened() { heard(); sheet?.onOpened() }
         override fun onChanged(files: List<GameDropServer.Arrival>) { heard(); last = files; sheet?.onChanged(files) }
         override fun onReceiving(now: Boolean) { heard(); receiving = now; sheet?.onReceiving(now) }
+        override fun onRequest() { heard() }
     }
 
     private val stopLater: Runnable = object : Runnable {

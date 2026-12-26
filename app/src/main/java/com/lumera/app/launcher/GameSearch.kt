@@ -210,9 +210,11 @@ internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -
                                     modifier = Modifier.padding(start = 2.dp, top = 8.dp)
                                 )
                                 BasicText(
-                                    g.classic?.console?.short ?: g.pc?.let { "PC" } ?: "On the box",
+                                    // (the console's whole name, as every other line says it: games visual critic 9)
+                                    g.classic?.console?.name ?: g.pc?.let { "PC" } ?: "On the box",
                                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = 0.55f)),
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(start = 2.dp, top = 2.dp)
                                 )
                             }

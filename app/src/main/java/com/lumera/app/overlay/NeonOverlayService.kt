@@ -477,7 +477,14 @@ class NeonOverlayService : AccessibilityService() {
                     keyHandler.postDelayed(guideHeld, GUIDE_HOLD_MS)
                     // A game streamed from elsewhere has its own guide on this button (Steam's),
                     // as has any game whose options give the button back to it
-                    if (!com.lumera.app.os.OsGames.barFor(this, game)) return false
+                    if (!com.lumera.app.os.OsGames.barFor(this, game)) {
+                        // (a Guide that is Android's Home underneath, an 8BitDo's, never reaches
+                        // the game: let through, it went Home and ended the PC's stream. It
+                        // brings the menu down instead, held it still goes Home; function critic 13)
+                        if (raw.keyCode == KeyEvent.KEYCODE_HOME) { guideBar = true; return true }
+                        guideToGame = true
+                        return false
+                    }
                     // Any other game: a short press brings the game bar down as it is let go
                     guideBar = true
                     return true
@@ -488,6 +495,9 @@ class NeonOverlayService : AccessibilityService() {
             }
             if (event.action == KeyEvent.ACTION_UP) {
                 keyHandler.removeCallbacks(guideHeld)
+                // (its press went to the game, a PC's stream: so does its let-go, held or not, or
+                // the PC saw Guide held down for good; function critic 12)
+                if (guideToGame) { guideToGame = false; guideFired = false; return false }
                 if (guideBar) {
                     guideBar = false
                     val fired = guideFired
@@ -509,7 +519,15 @@ class NeonOverlayService : AccessibilityService() {
         // own menu (function critic round 2). A controller's buttons stay the game's.
         if (code == KeyEvent.KEYCODE_BACK && com.lumera.app.os.NeonOs.active && !fromPad(event)) {
             val game = com.lumera.app.os.OsGames.inFront
-            if (game != null && com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" && (control?.engaged != true)) {
+            // (and over Dolphin's game itself, function critic 12, only there: on Dolphin's own
+            // lists, settings and dialogs Back stays Dolphin's, and once the menu's "Dolphin's menu"
+            // card asks for it, the Back it sends goes through to the game; function critic 13)
+            val dolphinGame = game == com.lumera.app.os.RetroLibrary.DOLPHIN && foregroundClass?.contains("EmulationActivity") == true
+            if (game == com.lumera.app.os.RetroLibrary.DOLPHIN && passBackUntil > SystemClock.uptimeMillis()) {
+                if (event.action == KeyEvent.ACTION_UP) passBackUntil = 0L
+                return false
+            }
+            if (game != null && (com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" || dolphinGame) && (control?.engaged != true)) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     backToMenu = true
                     return true
@@ -881,6 +899,10 @@ class NeonOverlayService : AccessibilityService() {
     @Volatile private var guideDown = false
     /** Held in a game long enough to leave it: the rest of the press is ours. */
     @Volatile private var guideFired = false
+    /** The Guide's press went on to the game (a stream with a guide of its own): its let-go goes too. */
+    @Volatile private var guideToGame = false
+    /** Until when a Back over Dolphin is Dolphin's (the menu's "Save states" card sent it for Dolphin's own menu). */
+    @Volatile private var passBackUntil = 0L
     private val guideHeld = Runnable {
         guideFired = true
         // (a classic game kept where it is first, its own save written: function critic 9)
@@ -917,7 +939,13 @@ class NeonOverlayService : AccessibilityService() {
         handler.postDelayed({
             if (com.lumera.app.os.OsGames.inFront != game || gameBar?.isOpen == true || padsNow() >= before) return@postDelayed
             android.util.Log.i(TAG, "a controller dropped over $game: the game menu, paused")
-            openGameBar(game, -1, idleMs = GameBar.HELD_MAX_MS, why = "Controller disconnected")
+            // (held open long only over a game that stands still under it, RetroArch's or Dolphin's:
+            // over an app game that plays on, the menu goes by itself as ever; function critic 12)
+            // (Dolphin stands still only where root holds it: without, it plays on under the menu;
+            // function critic 13)
+            val stands = com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" ||
+                (game == com.lumera.app.os.RetroLibrary.DOLPHIN && com.lumera.app.os.RootShell.granted)
+            openGameBar(game, -1, idleMs = if (stands) GameBar.HELD_MAX_MS else GameBar.IDLE_MS, why = "Controller disconnected")
         }, 1_500L)
     }
 
@@ -933,6 +961,12 @@ class NeonOverlayService : AccessibilityService() {
                 handler.postDelayed({ com.lumera.app.launcher.HomePress.pressed(at + 300L); performGlobalAction(GLOBAL_ACTION_HOME) }, 300L)
             }
             override fun modeChanged() { gameMode?.modeChanged() }
+            // Dolphin's own menu over its game: Back once the menu has gone and Dolphin plays again,
+            // let through to it (its save states and discs are Dolphin's; function critic 13)
+            override fun dolphinMenu() {
+                passBackUntil = SystemClock.uptimeMillis() + 2_500L
+                handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 450L)
+            }
             // (once the bar is out of the way: it leaves in 240 ms)
             override fun capture(game: String, taken: () -> Unit) { handler.postDelayed({ captureGame(game, taken = taken) }, 420L) }
             // (up to the moment the bar came down, so it is never in the clip)
@@ -973,7 +1007,10 @@ class NeonOverlayService : AccessibilityService() {
             return
         }
         if (waited > 0L && waited < 10_000L) {
-            handler.postDelayed({ captureGame(game, holdMs, 10_000L, taken) }, 120L)
+            // (a frame or two more on a slow chip: the menu's key hints, last to fade, were kept in
+            // the picture; games visual critic 7. The CI's 4K emulator draws seconds late, so
+            // longer there)
+            handler.postDelayed({ captureGame(game, holdMs, 10_000L, taken) }, if (com.lumera.app.os.OsGames.demo) 1_500L else 260L)
             return
         }
         GameCapture.take(this, game) { uri ->
@@ -999,9 +1036,11 @@ class NeonOverlayService : AccessibilityService() {
         }
         GameClips.save(this, game, endUs) { uri, secs ->
             if (uri == null) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Replay, "No clip", "Couldn\u2019t keep this one"), holdMs = holdMs)
-            else withThumb(uri) { thumb ->
+            else withThumb(uri, length = true) { thumb, ms ->
+                // (the kept file's own length, as the Captures card and the viewer say it: games
+                // visual critic 9 read 0:13 here and 0:14 there)
                 showBanner(
-                    BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "${com.lumera.app.launcher.clipLength((secs * 1000f).toLong())} long · Games › Captures", thumb = thumb),
+                    BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "${com.lumera.app.launcher.clipLength(ms ?: (secs * 1000f).toLong())} long · Games › Captures", thumb = thumb),
                     holdMs = holdMs
                 )
             }
@@ -1012,13 +1051,23 @@ class NeonOverlayService : AccessibilityService() {
      * What was just kept at [uri], small, for its banner: read off the main thread (Android's own
      * thumbnail of a picture or a video), then [then] on it; null where it can't be read.
      */
-    private fun withThumb(uri: android.net.Uri, then: (androidx.compose.ui.graphics.ImageBitmap?) -> Unit) {
+    private fun withThumb(uri: android.net.Uri, then: (androidx.compose.ui.graphics.ImageBitmap?) -> Unit) = withThumb(uri, false) { image, _ -> then(image) }
+
+    /** [then] with the capture's thumbnail and, with [length], a video's own length in ms (null if unread). */
+    private fun withThumb(uri: android.net.Uri, length: Boolean, then: (androidx.compose.ui.graphics.ImageBitmap?, Long?) -> Unit) {
         Thread {
             val thumb = if (Build.VERSION.SDK_INT >= 29) runCatching {
                 contentResolver.loadThumbnail(uri, android.util.Size(320, 180), null)
             }.onFailure { Log.w("OsBanner", "no thumbnail: ${it.javaClass.simpleName}") }.getOrNull() else null
             val image = thumb?.asImageBitmap()
-            handler.post { then(image) }
+            val ms = if (!length) null else runCatching {
+                val r = android.media.MediaMetadataRetriever()
+                try {
+                    r.setDataSource(this, uri)
+                    r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                } finally { r.release() }
+            }.getOrNull()
+            handler.post { then(image, ms) }
         }.start()
     }
 

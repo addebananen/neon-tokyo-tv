@@ -90,7 +90,7 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     val context = LocalContext.current
     val cover = rememberClassicArt(game)
     val face: @Composable (Modifier) -> Unit = { m ->
-        CoverFace(game.console.color, null, cartridgeTag(game.console), Glyph.Gamepad, game.name, lit = 0f, modifier = m)
+        CoverFace(game.console.color, null, cartridgeTag(game.console), consoleGlyph(game.console), game.name, lit = 0f, modifier = m)
     }
     val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
     OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line) { _, changed ->

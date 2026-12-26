@@ -486,6 +486,14 @@ internal fun CaptureViewer(
                                 .background(Color.White)
                         )
                     }
+                    // Its time right under the line: how far in at the start, its length at the
+                    // end (games visual critic 8: said 400 px away in the column beside it)
+                    Row(Modifier.width(w).padding(top = 6.dp)) {
+                        val clock = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.74f), fontFeatureSettings = "tnum")
+                        BasicText(clipClock(clipAt), style = clock, maxLines = 1)
+                        Spacer(Modifier.weight(1f))
+                        BasicText(clipLength(clipOf.takeIf { it > 0L } ?: clipNow.videoMs), style = clock, maxLines = 1)
+                    }
                 }
                 }
                 Spacer(Modifier.width(24.dp))
@@ -510,13 +518,8 @@ internal fun CaptureViewer(
                             // round 53 and games round 3 found the column empty down to it)
                             // (one form for both: "Clip · 1 of 2" as "Screenshot · 1 of 2", its time under it; games critic 4)
                             BasicText((if (c.clip) "Clip · " else "Screenshot · ") + "${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
-                            // (a clip's time as it plays, out of its length: one way of saying a length everywhere)
-                            if (c.clip) BasicText(
-                                // (out of the length the line under the frame goes by, the file's own once it
-                                // is open: round 49 read 0:00 of the kept 0:29 with the dot well along)
-                                (if (paused) "Paused " else "") + "${clipClock(clipAt)} / ${clipLength(clipOf.takeIf { it > 0L } ?: c.videoMs)}",
-                                style = quiet, maxLines = 1
-                            )
+                            // (a clip's time is under its line now; here only that it is paused)
+                            if (c.clip && paused) BasicText("Paused", style = quiet, maxLines = 1)
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (asking) 14.dp else 0.dp)) {
