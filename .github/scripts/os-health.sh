@@ -638,6 +638,38 @@ if [ -z "$LITE" ]; then
   if [ -n "$again" ]; then fail "the film app was made anew as the screen changed its size: $(echo "$again" | head -n 1 | cut -c1-200)"
   elif ! echo "$now" | grep -q MainActivity; then warn "the film app wasn't in front as the screen changed its size ($now)"
   else echo "the screen's size changed under the film app: kept"; fi
+  # The process put away by Android with a film and a video behind Home (days later, for memory),
+  # and each app opened again: its page comes back, what it was once started with doesn't play by
+  # itself (the speed critic, round 18)
+  put_away() {
+    local a; start_home > /dev/null; sleep 4
+    a=$(pid); [ -n "$a" ] && adb shell su 0 kill -9 "$a"
+    for _ in $(seq 1 40); do sleep 1; [ -n "$(pid)" ] && [ "$(pid)" != "$a" ] && break; done
+    start_home > /dev/null; sleep 10
+  }
+  if [ -n "$film_at" ]; then
+    n0=$(adb logcat -d -s NeonStart:I 2>/dev/null | grep -c "done")
+    adb shell am start -f 0x10008000 -n "$FILMS_ACT" --es nt_play "'$film_at'" > /dev/null 2>&1
+    for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonStart:I 2>/dev/null | grep -c "done")" -gt "$n0" ] && break; sleep 1; done
+    if [ "$(adb logcat -d -s NeonStart:I 2>/dev/null | grep -c "done")" -le "$n0" ]; then warn "no film to put away: the old film was not tried"
+    else
+      put_away; adb logcat -c 2>/dev/null || true
+      adb shell am start -W -n "$FILMS_ACT" > /dev/null 2>&1; sleep 14
+      if adb logcat -d -s NeonStart:I NeonSignal:I 2>/dev/null | grep -q "done\|format"; then fail "the film app opened again after its process was put away played the old film by itself"
+      elif ! resumed | grep -q MainActivity; then warn "the film app wasn't in front after its process was put away ($(resumed))"
+      else echo "the film app put away and opened again: no old film"; fi
+    fi
+  fi
+  adb logcat -c 2>/dev/null || true
+  adb shell am start -f 0x10008000 -n "$YT_ACT" --es video jNQXAC9IVRw > /dev/null 2>&1; sleep 6
+  if ! adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q "opened with a video"; then warn "YouTube wasn't opened with a video: the old one was not tried"
+  else
+    put_away; adb logcat -c 2>/dev/null || true
+    adb shell am start -W -n "$YT_ACT" > /dev/null 2>&1; sleep 8
+    if adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q "opened with a video"; then fail "YouTube opened again after its process was put away played the old video by itself"
+    elif ! resumed | grep -q YouTubeActivity; then warn "YouTube wasn't in front after its process was put away ($(resumed))"
+    else echo "YouTube put away and opened again: no old video"; fi
+  fi
 fi
 
 # --- 5. The summary ----------------------------------------------------------------------------------

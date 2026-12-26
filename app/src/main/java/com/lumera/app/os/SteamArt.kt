@@ -24,6 +24,8 @@ object SteamArt {
     private const val TAG = "SteamArt"
     private const val CDN = "https://shared.akamai.steamstatic.com/store_item_assets/"
     private const val RETRY_MS = 7L * 24 * 3600_000L
+    /** How soon a picture that didn't come is asked for again. */
+    private const val REST_MS = 10 * 60_000L
 
     data class Art(val cover: File?, val hero: File?, val logo: File?) {
         val isEmpty get() = cover == null && hero == null && logo == null
@@ -52,9 +54,14 @@ object SteamArt {
             if (fetched >= most) break
             if (PcLibrary.frontEnd(title) || tried.putIfAbsent(title, true) != null) continue
             val d = dir(context, title)
-            if (cached(context, title) != null) continue
+            // (some of its pictures came and some didn't, as when the network went half way: the
+            // rest are asked for again, else the game stood without its name or its cover for good;
+            // the speed critic, round 18)
+            val partial = File(d, "partial")
+            if (partial.isFile && lately(partial, REST_MS)) { tried.remove(title); continue }
+            if (cached(context, title) != null && !partial.isFile) continue
             val none = File(d, "none")
-            if (none.isFile && System.currentTimeMillis() - none.lastModified() < RETRY_MS) continue
+            if (none.isFile && lately(none, RETRY_MS)) continue
             fetched++
             val search = runCatching { find(title) }.onFailure { Log.w(TAG, "search $title: ${it.message}") }
             // (no network, or Steam wants a rest: asked again at the next look, and three in a row
@@ -68,27 +75,46 @@ object SteamArt {
             val id = search.getOrNull()
             d.mkdirs()
             if (id == null) {
-                runCatching { none.writeText("") }
+                runCatching { none.writeText(""); partial.delete() }
                 Log.i(TAG, "$title: not on Steam")
                 continue
             }
-            val files = runCatching { assets(id) }.getOrNull() ?: plain(id)
+            val read = runCatching { assets(id) }
+            val files = read.getOrNull() ?: plain(id)
             // (sizes for a 4K screen: a cover is 512 px wide in the game view, the hero spans the
             // screen, a logo stands up to 1360 x 336)
             val cover = keep(files["cover"], File(d, "cover.jpg"), maxW = 520, maxH = 780, png = false)
             val hero = keep(files["hero"], File(d, "hero.jpg"), maxW = 1920, maxH = 720, png = false)
-            val logo = keep(files["logo"], File(d, "logo.png"), maxW = 1040, maxH = 336, png = true, trim = true)
-                || keep(plain(id)["logo"], File(d, "logo.png"), maxW = 1040, maxH = 336, png = true, trim = true)
-            runCatching { none.delete() }
-            Log.i(TAG, "$title -> $id cover=$cover hero=$hero logo=$logo")
-            if (cover || hero || logo) android.os.Handler(android.os.Looper.getMainLooper()).post { came++ }
+            // (a logo Steam's list doesn't name may still be at the old address)
+            val listed = keep(files["logo"], File(d, "logo.png"), maxW = 1040, maxH = 336, png = true, trim = true)
+            val logo = if (listed == true) true
+                else keep(plain(id)["logo"], File(d, "logo.png"), maxW = 1040, maxH = 336, png = true, trim = true).takeIf { it == true || listed != null }
+            val whole = settled(listOf(cover, hero, logo), listRead = read.isSuccess)
+            runCatching {
+                none.delete()
+                if (whole) partial.delete() else partial.writeText("")
+            }
+            if (!whole) tried.remove(title)
+            Log.i(TAG, "$title -> $id cover=$cover hero=$hero logo=$logo${if (whole) "" else ": asked for again later"}")
+            if (cover == true || hero == true || logo == true) android.os.Handler(android.os.Looper.getMainLooper()).post { came++ }
         }
     }
+
+    /** [file] was written less than [ms] ago (never later than now: a clock set back is no reason to wait). */
+    private fun lately(file: File, ms: Long): Boolean = System.currentTimeMillis() - file.lastModified() in 0L until ms
+
+    /**
+     * Nothing more to ask Steam for: each of a game's [pictures] is kept (true) or not there at all
+     * (false), none only failed to come (null), and those not there were looked for by Steam's own
+     * list ([listRead]), not by the old addresses because that list didn't come.
+     */
+    internal fun settled(pictures: List<Boolean?>, listRead: Boolean): Boolean =
+        pictures.none { it == null } && (listRead || pictures.all { it == true })
 
     /** The Steam app id whose name is [title] (or one the title names in full), or null; throws when Steam didn't answer. */
     private fun find(title: String): Int? {
         val q = URLEncoder.encode(title, "UTF-8")
-        val body = get("https://store.steampowered.com/api/storesearch/?term=$q&l=english&cc=US") ?: throw java.io.IOException("no answer")
+        val body = get("https://store.steampowered.com/api/storesearch/?term=$q&l=english&cc=US")
         val items = JSONObject(body).optJSONArray("items") ?: return null
         val candidates = (0 until items.length()).map { items.getJSONObject(it) }.filter { it.optString("type", "app") == "app" }
         return pick(title, candidates.map { it.optString("name") to it.optInt("id") })
@@ -111,7 +137,7 @@ object SteamArt {
     /** The cover, hero and logo addresses from Steam's store item assets. */
     private fun assets(id: Int): Map<String, String>? {
         val input = """{"ids":[{"appid":$id}],"context":{"language":"english","country_code":"US"},"data_request":{"include_assets":true}}"""
-        val body = get("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + URLEncoder.encode(input, "UTF-8")) ?: return null
+        val body = get("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + URLEncoder.encode(input, "UTF-8"))
         val a = JSONObject(body).optJSONObject("response")?.optJSONArray("store_items")?.optJSONObject(0)?.optJSONObject("assets") ?: return null
         return assetUrls(a.toMap())
     }
@@ -138,12 +164,13 @@ object SteamArt {
 
     /**
      * Downloads [url] into [to], no larger than [maxW] x [maxH]. With [trim], only its ink is kept:
-     * Steam's logos float in a wide clear field, and would be drawn small with it. True when kept.
+     * Steam's logos float in a wide clear field, and would be drawn small with it. True when kept,
+     * false when Steam has none, null when it didn't come this time.
      */
-    private fun keep(url: String?, to: File, maxW: Int, maxH: Int, png: Boolean, trim: Boolean = false): Boolean {
+    private fun keep(url: String?, to: File, maxW: Int, maxH: Int, png: Boolean, trim: Boolean = false): Boolean? {
         if (url == null) return false
         if (to.isFile && to.length() > 0) return true
-        val raw = runCatching { bytes(url) }.getOrNull() ?: return false
+        val raw = runCatching { bytes(url) }.getOrElse { Log.w(TAG, "${to.parentFile?.name}/${to.name}: ${it.message}"); return null } ?: return false
         val whole = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return false
         val b = if (trim && whole.hasAlpha()) {
             val px = IntArray(whole.width * whole.height)
@@ -155,7 +182,7 @@ object SteamArt {
         return runCatching {
             com.lumera.app.data.WholeFile.picture(to, small, if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, if (png) 100 else 88)
             true
-        }.getOrDefault(false)
+        }.getOrNull()
     }
 
     /**
@@ -187,15 +214,24 @@ object SteamArt {
             instanceFollowRedirects = true
         }
 
-    private fun get(url: String): String? {
+    /** What Steam answers at [url]; throws when it didn't. */
+    private fun get(url: String): String {
         val c = open(url)
-        return try { if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else null } finally { c.disconnect() }
+        return try {
+            if (c.responseCode != 200) throw java.io.IOException("Steam answered ${c.responseCode}")
+            c.inputStream.bufferedReader().use { it.readText() }
+        } finally { c.disconnect() }
     }
 
+    /** The bytes at [url], or null when there is nothing there; throws when it only didn't come. */
     private fun bytes(url: String): ByteArray? {
         val c = open(url)
         return try {
-            if (c.responseCode != 200) return null
+            when (val code = c.responseCode) {
+                200 -> Unit
+                403, 404, 410 -> return null
+                else -> throw java.io.IOException("Steam answered $code")
+            }
             c.inputStream.use { s -> s.readBytes().takeIf { it.size in 1..12_000_000 } }
         } finally { c.disconnect() }
     }

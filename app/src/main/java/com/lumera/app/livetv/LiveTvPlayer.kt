@@ -112,6 +112,7 @@ fun LiveTvPlayer(
         LaunchedEffect(Unit) { onClose() }
         return
     }
+    LiveOnScreen.Counted()
     val context = LocalContext.current
     var index by remember { mutableIntStateOf(startIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))) }
     var banner by remember { mutableStateOf(true) }

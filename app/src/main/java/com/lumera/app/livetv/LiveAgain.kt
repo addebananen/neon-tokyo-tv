@@ -85,6 +85,15 @@ internal class LiveSound(context: Context) {
     }
 }
 
+/** How many of Live TV's whole-screen players are up (one channel, or several at once). */
+internal object LiveOnScreen {
+    @Volatile var players = 0
+        private set
+
+    @Composable
+    fun Counted() = DisposableEffect(Unit) { players++; onDispose { players-- } }
+}
+
 /** [LiveSound] held while the screen shows, and given back while it is stopped or gone. */
 @Composable
 internal fun rememberLiveSound(): LiveSound {

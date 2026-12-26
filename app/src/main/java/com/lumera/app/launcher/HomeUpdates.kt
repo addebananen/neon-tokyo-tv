@@ -118,7 +118,8 @@ internal fun HomeUpdatesDialog(updates: AppUpdateManager, onDismiss: () -> Unit)
                     UpdateState.UpToDate -> "You're on the newest version."
                     is UpdateState.UpdateAvailable -> "Version ${s.info.versionName} is out."
                     is UpdateState.Downloading -> if (s.totalMb > 0f) "Downloading… %.0f of %.0f MB".format(s.downloadedMb, s.totalMb) else "Downloading…"
-                    is UpdateState.ReadyToInstall -> "Downloaded. Android asks you to confirm the install."
+                    is UpdateState.ReadyToInstall -> if (s.waits) "Downloaded, and kept until you were done watching. Install it when it suits you."
+                        else "Downloaded. Android asks you to confirm the install."
                     is UpdateState.Error -> s.message
                 }
                 BasicText(status, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, color = look.text))
@@ -142,11 +143,13 @@ internal fun HomeUpdatesDialog(updates: AppUpdateManager, onDismiss: () -> Unit)
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when (val s = state) {
-                        is UpdateState.UpdateAvailable -> UpdateButton("Update now", Modifier.focusRequester(first)) {
+                    val s = state
+                    when {
+                        s is UpdateState.UpdateAvailable -> UpdateButton("Update now", Modifier.focusRequester(first)) {
                             updates.downloadAndInstall(s.info.apkUrl)
                         }
-                        UpdateState.Checking, is UpdateState.Downloading -> Unit
+                        s is UpdateState.ReadyToInstall && s.waits -> UpdateButton("Install now", Modifier.focusRequester(first)) { updates.installWaiting() }
+                        s is UpdateState.Checking || s is UpdateState.Downloading -> Unit
                         else -> UpdateButton("Check again", Modifier.focusRequester(first)) {
                             scope.launch { updates.checkForUpdate() }
                         }

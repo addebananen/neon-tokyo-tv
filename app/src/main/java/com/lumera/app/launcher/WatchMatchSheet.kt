@@ -107,6 +107,9 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
     var address by remember { mutableStateOf<String?>(null) }
     var noNetwork by remember { mutableStateOf(false) }
     val server = remember { arrayOfNulls<WatchMatchServer>(1) }
+    // (the sheet closed while its page was still starting: the page was never stopped, and kept its
+    // port and the address on the phones; the speed critic, round 18)
+    val closed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     var tick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     fun open(t: WatchMatch.Title) {
@@ -126,7 +129,11 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
     LaunchedEffect(Unit) {
         // (the room the phone remote already started, when it asked for one, else a new one)
         val started = WatchMatchServer.adopt(listener)?.also { tick++ }
-            ?: withContext(Dispatchers.IO) { WatchMatchServer.start(context, listener) }
+            ?: withContext(Dispatchers.IO) {
+                WatchMatchServer.start(context, listener)?.also { new ->
+                    synchronized(server) { if (closed.get()) { new.first.stop() } else { server[0] = new.first } }
+                }
+            }
         if (started == null) {
             noNetwork = true
             android.util.Log.i("WatchMatch", "sheet: no network")
@@ -136,7 +143,12 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
             android.util.Log.i("WatchMatch", "sheet: open ${started.second}")
         }
     }
-    DisposableEffect(Unit) { onDispose { server[0]?.stop(); server[0] = null; android.util.Log.i("WatchMatch", "sheet: closed") } }
+    DisposableEffect(Unit) {
+        onDispose {
+            synchronized(server) { closed.set(true); server[0]?.stop(); server[0] = null }
+            android.util.Log.i("WatchMatch", "sheet: closed")
+        }
+    }
     // (a phone goes "away" by the clock, not by a request: looked at again every few seconds)
     LaunchedEffect(Unit) { while (true) { delay(5_000); tick++ } }
     val qr = remember(address) { address?.let { com.lumera.app.ui.profiles.qrCode(it, 360) } }

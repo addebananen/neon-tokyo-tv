@@ -2032,6 +2032,8 @@ fun AboutSettings(
         val checkScale by animateFloatAsState(if (isCheckFocused) 1.02f else 1f)
         val isChecking = updateState is UpdateState.Checking
         val isDownloading = updateState is UpdateState.Downloading
+        // (downloaded while a film was on, and kept until now)
+        val waits = (updateState as? UpdateState.ReadyToInstall)?.waits == true
 
         Row(
             modifier = Modifier
@@ -2051,7 +2053,8 @@ fun AboutSettings(
                     RoundedCornerShape(8.dp)
                 )
                 .clickable(interactionSource = checkInteraction, indication = null) {
-                    if (!isChecking && !isDownloading) {
+                    if (waits) updateManager.installWaiting()
+                    else if (!isChecking && !isDownloading) {
                         scope.launch { updateManager.checkForUpdate() }
                     }
                 }
@@ -2065,6 +2068,7 @@ fun AboutSettings(
                     is UpdateState.Checking -> "Checking..."
                     is UpdateState.UpToDate -> "You're on the newest version"
                     is UpdateState.Error -> (updateState as UpdateState.Error).message
+                    is UpdateState.ReadyToInstall -> if (waits) "Install the Update Now" else "Check for Updates"
                     else -> "Check for Updates"
                 },
                 color = if (isCheckFocused) Color.White else Color.White.copy(0.8f),
@@ -2161,7 +2165,7 @@ fun AboutSettings(
         if (updateState is UpdateState.ReadyToInstall) {
             Spacer(Modifier.height(16.dp))
             Text(
-                "Download complete. Installing...",
+                if ((updateState as UpdateState.ReadyToInstall).waits) "Download complete. Ready to install." else "Download complete. Installing...",
                 color = accentColor,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp)
             )

@@ -410,6 +410,9 @@ class NeonOverlayService : AccessibilityService() {
         // Home as ever, and takes the bar with it)
         val bar = gameBar
         if (bar != null && bar.isOpen && com.lumera.app.os.NeonOs.active) {
+            // (the volume stays the TV's own, as in the Control Center: the remote's volume and mute
+            // did nothing for as long as the menu was up; the speed critic, round 18)
+            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE) return false
             // (over a classic game, the remote's Home keeps the game where it is first, as the
             // menu's own Home does: function critic 9)
             if (code == KeyEvent.KEYCODE_HOME && bar.overClassic) {
@@ -625,6 +628,9 @@ class NeonOverlayService : AccessibilityService() {
         if (pkg == packageName && (diagnostics != null || hud != null || className?.contains("Toast") == true)) return
         foreground = pkg
         foregroundClass = className
+        inFront = pkg
+        if (pkg != packageName) screenInFront = null
+        else if (className?.endsWith("Activity") == true) screenInFront = className
         PhoneRemote.appChanged(pkg)
         // Game mode follows what is in front: a game takes it, Home or any other app lets it go
         // (our own screens count only as whole screens, not the overlay's panels over a game)
@@ -757,7 +763,12 @@ class NeonOverlayService : AccessibilityService() {
     override fun onDestroy() {
         // (the reminders' object would keep this service, gone, through its tick)
         com.lumera.app.livetv.LiveReminders.onSet = null
-        if (instance === this) instance = null
+        if (instance === this) {
+            instance = null
+            // (nobody hears what comes to the front any more)
+            inFront = null
+            screenInFront = null
+        }
         OsBanners.over = false
         PhoneRemote.worker.removeCallbacks(checkField)
         runCatching { unregisterReceiver(fromAdb) }
@@ -1241,6 +1252,13 @@ class NeonOverlayService : AccessibilityService() {
          * the panel opens and clear it as it closes.
          */
         @Volatile var keyFirst: ((KeyEvent) -> Boolean?)? = null
+
+        /** The app in front, as the service last heard; null until it has, or with the service off. */
+        @Volatile var inFront: String? = null
+            private set
+        /** Which of our own screens is in front (its class), null with another app there. */
+        @Volatile var screenInFront: String? = null
+            private set
 
         private const val TAG = "NeonOverlay"
         /**

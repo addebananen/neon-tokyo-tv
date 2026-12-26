@@ -79,17 +79,41 @@ class GameUsbTest {
     @Test
     fun framesAreReadOneAfterAnotherWhateverIsLeftUnread() {
         val out = ByteArrayOutputStream()
-        fun frame(bytes: ByteArray) { out.write("${bytes.size}\n".toByteArray()); out.write(bytes) }
+        fun frame(bytes: ByteArray) { out.write("${bytes.size}\n".toByteArray()); out.write(bytes); out.write(MARK.toByteArray()) }
         frame(ByteArray(10) { 1 })
         frame(ByteArray(0))
         frame(ByteArray(70_000) { 3 })
         frame(ByteArray(5) { 4 })
         val seen = ArrayList<Pair<Long, Int>>()
-        GameUsb.frames(ByteArrayInputStream(out.toByteArray())) { size, body ->
+        GameUsb.frames(ByteArrayInputStream(out.toByteArray()), MARK) { size, body ->
             // the first is read whole, the third only in part (as a refused file is): the rest is passed over
             val read = if (size == 70_000L) body.read(ByteArray(100)) else body.readBytes().size
             seen += size to read
         }
         assertEquals(listOf(10L to 10, 0L to 0, 70_000L to 100, 5L to 5), seen)
+    }
+
+    @Test
+    fun aFileThatStopsHalfWayIsNeverFilledUpWithTheNext() {
+        // (a bad spot on the stick: 100 bytes promised, 40 came, and the next game right after)
+        val out = ByteArrayOutputStream()
+        out.write("5\n".toByteArray()); out.write(ByteArray(5) { 1 }); out.write(MARK.toByteArray())
+        out.write("100\n".toByteArray()); out.write(ByteArray(40) { 2 }); out.write(MARK.toByteArray())
+        out.write("500\n".toByteArray()); out.write(ByteArray(500) { 3 }); out.write(MARK.toByteArray())
+        val seen = ArrayList<String>()
+        val told = runCatching {
+            GameUsb.frames(ByteArrayInputStream(out.toByteArray()), MARK) { size, body ->
+                seen += "$size " + runCatching { body.readBytes().size.toString() }.getOrElse { "broken" }
+            }
+        }
+        assertEquals(listOf("5 5", "100 broken"), seen)
+        assertTrue(told.isFailure)
+        // (one passed over unread is found out too, and so is a stream that just ends)
+        assertTrue(runCatching { GameUsb.frames(ByteArrayInputStream(out.toByteArray()), MARK) { _, _ -> } }.isFailure)
+        assertTrue(runCatching { GameUsb.frames(ByteArrayInputStream("9\nabc".toByteArray()), MARK) { _, _ -> } }.isFailure)
+    }
+
+    private companion object {
+        const val MARK = "\n5b0c-the-mark\n"
     }
 }

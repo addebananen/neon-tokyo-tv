@@ -970,8 +970,13 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(safeState)
         com.lumera.app.os.NeonOs.fullScreen(this)
-        OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
-        takeNtPlay(intent)
+        // (as it is really started, not as Android opens it again after its process was put away: the
+        // intent is then still the one that first started it, and the film or link sent from the
+        // phone days ago began by itself; the speed critic, round 18)
+        if (savedInstanceState == null) {
+            OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
+            takeNtPlay(intent)
+        }
         window.setFormat(android.graphics.PixelFormat.RGBA_8888)
 
         // Fix sideload launch bug: pressing Home and returning re-creates the activity

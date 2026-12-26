@@ -82,6 +82,7 @@ internal fun OsMultiview(
     var framed by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
     val sound = rememberLiveSound()
+    LiveOnScreen.Counted()
     LaunchedEffect(Unit) {
         delay(60)
         runCatching { focus.requestFocus() }

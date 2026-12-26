@@ -38,7 +38,8 @@ sealed class UpdateState {
     data class UpdateAvailable(val info: UpdateInfo) : UpdateState()
     data object UpToDate : UpdateState()
     data class Downloading(val progress: Float, val downloadedMb: Float = 0f, val totalMb: Float = 0f) : UpdateState()
-    data class ReadyToInstall(val file: File) : UpdateState()
+    /** Downloaded and handed to Android; or with [waits] kept for the owner to say when, as something was on. */
+    data class ReadyToInstall(val file: File, val waits: Boolean = false) : UpdateState()
     data class Error(val message: String) : UpdateState()
 }
 
@@ -86,7 +87,8 @@ class AppUpdateManager @Inject constructor(
 
     suspend fun checkForUpdate() {
         // (the film app looks as it opens: not over a download begun on Home)
-        if (download?.isActive == true) return
+        // (nor over one that is in and waits to be put on)
+        if (download?.isActive == true || (_state.value as? UpdateState.ReadyToInstall)?.waits == true) return
         _state.value = UpdateState.Checking
         try {
             val release = withContext(Dispatchers.IO) { fetchLatestRelease() }
@@ -160,6 +162,14 @@ class AppUpdateManager @Inject constructor(
             }
             // (copied into Android's installer here, off the main thread: the screen stood still
             // for the whole file)
+            if (NeonOs.box && watching()) {
+                // (Android's question came up over the film or the game begun while it downloaded:
+                // the speed critic, round 18)
+                _state.value = UpdateState.ReadyToInstall(apkFile, waits = true)
+                android.util.Log.i("AppUpdate", "downloaded, kept until the owner installs it: something is on")
+                com.lumera.app.os.OsNotices.add(context, com.lumera.app.launcher.Glyph.Update, "Update ready", "Downloaded. Install it from Updates on Home when it suits you")
+                return
+            }
             _state.value = UpdateState.ReadyToInstall(apkFile)
             installApk(apkFile)
         } catch (e: Exception) {
@@ -167,6 +177,34 @@ class AppUpdateManager @Inject constructor(
             runCatching { updateDir().deleteRecursively() }
             _state.value = UpdateState.Error("Download failed: ${e.message}")
         }
+    }
+
+    /** Puts on the update that waited while something was on: the Updates page's button. */
+    @Synchronized
+    fun installWaiting() {
+        val file = (_state.value as? UpdateState.ReadyToInstall)?.takeIf { it.waits }?.file ?: return
+        if (download?.isActive == true || recording()) return
+        _state.value = UpdateState.ReadyToInstall(file)
+        download = scope.launch {
+            try {
+                installApk(file)
+            } catch (e: Exception) {
+                runCatching { updateDir().deleteRecursively() }
+                _state.value = UpdateState.Error("The update couldn't be installed: ${e.message}")
+            }
+        }
+    }
+
+    /** A film, a channel, a video, a game or another app is on the screen. */
+    private fun watching(): Boolean {
+        val video = com.lumera.app.youtube.YtPlayback.state.value.let { it.video != null && !it.songMode }
+        val service = com.lumera.app.overlay.NeonOverlayService
+        return coversSomething(
+            service.inFront, service.screenInFront, context.packageName,
+            film = com.lumera.app.overlay.PlaybackSignal.current != null,
+            channel = com.lumera.app.livetv.LiveOnScreen.players > 0,
+            video = video
+        )
     }
 
     /** A recording is under way: the update would end it halfway, so it waits, and says why. */
@@ -353,4 +391,18 @@ class AppUpdateManager @Inject constructor(
                 .ifEmpty { "No changelog provided." }
         }
     }
+}
+
+/**
+ * Whether Android's install question would come up over something being watched or played: another
+ * app or a game [front], or one of our own screens [screen] with its player up. A film left behind
+ * Home isn't on the screen. With neither known (the accessibility service off) the players say.
+ */
+internal fun coversSomething(front: String?, screen: String?, own: String, film: Boolean, channel: Boolean, video: Boolean): Boolean = when {
+    front != null && front != own -> true
+    screen == null -> film || channel || video
+    screen.endsWith("NeonHomeActivity") -> false
+    screen.endsWith("YouTubeActivity") -> video
+    screen.endsWith("ScreenShareActivity") -> true
+    else -> film || channel
 }

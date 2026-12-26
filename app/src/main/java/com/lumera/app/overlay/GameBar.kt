@@ -245,7 +245,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         touched.longValue = SystemClock.uptimeMillis()
         idle.longValue = idleMs
         if (window?.isShowing == true) return
-        val w = OverlayWindow(context, OverlayWindow.FULL, exitMs = 260L, fullScreen = true, onKey = ::fromWindow) { on ->
+        val w = OverlayWindow(context, OverlayWindow.FULL, exitMs = 260L, fullScreen = true, onKey = ::fromWindow, onFocused = ::hasFocus) { on ->
             shown.value?.let { s ->
                 GameMenuUi(
                     MenuState(s, pads.value, mode.value, volume.value, retro.value, classic.value, acts(), focus.value, slotsFor.value, menuSlots(), savedSlot.value, asked.value, fast = fastNow(), held = heldStill.value),
@@ -258,9 +258,23 @@ internal class GameBar(private val context: Context, private val actions: Action
         isOpen = true
         openedAt = SystemClock.uptimeMillis()
         android.util.Log.i("GameBar", "open over $pkg" + if (game != null) " (${game.name})" else "")
-        // (Dolphin stands still under the menu, as RetroArch does by itself: its process held by
-        // root until the menu goes; function critic 7 found the GameCube game playing on under it)
-        if (pkg == RetroLibrary.DOLPHIN && !OsGames.demo && com.lumera.app.os.RootShell.possible) freeze(pkg, true)
+    }
+
+    /**
+     * The menu's window has the focus. Dolphin stands still under the menu, as RetroArch does by
+     * itself: its process held by root until the menu goes (function critic 7 found the GameCube
+     * game playing on under it). Held only now, a moment after the focus left it: held as the menu
+     * opened, it never answered the key it was still being given, nor that the focus had gone, and
+     * Android said it wasn't responding over the menu (the speed critic, round 18).
+     */
+    private fun hasFocus() {
+        main.removeCallbacks(holdStill)
+        if (isOpen) main.postDelayed(holdStill, HOLD_AFTER_MS)
+    }
+
+    private val holdStill = Runnable {
+        val pkg = shown.value?.pkg
+        if (isOpen && frozen == null && pkg == RetroLibrary.DOLPHIN && !OsGames.demo && com.lumera.app.os.RootShell.possible) freeze(pkg, true)
     }
 
     /** The app game [pkg] held still (SIGSTOP) or let go (SIGCONT), as root, in the order asked. */
@@ -295,6 +309,7 @@ internal class GameBar(private val context: Context, private val actions: Action
      */
     fun close(fast: Boolean = false, letGo: Boolean = true, after: (() -> Unit)? = null) {
         if (isOpen) android.util.Log.i("GameBar", "closed")
+        main.removeCallbacks(holdStill)
         // (Dolphin let go first, whatever comes next: back to it, Home, the switcher or Quit; held
         // on only for a screenshot, let go once the picture is taken)
         if (letGo) frozen?.let { freeze(it, false) }
@@ -915,6 +930,8 @@ internal class GameBar(private val context: Context, private val actions: Action
 
         /** How long the menu stays untouched over a game that goes on under it. */
         const val IDLE_MS = 12_000L
+        /** After the menu's window has the focus, for Dolphin to be done with what it was still given. */
+        private const val HOLD_AFTER_MS = 300L
         /** The longest the menu holds Dolphin still untouched before it lets it go (and goes). */
         const val HELD_MAX_MS = 10 * 60_000L
         /** How long Create is held for a clip rather than a screenshot. */
