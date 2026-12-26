@@ -145,7 +145,6 @@ internal fun OsGuidePreview(
         }
     }
     PlayerRests(player, live = true)
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(channel?.id, active, inFront) {
         shown = false
         failed = false

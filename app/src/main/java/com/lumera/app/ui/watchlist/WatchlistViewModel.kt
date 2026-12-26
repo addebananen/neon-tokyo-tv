@@ -65,7 +65,7 @@ class WatchlistViewModel @Inject constructor(
      * Neon Tokyo OS: what this profile watched lately, once per title, newest first, with when
      * (Netflix's viewing history, critic film round 26); hold OK on one forgets it.
      */
-    val watchedLately: StateFlow<List<OsWatched>> = dao.getWatchHistory()
+    val watchedLately: StateFlow<List<OsWatched>> = dao.getRecentHistory(400)
         .map { rows -> osWatchedLately(rows) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
