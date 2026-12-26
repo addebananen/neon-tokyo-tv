@@ -478,6 +478,7 @@ fun WatchlistScreen(
                         drawerRequester = drawerRequester,
                         entryRequester = if (movies.isEmpty() && series.isEmpty()) entryRequester else null,
                         firstRequester = comingUpFirst,
+                        elsewhere = if (movies.isEmpty() && series.isEmpty()) null else entryRequester,
                         onTune = { c -> com.lumera.app.livetv.LiveTv.want(c) },
                         onOpen = { u -> if (u.id != null) onMovieClick(MetaItem(id = u.id, type = u.type ?: "movie", name = u.title)) },
                         onCancel = { u ->
@@ -485,7 +486,7 @@ fun WatchlistScreen(
                                 OsUpcoming.Kind.RECORD, OsUpcoming.Kind.RECORDING ->
                                     com.lumera.app.livetv.LiveRecordings.cancel(u.key.removePrefix("rec:"))
                                 OsUpcoming.Kind.REMIND ->
-                                    com.lumera.app.livetv.LiveReminders.all.removeAll { it.channelId == u.channelId && it.start == u.at }
+                                    com.lumera.app.livetv.LiveReminders.removeIf { it.channelId == u.channelId && it.start == u.at }
                                 OsUpcoming.Kind.OUT -> Unit
                             }
                         },

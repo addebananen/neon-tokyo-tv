@@ -13,23 +13,42 @@ internal fun osTvAiring(
 ): Pair<IptvChannel, Programme>? {
     val key = osTitleKey(name)
     if (key.length < 3) return null
+    val first = key[0]
     var best: Pair<IptvChannel, Programme>? = null
     for (c in channels) {
         val shows = guide[c.epgId] ?: continue
         for (p in shows) {
-            if (p.stop <= now || osTitleKey(p.title) != key) continue
-            if (best == null || p.start < best.second.start) best = c to p
+            // (the soonest first, and its first letter before its whole name: a big service's guide
+            // has hundreds of thousands of programmes)
+            if (p.stop <= now || (best != null && p.start >= best.second.start)) continue
+            if (!mayBegin(p.title, first) || osTitleKey(p.title) != key) continue
+            best = c to p
         }
     }
     return best
 }
 
+/** Whether [title]'s [osTitleKey] can begin with [first]: a quick look, never no where the key would. */
+internal fun mayBegin(title: String, first: Char): Boolean {
+    for (ch in title) {
+        val c = ch.lowercaseChar()
+        if (c in 'a'..'z' || c in '0'..'9') return c == first
+        if (c == '&') return first == 'a'
+        // (a year first is left out of the key)
+        if (c == '(') return true
+    }
+    return false
+}
+
+private val keyYear = Regex("""\((19|20)\d\d\)""")
+private val keyBreaks = Regex("[^a-z0-9]+")
+
 /** A name as two listings both write it: "Dune: Part Two" and "DUNE - Part Two (2024)" alike. */
 internal fun osTitleKey(name: String): String =
     name.lowercase()
-        .replace(Regex("""\((19|20)\d\d\)"""), " ")
+        .replace(keyYear, " ")
         .replace("&", " and ")
-        .replace(Regex("[^a-z0-9]+"), " ")
+        .replace(keyBreaks, " ")
         .trim()
 
 /** When an airing is, as a page says it: "21:00" today, "Tomorrow 21:00", "Fri 21:00". */

@@ -732,7 +732,7 @@ fun CardMenuSheet(
             // (only while it is meant to show: closing, it slid away still taking the focus back
             // from More, and the screen then put it on Play, so Right went to Next; run 375)
             val open by androidx.compose.runtime.rememberUpdatedState(video != null && !playlists)
-            LaunchedEffect(v.key) { while (true) { delay(if (inside) 400 else 60); if (!inside && open) runCatching { first.requestFocus() } } }
+            LaunchedEffect(v.key) { while (true) { com.lumera.app.youtube.delayInFront(if (inside) 400 else 60); if (!inside && open) runCatching { first.requestFocus() } } }
             // (back from Share's own page, the focus on Share again, not on the first row: function
             // critic round 28)
             val shareRow = remember { FocusRequester() }

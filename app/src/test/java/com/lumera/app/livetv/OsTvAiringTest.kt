@@ -15,6 +15,15 @@ class OsTvAiringTest {
     }
 
     @Test
+    fun theFirstLetterIsNeverAFalseNo() {
+        for (name in listOf("Dune: Part Two", "(2024) Dune", "\"Fast\" & Furious", "& Juliet", "...And Justice", "2 Fast 2 Furious", "Äkta människor", "  Up", "(500) Days of Summer")) {
+            assertEquals(name, true, mayBegin(name, osTitleKey(name).first()))
+        }
+        assertEquals(false, mayBegin("News at Ten", 'd'))
+        assertEquals(false, mayBegin("", 'd'))
+    }
+
+    @Test
     fun sayWhenItAirs() {
         val now = 1_766_570_400_000L // 2025-12-24 10:00 UTC, a Wednesday
         assertEquals("21:00", osAiringWhen(now + 11 * 3_600_000L, now, utc))

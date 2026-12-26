@@ -306,7 +306,7 @@ internal object YtReminders {
                 for (r in due()) {
                     // (the engine started first: a box whose YouTube was never opened since it
                     // started had none, and every look failed for the 3 h: function critic round 20)
-                    YtEngine.init(ctx)
+                    YtEngine.init(ctx, warm = false)
                     val f = runCatching { kotlinx.coroutines.withTimeoutOrNull(15_000) { YtEngine.formats(r.id) } }.getOrNull()
                     val now = System.currentTimeMillis()
                     if (f != null && !f.isUnplayable && f.containsMedia()) {

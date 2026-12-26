@@ -420,7 +420,7 @@ fun YtPlayerScreen(
         if (!active) return@LaunchedEffect
         delay(800)
         while (true) {
-            delay(500)
+            com.lumera.app.youtube.delayInFront(500)
             if (!holdsFocus[0] && !covered()) {
                 val took = runCatching { root.requestFocus() }.isSuccess
                 android.util.Log.w("YtPlayer", "focus: the player had lost the remote, taken back (${if (took) "done" else "refused"})")
@@ -800,7 +800,7 @@ fun YtPlayerScreen(
                 while (true) {
                     val dur = player.duration
                     if (dur > 0 && dur - player.currentPosition in 0..40_000L) { warmEndPage(warmCtx, now.countdown?.next, now.upNext); break }
-                    delay(5_000)
+                    com.lumera.app.youtube.delayInFront(5_000)
                 }
             }
         }
@@ -1410,7 +1410,7 @@ fun YtPlayerScreen(
         // still and the cards came in one by one; looks critic round 44, m-100)
         if (os) LaunchedEffect(now.video?.id) {
             while (true) {
-                delay(2_000)
+                com.lumera.app.youtube.delayInFront(2_000)
                 val d = player.duration
                 if (d > 30_000 && !now.shorts && d - player.currentPosition < 16_000) break
             }
@@ -2022,7 +2022,7 @@ private fun WallClock() {
     LaunchedEffect(Unit) {
         // Neon Tokyo OS: the clock as Home shows it
         val f = SimpleDateFormat("HH:mm", Locale.getDefault())
-        while (true) { time = if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context) else f.format(Date()); delay(15_000) }
+        while (true) { time = if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context) else f.format(Date()); com.lumera.app.youtube.delayInFront(15_000) }
     }
     Text(time, style = YtType.headline(22.sp))
 }
@@ -2535,7 +2535,7 @@ private fun AskPill(asking: com.lumera.app.youtube.YtSegment?, at: () -> Long, m
         val a = asking ?: return@LaunchedEffect
         while (true) {
             played = if (a.endMs > a.startMs) ((at() - a.startMs).toFloat() / (a.endMs - a.startMs)).coerceIn(0f, 1f) else 0f
-            delay(250)
+            com.lumera.app.youtube.delayInFront(250)
         }
     }
     AnimatedVisibility(
@@ -2826,7 +2826,7 @@ private fun AudioSheet(now: YtNowPlaying, active: Boolean, back: Boolean, onPick
 private fun StatsForNerds() {
     val context = LocalContext.current
     var lines by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
-    LaunchedEffect(Unit) { while (true) { lines = YtPlayback.stats(context); delay(500) } }
+    LaunchedEffect(Unit) { while (true) { lines = YtPlayback.stats(context); com.lumera.app.youtube.delayInFront(500) } }
     if (lines.isEmpty()) return
     Column(
         Modifier
@@ -3016,7 +3016,7 @@ internal fun PickRow(item: PickItem, on: Boolean, more: Boolean, modifier: Modif
 private fun UpNextShelf(items: List<YtVideo>, onPick: (YtVideo) -> Unit) {
     val first = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { while (true) { delay(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
+    LaunchedEffect(Unit) { while (true) { com.lumera.app.youtube.delayInFront(if (inside) 400 else 80); if (!inside) runCatching { first.requestFocus() } } }
     // Neon Tokyo OS: on the OS's keylines, the night under the row reaching up behind its name
     // (round 37: the cards' lines stood on the bright video's lavender)
     val os = com.lumera.app.os.NeonOs.active
@@ -3100,7 +3100,7 @@ private fun ProblemPanel(
         delay(60L)
         while (true) {
             if (!inside) runCatching { first.requestFocus() }
-            delay(if (inside) 400L else 120L)
+            com.lumera.app.youtube.delayInFront(if (inside) 400L else 120L)
         }
     }
     // Neon Tokyo OS: the OS's own night under it (not black), a plain heading, and every button one
@@ -3176,7 +3176,7 @@ private fun ProblemPanel(
             // on one left line; looks critic round 13 found the name the smallest words on an empty
             // centred page, m-88. Function critic round 9 asked for the wait itself)
             val left by androidx.compose.runtime.produceState(upcomingAt - System.currentTimeMillis(), upcomingAt) {
-                while (true) { value = upcomingAt - System.currentTimeMillis(); delay(1_000) }
+                while (true) { value = upcomingAt - System.currentTimeMillis(); com.lumera.app.youtube.delayInFront(1_000) }
             }
             // (on the 56 dp keyline, the picture's top on the badge's line: looks critic round 19, m-89)
             // (the buttons on a line of their own under the picture and the words, from the

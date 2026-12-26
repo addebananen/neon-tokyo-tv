@@ -2615,8 +2615,7 @@ adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab 
 ytn=$(yt_seen)
 sleep 12
 shot ytm-home; ycrash ytm-home
-# (the emoji font the OS carries, loaded half a second after the first screen of the process just
-# started: the chat's newer emoji drew as boxes without it; looks critic round 24)
+# (the emoji font the OS carries, loaded as YouTube opens: the chat's newer emoji drew as boxes without it; looks critic round 24)
 # (one filter for the tag: a second spec for it, NeonEmoji:W, replaced the first and hid the I line)
 adb logcat -d -s NeonEmoji:I | grep -v "^-" | tail -n 2 > "$OUT/ytm-emoji.txt" 2>&1 || true
 grep -q "bundled emoji font loaded" "$OUT/ytm-emoji.txt" || echo "::warning::The bundled emoji font did not load ($(tail -n 1 "$OUT/ytm-emoji.txt" | cut -c1-160))"

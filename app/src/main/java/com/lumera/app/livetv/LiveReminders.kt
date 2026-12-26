@@ -65,6 +65,23 @@ object LiveReminders {
         return !had
     }
 
+    /** Sets those of [some] not set yet, kept as [toggle] keeps one (main thread); how many. */
+    fun addAll(some: List<Reminder>): Int {
+        val new = some.filterNot { has(it.channelId, it.start) }
+        if (new.isEmpty()) return 0
+        all.addAll(new)
+        save()
+        onSet?.invoke()
+        return new.size
+    }
+
+    /** Takes off those [gone] names, for good (they came back after a restart); how many. */
+    fun removeIf(gone: (Reminder) -> Boolean): Int {
+        val was = all.size
+        if (all.removeAll { gone(it) }) save()
+        return was - all.size
+    }
+
     /** The reminder whose programme starts within [leadMs] or began under five minutes ago, soonest first. */
     fun due(now: Long): Reminder? {
         askedAt = System.currentTimeMillis()

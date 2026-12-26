@@ -211,8 +211,7 @@ object LiveTv {
     private fun letGoOfTheGuide() {
         if (!com.lumera.app.os.NeonOs.box || !tidying.compareAndSet(false, true)) return
         CoroutineScope(SupervisorJob() + Dispatchers.Default + com.lumera.app.os.OsHealth.guard("the guide's rest")).launch {
-            // (this watch is one of the guide's readers itself)
-            combine(_guide, _guide.subscriptionCount) { guide, readers -> guide.isNotEmpty() && readers <= 1 }
+            combine(_guide, showing) { guide, screens -> guide.isNotEmpty() && screens == 0 }
                 .distinctUntilChanged()
                 .collectLatest { idle ->
                     if (!idle) return@collectLatest
@@ -220,8 +219,11 @@ object LiveTv {
                     dropGuide()
                 }
         }
-        com.lumera.app.os.OsMemory.onLow { if (_guide.value.isNotEmpty() && _guide.subscriptionCount.value <= 1) dropGuide() }
+        com.lumera.app.os.OsMemory.onLow { if (_guide.value.isNotEmpty() && showing.value == 0) dropGuide() }
     }
+
+    /** How many screens with something of the guide are on the TV now ([seenGuide]). */
+    internal val showing = MutableStateFlow(0)
 
     /** The guide was let go of to save memory, and is read again by [load]. */
     @Volatile
@@ -230,7 +232,9 @@ object LiveTv {
 
     private fun dropGuide() {
         guideLetGo = true
+        val was = _guide.value
         _guide.value = emptyMap()
+        (was as? HeldGuide)?.letGo()
         Log.i(TAG, "guide let go")
     }
 
@@ -249,7 +253,7 @@ object LiveTv {
                 ?: readChannels().takeIf { it.isNotEmpty() }?.let { ChannelIndex.build(it) }
                 ?: ChannelIndex.EMPTY
             val kept = keptIndex.channels
-            if (_guide.value.isEmpty()) readGuide()?.let { g -> ifStill(at) { _guide.value = g } }
+            if (_guide.value.isEmpty()) readGuide()?.let { g -> ifStill(at) { _guide.value = HeldGuide(g) } }
             guideLetGo = false
             val now = System.currentTimeMillis()
             val channelsAt = prefs?.getLong("channels.at", 0L) ?: 0L
@@ -337,7 +341,7 @@ object LiveTv {
             }
             if (guide.isEmpty()) return
             val still = ifStill(at) {
-                _guide.value = guide
+                _guide.value = HeldGuide(guide)
                 writeGuide(guide)
                 prefs?.edit()?.putLong("guide.at", now)?.apply()
             }

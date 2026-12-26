@@ -1851,6 +1851,9 @@ private fun OsOpenInAppButton(services: List<String>, title: String) {
     )
 }
 
+/** The title page's airing found last, there at once when one comes back to the page (the focus finds its button). */
+private var lastAiring: Pair<String, Pair<com.lumera.app.livetv.IptvChannel, com.lumera.app.livetv.Programme>>? = null
+
 /**
  * Neon Tokyo OS: the title's next airing on the household's channels, "On TV Fri 21:00 · Cinema
  * Blue": OK sets a reminder for it (Live TV's own), or on now tunes to it (critic film round 33:
@@ -1860,7 +1863,7 @@ private fun OsOpenInAppButton(services: List<String>, title: String) {
 private fun OsOnTvButton(title: String) {
     if (!com.lumera.app.os.NeonOs.active || title.isBlank()) return
     val live by com.lumera.app.livetv.LiveTv.state.collectAsState()
-    val guide by com.lumera.app.livetv.LiveTv.guide.collectAsState()
+    val guide = com.lumera.app.livetv.seenGuide()
     val context = androidx.compose.ui.platform.LocalContext.current
     // (the household's channels read from the box, as search reads them, never fetched for a page)
     LaunchedEffect(Unit) {
@@ -1873,11 +1876,16 @@ private fun OsOnTvButton(title: String) {
         is com.lumera.app.livetv.LiveTv.State.Failed -> l.channels
         else -> emptyList()
     }
-    val airing = remember(channels, guide, title) {
-        if (channels.isEmpty() || guide.isEmpty()) null
-        else com.lumera.app.livetv.osTvAiring(channels, guide, title, System.currentTimeMillis())
-    } ?: return
-    val (channel, show) = airing
+    // (looked for away from the main thread: a big service's guide held the page's first frames;
+    // the speed critic, round 22)
+    val airing by androidx.compose.runtime.produceState(lastAiring?.takeIf { it.first == title && it.second.second.stop > System.currentTimeMillis() }?.second, channels, guide, title) {
+        // (the guide let go of behind Home, on its way back: the airing found before stays)
+        if (guide.isEmpty() && com.lumera.app.livetv.LiveTv.guideLetGo) return@produceState
+        value = if (channels.isEmpty() || guide.isEmpty()) null
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.livetv.osTvAiring(channels, guide, title, System.currentTimeMillis()) }
+        lastAiring = value?.let { title to it }
+    }
+    val (channel, show) = airing ?: return
     val now = System.currentTimeMillis()
     val onNow = show.isOn(now)
     val time = remember(show.start) { com.lumera.app.livetv.osAiringWhen(show.start, now) }

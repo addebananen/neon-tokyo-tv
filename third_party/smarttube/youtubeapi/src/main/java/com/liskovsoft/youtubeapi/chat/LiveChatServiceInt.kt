@@ -17,10 +17,17 @@ internal object LiveChatServiceInt {
 
     fun openLiveChat(chatKey: String, onChatItem: OnChatItem) {
         // It's common to stream to be interrupted multiple times
+        // Neon Tokyo: a failure waits before the next ask (2 s, doubling to a minute; a chat that
+        // had gone on for a minute starts it over), as LoungeService's does: without a network it
+        // asked thousands of times a second, and a chat closed meanwhile never ended
+        var waitMs = 2_000L
         while (true) {
+            val began = System.currentTimeMillis()
             try {
                 openLiveChatInt(chatKey, onChatItem)
                 Thread.sleep(5_000) // fix too frequent request
+                waitMs = 2_000L
+                continue
             } catch (e: SocketTimeoutException) {
                 Log.e(TAG, "Connection hanged. Reconnecting...")
             } catch (e: InterruptedIOException) {
@@ -37,9 +44,28 @@ internal object LiveChatServiceInt {
                 Log.e(TAG, e.message)
                 // Continue to listen whichever is happening.
                 // Android 4.4: StackOverflowError sometimes (is it recoverable?)
+                if (stopped(e)) break
             }
+            if (System.currentTimeMillis() - began > 60_000) waitMs = 2_000L
+            try {
+                Thread.sleep(waitMs)
+            } catch (e: InterruptedException) {
+                break
+            }
+            waitMs = nextWait(waitMs)
         }
     }
+
+    /** Neon Tokyo: the wait after a failure that waited [ms]: twice as long, a minute at the most. */
+    internal fun nextWait(ms: Long): Long = (ms * 2).coerceIn(2_000L, 60_000L)
+
+    /**
+     * Neon Tokyo: whether [e] is the chat being closed: its thread interrupted, which RetrofitHelper
+     * hands over wrapped in an error of its own (OkHttp says "timeout" of a slow answer with the
+     * same kind of error; that one is a failure like any other).
+     */
+    internal fun stopped(e: Throwable): Boolean = Thread.currentThread().isInterrupted ||
+        generateSequence(e) { it.cause }.take(8).any { it is InterruptedException || (it is InterruptedIOException && it.message == "interrupted") }
 
     private fun openLiveChatInt(chatKey: String, onChatItem: OnChatItem) {
         var continuationKey: String? = chatKey
@@ -58,7 +84,8 @@ internal object LiveChatServiceInt {
             val actions = chatResult?.getActions()
             actions?.forEach { it?.let { onChatItem.onChatItem(ChatItemImpl(it)) } }
 
-            timeoutMs?.run { Thread.sleep(timeoutMs.toLong()) }
+            // Neon Tokyo: a second at the least, also where YouTube names no wait
+            Thread.sleep((timeoutMs ?: 5_000).toLong().coerceAtLeast(1_000L))
         }
     }
 

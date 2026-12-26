@@ -333,35 +333,14 @@ fun CinematicLayout(
     var instantFocusItem by remember { mutableStateOf<MetaItem?>(null) }
     // Neon Tokyo OS: what is on now across the household's channels, read from the box as the
     // title pages read it; loaded a moment after Home has settled, never before its first rows
-    val liveState by com.lumera.app.livetv.LiveTv.state.collectAsState()
-    val liveGuide by com.lumera.app.livetv.LiveTv.guide.collectAsState()
     var liveNow by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
-    if (showOnTvNow) {
-        val liveContext = LocalContext.current
-        LaunchedEffect(Unit) {
-            delay(2_500)
-            if (com.lumera.app.livetv.LiveTv.state.value !is com.lumera.app.livetv.LiveTv.State.Ready && com.lumera.app.livetv.LiveTv.source(liveContext) != null) {
-                runCatching { com.lumera.app.livetv.LiveTv.load(liveContext) }
-            }
-        }
-        LaunchedEffect(Unit) {
-            while (true) {
-                delay(30_000)
-                liveNow = System.currentTimeMillis()
-            }
+    if (showOnTvNow) LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            liveNow = System.currentTimeMillis()
         }
     }
-    val onTvNow = remember(showOnTvNow, liveState, liveGuide, liveNow / 60_000L) {
-        if (!showOnTvNow) emptyList() else {
-            val channels = when (val l = liveState) {
-                is com.lumera.app.livetv.LiveTv.State.Ready -> l.channels
-                is com.lumera.app.livetv.LiveTv.State.Failed -> l.channels
-                else -> emptyList()
-            }
-            if (channels.isEmpty() || liveGuide.isEmpty()) emptyList()
-            else osOnTvNow(channels, liveGuide, System.currentTimeMillis())
-        }
-    }
+    val onTvNow = if (showOnTvNow) rememberOnTvNow(liveNow / 60_000L) else emptyList()
     // (every key pressed on Home: the motion hero waits for a rest after the last one)
     val osHomeKeys = remember { mutableIntStateOf(0) }
     var displayedItem by remember { mutableStateOf<MetaItem?>(null) }

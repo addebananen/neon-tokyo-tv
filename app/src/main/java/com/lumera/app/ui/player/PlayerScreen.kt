@@ -459,6 +459,13 @@ fun PlayerScreen(
         label = "osMini"
     )
     LaunchedEffect(mini) { if (mini) android.util.Log.i("NeonMoments", "corner film: playing in the corner (${pauseInfo.title})") }
+    // (the UI's own HDMI mode while it stands in the corner, the film's back at full size: once the
+    // glide is over, so a look at the page and back switches nothing)
+    if (com.lumera.app.os.NeonOs.box) LaunchedEffect(mini) {
+        val on = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull() ?: return@LaunchedEffect
+        delay(900)
+        if (mini) com.lumera.app.os.HdmiModeOwner.rest(on, "film") else com.lumera.app.os.HdmiModeOwner.wake(on, "film")
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         if (miniK > 0.001f) OsMiniShadow(miniK)
         BasePlayerScaffold(
@@ -531,6 +538,9 @@ fun PlayerScreen(
             },
             left = {
                 val u = playbackController.uiState.value
+                // (its own page says why, at full size)
+                if (!u.errorMessage.isNullOrBlank()) "Stopped"
+                else
                 if (u.durationMs > 0L) com.lumera.app.livetv.leftOf((u.durationMs - u.positionMs).coerceAtLeast(0L)) else null
             },
             // (paused by the viewer, not a moment's buffering: "II Tokyo Nights" stood over a film

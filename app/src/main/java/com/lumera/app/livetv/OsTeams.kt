@@ -4,6 +4,11 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Neon Tokyo OS: a team followed in the guide, as YouTube TV follows one: hold OK on a channel
@@ -54,12 +59,12 @@ object OsTeams {
 
     fun follows(team: String): Boolean = followed.any { it.equals(team, ignoreCase = true) }
 
-    fun load(context: Context) {
+    @Synchronized fun load(context: Context) {
         if (loaded) return
-        loaded = true
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         followed = prefs.getString("teams", null).orEmpty().split('\n').filter { it.isNotBlank() }
         recorded = prefs.getString("record_teams", null).orEmpty().split('\n').filter { it.isNotBlank() }
+        loaded = true
     }
 
     /**
@@ -70,7 +75,7 @@ object OsTeams {
         load(context)
         recorded = if (on) (recorded.filterNot { it.equals(team, true) } + team) else recorded.filterNot { it.equals(team, true) }
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("record_teams", recorded.joinToString("\n")).apply()
-        if (on) {
+        if (on) scope.launch {
             val n = recordAll(context, channels, guide, System.currentTimeMillis(), listOf(team))
             android.util.Log.i(TAG, "teams: record $team, $n to record")
         } else {
@@ -101,7 +106,8 @@ object OsTeams {
         var n = 0
         first.values.sortedBy { it.second.start }.forEach { (c, p) ->
             val kept = LiveRecordings.list.any { it.title.equals(p.title, ignoreCase = true) && it.state != LiveRecordings.FAILED && kotlin.math.abs(it.start - p.start) < 18 * 3_600_000L }
-            if (!kept && LiveRecordings.record(context, c, p)) n++
+            // (nor one taken off by hand: the rule set it again with the next guide)
+            if (!kept && !LiveRecordings.leftOut(c.id, p.start) && LiveRecordings.record(context, c, p)) n++
         }
         return n
     }
@@ -111,14 +117,16 @@ object OsTeams {
         load(context)
         followed = if (on) (followed.filterNot { it.equals(team, true) } + team) else followed.filterNot { it.equals(team, true) }
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("teams", followed.joinToString("\n")).apply()
-        if (on) {
-            val n = remindAll(channels, guide, System.currentTimeMillis())
-            android.util.Log.i(TAG, "teams: follow $team, $n reminders")
+        if (on) scope.launch {
+            // (a big service's whole guide is gone through: away from the main thread)
+            val found = matches(channels, guide, System.currentTimeMillis())
+            withContext(Dispatchers.Main) {
+                if (follows(team)) android.util.Log.i(TAG, "teams: follow $team, ${remind(found)} reminders")
+            }
         } else {
             val now = System.currentTimeMillis()
-            val gone = LiveReminders.all.filter { it.start > now && plays(it.title, team) }
-            LiveReminders.all.removeAll(gone)
-            android.util.Log.i(TAG, "teams: stop $team, ${gone.size} reminders off")
+            val gone = LiveReminders.removeIf { it.start > now && plays(it.title, team) }
+            android.util.Log.i(TAG, "teams: stop $team, $gone reminders off")
         }
     }
 
@@ -143,12 +151,11 @@ object OsTeams {
 
     /** Sets [found] that are not set yet (on the main thread: the reminders are read in composition); the number set. */
     fun remind(found: List<LiveReminders.Reminder>): Int {
-        var n = 0
-        found.forEach { r -> if (!LiveReminders.has(r.channelId, r.start)) { LiveReminders.all.add(r); n++ } }
-        return n
+        return LiveReminders.addAll(found)
     }
 
-    /** [matches] then [remind], for a guide already in hand. */
-    fun remindAll(channels: List<IptvChannel>, guide: Map<String, List<Programme>>, now: Long): Int =
-        remind(matches(channels, guide, now))
+    /** A team has its matches reminded of or recorded: the guide is worth reading for it with Live TV closed. */
+    val any: Boolean get() = followed.isNotEmpty() || recorded.isNotEmpty()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + com.lumera.app.os.OsHealth.guard("a followed team"))
 }

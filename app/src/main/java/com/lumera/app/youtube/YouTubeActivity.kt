@@ -50,6 +50,7 @@ import com.lumera.app.youtube.ui.QueueChoice
 import com.lumera.app.youtube.ui.pictureWindow
 import com.lumera.app.youtube.ui.QueueToast
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -107,6 +108,7 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("demo_quality", false) == true) YtPlayback.demoQualities = true
         YtPlayback.screens++
         YtEngine.init(this)
+        com.lumera.app.os.emoji.OsEmoji.now()
         YtPlayback.warm()
         CoverArt.init(this)
         KeptPages.init(this)
@@ -279,7 +281,7 @@ class YouTubeActivity : ComponentActivity() {
                         var none = 0
                         delay(4_000)
                         while (true) {
-                            delay(500)
+                            delayInFront(500)
                             if (tabsHeld[0] || model.stack.value.isNotEmpty() || !pageAlone()) { none = 0; continue }
                             if (++none < 2) continue
                             none = 0
@@ -471,7 +473,8 @@ class YouTubeActivity : ComponentActivity() {
                         // screen away until it is back: a night nobody ended was gone in the morning;
                         // party critic, 26 Dec, round 3)
                         LaunchedEffect(Unit) {
-                            YtParty.overBefore(this@YouTubeActivity)
+                            // (its songs in a file of their own, read away from the first frames)
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { YtParty.overBefore(this@YouTubeActivity) }
                             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
                                 YtParty.over.collectLatest { o ->
                                     if (o == null || model.partySheet.value) return@collectLatest
@@ -1069,8 +1072,9 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.ClearAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { clearWatched(it) }
             com.lumera.app.youtube.ui.CardAction.FromFirst -> {
                 model.toast("Finding the first one\u2026")
-                lifecycleScope.launch {
+                pageAsk("first ${video.id}") { was ->
                     val first = YtSeries.findFirst(video)
+                    if (!was.still() || !was.here()) return@pageAsk
                     if (first != null) openCard(first, null, false) else model.toast("The first one wasn\u2019t found on the channel")
                 }
             }
@@ -1195,20 +1199,54 @@ class YouTubeActivity : ComponentActivity() {
 
     /** Neon Tokyo OS: one card menu's ask for a page's songs at a time (a second OK while it loads does nothing). */
     private var pageJob: kotlinx.coroutines.Job? = null
+    private var pageFor: String? = null
+    private var asked: Asked? = null
+
+    /** What played and which page was open as a card's songs were asked for. */
+    private inner class Asked {
+        private val picks = YtPlayback.picks
+        private val page = model.stack.value.lastOrNull()
+        /** Nothing else was picked since. */
+        fun still() = YtPlayback.picks == picks
+        /** The page it was asked on is still the one open. */
+        fun here() = model.stack.value.lastOrNull() === page
+    }
+
+    /**
+     * Neon Tokyo OS: [what]'s songs asked for, one ask at a time: the same card once more does
+     * nothing, another one's takes its place. An answer can take 8-12 s on a slow line, and one that
+     * came after another song was picked replaced it (the speed critic, round 21).
+     */
+    private fun pageAsk(what: String, block: suspend kotlinx.coroutines.CoroutineScope.(Asked) -> Unit) {
+        // (unless something else was picked since: then the first ask is a late one, which plays
+        // nothing, and this press is the one meant; the speed critic, round 22)
+        if (pageJob?.isActive == true && pageFor == what && asked?.still() == true) return
+        pageJob?.cancel()
+        pageFor = what
+        val was = Asked()
+        asked = was
+        pageJob = lifecycleScope.launch { block(was) }
+    }
 
     /**
      * Neon Tokyo OS: a YouTube Music album's, playlist's or artist's songs played, mixed, queued or
      * made a radio from its card's menu, as its page's own buttons would, without opening the page.
      */
     private fun playPageFromCard(video: YtVideo, action: com.lumera.app.youtube.ui.CardAction) {
-        if (pageJob?.isActive == true) return
-        pageJob = lifecycleScope.launch {
+        pageAsk("$action ${video.id}") { was ->
             val page = runCatching { YtMusicApi.page(video.id) }.getOrNull()
+            ensureActive()
             val songs = page?.songs.orEmpty().filter { it.playable && it.id.isNotEmpty() }.distinctBy { it.id }
             if (page == null || songs.isEmpty()) {
                 android.util.Log.w("NeonYouTube", "card menu: $action ${video.id}: YouTube Music sent no songs")
                 model.toast("YouTube Music didn't send its songs, try again")
-                return@launch
+                return@pageAsk
+            }
+            // (what only joins the queue does so whatever plays by now)
+            val plays = action != com.lumera.app.youtube.ui.CardAction.PagePlayNext && action != com.lumera.app.youtube.ui.CardAction.PageAddToQueue
+            if (plays && !was.still()) {
+                android.util.Log.i("NeonYouTube", "card menu: $action ${video.id} came after another pick, left")
+                return@pageAsk
             }
             android.util.Log.i("NeonYouTube", "card menu: $action ${video.id}, ${songs.size} songs from its page")
             val videoList = MusicListens.isVideoList(video.id)
@@ -1236,16 +1274,17 @@ class YouTubeActivity : ComponentActivity() {
                     }
                     else -> model.toast("Radio works from songs, albums and artists")
                 }
-                return@launch
+                return@pageAsk
             }
             when (action) {
-                com.lumera.app.youtube.ui.CardAction.PagePlay -> playAll(songs, false)
+                com.lumera.app.youtube.ui.CardAction.PagePlay -> playAll(songs, false, show = was.here())
                 com.lumera.app.youtube.ui.CardAction.PageShuffle -> {
                     // (an artist's Shuffle is all their songs, as the page's own is)
                     val all = page.allSongsId?.let { id -> runCatching { YtMusicApi.page(id) }.getOrNull()?.songs }?.takeIf { it.size > songs.size }
                         ?: page.shuffleId?.let { id -> runCatching { YtMusicApi.watchList(id) }.getOrNull() }?.takeIf { it.size > songs.size }
                         ?: songs
-                    playAll(all, true)
+                    ensureActive()
+                    if (was.still()) playAll(all, true, show = was.here())
                 }
                 com.lumera.app.youtube.ui.CardAction.PagePlayNext -> {
                     val some = songs.take(50)
@@ -1267,10 +1306,12 @@ class YouTubeActivity : ComponentActivity() {
                 }
                 else -> {
                     val radio = page.radioId?.let { id -> runCatching { YtMusicApi.watchList(id) }.getOrNull() }.orEmpty()
+                    ensureActive()
+                    if (!was.still()) return@pageAsk
                     mini.value = false
                     miniGrowing.value = false
                     if (radio.size >= 3) YtPlayback.playRadioList(this@YouTubeActivity, radio) else YtPlayback.startRadio(this@YouTubeActivity, songs.first())
-                    model.push(YtScreen.NowPlaying)
+                    if (was.here()) model.push(YtScreen.NowPlaying)
                     model.toast("Radio from ${page.title.ifBlank { video.title }.take(40)}")
                 }
             }
@@ -1399,10 +1440,12 @@ class YouTubeActivity : ComponentActivity() {
             // and artists like them; one song's radio only when the page has none: function critic
             // round 43 found each mix one song's radio, overlapping Start radio)
             val artistId = seed.channelId?.takeIf { it.startsWith("UC") }
-            lifecycleScope.launch {
+            pageAsk("mix ${video.id}") { was ->
                 val radio = artistId?.let { id ->
                     kotlinx.coroutines.withTimeoutOrNull(8_000) { runCatching { YtMusicApi.page(id)?.radioId?.let { r -> YtMusicApi.watchList(r) } }.getOrNull() }
                 }.orEmpty()
+                ensureActive()
+                if (!was.still()) return@pageAsk
                 if (radio.size >= 3) {
                     android.util.Log.i("NeonYouTube", "mixed for you: ${video.title}, the artist's own radio of ${radio.size} songs")
                     YtPlayback.playRadioList(this@YouTubeActivity, radio)
@@ -1528,12 +1571,12 @@ class YouTubeActivity : ComponentActivity() {
 
     /** ... from its card's menu, its page never opened. */
     private fun playListCard(card: YtVideo, shuffle: Boolean) {
-        if (pageJob?.isActive == true) return
-        pageJob = lifecycleScope.launch {
-            val was = YtPlayback.state.value.video?.id
+        pageAsk("list ${card.id} $shuffle") { was ->
             val row = runCatching { YtEngine.open(card) }.getOrNull()
-            // (something else picked while the list was on its way: that is what plays)
-            if (YtPlayback.state.value.video?.id != was) return@launch
+            ensureActive()
+            // (something else picked while the list was on its way: that is what plays. The next in
+            // the queue coming on by itself is no pick)
+            if (!was.still()) return@pageAsk
             if (row == null || row.items.none { it.playable }) model.toast(if (row == null) "YouTube didn\u2019t send the playlist, try again" else "Nothing in it can be played")
             else playList(row, shuffle)
         }
@@ -1567,7 +1610,7 @@ class YouTubeActivity : ComponentActivity() {
         }
     }
 
-    private fun playAll(songs: List<YtVideo>, shuffle: Boolean) {
+    private fun playAll(songs: List<YtVideo>, shuffle: Boolean, show: Boolean = true) {
         // Neon Tokyo OS: a random song first and the rest handed over in their own order, for the
         // player to mix: it keeps that order, so Shuffle off puts the album back as it is (critic
         // round 5: mixed here, the mixed order was what Shuffle off went back to)
@@ -1597,7 +1640,8 @@ class YouTubeActivity : ComponentActivity() {
         val own = keptQueue(first)
         YtPlayback.play(this, first, (own + list.drop(1)).distinctBy { it.id }, true, own = own.size)
         android.util.Log.i("NeonYouTube", "play all: ${list.size} songs${if (shuffle) ", shuffled" else ""}")
-        model.push(YtScreen.NowPlaying)
+        // (songs that took a while to come, another page opened meanwhile: they play, the page stays)
+        if (show) model.push(YtScreen.NowPlaying)
     }
 
     /** Neon Tokyo OS: an evening dealt from Home, one video after another ([HomeLead.something]). */
@@ -2271,6 +2315,8 @@ class YouTubeActivity : ComponentActivity() {
     override fun onStart() = timed("onStart") {
         super.onStart()
         front = this
+        YtFront.on.value = true
+        leaves?.cancel()
         // A look chosen on Home's theme picker while away
         com.lumera.app.os.OsAppLooks.load(this)
         // (The media session is bound by YtPlayback once something plays, which keeps music alive
@@ -2294,18 +2340,47 @@ class YouTubeActivity : ComponentActivity() {
         if (!NeonOs.active || leftAt == 0L || YtPlayback.askedBack()) return
         val away = android.os.SystemClock.elapsedRealtime() - leftAt
         leftAt = 0L
-        if (away < awayAnew) return
-        val s = YtPlayback.state.value
-        // (the night's own question is what meets one who fell asleep: [YtNight])
-        // (a video stopped on a problem plays nothing, though it was to)
-        if ((YtPlayback.playerOrNull?.playWhenReady == true && (s.problem == null || s.songMode)) || YtParty.info.value != null || YtNight.dark.value) return
-        if (s.video != null && !s.songMode) { mini.value = false; YtPlayback.stop() }
+        if (away < awayAnew || busyBehind()) return
+        letGoOfVideo()
         android.util.Log.i("NeonYouTube", "back after ${away / 60_000} min: Home from its top")
         com.lumera.app.youtube.ui.YtCardMenu.close()
         model.freshStart()
     }
     /** Three hours; the tests' box says its own. */
     private var awayAnew = 3 * 3_600_000L
+
+    /** Something of YouTube's goes on without its pages: music or a video that plays, a party, the night's question. */
+    private fun busyBehind(): Boolean {
+        val s = YtPlayback.state.value
+        // (the night's own question is what meets one who fell asleep: [YtNight])
+        // (a video stopped on a problem plays nothing, though it was to)
+        return (YtPlayback.playerOrNull?.playWhenReady == true && (s.problem == null || s.songMode)) || YtParty.info.value != null || YtNight.dark.value
+    }
+
+    /** A video left paused stops; where it was is kept, for Continue watching. */
+    private fun letGoOfVideo() {
+        if (YtPlayback.state.value.let { it.video != null && !it.songMode }) { mini.value = false; YtPlayback.stop() }
+    }
+
+    private var leaves: kotlinx.coroutines.Job? = null
+
+    /**
+     * Neon Tokyo OS: left for so long that it would open on Home from its top anyway, its pages are
+     * let go of: they stood in the memory behind Home, with their pictures, until the box was
+     * restarted (the speed critic, round 21).
+     */
+    private fun leaveLater() {
+        if (!NeonOs.active) return
+        leaves?.cancel()
+        leaves = lifecycleScope.launch {
+            do delay(awayAnew + 60_000L) while (busyBehind())
+            letGoOfVideo()
+            // (music paused stays, with its place in the Control Center and on Home: only the pages go)
+            YtPlayback.keepSong()
+            android.util.Log.i("NeonYouTube", "left ${awayAnew / 60_000} min ago: its pages are let go of")
+            finish()
+        }
+    }
 
     // Neon Tokyo OS: YouTube is a card of its own in the app switcher (Home twice)
     override fun onPause() {
@@ -2315,7 +2390,7 @@ class YouTubeActivity : ComponentActivity() {
 
     override fun onStop() = timed("onStop") {
         super.onStop()
-        if (front === this) front = null
+        if (front === this) { front = null; YtFront.on.value = false; leaveLater() }
         leftAt = android.os.SystemClock.elapsedRealtime()
         // Neon Tokyo OS: Home and other apps get the UI's own mode back (music plays on, its picture is gone)
         if (claimedFor != null) {

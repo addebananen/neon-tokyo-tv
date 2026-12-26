@@ -6,4 +6,6 @@ import android.content.Context
 internal object OsEmoji {
     @Suppress("UNUSED_PARAMETER")
     fun init(base: Context) = Unit
+
+    fun now() = Unit
 }

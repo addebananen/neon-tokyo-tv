@@ -376,7 +376,7 @@ internal fun Modifier.ytFocusSpot(focused: Boolean): Modifier = if (!com.lumera.
 private fun countdownLeft(cd: com.lumera.app.youtube.YtCountdown): Long {
     fun left() = ((cd.at - android.os.SystemClock.uptimeMillis() + 999) / 1000L).coerceAtLeast(0L)
     val left by androidx.compose.runtime.produceState(left(), cd) {
-        while (true) { value = left(); kotlinx.coroutines.delay(250) }
+        while (true) { value = left(); com.lumera.app.youtube.delayInFront(250) }
     }
     return left
 }
@@ -412,7 +412,7 @@ private fun TuckedDisc(player: androidx.media3.common.Player, shown: Float, modi
         while (true) {
             val d = player.duration
             value = if (d > 0) (player.currentPosition.toFloat() / d).coerceIn(0f, 1f) else 0f
-            delay(1_000)
+            com.lumera.app.youtube.delayInFront(1_000)
         }
     }
     val now by YtPlayback.state.collectAsState()

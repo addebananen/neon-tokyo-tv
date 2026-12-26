@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +58,9 @@ import com.lumera.app.livetv.hhmm
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.theme.GlassFamily
 import com.lumera.app.ui.theme.themed
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** A programme on now on one of the household's channels, and the one after it. */
 internal data class OsLiveNow(val channel: IptvChannel, val show: Programme, val next: Programme?)
@@ -87,6 +92,42 @@ internal fun osOnTvNow(
     val (matches, rest) = on.partition { OsTeams.teamsOf(it.show.title).isNotEmpty() }
     return (matches + rest).take(max)
 }
+
+/**
+ * [osOnTvNow] for the film home, looked at again each minute. Worked out away from the main thread:
+ * every channel of the service is gone through (fifteen thousand with a big one), which stopped the
+ * page once a minute (the speed critic, round 22).
+ */
+@Composable
+internal fun rememberOnTvNow(minute: Long): List<OsLiveNow> {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val live = com.lumera.app.livetv.LiveTv
+    val state by live.state.collectAsState()
+    val guide = com.lumera.app.livetv.seenGuide(afterMs = 2_500L)
+    LaunchedEffect(Unit) {
+        delay(2_500)
+        if (live.state.value !is com.lumera.app.livetv.LiveTv.State.Ready && withContext(Dispatchers.IO) { live.source(context) } != null) {
+            runCatching { live.load(context) }
+        }
+    }
+    val channels = when (val l = state) {
+        is com.lumera.app.livetv.LiveTv.State.Ready -> l.channels
+        is com.lumera.app.livetv.LiveTv.State.Failed -> l.channels
+        else -> emptyList()
+    }
+    // (back from a channel or a title: the row at once as it stood, the focus finds its tile there)
+    val on by androidx.compose.runtime.produceState(lastOnTv.second.takeIf { minute - lastOnTv.first in 0..2 }.orEmpty(), channels, guide, minute) {
+        // (the guide let go of behind Home, on its way back: the row stays as it stood)
+        if (guide.isEmpty() && live.guideLetGo) return@produceState
+        value = if (channels.isEmpty() || guide.isEmpty()) emptyList()
+        else withContext(Dispatchers.Default) { osOnTvNow(channels, guide, System.currentTimeMillis()) }
+        lastOnTv = minute to value
+    }
+    return on
+}
+
+/** The row as last worked out, and in which minute. */
+private var lastOnTv: Pair<Long, List<OsLiveNow>> = 0L to emptyList()
 
 /** "5 min left", "1 h 12 min left": the end of a programme on now, as the guide says it. */
 internal fun osLeftWords(stop: Long, now: Long): String {

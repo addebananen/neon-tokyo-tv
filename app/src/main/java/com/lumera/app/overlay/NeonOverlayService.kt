@@ -414,7 +414,10 @@ class NeonOverlayService : AccessibilityService() {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && homesOwed.getAndIncrement() == 0) {
                     // (Home either way within 4 s, kept or not: a keep that never answered must
                     // never leave the remote's Home swallowed)
-                    val go = {
+                    // (once: the 4 s of one press ran out over the next one's keep)
+                    val gone = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val go = go@{
+                        if (!gone.compareAndSet(false, true)) return@go
                         val n = homesOwed.getAndSet(0)
                         repeat(n.coerceAtMost(2)) { i -> handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 40L + i * 260L) }
                     }

@@ -97,7 +97,7 @@ private fun BoxScope.Moments(id: String, focused: Boolean) {
         Log.i("NeonYouTube", if (got.size > 1) "preview: $id moves, ${got.size} moments of it" else "preview: $id has none to show")
         if (got.size < 2) return@LaunchedEffect
         stills = got
-        while (true) { at = (at + 1) % got.size; delay(MOMENT) }
+        while (true) { at = (at + 1) % got.size; com.lumera.app.youtube.delayInFront(MOMENT) }
     }
     if (stills.isEmpty()) return
     Crossfade(at, Modifier.matchParentSize(), animationSpec = tween(450), label = "moments") { i ->

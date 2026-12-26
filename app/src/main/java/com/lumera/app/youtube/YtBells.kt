@@ -82,7 +82,7 @@ internal object YtBells {
         if (list.isEmpty() || YtGuest.has() || (lookedAt != 0L && now - lookedAt < EVERY_MS)) return
         if (ctx.getSystemService(PowerManager::class.java)?.isInteractive == false || !YtPlayback.onlineNow()) return
         lookedAt = now
-        YtEngine.init(ctx)
+        YtEngine.init(ctx, warm = false)
         var on = 0
         for (b in list) {
             val rows = runCatching { withTimeoutOrNull(15_000) { YtEngine.channel(b.id).firstOrNull() } }.getOrNull() ?: continue

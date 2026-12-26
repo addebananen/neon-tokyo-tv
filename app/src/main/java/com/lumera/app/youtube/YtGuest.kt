@@ -141,6 +141,8 @@ internal object YtGuest {
 
     /** Everything kept in memory of the one is let go, for the other's to be read. */
     private fun turned() {
+        // (what still waits to be written goes to whoever it was of, before it is read or wiped)
+        YtKeep.now()
         LocalResume.turned()
         YtLocalLists.turned()
         YtDropped.turned()

@@ -718,7 +718,7 @@ fun FeedScreen(
         // row in focus is brought whole above the foot (or back from below the screen)
         var stillFor = 0
         while (true) {
-            delay(200)
+            com.lumera.app.youtube.delayInFront(200)
             if (list.isScrollInProgress) { stillFor = 0; continue }
             if (++stillFor < 3) continue
             // (the card that leads in focus: the page at its top, whole. A page filling in over it left
@@ -754,7 +754,7 @@ fun FeedScreen(
         val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(list) {
             while (true) {
-                delay(3_000)
+                com.lumera.app.youtube.delayInFront(3_000)
                 // (only what someone sees: not behind Home or a video, nor on a screen left on)
                 if (list.isScrollInProgress || !inSight.value || !life.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || com.lumera.app.youtube.YtNight.quiet() > 10 * 60_000L) continue
                 val at = list.layoutInfo.visibleItemsInfo.map { it.index }

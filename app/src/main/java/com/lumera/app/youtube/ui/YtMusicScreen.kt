@@ -1022,7 +1022,7 @@ private fun MusicProgress(pos: () -> Long, dur: () -> Long, downTo: FocusRequest
                     Text(said, style = Yt.body(13.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
                     Spacer(Modifier.weight(1f))
                 } else if (s != null) {
-                    val left by androidx.compose.runtime.produceState(sleepLeft(s), s) { while (true) { value = sleepLeft(s); delay(10_000) } }
+                    val left by androidx.compose.runtime.produceState(sleepLeft(s), s) { while (true) { value = sleepLeft(s); com.lumera.app.youtube.delayInFront(10_000) } }
                     Text("\u263E  $left" + if (away != null) "  \u00B7  Offline" else "", style = Yt.body(13.sp, timeColor, FontWeight.Medium), maxLines = 1)
                     Spacer(Modifier.weight(1f))
                 } else away?.let { n ->

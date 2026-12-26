@@ -188,7 +188,7 @@ fun LiveTvScreen(
     // the app reads it at its start too, so this is most often nothing)
     LaunchedEffect(recordable) { if (recordable) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LiveRecordings.init(context) } }
     // (a followed programme's coming airings set as each guide comes in)
-    val followGuide by LiveTv.guide.collectAsState()
+    val followGuide = seenGuide()
     val followState by LiveTv.state.collectAsState()
     LaunchedEffect(recordable, followGuide, followState) {
         if (!recordable || followGuide.isEmpty()) return@LaunchedEffect
@@ -220,7 +220,7 @@ fun LiveTvScreen(
     val scope = rememberCoroutineScope()
     val profileId = currentProfile?.id ?: 0
     val state by LiveTv.state.collectAsState()
-    val guide by LiveTv.guide.collectAsState()
+    val guide = followGuide
 
     var favourites by remember(profileId) { mutableStateOf(LiveTv.favourites(context, profileId)) }
     var hidden by remember(profileId) { mutableStateOf(LiveTv.hiddenGroups(context, profileId)) }
@@ -1111,6 +1111,25 @@ fun LiveTvScreen(
             value = pageTitles.mapNotNull { t -> osFindTitle(context, t)?.let { t to it } }.toMap()
             android.util.Log.i("NeonLive", "menu: pages for ${pageTitles.joinToString()}: ${value.keys.joinToString().ifEmpty { "none" }}")
         }
+        // (OS: the same programme's other airings, for [againBlock]: every channel's hours gone through,
+        // away from the main thread and once, not at each look at the clock; the speed critic, round 22)
+        val againOf = if (osGuide && !aboutLater) onNowP ?: remindable else null
+        val others by produceState(emptyList<Pair<IptvChannel, Programme>>(), channel.id, againOf?.title, againOf?.start, guide) {
+            val p = againOf ?: run { value = emptyList(); return@produceState }
+            val every = when (val s = LiveTv.state.value) {
+                is LiveTv.State.Ready -> s.index.channels
+                is LiveTv.State.Failed -> s.index.channels
+                else -> emptyList()
+            }
+            value = withContext(Dispatchers.Default) {
+                val from = System.currentTimeMillis()
+                every.asSequence()
+                    .flatMap { c -> guide[c.epgId].orEmpty().asSequence().filter { it.title == p.title && it.start > from && !(c.id == channel.id && it.start == p.start) }.map { c to it } }
+                    .sortedBy { it.second.start }
+                    .take(2)
+                    .toList()
+            }
+        }
         // (a value line's step back, Left: Right and OK are the line's own action)
         val stepBacks = HashMap<String, () -> Unit>()
         val stepLines = HashMap<String, () -> Unit>()
@@ -1257,16 +1276,6 @@ fun LiveTvScreen(
                     againDone = true
                     if (!(osGuide && !aboutLater)) return
                     val p = onNowP ?: remindable ?: return
-                    val every = when (val s = state) {
-                        is LiveTv.State.Ready -> s.index.channels
-                        is LiveTv.State.Failed -> s.index.channels
-                        else -> emptyList()
-                    }
-                    val others = every.asSequence()
-                        .flatMap { c -> guide[c.epgId].orEmpty().asSequence().filter { it.title == p.title && it.start > tMenu && !(c.id == channel.id && it.start == p.start) }.map { c to it } }
-                        .sortedBy { it.second.start }
-                        .take(2)
-                        .toList()
                     if (others.isNotEmpty()) {
                         // ("Again" when it only comes back on this channel, which is then not named
                         // on each line: "Also on" over two airings on Hockey Live itself read as

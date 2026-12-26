@@ -15,6 +15,9 @@ internal object OsWarm {
     private const val MAX_BYTES = 64 * 1024L
     private const val MAX_FILES = 80
 
+    /** What YouTube reads as it opens, however long it has grown (a year of songs passes [MAX_BYTES], and was read on the main thread from then on; the speed critic, round 21). */
+    private val GROWS = setOf("yt_local_resume", "yt_local_lists", "yt_music_listens")
+
     /**
      * What Home and the Control Center read as they first come up (the glass's choice, Home's
      * own, the tide, sharing, games and clips, Today, the quiet clock, Quiet, rest, Cast, the
@@ -40,7 +43,7 @@ internal object OsWarm {
                 // ...then the rest, one after another on this thread (round 7's every file at
                 // once started up to 80 threads beside Home's first frame, the speed critic, round 8)
                 File(app.dataDir, "shared_prefs").listFiles().orEmpty()
-                    .filter { it.name.endsWith(".xml") && it.length() in 1..MAX_BYTES && it.name.removeSuffix(".xml") !in HOME_FIRST }
+                    .filter { it.name.endsWith(".xml") && (it.length() in 1..MAX_BYTES || it.name.removeSuffix(".xml") in GROWS) && it.name.removeSuffix(".xml") !in HOME_FIRST }
                     // (each file's time read once: one written meanwhile put the sort at odds with itself)
                     .map { it to it.lastModified() }.sortedByDescending { it.second }.map { it.first }
                     .take(MAX_FILES)

@@ -365,12 +365,24 @@ internal object LocalResume {
     private fun persist() {
         // (nothing to write to before the app is up: and org.json isn't there in a unit test)
         val ctx = app ?: return
+        // (copies here, the text and the writing on a lane of their own: [YtKeep])
+        val prefs = runCatching { YtGuest.prefs(ctx, PREFS) }.getOrNull() ?: return
+        val at = LinkedHashMap(places)
+        val videos = cards.values.toList()
+        val lives = HashMap(liveKeptAt)
+        val seen = HashMap(seenAt)
+        val done = finished.toList()
+        val list = hist.toList()
+        YtKeep.later(PREFS + if (YtGuest.has()) "/guest" else "") { write(prefs, at, videos, lives, seen, done, list) }
+    }
+
+    private fun write(prefs: android.content.SharedPreferences, places: Map<String, Long>, videos: List<YtVideo>, liveKeptAt: Map<String, Long>, seenAt: Map<String, Long>, finished: List<String>, hist: List<String>) {
         val text = places.entries.joinToString(",") { "${it.key}:${it.value}" }
         val arr = org.json.JSONArray()
-        cards.values.forEach { v ->
+        videos.forEach { v ->
             arr.put(org.json.JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel)
                 .put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs).apply { if (v.badge == "WAS LIVE" || v.badge == "LIVE") put("b", v.badge); liveKeptAt[v.id]?.let { put("bt", it) }; seenAt[v.id]?.let { put("w", it) } })
         }
-        runCatching { YtGuest.prefs(ctx, PREFS).edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
+        runCatching { prefs.edit()?.putString(KEY, text)?.putString(DONE, finished.joinToString(","))?.putString(CARDS, arr.toString())?.putString(HIST, hist.joinToString(","))?.apply() }
     }
 }

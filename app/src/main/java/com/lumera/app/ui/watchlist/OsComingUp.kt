@@ -28,8 +28,10 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -157,12 +159,28 @@ internal fun OsComingUpRow(
     onTune: (String) -> Unit,
     onOpen: (OsUpcoming) -> Unit,
     onCancel: (OsUpcoming) -> Unit,
+    /** Another row's first card, where the focus goes when the last tile here is taken off. */
+    elsewhere: FocusRequester? = null,
     /** No hold hint: a hold does nothing while the Watchlist's Undo notice stands (critic film round 48). */
     holdsOff: Boolean = false
 ) {
     if (list.isEmpty()) return
     val now = remember(list) { System.currentTimeMillis() }
     var focusedAt by remember { mutableIntStateOf(-1) }
+    // (as Watched lately has it: the tile dims while it is held and goes when the key comes up, and
+    // the rest of the hold belongs to no other tile. Taken off at once, the focus went to the next
+    // one with the key still down and cancelled that too, and with none left it fell to the rail's
+    // profile; the speed critic, round 22)
+    var refocus by remember { mutableStateOf<Int?>(null) }
+    val requesters = remember(list.size) { List(list.size) { FocusRequester() } }
+    var swallowUntilUp by remember { mutableStateOf(false) }
+    var going by remember { mutableStateOf<OsUpcoming?>(null) }
+    LaunchedEffect(list) {
+        val at = refocus ?: return@LaunchedEffect
+        if (going != null) return@LaunchedEffect
+        refocus = null
+        runCatching { requesters[at.coerceIn(0, requesters.lastIndex)].requestFocus() }
+    }
     Column(Modifier.padding(top = 10.dp, bottom = 8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -188,20 +206,50 @@ internal fun OsComingUpRow(
             itemsIndexed(list, key = { _, u -> u.key }) { i, u ->
                 ComingUpTile(
                     u, osUpcomingWhen(u, now), first = i == 0,
+                    dimmed = going?.key == u.key,
                     modifier = Modifier
+                        .focusRequester(requesters[i])
                         .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
                         .then(if (i == 0 && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                         .then(if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
-                        .onFocusChanged { s -> if (s.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 },
+                        .onFocusChanged { s -> if (s.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 }
+                        .onPreviewKeyEvent { e ->
+                            val n = e.nativeKeyEvent
+                            val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
+                            when {
+                                !ok -> false
+                                swallowUntilUp -> {
+                                    if (n.action == android.view.KeyEvent.ACTION_UP) {
+                                        swallowUntilUp = false
+                                        going?.let { g ->
+                                            going = null
+                                            // (the last one: the focus to another row, or this page's
+                                            // place in the rail, before the row goes)
+                                            if (list.size <= 1) {
+                                                val moved = elsewhere?.let { r -> runCatching { r.requestFocus() }.isSuccess } == true
+                                                if (!moved) runCatching { drawerRequester.requestFocus() }
+                                            }
+                                            android.util.Log.i("NeonFilm", "coming up: cancel ${g.title} (${g.kind})")
+                                            onCancel(g)
+                                        }
+                                    }
+                                    true
+                                }
+                                // (held some 0.8 s: the key's repeats have begun)
+                                u.kind != OsUpcoming.Kind.OUT && n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount >= 6 -> {
+                                    swallowUntilUp = true
+                                    refocus = i
+                                    going = u
+                                    true
+                                }
+                                else -> false
+                            }
+                        },
                     onClick = {
                         android.util.Log.i("NeonFilm", "coming up: open ${u.title} (${u.kind})")
                         val c = u.channelId
                         if (c != null) onTune(c) else onOpen(u)
-                    },
-                    onHold = if (u.kind == OsUpcoming.Kind.OUT) null else ({
-                        android.util.Log.i("NeonFilm", "coming up: cancel ${u.title} (${u.kind})")
-                        onCancel(u)
-                    })
+                    }
                 )
             }
         }
@@ -213,9 +261,10 @@ private fun ComingUpTile(
     u: OsUpcoming,
     whenWords: String,
     first: Boolean,
+    /** Held: it goes when the key comes up. */
+    dimmed: Boolean,
     modifier: Modifier,
-    onClick: () -> Unit,
-    onHold: (() -> Unit)?
+    onClick: () -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -223,8 +272,6 @@ private fun ComingUpTile(
     val plate by animateColorAsState(if (focused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f), label = "comingPlate")
     val ink = if (focused) Color(0xFF0A1426) else Color.White
     val shape = RoundedCornerShape(14.dp)
-    // (a hold some 0.8 s, the key's repeats begun: the tile's action taken back, once per hold)
-    var held by remember { mutableIntStateOf(0) }
     Box(
         modifier
             // (room kept for the lift, so the tiles beside it move aside and every gap stays
@@ -241,23 +288,11 @@ private fun ComingUpTile(
             .height(96.dp)
             .graphicsLayer {
                 scaleX = lift; scaleY = lift
+                alpha = if (dimmed) 0.35f else 1f
                 if (first) transformOrigin = TransformOrigin(0f, 0.5f)
             }
             .background(plate, shape)
             .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.14f), shape)
-            .then(if (onHold == null) Modifier else Modifier.onPreviewKeyEvent { e ->
-                val n = e.nativeKeyEvent
-                val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
-                when {
-                    !ok -> false
-                    n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount >= 6 -> {
-                        if (held == 0) { held = 1; onHold() }
-                        true
-                    }
-                    n.action == android.view.KeyEvent.ACTION_UP && held != 0 -> { held = 0; true }
-                    else -> false
-                }
-            })
             .clickable(interactionSource = source, indication = null) { onClick() }
             .focusable(interactionSource = source)
             .padding(horizontal = 16.dp, vertical = 12.dp)

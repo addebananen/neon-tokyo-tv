@@ -727,7 +727,7 @@ class YtModel(private val scope: CoroutineScope) {
         // reload: function critic round 10 found the row a visit behind)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             // (later changes only: the first value comes while this model is still being made)
-            MusicListens.changes.drop(1).collect { listenAgainNow(); libraryNow() }
+            MusicListens.changes.drop(1).collect { listenAgainNow(); libraryAnew() }
         }
         // (the way back to the music comes and goes as it stops and plays)
         if (com.lumera.app.os.NeonOs.active) scope.launch { YtSession.offer.drop(1).collect { listenAgainNow() } }
@@ -743,7 +743,7 @@ class YtModel(private val scope: CoroutineScope) {
         }
         // (a video kept in this TV's Watch later or liked here: in the Library at once)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
-            YtLocalLists.changes.drop(1).collect { libraryNow(); if (YtEngine.account.value == null) songListsNow() }
+            YtLocalLists.changes.drop(1).collect { libraryAnew(); if (YtEngine.account.value == null) songListsNow() }
         }
         // (a video watched here: in the Library's history and Home's Continue watching at once,
         // not at the tab's next reload twenty minutes on: function critic round 19)
@@ -763,7 +763,7 @@ class YtModel(private val scope: CoroutineScope) {
                 val rows = homeExtras.value.because.isNotEmpty()
                 if (if (gone) rows else !rows && android.os.SystemClock.uptimeMillis() - becauseAt > 5 * 60_000L) becauseNow()
                 if (YtEngine.account.value != null) return@collect
-                libraryNow(); homeExtras.update { it.copy(resume = localResume()) }
+                libraryAnew(); homeExtras.update { it.copy(resume = localResume()) }
                 seriesNow()
             }
         }
@@ -2266,7 +2266,7 @@ class YtModel(private val scope: CoroutineScope) {
      * Neon Tokyo OS, signed out: the library this TV keeps: the videos begun here, the lists saved
      * here, the songs liked here and what was heard here (function critic rounds 17 and 18).
      */
-    private fun localRows(): List<YtRow> = buildList {
+    private fun localRows(artists: YtRow? = MusicListens.artistsRow()): List<YtRow> = buildList {
         // (all the TV keeps, not its first 40: function critic round 21)
         // (each with the day it was watched; its page falls into those days)
         OwnSearch.dated(LocalResume.history(200)).takeIf { it.isNotEmpty() }?.let { add(YtRow(osEn("Historik på TV:n", "History on this TV"), it, null, 0)) }
@@ -2278,7 +2278,7 @@ class YtModel(private val scope: CoroutineScope) {
         // (whole, not the music tab's newest few: the row's See all shows all of it; function critic round 23)
         MusicListens.likedRow(Int.MAX_VALUE)?.let { add(it) }
         MusicListens.row(Int.MAX_VALUE)?.let { add(it.copy(title = osEn("Spelat på TV:n", "Played on this TV"))) }
-        MusicListens.artistsRow()?.let { add(it) }
+        artists?.let { add(it) }
         // (what was turned down or disliked here, last, to be let back from its card's menu:
         // function critic round 22)
         turnedDownRow()?.let { add(it) }
@@ -2323,8 +2323,17 @@ class YtModel(private val scope: CoroutineScope) {
             // (two of the account's lists may share a name: the one asked for)
             ?: library.value.rows.firstOrNull { it.title == title && it.type == type && (list == null || it.list == list) }
 
+    /**
+     * [libraryNow] with the artists played most counted off the main thread first: a year's diary of
+     * plays (twelve thousand) was gone through there at every song (the speed critic, round 21).
+     */
+    private suspend fun libraryAnew() {
+        if (!com.lumera.app.os.NeonOs.active || library.value.loadedAt == 0L) return
+        libraryNow(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { MusicListens.artistsRow() }.getOrNull() })
+    }
+
     /** Neon Tokyo OS, signed out: the library's rows of this TV's own made again at once, after a save, a like or a play. */
-    private fun libraryNow() {
+    private fun libraryNow(artists: YtRow?) {
         if (!com.lumera.app.os.NeonOs.active) return
         val f = library.value
         if (f.loading || f.loadedAt == 0L) return
@@ -2354,7 +2363,6 @@ class YtModel(private val scope: CoroutineScope) {
                 n >= 0 -> rows.removeAt(n)
                 no != null -> rows.add(afterPlaylists(rows), no)
             }
-            val artists = MusicListens.artistsRow()
             val a = rows.indexOfFirst { it.type == YtLocalLists.ARTISTS_TYPE }
             when {
                 a >= 0 && artists != null -> rows[a] = artists
@@ -2365,7 +2373,7 @@ class YtModel(private val scope: CoroutineScope) {
             library.value = f.copy(rows = rows)
             return
         }
-        val local = localRows()
+        val local = localRows(artists)
         // (what was just watched moves in its rows, Watch later's to the end: the card one comes back
         // to stays where it was till the next look, unless it was taken out)
         val (seat, card) = held()
