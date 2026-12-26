@@ -1082,6 +1082,9 @@ PY
     sleep 6
     pshot "reenter-$1-playing"
     adb shell input keyevent HOME; sleep "$2"
+    # (the TV drops an app in the background when memory runs short: the task stays, and the app
+    # comes back from its saved state in a new process)
+    if [ "${3:-}" = kill ]; then adb shell am kill "$PKG"; sleep 2; adb shell pidof "$PKG" > "$OUT/reenter-$1-pid.txt" 2>&1; fi
     pshot "reenter-$1-home"
     adb shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -f 0x10200000 -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
     sleep 8
@@ -1108,6 +1111,7 @@ PY
   # (with the system's animations on, as on the TV: the app's intro plays again after 2 min away,
   # and the emulator runs with them off)
   adb shell settings put global animator_duration_scale 1
+  reenter killed 6 kill
   reenter soon 4
   reenter later 130
   adb shell settings put global animator_duration_scale 0
