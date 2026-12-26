@@ -1,0 +1,8 @@
+--------- beginning of main
+12-26 09:43:05.767  3353  3436 I OsRest  : screensaver is Neon's (was com.google.android.deskclock/com.android.deskclock.Screensaver)
+12-26 09:46:48.607  3353  3353 I OsRest  : screensaver after 1 hour
+3600000
+1
+12-26 09:43:05.767  3353  3436 I OsRest  : screensaver is Neon's (was com.google.android.deskclock/com.android.deskclock.Screensaver)
+12-26 09:46:48.607  3353  3353 I OsRest  : screensaver after 1 hour
+12-26 09:47:38.342  3353  3353 I OsRest  : screensaver after Never
