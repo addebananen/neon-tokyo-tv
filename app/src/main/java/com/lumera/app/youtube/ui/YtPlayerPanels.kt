@@ -102,7 +102,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
     val local = com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && video != null
     var slots by remember(videoId) { mutableStateOf<List<YtPlaylistSlot>?>(null) }
     val scope = rememberCoroutineScope()
-    // (Neon Tokyo OS: "New playlist", named with the TV's keyboard: function critic round 14
+    // (Neon Tokyo OS: "New playlist", named here: function critic round 14
     // found a song could go only into a list that already existed)
     var naming by remember(videoId) { mutableStateOf(false) }
     var asked by remember(videoId) { mutableStateOf(0) }
@@ -127,7 +127,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
         android.util.Log.i("NeonYouTube", "playlists for $videoId: ${got?.size ?: "no answer"}")
     }
     if (naming && com.lumera.app.os.NeonOs.active) {
-        NewPlaylistSheet(active, music = com.lumera.app.youtube.YtPlayback.state.value.let { it.songMode && it.video?.id == videoId } || video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music, local = local, onDone = { name ->
+        NewPlaylistSheet(active, video ?: com.lumera.app.youtube.YtPlayback.state.value.video?.takeIf { it.id == videoId }, music = com.lumera.app.youtube.YtPlayback.state.value.let { it.songMode && it.video?.id == videoId } || video?.kind == com.lumera.app.youtube.YtVideo.Kind.Music, local = local, onDone = { name ->
             naming = false
             if (name != null && local) {
                 made = if (com.lumera.app.youtube.YtLocalLists.newList(name, video) != null) "\u2713 Made on this TV"
@@ -174,19 +174,14 @@ private const val NEW_PLAYLIST = -2
 private const val RETRY_PLAYLISTS = -3
 
 /**
- * Neon Tokyo OS: a new playlist's name, typed with the TV's own keyboard (it opens as the field
- * takes the focus); OK on Create, or the keyboard's Done, makes it. [onDone] null: left unmade.
+ * Neon Tokyo OS: a new playlist's name, typed on the search's keys or taken ready made; Create makes
+ * it, with [video] in it first. [onDone] null: left unmade.
  */
 @Composable
-private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, local: Boolean = false, onDone: (String?) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    // (one press makes one playlist: a second OK while YouTube answers made two; function critic round 16)
-    var sent by remember { mutableStateOf(false) }
-    val field = remember { FocusRequester() }
+private fun NewPlaylistSheet(active: Boolean, video: com.lumera.app.youtube.YtVideo?, music: Boolean = true, local: Boolean = false, onDone: (String?) -> Unit) {
     // (Back leaves the name unmade and the list shows again, not the whole menu closed)
     androidx.activity.compose.BackHandler(enabled = active) { onDone(null) }
-    LaunchedEffect(active) { if (active) { delay(120); runCatching { field.requestFocus() } } }
-    val make = { if (name.isNotBlank() && !sent) { sent = true; onDone(name.trim().take(150)) } }
+    val ideas = remember { nameIdeas(video, music) }
     Column(
         Modifier
             .padding(end = 55.dp, bottom = 36.dp)
@@ -197,34 +192,11 @@ private fun NewPlaylistSheet(active: Boolean, music: Boolean = true, local: Bool
             .padding(horizontal = 22.dp, vertical = 16.dp)
     ) {
         Text("\u2039  NEW PLAYLIST", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 12.dp))
-        var typing by remember { mutableStateOf(false) }
-        androidx.compose.foundation.text.BasicTextField(
-            value = name, onValueChange = { name = it.take(150) }, singleLine = true,
-            textStyle = Yt.body(17.sp, Yt.Text, FontWeight.Medium),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(Yt.Red),
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { make() }),
-            modifier = Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { typing = it.isFocused },
-            decorationBox = { inner ->
-                Box(
-                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = if (typing) 0.14f else 0.08f))
-                        .border(if (typing) 2.dp else 1.dp, Color.White.copy(alpha = if (typing) 0.7f else 0.16f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (name.isEmpty()) Text("Name it", style = Yt.body(17.sp, Yt.Muted))
-                    inner()
-                }
-            }
+        NameTyping(
+            "", done = "Create", hint = "Name it", active = active, ideas = ideas, onDone = onDone,
+            note = if (local) (if (music) "Kept on this TV. The song goes in first." else "Kept on this TV. The video goes in first.")
+                else if (music) "Private, on your account. The song goes in first." else "Private, on your account. The video goes in first."
         )
-        Text(
-            if (local) (if (music) "Kept on this TV. The song goes in first." else "Kept on this TV. The video goes in first.")
-            else if (music) "Private, on your account. The song goes in first." else "Private, on your account. The video goes in first.", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 8.dp, bottom = 14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextChip("Create", lit = name.isNotBlank()) { make() }
-            TextChip("Cancel") { onDone(null) }
-        }
     }
 }
 

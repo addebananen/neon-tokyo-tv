@@ -1515,47 +1515,18 @@ internal fun RenameOver(model: YtModel, onDone: () -> Unit) {
 /** Neon Tokyo OS: a TV playlist's new name, typed over its page (OK on Done, Back leaves it as it was). */
 @Composable
 private fun RenameSheet(was: String, onDone: (String?) -> Unit) {
-    var name by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(was, androidx.compose.ui.text.TextRange(was.length))) }
-    val field = remember { FocusRequester() }
-    val doneChip = remember { FocusRequester() }
-    var typing by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler { onDone(null) }
-    LaunchedEffect(Unit) { delay(120); runCatching { field.requestFocus() } }
-    val done = { if (name.text.isNotBlank()) onDone(name.text.trim().take(150)) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
         Column(
             Modifier
-                .width(480.dp)
+                .width(440.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Yt.Panel)
                 .border(1.dp, Yt.Line, RoundedCornerShape(24.dp))
                 .padding(horizontal = 24.dp, vertical = 20.dp)
         ) {
             Text("RENAME PLAYLIST", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 12.dp))
-            androidx.compose.foundation.text.BasicTextField(
-                value = name, onValueChange = { name = it.copy(text = it.text.take(150)) }, singleLine = true,
-                textStyle = Yt.body(17.sp, Yt.Text, androidx.compose.ui.text.font.FontWeight.Medium),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(Yt.Red),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }),
-                // (the arrows stay on the sheet: they went on to the page under it)
-                modifier = Modifier.fillMaxWidth().focusRequester(field)
-                    .focusProperties { up = FocusRequester.Cancel; left = FocusRequester.Cancel; right = FocusRequester.Cancel; down = doneChip }
-                    .onFocusChanged { typing = it.isFocused },
-                decorationBox = { inner ->
-                    Box(
-                        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = if (typing) 0.14f else 0.08f))
-                            .border(if (typing) 2.dp else 1.dp, Color.White.copy(alpha = if (typing) 0.7f else 0.16f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) { inner() }
-                }
-            )
-            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextChip("Done", lit = name.text.isNotBlank(), modifier = Modifier.focusRequester(doneChip).focusProperties { up = field; left = FocusRequester.Cancel; down = FocusRequester.Cancel }) { done() }
-                TextChip("Cancel", modifier = Modifier.focusProperties { up = field; right = FocusRequester.Cancel; down = FocusRequester.Cancel }) { onDone(null) }
-            }
+            NameTyping(was, done = "Done", hint = "Playlist name", onDone = onDone)
         }
     }
 }

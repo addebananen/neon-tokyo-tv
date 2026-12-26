@@ -670,7 +670,8 @@ class YouTubeActivity : ComponentActivity() {
         val place = com.lumera.app.youtube.ui.YtCardMenu.place
         // (Neon Tokyo OS: a show taken out of Your series is gone before the focus goes back to it)
         if (NeonOs.active && action == com.lumera.app.youtube.ui.CardAction.Forget && video.id.startsWith(YtShows.CARD)) { YtShows.letGo(video.id); model.showsChanged(video.id) }
-        closeCardMenu()
+        // (a new name typed over the page: the field takes the focus, the card has it back after)
+        if (action == com.lumera.app.youtube.ui.CardAction.RenameList) com.lumera.app.youtube.ui.YtCardMenu.close() else closeCardMenu()
         // (Neon Tokyo OS: a show followed here, from its card in Your series)
         if (NeonOs.active && video.id.startsWith(YtShows.CARD)) {
             val show = YtShows.now().firstOrNull { it.id == video.id }

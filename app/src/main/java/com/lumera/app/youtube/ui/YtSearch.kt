@@ -217,7 +217,8 @@ fun YtSearch(
         runSearch(t)
     }
     // Neon Tokyo OS: the phone's keyboard types into the search while it shows (its Go searches)
-    com.lumera.app.remote_input.phone.PhoneTypes(query, hint = if (channel != null) "Search ${channel.title}" else "Search YouTube", app = "YouTube", onSubmit = { go(query) }) { setQuery(it) }
+    // (and again once a playlist's name, typed over the page, has been the one to take the words)
+    androidx.compose.runtime.key(YtNaming.closed) { com.lumera.app.remote_input.phone.PhoneTypes(query, hint = if (channel != null) "Search ${channel.title}" else "Search YouTube", app = "YouTube", onSubmit = { go(query) }) { setQuery(it) } }
     val haveResults = results.rows.isNotEmpty() && !results.loading
     LaunchedEffect(haveResults, landOnResults) {
         if (haveResults && landOnResults) {
@@ -638,13 +639,13 @@ private fun SearchKeyboard(
     }
 }
 
-private val LETTERS = listOf(
+internal val LETTERS = listOf(
     "a", "b", "c", "d", "e", "f", "g", "h",
     "i", "j", "k", "l", "m", "n", "o", "p",
     "q", "r", "s", "t", "u", "v", "w", "x",
     "y", "z", "å", "ä", "ö", "-", "'", "&"
 )
-private val SYMBOLS = listOf(
+internal val SYMBOLS = listOf(
     "1", "2", "3", "4", "5", "6", "7", "8",
     "9", "0", ".", ",", "?", "!", ":", "/",
     "(", ")", "#", "@", "+", "\"", "*", "%",
@@ -652,7 +653,7 @@ private val SYMBOLS = listOf(
 )
 
 @Composable
-private fun RowScope.KbKey(
+internal fun RowScope.KbKey(
     text: String?,
     requester: FocusRequester,
     onFocus: () -> Unit,
@@ -660,6 +661,10 @@ private fun RowScope.KbKey(
     label: String? = null,
     weight: Float = 1f,
     small: Boolean = false,
+    /** Neon Tokyo OS: a key that is on (the capital letter's) */
+    lit: Boolean = false,
+    /** Neon Tokyo OS: where the arrows stop (focusProperties) */
+    edge: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -675,8 +680,9 @@ private fun RowScope.KbKey(
                 if (f > 0.01f) drawRoundRect(Yt.Glow, topLeft = androidx.compose.ui.geometry.Offset(-3.dp.toPx(), -3.dp.toPx()),
                     size = androidx.compose.ui.geometry.Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
                     cornerRadius = CornerRadius(11.dp.toPx()), alpha = 0.30f * f)
-                drawRoundRect(lerp(Color.White.copy(alpha = 0.08f), Yt.GlowCore, f), cornerRadius = r)
+                drawRoundRect(lerp(Color.White.copy(alpha = if (lit) 0.26f else 0.08f), Yt.GlowCore, f), cornerRadius = r)
             }
+            .then(edge)
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),

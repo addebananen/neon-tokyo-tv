@@ -1313,8 +1313,11 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yt_log | grep "card menu rows: " | tail -n 1 | grep -qi "watched" || echo "::warning::An episode's menu on its show's page offered no way to say it was seen ($(yt_log | grep "card menu rows: " | tail -n 1 | cut -c1-200))"
   adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
   sleep 9
+  bwb=$(yt_log | grep -c "because you watched: " || true)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez show_one true > /dev/null 2>&1
   sleep 6
+  # (the videos' own suggestions are asked of YouTube: a slow test machine had no answer yet; run 778)
+  for i in $(seq 1 20); do [ "$(yt_log | grep -c "because you watched: " || true)" -gt "${bwb:-0}" ] && break; sleep 1; done
   # (one row down at a time: whether Continue watching stands over them differs from run to run)
   key DPAD_DOWN; sleep 2
   yshot yt-home-rows-1
@@ -2345,7 +2348,8 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
       yshot yt-in-rename
       [ "$(yt_log | grep -c "focus: nothing had it" || true)" -gt "$n" ] && echo "::warning::The page under it took the focus from the playlist's new name"
       key 66; sleep 2.5
-      yt_log | grep -q "has another name" || { key DPAD_DOWN; sleep 0.5; key DPAD_CENTER; sleep 2; }
+      # (a real keyboard's Enter is Done; and Done itself, under the five rows of keys)
+      yt_log | grep -q "has another name" || { for i in 1 2 3 4 5; do quick DPAD_DOWN; done; key DPAD_CENTER; sleep 2; }
       yt_log | grep -q "has another name" || echo "::warning::A playlist could not be given another name from its card"
       yshot yt-in-renamed
       card_menu "Delete the playlist" 3 DPAD_RIGHT || echo "::warning::The playlist's card had not the focus after its new name"
@@ -2382,6 +2386,22 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     fi
   else
     echo "::warning::The account's Watch later offered no way out of it ($(menu_rows | cut -c1-200))"
+  fi
+  # (a new playlist from a card: its name typed on the OS's own keys, or one of the names ready)
+  if card_menu "Save to playlist" 3 && menu_pick "Save to playlist"; then
+    key DPAD_CENTER; sleep 3
+    for i in 1 2 3 4 5 6 7 8 9; do quick DPAD_DOWN; done
+    key DPAD_CENTER; sleep 1.2
+    key DPAD_CENTER; key DPAD_RIGHT; key DPAD_CENTER; sleep 0.6
+    yshot yt-in-new-list-typed
+    key DPAD_UP; sleep 0.4; key DPAD_CENTER; sleep 0.8
+    yshot yt-in-new-list
+    key DPAD_CENTER; sleep 3
+    yshot yt-in-new-list-made
+    yt_log | grep -q 'new playlist ".*" with .*: made' || echo "::warning::A new playlist could not be made from a card's Save to playlist"
+    key BACK; sleep 1
+  else
+    echo "::warning::A video of the account's library offered no Save to playlist ($(menu_rows | cut -c1-200))"
   fi
   # (YouTube says no: the card stays, and it is said)
   yta --es account_test "'Mira Vale'" --ez account_refuses true; sleep 1.5
@@ -2452,7 +2472,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
 else
   echo "::warning::The account made for the test never came ($(yt_log | grep "stand-in account" | tail -n 1 | cut -c1-200))"
 fi
-yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched|move in: " | tail -n 90 > "$OUT/yt-in.txt" 2>&1 || true
+yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched|move in: |new playlist |has another name" | tail -n 90 > "$OUT/yt-in.txt" 2>&1 || true
 fi
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 [ -n "${YT_LIVE_PID:-}" ] && { kill "$YT_LIVE_PID" 2> /dev/null; rm -f "$YT_LIVE"; }

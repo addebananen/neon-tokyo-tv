@@ -1836,15 +1836,18 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         } else Text(osEn("YouTube väljer nästa låt åt dig", "YouTube picks the next song for you"), style = Yt.body(14.sp, Yt.Muted))
         return
     }
+    // Neon Tokyo OS: a party's last round: what is queued is all that comes, and then it is over
+    val round = NeonOs.active && YtParty.info.collectAsState().value?.last == true
     if (now.queued == 0) {
         // OS: one short line, which the pane's width never breaks
-        if (NeonOs.active) CutText("Add songs with Search & queue", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+        if (NeonOs.active) CutText(if (round) "Last round: one more song each" else "Add songs with Search & queue", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
         else Text(osEn("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", "Press Search & queue to add songs while the music plays"), style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
     }
     // (Neon Tokyo OS: with Repeat all, the songs queued go round and YouTube's never come: they
     // are not listed under "Then YouTube plays"; function critic round 18, m-123)
-    val looping = NeonOs.active && now.repeat == com.lumera.app.youtube.YtRepeat.All && now.queued > 0
-    val shown = (if (looping) now.upNext.take(now.queued) else now.upNext).take(60).distinctBy { it.id }
+    val looping = NeonOs.active && !round && now.repeat == com.lumera.app.youtube.YtRepeat.All && now.queued > 0
+    val ends = round && now.queued > 0
+    val shown = (if (looping || ends) now.upNext.take(now.queued) else now.upNext).take(60).distinctBy { it.id }
     val has by YtPlayback.awayHas.collectAsState()
     if (NeonOs.active) {
         // Neon Tokyo OS: a list that showed its top shows the new top after a shuffle or a move
@@ -1890,7 +1893,14 @@ private fun QueueList(now: YtNowPlaying, first: FocusRequester, list: androidx.c
         }
         // (Neon Tokyo OS: with nothing yet after the queue, what will come after it said under it,
         // not empty glass: the phone says "Then YouTube plays"; looks critic round 40, m-129/m-131)
-        if (NeonOs.active && !looping && now.queued > 0 && now.upNext.size <= now.queued) item(key = "then") {
+        if (ends) item(key = "round") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 4.dp)) {
+                Icon(Icons.Rounded.Celebration, null, tint = Yt.Muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Last round: the party ends after these", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (NeonOs.active && !looping && !ends && now.queued > 0 && now.upNext.size <= now.queued) item(key = "then") {
             Column(Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp)) {
                 Text("THEN YOUTUBE PLAYS", style = YtType.eyebrow(11.sp, Yt.Muted))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
