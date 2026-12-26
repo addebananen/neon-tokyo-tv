@@ -77,25 +77,31 @@ internal fun YtHandScreen(model: YtModel, onPlay: (YtVideo) -> Unit) {
                 delay(80)
             }
         }
-        Column(Modifier.fillMaxSize().padding(start = YtPageGutter, end = YtPageGutter, top = 44.dp).onFocusChanged { held = it.hasFocus }) {
+        Column(Modifier.fillMaxSize().padding(start = YtPageGutter, end = YtPageGutter, top = 64.dp).onFocusChanged { held = it.hasFocus }) {
             SectionTitle("Three to choose from", "PLAY SOMETHING")
             Spacer(Modifier.height(22.dp))
+            // (back from the one that was picked, it has the focus again: critic, 26 Dec, round 3)
+            val from = remember(hand.deal) { hand.up.indexOfFirst { it.id == hand.picked }.coerceAtLeast(0) }
             key(hand.deal) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     hand.up.forEachIndexed { i, v ->
                         HandCard(
                             v, hand.why[v.id].orEmpty(), i,
                             Modifier.weight(1f)
-                                .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                                .then(if (i == from) Modifier.focusRequester(first) else Modifier)
                                 .then(if (i == hand.up.lastIndex) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
-                        ) { onPlay(v) }
+                        ) { hand.picked = v.id; onPlay(v) }
                     }
                 }
             }
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextChip("Deal again", icon = Icons.Rounded.Shuffle) { if (!model.deal()) model.toast("Nothing more to deal just now") }
-                TextChip("Play them all  \u00B7  ${HomeLead.dealt(hand.run)}", icon = Icons.Rounded.PlayArrow, modifier = Modifier.focusProperties { right = FocusRequester.Cancel }) { onPlay(hand.up.first()) }
+                // (what is put away for later is an evening too, and was never offered as one)
+                val waits = remember(hand.deal) { model.waiting().size >= YtModel.Hand.UP }
+                if (hand.later) TextChip("From everything") { if (!model.deal(anew = true)) model.toast("Nothing more to deal just now") }
+                else if (waits) TextChip("From Watch later") { if (!model.dealLater()) model.toast("Nothing more in Watch later just now") }
+                TextChip(HomeLead.runs(hand.run), icon = Icons.Rounded.PlayArrow, modifier = Modifier.focusProperties { right = FocusRequester.Cancel }) { hand.picked = hand.up.first().id; onPlay(hand.up.first()) }
             }
         }
     }
@@ -148,15 +154,19 @@ private fun HandCard(v: YtVideo, why: String, place: Int, modifier: Modifier, on
                 // (YouTube's grey "no picture" is 120 x 90: the next still)
                 onSuccess = { s -> picKey[0] = s.result.memoryCacheKey; if (s.result.drawable.intrinsicWidth == 120 && tried < stills.lastIndex) tried++ }
             )
+            MovingStill(v, focused)
             if (v.durationMs > 0) Pill(formatDuration(v.durationMs), Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
+            if (v.watchedPercent in 1..94) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x59FFFFFF))) {
+                Box(Modifier.fillMaxWidth(v.watchedPercent / 100f).height(3.dp).background(Yt.Red))
+            }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(why, style = Yt.body(12.5.sp, Yt.Text.copy(alpha = 0.72f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(why, style = Yt.body(15.sp, Yt.Text.copy(alpha = 0.78f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                remember(v.title) { playerTitle(v.title) }, style = Yt.body(17.sp, Yt.Text, FontWeight.SemiBold).copy(lineHeight = 22.sp),
+                remember(v.title) { playerTitle(v.title) }, style = Yt.body(20.sp, Yt.Text, FontWeight.SemiBold).copy(lineHeight = 25.sp),
                 minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
             )
-            Text(remember(v) { HomeLead.line(v) }, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+            Text(remember(v) { HomeLead.brief(v) }, style = Yt.body(15.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }

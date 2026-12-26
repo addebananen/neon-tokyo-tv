@@ -297,13 +297,13 @@ object YtEngine {
     // (read straight from the feed, not through the engine's RSS service: that one checks the feed
     // against the channel's own browse, the very call that had not answered, and timed out with
     // it; function critic round 11)
-    suspend fun channelUploads(channelId: String): YtRow? = io {
+    suspend fun channelUploads(channelId: String, /** its Shorts too, marked as such */ shorts: Boolean = false): YtRow? = io {
         runCatching {
             val c = java.net.URL("https://www.youtube.com/feeds/videos.xml?channel_id=" + java.net.URLEncoder.encode(channelId, "UTF-8")).openConnection() as java.net.HttpURLConnection
             c.connectTimeout = 8_000; c.readTimeout = 8_000
             try {
                 if (c.responseCode != 200) { Log.w(TAG, "channel feed $channelId: HTTP ${c.responseCode}"); null }
-                else c.inputStream.use { feedVideos(it) }
+                else c.inputStream.use { feedVideos(it, shorts = shorts) }
             } finally { c.disconnect() }
         }.onFailure { Log.w(TAG, "channel feed $channelId failed", it) }.getOrNull()
             ?.takeIf { it.isNotEmpty() }
@@ -332,7 +332,7 @@ object YtEngine {
             val f = named[v.id] ?: return@map v
             if (f.durationMs <= 0L && !f.isLive && !f.isUpcoming) return@map v
             told++
-            v.copy(durationMs = f.durationMs, isLive = f.isLive, isUpcoming = f.isUpcoming, badge = f.badge ?: v.badge)
+            v.copy(durationMs = f.durationMs, isLive = f.isLive, isUpcoming = f.isUpcoming, badge = f.badge ?: v.badge, subtitle = if (f.isUpcoming && f.subtitle.isNotBlank()) f.subtitle else v.subtitle)
         }
         Log.i("NeonYouTube", "channel $channelId: lengths for $told of ${feed.items.size} feed uploads from its list")
         return if (told == 0) null else feed.copy(items = items)
@@ -341,8 +341,8 @@ object YtEngine {
     /** Neon Tokyo OS: when each video read from a channel's feed came out, for lists that mix channels by date. */
     internal val publishedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    /** Neon Tokyo OS: the videos of a channel's Atom feed, newest first (its Shorts left out). */
-    internal fun feedVideos(input: java.io.InputStream, now: Long = System.currentTimeMillis()): List<YtVideo> {
+    /** Neon Tokyo OS: the videos of a channel's Atom feed, newest first (its Shorts left out, or with [shorts] marked as such). */
+    internal fun feedVideos(input: java.io.InputStream, now: Long = System.currentTimeMillis(), shorts: Boolean = false): List<YtVideo> {
         val p = android.util.Xml.newPullParser()
         p.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         p.setInput(input, "UTF-8")
@@ -375,7 +375,8 @@ object YtEngine {
                         "author" -> inAuthor = false
                         "entry" -> {
                             inEntry = false
-                            if (id.isNotEmpty() && "/shorts/" !in link) {
+                            val short = "/shorts/" in link
+                            if (id.isNotEmpty() && (shorts || !short)) {
                                 val at = runCatching { java.time.OffsetDateTime.parse(published).toInstant().toEpochMilli() }.getOrNull()
                                 if (at != null) {
                                     publishedAt[id] = at
@@ -384,7 +385,7 @@ object YtEngine {
                                     if (publishedAt.size > 2_000) publishedAt.entries.sortedBy { it.value }.take(500).forEach { e -> publishedAt.remove(e.key, e.value) }
                                 }
                                 val meta = listOfNotNull(author.takeIf { it.isNotBlank() }, views.takeIf { it >= 0 }?.let { feedCount(it) + " views" }, at?.let { feedAge(now - it) }).joinToString(" \u00B7 ")
-                                out += YtVideo(id, title, meta, author, channel, thumb ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg", 0, null, 0, false, false, false, YtVideo.Kind.Video, null, -1, null)
+                                out += YtVideo(id, title, meta, author, channel, thumb ?: "https://i.ytimg.com/vi/$id/mqdefault.jpg", 0, null, 0, false, false, short, YtVideo.Kind.Video, null, -1, null)
                             }
                         }
                     }

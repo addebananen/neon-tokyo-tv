@@ -73,6 +73,7 @@ class OwnSearchTest {
         assertEquals(all.map { it.id }, ids(""))
         // (one watched on a phone, its time not known, is as new as the next that is)
         assertEquals(listOf("a", "b", "tv"), ids("", OwnSearch.Past.Week))
+        assertEquals(listOf("c"), ids("", OwnSearch.Past.LastWeek))
         assertEquals(listOf("c"), ids("harbour", OwnSearch.Past.Half))
         assertEquals(listOf("c"), ids("", OwnSearch.Past.Long))
         assertEquals(listOf("old"), ids("days old"))

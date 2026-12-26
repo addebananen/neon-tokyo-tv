@@ -174,19 +174,34 @@ internal object HomeLead {
     }
 
     /**
-     * An evening dealt from the page: the channels one follows first in line, then YouTube's rows,
-     * none seen or begun, no songs, four minutes to an hour, one from a channel until the others
-     * have had theirs, and what goes with the last videos watched beside the channels. [order] deals them (a shuffle; the tests' own). [longest]: past an hour only
-     * when that long was asked for ([YtWhen.Time]).
+     * An evening dealt from the page, out of three piles in turn, so any three beside each other are
+     * three answers: somebody one follows, what goes with the last videos watched, something else
+     * (critic, 26 Dec, round 3: with many channels followed, deal after deal was the same kind). None
+     * seen or begun, no songs, four minutes to an hour, one from a channel until the others have had
+     * theirs. [order] deals each pile (a shuffle; the tests' own). [longest]: past an hour only when
+     * that long was asked for ([YtWhen.Time]).
      */
     fun something(rows: List<YtRow>, extras: HomeExtras, seen: (String) -> Boolean, order: (List<YtVideo>) -> List<YtVideo> = { it.shuffled() }, longest: Long = 60 * 60_000L): List<YtVideo> {
         fun fits(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isLive && !v.isUpcoming &&
             v.durationMs in 4 * 60_000L..longest && v.watchedPercent < 5 && !seen(v.id) && !HomeRows.looksLikeMusic(v)
-        val own = extras.subs?.items.orEmpty().filter { fits(it) }.take(8) + extras.because.filter { it.items.isNotEmpty() }.flatMap { r -> r.items.filter { fits(it) }.take(5) }
-        val page = rows.filterNot { HomeRows.isShorts(it) || SONGS.containsMatchIn(it.title) }.take(10).flatMap { r -> r.items.filter { fits(it) }.take(5) }
-        val dealt = (order(own) + order(page)).distinctBy { it.id }
+        val piles = listOf(
+            extras.subs?.items.orEmpty().filter { fits(it) }.take(12),
+            extras.because.flatMap { r -> r.items.filter { fits(it) }.take(6) },
+            rows.filterNot { HomeRows.isShorts(it) || SONGS.containsMatchIn(it.title) }.take(10).flatMap { r -> r.items.filter { fits(it) }.take(5) }
+        ).map { ArrayDeque(order(it.distinctBy { v -> v.id })) }
+        val run = ArrayList<YtVideo>()
         val by = HashMap<String, Int>()
-        return dealt.map { v -> by.merge(v.channelId ?: v.channel, 1, Int::plus)!! to v }.sortedBy { it.first }.map { it.second }.take(15)
+        fun who(v: YtVideo) = v.channelId ?: v.channel
+        while (run.size < 15 && piles.any { it.isNotEmpty() }) for (at in piles.indices) {
+            // (a pile that is out gives its turn to the next that isn't)
+            val pile = (piles.drop(at) + piles.take(at)).firstOrNull { it.isNotEmpty() } ?: break
+            val v = pile.minByOrNull { by[who(it)] ?: 0 } ?: break
+            pile.remove(v)
+            if (run.any { it.id == v.id }) continue
+            by.merge(who(v), 1, Int::plus)
+            run += v
+        }
+        return run.take(15)
     }
 
     /** Why [v] was dealt: whose it is, or the row it came from. */
@@ -200,6 +215,13 @@ internal object HomeLead {
     /** Where [id] stands in the evening dealt, as the player says it over its name. */
     fun place(evening: List<String>, id: String?): String? =
         evening.indexOf(id).takeIf { it >= 0 && evening.size > 1 }?.let { "Play something  \u00B7  ${it + 1} of ${evening.size}" }
+
+    /** "23 min · Red Arcade": what one asks of a card laid out to choose from, how long and whose. */
+    internal fun brief(v: YtVideo): String =
+        listOf(if (v.isLive) "Live now" else if (v.watchedPercent in 1..94) left(v) else lasts(v), named(v.channel).substringBefore(" \u2022 ")).filter { it.isNotBlank() }.joinToString("  \u00B7  ")
+
+    /** "Play 15 in a row · about 4 h": the whole evening dealt, on its button. */
+    internal fun runs(run: List<YtVideo>): String = dealt(run).let { d -> "Play ${run.size} in a row  \u00B7  ${d.substringAfter(", ")}" }
 
     /** "15 videos, about 4 h": what was dealt, said as it begins. */
     fun dealt(run: List<YtVideo>): String {

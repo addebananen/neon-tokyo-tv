@@ -17,6 +17,7 @@ import android.net.Uri
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -1111,7 +1112,7 @@ fun YtPlayerScreen(
         // words as Now Playing's; away while the deck, which has Undo skip, or a panel shows: looks
         // critic round 8 found it top right with the deck's chip bottom left, and over the comments)
         // (and kept away while the end's card shows, never beside it: looks critic round 17, m-99)
-        if (os) SkipToast(now, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 36.dp), hidden = controls || menu != null || browseShown || now.countdown != null, shortWords = true, fromStart = true, onShown = { skipSaid = it })
+        if (os) SkipToast(now, Modifier.align(Alignment.BottomStart).padding(start = 56.dp, bottom = 36.dp), hidden = controls || menu != null || browseShown || now.countdown != null || now.shorts, shortWords = true, fromStart = true, onShown = { skipSaid = it })
         else SkipToast(now, Modifier.align(Alignment.TopEnd).padding(start = 36.dp, end = 36.dp, bottom = 36.dp, top = 36.dp))
         // Neon Tokyo OS: an intro, recap or credits offered for skipping (a key shows the deck, its
         // "Skip intro" first in focus; OK there skips it)
@@ -1124,13 +1125,14 @@ fun YtPlayerScreen(
         // Neon Tokyo OS: a live video's chat at the right, above where the deck comes
         // (in a column of its own beside the picture, clear of the clock and the deck while they show)
         val chat = now.chatKey
-        val column = Modifier.align(Alignment.TopEnd).padding(end = BESIDE_RIGHT, top = if (controls) 92.dp else BESIDE_TOP, bottom = if (controls) BESIDE_FOOT else 36.dp).fillMaxHeight()
+        val column = Modifier.align(Alignment.TopEnd).padding(end = BESIDE_RIGHT, top = BESIDE_TOP, bottom = if (controls) BESIDE_FOOT else 36.dp).fillMaxHeight()
         if (os) BesideTitle(now, chatAside && !controls && !browseShown && menu == null)
         if (os && chat != null && chatShown(now) && !browseShown && menu == null) {
             LiveChat(chat, if (chatAside) column else Modifier.align(Alignment.BottomEnd).padding(end = if (os) 55.dp else 40.dp, bottom = if (controls) 210.dp else if (os) 36.dp else 48.dp), compact = controls && !chatAside, watching = if (chatAside) "" else now.views,
                 replayAt = if (chatIsReplay(now)) ({ player.currentPosition }) else null,
                 // (the player's sheets' own 440 dp: looks critic round 40 counted four panel widths)
-                width = if (chatAside) BESIDE_CHAT else 440.dp, tall = chatAside)
+                // (the time in the chat's own heading while the controls show, so its top stands still)
+                width = if (chatAside) BESIDE_CHAT else 440.dp, tall = chatAside, clock = chatAside && controls)
         }
         // (a live video with its chat on whose details haven't come: the chat's place says so, as the
         // description does, never a bare picture; looks critic round 28, m-102)
@@ -1147,7 +1149,10 @@ fun YtPlayerScreen(
                     .clip(RoundedCornerShape(24.dp)).background(Yt.Panel.copy(alpha = 0.985f))
                     .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp)).padding(horizontal = 22.dp, vertical = 16.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) { LiveChatHead(watching = now.views) }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                    LiveChatHead(watching = if (chatAside) "" else now.views)
+                    if (chatAside && controls) { Spacer(Modifier.weight(1f)); WallClock(16.sp) }
+                }
                 Spacer(Modifier.height(2.dp))
                 // (while it is still coming: the messages to come as quiet shapes, breathing where
                 // they will stand, as Related's rows wait; a lone line in a panel read as an empty
@@ -1631,7 +1636,7 @@ private fun PlayerHead(now: YtNowPlaying, clock: () -> Clock) {
                 // round 44 found nothing saying it was picked, m-120)
                 val dealt = if (os) remember(now.video?.id) { com.lumera.app.youtube.YtPlayback.eveningPlace(now.video?.id) } else null
                 if (dealt != null) Text(dealt.uppercase(), style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.78f)), maxLines = 1, modifier = Modifier.padding(bottom = 3.dp))
-                CutText(if (os) playerTitle(now.title) else now.title, style = YtType.headline(26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
+                CutText(if (os) playerTitle(now.title) else now.title, style = YtType.headline(if (besideChat) 22.sp else 26.sp).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 18f)) else it }, maxLines = if (os) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.graphicsLayer { alpha = titleIn })
                 val meta = listOf(now.channel, now.views, if (os) osDate(now.published) else now.published).map { if (os) it.trim() else it }.filter { it.isNotBlank() }.joinToString(if (os) "  ·  " else "  •  ")
                 // the channel alone is already worth reading: dimmed only a little until the views and date come
                 val metaStyle = Yt.body(15.sp, if (os) Color.White.copy(alpha = 0.92f) else Yt.Muted).let { if (os) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 12f)) else it }
@@ -1649,7 +1654,7 @@ private fun PlayerHead(now: YtNowPlaying, clock: () -> Clock) {
         }
         // Neon Tokyo OS: the title ends well clear of the clock
         if (os) Spacer(Modifier.width(32.dp))
-        WallClock()
+        if (!besideChat) WallClock()
     }
 }
 
@@ -1992,7 +1997,14 @@ private fun ControlDeck(
                 // (Neon Tokyo OS: behind a live video's edge, by how much; whole seconds, so the
                 // words change once a second rather than at every clock read)
                 val liveLabel by remember { derivedStateOf { clock().behindLive.takeIf { it > 20_000 }?.let { "LIVE  ·  −${formatDuration(it)}" } ?: "LIVE" } }
-                Text(if (now.video?.isLive == true) liveLabel else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else if (osDeck) Color.White.copy(alpha = 0.8f) else Yt.Muted).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it }, modifier = Modifier.onSizeChanged { lengthW.intValue = it.width })
+                // (the badge every other LIVE is, not red words on the night, which read at 3:1; how far
+                // behind it stands beside, the badge grey then; looks critic round 66, m-118)
+                if (osDeck && now.video?.isLive == true) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.onSizeChanged { lengthW.intValue = it.width }) {
+                    val behind = liveLabel.substringAfter("·  ", "")
+                    if (behind.isNotEmpty()) Text(behind, style = Yt.body(14.sp, Color.White.copy(alpha = 0.86f)).copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)), modifier = Modifier.padding(end = 10.dp))
+                    Text("LIVE", style = YtType.eyebrow(11.sp, Color.White), modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(if (behind.isEmpty()) Yt.Red else Color(0xCC3A3D48)).padding(horizontal = 7.dp, vertical = 2.dp))
+                }
+                else Text(if (now.video?.isLive == true) liveLabel else shownDur, style = Yt.body(14.sp, if (now.video?.isLive == true) Yt.Red else if (osDeck) Color.White.copy(alpha = 0.8f) else Yt.Muted).let { if (osDeck) it.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 12f)) else it }, modifier = Modifier.onSizeChanged { lengthW.intValue = it.width })
             }
             if (!osDeck) deck()
             if (now.upNext.isNotEmpty() && !osDeck) {
@@ -2016,7 +2028,7 @@ private fun ControlDeck(
 }
 
 @Composable
-private fun WallClock() {
+internal fun WallClock(size: androidx.compose.ui.unit.TextUnit = 22.sp) {
     var time by remember { mutableStateOf("") }
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) {
@@ -2024,7 +2036,7 @@ private fun WallClock() {
         val f = SimpleDateFormat("HH:mm", Locale.getDefault())
         while (true) { time = if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context) else f.format(Date()); delay(15_000) }
     }
-    Text(time, style = YtType.headline(22.sp))
+    Text(time, style = YtType.headline(size))
 }
 
 /**
@@ -2471,6 +2483,8 @@ fun TextChip(
     icon: ImageVector? = null,
     /** Neon Tokyo OS: a move that drops something for good (End party): its words in red */
     danger: Boolean = false,
+    /** Neon Tokyo OS: a chip that opens to its words in focus: true, its [icon] alone now; null: always open */
+    folded: Boolean? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -2483,7 +2497,7 @@ fun TextChip(
     val picked = os && chosen
     val ink = if (os && danger) (if (focused) Color(0xFFB3261E) else Color(0xFFFF7A7A)) else if (focused) Yt.Night else Yt.Text
     Text(
-        if (icon != null) androidx.compose.ui.text.buildAnnotatedString { appendInlineContent("mark", "\u25B8"); append("  "); append(text) } else androidx.compose.ui.text.AnnotatedString(text),
+        if (icon != null) androidx.compose.ui.text.buildAnnotatedString { appendInlineContent("mark", "\u25B8"); if (folded != true) { append("  "); append(text) } } else androidx.compose.ui.text.AnnotatedString(text),
         inlineContent = if (icon != null) mapOf("mark" to androidx.compose.foundation.text.InlineTextContent(
             androidx.compose.ui.text.Placeholder(17.sp, 17.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)
         ) { Icon(icon, null, tint = ink, modifier = Modifier.fillMaxSize()) }) else emptyMap(),
@@ -2497,6 +2511,7 @@ fun TextChip(
             } else Modifier)
             .padding(bottom = 18.dp)
             .graphicsLayer { val s = 1f + 0.06f * f; scaleX = s; scaleY = s }
+            .then(if (folded == null) Modifier else Modifier.animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 500f)))
             .clip(RoundedCornerShape(26.dp))
             // (Neon Tokyo OS: a chip of the moment ("Play next now", "Skip intro") on the same dark
             // glass as the others, set apart by a brighter rim and bolder words: a pale see-through
@@ -2507,7 +2522,7 @@ fun TextChip(
             .then(if (os && !focused) Modifier.border(1.dp, Color.White.copy(alpha = if (picked) 0.26f else if (lit) 0.34f else 0.18f), RoundedCornerShape(26.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = if (folded == true) 13.5.dp else 20.dp, vertical = 12.dp)
     )
 }
 

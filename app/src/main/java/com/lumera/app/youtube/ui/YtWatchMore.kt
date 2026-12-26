@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -264,15 +265,43 @@ internal fun BoxScope.WatchMore(
         val frameW = w * mix(FRAME_BIG, FRAME_SMALL, d)
         val frameH = maxHeight * mix(FRAME_BIG, FRAME_SMALL, d)
         val top = mix(FRAME_TOP_BIG.value, FRAME_TOP_SMALL.value, d).dp
-        NowPlayingInfo(
-            now, pos, dur, compact = d > 0.5f, channelFade = (1f - d * 2f).coerceIn(0f, 1f), depth = d,
-            modifier = Modifier
-                .padding(start = GUTTER, top = top)
-                .width(w - GUTTER - FRAME_RIGHT - frameW - 32.dp)
-                .height(frameH)
-        )
+        // (what plays, until one walks among the cards: then the one in focus stands there, large,
+        // and what plays is the line over it. The page is for choosing, and from a sofa the words
+        // under the cards are small; critic of finding something to watch, 26 Dec, round 3)
+        var card by remember { mutableStateOf<YtVideo?>(null) }
+        var walked by remember { mutableStateOf(false) }
+        CardReading(
+            card, walked, { it.title.isNotBlank() },
+            Modifier.padding(start = GUTTER, top = top).width(w - GUTTER - FRAME_RIGHT - frameW - 32.dp).height(frameH)
+        ) { v ->
+            if (v == null) NowPlayingInfo(
+                now, pos, dur, compact = d > 0.5f, channelFade = (1f - d * 2f).coerceIn(0f, 1f), depth = d,
+                modifier = Modifier.fillMaxSize()
+            ) else CardInfo(v, playerTitle(now.title), pos, dur, bar = now.problem == null)
+        }
         val rowsTop = top + frameH + 14.dp
-        WatchRows(now, homeRows, onDeep, onPick, Modifier.padding(top = rowsTop).fillMaxSize())
+        WatchRows(now, homeRows, onDeep, onPick, { v, f -> if (!f && card != null) walked = true; card = v }, Modifier.padding(top = rowsTop).fillMaxSize())
+    }
+}
+
+/** The card in focus read out where what plays was: its title large, its facts under it, over them what plays now and how far it has come. */
+@Composable
+private fun CardInfo(v: YtVideo, playing: String, pos: () -> Long, dur: () -> Long, bar: Boolean) {
+    val soft = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 12f)
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+        CutText(
+            "Now playing  \u00B7  $playing", style = Yt.body(13.5.sp, Color.White.copy(alpha = 0.74f), androidx.compose.ui.text.font.FontWeight.Medium).copy(shadow = soft),
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        if (bar) { Spacer(Modifier.height(8.dp)); WatchProgress(pos, dur) }
+        Spacer(Modifier.weight(1f))
+        Text(
+            remember(v.title) { playerTitle(v.title) },
+            style = YtType.headline(24.sp).copy(shadow = soft, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+        val facts = remember(v) { com.lumera.app.youtube.HomeLead.facts(v) }
+        if (facts.isNotBlank()) Text(facts, style = Yt.body(15.sp, Color.White.copy(alpha = 0.84f)).copy(shadow = soft), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(10.dp))
     }
 }
 
@@ -412,9 +441,12 @@ private fun WatchRows(
     homeRows: () -> List<YtRow>,
     onDeep: (Boolean) -> Unit,
     onPick: (YtVideo, List<YtVideo>) -> Unit,
+    /** a card in focus, and whether it is the very first */
+    onCard: (YtVideo, Boolean) -> Unit,
     modifier: Modifier
 ) {
     val playingId = now.video?.id
+    val turned by com.lumera.app.youtube.HomeRows.turned.collectAsState()
     // More from the channel, read once per channel (the first row of its page that has videos)
     val fromChannel by produceState<List<YtVideo>>(emptyList(), now.channelId) {
         val id = now.channelId ?: return@produceState
@@ -423,13 +455,13 @@ private fun WatchRows(
                 ?.firstOrNull { r -> r.items.count { it.playable } >= 3 }?.items?.filter { it.playable }
         }.getOrNull().orEmpty()
     }
-    val rows = remember(now.upNext, fromChannel, playingId) {
+    val rows = remember(now.upNext, fromChannel, playingId, turned) {
         buildList {
             val next = now.upNext.filter { it.id != playingId }.take(20)
             if (next.isNotEmpty()) add(MoreRow("next", osEn("Härnäst", "Up next"), next))
             // (signed out, without what was disliked or turned down on this TV: function critic round 21)
             val nope = com.lumera.app.youtube.YtLocalLists.nope()
-            val channel = fromChannel.filter { it.id != playingId && it.id !in nope }.take(20)
+            val channel = fromChannel.filter { it.id != playingId && it.id !in nope && !(com.lumera.app.os.NeonOs.active && it.id in com.lumera.app.youtube.HomeRows.dropped) }.take(20)
             if (channel.isNotEmpty()) add(MoreRow("channel", osEn("Mer från ${now.channel}", "More from ${now.channel}"), channel, own = now.channel))
             // (Neon Tokyo OS: each video once among them all, what is coming and the channel's included)
             val shown = HashSet<String>().apply { playingId?.let { add(it) }; next.forEach { add(it.id) }; channel.forEach { add(it.id) } }
@@ -455,6 +487,13 @@ private fun WatchRows(
             delay(80)
         }
     }
+    // (the card in focus turned down and gone with its row's place: never left with no focus at all)
+    LaunchedEffect(turned) {
+        delay(300)
+        com.lumera.app.youtube.ui.YtCardMenu.shown.first { it == null }
+        delay(120)
+        if (!inside && rows.isNotEmpty()) runCatching { first.requestFocus() }
+    }
     val density = LocalDensity.current
     // The row in focus comes to the top of the rows, as Home's rows do
     // (the card's row name above it stays in view: at 4 dp the "Up next" heading scrolled off, m-74/77)
@@ -479,6 +518,7 @@ private fun WatchRows(
                         row,
                         firstRequester = if (index == 0) first else null,
                         onFocused = { onDeep(index > 0) },
+                        onCard = { i, v -> onCard(v, index == 0 && i == 0) },
                         onPick = { v -> onPick(v, row.items.dropWhile { it != v }.drop(1)) }
                     )
                 }
@@ -489,7 +529,7 @@ private fun WatchRows(
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused: () -> Unit, onPick: (YtVideo) -> Unit) {
+private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused: () -> Unit, onCard: (Int, YtVideo) -> Unit, onPick: (YtVideo) -> Unit) {
     val state = rememberLazyListState()
     var here by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (here) 1f else 0.72f, spring(stiffness = 400f), label = "rowLit")
@@ -520,7 +560,7 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
                 YtCard(
                     v,
                     onClick = { onPick(v) },
-                    onFocused = {},
+                    onFocused = { onCard(i, v) },
                     modifier = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
                 )
             }

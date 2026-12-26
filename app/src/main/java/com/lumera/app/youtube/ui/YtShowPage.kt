@@ -1,5 +1,13 @@
 package com.lumera.app.youtube.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -23,10 +31,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
@@ -39,9 +49,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lumera.app.ui.motion.Glide
 import com.lumera.app.youtube.LocalResume
 import com.lumera.app.youtube.YtModel
 import com.lumera.app.youtube.YtScreen
@@ -105,31 +117,43 @@ internal fun YtShowScreen(
     val called = remember(whole) { YtShows.called(show, whole.items) }
     val names = remember(whole) { whole.items.associate { it.id to YtSeries.ownName(it.title, called) } }
     val titleAs: (YtVideo) -> String? = remember(names) { { v: YtVideo -> names[v.id] } }
+    // (past the first episodes the head is one line: it took the room of a row, and the picture behind
+    // it stood still while the page went by; looks critic round 66)
+    val folded by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 } }
+    val fold by animateFloatAsState(if (folded) 1f else 0f, spring(1f, Glide.PRESS), label = "showHead")
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { moved = true; false }) {
         YtBackground()
         val face = on ?: whole.items.lastOrNull()
+        val heroUp = with(LocalDensity.current) { 262.dp.toPx() }
         if (face != null) {
             var step by remember(face.id) { mutableStateOf(0) }
             // (its sharpest still; one that was never made gives way to the one every video has)
             listOf("maxresdefault", "hq720", "hqdefault").getOrNull(step)?.let { size ->
-                ArtistHero("https://i.ytimg.com/vi/${face.id}/$size.jpg", what = "show", onFail = { step++ }, behind = true) { 0f }
+                ArtistHero("https://i.ytimg.com/vi/${face.id}/$size.jpg", what = "show", onFail = { step++ }, behind = true) { fold * heroUp }
             }
         }
-        Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
-            Column(Modifier.padding(start = YtPageGutter).widthIn(max = 560.dp)) {
-                Text("SERIES", style = YtType.eyebrow(11.sp))
-                Text(called, style = YtType.headline(28.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxSize().padding(top = 44.dp - 20.dp * fold)) {
                 val word = whole.items.firstOrNull()?.let { YtSeries.allWord(it.title).removePrefix("All ") } ?: "episodes"
                 val seen = whole.items.count { it.watchedPercent >= 95 }
-                Text(
-                    listOfNotNull(
+                val facts = listOfNotNull(
                         channel.takeIf { it.isNotEmpty() },
                         if (looking) "Finding the $word\u2026" else "${whole.items.size} ${if (whole.items.size == 1) word.removeSuffix("s") else word}",
                         if (seen > 0 && seen == whole.items.size && !looking) "All seen" else if (seen > 0) "$seen seen" else null
-                    ).joinToString("  \u00B7  "),
-                    style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
-                )
-            }
+                    ).joinToString("  \u00B7  ")
+                AnimatedContent(
+                    folded, modifier = Modifier.padding(start = YtPageGutter, end = YtPageGutter),
+                    transitionSpec = { fadeIn(tween(200, 60)) togetherWith fadeOut(tween(110)) using SizeTransform(clip = false) { _, _ -> spring(1f, Glide.PRESS) } }, label = "showName"
+                ) { small ->
+                    if (small) Row(verticalAlignment = Alignment.Bottom) {
+                        Text(called, style = YtType.headline(20.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline())
+                        Text(facts, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(start = 18.dp).alignByBaseline())
+                    }
+                    else Column(Modifier.widthIn(max = 560.dp)) {
+                        Text("SERIES", style = YtType.eyebrow(11.sp))
+                        Text(called, style = YtType.headline(28.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(facts, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
             Row(Modifier.padding(start = YtPageGutter, top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val first = whole.items.firstOrNull()
                 // (one button whatever it says, so the focus stays on it as the last episode ends)
@@ -150,7 +174,8 @@ internal fun YtShowScreen(
                 }
             }
             CompositionLocalProvider(LocalYtTitleAs provides titleAs, LocalYtOwnChannel provides channel.ifEmpty { null }) {
-                LazyVerticalGrid(
+                // (a row in focus stands whole under the head, never the half of one)
+                YtRowsPivot(at = 34.dp) { LazyVerticalGrid(
                     state = grid,
                     modifier = Modifier
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -169,7 +194,7 @@ internal fun YtShowScreen(
                             modifier = if (i == at) Modifier.focusRequester(here) else Modifier, fill = true
                         )
                     }
-                }
+                } }
             }
         }
     }

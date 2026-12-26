@@ -173,11 +173,12 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     val restCtx = androidx.compose.ui.platform.LocalContext.current
                     val restCover = remember(cover) {
                         coil.request.ImageRequest.Builder(restCtx).data(cover)
-                            .apply { cover?.let { placeholderMemoryCacheKey(coil.memory.MemoryCache.Key(it)) } }
+                            .apply { if (com.lumera.app.os.NeonOs.active) artOf(cover) }
+                            .apply { (if (com.lumera.app.os.NeonOs.active) artKey(cover) else cover)?.let { placeholderMemoryCacheKey(coil.memory.MemoryCache.Key(it)) } }
                             .crossfade(240)
                             .build()
                     }
-                    AsyncImage(restCover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (wide && com.lumera.app.os.NeonOs.active) { scaleX = 1.12f; scaleY = 1.12f } })
+                    AsyncImage(restCover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (wide && com.lumera.app.os.NeonOs.active) { scaleX = 1.02f; scaleY = 1.02f } })
                 }
                 }
             }
@@ -431,13 +432,16 @@ private fun SungWords(l: YtLyrics, at: Int) {
     }
 }
 
+/** The artist's picture at little more than half its light, so white walls in it never stand as a slab behind the words. */
+private val NIGHT_PRINT = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToScale(0.58f, 0.58f, 0.6f, 1f) })
+
 /**
  * Neon Tokyo OS: [artist]'s wide picture behind Now Playing's cover, melting into the night to the
  * left, under the song's name and before the queue's pane. Asked for a moment into their song, once
  * an artist. [shown]: whether it has room (a video's wide picture fills it).
  */
 @Composable
-internal fun ArtistBehind(artist: String?, name: String, active: Boolean, shown: Boolean) {
+internal fun ArtistBehind(artist: String?, name: String, active: Boolean, shown: Boolean, /** the cover's own light, which the picture takes on */ tone: () -> Color = { Color.Transparent }) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val url by produceState<String?>(com.lumera.app.youtube.ArtistPictures.known(artist, name), artist, name, active) {
         value = com.lumera.app.youtube.ArtistPictures.known(artist, name)
@@ -455,13 +459,17 @@ internal fun ArtistBehind(artist: String?, name: String, active: Boolean, shown:
                     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; alpha = 0.78f * shownBy }
                     .drawWithContent {
                         drawContent()
+                        // (in the cover's own light: a bright studio wall stood there as grey)
+                        drawRect(tone().copy(alpha = 0.34f), blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop)
                         // (clear of the pane, whose glass begins at 576 dp)
                         drawRect(
-                            Brush.horizontalGradient(0f to Color.Transparent, 0.2f to Color.Black.copy(alpha = 0.7f), 0.32f to Color.Black, 0.5f to Color.Black, 0.64f to Color.Black.copy(alpha = 0.42f), 0.75f to Color.Transparent),
+                            Brush.horizontalGradient(0f to Color.Transparent, 0.2f to Color.Black.copy(alpha = 0.7f), 0.32f to Color.Black, 0.44f to Color.Black, 0.57f to Color.Black.copy(alpha = 0.4f), 0.68f to Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                         drawRect(
-                            Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.72f), 0.16f to Color.Black, 0.52f to Color.Black, 0.84f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent),
+                            // (from nothing at the screen's top: begun at three quarters it was a slab
+                            // with a straight edge; looks critic round 66, m-211)
+                            Brush.verticalGradient(0f to Color.Transparent, 0.2f to Color.Black, 0.52f to Color.Black, 0.84f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     }
@@ -469,6 +477,7 @@ internal fun ArtistBehind(artist: String?, name: String, active: Boolean, shown:
                 AsyncImage(
                     remember(u) { coil.request.ImageRequest.Builder(context).data(u).size(1440, 600).precision(coil.size.Precision.INEXACT).build() },
                     null, contentScale = ContentScale.Crop, alignment = androidx.compose.ui.BiasAlignment(0f, -0.6f), onSuccess = { if (!came) android.util.Log.i("NeonYouTube", "now playing: the artist's picture behind the cover"); came = true },
+                    colorFilter = NIGHT_PRINT,
                     modifier = Modifier.fillMaxSize().graphicsLayer { val s = 1.06f - 0.06f * shownBy; scaleX = s; scaleY = s }
                 )
             }

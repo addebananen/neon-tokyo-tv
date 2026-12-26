@@ -214,6 +214,7 @@ class HomeLeadTest {
         assertEquals("15 videos, about 3 h", HomeLead.dealt((1..15).map { v("n$it") }))
         assertEquals("2 videos, about 24 min", HomeLead.dealt(listOf(v("a"), v("b"))))
         assertEquals("1 video, about 12 min", HomeLead.dealt(listOf(v("a"))))
+        assertEquals("Play 15 in a row  \u00B7  about 3 h", HomeLead.runs((1..15).map { v("n$it") }))
     }
 
     @Test

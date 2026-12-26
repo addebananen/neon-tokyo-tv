@@ -101,6 +101,59 @@ internal object YtAsk {
         return Asked(words, found.distinct())
     }
 
+    /** What is said of the answer on the page, not for another: "only the long ones", "bara de nyaste". */
+    private val ABOUT_THEM = rx("^(?:(?:just|only|and|but|now|bara|endast|och|men|nu|show me|show|give me|i want|visa mig|visa|ge mig|jag vill ha|ta)\\s+)+(?:(?:the|a|some|de|dom|den|det|n\u00E5gra|n\u00E5got)\\s+)?|^(?:the|de|dom)\\s+")
+    private val THEM = rx("\\s+(?:ones?|of (?:them|these)|av (?:dem|dom)|videos?|clips?|videor|videorna|klipp|klippen|results?|resultat|only|please|instead|tack|bara|ist\u00E4llet|i st\u00E4llet)$")
+    /** [sure]: it can't be a search of its own ("longer", "de nyaste"); the others ("live") have to be said of them. */
+    private class Narrow(val filter: Int, val sure: Boolean, s: String) { val words = rx("^(?:$s)(?![\\p{L}\\p{N}])") }
+    private val NARROWS = listOf(
+        Narrow(0, true, "any length|all lengths|without filters|no filters|alla l\u00E4ngder|utan filter|vilken l\u00E4ngd som helst"),
+        Narrow(0, false, "all|everything|alla|allt|allihop"),
+        Narrow(SO.DURATION_OVER_20, true, "longer|longest|l\u00E4ngre|l\u00E4ngsta|(?:over|longer than|more than|at least|\u00F6ver|l\u00E4ngre \u00E4n|mer \u00E4n|minst) $LONG"),
+        Narrow(SO.DURATION_OVER_20, false, "(?:really |riktigt )?(?:long|l\u00E5ng|l\u00E5nga|l\u00E5ngt)"),
+        Narrow(SO.DURATION_UNDER_4, true, "shorter|shortest|kortare|kortaste"),
+        Narrow(SO.DURATION_UNDER_4, false, "(?:really |riktigt )?(?:short|kort|korta)"),
+        Narrow(SO.DURATION_BETWEEN_4_20, true, "$ABOUT$MID$FOR|(?:under|shorter than|less than|kortare \u00E4n|mindre \u00E4n) $FEW"),
+        Narrow(SO.DURATION_BETWEEN_4_20, false, "$MID$FOR|medium|lagom l\u00E5nga"),
+        Narrow(SO.SORT_BY_UPLOAD_DATE, true, "newer|newest|most recent|nyare|nyaste"),
+        Narrow(SO.SORT_BY_UPLOAD_DATE, false, "new|latest|recent|nya|senaste"),
+        Narrow(SO.SORT_BY_VIEW_COUNT, true, "most (?:viewed|watched|popular)|mest (?:sedda|visade|popul\u00E4ra)"),
+        Narrow(SO.SORT_BY_VIEW_COUNT, false, "popular|popul\u00E4ra|popul\u00E4raste"),
+        Narrow(SO.UPLOAD_DATE_TODAY, false, "(?:(?:from|fr\u00E5n) )?(?:today|idag|i dag)"),
+        Narrow(SO.UPLOAD_DATE_THIS_WEEK, true, "(?:(?:from|fr\u00E5n) )?(?:this week|den h\u00E4r veckan|denna vecka|i veckan)"),
+        Narrow(SO.UPLOAD_DATE_THIS_MONTH, true, "(?:(?:from|fr\u00E5n) )?(?:this month|den h\u00E4r m\u00E5naden|denna m\u00E5nad)"),
+        Narrow(SO.FEATURE_LIVE, true, "live(?: right| just)? now|live(?: just)? nu|s\u00E4nder(?: just)? nu"),
+        Narrow(SO.FEATURE_LIVE, false, "live|direkt"),
+        Narrow(SO.FEATURE_4K, false, "(?:in |i )?4 ?k")
+    )
+    private val SOMETHING = rx("^(?:something|anything|n\u00E5got|n\u00E5t)\\s+")
+    private val AND = rx("^(?:,\\s*|\\s+)(?:(?:ones|videos|clips|videor|videorna|klipp|klippen)\\s+)?(?:(?:and|och|but|men)\\s+)?(?:(?:from|the|de)\\s+)?")
+
+    /**
+     * The filters [said] puts on the answer that stands on the page, when that is all it says ("only
+     * the long ones", "de nyaste", "all of them": none); null: it is something new to search for. One
+     * said "longer" and lost the search to YouTube's idea of the word (critic, 26 Dec, round 3).
+     */
+    fun narrows(said: String): List<Int>? {
+        // ("something shorter", as "shorter")
+        val whole = said.trim().trim('.', '!', '?', ',').replace(Regex("\\s+"), " ").replace(SOMETHING, "")
+        if (whole.isEmpty() || whole.split(' ').size > 9) return null
+        var rest = whole.replace(ABOUT_THEM, "")
+        while (true) { val cut = rest.replace(THEM, ""); if (cut == rest) break; rest = cut }
+        val ofThem = rest != whole
+        val out = ArrayList<Int>()
+        while (true) {
+            // (the longest that fits, so "long" never takes "longer than an hour"'s place)
+            val (n, m) = NARROWS.mapNotNull { n -> n.words.find(rest)?.let { n to it } }.maxByOrNull { it.second.value.length } ?: return null
+            if (!n.sure && !ofThem) return null
+            out += n.filter
+            rest = rest.substring(m.range.last + 1)
+            if (rest.isBlank()) break
+            rest = AND.find(rest)?.let { rest.substring(it.range.last + 1) } ?: return null
+        }
+        return out.distinct()
+    }
+
     /** A YouTube link typed, pasted or sent into the search: what to open instead of searching for it. */
     sealed interface Link {
         data class Video(val id: String, val music: Boolean) : Link

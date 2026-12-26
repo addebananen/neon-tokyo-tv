@@ -74,6 +74,30 @@ class YtAskTest {
         read("a new day", "a new day")
     }
 
+    @Test fun `what is said of the answer on the page narrows it`() {
+        fun says(said: String, vararg filters: Int) = assertEquals(said, filters.toList(), YtAsk.narrows(said))
+        says("only the long ones", SO.DURATION_OVER_20)
+        says("bara de l\u00E5nga", SO.DURATION_OVER_20)
+        says("longer", SO.DURATION_OVER_20)
+        says("de nyaste", SO.SORT_BY_UPLOAD_DATE)
+        says("just the newest ones please", SO.SORT_BY_UPLOAD_DATE)
+        says("kortare", SO.DURATION_UNDER_4)
+        says("something shorter", SO.DURATION_UNDER_4)
+        says("over an hour", SO.DURATION_OVER_20)
+        says("under fifteen minutes", SO.DURATION_BETWEEN_4_20)
+        says("only live", SO.FEATURE_LIVE)
+        says("live now", SO.FEATURE_LIVE)
+        says("the long ones from this week", SO.DURATION_OVER_20, SO.UPLOAD_DATE_THIS_WEEK)
+        says("visa de mest sedda", SO.SORT_BY_VIEW_COUNT)
+        says("all of them", 0)
+        says("visa alla", 0)
+    }
+
+    @Test fun `a new search is not taken for a word about the last one`() {
+        for (said in listOf("live", "long", "popular", "today", "all", "everything", "the long road", "only the brave", "show me Harbour Days", "new songs for the harbour", "live at the harbour", "longer days in the harbour", "", "the"))
+            assertNull(said, YtAsk.narrows(said))
+    }
+
     @Test fun `links open what they are`() {
         assertEquals(YtAsk.Link.Video("abcdefghijk", false), YtAsk.link("https://youtu.be/abcdefghijk?si=x"))
         assertEquals(YtAsk.Link.Video("abcdefghijk", false), YtAsk.link("Look: www.youtube.com/watch?v=abcdefghijk&list=PL123"))

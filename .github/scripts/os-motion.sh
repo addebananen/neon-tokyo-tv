@@ -2445,8 +2445,9 @@ yt_log | grep -E "explore: " | tail -n 6 > "$OUT/yt-explore.txt" 2>&1 || true
 key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1
 key DPAD_CENTER; sleep 7
 yshot yt-subject
+# (up to the chip chosen, All; Long is the next)
 key DPAD_UP; sleep 0.8
-quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 0.8
+key DPAD_RIGHT; sleep 0.8
 key DPAD_CENTER; sleep 7
 yshot yt-subject-long
 yt_log | grep -E "Nature, " | tail -n 2 >> "$OUT/yt-explore.txt" 2>&1 || true
@@ -2826,7 +2827,8 @@ if yt_log | grep -E "NeonYouTube: shuffle (on|off)" | tail -n 1 | grep -q "shuff
   key DPAD_CENTER; sleep 1.5
 fi
 yshot ytm-shuffle
-key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
+# (nine along: the sleep moon keeps its place before More, lit or not)
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
 yshot ytm-more
 # The song's Share (second from the foot, above "Clear your queue" while songs are queued by hand):
 # its link as a code for a phone, in the menu's own place (function critic round 13)
@@ -2952,13 +2954,15 @@ screen_has "End party" || echo "::warning::The party sheet's buttons show no wor
 yt_log | grep -E "party sheet: left column (height not known|squeezed)" | tail -n 1 | sed 's/^/::warning::/' || true
 # A guest's row opens what the host can do with them: let their phone run the party, or take them out;
 # and the library's rule, hidden and shared again (party critic, 26 Dec)
+# (the guests stand over the rules: from the sheet's foot up past the seven of them, to the first)
 key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.8
+for i in 1 2 3 4 5 6 7 8 9 10 11; do key DPAD_UP; sleep 0.3; done; sleep 0.6
 key DPAD_CENTER; sleep 1.5
 yshot ytm-party-guest
 screen_has "Let them run the party" || echo "::warning::OK on a guest did not open what the host can do with them"
 key DPAD_CENTER; sleep 1.5
 host=$(yt_log | grep -oE "party host's phone: (Sara|Erik|Moa|Lea) on" | tail -n 1 | awk '{print $4}' || true)
-for i in 1 2 3 4 5 6 7; do screen_has "Guests pick from your liked songs" && break; key DPAD_UP; sleep 0.8; done
+for i in 1 2 3 4 5 6 7 8 9 10; do screen_has "Guests pick from your liked songs" && break; key DPAD_DOWN; sleep 0.8; done
 yshot ytm-party-library
 key DPAD_CENTER; sleep 1.2; key DPAD_CENTER; sleep 1.2
 yt_log | grep -q "party library hidden" || echo "::warning::The party's library rule did not turn (or the remote never got to it)"

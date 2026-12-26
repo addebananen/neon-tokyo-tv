@@ -952,7 +952,9 @@ fun YtRowView(
     /** Neon Tokyo OS: what the See all tile says under it, where the row's own count isn't the whole (an artist's albums). */
     seeAllNote: String? = null,
     /** Neon Tokyo OS: the focus went on to the See all tile, on no card any more. */
-    onSeeAllFocused: () -> Unit = {}
+    onSeeAllFocused: () -> Unit = {},
+    /** Neon Tokyo OS: what stands in the row's name's place (a channel's Videos with its orders). */
+    heading: (@Composable () -> Unit)? = null
 ) {
     val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
     val gutter = LocalYtGutter.current
@@ -970,7 +972,8 @@ fun YtRowView(
             .collect { onNeedMore(row) }
     }
     Column(modifier.fillMaxWidth()) {
-        if (row.title.isNotBlank()) {
+        if (heading != null) heading()
+        else if (row.title.isNotBlank()) {
             Text(
                 row.title,
                 style = YtType.rowTitle(16.sp).copy(color = Yt.Text),
@@ -1579,8 +1582,10 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             // they filled only the middle, and one far lantern stood half behind a near one)
             // (round 47: the right edge still stood bare past x 0.87: both cords now run on past the
             // screen's edge, the near lanterns to x 0.95, the far ones between them)
-            string(w * 0.1f, w * 1.06f, h * 0.05f, -2f, 0.62f, 0.5f, listOf(0.201f, 0.353f, 0.505f, 0.657f, 0.809f))
-            string(w * 0.16f, w * 1.04f, h * 0.085f, 0f, 1f, 1f, listOf(0.068f, 0.234f, 0.4f, 0.566f, 0.732f, 0.898f))
+            // (no lantern where Home's time pill and its words stand, x 0.3 to 0.7: one hung over "1 h 2
+            // min"; the far string there close under the screen's edge; whole-OS critic round 58)
+            string(w * 0.1f, w * 1.06f, h * 0.012f, -2f, 0.62f, 0.5f, listOf(0.03f, 0.201f, 0.353f, 0.505f, 0.657f, 0.809f))
+            string(w * 0.16f, w * 1.04f, h * 0.085f, 0f, 1f, 1f, listOf(0.05f, 0.132f, 0.655f, 0.77f, 0.9f))
         }
     }
 }

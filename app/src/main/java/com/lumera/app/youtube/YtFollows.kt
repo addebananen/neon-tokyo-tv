@@ -164,26 +164,31 @@ internal object YtFollows {
         // rows mixed by rank, not by date)
         val gate = kotlinx.coroutines.sync.Semaphore(6)
         val feeds = follows.map { f ->
-            async { gate.withPermit { runCatching { YtEngine.channelUploads(f.id) }.getOrNull() } }
+            async { gate.withPermit { runCatching { YtEngine.channelUploads(f.id, shorts = true) }.getOrNull() } }
         }.awaitAll()
+        val all = feeds.filterNotNull().flatMap { it.items }.distinctBy { it.id }.sortedByDescending { YtEngine.publishedAt[it.id] ?: 0L }
         val newest = feeds.filterNotNull().flatMap { r -> r.items.filter { !it.isShorts }.take(8) }
             .distinctBy { it.id }
             .sortedByDescending { YtEngine.publishedAt[it.id] ?: 0L }
             .take(48)
+        // (and their Shorts, which [YtWhen.paper] lays in a row of their own: signed out there were none; critic, 26 Dec, round 3)
+        val shorts = all.filter { it.isShorts }.take(20)
         // (with their lengths, read from the uploads list of each channel in the first rows)
         val lengths = HashMap<String, YtVideo>()
         newest.take(18).mapNotNull { it.channelId }.distinct().map { id ->
             async {
                 gate.withPermit {
                     val feed = feeds.firstOrNull { r -> r?.items?.firstOrNull()?.channelId == id } ?: return@withPermit
-                    runCatching { YtEngine.withUploadLengths(id, feed) }.getOrNull()?.items?.forEach { v -> if (v.durationMs > 0 || v.isLive) synchronized(lengths) { lengths[v.id] = v } }
+                    runCatching { YtEngine.withUploadLengths(id, feed) }.getOrNull()?.items?.forEach { v -> if (v.durationMs > 0 || v.isLive || v.isUpcoming) synchronized(lengths) { lengths[v.id] = v } }
                 }
             }
         }.awaitAll()
-        val mixed = newest.map { v -> lengths[v.id]?.let { f -> v.copy(durationMs = f.durationMs, isLive = f.isLive, isUpcoming = f.isUpcoming, badge = f.badge ?: v.badge) } ?: v }
+        val mixed = newest.map { v -> lengths[v.id]?.let { f -> v.copy(durationMs = f.durationMs, isLive = f.isLive, isUpcoming = f.isUpcoming, badge = f.badge ?: v.badge,
+            // (one still to come says when: its card had it stand among the new as if it were out; critic, 26 Dec, round 3)
+            subtitle = if (f.isUpcoming && f.subtitle.isNotBlank()) f.subtitle else v.subtitle) } ?: v }
         Log.i("NeonYouTube", "follows: ${mixed.size} videos from ${follows.size} channels followed on this TV, newest first, ${lengths.size} with lengths")
         val chunks = mixed.chunked(6).mapIndexed { i, part -> YtRow(if (i == 0) osEn("Senaste från kanalerna du följer", "Latest from channels you follow") else "", part, null, 0) }
-        listOf(channels) + chunks
+        listOf(channels) + chunks + listOfNotNull(shorts.takeIf { it.size >= 3 }?.let { YtRow(YtWhen.SHORTS, it, null, 0) })
     }
 }
 

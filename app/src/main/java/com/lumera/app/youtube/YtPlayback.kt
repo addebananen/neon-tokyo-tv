@@ -2870,7 +2870,7 @@ object YtPlayback {
                 val kept = s.upNext.filter { it.id in leftIds }
                 val keptIds = kept.map { it.id }.toHashSet()
                 (kept + left.filterNot { it.id in keptIds }.shuffled()).take(60)
-            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) || it.id in nopeVideos || YtLocalLists.turnedDownBeside(it, s.video) }
+            } else (musicRadioNow?.takeIf { it.size >= 3 } ?: picks).distinctBy { it.id }.filterNot { it.id in played || it.id == s.video?.id || (s.songMode && it.id in nopeNow) || it.id in nopeVideos || (os && it.id in HomeRows.dropped) || YtLocalLists.turnedDownBeside(it, s.video) }
                 // (what has been seen to its end comes after what hasn't, never first of all that plays
                 // by itself; not in a list, whose order is its own: critic, 26 Dec)
                 .let { r -> if (!os || s.songMode || s.video?.playlistId != null) r else r.partition { LocalResume.done(it.id) || (YtLists.over(it.watchedPercent, it.durationMs) && LocalResume.get(it.id) == null) }.let { (seen, fresh) -> fresh + seen } }
@@ -4564,6 +4564,20 @@ object YtPlayback {
             if (cd != null) Log.i("NeonYouTube", "countdown to ${cd.next.id} called off: its channel turned down")
             if (rest.none { YtLocalLists.channelTurnedDown(it) } && cd == null) s
             else s.copy(upNext = s.upNext.take(s.queued) + rest.filterNot { YtLocalLists.channelTurnedDown(it) }, countdown = if (cd != null) null else s.countdown)
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: a video turned down from its card doesn't play next by itself (what was queued by
+     * hand stays), and an early countdown to it is called off: critic of finding something to watch,
+     * 26 Dec, round 3 said no to the first of Up next and it began a minute later.
+     */
+    fun dropped(id: String) {
+        _state.update { s ->
+            val rest = s.upNext.drop(s.queued)
+            val cd = s.countdown?.takeIf { it.early && s.queued == 0 && it.next.id == id }
+            if (cd == null && rest.none { it.id == id }) s
+            else s.copy(upNext = s.upNext.take(s.queued) + rest.filterNot { it.id == id }, countdown = if (cd != null) null else s.countdown)
         }
     }
 

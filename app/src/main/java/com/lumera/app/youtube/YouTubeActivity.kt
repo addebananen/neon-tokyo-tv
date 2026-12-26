@@ -258,7 +258,7 @@ class YouTubeActivity : ComponentActivity() {
 
             val open: OpenCard = { video, row, music -> openCard(video, row, music, plain = true) }
 
-            CompositionLocalProvider(LocalFocusSink provides { model.lastFocus = it }, com.lumera.app.youtube.ui.LocalTabsShown provides (top == null)) {
+            CompositionLocalProvider(LocalFocusSink provides { model.lastFocus = it }, com.lumera.app.youtube.ui.LocalTabsShown provides (top == null), com.lumera.app.youtube.ui.LocalCardMove provides ::cardAction) {
                 Box(Modifier.fillMaxSize()) {
                     // Neon Tokyo OS: the video's one picture, under every page; the player and the corner are windows to it
                     if (NeonOs.active) com.lumera.app.youtube.ui.YtPictureLayer()
@@ -323,7 +323,7 @@ class YouTubeActivity : ComponentActivity() {
                                     (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f))
                             }
                         },
-                        contentKey = { it?.javaClass to (it as? YtScreen.Grid)?.title + (it as? YtScreen.Channel)?.channelId + (it as? YtScreen.Show)?.show?.id + (it as? YtScreen.MusicPage)?.id + (it as? YtScreen.ChannelSearch)?.channelId },
+                        contentKey = { it?.javaClass to (it as? YtScreen.Grid)?.title + (it as? YtScreen.Channel)?.channelId + (it as? YtScreen.Show)?.show?.id + (it as? YtScreen.SubjectPage)?.name + (it as? YtScreen.MusicPage)?.id + (it as? YtScreen.ChannelSearch)?.channelId },
                         label = "screen"
                     ) { screen ->
                         // Only the screen coming in keeps focus; one fading out lets it go
@@ -332,6 +332,7 @@ class YouTubeActivity : ComponentActivity() {
                         when (screen) {
                             null -> Box(Modifier)
                             is YtScreen.Grid -> YtGridScreen(model, screen, open, onPlayList = { row, shuffle -> playList(row, shuffle) }, onDropList = { id, title, own -> dropAccountList(id, title, own) })
+                            is YtScreen.SubjectPage -> com.lumera.app.youtube.ui.YtSubjectScreen(model, screen, open)
                             is YtScreen.Show -> com.lumera.app.youtube.ui.YtShowScreen(model, screen, open, play = { v, row, music -> openCard(v, row, music) })
                             is YtScreen.Channel -> YtChannelScreen(model, screen, open, onPlayAll = { videos, shuffle -> playVideos(videos, shuffle) })
                             YtScreen.Player -> YtPlayerScreen(
@@ -532,7 +533,7 @@ class YouTubeActivity : ComponentActivity() {
                     QueueToast(
                         toast,
                         if (foot) Modifier.align(Alignment.BottomStart).padding(start = 124.dp, bottom = 14.dp)
-                        else Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 92.dp else 28.dp, end = if (overSong) 340.dp else 0.dp)
+                        else Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 112.dp else 28.dp, end = if (overSong) 340.dp else 0.dp)
                     )
                 }
             }
@@ -816,7 +817,8 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.NotInterested -> lifecycleScope.launch {
                 // (Neon Tokyo OS, signed out, a card YouTube gave no way to turn down: kept on this
                 // TV, left out of the rows from now on; function critic round 20)
-                if (NeonOs.active && YtEngine.account.value == null && video.raw?.feedbackToken == null) {
+                // (and signed in, one that carries no word to YouTube)
+                if (NeonOs.active && video.raw?.feedbackToken == null) {
                     com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, true)
                     model.dropCard(video.id)
                     model.toast("Hidden on this TV. Undo in Library")
@@ -1045,7 +1047,19 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.Episodes -> YtShows.around(video)?.let { openShow(it) }
             com.lumera.app.youtube.ui.CardAction.Alike -> {
                 android.util.Log.i("NeonYouTube", "more like ${video.id}")
-                model.push(YtScreen.Grid(YtBecause.name(video), "MORE LIKE THIS") { YtBecause.alike(video) })
+                // (asked for once, and narrowed here by how long one has: critic, 26 Dec, round 3)
+                var had: YtRow? = null
+                suspend fun alike(from: Long, to: Long): YtRow? {
+                    val all = had ?: YtBecause.alike(video)?.also { had = it } ?: return null
+                    return all.copy(items = all.items.filter { v -> !v.isLive && v.durationMs in from until to })
+                }
+                val min = 60_000L
+                model.push(YtScreen.Grid(YtBecause.name(video), "MORE LIKE THIS", kinds = listOf(
+                    "All" to suspend { had ?: YtBecause.alike(video)?.also { had = it } },
+                    "Under 10 min" to suspend { alike(1L, 10 * min) },
+                    "10\u201330 min" to suspend { alike(10 * min, 30 * min) },
+                    "Over 30 min" to suspend { alike(30 * min, Long.MAX_VALUE) }
+                )) { had ?: YtBecause.alike(video)?.also { had = it } })
             }
             com.lumera.app.youtube.ui.CardAction.CardPlay -> playListCard(video, shuffle = false)
             com.lumera.app.youtube.ui.CardAction.CardShuffle -> playListCard(video, shuffle = true)
@@ -1635,7 +1649,7 @@ class YouTubeActivity : ComponentActivity() {
     private fun playNow(video: YtVideo, row: YtRow?, asMusic: Boolean) {
         // Music plays on through the rest of its row (an album, a playlist, your liked songs)
         // ...and so does a video playlist opened on its own page
-        val fromList = model.stack.value.lastOrNull().let { it is YtScreen.Grid || it is YtScreen.Show }
+        val fromList = model.stack.value.lastOrNull().let { it is YtScreen.Grid || it is YtScreen.Show || it is YtScreen.SubjectPage }
         val queue = if ((asMusic || fromList) && row != null) row.items.dropWhile { it.key != video.key }.drop(1).filter { it.playable } else emptyList()
         mini.value = false
         miniGrowing.value = false

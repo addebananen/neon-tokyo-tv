@@ -121,7 +121,7 @@ fun YtMusicPageScreen(
             val context = androidx.compose.ui.platform.LocalContext.current
             val wash = remember(art) {
                 coil.request.ImageRequest.Builder(context).data(art).size(8, 8)
-                    .precision(coil.size.Precision.EXACT).crossfade(400).build()
+                    .precision(coil.size.Precision.EXACT).transformations(Dusk).crossfade(400).build()
             }
             AsyncImage(
                 wash, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
@@ -158,6 +158,34 @@ fun YtMusicPageScreen(
         }
         }
     }
+}
+
+/**
+ * Neon Tokyo OS: a few pixels of a sleeve as light on the night: what is brighter than a third is
+ * brought down to it, its colour kept, and white or grey leans to the night's blue: a white sleeve
+ * made its album's page a grey slab (looks critic round 66).
+ */
+private object Dusk : coil.transform.Transformation {
+    override val cacheKey = "dusk-v1"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
+        val out = input.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+        for (y in 0 until out.height) for (x in 0 until out.width) out.setPixel(x, y, duskOf(out.getPixel(x, y)))
+        return out
+    }
+}
+
+/** [p] (ARGB) no brighter than a third, and a colourless one bluer, as night is. */
+internal fun duskOf(p: Int): Int {
+    val r = p shr 16 and 255
+    val g = p shr 8 and 255
+    val b = p and 255
+    val light = (r * 3 + g * 6 + b) / 10
+    val k = if (light > 104) 104f / light else 1f
+    val most = maxOf(r, g, b)
+    // (0: grey or white, 1: a colour of its own)
+    val own = if (most == 0) 0f else ((most - minOf(r, g, b)).toFloat() / most / 0.25f).coerceIn(0f, 1f)
+    fun c(v: Int, night: Float) = (v * k * (own + (1f - own) * night)).toInt().coerceIn(0, 255)
+    return (0xFF shl 24) or (c(r, 0.42f) shl 16) or (c(g, 0.56f) shl 8) or c(b, 0.95f)
 }
 
 /** Neon Tokyo OS: [screen]'s page as far as the card that opened it knew it. */

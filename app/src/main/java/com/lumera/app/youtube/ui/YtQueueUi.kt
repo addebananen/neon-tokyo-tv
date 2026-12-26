@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -158,6 +160,11 @@ private fun ChoiceButton(icon: ImageVector, label: String, hint: String, modifie
 internal fun toastRefuses(text: String): Boolean = REFUSALS.containsMatchIn(text)
 private val REFUSALS = Regex("try again|didn['\u2019]t|can['\u2019]t|couldn['\u2019]t|wasn['\u2019]t found|isn['\u2019]t answering|lost\\b|signed out|Not renamed|No network", RegexOption.IGNORE_CASE)
 
+/** Whether [text] tells of what plays next: the queue's own mark beside it, never over words of anything else (looks critic round 66, m-82). */
+internal fun toastOfQueue(text: String): Boolean = QUEUED.containsMatchIn(text)
+private val QUEUED = Regex("\\bqueue|plays? (?:next|after|now)|\\bradio\\b|\\bparty\\b|\\bmix\\b|\\bsongs?\\b", RegexOption.IGNORE_CASE)
+private val CAPTIONS = Regex("subtitle|caption", RegexOption.IGNORE_CASE)
+
 /** How long [text] stands: two and a half seconds and a twentieth for each letter, six at most; what didn't go through never under four. */
 internal fun toastMs(text: String): Long = (2_500L + 50L * (text.length - 20).coerceAtLeast(0)).coerceAtMost(6_000L).coerceAtLeast(if (toastRefuses(text)) 4_000L else 0L)
 
@@ -192,7 +199,7 @@ fun QueueToast(message: Pair<String, Long>?, modifier: Modifier = Modifier) {
             // (Neon Tokyo OS: what didn't go through carries its own mark, and long words a second
             // line and the time to read them: critics, round 47)
             val refused = os && toastRefuses(last)
-            Icon(if (refused) Icons.Rounded.ErrorOutline else Icons.AutoMirrored.Rounded.QueueMusic, null, tint = if (refused) Yt.Red else Yt.Night, modifier = Modifier.size(20.dp))
+            Icon(if (refused) Icons.Rounded.ErrorOutline else if (!os || toastOfQueue(last)) Icons.AutoMirrored.Rounded.QueueMusic else if (CAPTIONS.containsMatchIn(last)) Icons.Rounded.ClosedCaption else Icons.Rounded.Check, null, tint = if (refused) Yt.Red else Yt.Night, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(last, style = Yt.body(15.sp, Yt.Night, FontWeight.SemiBold), maxLines = if (os) 2 else 1, overflow = if (os) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip)
         }

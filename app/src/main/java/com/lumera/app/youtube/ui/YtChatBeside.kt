@@ -54,8 +54,8 @@ private val BESIDE_GAP = 22.dp
 /** The picture beside its chat, on the OS's 960 dp screen. */
 internal val BESIDE_WIDTH = 506.dp
 internal val BESIDE_HEIGHT = 285.dp
-/** With the controls away the picture and its words stand this much lower, in the middle of the chat's height (looks critic round 46, m-106: a third of the screen lay empty under them). */
-internal val BESIDE_LOWER = 40.dp
+/** With the controls away the picture and its words stood this much lower; every key moved the whole page, so they stand still (looks critic round 66, m-117/m-118). */
+internal val BESIDE_LOWER = 0.dp
 private val BESIDE_CORNER = 16.dp
 /** From the screen's foot to the picture's: the chat ends there too while the deck is up. */
 internal val BESIDE_FOOT = 540.dp - BESIDE_TOP - BESIDE_HEIGHT

@@ -381,7 +381,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
         if (tone != null) ArtWash { tone.value }
         // Neon Tokyo OS: the artist's own wide picture behind the cover, out into the empty third
         // beside it (looks critic round 44); a video's own wide picture fills that room itself
-        if (NeonOs.active) ArtistBehind((video?.channelId ?: now.channelId)?.takeIf { now.music }, if (now.music) now.channel.ifBlank { video?.channel.orEmpty() } else "", active, shown = cover?.contains("ytimg") != true)
+        if (NeonOs.active) ArtistBehind((video?.channelId ?: now.channelId)?.takeIf { now.music }, if (now.music) now.channel.ifBlank { video?.channel.orEmpty() } else "", active, shown = cover?.contains("ytimg") != true, tone = { tone?.value ?: Color(0xFF20242E) })
 
         // Neon Tokyo OS: on the OS's own keylines (75 and 1205 of a 1280 frame) as every other
         // screen; the queue's panel gives up a little width so the song's eight buttons keep room
@@ -413,8 +413,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                 // (step 4: nine buttons, the music's five with repeat, the song's four with More,
                 // where the party, radio, dislike, playlists and the artist went; the discs 44 dp
                 // so the gaps keep 10 dp or more on a 496 dp column)
-                // (a tenth from ten at night, the sleep timer's: the discs a little smaller then)
-                val moon = NeonOs.active && (sleepNow != null || remember(video?.id, resting) { com.lumera.app.youtube.YtNight.bedtime() })
+                // (the sleep timer's among them all day: it came at ten at night, and every other one
+                // shrank and moved for it; looks critic round 66, m-201)
+                val moon = NeonOs.active
                 val disc = if (moon) 40.dp else 44.dp
                 val around = if (moon) 9 else 8
                 val discs = disc * around + 56.dp
@@ -525,7 +526,7 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                         height = with(androidx.compose.ui.platform.LocalDensity.current) { deckHeight.toDp() },
                         onLeft = { sleepOn = false },
                         onDone = {
-                            returnTo = if (YtPlayback.sleep.value != null || com.lumera.app.youtube.YtNight.bedtime()) moonRequester else moreRequester
+                            returnTo = moonRequester
                             sleepOn = false
                         }
                     )
@@ -665,7 +666,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     val tabPad = if (NeonOs.active) 12.dp else 16.dp
                     // (Neon Tokyo OS: how many you queued, in the tab that lists them: a count chip
                     // apart at the pane's end read as a fourth, unnamed tab; looks critic round 8)
-                    PaneTab(if (now.queued > 0) osEn("Din kö", "Your queue") else osEn("Härnäst", "Up next"), queueOn, if (queueOn) tabRequester else null, tabPad,
+                    // (and one name, whatever is in it: "Your queue" and "Up next" took turns and moved the
+                    // other two tabs; looks critic round 66)
+                    PaneTab(if (now.queued > 0 && !NeonOs.active) osEn("Din kö", "Your queue") else osEn("Härnäst", "Up next"), queueOn, if (queueOn) tabRequester else null, tabPad,
                         count = if (NeonOs.active) now.queued else 0) { showLyrics(false) }
                     PaneTab(osEn("Låttext", "Lyrics"), lyricsOn && !relatedOn, if (lyricsOn && !relatedOn) tabRequester else null, tabPad) { showLyrics(true) }
                     if (NeonOs.active) PaneTab("Related", relatedOn, if (relatedOn) tabRequester else null, tabPad) { pastOpen = false; relatedOn = true }
@@ -804,19 +807,19 @@ private fun washOf(c: Color): Color = com.lumera.app.os.glowOf(c, Yt.GlowDeep)
  */
 @Composable
 private fun OsArtwork(cover: String?, loading: Boolean, tone: () -> Color, modifier: Modifier, home: Boolean = false) {
-    // (a video's 4:3 picture in a 16:9 frame loses exactly its black bars; a hair more hides their edge)
-    // (1.12: a hair more left the foot of an old video's burned-in "HD" mark as a white wedge in its
-    // corner; both critics of round 24 read it as a drawing fault, m-137-m-139)
-    val zoom by animateFloatAsState(if (cover?.contains("ytimg") == true) 1.12f else 1f, tween(500), label = "artZoom")
+    // (a video's still without the black bars drawn into it, and only a hair larger than its frame: a
+    // set zoom of 1.12 cut the marks in the corners of the ones that have no bars; looks critic round 66)
+    val zoom by animateFloatAsState(if (cover?.contains("ytimg") == true) 1.02f else 1f, tween(500), label = "artZoom")
     val ctx = LocalContext.current
     val shown = remember { arrayOf<String?>(null) }
     val request = remember(cover) {
         ImageRequest.Builder(ctx).data(cover)
-            .apply { shown[0]?.takeIf { it != cover }?.let { placeholderMemoryCacheKey(it) } }
+            .artOf(cover)
+            .apply { shown[0]?.takeIf { it != artKey(cover) }?.let { placeholderMemoryCacheKey(it) } }
             .crossfade(250)
             .build()
     }
-    androidx.compose.runtime.SideEffect { shown[0] = cover }
+    androidx.compose.runtime.SideEffect { shown[0] = artKey(cover) }
     Box(
         modifier
             // (where it stands, for the resting screen, which takes this very sleeve: [RestSleeve])
@@ -844,6 +847,12 @@ private fun OsArtwork(cover: String?, loading: Boolean, tone: () -> Color, modif
         if (loading) NeonSpinner(Modifier.align(Alignment.Center))
     }
 }
+
+/** Neon Tokyo OS: where [cover] is kept as Now Playing and the rest screen show it: a video's still without its bars has a place of its own. */
+internal fun artKey(cover: String?): String? = if (cover?.contains("ytimg") == true) "$cover#art" else cover
+
+/** ... and asked for so: [NoBars] on a video's still. */
+internal fun coil.request.ImageRequest.Builder.artOf(cover: String?) = apply { if (cover?.contains("ytimg") == true) { noBars(); memoryCacheKey(artKey(cover)) } }
 
 /**
  * Neon Tokyo OS: a transport button in a slot exactly as wide as its disc. The label under it,
@@ -1763,7 +1772,9 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                         )
                     } else Modifier)
                 .drawBehind {
-                    if (ring > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = CornerRadius(18.dp.toPx()), alpha = 0.35f * ring, style = Stroke(1.5.dp.toPx()))
+                    // (a line picked out has the focus itself: the pane's ring, faded with the words at
+                    // both ends, stood as two loose lines beside it; looks critic round 66, m-213)
+                    if (ring > 0.01f && !(NeonOs.active && hand != null)) drawRoundRect(Yt.Glow, cornerRadius = CornerRadius(18.dp.toPx()), alpha = 0.35f * ring, style = Stroke(1.5.dp.toPx()))
                 }
                 .onFocusChanged { focused = it.isFocused; if (!it.isFocused) hand = null }
                 .onPreviewKeyEvent { e ->

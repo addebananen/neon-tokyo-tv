@@ -388,11 +388,13 @@ internal fun ShortsInfo(
                 Text("SHORTS", style = YtType.eyebrow(12.sp, Yt.Text))
             }
             Spacer(Modifier.height(16.dp))
-            // (nothing before the first Short: its Previous is not drawn at all, its place kept so
-            // Next stays put; a greyed pill read as broken, looks critic round 16)
+            // (nothing before the first Short: its Previous is not there at all; an empty place kept for
+            // it parted Next from the mark; looks critic round 66, m-140)
             val before = now.history.firstOrNull()?.isShorts == true
-            ShortsHint(Icons.Rounded.KeyboardArrowUp, "Previous", enabled = before, shown = before || !com.lumera.app.os.NeonOs.active)
-            Spacer(Modifier.height(8.dp))
+            if (before || !com.lumera.app.os.NeonOs.active) {
+                ShortsHint(Icons.Rounded.KeyboardArrowUp, "Previous", enabled = before)
+                Spacer(Modifier.height(8.dp))
+            }
             ShortsHint(Icons.Rounded.KeyboardArrowDown, "Next", enabled = now.queued > 0)
         }
     }
@@ -511,7 +513,9 @@ internal fun chatSaysSomething(t: String): Boolean {
 @Composable
 internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: Boolean = false, watching: String = "", replayAt: (() -> Long)? = null, width: androidx.compose.ui.unit.Dp = 340.dp,
     /** Neon Tokyo OS: a column of its own, as tall as it is given: the messages fill it from its foot ([YtChatBeside]) */
-    tall: Boolean = false
+    tall: Boolean = false,
+    /** Neon Tokyo OS: the time at the end of its heading */
+    clock: Boolean = false
 ) {
     val chatContext = androidx.compose.ui.platform.LocalContext.current
     val lines = remember(chatKey) { androidx.compose.runtime.mutableStateListOf<com.lumera.app.youtube.YtChatLine>() }
@@ -614,7 +618,10 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
                 else Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99000000)).padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
         ) {
             // (a finished stream's chat is no live one: no red LIVE mark over a replay)
-            if (os) LiveChatHead(replay = replayAt != null, watching = watching)
+            if (os) {
+                LiveChatHead(replay = replayAt != null, watching = watching)
+                if (clock) { Spacer(Modifier.weight(1f)); WallClock(16.sp) }
+            }
             else {
                 if (replayAt == null) {
                     Text(

@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -109,7 +112,7 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
         // (an evening dealt before and not over goes on, and a new one is a chip of its own beside it:
         // behind OK held nobody found it; both critics, round 46)
         if (goOn != null) LeadChip(goOn, Icons.AutoMirrored.Rounded.PlaylistPlay, null, onFocused, last = onSomething == null, onClick = onGoOn)
-        if (onSomething != null) LeadChip("Play something", Icons.Rounded.Shuffle, null, onFocused, last = true, onHold = null, onClick = onSomething)
+        if (onSomething != null) LeadChip("Play something", Icons.Rounded.Shuffle, null, onFocused, last = true, onHold = null, folds = goOn != null, onClick = onSomething)
     }
 }
 
@@ -155,7 +158,7 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
     }, words = 0.44f) {
         LeadChip(if (session) "Continue" else "Play", Icons.Rounded.PlayArrow, first, onFocused, last = onOther == null && onGoOn == null, onClick = onPlay)
         if (onGoOn != null) LeadChip(if (com.lumera.app.youtube.YtSession.slept()) "Where you fell asleep" else "Where you left off", Icons.AutoMirrored.Rounded.PlaylistPlay, null, onFocused, last = onOther == null, onClick = onGoOn)
-        if (onOther != null) LeadChip(if (session) "Your mix" else "Shuffle", Icons.Rounded.Shuffle, null, onFocused, last = true, onClick = onOther)
+        if (onOther != null) LeadChip(if (session) "Your mix" else "Shuffle", Icons.Rounded.Shuffle, null, onFocused, last = true, folds = onGoOn != null, onClick = onOther)
     }
 }
 
@@ -206,15 +209,19 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable B
 /** How far the lead card stands back ([LeadFrame]). */
 private val LeadDim = androidx.compose.runtime.staticCompositionLocalOf<() -> Float> { { 1f } }
 
-/** One of the lead card's buttons; the [last] one keeps Right from leaving for another row. */
+/**
+ * One of the lead card's buttons; the [last] one keeps Right from leaving for another row. One that
+ * [folds] is its mark alone until the focus opens it: the third of them lay over the picture's own
+ * lettering (looks critic round 66, m-143).
+ */
 @Composable
-private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onHold: (() -> Unit)? = null, onLit: (Boolean) -> Unit = {}, onClick: () -> Unit) {
+private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?, onFocused: () -> Unit, last: Boolean, onHold: (() -> Unit)? = null, onLit: (Boolean) -> Unit = {}, folds: Boolean = false, onClick: () -> Unit) {
     val sink = LocalFocusSink.current
     val self = remember { FocusRequester() }
     val dim = LeadDim.current
     var here by remember { mutableStateOf(false) }
     TextChip(
-        text, lit = requester != null, icon = icon,
+        text, lit = requester != null, icon = icon, folded = if (folds) !here else null,
         modifier = Modifier
             .graphicsLayer { alpha = if (here) 1f else dim(); compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
@@ -224,4 +231,46 @@ private fun LeadChip(text: String, icon: ImageVector, requester: FocusRequester?
             .then(if (onHold != null) Modifier.holdForMenu(onHold) else Modifier),
         onClick = onClick
     )
+}
+
+/**
+ * Neon Tokyo OS: what the words most likely mean on YouTube Music, one large answer over the rest: its
+ * picture, its name and what one wants of it a press away. It stood as the first of three equal
+ * cards, and an album or an artist took a page more to hear (looks critic round 66).
+ */
+@Composable
+internal fun YtTopResult(v: com.lumera.app.youtube.YtVideo, first: FocusRequester?, onOpen: () -> Unit, onFocused: () -> Unit, modifier: Modifier = Modifier) {
+    val move = LocalCardMove.current
+    fun does(action: CardAction) { YtCardMenu.asCard(); move(v, action) }
+    val song = v.playable
+    val artist = v.kind == com.lumera.app.youtube.YtVideo.Kind.Channel
+    // (a song's streams are asked for as it stands there: OK is heard at once)
+    if (song) androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(1_200); com.lumera.app.youtube.YtPlayback.warm(v) }
+    val here = remember { FocusRequester() }
+    Row(
+        modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AsyncImage(
+            com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb, null, contentScale = ContentScale.Crop,
+            modifier = Modifier.size(108.dp).clip(if (artist) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(12.dp))
+        )
+        Column(Modifier.padding(start = 18.dp).weight(1f)) {
+            Text(v.title, style = Yt.body(22.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                remember(v) { HomeLead.facts(v).ifBlank { if (artist) "Artist" else if (song) "Song" else "Album" } },
+                style = Yt.body(13.5.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp)
+            )
+            // (the chips carry air under them for a chosen one's dot, which none here has)
+            Row(Modifier.padding(top = 10.dp).height(44.dp).wrapContentHeight(Alignment.Top, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val hold = { YtCardMenu.ask(v) }
+                LeadChip("Play", Icons.Rounded.PlayArrow, first ?: here, onFocused, last = false, onHold = hold) { if (song) onOpen() else does(CardAction.PagePlay) }
+                if (song) LeadChip("Radio", Icons.Rounded.Radio, null, onFocused, last = true, onHold = hold) { does(CardAction.StartRadio) }
+                else {
+                    if (artist) LeadChip("Radio", Icons.Rounded.Radio, null, onFocused, last = false, onHold = hold) { does(CardAction.PageRadio) }
+                    LeadChip("Open", Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, onFocused, last = true, onHold = hold, onClick = onOpen)
+                }
+            }
+        }
+    }
 }

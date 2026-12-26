@@ -149,7 +149,7 @@ internal object OwnSearch {
     const val IN_HISTORY = "neon-history"
 
     /** What a look through the history can be narrowed to. */
-    enum class Past(val word: String) { All("All"), Week("This week"), Half("Half watched"), Long("Over 20 min") }
+    enum class Past(val word: String) { All("All"), Week("This week"), LastWeek("Last week"), Half("Half watched"), Long("Over 20 min") }
 
     /**
      * [theirs], the account's history in its own order, with each of [mine] it doesn't have (watched
@@ -182,6 +182,7 @@ internal object OwnSearch {
                 Past.All -> true
                 // (nothing of it watched here, so no time known: then all of it, rather than none)
                 Past.Week -> next == 0L || now - when_[i] < 7L * 24 * 3_600_000
+                Past.LastWeek -> next == 0L || now - when_[i] in 7L * 24 * 3_600_000 until 14L * 24 * 3_600_000
                 Past.Half -> v.watchedPercent in 5..94 && !YtLists.over(v.watchedPercent, v.durationMs)
                 Past.Long -> v.durationMs > 20 * 60_000L
             }
