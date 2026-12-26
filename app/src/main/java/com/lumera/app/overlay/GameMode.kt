@@ -46,7 +46,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             if (!first) OsGames.since = android.os.SystemClock.elapsedRealtime()
             game = pkg
             OsGames.inFront = pkg
-            if (first) OsGames.since = android.os.SystemClock.elapsedRealtime()
+            if (first) { OsGames.since = android.os.SystemClock.elapsedRealtime(); OsGames.pausedMs = 0L }
             hear(true)
             apply(announce = first)
             // Instant replay keeps the last half minute of it from now on; not of a PC's stream,
@@ -132,7 +132,8 @@ internal class GameMode(private val context: Context, private val banner: (Banne
     }
 
     private fun addTime(pkg: String) {
-        if (OsGames.since > 0L) addPlayed(pkg, android.os.SystemClock.elapsedRealtime() - OsGames.since)
+        if (OsGames.since > 0L) addPlayed(pkg, (android.os.SystemClock.elapsedRealtime() - OsGames.since - OsGames.pausedMs).coerceAtLeast(0L))
+        OsGames.pausedMs = 0L
     }
 
     // The screen off with the game still in front (the box put to sleep from it) isn't play: its time

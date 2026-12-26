@@ -225,9 +225,11 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                     val night = Color(0xFF050A1A)
                     drawRect(
                         Brush.radialGradient(
-                            0f to night.copy(alpha = 0.7f + more),
-                            0.6f to night.copy(alpha = 0.58f + more),
-                            1f to night.copy(alpha = 0.42f + more),
+                            // (at least 70 % to the corners: whole-OS round 58 read the sticks'
+                            // lines over Home's titles where its blur hadn't come yet)
+                            0f to night.copy(alpha = (0.84f + more).coerceAtMost(0.95f)),
+                            0.6f to night.copy(alpha = (0.78f + more).coerceAtMost(0.95f)),
+                            1f to night.copy(alpha = (0.72f + more).coerceAtMost(0.95f)),
                             center = center, radius = size.maxDimension * 0.6f
                         )
                     )

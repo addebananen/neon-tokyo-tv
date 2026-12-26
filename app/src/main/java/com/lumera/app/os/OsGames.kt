@@ -173,6 +173,9 @@ object OsGames {
     /** When the game in front came to the front ([android.os.SystemClock.elapsedRealtime]), 0 with none. */
     @Volatile var since = 0L
 
+    /** How long the game in front has stood still under the game menu since [since] (not play). */
+    @Volatile var pausedMs = 0L
+
     /** A game that streams from elsewhere (Steam Link, Moonlight, GeForce NOW) has its own guide. */
     fun streams(pkg: String): Boolean = services.any { (it.kind == Kind.Stream || it.kind == Kind.Cloud) && pkg in it.packages }
 

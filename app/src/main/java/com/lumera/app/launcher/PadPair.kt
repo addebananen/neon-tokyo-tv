@@ -713,7 +713,10 @@ internal class PadFinder(private val context: Context) {
             // (or one the box knew, that only woke and came back by itself)
             val waiting = near.filter { it.state == NearPad.State.Paired || it.state == NearPad.State.Pairing || it.again }
             val n = waiting.firstOrNull { it.name.equals(device.name, ignoreCase = true) }
-                ?: waiting.firstOrNull { it.kind == kind } ?: return
+                ?: waiting.firstOrNull { it.kind == kind }
+                // (or the only one waiting, whatever it was called while found: a pad found as
+                // "Controller" has no kind to match; function critic 11)
+                ?: waiting.singleOrNull() ?: return
             put(n.copy(state = NearPad.State.Connected, again = false))
             android.util.Log.i("PadPair", "${n.name}: connected")
             // It says hello in hand, and takes the OS's light

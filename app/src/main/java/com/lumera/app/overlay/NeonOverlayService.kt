@@ -973,7 +973,10 @@ class NeonOverlayService : AccessibilityService() {
             return
         }
         if (waited > 0L && waited < 10_000L) {
-            handler.postDelayed({ captureGame(game, holdMs, 10_000L, taken) }, 120L)
+            // (a frame or two more on a slow chip: the menu's key hints, last to fade, were kept in
+            // the picture; games visual critic 7. The CI's 4K emulator draws seconds late, so
+            // longer there)
+            handler.postDelayed({ captureGame(game, holdMs, 10_000L, taken) }, if (com.lumera.app.os.OsGames.demo) 1_500L else 260L)
             return
         }
         GameCapture.take(this, game) { uri ->

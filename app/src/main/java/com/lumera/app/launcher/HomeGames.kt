@@ -537,7 +537,9 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
             val along = androidx.compose.foundation.lazy.rememberLazyListState()
             // (the glass of the cards still to come melts with their words: round 40's card stood
             // at 40 % glass by the screen's edge with its words gone)
-            val trail = remember(along) { com.lumera.app.launcher.glass.PaneTrail(Side + 56.dp, 10.dp) { along.canScrollForward } }
+            // (gone by the right keyline, where every row of the OS ends: whole-OS round 58 read the
+            // Games tab's fifth card stopping hard at x 1218, no row ending at 1206)
+            val trail = remember(along) { com.lumera.app.launcher.glass.PaneTrail(Side + 56.dp, Side) { along.canScrollForward } }
             androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.launcher.glass.LocalPaneTrail provides trail) {
             // Room after the last card so that the row's far end is a whole number of cards along:
             // there the last card stands in the last whole place the screen has, and the first one
@@ -586,7 +588,7 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                     }
                     .focusGroup()
                     .fadeEdges(start = Side, startOn = { along.canScrollBackward }, startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null })
-                    .osTrailingFade(Side + 56.dp, clear = 10.dp) { along.canScrollForward }
+                    .osTrailingFade(Side + 56.dp, clear = Side) { along.canScrollForward }
                     .paneTrail(trail)
                     .onFocusChanged { held = it.hasFocus; if (it.hasFocus) everHeld = true }
                     .focusGroup(),

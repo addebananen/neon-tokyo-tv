@@ -314,6 +314,11 @@ internal class GameBar(private val context: Context, private val actions: Action
      */
     fun close(fast: Boolean = false, letGo: Boolean = true, after: (() -> Unit)? = null) {
         if (isOpen) android.util.Log.i("GameBar", "closed")
+        // (the time the game stood still under the menu isn't play: function critic 11 found it
+        // counted in "Played … this week")
+        if (isOpen && openedAt > 0L && (retro.value != null || frozen != null)) {
+            OsGames.pausedMs += (SystemClock.uptimeMillis() - openedAt).coerceAtLeast(0L)
+        }
         main.removeCallbacks(holdStill)
         reason = null
         // (Dolphin let go first, whatever comes next: back to it, Home, the switcher or Quit; held
@@ -1189,7 +1194,10 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 m.pads.take(3).forEach { pad -> PadChip(pad, ::textOf); Spacer(Modifier.width(16.dp)) }
             }
             Spacer(Modifier.width(6.dp))
-            BasicText(java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(now)), style = style(26f, 0.95f, true), maxLines = 1, softWrap = false)
+            // (figures of one width: the pads beside it moved as the minute turned; games visual critic 7)
+            Box(Modifier.widthIn(min = 72.dp), contentAlignment = Alignment.CenterEnd) {
+                BasicText(java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(now)), style = style(26f, 0.95f, true).copy(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
+            }
         }
 
         // The save slots (asked for), the cards, the keys
@@ -1302,7 +1310,9 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
         // (games critic round 2: the buttons were said three times, on the cards, in the hints
         // and on the pad; each card's second line now says what it does or how it stands, the
         // buttons are the hints' own)
-        GameBar.Act.Save -> act.words to (m.retro?.said ?: "Into a slot")
+        // (what it does while its slots are open, "Saved" only once the menu is back on the cards:
+        // games visual critic 7 read "Saved" under SAVE INTO A SLOT)
+        GameBar.Act.Save -> act.words to (if (m.slotsFor == GameBar.SlotsFor.Save) "Into a slot" else m.retro?.said ?: "Into a slot")
         GameBar.Act.Load -> act.words to "From a slot"
         // (short enough for ten cards in a row: "From the st…" was cut; games shots of run 487)
         GameBar.Act.Restart -> if (asking) "Restart?" to "Press again" else act.words to "Start over"
@@ -1347,7 +1357,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
             .padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 10.dp)
     ) {
         NeonGlyph(act.glyph, markColour, Modifier.size(24.dp).align(Alignment.TopStart), plain = true)
-        if (act == GameBar.Act.Save && m.retro?.said == "Saved") {
+        if (act == GameBar.Act.Save && m.retro?.said == "Saved" && m.slotsFor != GameBar.SlotsFor.Save) {
             NeonGlyph(Glyph.Check, if (onPlate) Color(0xFF0A7FB8) else Good, Modifier.size(15.dp).align(Alignment.TopEnd), plain = true)
         }
         Column(Modifier.align(Alignment.BottomStart)) {
