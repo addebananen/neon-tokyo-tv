@@ -701,9 +701,11 @@ private fun rowsOf(
             // (its value is what OK puts back: "Back to After 5 minutes" read twice over)
             // (once undone it stays where it is, saying so, until its ten minutes are up: the row the
             // focus stood on going away left the list with nothing in focus)
-            if (u.undone) OsSetRow("undo", "\u201c${u.row}\u201d is back", u.was, kind = RowKind.Act, glyph = Glyph.Check,
+            // (no value at the right: round t5 read the old value standing there, "Never", as what
+            // the setting is now; the line under the row says what OK puts back)
+            if (u.undone) OsSetRow("undo", "\u201c${u.row}\u201d is back", null, kind = RowKind.Act, glyph = Glyph.Check,
                 note = "Put back to ${u.was}") {}
-            else OsSetRow("undo", "Undo \u201c${u.row}\u201d", u.was, kind = RowKind.Act, glyph = Glyph.Undo,
+            else OsSetRow("undo", "Undo \u201c${u.row}\u201d", null, kind = RowKind.Act, glyph = Glyph.Undo,
                 note = "Changed to ${u.now} in the last few minutes. OK puts back ${u.was}") {
                 android.util.Log.i("OsSettings", "undid ${u.row}")
                 u.undo()
@@ -753,7 +755,7 @@ private fun rowsOf(
                 @Suppress("UNUSED_VARIABLE") val r = restTick
                 val after = com.lumera.app.os.OsRest.saverMinutes(context)
                 // (what plays and when, round t1: "No screen saver" stood against the screensaver chosen)
-                OsSetRow("page:Rest", "Screensaver & sleep", "${dreamName(context, active)} · ${if (after <= 0) "No sleep" else "Sleeps after " + com.lumera.app.os.OsRest.name(after)}", glyph = Glyph.Dream,
+                OsSetRow("page:Rest", "Screensaver & sleep", "${dreamName(context, active)} · ${if (after <= 0) "Never sleeps" else "Sleeps after " + com.lumera.app.os.OsRest.name(after)}", glyph = Glyph.Dream,
                     note = OsSetPage.Rest.blurb) { open(OsSetPage.Rest) }
             }
         )
@@ -924,7 +926,7 @@ private fun rowsOf(
                 // (for a late film or friends round: the day look stays this one evening, round t2's idea)
                 if (dayNight) run {
                     val kept = OsDayNight.keptDay()
-                    OsSetRow("look:tonight", "Keep the day look tonight", if (kept) "On" else "Off", kind = RowKind.Toggle, on = kept, glyph = Glyph.Bulb,
+                    OsSetRow("look:tonight", "Keep the day look tonight", if (kept) "On" else "Off", kind = RowKind.Toggle, on = kept, glyph = Glyph.Sun,
                         note = "This evening stays in ${OsDayNight.nameOf(OsDayNight.day)}; tomorrow it turns with the sun again") {
                         OsDayNight.keepDayTonight(context, !kept); changed()
                     }
@@ -1189,8 +1191,12 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
     // (critic round 31: on a slow box the sheet stood seconds with no row lit until its window had
     // the focus)
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 150 else 220), label = "OsSetRowLit")
-    val ink = lerp(Color.White, Ink, lit)
-    val dim = lerp(Color.White.copy(alpha = if (OsAccess.contrast) 0.85f else 0.6f), Ink.copy(alpha = 0.66f), lit)
+    // A row that only says something (Worn now) is quieter, and in focus it takes a faint plate of
+    // glass, not the white one OK presses (round t5 read "Worn now" as something to choose)
+    val info = row.kind == RowKind.Info
+    val ink = if (info) Color.White.copy(alpha = (if (OsAccess.contrast) 0.85f else 0.72f) + 0.18f * lit) else lerp(Color.White, Ink, lit)
+    val dim = if (info) Color.White.copy(alpha = (if (OsAccess.contrast) 0.8f else 0.55f) + 0.15f * lit)
+    else lerp(Color.White.copy(alpha = if (OsAccess.contrast) 0.85f else 0.6f), Ink.copy(alpha = 0.66f), lit)
     Surface(
         onClick = { if (row.kind != RowKind.Info) row.act() },
         modifier = modifier
@@ -1211,7 +1217,7 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
                 if (it.isFocused) onFocus()
             },
         shape = ClickableSurfaceDefaults.shape(shape = RowShape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.025f, pressedScale = 0.98f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still || info) 1f else 1.025f, pressedScale = if (info) 1f else 0.98f),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent, contentColor = Color.White,
             focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
@@ -1227,7 +1233,7 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
                     // Bare at rest, as Apple's are (a white wash read grey over Home's light);
                     // Increase contrast lays a little night under the words instead
                     if (OsAccess.contrast && lit < 1f) drawRoundRect(Night.copy(alpha = 0.42f * (1f - lit)), cornerRadius = r)
-                    if (lit > 0f) drawRoundRect(Color.White.copy(alpha = 0.95f * lit), cornerRadius = r)
+                    if (lit > 0f) drawRoundRect(Color.White.copy(alpha = (if (info) 0.14f else 0.95f) * lit), cornerRadius = r)
                 }
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically

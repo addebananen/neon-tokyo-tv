@@ -243,12 +243,18 @@ class NeonHomeActivity : ComponentActivity() {
                 if (osIntro === view) osIntro = null
                 HomeAmbient.woken()
                 android.util.Log.i("NeonHome", "os intro done")
-                // The first time the box comes up, the welcome follows the intro
-                if (OsWelcome.afterIntro) { OsWelcome.afterIntro = false; OsWelcome.step = 0 }
-                // ...or, where the box asks as it wakes, who's watching (Settings › Profiles)
-                else if (com.lumera.app.os.OsProfilesWake.askNow(this)) HomePanelAsk.want = "profiles"
                 // off the screen once this frame is through, not from inside its own composition
-                view.post { (view.parent as? ViewGroup)?.removeView(view) }
+                view.post {
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    // The first time the box comes up, the welcome follows the intro
+                    // (asked for once the intro's own view has gone: round t5's Who's watching?
+                    // opened while it was still there, and its window was drawn without ever
+                    // having the remote's keys, Home's profile button had them; the sheet opened
+                    // from that button has them)
+                    if (OsWelcome.afterIntro) { OsWelcome.afterIntro = false; OsWelcome.step = 0 }
+                    // ...or, where the box asks as it wakes, who's watching (Settings › Profiles)
+                    else if (com.lumera.app.os.OsProfilesWake.askNow(this)) HomePanelAsk.want = "profiles"
+                }
                 Unit
             }
             if (crt) CrtWake(

@@ -1731,7 +1731,7 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
             MiniHome(clock = false)
             val paint = remember { crtPaint() }
             val tag = remember { com.lumera.app.os.OsGreeting.now().uppercase() }
-            Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, Color(0xFF030B1F), tag, paint, osd = 0.1f) }
+            Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, Color(0xFF030B1F), tag, paint, osd = 0.1f); crtCardGlass() }
         }
         else -> {
             ThemePicture(theme)

@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -166,6 +167,21 @@ internal fun TideWake(
                 size.height * 0.09f,
                 c
             )
+            // and its light lying along the water, a long low shimmer through it, so it reads as
+            // light on the sea and not a point on the glass (round t5: "a stuck pixel")
+            scale(scaleX = 5.5f, scaleY = 0.3f, pivot = c) {
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to Color(0xFFBFF3FF).copy(alpha = 0.34f * glint),
+                        0.45f to Color(0xFF6FE3FF).copy(alpha = 0.12f * glint),
+                        1f to Color.Transparent,
+                        center = c,
+                        radius = size.height * 0.07f
+                    ),
+                    size.height * 0.07f,
+                    c
+                )
+            }
         }
         // the greeting under the light: in with the hold, out as the ring passes it
         val shown = ((t - 0.08f) / 0.4f).coerceIn(0f, 1f) * (1f - ((t - HOLD - 0.15f) / 0.45f).coerceIn(0f, 1f))

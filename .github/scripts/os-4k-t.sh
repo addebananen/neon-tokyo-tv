@@ -268,6 +268,7 @@ t_wait HomeProfiles "open" "$p0" 30 || fail "Who's watching? didn't come up as t
 t_wait HomeProfiles "face in focus" "$f0" 40 || echo "::warning::Who's watching? came up with no face in focus"
 sleep 5
 shot wake-whos-watching
+{ adb logcat -d -s HomeProfiles:I | tail -n 30; adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp|mFocusedWindow"; } > "$OUT/whos-watching.txt" 2>&1
 key BACK
 sleep 3
 t_home --es os_ask_wake off
@@ -534,7 +535,7 @@ t_ok_until "values access:text"
 sleep 5
 shot settings-access-text
 key BACK; sleep 3
-# Colour filters: the list, Down onto Red-green (seen, not chosen: the colours it draws apart)
+# Colour filters: the list, Down onto Green weak (seen, not chosen: the colours it draws apart)
 t_to_row access:colour 3
 t_ok_until "values access:colour"
 sleep 3

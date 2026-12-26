@@ -274,3 +274,36 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
         }
     }
 }
+
+/**
+ * The old set's card in the theme picker drawn as a set: fine lines across its picture, the glass
+ * darker towards its rounded edges, a soft sheen on the curved glass, a dark bezel round it (round
+ * t5: the card read as any picture with green letters, not as a TV).
+ */
+internal fun DrawScope.crtCardGlass() {
+    val w = size.width
+    val h = size.height
+    val step = maxOf(2f, h / 90f)
+    var y = 0f
+    while (y < h) {
+        drawRect(Color.Black.copy(alpha = 0.16f), Offset(0f, y), Size(w, step * 0.45f))
+        y += step
+    }
+    drawRect(
+        Brush.radialGradient(
+            0f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f),
+            center = Offset(w / 2f, h / 2f), radius = hypot(w / 2f, h / 2f)
+        )
+    )
+    drawOval(
+        Brush.linearGradient(0f to Color.White.copy(alpha = 0.16f), 1f to Color.Transparent, start = Offset(w * 0.05f, 0f), end = Offset(w * 0.4f, h * 0.45f)),
+        topLeft = Offset(-w * 0.08f, -h * 0.28f), size = Size(w * 0.78f, h * 0.72f)
+    )
+    val r = h * 0.15f
+    val bezel = Path().apply {
+        fillType = PathFillType.EvenOdd
+        addRect(Rect(0f, 0f, w, h))
+        addRoundRect(RoundRect(w * 0.035f, h * 0.055f, w * 0.965f, h * 0.945f, CornerRadius(r * 1.4f, r)))
+    }
+    drawPath(bezel, Color(0xFF0A0D13))
+}

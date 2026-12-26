@@ -114,7 +114,9 @@ internal object HomeMotion {
 
     internal val lateWakes = listOf(
         SetChoice("same", "As by day", "The wake chosen above, whatever the hour"),
-        SetChoice("tide", "The rising tide", "The calmest wake: the sea rising slowly out of the night, no sign to light"),
+        // (named as its card in the theme picker's Wake tab: round t5 read "The rising tide" here
+        // and "Rising tide" there as two things)
+        SetChoice("tide", "Rising tide", "The calmest wake: the sea rising slowly out of the night, no sign to light"),
         SetChoice("off", "Straight to Home", "No wake at all from 10 at night to 6 in the morning")
     )
 
@@ -233,7 +235,9 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         MotionRows(context, first, still = com.lumera.app.os.OsAccess.still, waiting = !landed, onLanded = { landed = true }, wake = true)
                     }
                     Box(Modifier.padding(horizontal = 24.dp).width(1.dp).fillMaxHeight().background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f)))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    var rightHas by remember { mutableStateOf(false) }
+                    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+                    Column(Modifier.weight(1f).onFocusChanged { rightHas = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val access = com.lumera.app.os.OsAccess
                         // Reduce motion turned on pauses the rows on the left: a focus left on one of
                         // them would sit on a faint, unchoosable chip (round 26), so it comes here
@@ -242,6 +246,9 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         val wasStill = remember { booleanArrayOf(access.still) }
                         LaunchedEffect(access.still) {
                             if (access.still && !wasStill[0]) {
+                                // (the paused chip lets go of the focus at once, whatever comes
+                                // next: round t5's panel still stood with the grey "Subtle" lit)
+                                if (!rightHas) runCatching { focusManager.clearFocus(force = true) }
                                 // (asked again until it lands: turned on from outside, as the box's
                                 // accessibility shortcut or the CI does, the panel's window may not
                                 // have the focus at that moment, and round 38's panel stood with the
@@ -268,7 +275,10 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                                 "On", look, primary = access.reduceMotion,
                                 modifier = Modifier.focusRequester(reduceOn).onFocusChanged { reduceOnIn = it.isFocused }
                                     .then(if (access.still) Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true } else waitOut),
-                                waiting = !landed && access.still
+                                // (lit as where the focus goes while it is on its way there, also
+                                // when Reduce motion was turned on from outside and the focus
+                                // hasn't landed yet: round t5)
+                                waiting = access.still && ((!landed) || (!reduceOnIn && !rightHas))
                             ) { access.set(context, reduceMotion = true) }
                         }
                         MotionRow("INCREASE CONTRAST", "Solid menus behind the words, and small writing brighter") {
