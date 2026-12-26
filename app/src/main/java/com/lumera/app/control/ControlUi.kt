@@ -746,7 +746,13 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                     row.detail?.let { BasicText((if (Os) " · " else "  ·  ") + osTv(it), style = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 9.sp, color = small)) }
                 }
             } else if (!(Os && row.key in OsValueRows)) {
-                row.detail?.let { BasicText(if (appRow) it else osTv(it), maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 9.sp, lineHeight = if (Os) 14.5.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)) }
+                row.detail?.let {
+                    val detailStyle = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 9.sp, lineHeight = if (Os) 14.5.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)
+                    // (Neon Tokyo OS: an app's notice out of focus on one line cut at a word's end,
+                    // never mid-word: h9 read "all ten epi…")
+                    if (Os && appRow && !focused) WordCutLine(it, detailStyle)
+                    else BasicText(if (appRow) it else osTv(it), maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = detailStyle)
+                }
             }
             // (an app's notice: its buttons on a line of their own under its words, so the words
             // keep the row's whole width and do not wrap anew as it takes the focus: critic h4)
@@ -791,12 +797,14 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
         } else if (row.value != null && Os && !appRow) {
             // (a choice that steps on with each press: its value as the switches' word is; a
             // notice's time, fixed at the right so a long body never pushes it out: critic h1)
-            BasicText(row.value, maxLines = 1, modifier = Modifier.padding(start = 8.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
+            BasicText(row.value, maxLines = 1, modifier = Modifier.padding(start = 18.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
             // (the arrow's room kept, so every value ends on one right edge, as Settings': round 45)
             if (row.opens) { Spacer(Modifier.width(6.dp)); Chevron(ink) } else Spacer(Modifier.width(24.dp))
         } else if (row.toggle != null && Os) {
             // tvOS writes a setting's state as a word on the right
-            BasicText(if (row.toggle) "On" else "Off", style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
+            // (a clear gap after the words, so a long line about the setting wraps before it:
+            // round 58 found "On" all but touching "…50 Hz")
+            BasicText(if (row.toggle) "On" else "Off", modifier = Modifier.padding(start = 18.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
             Spacer(Modifier.width(24.dp))
         } else if (row.toggle != null) Switch(row.toggle, lit)
         else if (row.key == "eq-open" || row.opens || (Os && row.kind == CcRow.Kind.Settings)) Chevron(ink)
@@ -1059,5 +1067,27 @@ private fun EqCurve(preset: EqPreset, output: EqOutput, live: Boolean) {
             drawPath(line, Color.White, alpha = g, style = Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
             pts.forEach { drawCircle(Color.White.copy(alpha = 0.85f * g), 1.8.dp.toPx(), it) }
         }
+    }
+}
+
+/**
+ * One line of [text], cut where it has to be at the end of a word, with one "…" after it (Compose's
+ * own cut falls mid-word), as wide as the room it is given.
+ */
+@Composable
+private fun WordCutLine(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val max = constraints.maxWidth
+        val shown = remember(text, style, max) {
+            if (max == androidx.compose.ui.unit.Constraints.Infinity) return@remember text
+            val whole = measurer.measure(text, style = style, softWrap = false, maxLines = 1)
+            if (whole.size.width <= max) text else {
+                val dots = measurer.measure("\u2026", style = style, softWrap = false, maxLines = 1).size.width
+                val fit = whole.getOffsetForPosition(Offset((max - dots).toFloat().coerceAtLeast(0f), whole.size.height / 2f))
+                com.lumera.app.launcher.SwitcherRules.cutAt(text, fit.coerceIn(0, text.length)) + "\u2026"
+            }
+        }
+        BasicText(shown, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
     }
 }

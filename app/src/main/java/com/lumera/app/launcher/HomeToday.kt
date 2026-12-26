@@ -1223,9 +1223,12 @@ private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
     var shown by remember(team.icon) { mutableStateOf(false) }
     // (Neon Tokyo OS: a faint disc of light behind every crest, so a dark one (Luleå's) still
     // reads on the dark glass: critic h1)
+    // (h9: the dark crests still sank into the glass: once a crest has come it stands on a plate
+    // of light, as a club's badge is printed on white; the letters before it keep the faint disc)
+    val plate by animateFloatAsState(if (shown) 1f else 0f, tween(320), label = "crestPlate")
     Box(
         modifier.then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
-            drawCircle(Color.White.copy(alpha = 0.12f), radius = size.minDimension / 2f + 3.dp.toPx())
+            drawCircle(Color.White.copy(alpha = 0.12f + 0.76f * plate), radius = size.minDimension / 2f + 3.dp.toPx() + 1.dp.toPx() * plate)
         } else Modifier),
         contentAlignment = Alignment.Center
     ) {

@@ -246,7 +246,9 @@ sleep 16
 # (Left more than once: run 51255346954's system dialog took a key and left the focus on YT Music)
 key DPAD_RIGHT; sleep 2; key DPAD_LEFT DPAD_LEFT
 for _ in $(seq 1 60); do [ "$(adb logcat -d -s TopShelf:I | grep -c "showing")" -gt "$yt0" ] && break; sleep 0.5; done
-sleep 2
+# (h9's shot, 2 s on, still had the bare home picture: the shelf's picture fades in over the
+# emulator's slow frames)
+sleep 5
 h_shot yt-shelf
 # (the next title comes 7 s on, in a slow dissolve)
 yt1=$(adb logcat -d -s TopShelf:I | grep -c "showing")

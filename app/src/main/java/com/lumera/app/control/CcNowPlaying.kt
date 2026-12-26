@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -483,6 +484,7 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             // (Neon Tokyo OS: Up from the buttons gives the line the focus: it grows, its place
             // gets a knob, and Left and Right step 10 s through the track)
             val scrub by animateFloatAsState(if (model.nowScrub) 1f else 0f, tween(160), label = "NowScrub")
+            val chipText = androidx.compose.ui.text.rememberTextMeasurer()
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(12.dp),
                 contentAlignment = Alignment.Center
@@ -499,8 +501,23 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                                 val r = 6.dp.toPx() * scrub
                                 val c = Offset(x, size.height / 2f)
                                 drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.3f * scrub), Color.Transparent), center = c, radius = r * 2.4f), r * 2.4f, c)
-                                drawCircle(Color.Black.copy(alpha = 0.3f * scrub), r + 1.5.dp.toPx(), Offset(x, size.height / 2f + 1.dp.toPx()))
+                                // (its shadow soft and right under it, never set off to one side: h9)
+                                val sr = r + 5.dp.toPx()
+                                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f * scrub), 0.55f to Color.Black.copy(alpha = 0.16f * scrub), 1f to Color.Transparent, center = c, radius = sr), sr, c)
                                 drawCircle(Color.White.copy(alpha = scrub), r, c)
+                                // and where it stands, on a small chip over it, as tvOS's scrubber says (h9)
+                                val label = chipText.measure(
+                                    NowRules.clock(pos.longValue),
+                                    TextStyle(fontFamily = Body, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, fontFeatureSettings = "tnum")
+                                )
+                                val padX = 7.dp.toPx()
+                                val padY = 2.5.dp.toPx()
+                                val cw = label.size.width + padX * 2f
+                                val ch = label.size.height + padY * 2f
+                                val left = (x - cw / 2f).coerceIn(0f, (size.width - cw).coerceAtLeast(0f))
+                                val top = size.height / 2f - r - 5.dp.toPx() - ch
+                                drawRoundRect(Color.White.copy(alpha = 0.95f * scrub), Offset(left, top), androidx.compose.ui.geometry.Size(cw, ch), androidx.compose.ui.geometry.CornerRadius(ch / 2f))
+                                drawText(label, topLeft = Offset(left + padX, top + padY), alpha = scrub)
                             }
                         }
                 )
@@ -553,8 +570,10 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             Spacer(Modifier.height(if (opens) 4.dp else 9.dp))
         } else Spacer(Modifier.height(14.dp))
         // The app's own icon on its row, and the sound's own device (AirPods, a soundbar) on its,
-        // as the front page's tile draws it; both lead somewhere, so both end in the arrow
-        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = true, mark = { l ->
+        // as the front page's tile draws it
+        // (no arrow: it leaves the Control Center for the app, and the arrow says a page of the
+        // Control Center's own comes, as Sound output's does: h9)
+        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = false, mark = { l ->
             // (in the same glass well the Sound output row's mark has, lit or not: critic h4 saw
             // one row lose its well in focus and the other keep it)
             Box(

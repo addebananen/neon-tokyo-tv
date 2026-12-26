@@ -1231,6 +1231,15 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     }
                 }
 
+                // (h9: on the dawn look's bright pink the pool left "Inputs" at about 1.9:1: as deep as
+                // the hour's sea is bright, read from the tide's own colour every ten minutes)
+                val tabPool = remember(System.currentTimeMillis() / 600_000L) {
+                    if (!com.lumera.app.os.NeonOs.active) 1f
+                    else com.lumera.app.launcher.glass.DeepBlueTide.midColour()?.let { c ->
+                        val lum = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
+                        (1f + 3.2f * (lum - 0.18f)).coerceIn(1f, 2.1f)
+                    } ?: 1f
+                }
                 Box(
                     modifier = Modifier
                         .padding(start = Side, top = tabsTop)
@@ -1246,8 +1255,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             if (com.lumera.app.os.NeonOs.active) {
                                 val c = Offset(size.width * 0.5f, size.height * 0.5f)
                                 val r = size.height * 1.5f
-                                withTransform({ scale((size.width / r * 0.62f).coerceAtLeast(1f), 1f, pivot = c) }) {
-                                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.24f), 0.6f to Color.Black.copy(alpha = 0.12f), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
+                                // (and on past the last word by about 24 px before it thins out)
+                                val wide = size.width * 0.5f + 96.dp.toPx()
+                                withTransform({ scale((wide / r).coerceAtLeast(1f), 1f, pivot = c) }) {
+                                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = (0.24f * tabPool).coerceAtMost(0.5f)), 0.6f to Color.Black.copy(alpha = (0.14f * tabPool).coerceAtMost(0.32f)), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
                                 }
                             }
                         }

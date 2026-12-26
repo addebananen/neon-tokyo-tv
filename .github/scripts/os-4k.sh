@@ -351,9 +351,14 @@ adb logcat -d -s NeonDecoders:* NeonMode:* > "$OUT/decoders-log.txt" 2>&1
 [ -n "$LITE" ] || { grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecoders: hdmi owner:" "$OUT/decoders-log.txt"; } || fail "no decoder report"
 
 # Home's menus: the profile sheet behind the N button (the focus is on it after home-top)
+f_in0=$(adb logcat -d -s HomeProfiles:I | grep -c "face in focus")
 key DPAD_CENTER
 # The face in focus lifts over 220 ms, but the 4K emulator draws a frame only every second or two
 sleep 6
+# (and the sheet's window can take the focus seconds late on the 4K emulator: round 58's shot had
+# the faces standing with none lifted and the blur still coming in; until a face has it, at most 20 s)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeProfiles:I | grep -c "face in focus")" -gt "$f_in0" ] && break; sleep 0.5; done
+[ "$(adb logcat -d -s HomeProfiles:I | grep -c "face in focus")" -gt "$f_in0" ] && sleep 4 || echo "::warning::Who's watching? came up with no face in focus"
 shot home-profiles
 key DPAD_DOWN
 # (the face's lift going takes the emulator seconds: round 21 caught the ring half gone)

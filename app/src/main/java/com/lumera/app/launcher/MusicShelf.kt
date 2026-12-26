@@ -182,7 +182,9 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                                 Row(Modifier.riseIn(260, key), verticalAlignment = Alignment.CenterVertically) {
                                     Left(song, Modifier.widthIn(min = 56.dp))
                                     Spacer(Modifier.width(14.dp))
-                                    Progress(song, accent, Modifier.size(120.dp, 4.dp))
+                                    // (white, as the shelf's words are: h9 read the theme's steel
+                                    // blue here as a colour of its own that belonged to nothing)
+                                    Progress(song, Color.White, Modifier.size(120.dp, 4.dp))
                                 }
                             }
                         } else if (song.duration > 0 && song.position >= 0) {
