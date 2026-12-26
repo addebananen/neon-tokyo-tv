@@ -760,7 +760,7 @@ fun FeedScreen(
                 val at = list.layoutInfo.visibleItemsInfo.map { it.index }
                 if (at.isEmpty()) continue
                 leadsNow.value?.takeIf { it.kind == com.lumera.app.youtube.HomeLead.Kind.Pick && 0 in at }?.let { com.lumera.app.youtube.YtPassed.leads(it.video.id) }
-                com.lumera.app.youtube.YtPassed.shown(at.mapNotNull { rowsNow.value.getOrNull(it - beforeNow.value) }.filter { it.raw != null || it.type != 0 }.flatMap { it.items.take(4) })
+                com.lumera.app.youtube.YtPassed.shown(at.mapNotNull { rowsNow.value.getOrNull(it - beforeNow.value) }.filter { it.raw != null || it.type != 0 || it.title.startsWith(com.lumera.app.youtube.YtBecause.WORDS) }.flatMap { it.items.take(4) })
             }
         }
     }
@@ -889,6 +889,8 @@ fun FeedScreen(
             if (!inFront) return@LaunchedEffect
             delay(3_000)
             while (true) {
+                // (nor while it is only passed by, the menu at the left still open over it)
+                if (model.railOpen) { delay(1_000); continue }
                 if (life.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && com.lumera.app.youtube.YtNight.quiet() < 10 * 60_000L) com.lumera.app.youtube.YtLooked.looked(model.whoLooks())
                 delay(5 * 60_000L)
             }
@@ -1113,6 +1115,40 @@ private fun BoxScope.ReadingLine(model: YtModel, list: androidx.compose.foundati
             Text(remember(v) { com.lumera.app.youtube.HomeLead.facts(v) }, style = Yt.body(13.5.sp, Yt.Muted), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
         }
     }
+}
+
+/** Neon Tokyo OS: a page's head: its name, or with [on] the card in focus read out in its place, under the page's name ([ReadingLine]). */
+@Composable
+private fun HeadReading(model: YtModel, name: String, eyebrow: String?, on: Boolean, modifier: Modifier) =
+    CardReading(model, on, { it.playable }, modifier.fillMaxWidth()) { v ->
+        if (v == null) SectionTitle(name, eyebrow, Modifier.fillMaxWidth())
+        else SectionTitle(
+            remember(v.title) { playerTitle(v.title) },
+            // (a head of one line stays one)
+            if (eyebrow == null) null else remember(v, name) { listOf(name.uppercase(), com.lumera.app.youtube.HomeLead.facts(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  ") }, Modifier.fillMaxWidth(), lines = 1
+        )
+    }
+
+/** Neon Tokyo OS: the card in focus once the focus rests, for [content] to read out; null while it runs, with [on] false, or on what isn't [fit]. */
+@Composable
+internal fun CardReading(model: YtModel, on: Boolean, fit: (YtVideo) -> Boolean, modifier: Modifier, content: @Composable (YtVideo?) -> Unit) {
+    val card by model.focused.collectAsState()
+    var said by remember { mutableStateOf<YtVideo?>(null) }
+    val lastAt = remember { longArrayOf(0L) }
+    LaunchedEffect(card?.key, on) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val running = now - lastAt[0] < 280L
+        lastAt[0] = now
+        if (!on || card?.let(fit) != true) { said = null; return@LaunchedEffect }
+        // (it stays on the last one while the focus runs, and moves on once it rests)
+        delay(if (running) 380 else 90)
+        said = card
+    }
+    AnimatedContent(
+        said, contentKey = { it?.key },
+        transitionSpec = { fadeIn(tween(200, 40)) togetherWith fadeOut(tween(110)) using null },
+        modifier = modifier, label = "cardReading"
+    ) { v -> content(v) }
 }
 
 /** Neon Tokyo OS: the channels over Subscriptions' videos. */
@@ -1511,6 +1547,7 @@ fun YtGridScreen(
     var refocusAt by remember(screen) { mutableStateOf(-1) }
     var sizeWas by remember(screen) { mutableStateOf(-1) }
     val headHeld = remember(screen) { booleanArrayOf(false) }
+    var headIn by remember(screen) { mutableStateOf(false) }
     val again = remember { FocusRequester() }
     // (another kind of the subject from its first; gone down among the old ones meanwhile, their card
     // left with them and the focus with it)
@@ -1558,7 +1595,12 @@ fun YtGridScreen(
             }
                 ?: row?.takeIf { channelPage }?.let { "${it.items.size} ${if (it.items.size == 1) "CHANNEL" else "CHANNELS"}" }
             val eyebrowShown = if (countNote != null) listOfNotNull(screen.eyebrow, countNote).joinToString("  \u00B7  ") else screen.eyebrow
-            SectionTitle(called ?: if (listKey != null) row?.title ?: screen.title else screen.title, eyebrowShown, Modifier.padding(start = gridGutter, bottom = 12.dp))
+            // (Neon Tokyo OS: gone down among the cards, the head reads the one in focus out large, its
+            // page named over it: from a sofa the names under the cards are small; critic, 26 Dec, round 2)
+            val pageName = called ?: if (listKey != null) row?.title ?: screen.title else screen.title
+            val into by remember(gridState) { androidx.compose.runtime.derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
+            if (com.lumera.app.os.NeonOs.active) HeadReading(model, pageName, eyebrowShown, into && !channelPage && !headIn, Modifier.padding(start = gridGutter, end = 55.dp, bottom = 12.dp))
+            else SectionTitle(pageName, eyebrowShown, Modifier.padding(start = gridGutter, bottom = 12.dp))
             val r = row
             // A playlist plays straight through, or mixed up, from here
             val playable = r?.items?.filter { it.playable }.orEmpty()
@@ -1567,7 +1609,7 @@ fun YtGridScreen(
             val historyPage = com.lumera.app.os.NeonOs.active && screen.library && r != null && (r.list == com.lumera.app.youtube.YtLists.HISTORY || r.title == osEn("Historik på TV:n", "History on this TV"))
             if (playable.size > 1 || ownPage || screen.kinds.isNotEmpty()) {
                 val asMusic = playable.count { it.kind == YtVideo.Kind.Music } > playable.size / 2
-                Row(Modifier.padding(start = gridGutter, bottom = 4.dp).onFocusChanged { headHeld[0] = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.padding(start = gridGutter, bottom = 4.dp).onFocusChanged { headHeld[0] = it.hasFocus; headIn = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (playable.size > 1) {
                         TextChip(if (com.lumera.app.os.NeonOs.active) "Play all" else osEn("▶  Spela allt", "▶  Play all"), lit = true, icon = if (com.lumera.app.os.NeonOs.active) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null) { if (com.lumera.app.os.NeonOs.active) onPlayList(r!!, false) else open(playable.first(), r!!.copy(items = playable), asMusic) }
                         // (Neon Tokyo OS: "Shuffle" in words alone, as the channel's and the albums' are: the
@@ -1576,8 +1618,7 @@ fun YtGridScreen(
                     }
                     screen.kinds.forEachIndexed { k, (name, _) -> TextChip(name, chosen = k == kind) { kind = k } }
                     if (historyPage) TextChip("Search history", icon = Icons.Rounded.Search) {
-                        model.popTo { true }
-                        model.openSearch(music = false)
+                        model.push(com.lumera.app.youtube.YtScreen.ChannelSearch(com.lumera.app.youtube.OwnSearch.IN_HISTORY, "History"))
                     }
                     // (the TV's own list let go from its page, an emptied one too: OK once says what
                     // it does, OK again does it; function critic round 21)

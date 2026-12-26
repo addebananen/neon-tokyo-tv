@@ -25,6 +25,9 @@ class HomeLeadTest {
         assertEquals("Ola Berg  \u00B7  14 min left", l.facts)
         // left a week ago: no longer what the evening begins with
         assertEquals(HomeLead.Kind.Pick, lead(rows, HomeExtras(resume = row("Continue watching", half)), at = mapOf(half.id to now - 8L * 24 * 3_600_000))!!.kind)
+        // (looked at for half a minute: not what one is in the middle of)
+        assertEquals(HomeLead.Kind.Pick, lead(rows, HomeExtras(resume = row("Continue watching", v("t", 4))))!!.kind)
+        assertEquals(HomeLead.Kind.Resume, lead(rows, HomeExtras(resume = row("Continue watching", v("t", 4, min = 150))))!!.kind)
         val ep = v("e", title = "Harbour Days Ep. 6")
         val on = lead(rows, HomeExtras(resume = row("Continue watching", ep.copy(subtitle = "Next episode"), half)), next = setOf(ep.id))!!
         assertEquals(HomeLead.Kind.Next, on.kind)
@@ -76,7 +79,9 @@ class HomeLeadTest {
         assertEquals(id("a"), lead(rows, HomeExtras(subs = row("Latest", old, new)), seen = setOf(new.id))!!.video.id)
         assertNull(lead(listOf(row("Recommended", v("a", 100)))))
         // what it says of it reads as the cards' own line does
-        assertEquals("Ola Berg  \u00B7  20K views  \u00B7  3d ago", lead(rows)!!.facts)
+        assertEquals("Ola Berg  \u00B7  20K views  \u00B7  3d ago  \u00B7  12 min", lead(rows)!!.facts)
+        assertEquals("Picked for you", lead(rows)!!.why)
+        assertEquals("Nature", lead(listOf(row("Nature", v("a"))), HomeExtras(becauseFirst = true))!!.why)
         assertEquals("Ola Berg  \u00B7  1.8M views", HomeLead.line(v("m", sub = "1.8M views \u2022 Ola Berg")))
     }
 
@@ -87,7 +92,7 @@ class HomeLeadTest {
         assertEquals(id("a"), l.video.id)
         val out = HomeLead.rest(rows, l)
         assertEquals(HomeRows.keys(rows), out.map { it.first })
-        assertEquals(listOf(listOf(id("b")), listOf(id("a"), id("c")), listOf(id("d"))), out.map { p -> p.second.items.map { it.id } })
+        assertEquals(listOf(listOf(id("b")), listOf(id("c")), listOf(id("d"))), out.map { p -> p.second.items.map { it.id } })
         // the only card of its row: the row goes, the others keep their keys
         val one = HomeLead.rest(rows, l.copy(video = v("d")))
         assertEquals(HomeRows.keys(rows).take(2), one.map { it.first })
@@ -112,6 +117,12 @@ class HomeLeadTest {
         val out = HomeLead.something(rows, x, { it == id("c") }, { it }).map { it.id }
         assertEquals(listOf(id("new"), id("a"), id("b")), out)
         assertTrue(HomeLead.something(rows, x, { true }).isEmpty())
+        // (no songs from a row of them, whatever the card itself says; what goes with the last one watched is in it)
+        val y = HomeExtras(because = listOf(row("Because you watched Harbour Days", v("w", channel = "W"))))
+        val more = HomeLead.something(rows + row("Music videos", v("m", channel = "M")), y, { false }, { it }).map { it.id }
+        assertTrue(id("w") in more && id("m") !in more)
+        assertEquals("Because you watched Harbour Days", HomeLead.because(v("w"), rows, y))
+        assertEquals("From a channel you follow", HomeLead.because(v("new"), rows, x))
         val two = HomeLead.something(rows, x, { false }, { it }).map { it.channel }
         assertFalse(two[1] == two[2])
     }

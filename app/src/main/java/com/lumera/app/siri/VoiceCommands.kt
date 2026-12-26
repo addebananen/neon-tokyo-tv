@@ -16,6 +16,8 @@ sealed class VoiceCommand {
 object VoiceCommands {
     private val openWords = listOf("öppna", "starta", "kör", "gå till", "open", "launch", "start", "go to")
     private val playWords = listOf("spela upp", "spela", "visa", "play", "show")
+    /** Neon Tokyo OS: "search for lofi on YouTube" too. */
+    private val searchWords = listOf("sök efter", "leta efter", "sök", "search for", "look for", "find")
     private val onWords = listOf(" på ", " i ", " on ", " in ")
 
     /** Apps that [PlayIn] can search in directly, by what people call them. */
@@ -31,7 +33,7 @@ object VoiceCommands {
             .replace(Regex("[.!?,]"), "")
             .replace(Regex("\\s+"), " ")
 
-    fun parse(text: String, apps: List<Pair<String, String>>): VoiceCommand {
+    fun parse(text: String, apps: List<Pair<String, String>>, os: Boolean = com.lumera.app.os.NeonOs.active): VoiceCommand {
         val said = normalize(text)
         for (w in openWords) {
             if (said.startsWith("$w ")) {
@@ -39,7 +41,7 @@ object VoiceCommands {
                 findApp(name, apps)?.let { return VoiceCommand.OpenApp(it.first, it.second) }
             }
         }
-        for (w in playWords) {
+        for (w in if (os) playWords + searchWords else playWords) {
             if (!said.startsWith("$w ")) continue
             val rest = said.removePrefix("$w ")
             for (on in onWords) {

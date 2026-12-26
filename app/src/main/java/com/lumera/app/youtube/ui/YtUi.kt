@@ -489,7 +489,7 @@ fun YtCard(
             }
             // Neon Tokyo OS: OK held opens what you can do with the card (YtCardMenu)
             // (with the TV's own playlist the card is shown in, when it is: function critic round 21)
-            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow, later = rowTypeNow == com.lumera.app.youtube.YtLocalLists.LATER_TYPE, account = accountRowNow) } else Modifier)
+            .then(if (com.lumera.app.os.NeonOs.active) Modifier.holdForMenu { YtCardMenu.ask(video, list = com.lumera.app.youtube.YtLocalLists.keyOfType(rowTypeNow), listPage = listPageNow, later = rowTypeNow == com.lumera.app.youtube.YtLocalLists.LATER_TYPE, account = accountRowNow, plays = onClick.takeIf { video.playable }) } else Modifier)
             // Neon Tokyo OS: the corner video steps out of the way of the card in focus
             .ytFocusSpot(focused)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
@@ -664,7 +664,7 @@ fun YtCard(
             // (and a song's square sleeve wears no length either, as YouTube Music's own covers
             // never carry one: looks critic round 17 found one cover with a length in a row, m-136)
             if (com.lumera.app.os.NeonOs.active && square && video.kind == YtVideo.Kind.Playlist) RecordMark(video)
-            CardBadges(video, quiet = com.lumera.app.os.NeonOs.active && square && (video.kind == YtVideo.Kind.Playlist || video.kind == YtVideo.Kind.Music))
+            CardBadges(video, upright = vertical, quiet = com.lumera.app.os.NeonOs.active && square && (video.kind == YtVideo.Kind.Playlist || video.kind == YtVideo.Kind.Music))
         }
         Spacer(Modifier.height(8.dp))
         // (Neon Tokyo OS, round 47: a card's second line held one short word, "Came / From":
@@ -765,6 +765,8 @@ fun YtCard(
             channel -> video.subtitle
             // (a song found by a line of its words shows the line: [LyricsFinder.sung])
             com.lumera.app.os.NeonOs.active && video.subtitle.startsWith('\u201C') -> video.subtitle.replace('\u00B7', ' ').replace('\u2022', ' ')
+            // (begun and not finished: what is left says more than how many have seen it; critic, 26 Dec, round 2)
+            com.lumera.app.os.NeonOs.active && begun(video) -> "${com.lumera.app.youtube.bylineName(video.channel)} \u2022 ${com.lumera.app.youtube.HomeLead.left(video)}"
             // (when it begins is on its badge, in the evening's own words)
             com.lumera.app.os.NeonOs.active && video.isUpcoming && com.lumera.app.youtube.YtWhen.starts(video) != null -> com.lumera.app.youtube.YtWhen.withoutStart(com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle))
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
@@ -839,6 +841,10 @@ fun YtCard(
     }
 }
 
+/** Neon Tokyo OS: a video its card knows was begun and not finished. */
+private fun begun(v: YtVideo): Boolean = v.kind == YtVideo.Kind.Video && v.watchedPercent in 1..94 && v.durationMs > 180_000L && !v.isLive && !v.isShorts && v.channel.isNotBlank() &&
+    !com.lumera.app.youtube.YtLists.over(v.watchedPercent, v.durationMs) && !com.lumera.app.youtube.OwnSearch.saysWatched(v)
+
 /**
  * What a list is called on its card: in the OS an album, single or EP says so, as its own line
  * under it already does (round 20: albums wore a PLAYLIST badge); else "PLAYLIST".
@@ -877,10 +883,12 @@ private fun androidx.compose.foundation.layout.BoxScope.RecordMark(video: YtVide
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVideo, quiet: Boolean = false) {
+private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVideo, quiet: Boolean = false, upright: Boolean = false) {
     when {
         quiet -> {}
         video.isLive -> Pill("LIVE", Yt.Red, Modifier.align(Alignment.BottomEnd).padding(8.dp))
+        // (a Short among whole videos, in a search or a list, says that it is one: critic, 26 Dec, round 2)
+        com.lumera.app.os.NeonOs.active && video.isShorts && !upright -> Pill("SHORT", Color(0xE6000000), Modifier.align(Alignment.BottomEnd).padding(8.dp))
         video.isUpcoming -> Pill((if (com.lumera.app.os.NeonOs.active) remember(video.subtitle) { com.lumera.app.youtube.YtWhen.starts(video)?.let { com.lumera.app.youtube.YtWhen.startsWord(it) }?.uppercase() } else null) ?: com.lumera.app.os.osEn("SNART", "UPCOMING"), Yt.Sun.copy(alpha = 0.9f), Modifier.align(Alignment.BottomEnd).padding(8.dp), dark = true)
         // (in the OS a list whose own line already names it wears no badge over its art: round 30's
         // PLAYLIST chips sat on the covers' lettering, under "YouTube Music · Playlist")
@@ -949,10 +957,15 @@ fun YtRowView(
     val state = com.lumera.app.ui.motion.rememberRowState(cards = 5)
     val gutter = LocalYtGutter.current
     var focusedIndex by remember { mutableStateOf(0) }
+    // (Neon Tokyo OS: a row with a page of its own shows a screen or two of cards and then the way
+    // there: the history's stood two hundred cards away, and fled as it was gone after; critic of
+    // finding something to watch, 26 Dec, round 2)
+    val most = if (onSeeAll != null && com.lumera.app.os.NeonOs.active) (if (row.items.firstOrNull()?.kind == YtVideo.Kind.Channel) SEE_ALL_DISCS else SEE_ALL_CARDS) else Int.MAX_VALUE
+    val cards = remember(row.items, most) { if (row.items.size > most + 2) row.items.take(most) else row.items }
     LaunchedEffect(row.items.size, row.canGrow) {
         snapshotFlow { focusedIndex }
             .distinctUntilChanged()
-            .filter { row.canGrow && it >= row.items.size - 6 }
+            .filter { row.canGrow && cards.size == row.items.size && it >= row.items.size - 6 }
             .collect { onNeedMore(row) }
     }
     Column(modifier.fillMaxWidth()) {
@@ -979,9 +992,9 @@ fun YtRowView(
         // (Neon Tokyo OS: a card keeps its key whatever its place, a repeat counted apart, so a new
         // first card, a song just heard in Listen again, never takes the focus off the card in
         // it: function critic round 26)
-        val cardKeys = remember(row.items) {
+        val cardKeys = remember(cards) {
             if (!com.lumera.app.os.NeonOs.active) null
-            else { val seen = HashMap<String, Int>(); row.items.map { v -> val n = seen.merge(v.key, 1, Int::plus)!!; if (n == 1) v.key else "${v.key}#$n" } }
+            else { val seen = HashMap<String, Int>(); cards.map { v -> val n = seen.merge(v.key, 1, Int::plus)!!; if (n == 1) v.key else "${v.key}#$n" } }
         }
         // (Neon Tokyo OS: a card taken out from its menu, of Watch later or a playlist, hands the focus to
         // the one that came into its place; it went to the page's first card)
@@ -996,7 +1009,7 @@ fun YtRowView(
             // (gone before its menu had given the focus back, as one of the TV's own lists is)
             val byMenu = toMenu[0] && lostAt[0] != 0L && YtCardMenu.shown.value == null && now - YtCardMenu.closedAt < 1_000L
             if (row.items.isEmpty() || row.items.any { it.key == k } || (lostAt[0] != 0L && now - lostAt[0] > 500L && !byMenu)) return@LaunchedEffect
-            heirAt = focusedIndex.coerceAtMost(row.items.lastIndex)
+            heirAt = focusedIndex.coerceAtMost(cards.lastIndex)
             repeat(2) { androidx.compose.runtime.withFrameNanos { } }
             // (after the menu's own giving back, which finds no card and falls to the page's first)
             delay(if (byMenu) 140 else 40)
@@ -1021,9 +1034,9 @@ fun YtRowView(
             // walk left the row for the header's search pill, where OK opened the search; function
             // critic round 23)
             val seeAllShown = onSeeAll != null && row.items.size > 1
-            itemsIndexed(row.items, key = { i, v -> cardKeys?.getOrNull(i) ?: "${v.key}#$i" }) { i, v ->
+            itemsIndexed(cards, key = { i, v -> cardKeys?.getOrNull(i) ?: "${v.key}#$i" }) { i, v ->
                 val m = (if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier)
-                    .then(if (com.lumera.app.os.NeonOs.active && i == row.items.lastIndex && !seeAllShown) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                    .then(if (com.lumera.app.os.NeonOs.active && i == cards.lastIndex && !seeAllShown) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
                 YtCard(
                     v,
                     onClick = { onOpen(v, row) },
@@ -1051,6 +1064,10 @@ fun YtRowView(
         }
     }
 }
+
+/** Neon Tokyo OS: how many cards a row shows before its See all, and of the small round channels. */
+private const val SEE_ALL_CARDS = 12
+private const val SEE_ALL_DISCS = 20
 
 /**
  * Neon Tokyo OS: a row's last tile, as big as its cards' pictures: the row's own page, where all
@@ -1113,10 +1130,10 @@ fun rememberEntrance(key: Any?): Animatable<Float, *> {
 }
 
 @Composable
-fun SectionTitle(text: String, eyebrow: String? = null, modifier: Modifier = Modifier) {
+fun SectionTitle(text: String, eyebrow: String? = null, modifier: Modifier = Modifier, /** Neon Tokyo OS: the most lines it may take, cut after them */ lines: Int = Int.MAX_VALUE) {
     Column(modifier) {
-        if (eyebrow != null) Text(eyebrow, style = YtType.eyebrow(11.sp))
-        Text(text, style = YtType.headline(28.sp))
+        if (eyebrow != null) Text(eyebrow, style = YtType.eyebrow(11.sp), maxLines = lines, overflow = TextOverflow.Ellipsis)
+        Text(text, style = YtType.headline(28.sp), maxLines = lines, overflow = TextOverflow.Ellipsis)
     }
 }
 

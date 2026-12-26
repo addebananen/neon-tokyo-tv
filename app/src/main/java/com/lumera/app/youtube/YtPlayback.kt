@@ -2616,6 +2616,8 @@ object YtPlayback {
                             aheadAsks = song.id
                             try { runCatching { YtEngine.formats(song.id) }.onFailure { if (it is CancellationException) throw it }.getOrNull() } finally { if (aheadAsks == song.id) aheadAsks = null }
                         })
+                    // (a guest's song YouTube won't play here: seen to now, not when its turn comes)
+                    if (f != null && i > 0 && f.isUnplayable && YtParty.guestKeyOf(song.id) != null && YtRefusals.own(f.playabilityReason.orEmpty(), f.playabilityWords.orEmpty())) YtParty.deadAhead(song)
                     if (f == null || f.isUnplayable || !f.containsMedia() || onlySabr(f) || !fullQuality(f)) false
                     else {
                         // (the next song's streams, had already: it starts, and joins on, from them)
@@ -4213,6 +4215,23 @@ object YtPlayback {
             else st.copy(upNext = st.upNext.toMutableList().also { q -> val v = q[i]; q[i] = q[j]; q[j] = v })
         }
         return true
+    }
+
+    /** Neon Tokyo OS: [ids], songs that wait, in this order in the places they have between them. */
+    fun reorderQueue(ids: List<String>) = _state.update { s ->
+        val set = ids.toHashSet()
+        val by = s.upNext.filter { it.id in set }.associateBy { it.id }
+        if (by.size != ids.size) s else ids.iterator().let { next -> s.copy(upNext = s.upNext.map { if (it.id in set && next.hasNext()) by.getValue(next.next()) else it }) }
+    }
+
+    /** Neon Tokyo OS: [other] in the place of the song [videoId] that waits, and whoever added that one with it. */
+    fun replaceInQueue(videoId: String, other: YtVideo) {
+        synchronized(byHand) { byHand += other.id }
+        _state.update { s ->
+            // (one the radio has further on is taken from there: the song that can't play stayed; code critic round 63)
+            if (s.upNext.none { it.id == videoId } || s.upNext.take(s.queued).any { it.id == other.id }) s
+            else s.copy(upNext = s.upNext.filterIndexed { i, v -> i < s.queued || v.id != other.id }.map { if (it.id == videoId) other else it }, addedBy = s.addedBy[videoId]?.let { s.addedBy - videoId + (other.id to it) } ?: s.addedBy)
+        }
     }
 
     fun removeFromQueue(videoId: String) = _state.update { s ->

@@ -388,6 +388,8 @@ internal object YtLocalLists {
 
     /** The type of the Library's row of what is not recommended and who rests, whatever it is called now. */
     const val RESTING_TYPE = 9_099_002
+    /** ... and of the videos turned down on this TV. */
+    const val DOWN_TYPE = 9_099_004
     /** The Library's row of the artists played most here ([MusicListens.artistsRow]). */
     const val ARTISTS_TYPE = 9_099_003
 

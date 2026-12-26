@@ -431,10 +431,17 @@ private fun WatchRows(
             val nope = com.lumera.app.youtube.YtLocalLists.nope()
             val channel = fromChannel.filter { it.id != playingId && it.id !in nope }.take(20)
             if (channel.isNotEmpty()) add(MoreRow("channel", osEn("Mer från ${now.channel}", "More from ${now.channel}"), channel, own = now.channel))
-            homeRows()
-                .filter { r -> r.title.isNotBlank() && r.items.count { it.playable && it.kind == YtVideo.Kind.Video } >= 3 }
-                .take(6)
-                .forEachIndexed { i, r -> add(MoreRow("home$i", r.title, r.items.filter { it.playable && it.id != playingId }.take(20))) }
+            // (Neon Tokyo OS: each video once among them all, what is coming and the channel's included)
+            val shown = HashSet<String>().apply { playingId?.let { add(it) }; next.forEach { add(it.id) }; channel.forEach { add(it.id) } }
+            var n = 0
+            for (r in homeRows()) {
+                if (n == 6) break
+                val left = if (com.lumera.app.os.NeonOs.active) r.items.filter { it.id !in shown } else r.items
+                if (r.title.isBlank() || left.count { it.playable && it.kind == YtVideo.Kind.Video } < 3) continue
+                val cards = left.filter { it.playable && it.id != playingId }.take(20)
+                cards.mapTo(shown) { it.id }
+                add(MoreRow("home${n++}", r.title, cards))
+            }
         }
     }
     val list = rememberLazyListState()

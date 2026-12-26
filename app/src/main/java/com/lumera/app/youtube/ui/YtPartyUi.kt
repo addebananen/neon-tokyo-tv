@@ -70,7 +70,9 @@ internal fun OsPartySheet(
 ) {
     val party by YtParty.info.collectAsState()
     val over by YtParty.over.collectAsState()
-    LaunchedEffect(visible) { if (!visible && over != null) { delay(400); YtParty.overSeen() } }
+    // (seen once it has stood open: a night offered as the app starts was let go of before anyone saw it)
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) { if (visible) opened = true else if (opened) { opened = false; if (over != null) { delay(400); YtParty.overSeen() } } }
     val context = LocalContext.current
     // (the code stays up while the room gathers round it: Now Playing keeps the screen awake for its
     // own, and lets go of it under this sheet; party critic, 26 Dec)
@@ -256,10 +258,10 @@ internal fun OsPartySheet(
                             // (Adding songs is for tonight only, not kept for the next party, and
                             // says so only while it has focus: function critic round 16)
                             ruleFocused == 2 && adding == YtParty.Adding.PlayOut -> "No more songs. The queue plays out${ends?.let { ", about $it" }.orEmpty()}, then the party is over."
-                            ruleFocused == 2 && adding == YtParty.Adding.LastRound -> if (ends != null) "One more song each. It ends about $ends, and you can keep its songs." else "One more song each. When the queue has played, the party ends and you can keep its songs."
+                            ruleFocused == 2 && adding == YtParty.Adding.LastRound -> if (ends != null) "One song each, then the party is over, about $ends. The rest come back if you open it again." else "One song each. When the queue has played, the party ends and you can keep its songs."
                             ruleFocused == 6 && p?.last == true -> (if (ends != null) "It ends about $ends. " else "") + "OK opens the party for more songs again."
-                            ruleFocused == 6 && (p?.lastAt ?: 0L) > 0L -> "Everyone gets one more song then, and the party ends when they have played. OK for an hour later."
-                            ruleFocused == 6 -> "Pick the hour, and everyone gets one more song before the party ends by itself."
+                            ruleFocused == 6 && (p?.lastAt ?: 0L) > 0L -> "Everyone gets one song then, and the party ends when they have played. OK for an hour later."
+                            ruleFocused == 6 -> "Pick the hour, and everyone gets one last song before the party ends by itself."
                             ruleFocused == 2 && adding == YtParty.Adding.Open -> "Guests add songs from their phones. OK for the last round, then for no more songs."
                             ruleFocused == 2 -> "Guests can\u2019t add songs until you open it again."
                             ruleFocused == 0 && anySkips && anyPauses -> "Any guest skips, pauses and plays from their phone."
