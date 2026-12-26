@@ -184,7 +184,13 @@ private fun TodayCard(modifier: Modifier) {
             Box(
                 Modifier.size(58.dp).drawBehind {
                     drawCircle(accent.copy(alpha = 0.16f))
-                    if (live) drawCircle(accent.copy(alpha = 0.3f + 0.6f * ring), style = Stroke((1.5f + 2.5f * ring) * density))
+                    // (the level as an arc round the mark, clockwise over a faint track: a closed
+                    // ring that only thickened did not read as a level, round 12)
+                    if (live) {
+                        val w = 3f * density
+                        drawCircle(accent.copy(alpha = 0.2f), size.minDimension / 2f - w / 2f, style = Stroke(w))
+                        drawArc(accent, -90f, 360f * ring, false, androidx.compose.ui.geometry.Offset(w / 2f, w / 2f), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    }
                 },
                 contentAlignment = Alignment.Center
             ) {
@@ -206,7 +212,8 @@ private fun TodayCard(modifier: Modifier) {
                         if (chord != null) {
                             // (a short chord keeps a little room: the key moves less as names change)
                             // (a fixed slot: the key stays put as the chords change, round 10)
-                            Box(Modifier.widthIn(min = 46.dp)) { ChordName(chord, 25.sp, accent, font = look.font) }
+                            // (the chord at the mode's own size; its slot a little tighter, round 12)
+                            Box(Modifier.widthIn(min = 40.dp)) { ChordName(chord, 28.sp, accent, font = look.font) }
                             Spacer(Modifier.width(8.dp))
                             Box(Modifier.padding(bottom = 6.dp)) { CardWords(JamSong.key?.let { "Key ${it.name}" } ?: "", 11.sp, alpha = 0.7f) }
                         } else CardWords(Jam.current?.name ?: "", 25.sp)

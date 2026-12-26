@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -480,7 +481,7 @@ internal object JamPanel {
         }
         out += JLine.Head("h-lvl", "Input level")
         out += JLine.Action("autolevel", if (Jam.leveling) "Listening… play your loudest" else "Set it for me", if (Jam.leveling) "5 seconds" else "Play for 5 seconds: the input finds its level") { Jam.autoLevel() }
-        out += JLine.Slider("ingain", "Input", { Jam.inGainDb }, -12f, 24f, 1f, { "${if (it > 0f) "+" else ""}${it.roundToInt()} dB" }, { Jam.setInGain(it) }, 0f)
+        out += JLine.Slider("ingain", "Input", { Jam.inGainDb }, -12f, 24f, 1f, { signed(it.roundToInt().toFloat(), "dB") }, { Jam.setInGain(it) }, 0f)
         return out
     }
 }
@@ -838,7 +839,8 @@ private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
         // short lines: under it, the 44 dp line had no room and cut the key off, run 445)
         Row(Modifier.width(136.dp), verticalAlignment = Alignment.CenterVertically) {
             // (a fixed slot, room for "B♭maj7": the key stays put as the chords change, rounds 10, 11)
-            Box(Modifier.width(58.dp)) { ChordName(chord, when { chord.name.length > 4 -> 17.sp; chord.name.length > 3 -> 20.sp; else -> 28.sp }, accent, ink = ink, glow = !plate, tight = true) }
+            // (a slot as wide as a triad's name; a longer name widens it, round 12)
+            Box(Modifier.widthIn(min = 46.dp)) { ChordName(chord, when { chord.name.length > 4 -> 17.sp; chord.name.length > 3 -> 20.sp; else -> 28.sp }, accent, ink = ink, glow = !plate, tight = true) }
             Spacer(Modifier.width(4.dp))
             // (one line, as the corner card and Today say it)
             JamSong.key?.let { k -> Words("Key ${k.name}", 11.sp, ink.copy(alpha = 0.8f), shade = !plate) }
@@ -1306,7 +1308,8 @@ private fun LineUi(l: JLine, focused: Boolean) {
                             Words(
                                 say, 9.5.sp, soft.copy(alpha = 0.8f),
                                 Modifier.align(androidx.compose.ui.BiasAlignment(k * 2f - 1f, 0f)),
-                                numbers = true, shade = lit < 0.5f
+                                // (the body font: its minus is a true one, the digits' face drew a hyphen)
+                                shade = lit < 0.5f
                             )
                         }
                     }

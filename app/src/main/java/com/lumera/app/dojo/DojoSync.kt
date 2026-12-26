@@ -252,10 +252,20 @@ internal fun SyncScreen(t: DojoSync) {
             // where the plucks fell around the click: a tight cluster is a delay that can be trusted
             Spread(t, accent, Modifier.width(560.dp).height(54.dp))
             Spacer(Modifier.weight(1f))
-            Say(
+            // (measured: what the keys do now, as keys, as the tuner's finish says it; a grey hint
+            // line was no action, round 12)
+            if (t.doneAt > 0L && !t.leaking) Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.drawBehind { drawRoundRect(Color.White, cornerRadius = CornerRadius(6.dp.toPx())) }.padding(horizontal = 8.dp, vertical = 3.dp)) { Say("OK", 12.sp, color = Ink, font = Heavy) }
+                Spacer(Modifier.width(10.dp))
+                Say("Measure again", 15.sp, font = Heavy)
+                Spacer(Modifier.width(28.dp))
+                Box(Modifier.drawBehind { drawRoundRect(Color.White.copy(alpha = 0.18f), cornerRadius = CornerRadius(6.dp.toPx())) }.padding(horizontal = 8.dp, vertical = 3.dp)) { Say("Back", 12.sp, font = Heavy) }
+                Spacer(Modifier.width(10.dp))
+                Say(if (t.demo) "Done" else "Done · keep ${t.label}’s ${DojoSync.msText(t.resultMs ?: 0)}", 15.sp, color = Soft, font = Heavy)
+            }
+            else Say(
                 when {
                     t.leaking -> "The adapter lets the click back in: it is left out"
-                    t.doneAt > 0L -> "OK to measure again · Back when you’re done"
                     else -> "Back to stop"
                 },
                 12.sp, color = if (t.leaking) Amber else Faint

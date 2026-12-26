@@ -49,6 +49,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -161,7 +162,7 @@ private fun Combo(lesson: Lesson) {
 
 /** The judgement word, popping in big and settling, then fading. */
 @Composable
-private fun JudgePop(lesson: Lesson, modifier: Modifier, sub: String? = null) {
+private fun JudgePop(lesson: Lesson, modifier: Modifier, sub: String? = null, size: TextUnit = 30.sp) {
     val j = lesson.judge ?: return
     val at = lesson.judgeAt
     val now = clockMs()
@@ -174,7 +175,7 @@ private fun JudgePop(lesson: Lesson, modifier: Modifier, sub: String? = null) {
         translationY = -12.dp.toPx() * (t / 1f).coerceIn(0f, 1f)
     }) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Say(j.word, 30.sp, color = j.color, font = Display, glow = j.color, align = TextAlign.Center)
+            Say(j.word, size, color = j.color, font = Display, glow = j.color, align = TextAlign.Center)
             if (sub != null && j != Judge.Miss && j != Judge.Wrong) Say(sub, 22.sp, color = Color.White, font = Heavy)
         }
     }
@@ -226,7 +227,7 @@ private fun NoteLessonUi(l: NoteLesson) {
             }
         }
         Spacer(Modifier.weight(1f))
-        if (q != null) Fretboard(l, q, accent, now, Modifier.fillMaxWidth().height(160.dp))
+        if (q != null) Fretboard(l, q, accent, now, Modifier.fillMaxWidth().height(172.dp))
         Spacer(Modifier.height(8.dp))
         val deaf = !l.demo && (!com.lumera.app.jam.Jam.live || com.lumera.app.jam.Jam.problem != null)
         Say(
@@ -328,7 +329,7 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
                         done || !hideNames -> tg.name
                         else -> "?"
                     }
-                    Say(text, 20.sp, font = Heavy, color = if (lastDone || (next && !done)) Ink else if (done) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.85f))
+                    Say(text, 20.sp, font = Heavy, color = if (lastDone || (next && !done)) Ink else if (done) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f))
                 }
                 Spacer(Modifier.height(4.dp))
                 // (an ear drill's degrees would give the answer away: said once the note is played)
@@ -353,13 +354,15 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         val n = frets.last - frets.first + 1
         val left = 42.dp.toPx()
         val right = size.width - 8.dp.toPx()
-        val top = 14.dp.toPx()
-        val bottom = size.height - 26.dp.toPx()
+        // (equal margins above the G string and under the E string: the E sat on the wood's edge
+        // and its markers hung over it, round 12)
+        val top = 22.dp.toPx()
+        val bottom = size.height - 30.dp.toPx()
         val fw = (right - left) / n
         fun x(f: Int) = left + (f - frets.first + 0.5f) * fw
         fun y(s: Int) = bottom - s * (bottom - top) / 3f
         // the wood: a dark band with a faint sheen
-        drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF141B2E), Color(0xFF0D1324))), Offset(left, top - 17.dp.toPx()), Size(right - left, bottom - top + 34.dp.toPx()), CornerRadius(12.dp.toPx()))
+        drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF141B2E), Color(0xFF0D1324))), Offset(left, top - 22.dp.toPx()), Size(right - left, bottom - top + 44.dp.toPx()), CornerRadius(12.dp.toPx()))
         // inlays
         for (f in frets) if (f in setOf(3, 5, 7, 9)) drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(f), (top + bottom) / 2))
         // (the 12th's two dots between the strings, as on a bass: between G and D, between A and E)
@@ -498,7 +501,7 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
                 val f = w.midi - Theory.STRING_MIDI[s]
                 if (f !in frets) continue
                 if (q.strings.size == 1 && s != q.strings[0]) continue
-                if (s != wOne) { drawCircle(Color(0xFFFF6B8B).copy(alpha = 0.4f * (1f - wt / wd)), 15.dp.toPx(), Offset(x(f), y(s)), style = Stroke(2.dp.toPx())); continue }
+                if (s != wOne) { drawCircle(Color(0xFFFF4D6A).copy(alpha = 0.6f * (1f - wt / wd)), 15.dp.toPx(), Offset(x(f), y(s)), style = Stroke(2.5.dp.toPx())); continue }
                 // (solid, larger: read from the sofa; full until the last third of its time, then fading)
                 val hold = ((1f - wt / wd) / 0.35f).coerceIn(0f, 1f)
                 drawCircle(Color(0xFFE5243B).copy(alpha = hold), 17.dp.toPx(), Offset(x(f), y(s)))
@@ -512,11 +515,13 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
             if (!l.showMap && at != null && at.f in frets) {
                 val c = Offset(x(at.f), y(at.s))
                 drawCircle(Mint.copy(alpha = 0.35f * (1f - wt / wd)), 20.dp.toPx(), c)
-                drawCircle(Mint.copy(alpha = 1f - wt / wd), 17.dp.toPx(), c)
+                // (a deep green under a white letter: a dark letter on mint read poorly, round 12)
+                drawCircle(Color(0xFF1E9E5A).copy(alpha = 1f - wt / wd), 17.dp.toPx(), c)
+                drawCircle(Mint.copy(alpha = 1f - wt / wd), 17.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                 // (and its name in it, so the moment teaches the place)
                 val nm = l.target?.name.orEmpty()
                 if (nm.isNotEmpty()) {
-                    val tl = laid.getOrPut("m$nm") { words.measure(nm, TextStyle(color = Ink, fontSize = 14.sp, fontFamily = Heavy)) }
+                    val tl = laid.getOrPut("m$nm") { words.measure(nm, TextStyle(color = Color.White, fontSize = 14.sp, fontFamily = Heavy)) }
                     drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f), alpha = 1f - wt / wd)
                 }
             }
@@ -563,7 +568,8 @@ private fun GrooveLessonUi(l: GrooveLesson) {
                         Say(chord.name, 64.sp, font = Display, glow = accent)
                         l.chart?.getOrNull(bar)?.let { Say("   then ${it.name}", 18.sp, color = Faint, font = Heavy, modifier = Modifier.padding(bottom = 14.dp)) }
                     }
-                } else Say("Bar ${bar.coerceAtMost(l.bars)} of ${l.bars}", 30.sp, font = Display, color = Soft)
+                // (a quiet label: the verdict at the playhead is the loud thing, round 12)
+                } else Say("Bar ${bar.coerceAtMost(l.bars)} of ${l.bars}", 22.sp, font = Heavy, color = Soft)
             }
         }
         // the four beats of the bar, lighting with the click
@@ -620,7 +626,8 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
         // (and how far off it landed, under the word: where the eyes are, not the footer)
         val lastHit = l.hits.filter { it.judge == Judge.Perfect || it.judge == Judge.Great || it.judge == Judge.Good }.maxByOrNull { it.beat }
         val off = lastHit?.errMs?.roundToInt()
-        JudgePop(l, Modifier.align(Alignment.TopCenter).offset(y = (-18).dp).height(36.dp), sub = off?.let { if (abs(it) < 6) "on the beat" else if (it > 0) "$it ms late" else "${-it} ms early" })
+        // (the reward the largest thing on the screen at the moment it lands, round 12)
+        JudgePop(l, Modifier.align(Alignment.TopCenter).offset(y = (-40).dp).height(36.dp), size = 46.sp, sub = off?.let { if (abs(it) < 6) "on the beat" else if (it > 0) "$it ms late" else "${-it} ms early" })
     }
     Canvas(Modifier.matchParentSize()) {
         now()
@@ -665,6 +672,15 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
                     if (name != null) {
                         val t = laid.getOrPut(name) { words.measure(name, TextStyle(color = Color.White, fontSize = 18.sp, fontFamily = Heavy)) }
                         drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f), alpha = e)
+                        // (and where to play it, under the note: its lowest place on the E or A
+                        // string, "E · 3", as a chart tab says it, round 12)
+                        val pc = h.pc
+                        val sp = if (pc != null) Theory.spotsOf(pc, 0..7, listOf(0, 1)).minByOrNull { it.f } else null
+                        if (sp != null) {
+                            val tag = "${Theory.STRING_NAMES[sp.s]} · ${sp.f}"
+                            val tt = laid.getOrPut("tag$tag") { words.measure(tag, TextStyle(color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontFamily = Heavy)) }
+                            drawText(tt, topLeft = Offset(c.x - tt.size.width / 2f, c.y + 25.dp.toPx()), alpha = e)
+                        }
                     }
                 }
                 j == Judge.Miss -> drawCircle(Color.White.copy(alpha = 0.15f * e), 15.dp.toPx(), c, style = Stroke(2.dp.toPx()))
@@ -785,7 +801,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                 }
                 Spacer(Modifier.height(8.dp))
             } else Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Stat("SCORE", "${lesson.points}")
                 Stat("ACCURACY", "${(lesson.accuracy * 100).roundToInt()} %")
                 Stat("BEST COMBO", "×${lesson.bestCombo}")
@@ -795,7 +811,7 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     val ms = abs(lesson.meanMs).roundToInt()
                     // (and how steady: the notes' spread round that, as the engine hears it)
                     val sd = lesson.spreadMs.roundToInt()
-                    Stat(if (ms < 10) "TIMING" else if (lesson.meanMs > 0) "LATE BY" else "EARLY BY", if (ms < 10) "On time" else "$ms ms", sub = if (sd > 0) "Typical spread ±$sd ms" else null)
+                    Stat(if (ms < 10) "TIMING" else if (lesson.meanMs > 0) "LATE BY" else "EARLY BY", if (ms < 10) "On time" else "$ms ms", sub = if (sd > 0) "±$sd ms spread" else null)
                 }
                 Stat("XP", "+${xpShown.value.roundToInt()}", Gold)
             }
@@ -880,7 +896,8 @@ private fun Color.luminanceOk() = (red + green + blue) / 3f > 0.25f
 
 @Composable
 private fun Stat(label: String, value: String, color: Color = Color.White, sub: String? = null) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // (one width for every column, so the gaps between them are equal, round 12)
+    Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Say(label, 11.sp, color = Soft, font = Heavy, spacing = 2.sp)
         Say(value, 24.sp, color = color, font = Digits)
         if (sub != null) Say(sub, 12.sp, color = Soft, font = Heavy)
