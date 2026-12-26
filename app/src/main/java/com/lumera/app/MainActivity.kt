@@ -1096,8 +1096,10 @@ class MainActivity : ComponentActivity() {
                 // A hand-off names the episode to pick up; the page plays it when it is open
                 detailsResumePlaybackHint = open.video.takeIf { open.autoPlay && open.type == "series" && it.isNotBlank() && it != open.id }
                 handoffAutoPlayId = if (open.autoPlay) open.id else null
+                // (every title asked for from outside, not only a hand-off: with another title's page still
+                // open here, one chosen on Home showed that old page; run 784 of the OS)
+                handoffNavToken++
                 if (open.autoPlay) {
-                    handoffNavToken++
                     android.widget.Toast.makeText(
                         this@MainActivity,
                         if (open.from.isNotBlank()) osEn("Fortsätter från ${open.from}", "Continuing from ${open.from}") else osEn("Fortsätter där du slutade", "Picking up where you left off"),
@@ -1831,14 +1833,23 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            // A hand-off while another title's page is open: go to the handed-off one
+                            // A title sent here (from Home, a phone, a hand-off) while another one's page is
+                            // open: that one's page takes its place, so Back goes where it goes from a page
+                            // opened alone, and an evening of them doesn't pile up behind it
                             LaunchedEffect(handoffNavToken) {
                                 if (handoffNavToken == 0) return@LaunchedEffect
-                                val entry = detailsNavController.currentBackStackEntry ?: return@LaunchedEffect
-                                val shownId = entry.arguments?.getString("id")?.let { java.net.URLDecoder.decode(it, "UTF-8") }
-                                if (entry.destination.route != "detail_start" && shownId != selectedMovieId) {
-                                    detailsNavController.navigate(startRoute)
+                                val entry = detailsNavController.currentBackStackEntry
+                                val shownId = entry?.arguments?.getString("id")?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+                                    ?: entry?.arguments?.getString("personId")?.let { "person:$it" }
+                                // (the same series' page too, when another episode than the one it was opened for is asked for)
+                                val otherEpisode = !openedFor(entry?.arguments?.getString("resume"), detailsResumePlaybackHint)
+                                if (entry != null && entry.destination.route != "detail_start" && (shownId != selectedMovieId || otherEpisode)) {
+                                    detailsNavController.navigate(startRoute) {
+                                        popUpTo(detailsNavController.graph.id) { inclusive = true }
+                                    }
                                 }
+                                // (done with: a page entered later from the rows is not taken for one sent here)
+                                handoffNavToken = 0
                             }
 
                             BackHandler {
@@ -1958,7 +1969,9 @@ class MainActivity : ComponentActivity() {
                                         addonBaseUrl = detailAddon,
                                         resumePlaybackHint = detailResume,
                                         // (Neon Tokyo OS: Play in the film home's title menu plays the page at once too)
-                                        autoPlay = (handoffAutoPlayId != null && handoffAutoPlayId == detailId) ||
+                                        // (only the page opened for the episode asked for: the one it takes the
+                                        // place of is still here for a moment and would play its own)
+                                        autoPlay = (handoffAutoPlayId != null && handoffAutoPlayId == detailId && openedFor(detailResume, detailsResumePlaybackHint)) ||
                                             (com.lumera.app.os.NeonOs.active && com.lumera.app.ui.home.OsTitleMenu.playNow == detailId),
                                         onAutoPlayStarted = { handoffAutoPlayId = null; com.lumera.app.ui.home.OsTitleMenu.playNow = null },
                                         autoSelectSource = currentProfile?.autoSelectSource ?: false,
@@ -2790,6 +2803,10 @@ class MainActivity : ComponentActivity() {
         OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
         takeNtPlay(intent)
     }
+
+    /** Whether a series' page opened with [shown] as its episode is the one for [asked] (none asked for: any page). */
+    private fun openedFor(shown: String?, asked: String?): Boolean =
+        asked == null || shown?.replace('+', ' ') == asked.replace('+', ' ')
 
     /** A title sent from a phone (a link, a hand-off, the room's match) wakes the box and the TV (OS only). */
     private fun wakeFor(open: OpenRequest) = com.lumera.app.os.WakeTv.forPhone(this, "the page of ${open.id}")

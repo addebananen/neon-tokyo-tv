@@ -347,7 +347,7 @@ sleep 3
 # with "Notify me" in Play's place, pressed once ("We'll tell you") and once more to take it back
 adb logcat -d -s NeonComing:I | tail -n 4 > "$OUT/coming-log.txt" 2>&1 || true
 if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
-  for i in $(seq 1 10); do
+  for i in $(seq 1 14); do
     adb shell input keyevent DPAD_DOWN; sleep 1.6
     ui_dump /sdcard/ui.xml >/dev/null 2>&1
     if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="Out \(tomorrow\|on \|[0-9]\)'; then
@@ -367,7 +367,8 @@ if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
       break
     fi
   done
-  [ -f "$OUT/home-coming-soon.png" ] || echo "::warning::walked down the film home and never reached Coming soon"
+  [ -f "$OUT/home-coming-soon.png" ] || { adb exec-out screencap -p > "$OUT/home-coming-missed.png"
+    echo "::warning::walked down the film home and never reached Coming soon (home-coming-missed.png is where it stood)"; }
 else echo "::warning::no Coming soon row was built (see coming-log.txt)"; fi
 
 # --- Film and series pages ---------------------------------------------------------------------

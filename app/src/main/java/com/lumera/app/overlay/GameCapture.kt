@@ -43,9 +43,12 @@ internal object GameCapture {
     /** Takes the screen as it is now; [done] runs on the main thread with the picture, or null. */
     fun take(service: AccessibilityService, game: String, done: (Uri?) -> Unit) {
         if (Build.VERSION.SDK_INT < 30) return done(null)
-        runCatching { shoot(service, game, done) }.onFailure {
-            Log.w(TAG, "No capture: ${it.javaClass.simpleName}")
-            done(null)
+        // (asked from the worker, so a slow answer never holds the game menu's own keys)
+        worker.execute {
+            runCatching { shoot(service, game, done) }.onFailure {
+                Log.w(TAG, "No capture: ${it.javaClass.simpleName}")
+                main.post { done(null) }
+            }
         }
     }
 

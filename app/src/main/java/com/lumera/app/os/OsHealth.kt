@@ -644,6 +644,9 @@ object OsHealth {
         Log.i(TAG, "sample $label pss=${mi.totalPss} java=$javaKb native=$nativeKb graphics=$gfx threads=${tasks.size} fds=$fds " +
             "activities=$alive leaked=${leaks.size} strict=${strict.size}/${strictTotal.get()} stalls=${stalls.get()}")
         if (leaks.isNotEmpty()) Log.w(TAG, "leaked $label: ${leaks.joinToString(",")}")
+        // What the PSS is made of, so growth can be told apart (run 784: 31 MB, none of it Java or native)
+        Log.i(TAG, "parts $label: " + mi.memoryStats.entries.filter { it.key.startsWith("summary.") }
+            .joinToString(" ") { "${it.key.removePrefix("summary.")}=${it.value}" } + " shared=${mi.totalSharedClean + mi.totalSharedDirty}")
         // Threads by name (numbers dropped): a name that keeps growing is a thread leak
         val names = tasks.mapNotNull { runCatching { File(it, "comm").readText().trim() }.getOrNull() }
             .groupingBy { it.replace(Regex("[-_ #]*\\d+$"), "").ifBlank { "?" } }.eachCount()

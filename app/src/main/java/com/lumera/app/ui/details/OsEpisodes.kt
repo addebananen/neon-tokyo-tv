@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,13 +105,21 @@ internal fun OsEpisodeShelf(
     val seasons = remember(videos) { videos.filter { it.season > 0 }.distinctBy { Triple(it.season, it.episode, it.id) }.groupBy { it.season }.toSortedMap() }
     if (seasons.isEmpty()) return
     val startSeason = remember(seasons, upNext) { upNext?.season?.takeIf { it in seasons } ?: seasons.firstKey() }
-    var season by remember(seasons) { mutableIntStateOf(startSeason) }
+    // (kept while the page is scrolled past it or another title is looked at from here: coming back
+    // it was the first season again)
+    var season by rememberSaveable(seasons) { mutableIntStateOf(startSeason) }
     val episodes = remember(seasons, season) { seasons[season].orEmpty().sortedBy { it.episode } }
     val entryIndex = remember(episodes, upNext) {
         episodes.indexOfFirst { upNext != null && it.season == upNext.season && it.episode == upNext.episode }.takeIf { it >= 0 } ?: 0
     }
     val rowState = rememberLazyListState(initialFirstVisibleItemIndex = entryIndex)
-    LaunchedEffect(season) { runCatching { rowState.scrollToItem(entryIndex) } }
+    var rowSeason by rememberSaveable(seasons) { mutableIntStateOf(season) }
+    LaunchedEffect(season) {
+        // (only for another season: coming back to the page the row stands where it was left)
+        if (rowSeason == season) return@LaunchedEffect
+        rowSeason = season
+        rowState.scrollToItem(entryIndex)
+    }
 
     val tabRequesters = remember(seasons) { seasons.keys.associateWith { FocusRequester() } }
     val many = seasons.size > 1
@@ -164,8 +173,14 @@ internal fun OsEpisodeShelf(
         } else CompositionLocalProvider(LocalBringIntoViewSpec provides seasonLine) {
             // (a line that moves sideways: from eight seasons on they no longer fit the screen, and
             // the last ones had no width at all; the speed critic, round 19)
+            val lineState = rememberLazyListState(initialFirstVisibleItemIndex = (seasons.keys.indexOf(season) - 1).coerceAtLeast(0))
+            // (Up from an episode goes to its season's name: with the name out of sight it went nowhere)
+            LaunchedEffect(seasons, season) {
+                val at = seasons.keys.indexOf(season)
+                if (at >= 0 && lineState.layoutInfo.visibleItemsInfo.none { it.index == at }) lineState.scrollToItem((at - 1).coerceAtLeast(0))
+            }
             LazyRow(
-                state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (seasons.keys.indexOf(season) - 1).coerceAtLeast(0)),
+                state = lineState,
                 modifier = Modifier.fillMaxWidth().osLeadingFade(clearUntil = 34.dp, opaqueAt = 41.dp, tail = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,

@@ -62,6 +62,7 @@ sample() {
   local line; line=$(hlog | grep "sample $1 " | tail -n 1 | sed 's/.*NeonHealth: //')
   if [ -n "$line" ]; then
     echo "$line" | tee -a "$OUT/health-samples.txt"
+    hlog | grep "parts $1:" | tail -n 1 | sed 's/.*NeonHealth: //' >> "$OUT/health-parts.txt"
     hlog | grep "threads $1:" | tail -n 1 | sed 's/.*NeonHealth: //' >> "$OUT/health-threads.txt"
     hlog | grep "files $1:" | tail -n 1 | sed 's/.*NeonHealth: //' >> "$OUT/health-files.txt"
   else
@@ -676,12 +677,15 @@ if [ -z "$LITE" ]; then
   # swept over it for ever), and one with more seasons than the screen is wide: the line moves
   # along to them, and Down from it finds the episodes (the speed critic, round 19)
   open_title() { adb shell am start -n "$FILMS_ACT" --ei nt_open_profile 1 --es nt_open_type "$1" --es nt_open_id "$2" --es nt_open_name "'$3'" > /dev/null 2>&1; }
+  # whether a season's name has the focus (the focused node's text, or the first text inside it)
+  on_season() { tr '>' '\n' < "$1" | grep -A3 'focused="true"' | grep -q 'text="Season [0-9]'; }
   focus_top() { ui_dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 'focused="true"' | grep -o 'bounds="\[[0-9]*,[0-9]*' | sed 's/.*,//'; }
   adb shell svc wifi disable; adb shell svc data disable; sleep 4
   open_title movie tt0111161 "The Shawshank Redemption"
   if wait_for "No network right now" 40; then
     adb exec-out screencap -p > "$OUT/health-page-offline.png"
     adb shell svc wifi enable; adb shell svc data enable
+    # ("Shawshank" is on the page that says so too: Play is what only the film's own page has)
     if wait_for '"Play' 60; then echo "a page opened with no network opened by itself once online"
     else fail "a title's page opened with no network never opened once the box was online"; fi
   else
@@ -691,10 +695,17 @@ if [ -z "$LITE" ]; then
     sleep 10
   fi
   t0=$(date +%s)
+  # (asked for while the film's page is still open, as from Home: its page has to give way)
   open_title series tt0096697 "The Simpsons"
-  if wait_for '"Play' 60; then
+  if wait_for 'Season 2' 60; then
     echo "a page with 30+ seasons up after $(( $(date +%s) - t0 )) s"
-    key DPAD_DOWN; sleep 2; key DPAD_UP; sleep 1.5
+    # (Down from Play lands on the season's name or on the episode Play starts, then Up on the name)
+    for k in DPAD_DOWN DPAD_UP DPAD_DOWN; do
+      key $k; sleep 2; ui_dump /sdcard/ui.xml > /dev/null 2>&1
+      adb shell cat /sdcard/ui.xml 2>/dev/null | tr -d '\r' > "$OUT/health-many-seasons.xml"
+      on_season "$OUT/health-many-seasons.xml" && break
+    done
+    on_season "$OUT/health-many-seasons.xml" || warn "no season's name in focus on the page of many seasons"
     for _ in $(seq 1 13); do key DPAD_RIGHT; sleep 0.4; done; sleep 1.5
     adb exec-out screencap -p > "$OUT/health-many-seasons.png"
     y0=$(focus_top)
@@ -704,6 +715,7 @@ if [ -z "$LITE" ]; then
       if [ "$y1" -gt "$y0" ]; then echo "Down from the seasons to the episodes: $y0 -> $y1"
       else fail "Down from the line of seasons went nowhere ($y0 -> $y1)"; fi
     else warn "no focus read on the page of many seasons (${y0:-none}, ${y1:-none})"; fi
+  elif screen_has 'Shawshank'; then fail "a title asked for while another one's page was open: the old page stayed"
   else warn "the page of a series with many seasons never came up"; fi
 fi
 
@@ -738,6 +750,7 @@ if [ -n "$first" ] && [ -n "$last" ]; then
   dthreads=$(grown threads)
   dfds=$(grown fds)
   md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB (from rounds 1-2's higher), threads ${dthreads}, open files ${dfds} (the least of the last two rounds against the most of rounds 2-3)."
+  for r in round2 "round$CYCLES"; do grep "^parts $r:" "$OUT/health-parts.txt" 2>/dev/null | head -n 1 | sed 's/^parts \(.*\):/- PSS in kB at \1:/' >> "$SUMMARY"; done
   [ "$dthreads" -gt 6 ] && fail "threads grew by $dthreads and stayed (a thread leak: see health-threads.txt)"
   [ "$dfds" -gt 20 ] && fail "open files grew by $dfds and stayed (a file/socket leak: see health-files.txt)"
   # (the speed critic, round 7: 8dfe8830's 27 MB of kept depth bytes passed green; runs since
@@ -769,7 +782,14 @@ if [ -n "$leaks" ]; then
   elif [ -n "$heaped" ]; then
     held=" - the heap dump taken at the $heaped sample was not read (see the warnings)"
   fi
-  fail "screens kept alive after they were destroyed: $(echo "$leaks" | tr '\n' ' ')$held"
+  # (Android's own list of screens just shown, kept until the main thread has a moment with nothing
+  # to do: the emulator's, drawing Home all the time, had none for 24 s, run 784. Only when every
+  # holder is that list and the next samples had nothing kept)
+  own=$(grep -c '↓ ActivityThread$ActivityClientRecord.nextIdle' "$OUT/health-leaks.txt" 2>/dev/null || true)
+  of_all=$(grep -c '^Signature: ' "$OUT/health-leaks.txt" 2>/dev/null || true)
+  if [ "${of_all:-0}" -gt 0 ] && [ "${own:-0}" -ge "$of_all" ] && [ "$(echo "$leaks" | grep -c .)" = 1 ] && [ "$(field leaked "$last")" = 0 ]; then
+    warn "a screen was still on Android's own list of screens just shown, and gone by the next sample: $leaks"
+  else fail "screens kept alive after they were destroyed: $(echo "$leaks" | tr '\n' ' ')$held"; fi
   if [ -s "$OUT/health-leaks.txt" ]; then
     md "### Who keeps the destroyed screens (Shark, from a heap dump at the $heaped sample)"
     md ""
