@@ -194,7 +194,7 @@ internal object PlayerPrefs {
 
 /** The clock time [fromNowMs] from now, as the TV writes times (24 hours in Sweden). */
 fun clockIn(context: Context, fromNowMs: Long): String =
-    if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.osClock(context, System.currentTimeMillis() + fromNowMs.coerceAtLeast(0L))
+    if (com.lumera.app.os.NeonOs.osPlayer) com.lumera.app.os.osClock(context, System.currentTimeMillis() + fromNowMs.coerceAtLeast(0L))
     else android.text.format.DateFormat.getTimeFormat(context).format(Date(System.currentTimeMillis() + fromNowMs.coerceAtLeast(0L)))
 
 /** "1 h 03 min" or "42 min" */
@@ -313,7 +313,7 @@ internal fun CinematicPauseOverlay(
                 .align(Alignment.TopEnd)
                 // (OS: its end on the player's keyline, where the bar and the time below end,
                 // critic film round 21: 9 px further out)
-                .padding(top = 36.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 48.dp)
+                .padding(top = 36.dp, end = if (com.lumera.app.os.NeonOs.osPlayer) PlayerEdge else 48.dp)
                 .step(1)
         )
         Column(
@@ -326,8 +326,8 @@ internal fun CinematicPauseOverlay(
                 // (OS: 59 dp, the controls' 40 plus the room of their "▼ Scenes" line, so the bar
                 // and its times stand on the controls' own lines: at 39 dp they sat 27 px lower,
                 // critic film round 22)
-                .padding(start = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.active) PlayerEdge else 64.dp, bottom = if (com.lumera.app.os.NeonOs.active) 59.dp else 56.dp)
-                .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.widthIn(max = 560.dp)),
+                .padding(start = if (com.lumera.app.os.NeonOs.osPlayer) PlayerEdge else 64.dp, end = if (com.lumera.app.os.NeonOs.osPlayer) PlayerEdge else 64.dp, bottom = if (com.lumera.app.os.NeonOs.osPlayer) 59.dp else 56.dp)
+                .then(if (com.lumera.app.os.NeonOs.osPlayer) Modifier else Modifier.widthIn(max = 560.dp)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(Modifier.step(1)) {
@@ -349,7 +349,7 @@ internal fun CinematicPauseOverlay(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         // (OS: clear of the faces, which rise beside the title at the far end)
-                        modifier = if (com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 600.dp) else Modifier
+                        modifier = if (com.lumera.app.os.NeonOs.osPlayer) Modifier.widthIn(max = 600.dp) else Modifier
                     )
                 }
             }
@@ -380,7 +380,7 @@ internal fun CinematicPauseOverlay(
                 // (OS: a dot before the badge, as every facts line sets IMDb after its last fact,
                 // critic film round 12)
                 if (!info.rating.isNullOrBlank()) {
-                    if (com.lumera.app.os.NeonOs.active && !info.factsLine.isNullOrBlank()) Text(
+                    if (com.lumera.app.os.NeonOs.osPlayer && !info.factsLine.isNullOrBlank()) Text(
                         "·", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.78f)
                     )
                     RatingChip(info.rating)
@@ -389,7 +389,7 @@ internal fun CinematicPauseOverlay(
             }
             // (OS: the story, and beside it at the line's far end who is in it: a pause is when
             // "who is that?" comes up, critic film rounds 18-20 asked for the cast on pause)
-            val faces = if (com.lumera.app.os.NeonOs.active) info.cast.take(4) else emptyList()
+            val faces = if (com.lumera.app.os.NeonOs.osPlayer) info.cast.take(4) else emptyList()
             if (!info.description.isNullOrBlank() || faces.isNotEmpty()) Row(
                 verticalAlignment = Alignment.Bottom,
                 modifier = Modifier.fillMaxWidth()
@@ -431,7 +431,7 @@ internal fun CinematicPauseOverlay(
                         // (OS: the playhead's dot where the film stands, as on the controls' bar: the
                         // pause screen's bar alone had no mark, critic film round 19)
                         .then(
-                            if (com.lumera.app.os.NeonOs.active) Modifier.drawWithContent {
+                            if (com.lumera.app.os.NeonOs.osPlayer) Modifier.drawWithContent {
                                 drawContent()
                                 drawCircle(Color.White, radius = 5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(size.width * played, size.height / 2f))
                             } else Modifier
@@ -451,10 +451,10 @@ internal fun CinematicPauseOverlay(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .then(if (com.lumera.app.os.NeonOs.active) Modifier.fillMaxWidth() else Modifier)
-                        .padding(top = if (com.lumera.app.os.NeonOs.active) 4.dp else 0.dp).step(5)
+                        .then(if (com.lumera.app.os.NeonOs.osPlayer) Modifier.fillMaxWidth() else Modifier)
+                        .padding(top = if (com.lumera.app.os.NeonOs.osPlayer) 4.dp else 0.dp).step(5)
                 ) {
-                if (com.lumera.app.os.NeonOs.active) {
+                if (com.lumera.app.os.NeonOs.osPlayer) {
                     Text(formatTime(positionMs), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.86f))
                     Spacer(Modifier.weight(1f))
                 }
@@ -463,7 +463,7 @@ internal fun CinematicPauseOverlay(
                     // "4 min left · Ends at 02:06" in the same place, critic film round 16)
                     // (and in their two tones and gap, the end time quieter than the time left: all
                     // white with one space it read as another style, critic film round 17)
-                    text = if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.text.buildAnnotatedString {
+                    text = if (com.lumera.app.os.NeonOs.osPlayer) androidx.compose.ui.text.buildAnnotatedString {
                         pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = 0.72f)))
                         append("Ends at $endsAt")
                         pop()
@@ -471,10 +471,10 @@ internal fun CinematicPauseOverlay(
                         append("\u2212${formatTime(remaining)}")
                     } else androidx.compose.ui.text.AnnotatedString("${durationWords(remaining)} left  ·  Ends at $endsAt"),
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White.copy(alpha = if (com.lumera.app.os.NeonOs.active) 0.86f else 0.85f),
+                    color = Color.White.copy(alpha = if (com.lumera.app.os.NeonOs.osPlayer) 0.86f else 0.85f),
                     // (OS: at the line's right end, where the controls say how long is left,
                     // critic film round 14: the two screens put the time on opposite sides)
-                    textAlign = if (com.lumera.app.os.NeonOs.active) androidx.compose.ui.text.style.TextAlign.End else null
+                    textAlign = if (com.lumera.app.os.NeonOs.osPlayer) androidx.compose.ui.text.style.TextAlign.End else null
                 )
                 }
             }
@@ -487,7 +487,7 @@ private fun RatingChip(rating: String) {
     // Neon Tokyo OS: IMDb's badge, then the number beside it in the line's own white, as the
     // title page and Home write it (critic film round 10: the number inside the badge here was
     // a third way)
-    if (com.lumera.app.os.NeonOs.active) {
+    if (com.lumera.app.os.NeonOs.osPlayer) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.Image(
                 painter = androidx.compose.ui.res.painterResource(id = com.lumera.app.R.drawable.imdb_logo),
@@ -567,7 +567,7 @@ internal fun SeekPreviewBubble(
     // Neon Tokyo OS: the frame never goes empty while the next one is decoded. The last frame shown
     // stays until the new one is there, and before the first one the film itself stands in, soft
     // (its tiny copy, blown up), so the box always holds a picture of this film
-    val os = com.lumera.app.os.NeonOs.active
+    val os = com.lumera.app.os.NeonOs.osPlayer
     var lastFrame by remember(thumbnailer) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(exact) { if (exact != null) lastFrame = exact }
     val frame: Bitmap? = exact ?: if (os) lastFrame else null
@@ -602,7 +602,7 @@ internal fun SeekPreviewBubble(
                         .height(117.dp)
                         .clip(RoundedCornerShape(12.dp))
                         // (on the OS the empty frame waits in the night's blue, not a grey slab: round 49)
-                        .background(if (com.lumera.app.os.NeonOs.active) Color(0xCC0B1736) else Color(0xFF111114))
+                        .background(if (com.lumera.app.os.NeonOs.osPlayer) Color(0xCC0B1736) else Color(0xFF111114))
                         .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
                 ) {
                     AnimatedContent(
@@ -635,7 +635,7 @@ internal fun SeekPreviewBubble(
                     }
                 }
                 // (on the OS, clear room between the picture and the time pill under it: round 51 measured 5 px)
-                Spacer(Modifier.height(if (com.lumera.app.os.NeonOs.active) 12.dp else 6.dp))
+                Spacer(Modifier.height(if (com.lumera.app.os.NeonOs.osPlayer) 12.dp else 6.dp))
             }
             if (showTime) Text(
                 text = formatClock(positionMs),
@@ -719,7 +719,7 @@ internal fun NextUpCard(
         label = "nextRing"
     )
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "nextScale")
-    val osCard = com.lumera.app.os.NeonOs.active
+    val osCard = com.lumera.app.os.NeonOs.osPlayer
     // Neon Tokyo OS: the night-blue glass of the OS's own panels, not the player's grey
     val plate by androidx.compose.animation.animateColorAsState(
         if (osCard) (if (focused) Color(0xF0132743) else Color(0xE00B1525)) else if (focused) PlayerGlass.FillFocused else PlayerGlass.Fill,
@@ -742,7 +742,7 @@ internal fun NextUpCard(
                 if (osCard) transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
             }
             // (OS: wide enough for both keys' words, "Back Keep watching" was cut to "Keep")
-            .width(if (com.lumera.app.os.NeonOs.active) 528.dp else 400.dp)
+            .width(if (com.lumera.app.os.NeonOs.osPlayer) 528.dp else 400.dp)
             .then(
                 // A soft shadow under the card in focus, so it floats over the film like the OS's panels
                 if (osCard) Modifier.shadow(if (focused) 22.dp else 10.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = Color.Black)
@@ -770,7 +770,7 @@ internal fun NextUpCard(
             // Neon Tokyo OS: the ring a little further in from the card's edge
             .padding(if (osCard) PaddingValues(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 20.dp) else PaddingValues(10.dp))
     ) {
-        val os = com.lumera.app.os.NeonOs.active
+        val os = com.lumera.app.os.NeonOs.osPlayer
         // (OS: the picture as tall as the words beside it, so the card's padding is even round
         // it: at 81 dp it stood 10 dp from the left and 23 dp from the top and foot, critic film
         // round 19)
@@ -1096,7 +1096,7 @@ internal fun StartCurtain(
     mood: String? = null
 ) {
     // (with Reduce motion on, the OS opens films on the quiet curtain below: the film start flickers)
-    if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsAccess.load(androidx.compose.ui.platform.LocalContext.current.applicationContext)
+    if (com.lumera.app.os.NeonOs.osPlayer) com.lumera.app.os.OsAccess.load(androidx.compose.ui.platform.LocalContext.current.applicationContext)
     // (the box alone: on the TCL the start's glowing street is drawn on the CPU at a few frames a
     // second, and its clock waits for every frame, so the film sat behind a dark start for up to
     // 25 s; the TV opens films on the quiet curtain below, which lifts on the first picture)

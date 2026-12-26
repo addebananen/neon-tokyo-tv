@@ -181,8 +181,12 @@ internal fun ChannelHeader(
             // (the channel's initial on its colour lies under the picture, so a channel whose
             // picture never comes shows a monogram, not a hole: looks critic round 7)
             val who = screen.title.trim()
+            // (Neon Tokyo OS: as tall as the block beside it, its foot on the buttons' foot, as the
+            // album's and artist's pictures stand: looks critic round 33 found the buttons 26 px
+            // under it, m-104)
+            val face = if (topLine) 124.dp else 104.dp
             Box(
-                Modifier.padding(top = if (topLine) 4.dp else 0.dp).size(104.dp).clip(CircleShape)
+                Modifier.padding(top = if (topLine) 4.dp else 0.dp).size(face).clip(CircleShape)
                     .background(
                         if (who.isEmpty()) Color.White.copy(alpha = 0.08f)
                         else androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)
@@ -195,14 +199,14 @@ internal fun ChannelHeader(
                     AsyncImage(
                         model = ImageRequest.Builder(context).data(a).size(240, 240).crossfade(200).build(),
                         contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(104.dp).clip(CircleShape)
+                        modifier = Modifier.size(face).clip(CircleShape)
                     )
                 }
             }
             Spacer(Modifier.width(26.dp))
             Column(Modifier.weight(1f)) {
                 Text("CHANNEL", style = YtType.eyebrow(11.sp))
-                Text(screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CutText(screen.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val facts = listOfNotNull(subscribers, if (videos.isNotEmpty()) (if (com.lumera.app.os.NeonOs.active) null /* (no count of the loaded page: "24 latest videos" read as all there were, function critic round 11; nor the sort, said by its chip and the row's title: looks critic round 16) */ else "${videos.size} videos here") else null).joinToString("  \u00B7  ")
                 Text(facts.ifEmpty { " " }, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -247,8 +251,30 @@ internal fun ChannelHeader(
 
 /** Neon Tokyo OS: the channels' pictures seen this session, for the channel's own search to show. */
 internal object ChannelPictures {
-    private val known = java.util.concurrent.ConcurrentHashMap<String, String>()
-    fun keep(id: String, url: String) { if (known.size < 200) known[id] = url }
+    /**
+     * The pictures found, the last 500 used kept (Neon Tokyo OS: kept on the box too, so a channel's
+     * face found once is there after a restart; function critic round 33 found it lost each time
+     * and the artist search run again).
+     */
+    private const val MAX = 500
+    private val known: MutableMap<String, String> = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > MAX
+    })
+    @Volatile private var prefs: android.content.SharedPreferences? = null
+    fun init(context: android.content.Context) {
+        if (prefs != null || !com.lumera.app.os.NeonOs.active) return
+        val p = context.applicationContext.getSharedPreferences("yt_channel_pictures", android.content.Context.MODE_PRIVATE)
+        prefs = p
+        runCatching {
+            val o = org.json.JSONObject(p.getString("all", null) ?: return@runCatching)
+            synchronized(known) { o.keys().forEach { k -> if (!known.containsKey(k)) known[k] = o.getString(k) } }
+        }
+    }
+    fun keep(id: String, url: String) {
+        if (prefs == null && known.size >= 200 && !known.containsKey(id)) return
+        if (known.put(id, url) == url) return
+        prefs?.let { p -> p.edit().putString("all", synchronized(known) { org.json.JSONObject(known.toMap()) }.toString()).apply() }
+    }
     fun of(id: String): String? = known[id]
     private val counts = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun keepSubscribers(id: String, count: String) { if (counts.size < 200) counts[id] = count }

@@ -194,6 +194,11 @@ object HomeRows {
     @Volatile var likedOwner: String? = null
     /** Whether every page of [likedOwner]'s liked videos was read (a reload then only reads the new ones). */
     @Volatile var likedComplete = false
+    /** When [likedOwner]'s whole liked list was last read to its end (0: not this session). */
+    @Volatile var likedFullAt = 0L
+    /** Whether a whole read of the liked list is due: once a day the merge reads on to the end, so a
+     *  song unliked elsewhere that no fresh page reaches still leaves (function critic round 32). */
+    fun likedFullDue(): Boolean = System.currentTimeMillis() - likedFullAt > 24L * 60 * 60 * 1000
     /** The account's key, its address or name (null: signed out); kept on this TV only. */
     fun accountKey(): String? = YtEngine.account.value?.let { a -> a.email.ifBlank { a.name }.ifBlank { null } }
     /** The liked songs read for the account [key], none for any other. */
@@ -964,7 +969,7 @@ class YtModel(private val scope: CoroutineScope) {
         music.value = if (moodSwitch) music.value.copy(loading = true) else Feed(loading = true)
         jobs[music] = scope.launch {
             val signedIn = YtEngine.account.value != null
-            if (!signedIn) { likedSongs = emptyList(); likedReading.value = false; HomeRows.likedOwner = null; HomeRows.likedComplete = false }
+            if (!signedIn) { likedSongs = emptyList(); likedReading.value = false; HomeRows.likedOwner = null; HomeRows.likedComplete = false; HomeRows.likedFullAt = 0L }
             // Your own music first: liked music on top, your playlists under it, then YouTube's
             // music feed. All three are fetched at once and each shows the moment it arrives.
             var liked: YtRow? = null
@@ -1023,6 +1028,15 @@ class YtModel(private val scope: CoroutineScope) {
                 music.value = Feed(HomeRows.keepGrown(music.value.rows, kept.take(24)), loading = loading, loadedAt = System.currentTimeMillis())
                 landedMood = mood
             }
+            // (Neon Tokyo OS: Quick picks asked for again once the account's liked songs are read;
+            // MusicListens.picks makes them anew only when its seeds changed)
+            fun picksAgain() = launch {
+                val again = runCatching { MusicListens.picks() }.getOrNull() ?: return@launch
+                if (!isActive || again == picks) return@launch
+                picks = again
+                Log.i("NeonYouTube", "quick picks: made again with the account's liked songs")
+                publish(music.value.loading)
+            }
             if (mood == null && !moodSwitch) publish(true)
             // (Neon Tokyo OS: the TV's music videos wait for YouTube Music's own shelves, up to a few
             // seconds, so the tab opens on music, not on a row of videos that the shelves then push
@@ -1046,14 +1060,19 @@ class YtModel(private val scope: CoroutineScope) {
                         // by itself: its next page, unnarrowed, brought the memes back; function critic round 25)
                         // (and the rest of them read on page by page after the row shows, up to
                         // LIKED_SONGS_MAX songs, all of them on the row's See all page: likedSongsAll)
-                        if (HomeRows.isMusicLikes(card)) { likedSongs = emptyList(); liked = row.copy(title = osEn("Gillade låtar", "Liked songs")) }
+                        if (HomeRows.isMusicLikes(card)) {
+                            likedSongs = emptyList(); liked = row.copy(title = osEn("Gillade låtar", "Liked songs"))
+                            // (its first songs seed Quick picks too: function critic round 31)
+                            if (com.lumera.app.os.NeonOs.active) HomeRows.accountKey()?.let { k -> MusicListens.keepAccountSeeds(k, row.items) }
+                            if (com.lumera.app.os.NeonOs.active && mood == null) picksAgain()
+                        }
                         else {
                             // (the songs read before for this account stay, the new ones read in front of
                             // them until a known one comes: every reload began again from page one, and
                             // an open See all page and the phones fell back to some 20 songs; function
                             // critic round 27. Another account's are never kept.)
                             val owner = HomeRows.accountKey()
-                            if (HomeRows.likedOwner != owner) { likedSongs = emptyList(); HomeRows.likedComplete = false; HomeRows.likedOwner = owner }
+                            if (HomeRows.likedOwner != owner) { likedSongs = emptyList(); HomeRows.likedComplete = false; HomeRows.likedFullAt = 0L; HomeRows.likedOwner = owner }
                             val known = likedSongs
                             val knownIds = known.mapTo(HashSet()) { it.id }
                             val knownAt = HashMap<String, Int>().apply { known.forEachIndexed { i, v -> putIfAbsent(v.id, i) } }
@@ -1076,8 +1095,13 @@ class YtModel(private val scope: CoroutineScope) {
                                 prevKnown = at ?: -1
                                 songs.putIfAbsent(it.id, it)
                             }
-                            fun merged() = (songs.values + known.filterIndexed { i, it -> it.id !in songs && i > metUpTo }).take(LIKED_SONGS_MAX)
-                            fun doneReading() = met && HomeRows.likedComplete
+                            // (with the whole list read to its end, it alone: known songs it no longer has
+                            // were unliked; function critic round 31 found them kept after the last met pair)
+                            var readAll = false
+                            fun merged() = (if (readAll) songs.values.toList() else songs.values + known.filterIndexed { i, it -> it.id !in songs && i > metUpTo }).take(LIKED_SONGS_MAX)
+                            // (once a day it reads on to the end instead: function critic round 32)
+                            val fullDue = HomeRows.likedFullDue()
+                            fun doneReading() = met && HomeRows.likedComplete && !fullDue
                             // (as songs: square, played as songs, its See all counting songs)
                             fun narrowed() = merged().takeIf { it.size >= 3 }?.let { all ->
                                 YtRow(osEn("Gillade låtar", "Liked songs"), all.take(LIKED_ROW_MAX).map { if (it.kind == YtVideo.Kind.Video) it.copy(kind = YtVideo.Kind.Music) else it }, null, row.type)
@@ -1092,9 +1116,14 @@ class YtModel(private val scope: CoroutineScope) {
                                 take(page.items); seen += page.items.size; pages++
                             }
                             if (!isActive) return@launch
+                            readAll = !page.canGrow
                             likedSongs = merged()
                             liked = narrowed()
-                            if (!page.canGrow) HomeRows.likedComplete = true
+                            // (Quick picks made again with them: read at the same time, they were still
+                            // empty when the picks were made on a fresh start; function critic round 31)
+                            if (com.lumera.app.os.NeonOs.active) HomeRows.accountKey()?.let { k -> MusicListens.keepAccountSeeds(k, likedSongs) }
+                            if (com.lumera.app.os.NeonOs.active && mood == null) picksAgain()
+                            if (!page.canGrow) { HomeRows.likedComplete = true; HomeRows.likedFullAt = System.currentTimeMillis() }
                             Log.i("NeonYouTube", "music: liked videos narrowed to ${songs.size} songs of $seen in $pages pages" + if (known.isNotEmpty()) " (${likedSongs.size} with the ${known.size} read before${if (doneReading()) ", none new after" else ""})" else "")
                             // (the rest after the tab has its last answer, never holding it back)
                             likedReading.value = page.canGrow && !doneReading()
@@ -1103,10 +1132,11 @@ class YtModel(private val scope: CoroutineScope) {
                                     page = runCatching { YtEngine.more(page) }.getOrNull()?.takeIf { it.items.isNotEmpty() } ?: break
                                     take(page.items); seen += page.items.size; pages++
                                     if (!isActive) break
+                                    readAll = !page.canGrow
                                     likedSongs = merged()
                                     if (liked == null || (liked?.items?.size ?: 0) < LIKED_ROW_MAX) { liked = narrowed(); publish(music.value.loading) }
                                 }
-                                    if (isActive && (!page.canGrow || songs.size >= LIKED_SONGS_MAX)) HomeRows.likedComplete = true
+                                    if (isActive && (!page.canGrow || songs.size >= LIKED_SONGS_MAX)) { HomeRows.likedComplete = true; HomeRows.likedFullAt = System.currentTimeMillis() }
                                 } finally { likedReading.value = false }
                                 Log.i("NeonYouTube", "music: liked songs read on, ${songs.size} songs of $seen in $pages pages, ${likedSongs.size} in all")
                             }

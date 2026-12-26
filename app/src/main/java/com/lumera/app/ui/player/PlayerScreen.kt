@@ -86,13 +86,13 @@ fun PlayerScreen(
     val isTrailer = movieId.startsWith("trailer_")
     // Neon Tokyo OS: what a film's credits offer next, looked up as it starts
     val filmEndItems by androidx.compose.runtime.produceState(emptyList<com.lumera.app.data.tmdb.TmdbMetaPreview>(), movieId, mediaType) {
-        if (!com.lumera.app.os.NeonOs.active || isTrailer || mediaType.equals("series", ignoreCase = true) || onOpenTitle == null) return@produceState
+        if (!com.lumera.app.os.NeonOs.osPlayer || isTrailer || mediaType.equals("series", ignoreCase = true) || onOpenTitle == null) return@produceState
         val source = if (com.lumera.app.os.OsPlayerPreview.testFile != null) "tmdb:693134" else movieId
         value = viewModel.moreLikeThis(source, "movie")
         android.util.Log.i("NeonMoments", "film end: ${value.size} titles like it")
     }
     // Neon Tokyo OS: what the profile thought of the film, asked at its end
-    var filmRating by remember(movieId) { androidx.compose.runtime.mutableIntStateOf(if (com.lumera.app.os.NeonOs.active) viewModel.ratingOf(movieId) else 0) }
+    var filmRating by remember(movieId) { androidx.compose.runtime.mutableIntStateOf(if (com.lumera.app.os.NeonOs.osPlayer) viewModel.ratingOf(movieId) else 0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val runtime = remember(movieId, backendType, playbackSettings) {
         PlayerBackendFactory.create(context, backendType, playbackSettings)
@@ -366,7 +366,7 @@ fun PlayerScreen(
             // (OS: in the title page's order and words, "Film · Drama · 2024 · 6 min", critic film
             // round 12: year first and two genres was a third way of saying the same facts)
             factsLine = (if (ciFilm) "Film  ·  Drama  ·  2024  ·  6 min"
-                else if (com.lumera.app.os.NeonOs.active) listOfNotNull(
+                else if (com.lumera.app.os.NeonOs.osPlayer) listOfNotNull(
                     if (mediaType.equals("series", true)) "Series" else "Film",
                     meta?.genres?.firstOrNull(),
                     year,
