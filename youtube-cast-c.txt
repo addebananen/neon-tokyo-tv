@@ -1,0 +1,22 @@
+--------- beginning of main
+12-26 05:21:05.126  3020  3290 I DialServer: SSDP listening as Neon Tokyo
+12-26 05:21:05.126  3020  3289 I DialServer: HTTP listening on 56790
+12-26 05:21:05.158  3020  3020 I YtCast  : ready as Neon Tokyo
+Application-URL: http://10.0.2.15:56790/apps/
+<friendlyName>Neon Tokyo</friendlyName>
+<state>stopped</state>
+launch: 201
+<state>running</state>
+--------- beginning of main
+12-26 05:21:05.126  3020  3290 I DialServer: SSDP listening as Neon Tokyo
+12-26 05:21:05.126  3020  3289 I DialServer: HTTP listening on 56790
+12-26 05:21:05.158  3020  3020 I YtCast  : ready as Neon Tokyo
+12-26 05:21:15.028  3020  3293 E LoungeService: Software caused connection abort
+12-26 05:21:54.359  3020  3293 E LoungeService: Software caused connection abort
+12-26 05:25:03.061  3020  3293 E LoungeService: Software caused connection abort
+12-26 05:25:38.275  3020  3293 E LoungeService: Software caused connection abort
+12-26 05:36:34.974  3020  3293 E LoungeService: Software caused connection abort
+12-26 05:36:42.331  3020  8657 I DialServer: YouTube launched from a phone, pairing code sent
+12-26 05:36:42.434  3020  8663 I YtCast  : phone joined from Cast
+12-26 05:36:51.346  3020  6842 I YtCast  : pairing code shown
+12-26 05:36:51.350  3020  3020 I YtCast  : link screen drawn

@@ -1,0 +1,3 @@
+12-26 05:44:11.386  2949  2949 I OsAccess: reduce motion off, contrast off
+12-26 05:44:37.210  2949  2949 I HomeMotion: panel open
+12-26 05:44:49.345  2949  2949 I OsAccess: reduce motion on, contrast on

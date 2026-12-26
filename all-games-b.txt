@@ -1,0 +1,42 @@
+--------- beginning of main
+12-26 05:26:15.922  2949  4776 I PcLibrary: games 10 on 1 PC (demo)
+12-26 05:26:16.072  2949  3175 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+12-26 05:26:16.978  2949  3175 W RetroCovers: thumbnails.libretro.com said not there for Super Boss Gaiden (World), which GitHub has: GitHub alone from now on
+12-26 05:26:17.727  2949  4777 I RetroLibrary: scene for Super Mario World (256x224)
+12-26 05:26:17.728  2949  4777 I RetroLibrary: art for 1 of 1
+12-26 05:26:18.557  2949  4776 I SteamArt: Baldur's Gate 3 -> 1086940 cover=true hero=true logo=true
+12-26 05:26:20.870  2949  4776 I SteamArt: Cyberpunk 2077 -> 1091500 cover=true hero=true logo=true
+12-26 05:26:22.783  2949  4776 I SteamArt: Elden Ring -> 1245620 cover=true hero=true logo=true
+12-26 05:26:24.132  2949  4776 I SteamArt: Forza Horizon 5 -> 1551360 cover=true hero=true logo=true
+12-26 05:26:26.048  2949  4776 I SteamArt: Hades II -> 1145350 cover=true hero=true logo=true
+12-26 05:26:28.065  2949  4776 I SteamArt: Hollow Knight -> 367520 cover=true hero=true logo=true
+12-26 05:26:30.567  2949  4776 I SteamArt: It Takes Two -> 1426210 cover=true hero=true logo=true
+12-26 05:26:30.645  2949  4776 I SteamArt: Rocket League: not on Steam
+12-26 05:26:38.196  2949  3175 I RetroCovers: Nintendo - Game Boy Color: 2421 games, 2446 dumps in libretro's list
+12-26 05:27:04.883  2949  3175 I RetroCovers: Sega - Mega Drive - Genesis: 2788 games, 2800 dumps in libretro's list
+12-26 05:30:17.599  2949  3157 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+12-26 05:30:17.636  2949  5226 I PcLibrary: games 10 on 1 PC (demo)
+12-26 05:30:46.319  2949  3157 I RetroCovers: Nintendo - Super Nintendo Entertainment System: 3742 games, 3746 dumps in libretro's list
+12-26 05:31:27.768  2949  2949 I RetroLibrary: play Midnight Expressway (Mega Drive, demo)
+12-26 05:31:54.442  2949  5787 I PcLibrary: games 10 on 1 PC (demo)
+12-26 05:31:54.449  2949  5787 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+12-26 05:31:54.449  2949  5787 I AllGames: open 22 games (pc 10, classic 12, box 0)
+12-26 05:31:54.492  2949  2949 I AllGames: drawn
+12-26 05:32:05.377  2949  2949 I AllGames: in focus Midnight Expressway
+12-26 05:32:12.857  2949  2949 I AllGames: showing Midnight Expressway
+12-26 05:32:17.398  2949  2949 I AllGames: in focus Super Mario World
+12-26 05:32:25.640  2949  2949 I AllGames: showing Super Mario World
+12-26 05:32:37.568  2949  2949 I AllGames: shelf Pc
+12-26 05:32:41.612  2949  2949 I AllGames: in focus Hades II
+12-26 05:32:49.128  2949  2949 I AllGames: showing Hades II
+12-26 05:32:58.211  2949  2949 I AllGames: in focus Cyberpunk 2077
+12-26 05:33:08.012  2949  2949 I AllGames: showing Cyberpunk 2077
+12-26 05:33:18.581  2949  2949 I AllGames: in focus Hades II
+12-26 05:33:26.628  2949  2949 I AllGames: showing Hades II
+12-26 05:33:31.253  2949  2949 I AllGames: shelf Classic
+12-26 05:33:35.876  2949  2949 I AllGames: in focus Midnight Expressway
+12-26 05:33:43.626  2949  2949 I AllGames: showing Midnight Expressway
+12-26 05:33:52.421  2949  2949 I AllGames: options for Midnight Expressway
+12-26 05:34:10.122  2949  2949 I AllGames: play Midnight Expressway (Classic)
+12-26 05:34:10.122  2949  2949 I RetroLibrary: play Midnight Expressway (Mega Drive, demo)
+12-26 05:34:10.147  2949  2949 I AllGames: closed

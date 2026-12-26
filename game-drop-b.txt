@@ -1,0 +1,21 @@
+{"ok":true,"console":"GBA"}
+{"ok":true,"console":"BIOS"}
+{"ok":true,"console":"SNES"}
+12-26 05:35:09.103  2949  3175 I RetroLibrary: scene for Blade Buster (256x240)
+12-26 05:35:12.776  2949  3175 I RetroLibrary: scene for Nova the Squirrel (256x240)
+12-26 05:35:14.146  2949  3175 I RetroLibrary: scene for Mario Kart 64 (320x240)
+12-26 05:35:29.481  2949  2949 I GameDrop: open http://10.0.2.15:8094/67h5g
+12-26 05:35:48.649  2949  2949 I GameDrop: page opened
+12-26 05:35:49.167  2949  7583 I GameDrop: kept Pocket Demo (World).zip as GBA (256 KB)
+12-26 05:35:49.608  2949  7585 I GameDrop: kept scph5501.bin as BIOS (512 KB)
+12-26 05:35:49.736  2949  7586 I GameDrop: kept Neon Test Cart (World).sfc as SNES (512 KB)
+12-26 05:35:50.438  2949  2949 I GameDrop: sheet: 1 arriving, 0 in
+12-26 05:35:51.963  2949  2949 I GameDrop: sheet: 3 arriving, 3 in
+12-26 05:35:52.449  2949  7592 I RetroLibrary: demo 14 games, 7 consoles, 2 sent
+12-26 05:35:52.449  2949  7592 I RetroLibrary: sent games now 2
+cut the send at 5 MB
+have after the cut: {"have":false,"console":null,"from":5242880}
+{"ok":true,"console":"SNES"}
+md5 box efd722b284e19fd790448c5dcae8258b here efd722b284e19fd790448c5dcae8258b
+12-26 05:36:01.697  2949  7651 I GameDrop: kept 5120 KB of Neon Test Cart (World).sfc to go on from
+12-26 05:36:03.922  2949  7660 I GameDrop: going on with SNES/Neon Test Cart (World).sfc from 5120 KB of 6144 KB

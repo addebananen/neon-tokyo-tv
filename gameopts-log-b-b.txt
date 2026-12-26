@@ -1,0 +1,60 @@
+12-26 05:30:55.703  2949  2949 I NeonHome: veiled
+12-26 05:30:55.705  2949  2949 I NeonHome: tide still holiday
+12-26 05:31:05.112  2949  2949 I HomeVeil: still 960x540 in 6213 ms (main held 4 ms)
+12-26 05:31:28.516  2949  2949 I NeonHome: sheet over Home: false
+12-26 05:31:33.383  2949  2949 I NeonHome: unveiled
+12-26 05:31:50.048  2949  2949 I HomeVeil: sheets open: 1
+12-26 05:31:57.321  2949  2949 I NeonHome: sheet over Home: true
+12-26 05:32:05.376  2949  2949 I NeonHome: veiled
+12-26 05:32:05.379  2949  2949 I NeonHome: tide still holiday
+12-26 05:32:14.936  2949  2949 I HomeVeil: still 960x540 in 4429 ms (main held 911 ms)
+12-26 05:33:52.434  2949  2949 I HomeVeil: sheets open: 2
+12-26 05:33:52.469  2949  2949 I GameOptions: in focus classic:play
+12-26 05:33:54.059  2949  2949 I GameOptions: open classic Midnight Expressway
+12-26 05:33:54.990  2949  2949 I GameOptions: drawn
+12-26 05:33:56.898  2949  2949 I GameOptions: risen
+12-26 05:34:06.443  2949  2949 I GameOptions: closed
+12-26 05:34:10.779  2949  2949 I NeonHome: sheet over Home: false
+12-26 05:34:17.989  2949  2949 I NeonHome: unveiled
+12-26 05:34:22.693  2949  2949 I HomeVeil: sheets open: 1
+12-26 05:34:33.835  2949  2949 I NeonHome: sheet over Home: true
+12-26 05:34:33.900  2949  2949 I HomeVeil: sheets open: 2
+12-26 05:34:45.062  2949  2949 I NeonHome: veiled
+12-26 05:34:45.064  2949  2949 I NeonHome: tide still holiday
+12-26 05:34:53.803  2949  2949 I HomeVeil: still 960x540 in 3906 ms (main held 787 ms)
+12-26 05:35:10.394  2949  2949 I NeonHome: sheet over Home: false
+12-26 05:35:13.757  2949  2949 I NeonHome: unveiled
+12-26 05:35:18.512  2949  2949 I HomeVeil: sheets open: 1
+12-26 05:35:29.479  2949  2949 I NeonHome: sheet over Home: true
+12-26 05:35:30.829  2949  2949 I NeonHome: veiled
+12-26 05:35:30.833  2949  2949 I NeonHome: tide still holiday
+12-26 05:35:40.532  2949  2949 I HomeVeil: still 960x540 in 1723 ms (main held 260 ms)
+12-26 05:36:09.005  2949  2949 I NeonHome: sheet over Home: false
+12-26 05:36:15.901  2949  2949 I NeonHome: unveiled
+12-26 05:36:39.674  2949  2949 I HomeVeil: sheets open: 1
+12-26 05:36:43.905  2949  2949 I NeonHome: sheet over Home: true
+12-26 05:36:52.198  2949  2949 I NeonHome: veiled
+12-26 05:36:52.199  2949  2949 I NeonHome: tide still holiday
+12-26 05:36:56.798  2949  2949 I HomeVeil: still 960x540 in 1310 ms (main held 829 ms)
+12-26 05:37:03.667  2949  2949 I NeonHome: sheet over Home: false
+12-26 05:37:10.165  2949  2949 I NeonHome: unveiled
+12-26 05:37:15.234  2949  2949 I HomeVeil: sheets open: 1
+12-26 05:37:28.286  2949  2949 I NeonHome: sheet over Home: true
+12-26 05:37:35.254  2949  2949 I NeonHome: veiled
+12-26 05:37:35.255  2949  2949 I NeonHome: tide still holiday
+12-26 05:37:39.861  2949  2949 I HomeVeil: still 960x540 in 1731 ms (main held 1677 ms)
+12-26 05:37:46.252  2949  2949 I NeonHome: sheet over Home: false
+12-26 05:37:53.351  2949  2949 I NeonHome: unveiled
+12-26 05:38:19.296  2949  2949 I HomeVeil: sheets open: 1
+12-26 05:38:38.183  2949  2949 I NeonHome: sheet over Home: true
+12-26 05:38:50.246  2949  2949 I NeonHome: veiled
+12-26 05:38:50.250  2949  2949 I NeonHome: tide still holiday
+12-26 05:38:57.675  2949  2949 I HomeVeil: still 960x540 in 5465 ms (main held 1075 ms)
+12-26 05:39:13.487  2949  2949 I NeonHome: sheet over Home: false
+12-26 05:39:20.354  2949  2949 I NeonHome: unveiled
+12-26 05:39:50.510  2949  2949 I HomeVeil: sheets open: 1
+12-26 05:40:05.288  2949  2949 I GameOptions: in focus fav:app:com.retroarch
+12-26 05:40:07.401  2949  2949 I GameOptions: open com.retroarch
+12-26 05:40:13.399  2949  2949 I GameOptions: drawn
+12-26 05:40:15.158  2949  2949 I GameOptions: risen
+12-26 05:40:15.159  2949  2949 I NeonHome: sheet over Home: true

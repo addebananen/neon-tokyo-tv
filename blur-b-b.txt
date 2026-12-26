@@ -1,0 +1,4 @@
+1
+null
+12-26 05:43:44.127  2949  2949 I HomeVeil: still 960x540 in 1828 ms (main held 674 ms)
+12-26 05:44:06.024  2949  2949 W HomeVeil: still not taken (1), Home stays live

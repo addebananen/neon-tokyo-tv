@@ -1,0 +1,4 @@
+--------- beginning of main
+12-26 05:26:16.072  2949  3175 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+12-26 05:26:17.727  2949  4777 I RetroLibrary: scene for Super Mario World (256x224)
+12-26 05:26:17.728  2949  4777 I RetroLibrary: art for 1 of 1

@@ -1,0 +1,3 @@
+12-26 05:38:36.625  3020  3020 I OsSearch: youtube: 9 for not a link at all
+12-26 05:38:44.547  3020  3020 I OsSearch: games: Mario Kart 64, Super Mario World
+12-26 05:38:47.275  3020  3020 I OsSearch: youtube: 10 for mario

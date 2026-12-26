@@ -1,0 +1,7 @@
+HTTP/1.1 200 OK
+Application-URL: http://10.0.2.15:56790/apps/
+Content-Type: text/xml; charset=utf-8
+Access-Control-Allow-Origin: *
+Content-Length: 430
+Connection: close
+

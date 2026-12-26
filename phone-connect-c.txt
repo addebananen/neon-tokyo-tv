@@ -1,0 +1,25 @@
+--- neontokyo.local
+answer from the shell: 
+12-26 05:35:09.350  3020  7986 I PhoneRemote: sent from the share menu
+12-26 05:35:09.350  3020  7681 I PhoneRemote: link opened: Opening the channel on YouTube
+12-26 05:35:23.988  3020  8063 I PhoneRemote: sent from the share menu
+12-26 05:39:14.318  3020  3020 I PhoneConnect: open
+12-26 05:39:21.133  3020  3020 I PhoneConnect: drawn
+12-26 05:39:34.740  3020  3020 I PhoneConnect: drawn, a phone joined
+{"result":"none"}
+{"result":"ok"}
+{"result":"ok"}
+Neon Tokyo Siri Remote bridge 1 running (pid 10381) in simulation
+key 20 from the phone: ok
+key 19 from the phone: ok
+{"result":"keys"}
+{"result":"keys"}
+type from the phone (4 letters, 0 deletes): ok
+type from the phone (0 letters, 4 deletes): ok
+{"result":"ok"}
+wake: asleep as 'Asleep', after a key from the phone 'Awake' ({"result":"ok"})
+12-26 05:35:09.355  3020  3020 I WakeTv  : screen on for a video from a phone
+12-26 05:35:33.269  3020  3020 I WakeTv  : screen on for screen sharing
+12-26 05:40:21.040  3020  3055 I WakeTv  : woke for the phone's up (bridge)
+share from an Android phone: {"name":"Neon Tokyo","result":"none","how":"This TV can't show an Android phone's screen yet. In YouTube tap Cast and pick Neon Tokyo, or send a link here"}
+share from an iPhone: {"name":"Neon Tokyo","result":"ok","how":"Open Control Center, tap Screen Mirroring and pick Neon Tokyo"}
