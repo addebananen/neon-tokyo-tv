@@ -89,6 +89,10 @@ internal object OwnSearch {
         return heard + MusicListens.liked().filter { it.id !in ids }.map { Kept(it, 0L, "Liked") }
     }
 
+    /** The albums and playlists of songs saved on this TV: named, they come first, not YouTube's look at the name. */
+    private fun shelf(): List<Kept> = MusicListens.saved().filter { !MusicListens.isVideoList(it.id) }
+        .map { Kept(it, 0L, if (YtMusicApi.pageTypeOf(it.id) == YtMusicParse.Type.Album) "Album saved here" else "Playlist saved here") }
+
     private fun later(but: Set<String>): List<Kept> =
         (YtLocalLists.items(YtLocalLists.WATCH_LATER).map { Kept(it, 0L, "In Watch later") } + YtLocalLists.items(YtLocalLists.LIKED).map { Kept(it, 0L, "Liked") })
             .filter { it.video.id !in but }.distinctBy { it.video.id }
@@ -110,13 +114,13 @@ internal object OwnSearch {
     fun find(q: String, music: Boolean): YtRow? {
         if (!enough(plain(q))) return null
         val songs = heard()
-        val all = (if (music) songs else { val w = watched(); w + songs + later(w.mapTo(HashSet()) { it.video.id }) }) + theirs(music)
+        val all = (if (music) songs else { val w = watched(); w + songs + later(w.mapTo(HashSet()) { it.video.id }) }) + shelf() + theirs(music)
         // (and what it nearly says, when nothing here says it)
         fun hits(loose: Boolean) = all.mapNotNull { k -> finds(q, k.video.title, k.video.channel, loose).takeIf { it > 0 }?.let { it to k } }
         val found = hits(false).ifEmpty { hits(true) }
             .sortedWith(compareByDescending<Pair<Int, Kept>> { it.first }.thenByDescending { it.second.at })
             .map { it.second }.distinctBy { it.video.id.ifEmpty { it.video.key } }.take(ROW)
-        return if (found.isEmpty()) null else YtRow(if (found.any { it.account }) "From your library" else if (music) "Heard here" else "From this TV", found.map { it.card() }, null, 0)
+        return if (found.isEmpty()) null else YtRow(if (found.any { it.account }) "From your library" else if (music && found.none { it.video.kind == YtVideo.Kind.Playlist }) "Heard here" else "From this TV", found.map { it.card() }, null, 0)
     }
 
     /** Whether [songs] (YouTube Music's answer to [q]) are what was asked for: the words are in one of the first. */

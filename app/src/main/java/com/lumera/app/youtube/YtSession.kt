@@ -38,6 +38,8 @@ internal object YtSession {
     @Volatile private var app: Context? = null
     @Volatile private var kept: Kept? = null
     @Volatile private var playing = false
+    /** What is kept is where someone was last awake, not where the music stopped for the night ([sleptFrom]). */
+    @Volatile private var asleep = false
 
     /** The card back to the music, while none plays and there is some to go back to (null: nothing to offer). */
     val offer = MutableStateFlow<YtVideo?>(null)
@@ -51,6 +53,7 @@ internal object YtSession {
     /** Another's music from now on ([YtGuest]). */
     fun turned() {
         kept = null
+        asleep = false
         tell()
         fromDisk()
     }
@@ -68,7 +71,7 @@ internal object YtSession {
             val p = YtGuest.prefs(ctx, PREFS)
             val place = if (p.getString("id", null) == was.song.id) p.getLong("ms", 0L) else 0L
             // (music begun meanwhile is the newer one)
-            if (kept == null) kept = was.at(place)
+            if (kept == null) { kept = was.at(place); asleep = p.getBoolean("slept", false) }
             Log.i("NeonYouTube", "session from disk: ${was.song.id} at ${place / 1000} s, ${was.upNext.size} after it")
             tell()
         }
@@ -76,8 +79,31 @@ internal object YtSession {
 
     private fun Kept.at(ms: Long) = Kept(song, upNext, queued, hand, addedBy, radio, radioFor, heard, mix, repeat, shuffled, order, party, at, ms)
 
+    /**
+     * The night was slept through: [k], the music where a key was last pressed ([ms] into its song), is
+     * what is gone back to, not the song the timer stopped at with the queue played to no one (critic
+     * of an evening with music, 26 Dec). Offered though that song still stands paused.
+     */
+    fun sleptFrom(k: Kept, ms: Long) {
+        keep(k.at(ms.coerceAtLeast(1L)))
+        asleep = true
+        app?.let { YtGuest.prefs(it, PREFS) }?.edit()?.putString("id", k.song.id)?.putLong("ms", ms)?.putBoolean("slept", true)?.apply()
+        Log.i("NeonYouTube", "session: held at ${k.song.id}, ${ms / 1000} s, where a key was last pressed")
+        tell()
+    }
+
+    /** Whether the way back leads to where one fell asleep. */
+    fun slept(): Boolean = asleep && now() != null
+
+    private fun awake() {
+        if (!asleep) return
+        asleep = false
+        app?.let { YtGuest.prefs(it, PREFS) }?.edit()?.remove("slept")?.apply()
+    }
+
     /** The music as it is now, kept. */
     fun keep(k: Kept) {
+        awake()
         val same = kept?.takeIf { it.song.id == k.song.id }?.placeMs ?: 0L
         kept = k.at(if (k.placeMs > 0L) k.placeMs else same)
         val ctx = app ?: return
@@ -95,6 +121,10 @@ internal object YtSession {
 
     /** How far into the song [id] the music is, written as it plays. */
     fun place(id: String, ms: Long) {
+        // (paused for the night it says nothing; played on after all, the place held is let go)
+        // (and what plays now is kept at once: only a new song did, and a stop within this one led
+        // back to last night; code critic round 58)
+        if (asleep) { if (!YtPlayback.isPlaying()) return; awake(); if (!YtPlayback.keepSession()) tell() }
         val k = kept?.takeIf { it.song.id == id } ?: return
         kept = k.at(ms)
         app?.let { YtGuest.prefs(it, PREFS) }?.edit()?.putString("id", id)?.putLong("ms", ms)?.apply()
@@ -108,6 +138,7 @@ internal object YtSession {
     /** The music let go: started fresh from now on. */
     fun forget() {
         kept = null
+        asleep = false
         val ctx = app
         val name = YtGuest.key(FILE)
         if (ctx != null) {
@@ -117,7 +148,7 @@ internal object YtSession {
         tell()
     }
 
-    private fun tell() { offer.value = if (playing) null else now()?.let { card(it) } }
+    private fun tell() { offer.value = if (playing && !asleep) null else now()?.let { card(it) } }
 
     /** Whether the music was on so lately that the way back stands on every tab. */
     fun fresh(): Boolean = now()?.let { System.currentTimeMillis() - it.at < FRESH_MS } == true

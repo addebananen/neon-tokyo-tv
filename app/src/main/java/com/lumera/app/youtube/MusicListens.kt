@@ -96,7 +96,7 @@ internal object MusicListens {
     /** Another's songs from now on, read when next asked for ([YtGuest]). */
     @Synchronized fun turned() {
         cache = null; savedCache = null; videoLists = emptySet(); nopeCache = null; likedCache = null; seedsCache = null
-        playsCache = null; pagesCache = null; picksRow = null; picksFor = null; picksAt = 0L; mixShown = emptyList(); restCache = null; pickedHour = null
+        playsCache = null; pagesCache = null; picksRow = null; picksFor = null; picksAt = 0L; mixShown = emptyList(); restCache = null; gone = null; pickedHour = null
         heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
         version++
         changes.value = version
@@ -226,6 +226,7 @@ internal object MusicListens {
     /** [v] disliked here ([on]) or taken back: out of Listen again, its play no longer counted for its artist. */
     @Synchronized fun dislike(v: YtVideo, on: Boolean) {
         val ctx = app ?: return
+        val was = disliked()
         val now = (if (on) listOf(v.id) + disliked().filter { it != v.id } else disliked().filter { it != v.id }).take(KEEP)
         nopeCache = now.toSet()
         val edit = YtGuest.prefs(ctx, PREFS).edit().putString(NOPE, JSONArray(now).toString())
@@ -244,6 +245,10 @@ internal object MusicListens {
             count(v, -PICKED)
             edit.putString(TASTE, tasteJson())
             picksRow = picksRow?.let { r -> r.copy(items = r.items.filter { it.id != v.id }) }
+        } else if (v.id in was) {
+            // (taken back, its artist is as before)
+            count(v, PICKED)
+            edit.putString(TASTE, tasteJson())
         }
         runCatching { edit.apply() }
         // (disliked, it is no longer liked: function critic round 18 found it kept in Liked on this
@@ -378,6 +383,12 @@ internal object MusicListens {
             else was.filter { it.id != v.id }
         keepLiked(ctx, now)
         if (on && v.id in disliked()) dislike(v, false)
+        // (a like says as much of its artist as a song chosen: nothing of it was counted; critic of an
+        // evening with music, 26 Dec)
+        if (on != was.any { it.id == v.id }) {
+            count(v, if (on) PICKED else -PICKED)
+            runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(TASTE, tasteJson()).apply() }
+        }
         version++
         changes.value = version
         Log.i("NeonYouTube", "liked here: ${v.title.take(40)} ${if (on) "kept" else "taken back"}, ${now.size} in all")
@@ -497,6 +508,85 @@ internal object MusicListens {
         return name
     }
 
+    // ---- What this TV knows of one's taste, to be seen and answered (critic of an evening with music, 26 Dec) ----
+
+    /** The start of the card id of an artist played most here. */
+    const val ARTIST_CARD = "neon-artist:"
+
+    /** An artist played here: [times] as the diary has it, [channelId] their page where a song of theirs says it. */
+    class Artist(val key: String, val name: String, val channelId: String?, val thumb: String?, val times: Int)
+
+    /** The [most] artists that weigh the most now, none who rests. */
+    fun artists(most: Int, least: Double = 3.0): List<Artist> {
+        val gone = forgotten()
+        val diary = MusicDiary.known().filter { gone.isEmpty() || it.at > (gone[artistKeyOf(it.song.channel)] ?: 0L) }.map { it.song }
+        val times = diary.groupingBy { artistKeyOf(it.channel) }.eachCount()
+        val songs = (all() + diary.asReversed()).distinctBy { it.id }.groupBy { artistKeyOf(it.channel) }
+        val rest = resting()
+        return plays().entries.filter { it.value >= least && it.key.isNotBlank() && it.key !in rest }.sortedByDescending { it.value }.mapNotNull { (k, _) ->
+            val own = songs[k].orEmpty()
+            val one = own.firstOrNull { it.channelId?.startsWith("UC") == true } ?: own.firstOrNull() ?: return@mapNotNull null
+            val name = leadArtist(one.channel).ifBlank { return@mapNotNull null }
+            val page = one.channelId?.takeIf { it.startsWith("UC") }
+            Artist(k, name, page, ArtistPictures.known(page, name) ?: CoverArt.known(one) ?: one.thumb, maxOf(times[k] ?: 0, own.size))
+        }.take(most)
+    }
+
+    /** The Library's "Artists you play most", the strongest first (null: too few to say). */
+    fun artistsRow(): YtRow? {
+        if (!com.lumera.app.os.NeonOs.active) return null
+        val l = artists(20)
+        return if (l.size < 2) null else YtRow("Artists you play most", l.map { a ->
+            YtVideo.bare(ARTIST_CARD + a.key, a.name).copy(
+                subtitle = if (a.times == 1) "1 play" else "${a.times} plays", channel = a.name, channelId = a.channelId, thumb = a.thumb, kind = YtVideo.Kind.Channel
+            )
+        }, null, YtLocalLists.ARTISTS_TYPE)
+    }
+
+    /** More of the artist of [v] in what is picked, mixed and dealt: as much as three of their songs chosen. */
+    @Synchronized fun moreOf(v: YtVideo) {
+        count(v.copy(channel = v.channel.ifBlank { v.title }), 3 * PICKED)
+        told("more of ${v.title.take(24)}")
+    }
+
+    /** All the plays counted for the artist of [v] let go; their songs stay in the history. */
+    @Synchronized fun forget(v: YtVideo) {
+        val key = v.id.removePrefix(ARTIST_CARD)
+        val m = taste()
+        m.keys.filter { artistKeyOf(it) == key }.forEach { m.remove(it) }
+        // (the diary's plays till now count for nothing either: they brought the artist back at the
+        // same hour the next day; code critic round 58)
+        val now = System.currentTimeMillis()
+        val all = (forgotten() + (key to now)).filterValues { now - it < 200L * 24 * 3_600_000 }
+        gone = all
+        app?.let { ctx -> runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(FORGOT, JSONObject().apply { all.forEach { (k, at) -> put(k, at) } }.toString()).apply() } }
+        told("${v.title.take(24)} let go")
+    }
+
+    private const val FORGOT = "forgot"
+    @Volatile private var gone: Map<String, Long>? = null
+
+    /** When each artist's plays were last let go here, by [artistKeyOf]: those before say nothing. */
+    @Synchronized private fun forgotten(): Map<String, Long> = gone ?: runCatching {
+        val o = JSONObject(app?.let { YtGuest.prefs(it, PREFS) }?.getString(FORGOT, "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.optLong(it) }
+    }.getOrDefault(emptyMap()).also { gone = it }
+
+    /** The CI's: the artists of [songs] as if chosen often here. */
+    internal fun test(songs: List<YtVideo>) {
+        songs.forEach { count(it, 6.0) }
+        told("tested with ${songs.size} artists")
+    }
+
+    private fun told(what: String) {
+        val ctx = app ?: return
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(TASTE, tasteJson()).apply() }
+        picksFor = null
+        version++
+        changes.value = version
+        Log.i("NeonYouTube", "taste: $what")
+    }
+
     /** The artists resting now as cards, for the Library's row of what isn't recommended. */
     fun restingCards(): List<YtVideo> = resting().entries.sortedByDescending { it.value.until }.map { (k, r) ->
         val day = java.text.SimpleDateFormat("d MMMM", java.util.Locale.ENGLISH).format(java.util.Date(r.until))
@@ -509,8 +599,11 @@ internal object MusicListens {
     // ---- What is played at this hour ([MusicDiary]) ----
 
     /** Each artist's plays round this hour, on this kind of day (empty: too few to tell). */
-    private fun hourly(plays: List<MusicDiary.Play>): Map<String, Double> =
-        MusicDiary.hours(plays, System.currentTimeMillis()) { artistKeyOf(it) }
+    private fun hourly(plays: List<MusicDiary.Play>): Map<String, Double> {
+        val gone = forgotten()
+        val counts = if (gone.isEmpty()) plays else plays.filter { it.at > (gone[artistKeyOf(it.song.channel)] ?: 0L) }
+        return MusicDiary.hours(counts, System.currentTimeMillis()) { artistKeyOf(it) }
+    }
 
     /** [counts] with those heard at this hour twice over, and none that rest. */
     private fun forNow(counts: Map<String, Double>, hour: Map<String, Double>): Map<String, Double> {

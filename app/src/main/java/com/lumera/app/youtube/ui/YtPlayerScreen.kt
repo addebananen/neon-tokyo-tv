@@ -2702,6 +2702,7 @@ private fun captionScaleLabel(scale: Float) = CAPTION_SCALES.firstOrNull { it.fi
 private fun sleepNote(s: YtPlayback.Sleep?, music: Boolean): String = when {
     s == null -> "Off"
     s.endOfSong -> if (music) "End of song" else "End of video"
+    s.endOfAlbum -> "End of album"
     else -> "${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} min"
 }
 

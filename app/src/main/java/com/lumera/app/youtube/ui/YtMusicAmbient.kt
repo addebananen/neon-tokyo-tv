@@ -143,12 +143,12 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                             // known, in with the rest)
                             val from = RestSleeve.home
                             val to = place
-                            if (com.lumera.app.os.OsAccess.still || from == null || to == null || to.width < 1f) { alpha = night.value; return@graphicsLayer }
+                            if (com.lumera.app.os.OsAccess.still || from == null || to == null || to.width < 1f) { alpha = night.value; translationX = driftX(t).toPx(); translationY = driftY(t).toPx(); return@graphicsLayer }
                             val at = way.value
                             val s = androidx.compose.ui.util.lerp(from.height / to.height, 1f, at)
                             scaleX = s; scaleY = s
-                            translationX = (from.center.x - to.center.x) * (1f - at)
-                            translationY = (from.center.y - to.center.y) * (1f - at)
+                            translationX = (from.center.x - to.center.x) * (1f - at) + driftX(t).toPx() * at
+                            translationY = (from.center.y - to.center.y) * (1f - at) + driftY(t).toPx() * at
                         }
                 ) { face ->
                 val cover = face.cover
@@ -205,7 +205,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     } else Modifier)
                     // (the words once the page under them is dark: they came in over the lyrics still full
                     // there; looks critic round 46, m-172)
-                    .graphicsLayer { alpha = ((night.value - 0.5f) * 2f).coerceIn(0f, 1f) }.then(if (tall) Modifier.height(320.dp) else Modifier)) {
+                    .graphicsLayer { alpha = ((night.value - 0.5f) * 2f).coerceIn(0f, 1f); translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }.then(if (tall) Modifier.height(320.dp) else Modifier)) {
                     val by = now.video?.id?.let { now.addedBy[it] }
                     val sleepWords = restSleepWords()
                     Text(
@@ -308,6 +308,18 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 }
             }
             }
+            // (Neon Tokyo OS: the time, small, on the sleeve's side of the screen's top: at rest it is
+            // the room's picture for hours, and what one looks up for at night; critic of an evening
+            // with music, 26 Dec)
+            if (com.lumera.app.os.NeonOs.active && party == null) {
+                RestClock(Modifier.align(Alignment.TopEnd).padding(top = 30.dp, end = 56.dp).graphicsLayer { alpha = ((night.value - 0.5f) * 2f).coerceIn(0f, 1f); translationX = driftX(t).toPx(); translationY = driftY(t).toPx() })
+                // (and with a sleep timer set after ten the whole of it sinks to a night light: it is
+                // set by someone about to close their eyes in that room)
+                val sleep by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
+                val sinks = shown && sleep != null && com.lumera.app.youtube.YtNight.bedtime()
+                val low by androidx.compose.animation.core.animateFloatAsState(if (sinks) 0.55f else 0f, tween(if (sinks) 60_000 else 500), label = "restLow")
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = low * night.value }.background(Color.Black))
+            }
             // A party going on keeps its code on the screen at rest, so a guest who comes late can
             // still join without waking the TV (looks critic round 5: the code went with the buttons)
             // (in Neon Tokyo OS a card of [PartyWall]'s)
@@ -316,6 +328,21 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 party?.let { p -> RestPartyCard(p, Modifier.align(Alignment.BottomEnd).padding(end = 64.dp, bottom = 30.dp)) }
             }
     }
+}
+
+/** The resting screen's slow wander, over the drift's 48 s: nothing on it stands still for hours. */
+private fun driftX(t: Float) = if (com.lumera.app.os.NeonOs.active) (12f * cos(t)).dp else 0.dp
+private fun driftY(t: Float) = if (com.lumera.app.os.NeonOs.active) (8f * sin(t)).dp else 0.dp
+
+/** Neon Tokyo OS: the time of day as the box shows it, for the resting screen. */
+@Composable
+private fun RestClock(modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun now() = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date())
+    val time by produceState(now()) {
+        while (true) { kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L + 50L); value = now() }
+    }
+    Text(time, style = Yt.body(17.sp, Color.White.copy(alpha = 0.62f), FontWeight.Medium).copy(fontFeatureSettings = "tnum"), maxLines = 1, modifier = modifier)
 }
 
 /**
@@ -328,7 +355,7 @@ internal fun restSleepWords(): String? {
     val words by produceState<String?>(null, sleep) {
         val s = sleep ?: run { value = null; return@produceState }
         while (true) {
-            value = if (s.endOfSong) "PAUSES AFTER THIS SONG" else "PAUSES IN ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} MIN"
+            value = if (s.endOfSong) "PAUSES AFTER THIS SONG" else if (s.endOfAlbum) "PAUSES AFTER THIS ALBUM" else "PAUSES IN ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} MIN"
             kotlinx.coroutines.delay(10_000)
         }
     }

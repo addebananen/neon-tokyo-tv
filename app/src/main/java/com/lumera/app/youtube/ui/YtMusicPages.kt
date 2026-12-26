@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -224,6 +226,7 @@ private fun AlbumPage(
     waiting: Boolean = false
 ) {
     val songsRow = remember(page) { YtRow(page.title, page.songs, null, 0) }
+    val (playsId, playsNow) = playsHere()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var busy by remember(page.id) { mutableStateOf(false) }
     // Neon Tokyo OS: with the focus on the page's own buttons the page stands at its top, its cover
@@ -359,7 +362,7 @@ private fun AlbumPage(
                 // (Neon Tokyo OS: the first songs fit under the cover and name, which stay in sight
                 // for them as Apple Music's albums do; run 435's third song had scrolled both away)
                 // (an album's own artist isn't said again under every song: looks critic round 12, m-115)
-                TrackRow(v, i + 1, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp),
+                TrackRow(v, i + 1, playing = v.id == playsId, moves = playsNow, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp),
                     hideArtist = com.lumera.app.os.NeonOs.active && page.type == YtMusicParse.Type.Album && v.channel.trim().equals(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").trim(), ignoreCase = true)) {
                     open(v, songsRow, true)
                 }
@@ -393,6 +396,8 @@ private fun ArtistPage(
     // Neon Tokyo OS: with the focus on the page's own buttons the page stands at its top, its cover
     // and name in sight (critic round 4: the pivot scrolled them off when Play or Shuffle took the focus)
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val songsRow = remember(page) { YtRow("Top songs", page.songs, null, 0) }
+    val (playsId, playsNow) = playsHere()
     val pinScope = androidx.compose.runtime.rememberCoroutineScope()
     val pinTop = Modifier.onFocusChanged { if (it.hasFocus && com.lumera.app.os.NeonOs.active) pinScope.launch { kotlinx.coroutines.delay(20); list.animateScrollToItem(0) } }
     // (Neon Tokyo OS: an artist with a wide picture has it across the top of the page, as Apple
@@ -509,7 +514,7 @@ private fun ArtistPage(
                                 ) {
                                     if (account == null) {
                                         com.lumera.app.youtube.YtPlayback.say(when (com.lumera.app.youtube.YtFollows.toggle(if (com.lumera.app.youtube.YtFollows.isFollowed(page.id)) page.id else channel, page.title, page.thumb, music = page.id)) {
-                                            true -> "Following on this TV: new videos show in Subscriptions"
+                                            true -> "Following on this TV: new albums show in Music, new videos in Subscriptions"
                                             false -> "No longer followed on this TV"
                                             null -> com.lumera.app.youtube.YtFollows.refusal()
                                         })
@@ -555,9 +560,10 @@ private fun ArtistPage(
                         for (half in 0..1) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (i in half * 3 until half * 3 + 3) {
                                 val v = top.getOrNull(i)
-                                if (v != null) TrackRow(v, i + 1, showCover = true, hideArtist = true, numbered = true) {
+                                if (v != null) TrackRow(v, i + 1, playing = v.id == playsId, moves = playsNow, showCover = true, hideArtist = true, numbered = true) {
                                     android.util.Log.i("NeonYouTube", "artist ${page.id}: top song ${i + 1} played")
-                                    onPlay(page.songs.drop(i), false)
+                                    // (asked as any song is while something plays: here alone OK cut it off)
+                                    if (com.lumera.app.os.NeonOs.active) open(v, songsRow, true) else onPlay(page.songs.drop(i), false)
                                 } else if (i == top.size && every != null) TrackLink("Show all songs", modifier = Modifier.height(54.dp)) {
                                     android.util.Log.i("NeonYouTube", "artist ${page.id}: all songs $every (from the list)")
                                     model.push(com.lumera.app.youtube.YtScreen.MusicPage(every, page.title))
@@ -665,11 +671,50 @@ private fun squareFor(row: YtRow): Boolean {
     return !((if (com.lumera.app.os.NeonOs.active) WIDE_MUSIC.containsMatchIn(row.title) else row.title.contains("video", ignoreCase = true)) && first.kind == YtVideo.Kind.Music)
 }
 
+/** Neon Tokyo OS: the song that plays (its id) and whether it does or stands paused, for the lists it is in. */
+@Composable
+internal fun playsHere(): Pair<String?, Boolean> {
+    if (!com.lumera.app.os.NeonOs.active) return null to false
+    val plays by androidx.compose.runtime.produceState<Pair<String?, Boolean>>(null to false) {
+        // (looked at twice a second: the player's own state says nothing of a pause)
+        while (true) {
+            value = com.lumera.app.youtube.YtPlayback.state.value.let { it.video?.id?.takeIf { _ -> it.songMode } } to com.lumera.app.youtube.YtPlayback.isPlaying()
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    return plays
+}
+
+/** Neon Tokyo OS: three bars where the number stood, on the song that plays (low and even while it stands paused; still, so a list never redraws for good). */
+@Composable
+internal fun PlaysMark(moves: Boolean, f: Float, modifier: Modifier = Modifier) {
+    Box(modifier.height(16.dp).semanticsLabel(if (moves) "Playing" else "Paused").drawBehind {
+        val w = 3.dp.toPx()
+        val gap = 2.5.dp.toPx()
+        val tall = if (moves) floatArrayOf(0.55f, 1f, 0.72f) else floatArrayOf(0.32f, 0.32f, 0.32f)
+        val left = size.width - 3 * w - 2 * gap
+        val foot = size.height * 0.94f
+        for (i in 0..2) {
+            val h = size.height * 0.84f * tall[i]
+            drawRoundRect(androidx.compose.ui.graphics.lerp(Yt.Red, Color(0xFFC4001D), f), topLeft = androidx.compose.ui.geometry.Offset(left + i * (w + gap), foot - h), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = CornerRadius(w / 2))
+        }
+    })
+}
+
+private fun Modifier.semanticsLabel(what: String): Modifier = this.then(Modifier.semantics { this.contentDescription = what })
+
 /** One song in an album's or a playlist's list: its number (or cover), name, singer, time. */
 @Composable
-private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, numbered: Boolean = false, onClick: () -> Unit) {
+private fun TrackRow(
+    v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, numbered: Boolean = false,
+    /** Neon Tokyo OS: this is the song that plays, and whether it does or stands paused */
+    playing: Boolean = false, moves: Boolean = false,
+    onClick: () -> Unit
+) {
     var focused by remember { mutableStateOf(false) }
     PlaysOnPlay(focused)
+    // (rested on, its streams are asked for: OK is heard at once)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(focused, v.id) { if (focused) { kotlinx.coroutines.delay(700); com.lumera.app.youtube.YtPlayback.warm(v) } }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "track")
     // (Neon Tokyo OS: a numbered list with no lengths, the artist's top songs, as wide as its words
     // need, not the page's whole width: looks critic round 14 found a white plate to the screen's
@@ -712,14 +757,19 @@ private fun TrackRow(v: YtVideo, number: Int, showCover: Boolean, modifier: Modi
     ) {
         // (Neon Tokyo OS: a numbered list with covers shows both, the number first: function critic
         // round 13 found the artist's top songs a list with no numbers)
-        if (numbered && showCover) { Text("$number", style = Yt.body(14.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(24.dp)); Spacer(Modifier.width(14.dp)) }
-        if (showCover) AsyncImage(
-            v.thumb, null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.06f))
-        ) else Text("$number", style = Yt.body(14.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(28.dp))
+        if (numbered && showCover) { if (playing) PlaysMark(moves, f, Modifier.width(24.dp)) else Text("$number", style = Yt.body(14.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(24.dp)); Spacer(Modifier.width(14.dp)) }
+        if (showCover) Box(contentAlignment = Alignment.Center) {
+            AsyncImage(
+                v.thumb, null, contentScale = ContentScale.Crop,
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.06f))
+            )
+            // (no number to stand in for: the bars over its cover)
+            if (playing && !numbered) Box(Modifier.size(40.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) { PlaysMark(moves, 0f, Modifier.width(14.dp)) }
+        } else if (playing) PlaysMark(moves, f, Modifier.width(28.dp))
+        else Text("$number", style = Yt.body(14.sp, ink(Yt.Muted, f)), textAlign = TextAlign.End, modifier = Modifier.width(28.dp))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            CutText(v.title, style = Yt.body(15.sp, ink(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CutText(v.title, style = Yt.body(15.sp, ink(Yt.Text, f), if (playing) FontWeight.Bold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             // (on the artist's own page: what YouTube Music says under it there, the plays and the
             // album, with the artist's name left out)
             val second = if (hideArtist && numbered) v.subtitle.split(" \u2022 ").map { it.trim() }.filter { it.isNotEmpty() && !it.equals(v.channel, true) }.joinToString("  \u00B7  ") else v.channel.takeIf { !hideArtist }.orEmpty()

@@ -386,7 +386,8 @@ object YtMusicParse {
      * The songs of a radio or a queue (the "next" answer's playlist panel), in order. A song's
      * wrapper may carry its music video as a counterpart: that one is the same song, left out.
      */
-    fun queue(root: JsonElement, preferSongs: Boolean = false, swapped: MutableMap<String, String>? = null): List<Item> {
+    /** [videos]: each song's own video as YouTube Music pairs them ("" for a song with none). */
+    fun queue(root: JsonElement, preferSongs: Boolean = false, swapped: MutableMap<String, String>? = null, videos: MutableMap<String, String>? = null): List<Item> {
         val out = mutableListOf<Item>()
         walk(root) { key, value ->
             when {
@@ -400,13 +401,21 @@ object YtMusicParse {
                     val primary = w.obj("primaryRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) }
                     val song = w.arr("counterpart")?.firstNotNullOfOrNull { c -> c.obj()?.obj("counterpartRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) } }
                         ?.takeIf { it.type == Type.Song }
+                    if (videos != null) {
+                        val other = w.arr("counterpart")?.firstNotNullOfOrNull { c -> c.obj()?.obj("counterpartRenderer")?.obj("playlistPanelVideoRenderer")?.let { panelItem(it) } }?.takeIf { it.type != Type.Song }
+                        val (record, video) = if (primary?.type == Type.Song) primary to other else song to primary
+                        record?.videoId?.let { id -> videos[id] = video?.videoId.orEmpty() }
+                    }
                     if (primary != null && primary.type != Type.Song && song != null) {
                         out += song.copy(albumId = song.albumId ?: primary.albumId, record = song.record ?: primary.record)
                         if (song.videoId != null && primary.videoId != null) swapped?.put(song.videoId, primary.videoId)
                     } else primary?.let { out += it }
                     false
                 }
-                key == "playlistPanelVideoRenderer" && value.isJsonObject -> { panelItem(value.asJsonObject)?.let { out += it }; false }
+                key == "playlistPanelVideoRenderer" && value.isJsonObject -> {
+                    panelItem(value.asJsonObject)?.let { out += it; if (it.type == Type.Song && it.videoId != null) videos?.putIfAbsent(it.videoId, "") }
+                    false
+                }
                 else -> true
             }
         }

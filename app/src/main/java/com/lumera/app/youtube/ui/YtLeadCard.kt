@@ -118,8 +118,18 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
  * of its songs stand fanned at the right, the first in front.
  */
 @Composable
-internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -> Unit, onOther: (() -> Unit)?, onFocused: () -> Unit) {
+internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -> Unit, onOther: (() -> Unit)?, onFocused: () -> Unit, onGoOn: (() -> Unit)? = null) {
     val session = lead.kind == HomeLead.Kind.Session
+    // (its first song's streams asked for once it has stood a moment: OK is heard at once)
+    androidx.compose.runtime.LaunchedEffect(lead.video.id) {
+        kotlinx.coroutines.delay(1_200)
+        val song = when (lead.kind) {
+            HomeLead.Kind.Session -> com.lumera.app.youtube.YtSession.now()?.song
+            HomeLead.Kind.Mix -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.MusicListens.mixSongs().firstOrNull() }
+            else -> null
+        }
+        if (song != null) com.lumera.app.youtube.YtPlayback.warm(song)
+    }
     val covers = remember(lead.video.id, lead.row) {
         val songs = if (session) com.lumera.app.youtube.YtSession.now()?.let { listOf(it.song) + it.upNext }.orEmpty() else lead.row?.items.orEmpty().filter { it.id != lead.video.id }
         songs.take(24).mapNotNull { s -> com.lumera.app.youtube.CoverArt.known(s) ?: s.thumb?.takeIf { it.isNotBlank() } }.distinct().take(4)
@@ -143,7 +153,8 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
             }
         }
     }, words = 0.44f) {
-        LeadChip(if (session) "Continue" else "Play", Icons.Rounded.PlayArrow, first, onFocused, last = onOther == null, onClick = onPlay)
+        LeadChip(if (session) "Continue" else "Play", Icons.Rounded.PlayArrow, first, onFocused, last = onOther == null && onGoOn == null, onClick = onPlay)
+        if (onGoOn != null) LeadChip(if (com.lumera.app.youtube.YtSession.slept()) "Where you fell asleep" else "Where you left off", Icons.AutoMirrored.Rounded.PlaylistPlay, null, onFocused, last = onOther == null, onClick = onGoOn)
         if (onOther != null) LeadChip(if (session) "Your mix" else "Shuffle", Icons.Rounded.Shuffle, null, onFocused, last = true, onClick = onOther)
     }
 }

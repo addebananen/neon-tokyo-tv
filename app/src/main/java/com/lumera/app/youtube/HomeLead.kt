@@ -13,7 +13,11 @@ internal object HomeLead {
     enum class Kind { Resume, Next, Live, New, Pick, Session, Mix, Disk }
 
     /** [video] led with, [why] over its name and [facts] under it; [row]: where it came from. */
-    data class Lead(val kind: Kind, val video: YtVideo, val why: String, val facts: String, val row: YtRow?)
+    data class Lead(
+        val kind: Kind, val video: YtVideo, val why: String, val facts: String, val row: YtRow?,
+        /** The music as it was left, a button beside a mix that leads before it. */
+        val also: YtVideo? = null
+    )
 
     private val FRESH = Regex("\\b(\\d+)\\s*(second|minute|min|hour|hr|h)s?\\b\\s*(ago)?|\\b(just now|today)\\b", RegexOption.IGNORE_CASE)
     private const val DAY = 24 * 3_600_000L
@@ -58,14 +62,17 @@ internal object HomeLead {
     /**
      * What the music tab leads with: the music as it was left, while there is a way back to it
      * ([YtSession]), else "Your mix" ([MusicListens]), said to be this [hour]'s when the picks are;
-     * a mood's own shelves lead with nothing.
+     * a mood's own shelves lead with nothing. Left longer ago than this evening ([lately] false), the
+     * mix made for now comes first and the way back stands beside it: half a song from last week met
+     * whoever wanted something on at dinner (critic of an evening with music, 26 Dec).
      */
-    fun music(rows: List<YtRow>, hour: String? = null): Lead? {
+    fun music(rows: List<YtRow>, hour: String? = null, lately: Boolean = true): Lead? {
         fun of(id: String): Pair<YtVideo, YtRow>? = rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.id == id }?.let { it to r } }
-        of(YtSession.CARD)?.let { (v, r) -> return Lead(Kind.Session, v.copy(title = v.title.removePrefix("Continue: ")), "Back to your music", v.subtitle, r) }
+        val left = of(YtSession.CARD)
+        left?.takeIf { lately || of(MusicListens.MIX_ID) == null }?.let { (v, r) -> return Lead(Kind.Session, v.copy(title = v.title.removePrefix("Continue: ")), "Back to your music", v.subtitle, r) }
         of(MusicListens.MIX_ID)?.let { (v, r) ->
             val names = r.items.filter { it.id != v.id }.map { MusicListens.leadArtist(it.channel).trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(3)
-            return Lead(Kind.Mix, v, hour ?: "Made for you", if (names.isEmpty()) "Endless, from what you play" else names.joinToString(", ") + " and more like them", r)
+            return Lead(Kind.Mix, v, hour ?: "Made for you", if (names.isEmpty()) "Endless, from what you play" else names.joinToString(", ") + " and more like them", r, also = left?.first)
         }
         return null
     }

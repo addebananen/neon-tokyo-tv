@@ -162,6 +162,11 @@ class YtSettings private constructor(private val own: SharedPreferences, private
         get() = prefs.getInt("song_fade", 0)
         set(value) = prefs.edit().putInt("song_fade", value).apply()
 
+    /** Neon Tokyo OS: what the music's sleep timer was last set to ([YtPlayback.Sleep.minutes]), offered first the next night. */
+    var sleepLast: Int
+        get() = prefs.getInt("sleep_last", 30)
+        set(value) = prefs.edit().putInt("sleep_last", value).apply()
+
     /** The music player shows the song's words instead of the queue. */
     var showLyrics: Boolean
         get() = prefs.getBoolean(KEY_LYRICS, false)

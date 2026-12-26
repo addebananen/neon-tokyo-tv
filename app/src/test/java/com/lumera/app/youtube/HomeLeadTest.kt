@@ -125,7 +125,13 @@ class HomeLeadTest {
         val back = HomeLead.music(listOf(again, picks))!!
         assertEquals(HomeLead.Kind.Session, back.kind)
         assertEquals("Harbour Days", back.video.title)
+        // (left longer ago than this evening: the mix, with the way back beside it)
+        val later = HomeLead.music(listOf(again, picks), lately = false)!!
+        assertEquals(HomeLead.Kind.Mix, later.kind)
+        assertEquals(YtSession.CARD, later.also?.id)
+        assertEquals(HomeLead.Kind.Session, HomeLead.music(listOf(again), lately = false)!!.kind)
         val yours = HomeLead.music(listOf(row("Listen again", v("a")), picks))!!
+        assertNull(yours.also)
         assertEquals("Mira Vale, Ola Berg and more like them", yours.facts)
         assertNull(HomeLead.music(listOf(row("A mood\u2019s songs", v("a")))))
         assertEquals(listOf(id("a")), HomeLead.rest(listOf(again), back).single().second.items.map { it.id })

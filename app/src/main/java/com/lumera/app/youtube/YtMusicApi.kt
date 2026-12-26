@@ -84,7 +84,10 @@ object YtMusicApi {
                 // function critic round 46 found a song dated nine years late)
                 .let { l -> if (com.lumera.app.os.NeonOs.active) l else l.take(1) }
                 .minByOrNull { s -> albumLines[s.id].orEmpty().substringAfterLast(" \u00B7 ", "").toIntOrNull() ?: 9999 }
-                ?.let { albumLines.putIfAbsent(v.id, albumLines[it.id] ?: return@let) }
+                ?.let { hit ->
+                    albumLines.putIfAbsent(v.id, albumLines[hit.id] ?: return@let)
+                    albums[hit.id]?.let { page -> albums.putIfAbsent(v.id, page) }
+                }
         }
         Log.i(TAG, "album of ${v.id}: ${if (albumLines[v.id] != null) "found" else "none"}")
         albumNews.value++
@@ -218,13 +221,28 @@ object YtMusicApi {
             "\"enablePersistentPlaylistPanel\":true,\"tunerSettingValue\":\"AUTOMIX_SETTING_NORMAL\""
         val root = post("next", ask) ?: return null
         YtMusicParse.relatedId(root)?.let { relatedIds[videoId] = it }
-        var items = YtMusicParse.queue(root, preferSongs = com.lumera.app.os.NeonOs.active, swapped = swapped)
+        val videos = HashMap<String, String>()
+        var items = YtMusicParse.queue(root, preferSongs = com.lumera.app.os.NeonOs.active, swapped = swapped, videos = videos)
         val key = YtMusicParse.radioContinuation(root)
         if (items.size < 40 && key != null) post("next?ctoken=$key&continuation=$key&type=next", ask)?.let { more ->
-            items = (items + YtMusicParse.queue(more, preferSongs = com.lumera.app.os.NeonOs.active, swapped = swapped)).distinctBy { it.videoId }
+            items = (items + YtMusicParse.queue(more, preferSongs = com.lumera.app.os.NeonOs.active, swapped = swapped, videos = videos)).distinctBy { it.videoId }
+        }
+        if (com.lumera.app.os.NeonOs.active) videos.forEach { (song, video) ->
+            if (video.isEmpty()) songVideos.putIfAbsent(song, "") else songVideos[song] = video
+            // (the video in its song's place is still that song: its album and its sleeve)
+            if (video.isNotEmpty()) { albums[song]?.let { albums.putIfAbsent(video, it) }; albumLines[song]?.let { albumLines.putIfAbsent(video, it) } }
         }
         return items
     }
+
+    /** Each record's own video, as YouTube Music pairs them ("": it has none). */
+    private val songVideos = kept<String>(4_000)
+
+    /** The video of the record [id] (null: none, or not known yet). */
+    fun videoOfSong(id: String): String? = songVideos[id]?.takeIf { it.isNotEmpty() && it != id }
+
+    /** Whether the record [id] is known to have no video: its picture is the sleeve standing still. */
+    fun soundOnly(id: String): Boolean = songVideos[id] == ""
 
     private val records = kept<String>(2_000)
 

@@ -576,7 +576,8 @@ fun YtCard(
                     .graphicsLayer { val z = (1f + 0.04f * lift) * bars; scaleX = z; scaleY = z; alpha = if (plate) 0f else 1f }
             )
             // Neon Tokyo OS: a video's card rested on asks for its streams, so OK starts it at once
-            if (com.lumera.app.os.NeonOs.active && !square && !channel && video.playable) LaunchedEffect(focused, video.id) {
+            // (a song's too: every one began with a silence; critic of an evening with music, 26 Dec)
+            if (com.lumera.app.os.NeonOs.active && !channel && video.playable) LaunchedEffect(focused, video.id) {
                 if (focused) { delay(700); com.lumera.app.youtube.YtPlayback.warm(video) }
             }
             // (and an album's, a playlist's or an artist's card for its page)

@@ -1601,9 +1601,10 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez bedtime
 key BACK; sleep 1
 key MEDIA_PAUSE; sleep 1.5
 # Hours away with nothing playing: YouTube opens on Home from its top, not where it stood
-# (gap critic, 25 Dec; four seconds stand for the three hours)
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei away_anew 4 > /dev/null 2>&1; sleep 1
-key HOME; sleep 8
+# (gap critic, 25 Dec; two seconds stand for the three hours)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei away_anew 2 > /dev/null 2>&1; sleep 1
+# (a slow box stops what was left up to ten seconds after Home came: run 780 counted from then)
+key HOME; sleep 14
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1; sleep 5
 yshot yt-back-anew
 yt_log | grep "Home from its top" | tail -n 1 > "$OUT/yt-back-anew.txt" 2>&1 || true
@@ -1798,6 +1799,14 @@ sleep 9
 shot ytm-album; ycrash ytm-album
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
 shot ytm-album-songs; ycrash ytm-album-songs
+# (a song from its page: Now Playing says where on the record it is, and the page marks it; critic of
+# an evening with music, 26 Dec)
+key DPAD_CENTER; sleep 7
+shot ytm-record; ycrash ytm-record
+yt_log | grep "record of " | tail -n 2 > "$OUT/ytm-record.txt" 2>&1 || true
+grep -qE "record of .*song [1-9][0-9]* of [1-9]" "$OUT/ytm-record.txt" || echo "::warning::Now Playing did not find where on its record the song is"
+key BACK; sleep 2
+shot ytm-album-marked; ycrash ytm-album-marked
 key BACK; sleep 1.5
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_artist "'queen'" > /dev/null 2>&1
 sleep 9
@@ -1950,22 +1959,8 @@ yshot ytm-more
 # (found by its name in the menu's own list of rows: which rows show depends on the queue and the song)
 rows=$(yt_log | grep "card menu rows:" | tail -n 1 | sed 's/.*card menu rows: //' | tr -d '\r' | tr '|' '\n')
 shn=$(printf '%s\n' "$rows" | grep -n -x "Share" | head -n 1 | cut -d: -f1)
-# (first the sleep timer just above it, function critic round 14: OK once is 15 min, shown under
-# the bar; five more go round to off again, so it never pauses a later step)
-sln=$(printf '%s\n' "$rows" | grep -n "^Sleep timer" | head -n 1 | cut -d: -f1)
+printf '%s\n' "$rows" | grep -q "^Sleep timer" || echo "::warning::Now Playing's More has no Sleep timer row"
 at=1
-if [ -n "$sln" ]; then
-  for _ in $(seq 2 "$sln"); do key DPAD_DOWN; done
-  at=$sln
-  key DPAD_CENTER; sleep 1.5
-  yshot ytm-sleep
-  yt_log | grep -q "sleep timer: 15 min" || echo "::warning::Now Playing's sleep timer did not start at 15 min"
-  for _ in 1 2 3 4 5; do key DPAD_CENTER; sleep 0.4; done
-  sleep 1
-  yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer did not go round to off"
-else
-  echo "::warning::Now Playing's More has no Sleep timer row"
-fi
 # (then the fade between songs, function critic round 26: OK once is 3 s, three more go round to
 # off again, so later steps hear the songs as they are)
 fdn=$(printf '%s\n' "$rows" | grep -n "^Fade between songs" | head -n 1 | cut -d: -f1)
@@ -2005,6 +2000,18 @@ adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot ytm-queue-menu
 yt_log | grep -q "card menu: .*(Queue)" || echo "::warning::OK held on a queue song did not open its menu (run 375: Back left the focus on Play, Right went to Next)"
 key BACK; sleep 1.5
+# (the sleep timer from ten at night: its choices in one line under the song, the last one taken in
+# focus; the moon on the deck after, and off again from its line; critic of an evening with music)
+yts() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" "$@" > /dev/null 2>&1; }
+yts --ez bedtime true --ez sleep_line true; sleep 2.5
+yshot ytm-sleep
+key DPAD_CENTER; sleep 2
+yshot ytm-moon
+yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: 30 min" || echo "::warning::Now Playing's sleep line did not set 30 min"
+key DPAD_CENTER; sleep 1.5
+key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 1
+yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer was not put off from its line"
+yts --ez bedtime false; sleep 1
 yt_log | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
 # Step 6: a party with three guests (their phones' messages handed to the TV by a hook, as if they
 # came over the brokers): the host's sheet with the night's rules and the guests, then a guest's
@@ -2180,6 +2187,12 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest tr
 yshot ytm-rest-words
 yt_log | grep -q "rest: the words large" || echo "::warning::At rest a song with timed words did not give them the room"
 key DPAD_UP; sleep 1
+# (over the queue what has been played, and one of them played again with all that waited behind it)
+yts --ez played true; sleep 3
+yshot ytm-played
+yt_log | grep -q "queue: [1-9][0-9]* songs played before this" || echo "::warning::The queue did not open on what was played before"
+key DPAD_CENTER; sleep 5
+yt_log | grep -q "played again: " || echo "::warning::A song played before was not played again from the queue"
 yt_log | grep -E "party over: |on this TV: 'Party" | tail -n 3 > "$OUT/ytm-party-over.txt" 2>&1 || true
 grep -q "party over: [1-9]" "$OUT/ytm-party-over.txt" || echo "::warning::Ending the party from its sheet offered no songs to keep"
 grep -q "on this TV: 'Party" "$OUT/ytm-party-over.txt" || echo "::warning::The party's songs were not kept as a playlist on this TV"
@@ -2261,7 +2274,17 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   adb shell input keyevent --longpress DPAD_CENTER; sleep 1.8
   yshot ytm-less-of
   key BACK; sleep 1
-  key DPAD_DOWN; sleep 0.6; key DPAD_DOWN; sleep 0.6; key DPAD_DOWN; sleep 2
+  # (which row is which, from the tab's own list: the first is in focus now)
+  mrow() { yt_log | grep "music tab: " | tail -n 1 | sed 's/.*music tab: //' | tr -d '\r' | tr '|' '\n' | grep -n -x "$1" | head -n 1 | cut -d: -f1; }
+  mat=1
+  mgo() { while [ "$mat" -lt "$1" ]; do key DPAD_DOWN; sleep 0.6; mat=$((mat + 1)); done; while [ "$mat" -gt "$1" ]; do key DPAD_UP; sleep 0.6; mat=$((mat - 1)); done; sleep 1.4; }
+  # (what the artists played here have put out: the day's look at their pages, and one made up)
+  yt_log | grep "new music: " | tail -n 3 > "$OUT/ytm-new-music.txt" 2>&1 || true
+  yt_log | grep "music tab: " | tail -n 1 >> "$OUT/ytm-new-music.txt" 2>&1 || true
+  nr=$(mrow "New from your artists")
+  if [ -n "$nr" ]; then mgo "$nr"; yshot ytm-new-from-artists
+  else echo "::warning::The music tab has no row of what is new from one's artists"; fi
+  er=$(mrow "Your evenings"); mgo "${er:-4}"
   yshot ytm-evenings
   ytn=$(yt_seen)
   key DPAD_CENTER
@@ -2269,6 +2292,20 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   yshot ytm-evening-plays
   yt_log | grep -E "diary: |evening: " | tail -n 8 > "$OUT/ytm-evenings.txt" 2>&1 || true
   grep -q "diary: [1-9][0-9]* evenings" "$OUT/ytm-evenings.txt" || echo "::warning::The music tab has no evenings to play once more"
+  # What this TV has gathered of one's taste, in the Library, with a way to answer it
+  key BACK; sleep 1
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1; sleep 5
+  lrow=$(yt_log | grep "library: signed out" | tail -n 1 | sed 's/.*own: //' | tr ',' '\n' | grep -n "Artists you play most" | head -n 1 | cut -d: -f1)
+  if [ -n "$lrow" ]; then
+    # (into the rows from the menu, then from the first row's card down to it)
+    key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1
+    for _ in $(seq 2 "$lrow"); do key DPAD_DOWN; sleep 0.3; done
+    sleep 1.5
+    adb shell input keyevent --longpress DPAD_CENTER; sleep 1.8
+    yshot ytm-your-artists
+    yt_log | grep "card menu rows: " | tail -n 1 | grep -q "Forget what was played" || echo "::warning::An artist played most has no menu of its own in the Library"
+    key BACK; sleep 1
+  else echo "::warning::The Library has no row of the artists played most"; fi
   # The night over the box: music left playing behind Home asks, and with no answer it fades out
   # (what asks is the box's own overlay, which these parts run without: runs 771 and 774 never asked)
   adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"

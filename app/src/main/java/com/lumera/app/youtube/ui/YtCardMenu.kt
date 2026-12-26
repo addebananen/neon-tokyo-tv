@@ -139,6 +139,10 @@ object YtCardMenu {
 enum class CardAction {
     Play, Listen, PlayNext, AddToQueue, WatchLater, SaveToPlaylist, Channel, NotInterested, Open, SaveToLibrary,
     StartRadio, MoveUp, MoveDown, Remove, Dislike, Party,
+    /** Neon Tokyo OS: an artist played most here, wanted more, or all that is known of them let go ([com.lumera.app.youtube.MusicListens.artistsRow]). */
+    MoreOf, ForgetArtist,
+    /** Neon Tokyo OS: the song liked, from its card or its row in the queue. */
+    Like,
     /** Neon Tokyo OS: told when the card's channel goes live, or no longer ([com.lumera.app.youtube.YtBells]). */
     Bell,
     /** Neon Tokyo OS: the album a YouTube Music song is on. */
@@ -273,6 +277,7 @@ internal fun channelName(video: YtVideo): String =
 internal fun sleepLabel(s: com.lumera.app.youtube.YtPlayback.Sleep?): String = when {
     s == null -> "Sleep timer"
     s.endOfSong -> "Sleep timer: end of song"
+    s.endOfAlbum -> "Sleep timer: end of album"
     else -> "Sleep timer: ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} min"
 }
 
@@ -297,6 +302,15 @@ private fun actionsFor(
     if (video.id.startsWith(com.lumera.app.youtube.MusicDiary.CARD)) { add(CardAction.Play to "Play it again"); add(CardAction.PageShuffle to "Shuffle"); add(CardAction.SaveQueue to if (signedIn) "Save as a playlist" else "Save as a playlist on this TV"); return@buildList }
     // (an artist who rests, in the Library: let back, or their page)
     if (video.id.startsWith(com.lumera.app.youtube.MusicListens.REST_CARD)) { add(CardAction.LessOf to "Play ${nameCut(video.title)} as before"); if (video.channelId != null) add(CardAction.Open to "Open the channel"); return@buildList }
+    // (an artist played most here, in the Library)
+    if (video.id.startsWith(com.lumera.app.youtube.MusicListens.ARTIST_CARD)) {
+        val n = nameCut(video.title)
+        add(CardAction.Open to "Open the artist")
+        add(CardAction.MoreOf to "More of $n")
+        add(CardAction.LessOf to "Less of $n")
+        add(CardAction.ForgetArtist to "Forget what was played")
+        return@buildList
+    }
     val singer = artistOf(video)
     val artist = singer != null
     // ("Less of Mira Vale": out of the picks and the radios for a month, never out of a search)
@@ -304,6 +318,12 @@ private fun actionsFor(
         if (!com.lumera.app.os.NeonOs.active || video.kind != YtVideo.Kind.Music || !video.playable) return
         val name = nameCut(com.lumera.app.youtube.MusicListens.leadArtist(channelName(video))).ifBlank { return }
         add(CardAction.LessOf to if (com.lumera.app.youtube.MusicListens.rests(video)) "Play $name as before" else "Less of $name")
+    }
+    // (a song liked where it is met: only the one playing had a Like; critic of an evening with music, 26 Dec)
+    fun likeIt() {
+        if (!com.lumera.app.os.NeonOs.active || video.kind != YtVideo.Kind.Music || !video.playable) return
+        val has = if (signedIn) com.lumera.app.youtube.YtLists.has(com.lumera.app.youtube.YtLists.LIKES, video.id) else com.lumera.app.youtube.MusicListens.isLiked(video.id)
+        if (!has) add(CardAction.Like to "Like") else if (signedIn || place == YtCardMenu.Place.Queue) add(CardAction.Unlike to "Remove like")
     }
     val album = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtMusicApi.albumOf(video.id) != null
     if (place == YtCardMenu.Place.Playing) {
@@ -340,6 +360,7 @@ private fun actionsFor(
         if (own && at > 0) add(CardAction.MoveUp to "Move up")
         if (own && at < now.queued - 1) add(CardAction.MoveDown to "Move down")
         if (at >= 0) add(CardAction.Remove to "Remove from queue")
+        likeIt()
         add(CardAction.StartRadio to "Start radio from this song")
         if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToPlaylist to if (signedIn) "Save to playlist" else "Save to a playlist on this TV")
         if (album) add(CardAction.Album to "Go to album")
@@ -441,13 +462,15 @@ private fun actionsFor(
                 add(CardAction.FromFirst to com.lumera.app.youtube.YtSeries.firstWord(video.title))
             if (com.lumera.app.os.NeonOs.active && video.kind == YtVideo.Kind.Video && !video.isLive && !video.isShorts && !video.isUpcoming && com.lumera.app.youtube.YtShows.hasPage(video.title) && inRun < 0)
                 add(CardAction.Episodes to com.lumera.app.youtube.YtSeries.allWord(video.title))
-            add(CardAction.Listen to "Listen (sound only)")
+            // (a song plays as sound already: Play says it)
+            if (!com.lumera.app.os.NeonOs.active || video.kind != YtVideo.Kind.Music) add(CardAction.Listen to "Listen (sound only)")
             // (Neon Tokyo OS: with nothing playing too, then starting it, a video as a video:
             // function critic round 15 found a video's queue rows missing until something played)
             if ((playing || com.lumera.app.os.NeonOs.active) && !video.isLive) {
                 add(CardAction.PlayNext to "Play next")
                 add(CardAction.AddToQueue to "Add to queue")
             }
+            if (!(signedIn && YtCardMenu.account?.list == com.lumera.app.youtube.YtLists.LIKES)) likeIt()
             // (the account's own list it stands in: out of it from here; critic of the signed-in
             // evening found no way out of Watch later on the TV)
             val mine = YtCardMenu.account?.takeIf { signedIn && com.lumera.app.os.NeonOs.active && place == YtCardMenu.Place.Card }
@@ -868,7 +891,9 @@ fun CardMenuSheet(
                             when (action) {
                                 CardAction.SaveToPlaylist -> playlists = true
                                 CardAction.Share -> YtCardMenu.sharing.value = true
-                                CardAction.Sleep -> com.lumera.app.youtube.YtPlayback.sleepNext()
+                                // (over a song its choices stand in one line under it, not stepped through
+                                // one press at a time; critic of an evening with music, 26 Dec)
+                                CardAction.Sleep -> if (place == YtCardMenu.Place.Playing && now.songMode) { sleepAsked.tryEmit(Unit); onAction(v, action) } else com.lumera.app.youtube.YtPlayback.sleepNext()
                                 CardAction.SongFade -> com.lumera.app.youtube.YtPlayback.songFadeNext(menuContext)
                                 CardAction.DropList, CardAction.DropAccount, CardAction.ClearAccount -> if (dropArmed) onAction(v, action) else dropArmed = true
                                 else -> onAction(v, action)

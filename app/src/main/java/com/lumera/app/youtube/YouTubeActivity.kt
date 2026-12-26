@@ -87,6 +87,7 @@ class YouTubeActivity : ComponentActivity() {
         YtHabits.init(this)
         YtPassed.init(this)
         YtFollows.init(this)
+        YtNewMusic.init(this)
         YtReminders.init(this)
         YtLocalLists.init(this)
         LocalResume.init(this)
@@ -340,7 +341,12 @@ class YouTubeActivity : ComponentActivity() {
                                 active = arriving && !(NeonOs.active && (com.lumera.app.youtube.ui.YtCardMenu.shown.collectAsState().value != null || model.partySheet.collectAsState().value || model.pendingAdd.collectAsState().value != null)),
                                 onBack = { onBackPressedDispatcher.onBackPressed() },
                                 onSearch = { model.popTo { it == YtScreen.NowPlaying }; model.openSearch(music = true) },
-                                onShowVideo = { watch() },
+                                // (Neon Tokyo OS: a record YouTube Music has no video of: its sleeve would
+                                // stand there still, called a video; critic of an evening with music, 26 Dec)
+                                onShowVideo = {
+                                    if (NeonOs.active && YtPlayback.state.value.video?.id?.let { YtMusicApi.soundOnly(it) } == true) model.toast("This song has no video")
+                                    else watch()
+                                },
                                 onPartyOptions = { model.partySheet.value = true },
                                 // (Neon Tokyo OS: a song from Related asks where it goes, as its pane says:
                                 // played at once it took the place of everything queued; critic round 6)
@@ -826,6 +832,10 @@ class YouTubeActivity : ComponentActivity() {
                     model.toast(if (on) "Less of ${com.lumera.app.youtube.ui.nameCut(name)} for a month. Undo in Library" else "${com.lumera.app.youtube.ui.nameCut(name)} plays as before")
                 }
             }
+            // (what this TV has gathered of an artist, more of it or all of it let go; critic of an
+            // evening with music, 26 Dec: it could be felt in the picks and never seen or answered)
+            com.lumera.app.youtube.ui.CardAction.MoreOf -> { MusicListens.moreOf(video); model.toast("More of ${com.lumera.app.youtube.ui.nameCut(video.title)} from now on") }
+            com.lumera.app.youtube.ui.CardAction.ForgetArtist -> { MusicListens.forget(video); model.toast("${com.lumera.app.youtube.ui.nameCut(video.title)} starts from nothing on this TV") }
             com.lumera.app.youtube.ui.CardAction.Bell -> model.toast(when (YtBells.toggle(video.channelId ?: video.id, video.title.ifBlank { video.channel })) {
                 true -> "You\u2019ll be told when ${video.title.take(40)} goes live"
                 false -> "No longer told when ${video.title.take(40)} goes live"
@@ -920,7 +930,17 @@ class YouTubeActivity : ComponentActivity() {
                 }
                 model.toast("Marked as not watched")
             }
-            com.lumera.app.youtube.ui.CardAction.Unlike -> {
+            // (signed in, YouTube's own likes; signed out, this TV's)
+            com.lumera.app.youtube.ui.CardAction.Like -> if (YtEngine.account.value != null) lifecycleScope.launch {
+                model.toast(if (YtPlayback.likeFromCard(video, true)) "Liked" else "YouTube didn\u2019t take it, try again")
+            } else {
+                MusicListens.like(video, true)
+                YtPlayback.likedChanged(video.id, true)
+                model.toast("Liked on this TV")
+            }
+            com.lumera.app.youtube.ui.CardAction.Unlike -> if (YtEngine.account.value != null) lifecycleScope.launch {
+                model.toast(if (YtPlayback.likeFromCard(video, false)) "Like removed" else "YouTube didn\u2019t take it, try again")
+            } else {
                 if (MusicListens.isLiked(video.id)) MusicListens.like(video, false)
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.LIKED, video, false)
                 YtPlayback.likedChanged(video.id, false)
@@ -1290,6 +1310,13 @@ class YouTubeActivity : ComponentActivity() {
                 val songs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { YtAhead.songs(applicationContext) }
                 if (songs.isEmpty()) model.toast("No network, and no songs on this TV to play without it") else playAll(songs, shuffle = video.id == YtAhead.CARD_SHUFFLED)
             }
+            return
+        }
+        // Neon Tokyo OS: an artist played most here, from the Library: their page, found by name when
+        // no song of theirs said where it is
+        if (NeonOs.active && video.id.startsWith(MusicListens.ARTIST_CARD)) {
+            if (video.channelId != null) model.push(YtScreen.MusicPage(video.channelId, video.title))
+            else cardAction(YtVideo.bare("").copy(channel = video.title, kind = YtVideo.Kind.Music), com.lumera.app.youtube.ui.CardAction.MoreFrom)
             return
         }
         // Neon Tokyo OS: a show followed here opens its page of episodes ([YtShows])
@@ -1761,6 +1788,7 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("show_page", false) == true && ciBox) { intent.removeExtra("show_page"); showOfPlaying() }
         if (intent?.getBooleanExtra("show_one", false) == true && ciBox) { intent.removeExtra("show_one"); YtShows.least = 1; YtBecause.easy = true; model.showsChanged(); model.becauseAgain() }
         // Neon Tokyo OS test hook: hours with no key pressed (the CI's shot of "Still watching?")
+        if (YtNight.testBedtime == null && ciBox) YtNight.testBedtime = false
         if (intent?.hasExtra("bedtime") == true && ciBox) { YtNight.testBedtime = intent.getBooleanExtra("bedtime", false); intent.removeExtra("bedtime") }
         if (intent?.getBooleanExtra("night_test", false) == true && ciBox) { intent.removeExtra("night_test"); YtNight.test() }
         // Neon Tokyo OS test hooks: hours away from YouTube, music asleep behind Home, and what can't be played
@@ -1790,6 +1818,7 @@ class YouTubeActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("diary_test", false) == true && ciBox) {
             intent.removeExtra("diary_test")
             MusicDiary.test(model.music.value.rows.flatMap { it.items }.filter { it.kind == YtVideo.Kind.Music && it.playable && it.id.length == 11 }.distinctBy { it.id })
+            YtNewMusic.test(model.music.value.rows.flatMap { it.items }.filter { it.id.startsWith("MPRE") }.distinctBy { it.id }.take(3))
         }
         intent?.getStringExtra("problem")?.takeIf { ciBox }?.let { intent.removeExtra("problem"); YtPlayback.testProblem(it) }
         // Neon Tokyo OS test hook: the tab as if it had been left alone while music plays
@@ -1819,6 +1848,16 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("related")
             if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
             lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.relatedAsked.tryEmit(Unit) }
+        }
+        // Neon Tokyo OS test hooks: the sleep timer's line under the song, and the queue opened on what was played
+        if (intent?.getBooleanExtra("sleep_line", false) == true && ciBox) {
+            intent.removeExtra("sleep_line")
+            lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.sleepAsked.tryEmit(Unit) }
+        }
+        if (intent?.getBooleanExtra("played", false) == true && ciBox) {
+            intent.removeExtra("played")
+            if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
+            lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.playedAsked.tryEmit(Unit) }
         }
         // Neon Tokyo OS test hook: Now Playing at rest (the CI's shot of it)
         if (intent?.getBooleanExtra("rest", false) == true && ciBox) {

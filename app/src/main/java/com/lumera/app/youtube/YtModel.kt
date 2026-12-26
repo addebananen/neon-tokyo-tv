@@ -499,7 +499,7 @@ class YtModel(private val scope: CoroutineScope) {
     internal fun musicLeadNow(rows: List<YtRow>): HomeLead.Lead? {
         if (!com.lumera.app.os.NeonOs.active || rows.isEmpty()) return null
         val mood = musicMood.value?.name.orEmpty()
-        val fresh = HomeLead.music(rows, MusicListens.hourLine())
+        val fresh = HomeLead.music(rows, MusicListens.hourLine(), YtSession.fresh())
         val next = if (fresh != null && musicLead == null && touched && musicLeadMood == mood) null else fresh
         if (next?.video?.id != musicLead?.video?.id) Log.i("NeonYouTube", "music leads with ${next?.kind ?: "nothing"}")
         musicLead = next
@@ -1693,6 +1693,10 @@ class YtModel(private val scope: CoroutineScope) {
             var picks: YtRow? = null
             // (Neon Tokyo OS: the evenings with music here, to play once more: [MusicDiary])
             var evenings: YtRow? = null
+            // (Neon Tokyo OS: what their own artists have put out: [YtNewMusic]; up beside Listen again
+            // while it is news, among one's own rows after)
+            val newest = if (com.lumera.app.os.NeonOs.active && musicMood.value == null) runCatching { YtNewMusic.row() }.getOrNull() else null
+            val newsFirst = newest != null && YtNewMusic.news()
             // (a mood picked: its shelves alone, as YouTube Music shows them under its chip)
             val mood = if (com.lumera.app.os.NeonOs.active) musicMood.value else null
             fun publish(loading: Boolean) {
@@ -1732,7 +1736,7 @@ class YtModel(private val scope: CoroutineScope) {
                     // (Neon Tokyo OS: a mix for each artist played most, right after Quick picks:
                     // function critic round 42)
                     val mixed = if (com.lumera.app.os.NeonOs.active && picksRow != null) runCatching { MusicListens.mixedRow() }.getOrNull() else null
-                    val mine = listOfNotNull(again, picksRow, mixed, evenings, liked, playlists, saved, likedHere, artistsHere) + songLists
+                    val mine = listOfNotNull(again, newest.takeIf { newsFirst }, picksRow, mixed, evenings, newest.takeIf { !newsFirst }, liked, playlists, saved, likedHere, artistsHere) + songLists
                     // (signed out, what this TV kept comes first, before YouTube Music's public
                     // shelves: looks critic round 22 found it below a stranger's first shelf)
                     // (Neon Tokyo OS: the listener's own always first, so YouTube Music's first shelf
@@ -1939,6 +1943,18 @@ class YtModel(private val scope: CoroutineScope) {
             Log.i("NeonYouTube", "music rows=${music.value.rows.size} (YouTube Music ${musicHome.size})")
             if (music.value.rows.isEmpty()) music.update { it.copy(error = osEn("Ingen musik kunde hämtas just nu", "Couldn't load music right now")) }
             moreLiked?.let { more -> launch { more() } }
+            if (com.lumera.app.os.NeonOs.active && mood == null) lookForNew()
+        }
+    }
+
+    private var newJob: Job? = null
+    /** Neon Tokyo OS: the day's look for what one's own artists have put out, once the tab stands; the row comes at its next look. */
+    private fun lookForNew() {
+        if (newJob?.isActive == true) return
+        newJob = scope.launch {
+            delay(5_000)
+            if (runCatching { YtNewMusic.look() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(false))
+                music.update { if (it.loading) it else it.copy(loadedAt = 0L, from = if (it.from > 0L) it.from else it.loadedAt) }
         }
     }
 
@@ -1987,7 +2003,10 @@ class YtModel(private val scope: CoroutineScope) {
             }
             // (signed in too, the channels not recommended here: function critic round 40; after the
             // playlists, never last where the 40-row cut dropped it: function critic round 41)
-            if (com.lumera.app.os.NeonOs.active && YtEngine.account.value != null) turnedDownChannelsRow()?.let { down -> rows.add(afterPlaylists(rows), down) }
+            if (com.lumera.app.os.NeonOs.active && YtEngine.account.value != null) {
+                turnedDownChannelsRow()?.let { down -> rows.add(afterPlaylists(rows), down) }
+                MusicListens.artistsRow()?.let { artists -> rows.add(afterPlaylists(rows), artists) }
+            }
             // (Neon Tokyo OS: signed out, the library is what this TV kept: the lists saved here and
             // what was heard here; function critic round 17 found the tab only saying "Sign in")
             if (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null) {
@@ -2015,6 +2034,7 @@ class YtModel(private val scope: CoroutineScope) {
         // (whole, not the music tab's newest few: the row's See all shows all of it; function critic round 23)
         MusicListens.likedRow(Int.MAX_VALUE)?.let { add(it) }
         MusicListens.row(Int.MAX_VALUE)?.let { add(it.copy(title = osEn("Spelat på TV:n", "Played on this TV"))) }
+        MusicListens.artistsRow()?.let { add(it) }
         // (what was turned down or disliked here, last, to be let back from its card's menu:
         // function critic round 22)
         (YtLocalLists.items(YtLocalLists.NOT_WANTED) + YtLocalLists.items(YtLocalLists.DISLIKED)).distinctBy { it.id }
@@ -2049,6 +2069,7 @@ class YtModel(private val scope: CoroutineScope) {
     fun libraryRow(title: String, type: Int, list: String? = null): YtRow? =
         // (named by what is in it now, an artist let back leaves channels alone in it)
         if (type == YtLocalLists.RESTING_TYPE) turnedDownChannelsRow()
+        else if (type == YtLocalLists.ARTISTS_TYPE) MusicListens.artistsRow()
         else if (YtEngine.account.value == null) localRows().firstOrNull { it.title == title && it.type == type }
         else YtLocalLists.cardsRow()?.takeIf { it.title == title && it.type == type }
             // (two of the account's lists may share a name: the one asked for)
@@ -2077,6 +2098,13 @@ class YtModel(private val scope: CoroutineScope) {
                 d >= 0 && down != null -> rows[d] = down
                 d >= 0 -> rows.removeAt(d)
                 down != null -> rows.add(afterPlaylists(rows), down)
+            }
+            val artists = MusicListens.artistsRow()
+            val a = rows.indexOfFirst { it.type == YtLocalLists.ARTISTS_TYPE }
+            when {
+                a >= 0 && artists != null -> rows[a] = artists
+                a >= 0 -> rows.removeAt(a)
+                artists != null -> rows.add(afterPlaylists(rows), artists)
             }
             if (rows == f.rows) return
             library.value = f.copy(rows = rows)

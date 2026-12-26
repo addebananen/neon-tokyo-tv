@@ -135,15 +135,18 @@ object LyricsFinder {
         // The exact song first (artist, title, and its length within a few seconds) ...
         val exact = get("https://lrclib.net/api/get?artist_name=${enc(artist)}&track_name=${enc(track)}" + if (seconds > 0) "&duration=$seconds" else "")
             ?.let { runCatching { JSONObject(it) }.getOrNull() }
-        exact?.let { fromLrclib(it) }?.let { return it }
+        // (Neon Tokyo OS: timed words end the search, plain ones are kept while it is asked whether
+        // someone timed the same song; critic of an evening with music, 26 Dec)
+        val plain = exact?.let { fromLrclib(it) }
+        if (plain != null && (plain.synced || !com.lumera.app.os.NeonOs.active)) return plain
         if (exact?.optBoolean("instrumental") == true && com.lumera.app.os.NeonOs.active) { wordless.add(id); return null }
         // ... then a search, taking a timed one whose length fits before a plain one
         val list = get("https://lrclib.net/api/search?artist_name=${enc(artist)}&track_name=${enc(track)}")
-            ?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return null
+            ?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return plain
         val items = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
             .filter { o -> seconds <= 0 || o.optDouble("duration", 0.0).let { d -> d <= 0 || kotlin.math.abs(d - seconds) <= 4 } }
         val best = items.firstOrNull { !it.optString("syncedLyrics").isNullOrBlankJson() } ?: items.firstOrNull { !it.optString("plainLyrics").isNullOrBlankJson() }
-        return best?.let { fromLrclib(it) }
+        return best?.let { fromLrclib(it) }?.takeIf { plain == null || it.synced } ?: plain
     }
 
     private fun String?.isNullOrBlankJson() = this == null || isBlank() || this == "null"

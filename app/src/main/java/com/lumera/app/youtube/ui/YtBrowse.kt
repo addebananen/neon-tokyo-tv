@@ -672,6 +672,11 @@ fun FeedScreen(
     }
     val keyed = remember(arranged, lead) { com.lumera.app.youtube.HomeLead.rest(arranged, lead) }
     val state = remember(raw, keyed) { if (isHome || lead != null || onDisk != null) raw.copy(rows = keyed.map { it.second }) else raw }
+    // (what stands under each other on the music tab, said once it has settled: the CI finds its rows by it)
+    if (music && com.lumera.app.os.NeonOs.active) {
+        val names = remember(state.rows) { state.rows.joinToString("|") { it.title } }
+        LaunchedEffect(names) { delay(1_500); android.util.Log.i("NeonYouTube", "music tab: $names") }
+    }
     // The list's items before its rows: the tab's name, and what leads
     val before = (if (hero) 1 else 0) + (if (lead != null) 1 else 0)
     val rowKeys = remember(keyed) { keyed.map { it.first } }
@@ -904,6 +909,7 @@ fun FeedScreen(
                         YtMusicLeadCard(
                             lead, first,
                             onPlay = { open(lead.video, lead.row, true) },
+                            onGoOn = lead.also?.let { left -> { open(left, null, true) } },
                             onOther = remember(state.rows, lead) {
                                 if (lead.kind == com.lumera.app.youtube.HomeLead.Kind.Disk) return@remember if ((lead.row?.items?.size ?: 0) < 2) null else ({ open(com.lumera.app.youtube.YtVideo.bare(com.lumera.app.youtube.YtAhead.CARD_SHUFFLED), null, true) })
                                 val bare = com.lumera.app.youtube.YtVideo.bare(if (lead.kind == com.lumera.app.youtube.HomeLead.Kind.Mix) com.lumera.app.youtube.MusicListens.MIX_SHUFFLED else com.lumera.app.youtube.MusicListens.MIX_ID)

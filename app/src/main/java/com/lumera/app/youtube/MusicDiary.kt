@@ -101,6 +101,8 @@ internal object MusicDiary {
     fun test(songs: List<YtVideo>) {
         if (songs.size < 8) return
         val now = System.currentTimeMillis()
+        // (their artists played often, for the Library's row of them)
+        MusicListens.test(songs.filter { it.channel.isNotBlank() }.distinctBy { MusicListens.artistKeyOf(it.channel) }.take(6))
         io.launch {
             synchronized(this@MusicDiary) {
                 val made = (3 downTo 1).flatMap { d -> (0 until 14).map { i -> Play(songs[(i + d * 5) % songs.size], now - d * 24 * 3_600_000L + (i - 14) * 200_000L, 1) } }
