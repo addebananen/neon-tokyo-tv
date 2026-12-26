@@ -1058,12 +1058,14 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 )
                 // (the save slots open over the middle: it goes deeper with them, so their
                 // pictures stand on night and never on the game's own picture)
+                // (from the very top: begun at the header's foot it left a band at y 155-222
+                // where the header's night had thinned and the slots' had not yet come, read as a
+                // seam; games visual critic 5)
                 if (slotsShown > 0.01f) drawRect(
                     Brush.verticalGradient(
-                        0.22f to Color.Transparent,
                         // (about .96 with the night under it: games critic 4 still read Home's
                         // tiles through the slots at .84)
-                        0.32f to Night.copy(alpha = 0.93f * slotsShown * a),
+                        0f to Night.copy(alpha = 0.93f * slotsShown * a),
                         0.62f to Night.copy(alpha = 0.93f * slotsShown * a),
                         0.68f to Color.Transparent,
                         startY = 0f, endY = size.height

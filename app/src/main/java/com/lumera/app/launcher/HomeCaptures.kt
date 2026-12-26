@@ -394,7 +394,11 @@ internal fun CaptureViewer(
             }
             // (games critic round 2: the room still read nearly flat, about a fifth of the picture's
             // light; now about a third, the night deeper only behind the words)
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.16f), 0.6f to Color(0xFF04070F).copy(alpha = 0.22f), 0.74f to Color(0xFF04070F).copy(alpha = 0.46f), 1f to Color(0xFF04070F).copy(alpha = 0.5f))))
+            // (games visual critic 5: the words' column at 2.5-3.4:1 over a bright capture's glow: a
+            // floor of night behind it, and a pool under the keys at the foot, so every word holds
+            // 4.5:1 whatever the capture shows)
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.16f), 0.6f to Color(0xFF04070F).copy(alpha = 0.24f), 0.72f to Color(0xFF04070F).copy(alpha = 0.62f), 1f to Color(0xFF04070F).copy(alpha = 0.7f))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.8f to Color.Transparent, 1f to Color(0xFF04070F).copy(alpha = 0.62f))))
             val band = 78.dp
             val words = 176.dp
             val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))
@@ -503,9 +507,11 @@ internal fun CaptureViewer(
                         if (asking) {
                             BasicText(
                                 "Delete",
-                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White else Color(0xFFFF8A8D)),
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White else Color(0xFFFF9EA1)),
+                                // (unlit on a deep plate of its own: on 8 % white over the glow its
+                                // red read at 2.5:1; games visual critic 5)
                                 modifier = Modifier.clip(RoundedCornerShape(50))
-                                    .background(if (deleteLit) Color(0xFFE5484D) else Color.White.copy(alpha = 0.08f))
+                                    .background(if (deleteLit) Color(0xFFE5484D) else Color(0xFF2A1116).copy(alpha = 0.9f))
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                             Spacer(Modifier.width(10.dp))
@@ -522,8 +528,10 @@ internal fun CaptureViewer(
                         Spacer(Modifier.height(18.dp))
                         // (how it reaches a phone: the Add games page lists what the TV kept)
                         BasicText(
-                            "To get it on your phone: Games, Add games, scan the code, then Captures from the TV",
-                            style = quiet.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.5f))
+                            // ("the TV" kept together: "TV" stood alone on the last line; and as
+                            // bright as the facts above, 3.4:1 at half; games visual critic 5)
+                            "To get it on your phone: Games, Add games, scan the code, then Captures from the\u00A0TV",
+                            style = quiet.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.64f), lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph)
                         )
                     }
                 }

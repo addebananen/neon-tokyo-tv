@@ -125,6 +125,17 @@ internal fun favouritesOf(games: List<AnyGame>, keys: Set<String>): List<AnyGame
     if (keys.isEmpty()) emptyList()
     else games.filter { it.key in keys }.map { g -> AnyGame("fav:${g.key}", g.title, g.shelf, FAVOURITES, g.color, g.pc, g.classic, g.app) }
 
+/**
+ * Fewest favourites on a shelf for them to have a row of their own: one or two stood alone beside
+ * a row's worth of nothing (games visual critics 4 and 5); fewer than that are starred where they
+ * stand instead.
+ */
+internal const val FAVOURITES_ROW_MIN = 3
+
+/** [favourites] as a shelf shows them: their own row from [FAVOURITES_ROW_MIN] on, else none. */
+internal fun favouritesRow(favourites: List<AnyGame>): List<AnyGame> =
+    if (favourites.size >= FAVOURITES_ROW_MIN) favourites else emptyList()
+
 /** The one group of the Classic shelf while no console has a row of its own. */
 private const val EVERY_CLASSIC = "Classic games"
 
@@ -212,9 +223,9 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     LaunchedEffect(held, favouritesNow) { if (held == null && favouritesNow != null) favouriteKeys = favouritesNow }
     val favourites = remember(games, favouriteKeys) { favouritesOf(games, favouriteKeys) }
     val shown = remember(games, shelf, lately, favourites) {
-        if (shelf == Shelf.All) lately + favourites + games
+        if (shelf == Shelf.All) lately + favouritesRow(favourites) + games
         // (each shelf its own of the games played last and of the favourites, first; visual critic 3)
-        else lately.filter { it.shelf == shelf } + favourites.filter { it.shelf == shelf } + games.filter { it.shelf == shelf }
+        else lately.filter { it.shelf == shelf } + favouritesRow(favourites.filter { it.shelf == shelf }) + games.filter { it.shelf == shelf }
     }
     // (games only: a PC's desktop and Big Picture are ways in, shown last on its shelf and not
     // counted, so the count is the one the Games tab's tile gives)
@@ -429,6 +440,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                         Cover(
                                             g,
                                             wide = twice,
+                                            // (a favourite starred where it stands, but not in its own row)
+                                            starred = g.group != FAVOURITES && g.key in favouriteKeys,
                                             modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                                             waiting = i == 0 && !landed,
                                             onFocus = {
@@ -979,7 +992,9 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
         // float in a clear field and came out small and uneven, round 42)
         Box(Modifier.height(58.dp).width(340.dp), contentAlignment = Alignment.CenterStart) {
             if (logo != null) {
-                Image(logo, g.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize())
+                // (clear of the eyebrow above and the line under it: a logo cut to its ink ran
+                // the box's full height, 8 px under the eyebrow; games visual critic 5)
+                Image(logo, g.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize().padding(vertical = 6.dp))
             } else {
                 BasicText(
                     g.title,
@@ -1039,7 +1054,7 @@ internal val CoverGap = 18.dp
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit, named: Boolean = true) {
+internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit, named: Boolean = true, starred: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "CoverLit")
     val art = rememberCover(g)
@@ -1098,6 +1113,18 @@ internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boole
             frame = if (wide) cellShape else CoverShape,
             modifier = Modifier.fillMaxSize()
         )
+        // A favourite: a small star in the cover's top corner, on a disc of night so it reads
+        // over any box (the Favourites row is kept for three or more)
+        if (starred) Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 7.dp, end = 7.dp)
+                .size(24.dp)
+                .background(Night.copy(alpha = 0.78f), androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            NeonGlyph(Glyph.Star, Color(0xFFFFD36B), Modifier.size(14.dp), plain = true)
+        }
     }
 }
 
