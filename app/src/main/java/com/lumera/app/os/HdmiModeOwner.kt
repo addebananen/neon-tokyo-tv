@@ -30,6 +30,13 @@ object HdmiModeOwner {
 
     private var holder: String? = null
 
+    /** What the holder last asked for, to ask again when it is the whole screen once more. */
+    private class Asked(val fps: Float, val dolbyVision: Boolean, val width: Int, val height: Int)
+    private var asked: Asked? = null
+
+    /** The holder's film plays in a corner of the UI, which keeps its own mode ([rest]). */
+    private var resting = false
+
     /** When the box last asked for another mode (elapsedRealtime). */
     @Volatile private var switchedAt = 0L
 
@@ -53,6 +60,9 @@ object HdmiModeOwner {
 
     /** The film starts: switch to its rate (if Neon owns switching). Returns true if a switch was asked. */
     fun claim(activity: Activity, tag: String, fps: Float, dolbyVision: Boolean, sourceWidth: Int = 0, sourceHeight: Int = 0): Boolean {
+        if (holder != tag) resting = false
+        asked = Asked(fps, dolbyVision, sourceWidth, sourceHeight)
+        if (resting) return false
         val display = displayOf(activity) ?: return false
         val modes = modesOf(display)
         val current = display.mode.let { Mode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) }
@@ -90,8 +100,29 @@ object HdmiModeOwner {
     fun release(activity: Activity, tag: String) {
         if (holder != null && holder != tag) return
         holder = null
+        asked = null
+        resting = false
         BestPicture.enhance(false)
         restoreUi(activity, "release $tag")
+    }
+
+    /**
+     * The film plays on in a corner: the pages round it move at the UI's own rate. A 24 Hz film
+     * left Home and the whole film app at 24 Hz for as long as it stood there (the speed critic,
+     * round 22).
+     */
+    fun rest(activity: Activity, tag: String) {
+        if (holder != tag || resting) return
+        resting = true
+        BestPicture.enhance(false)
+        restoreUi(activity, "$tag in the corner")
+    }
+
+    /** The film is the whole screen again: its own mode back. */
+    fun wake(activity: Activity, tag: String) {
+        if (holder != tag || !resting) return
+        resting = false
+        asked?.let { claim(activity, tag, it.fps, it.dolbyVision, it.width, it.height) }
     }
 
     /** Home is on screen: whatever happened in other apps, the UI mode is back. */

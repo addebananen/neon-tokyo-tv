@@ -114,6 +114,7 @@ internal object MusicListens {
         val ctx = app ?: return
         likedCache = emptyList()
         nopeCache = emptySet()
+        YtKeep.now()
         runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(LIKED).remove(NOPE).apply() }
         version++
         changes.value = version
@@ -374,12 +375,16 @@ internal object MusicListens {
 
     private fun keepLiked(ctx: Context, now: List<YtVideo>) {
         likedCache = now
-        val arr = JSONArray()
-        now.forEach { s ->
-            arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
-                .put("th", s.thumb.orEmpty()).put("d", s.durationMs))
+        val prefs = runCatching { YtGuest.prefs(ctx, PREFS) }.getOrNull() ?: return
+        // (up to two thousand songs' text at every like: made away from the main thread, [YtKeep])
+        YtKeep.later("$PREFS/$LIKED" + if (YtGuest.has()) "/guest" else "") {
+            val arr = JSONArray()
+            now.forEach { s ->
+                arr.put(JSONObject().put("id", s.id).put("t", s.title).put("c", s.channel).put("ci", s.channelId.orEmpty())
+                    .put("th", s.thumb.orEmpty()).put("d", s.durationMs))
+            }
+            prefs.edit().putString(LIKED, arr.toString()).apply()
         }
-        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(LIKED, arr.toString()).apply() }
     }
 
     /** [v] liked here ([on]) or taken back; liked, it is no longer disliked. */

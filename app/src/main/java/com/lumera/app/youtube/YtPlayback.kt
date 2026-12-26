@@ -271,6 +271,13 @@ object YtPlayback {
     private var askedAt = 0L
     private var askedWarm = false
 
+    /**
+     * How many times something was picked to play here (never the next in a queue by itself): a card
+     * whose songs were still on their way when something else was picked leaves that one playing.
+     */
+    var picks = 0
+        private set
+
     /** The video waiting while the TV changes to its frame rate, dark for a moment (its still stands through it). */
     val switching = MutableStateFlow<String?>(null)
 
@@ -491,6 +498,7 @@ object YtPlayback {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                sounding.value = isPlaying
                 // (Neon Tokyo OS: playing again by any way, a phone's or a remote's media key too,
                 // puts the end card away: it stayed over the video played again from the session)
                 if (isPlaying && (_state.value.endedAlone || _state.value.findingNext)) _state.update { it.copy(endedAlone = false, findingNext = false) }
@@ -657,7 +665,7 @@ object YtPlayback {
         steppedBack = null
         steppedBackNow = steppingBack
         // (a list picked afresh starts its own count of refused songs: function critic round 14)
-        if (fresh) { failedInARow = 0; ownInARow = 0; againAt = 0; readOnJob?.cancel() }
+        if (fresh) { picks++; failedInARow = 0; ownInARow = 0; againAt = 0; readOnJob?.cancel() }
         val held = os && holdNext == video.id
         holdNext = null
         leftToPlay = null
@@ -1610,6 +1618,8 @@ object YtPlayback {
     val songFadeSeconds: StateFlow<Int> = _songFadeSeconds.asStateFlow()
     private var songFade = 1f
     private var fadeJob: Job? = null
+    /** Whether the player plays right now: what looks at the place in a song waits for it. */
+    private val sounding = MutableStateFlow(false)
     /** The song that faded out at its end (the one after it fades in). */
     private var fadedOutOf: String? = null
 
@@ -1666,7 +1676,9 @@ object YtPlayback {
                 if (id != lastId) { fadeIn = if (fadedOutOf != null && fadedOutOf != id) id else null; fadedOutOf = null; lastId = id }
                 if (p != null && id != null && s.music && !s.shorts && s.video?.isLive != true) {
                     val pos = p.currentPosition
-                    if (fadeIn == id && pos < half) { level = curve(pos / half.toFloat()).coerceIn(0.04f, 1f); near = true }
+                    // (paused in its first seconds it nears nothing: it looked twelve times a second
+                    // for as long as it stood there; the speed critic, round 22)
+                    if (fadeIn == id && pos < half) { level = curve(pos / half.toFloat()).coerceIn(0.04f, 1f); near = p.isPlaying }
                     val dur = p.duration
                     if (dur != C.TIME_UNSET && dur > span * 3 && p.isPlaying && fadesOut(s)) {
                         val left = dur - pos
@@ -1679,6 +1691,8 @@ object YtPlayback {
                 }
                 if (level != songFade) { songFade = level; applyVolume() }
                 delay(if (near) 80L else 500L)
+                // (nothing plays: nothing nears its end; it looked twice a second for good behind Home)
+                if (!near && !sounding.value) sounding.first { it }
             }
         }
     }
@@ -5846,11 +5860,27 @@ object YtPlayback {
      * it does not land on the frames of the home screen coming back.
      */
     fun releaseIfIdleSoon() {
+        val keeps = songKept
+        songKept = false
         releaseJob?.cancel()
+        if (keeps && exo != null && _state.value.let { it.video != null && it.songMode }) {
+            Log.i("NeonYouTube", "its pages gone, the paused song stays")
+            return
+        }
         releaseJob = scope.launch {
             delay(4_000)
             if (screens <= 0) releaseIfIdle()
         }
+    }
+
+    private var songKept = false
+
+    /**
+     * Neon Tokyo OS: YouTube's pages are let go of by themselves, long after it was left: a song
+     * paused in it stays in the Control Center, as if they stood ([releaseIfIdleSoon]).
+     */
+    fun keepSong() {
+        songKept = true
     }
 
     /** Lets go of the player when nothing is playing and no screen needs it. */
@@ -5871,6 +5901,7 @@ object YtPlayback {
         suspended = false
         liftOver()
         player.release()
+        sounding.value = false
         exo = null
         _state.value = YtNowPlaying(history = _state.value.history, qualityPick = qualityPick)
         dropPicture()

@@ -437,9 +437,11 @@ object YtParty {
         val o = context.getSharedPreferences(OVER, Context.MODE_PRIVATE)
         runCatching {
             fun songs(a: org.json.JSONArray) = (0 until a.length()).mapNotNull { KeptPages.fromJson(a.getJSONObject(it)) }
+            // (read off the main thread: a party begun meanwhile goes first)
+            fun offer(o: Over) { if (o.songs.size >= WORTH_KEEPING && _info.value == null) _over.compareAndSet(null, o) }
             fun names(a: org.json.JSONArray) = (0 until a.length()).map { a.getString(it) }
             if (now - o.getLong("at", 0L) < OVER_KEPT_MS) {
-                _over.value = Over(songs(org.json.JSONArray(o.getString("s", "[]"))), names(org.json.JSONArray(o.getString("by", "[]")))).takeIf { it.songs.size >= WORTH_KEEPING }
+                offer(Over(songs(org.json.JSONArray(o.getString("s", "[]"))), names(org.json.JSONArray(o.getString("by", "[]")))))
             } else {
                 // (a room never closed: too old to be opened again, its night still there)
                 val p = context.getSharedPreferences("neon_party", Context.MODE_PRIVATE)
@@ -447,7 +449,7 @@ object YtParty {
                 val code = p.getString("code", null) ?: return
                 if (stillOpen(context, code) || now - made > TimeUnit.HOURS.toMillis(ROOM_HOURS) + OVER_KEPT_MS || p.getString("heardIn", null) != code) return
                 val h = JSONObject(p.getString("heard", null) ?: return)
-                _over.value = Over(songs(h.getJSONArray("s")), names(h.getJSONArray("by"))).takeIf { it.songs.size >= WORTH_KEEPING }
+                offer(Over(songs(h.getJSONArray("s")), names(h.getJSONArray("by"))))
                 p.edit().remove("heard").remove("heardIn").apply()
             }
         }.onFailure { Log.w("NeonYouTube", "party: the night before could not be read", it) }

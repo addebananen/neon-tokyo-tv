@@ -69,6 +69,19 @@ sample() {
     warn "no health sample for $1 (the app's probe didn't answer)"
   fi
 }
+# What the process holds by mapping (libraries, fonts, dex, the heaps), the largest first: which part
+# grew when the PSS does. (26 Dec: the merged OS stood 110 MB over the speed branch at the first
+# sample already, 43 MB of it "code", and no line said whose.)
+maps() {
+  local p; p=$(pid); [ -n "$p" ] || return 0
+  { echo "== $1"; adb shell su 0 cat "/proc/$p/smaps" 2>/dev/null | tr -d '\r' | awk '
+      /^[0-9a-f]+-[0-9a-f]+ / { n = ""; for (i = 6; i <= NF; i++) n = n (i > 6 ? " " : "") $i
+        if (n == "") n = "[anon]"; if (n ~ /^\//) sub(/.*\//, "", n); gsub(/[0-9]+/, "#", n); next }
+      /^Pss:/ { pss[n] += $2 } /^Private_Dirty:/ { d[n] += $2 }
+      END { for (k in pss) if (pss[k] >= 400) printf "%8d kB  dirty %8d  %s\n", pss[k], d[k], k }' | sort -rn | head -45; } >> "$OUT/health-maps.txt"
+}
+# How many times the app's main thread has gone to sleep and been woken so far
+main_wakes() { local p; p=$(pid); adb shell cat "/proc/$p/task/$p/status" 2>/dev/null | tr -d '\r' | awk '/^voluntary_ctxt_switches/ { print $2 }'; }
 # field <name> <sample line>: one number from a sample line
 field() { echo "$2" | tr ' ' '\n' | sed -n "s/^$1=//p" | head -n 1; }
 # A screen kept alive after it was destroyed: the app's heap, and who holds it (Shark, LeakCanary's
@@ -209,7 +222,15 @@ anr_watch() {
   done
 }
 
-adb install -r -g "$APK" > "$OUT/health-install.txt" 2>&1 || { fail "install: $(cat "$OUT/health-install.txt")"; exit 1; }
+# (installed whole and compiled ahead of time, as the box's module does on its first boot: adb's
+# incremental install leaves the app without either, its code then unpacked into 29 MB of memory of
+# its own and interpreted, which run 821's list of mappings showed the box never does)
+adb install --no-incremental -r -g "$APK" > "$OUT/health-install.txt" 2>&1 || { fail "install: $(cat "$OUT/health-install.txt")"; exit 1; }
+if [ -z "$LITE" ]; then
+  t0=$(date +%s)
+  echo "compiled (speed) in $(timeout 400 adb shell cmd package compile -m speed -f "$PKG" 2>&1 | tr -d '\r' | tail -n 1), $(($(date +%s) - t0)) s" | tee -a "$OUT/health-install.txt"
+  grep -q "compiled (speed) in Success" "$OUT/health-install.txt" || warn "the app was not compiled ahead of time here: starts and memory are not the box's"
+fi
 # Before the app's first start: StrictMode and the probe on (OsHealth reads it as it starts)
 adb shell setprop debug.neon.health 1
 adb shell wm size 1920x1080
@@ -271,6 +292,13 @@ if [ "${warm:-0}" -gt 800 ] 2>/dev/null; then fail "Home from another app took $
 elif [ "${warm:-0}" -gt 400 ] 2>/dev/null; then warn "Home from another app took ${warm} ms (budget 400 ms on the emulator)"; fi
 echo "Home cold:$cold warm ${warm:-?}"
 
+# (half a minute into this process: what YouTube fetched ahead came at 20 s, with a hidden web page of
+# Google's in memory on every box that never opened YouTube; the speed critic, round 21)
+for _ in $(seq 1 30); do [ "$(adb shell ps -o ETIMES= -p "$(pid)" 2>/dev/null | tr -dc 0-9)" -ge 32 ] 2>/dev/null && break; sleep 1; done
+sample home; maps home
+web_home=$(adb shell su 0 cat "/proc/$(pid)/maps" 2>/dev/null | grep -ci "libwebviewchromium\.so\|libmonochrome\|TrichromeWebView\|webview\.apk\|android\.webview" || true)
+[ -z "$LITE" ] && [ "${web_home:-0}" -gt 0 ] && fail "a web view stands in Home's memory with YouTube never opened ($web_home mappings)"
+
 # The film app: its first start, past the profile it asks for (as the 4K pass does it)
 r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_first=$(total "$r")
 sleep 10
@@ -319,8 +347,10 @@ films_state=$(echo "$r" | sed -n 's/^LaunchState: \([A-Z]*\).*/\1/p' | head -n 1
 # (a task only brought to the front reports no TotalTime: then its WaitTime, so marked)
 [ -n "$films_warm" ] || films_warm=$(echo "$r" | sed -n 's/^WaitTime: \(.*\)/\1 (brought to the front)/p' | head -n 1)
 sleep 6
+sample films; maps films
 r=$(adb shell am start -W -n "$YT_ACT" 2>/dev/null | tr -d '\r'); yt_first=$(total "$r")
 sleep 8
+sample youtube; maps youtube
 md "- Film app first start: ${films_first:-?} · again (in memory, ${films_state:-?}): ${films_warm:-?} · YouTube first start: ${yt_first:-?}"
 md ""
 
@@ -417,6 +447,16 @@ for i in $(seq 1 "$CYCLES"); do
     [ -n "$LITE" ] || { depth_in "$d0" && dok=1; }
     # (run 454: the depth never came in the whole soak, so this row measured a glass without it)
     [ -n "$dok" ] || [ -n "$LITE" ] || fail "the rebuilt glass had no depth 20 s after the rebuild: the rebuilt row has none of it in"
+    # Back out of the rebuilt film and YouTube screens first, as every round does: left open they are
+    # a third live activity the round rows never have, which alone put the row 2-11 MB over round 2 in
+    # the TV app (runs 51630351819, 51809585779, 51896775734; activities=3 against 2) and 15 MB in the
+    # OS (run 821, back at round 2's level a round later). A rebuilt screen something still holds
+    # shows as leaked= and in the heap all the same.
+    for a in "$YT_ACT" "$FILMS_ACT"; do
+      adb shell am start -n "$a" > /dev/null 2>&1; sleep 3
+      for _ in 1 2 3 4; do case "$(resumed)" in *"${a##*/}"*) key BACK; sleep 1.5 ;; *) break ;; esac; done
+    done
+    start_home > /dev/null; sleep 3
     sleep 2
     sample rebuilt
     leak_heap rebuilt
@@ -438,7 +478,8 @@ thread_ticks > "$OUT/idle-t0.txt"; glass0=$(adb logcat -d -s NeonGlass:I NeonGla
 # main at 0.3%, round 9's 0.3%: whether Home still draws frames when nothing moves, and which
 # window does, the speed critic, round 10)
 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
-t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
+w0=$(main_wakes); t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks); w1=$(main_wakes)
+home_wakes=$(awk -v a="${w0:-0}" -v b="${w1:-0}" 'BEGIN { printf "%.1f", (b - a) / 60 }')
 adb shell dumpsys gfxinfo "$PKG" 2>/dev/null | tr -d '\r' > "$OUT/health-idle-gfx.txt"
 thread_ticks > "$OUT/idle-t1.txt"
 idle_frames=$(sed -n 's/^Total frames rendered: *//p' "$OUT/health-idle-gfx.txt" | head -n 1)
@@ -462,14 +503,15 @@ home_glass=$(tail -n +"$(( ${glass0:-0} + 1 ))" "$OUT/health-glass.txt" | sed 's
 # Another app in front (the system's Settings): the OS app should then cost about nothing
 adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1; sleep 25
 thread_ticks > "$OUT/idle-t0.txt"
-t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks)
+w0=$(main_wakes); t0=$(cpu_ticks); sleep 60; t1=$(cpu_ticks); w1=$(main_wakes)
+behind_wakes=$(awk -v a="${w0:-0}" -v b="${w1:-0}" 'BEGIN { printf "%.1f", (b - a) / 60 }')
 thread_ticks > "$OUT/idle-t1.txt"
 behind_top=$(top_threads "$OUT/idle-t0.txt" "$OUT/idle-t1.txt")
 rm -f "$OUT/idle-t0.txt" "$OUT/idle-t1.txt"
 behind=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", (b - a) / 60 }')
 threads_behind=$(adb shell ls "/proc/$(pid)/task" 2>/dev/null | wc -l)
 start_home > /dev/null; sleep 4
-echo "idle: Home settled ${home_idle}% of a core, behind another app ${behind}%"
+echo "idle: Home settled ${home_idle}% of a core, behind another app ${behind}%; main woken $home_wakes and $behind_wakes times a second"
 
 # --- 4. What went wrong ----------------------------------------------------------------------------
 adb shell am broadcast -a com.neontokyo.os.HEALTH --es do strict > /dev/null 2>&1; sleep 3
@@ -480,6 +522,7 @@ adb logcat -d -s NeonHealth:W 2>/dev/null | tr -d '\r' | grep -A200 "STALL" > "$
 adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/health-journal.txt" 2>/dev/null \
   || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/health-journal.txt" 2>/dev/null || true
 adb shell dumpsys meminfo "$PKG" > "$OUT/health-meminfo.txt" 2>&1
+maps end
 crashes=$(grep -c "Process: $PKG," "$OUT/health-crashes.txt" || true)
 anrs=$(grep -c answered "$OUT/health-anr.txt" 2>/dev/null || true)
 # (by the system's record: the OS app's own, and all; a dialog answered twice is one ANR)
@@ -660,12 +703,14 @@ if [ -z "$LITE" ]; then
       # comes back with it. It was heard with no picture until the speed critic's round 20)
       sleep 4; start_home > /dev/null; sleep 4
       adb logcat -c 2>/dev/null || true
-      adb shell cmd media_session dispatch play > /dev/null 2>&1; sleep 7
+      # (sent by the app itself, as the phone's remote sends it: `cmd media_session dispatch` got as
+      # far as Android's session service and never to the film, run 796)
+      adb shell am broadcast -a com.neontokyo.os.HEALTH --es do play > /dev/null 2>&1; sleep 7
       if resumed | grep -q MainActivity; then echo "Play behind Home brought the film's screen back ($(adb logcat -d -s FilmSession:I 2>/dev/null | grep -c 'play asked behind Home') ask)"
       elif adb shell dumpsys media_session 2>/dev/null | grep -A12 'neon-film' | grep -q 'state=3\|PLAYING(3)'; then fail "Play behind Home: the film was heard with no picture"
       else
-        warn "Play behind Home did nothing: no session took it ($(resumed))"
-        { adb logcat -d -s FilmSession:V MediaSessionService:V 2>/dev/null; adb shell dumpsys media_session 2>/dev/null; } | tr -d '\r' > "$OUT/health-film-session.txt"
+        fail "Play behind Home did nothing: no session took it ($(resumed))"
+        { adb logcat -d -t 1500 2>/dev/null | grep -i "session\|HomeApps\|ActivityTaskManager\|MediaKey\|AndroidRuntime"; adb shell dumpsys media_session 2>/dev/null; adb shell cmd media_session dispatch play 2>&1; } | tr -d '\r' > "$OUT/health-film-session.txt"
       fi
       put_away; adb logcat -c 2>/dev/null || true
       adb shell am start -W -n "$FILMS_ACT" > /dev/null 2>&1; sleep 14
@@ -722,6 +767,8 @@ if [ -z "$LITE" ]; then
     y0=$(focus_top)
     screen_has 'Season 14' || warn "thirteen steps along the seasons and no Season 14 on the screen"
     key DPAD_DOWN; sleep 2; y1=$(focus_top)
+    # (a dump taken while the row still moved comes back empty: runs 801 and 813)
+    [ -n "$y1" ] || { sleep 4; y1=$(focus_top); }
     if [ -n "$y0" ] && [ -n "$y1" ]; then
       if [ "$y1" -gt "$y0" ]; then echo "Down from the seasons to the episodes: $y0 -> $y1"
       # (the page scrolls whatever has the focus to the same line, 71 dp down, so a season's name and
@@ -836,6 +883,8 @@ md "- Frames drawn by the app's windows in that minute: ${idle_frames:-?}${idle_
 md "- Bitmaps held at the end of the soak: $(head -n 1 "$OUT/health-bitmaps.txt" 2>/dev/null || echo "not read")"
 [ -s "$OUT/health-bitmaps.txt" ] && tail -n +2 "$OUT/health-bitmaps.txt" | head -n 6 | sed 's/^ */  - /' | while IFS= read -r l; do md "$l"; done
 md "- Behind another app, by thread: ${behind_top:-none}"
+md "- The main thread was woken $home_wakes times a second with Home settled, $behind_wakes behind another app (YouTube and the film app open behind it)"
+awk -v b="$behind_wakes" 'BEGIN { exit !(b > 6) }' && warn "the main thread was woken $behind_wakes times a second behind another app: something of a screen nobody sees goes on (a loop with a delay)"
 md "- The glass meanwhile: ${home_glass:-said nothing}"
 awk -v b="$behind" 'BEGIN { exit !(b > 8) }' && fail "the OS app used ${behind}% of a core behind another app (it should be about nothing)"
 awk -v b="$behind" 'BEGIN { exit !(b > 2 && b <= 8) }' && warn "the OS app used ${behind}% of a core behind another app"

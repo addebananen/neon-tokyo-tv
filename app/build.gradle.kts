@@ -34,6 +34,9 @@ android {
         // and its own startup profile on top of the shared one: the OS's services, root shell
         // and remote bridge start with Home too (the speed critic, round 6)
         sourceSets["main"].baselineProfiles.srcDir("src/os/baselineProfiles")
+        // The fonts lie in the APK as they are, so Android maps them from the file: the emoji font
+        // (10 MB) unpacked stood on the Java heap for good (the speed critic, round 21)
+        androidResources { noCompress += "ttf" }
     }
     // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
     // Google TV app gets src/tv/java's stand-ins that say there is none
@@ -287,6 +290,10 @@ abstract class OsManifestPermissions : DefaultTask() {
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 """
         if ("ScreenShareActivity" !in out) out = out.replaceFirst("</application>", "$share    </application>")
+        // The emoji font is loaded when OsEmoji says so, not by androidx.startup half a second into
+        // Home's first frames
+        out = out.replace(Regex("<meta-data\\s+android:name=\"androidx\\.emoji2\\.text\\.EmojiCompatInitializer\"\\s+android:value=\"androidx\\.startup\"\\s*/>"), "")
+        check("EmojiCompatInitializer" !in out) { "the OS manifest still starts the emoji font by itself" }
         // The film app is kept through a keyboard, a remote or a screen size that comes and goes, as
         // Home and YouTube are: Android made it anew in the middle of a film when a remote with
         // letter keys woke up (the speed critic, round 17)

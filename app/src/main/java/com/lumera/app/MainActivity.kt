@@ -1180,7 +1180,8 @@ class MainActivity : ComponentActivity() {
                 if (open.type == com.lumera.app.livetv.LiveTv.OPEN_TYPE) {
                     // A channel from Neon Home's Live TV row: the Live TV tab plays it
                     com.lumera.app.livetv.LiveTv.want(open.id)
-                    leavePlayer()
+                    // (a film in the corner has nothing open on the screen to leave)
+                    if (!osMini.on) leavePlayer()
                     activeView = "menu"
                     pendingOpen.value = null
                     return@LaunchedEffect
@@ -1384,7 +1385,7 @@ class MainActivity : ComponentActivity() {
                         val remoteSearch by com.lumera.app.remote_input.phone.RemoteSearch.wanted.collectAsState()
                         LaunchedEffect(remoteSearch) {
                             if (remoteSearch != null) {
-                                leavePlayer()
+                                if (!osMini.on) leavePlayer()
                                 activeView = "menu"
                                 currentNav = NavDestination.Search
                             }
@@ -1541,7 +1542,8 @@ class MainActivity : ComponentActivity() {
                                         onLogout = {
                                             sessionProfileId = null
                                             sessionRestoreAttemptedProfileId = null
-
+                                            // (it is that profile's film: its place is kept to them)
+                                            osMini.close("another profile")
                                             activeView = "menu"
                                             themeManager.resetTheme()
                                             mainViewModel.logout()
@@ -1664,6 +1666,7 @@ class MainActivity : ComponentActivity() {
                                                 NavDestination.Profile -> {
                                                     sessionProfileId = null
                                                     sessionRestoreAttemptedProfileId = null
+                                                    osMini.close("another profile")
                                                     activeView = "menu"
                                                     themeManager.resetTheme()
                                                     mainViewModel.logout()
@@ -1865,6 +1868,7 @@ class MainActivity : ComponentActivity() {
                                                 NavDestination.Profile -> {
                                                     sessionProfileId = null
                                                     sessionRestoreAttemptedProfileId = null
+                                                    osMini.close("another profile")
                                                     activeView = "menu"
                                                     themeManager.resetTheme()
                                                     mainViewModel.logout()

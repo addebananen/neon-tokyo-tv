@@ -1502,10 +1502,15 @@ void main() {
     gl_Position = vec4(aPos, 0.0, 1.0);
 }"""
 
-        // The film: vUv runs 0..1 over the film's own rectangle
+        // The film: vUv runs 0..1 over the film's own rectangle (in full precision: mediump tells
+        // some 1000 places apart across it, a film pixel in four at 4K; the speed critic, round 22)
         private const val FS_OES = """
 #extension GL_OES_EGL_image_external : require
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform samplerExternalOES uTex;
 uniform mat4 uTexMatrix;
 varying vec2 vUv;
@@ -1518,7 +1523,11 @@ void main() {
         // pixel out on the diagonals, each the mean of 2x2 of the film's own pixels
         private const val FS_OES4 = """
 #extension GL_OES_EGL_image_external : require
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform samplerExternalOES uTex;
 uniform mat4 uTexMatrix;
 uniform vec2 uStep;

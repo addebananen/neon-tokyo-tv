@@ -715,7 +715,7 @@ internal fun playsHere(): Pair<String?, Boolean> {
         // (looked at twice a second: the player's own state says nothing of a pause)
         while (true) {
             value = com.lumera.app.youtube.YtPlayback.state.value.let { it.video?.id?.takeIf { _ -> it.songMode } } to com.lumera.app.youtube.YtPlayback.isPlaying()
-            kotlinx.coroutines.delay(500)
+            com.lumera.app.youtube.delayInFront(500)
         }
     }
     return plays

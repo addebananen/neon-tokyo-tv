@@ -206,7 +206,7 @@ internal object PhoneFind {
     }.onFailure { Log.w(TAG, "$type: ${it.message}") }.getOrDefault(emptyList())
 
     private suspend fun videos(context: Context, q: String): JsonArray {
-        com.lumera.app.youtube.YtEngine.init(context)
+        com.lumera.app.youtube.YtEngine.init(context, warm = false)
         val rows = withTimeoutOrNull(6_500) { com.lumera.app.youtube.YtEngine.search(q).first { it.isNotEmpty() } }.orEmpty()
         val words = q.lowercase().split(Regex("\\s+")).filter { it.length >= 3 }.ifEmpty { listOf(q.lowercase()) }
         return JsonArray().apply {

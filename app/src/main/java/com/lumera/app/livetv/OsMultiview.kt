@@ -140,6 +140,10 @@ internal fun OsMultiview(
             .focusRequester(focus)
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent e.key == Key.Back
+                // (OK and Play/Pause act once however long they are held: OK held on a picture
+                // opened its channel, and held in the strip it added one channel after another;
+                // the speed critic, round 22)
+                if (e.nativeKeyEvent.repeatCount > 0 && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter || e.key == Key.MediaPlayPause)) return@onPreviewKeyEvent true
                 val n = channels.size
                 if (picking) {
                     when (e.key) {
@@ -322,6 +326,9 @@ internal fun OsMultiview(
                                 framed = i == framed && !onAddTile,
                                 sound = i == soundAt && sound.ours,
                                 onDead = { onDead(i) },
+                                // (a picture that came back: the sound and Move the sound are its
+                                // own again, the speed critic, round 22)
+                                onAlive = { dead.remove(channel.id) },
                                 modifier = Modifier.fillMaxWidth(),
                                 ratio = if (hh.value > 1f) w.value / hh.value else 16f / 9f,
                                 // (three or more: the letters on every tile, and the time left on
@@ -623,6 +630,7 @@ private fun MultiviewTile(
     framed: Boolean,
     sound: Boolean,
     onDead: () -> Unit,
+    onAlive: () -> Unit,
     modifier: Modifier,
     left: String? = null,
     score: String? = null,
@@ -638,6 +646,7 @@ private fun MultiviewTile(
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val deadNow by androidx.compose.runtime.rememberUpdatedState(onDead)
+    val aliveNow by androidx.compose.runtime.rememberUpdatedState(onAlive)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val cut = remember { com.lumera.app.ui.player.base.NetworkCut(context, scope) }
     // A channel that stopped for another reason (the provider's own error, or its stream ended) is
@@ -672,6 +681,7 @@ private fun MultiviewTile(
                 failed = false
                 cut.back()
                 again.plays()
+                aliveNow()
                 android.util.Log.i("NeonLive", "multiview: playing ${channel.name}")
             }
 

@@ -94,9 +94,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { RestSleeve.away = false } }
     if (!shown && !there) { if (place != null) androidx.compose.runtime.SideEffect { place = null } }
     else Box(Modifier.fillMaxSize()) {
-        val drift = rememberInfiniteTransition(label = "ambient")
-        val t by drift.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(48_000, easing = LinearEasing)), label = "drift")
-        val breathe by drift.animateFloat(1f, 1.025f, infiniteRepeatable(tween(6_000), RepeatMode.Reverse), label = "breathe")
+        val (turned, breathed) = slowTurn()
+        val t by turned
+        val breathe by breathed
         val video = now.video
         val words by produceState<YtLyrics?>(null, video?.id) {
             // (the last song's words gone at once, never large over the next one's name)
@@ -389,6 +389,30 @@ private fun RestClock(modifier: Modifier) {
 }
 
 /**
+ * The rest screen's slow turn (0 to 2 pi in 48 s) and its sleeve's breath (1 to 1.025 and back in
+ * 12 s). In the OS on a clock of its own, fifteen steps a second: the words and the sleeve move by
+ * less than a pixel between two, and the whole screen was drawn sixty times a second for as long as
+ * the music played (the speed critic, round 21).
+ */
+@Composable
+private fun slowTurn(): Pair<androidx.compose.runtime.State<Float>, androidx.compose.runtime.State<Float>> {
+    if (com.lumera.app.os.NeonOs.active) {
+        val at = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val began = android.os.SystemClock.uptimeMillis()
+            while (true) { com.lumera.app.youtube.delayInFront(66); at.longValue = android.os.SystemClock.uptimeMillis() - began }
+        }
+        return remember {
+            derivedStateOf { at.longValue % 48_000L / 48_000f * 6.2832f } to
+                derivedStateOf { 1f + 0.0125f * (1f - cos(at.longValue % 12_000L / 12_000f * 6.2832f)) }
+        }
+    }
+    val drift = rememberInfiniteTransition(label = "ambient")
+    return drift.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(48_000, easing = LinearEasing)), label = "drift") to
+        drift.animateFloat(1f, 1.025f, infiniteRepeatable(tween(6_000), RepeatMode.Reverse), label = "breathe")
+}
+
+/**
  * Neon Tokyo OS: a sleep timer running says so at rest too, beside what plays: function critic round
  * 15 found it only under Now Playing's bar.
  */
@@ -399,7 +423,7 @@ internal fun restSleepWords(): String? {
         val s = sleep ?: run { value = null; return@produceState }
         while (true) {
             value = if (s.endOfSong) "PAUSES AFTER THIS SONG" else if (s.endOfAlbum) "PAUSES AFTER THIS ALBUM" else "PAUSES IN ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} MIN"
-            kotlinx.coroutines.delay(10_000)
+            com.lumera.app.youtube.delayInFront(10_000)
         }
     }
     return words

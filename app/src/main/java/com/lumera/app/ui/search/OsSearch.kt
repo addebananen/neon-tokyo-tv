@@ -210,7 +210,7 @@ internal fun OsSearch(
         kotlinx.coroutines.delay(450)
         tube = runCatching {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.lumera.app.youtube.YtEngine.init(context)
+                com.lumera.app.youtube.YtEngine.init(context, warm = false)
                 kotlinx.coroutines.withTimeoutOrNull(12_000) { com.lumera.app.youtube.YtEngine.search(q).first { it.isNotEmpty() } }.orEmpty()
             }
         }.getOrDefault(emptyList()).flatMap { it.items }.filter { it.playable && !it.isShorts && aboutQuery(it, q) }.distinctBy { it.id }.take(10)
@@ -230,7 +230,7 @@ internal fun OsSearch(
     // The live channels whose name fits, from the household's service (read from the box, never
     // fetched for a search), each tuned on OK with what is on now beside its name
     val live by com.lumera.app.livetv.LiveTv.state.collectAsState()
-    val guide by com.lumera.app.livetv.LiveTv.guide.collectAsState()
+    val guide = com.lumera.app.livetv.seenGuide()
     LaunchedEffect(Unit) {
         // (the household's service is read from an encrypted store: its first opening asks the
         // keystore, Tink and the disk, which held the search's first frame on main, the speed

@@ -159,6 +159,7 @@ internal object YtLocalLists {
         // (what is let back shows again at once, not in two months: [YtDropped])
         if (key == NOT_WANTED || key == DISLIKED) YtDropped.take(items(key).map { it.id })
         cache[key] = emptyList()
+        YtKeep.now()
         runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(key).apply() }
         changes.value = changes.value + 1
     }
@@ -192,12 +193,16 @@ internal object YtLocalLists {
     }
 
     private fun write(ctx: Context, key: String, now: List<YtVideo>) {
-        val arr = JSONArray()
-        now.forEach { v ->
-            arr.put(JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel).put("ci", v.channelId.orEmpty())
-                .put("th", v.thumb.orEmpty()).put("d", v.durationMs).put("sh", v.isShorts).put("m", v.kind == YtVideo.Kind.Music))
+        val prefs = runCatching { YtGuest.prefs(ctx, PREFS) }.getOrNull() ?: return
+        // (two thousand songs' text at every like: made away from the main thread, [YtKeep])
+        YtKeep.later("$PREFS/$key" + if (YtGuest.has()) "/guest" else "") {
+            val arr = JSONArray()
+            now.forEach { v ->
+                arr.put(JSONObject().put("id", v.id).put("t", v.title).put("st", v.subtitle).put("c", v.channel).put("ci", v.channelId.orEmpty())
+                    .put("th", v.thumb.orEmpty()).put("d", v.durationMs).put("sh", v.isShorts).put("m", v.kind == YtVideo.Kind.Music))
+            }
+            prefs.edit().putString(key, arr.toString()).apply()
         }
-        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(key, arr.toString()).apply() }
     }
 
     /**
@@ -291,6 +296,7 @@ internal object YtLocalLists {
         cache.remove(key)
         val arr = JSONArray()
         now.forEach { (k, n) -> arr.put(JSONObject().put("k", k).put("n", n)) }
+        YtKeep.now()
         runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(NAMES, arr.toString()).remove(key).apply() }
         Log.i("NeonYouTube", "on this TV: playlist $key let go")
         changes.value = changes.value + 1

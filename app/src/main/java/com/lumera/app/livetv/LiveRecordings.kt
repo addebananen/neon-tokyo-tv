@@ -148,14 +148,21 @@ object LiveRecordings {
     private suspend fun followOn(context: Context) {
         while (true) {
             delay(FOLLOW_LOOK_MS)
-            if (rules.isEmpty() || !com.lumera.app.data.Online.connected(context)) continue
+            OsTeams.load(context)
+            if ((rules.isEmpty() && !OsTeams.any) || !com.lumera.app.data.Online.connected(context)) continue
             if (System.currentTimeMillis() - LiveTv.guideAt(context) in 0 until FOLLOW_GUIDE_MS) continue
             try {
                 if (LiveTv.source(context) == null) continue
                 LiveTv.load(context)
                 val ready = LiveTv.state.value as? LiveTv.State.Ready ?: continue
-                keepFollowed(context, ready.index.channels, LiveTv.guide.value)
-                Log.i(TAG, "guide read for ${rules.size} followed")
+                val guide = LiveTv.guide.value
+                keepFollowed(context, ready.index.channels, guide)
+                // (and the teams followed: their matches were set only while someone had Live TV open)
+                val now = System.currentTimeMillis()
+                val set = OsTeams.recordAll(context, ready.index.channels, guide, now)
+                val found = OsTeams.matches(ready.index.channels, guide, now)
+                val told = kotlinx.coroutines.withContext(Dispatchers.Main) { OsTeams.remind(found) }
+                Log.i(TAG, "guide read for ${rules.size} followed, teams: $set to record, $told reminders")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -281,6 +288,9 @@ object LiveRecordings {
 
     fun has(channelId: String, start: Long): Boolean = idOf(channelId, start) in active
 
+    /** One airing that a rule would record, taken off by hand. */
+    fun leftOut(channelId: String, start: Long): Boolean = idOf(channelId, start) in skipped
+
     /** Whether the airing has been kept (the guide's grey play mark; no look at the file). */
     fun isKept(channelId: String, start: Long): Boolean = idOf(channelId, start) in keptIds
 
@@ -315,7 +325,7 @@ object LiveRecordings {
     fun isRecording(channelId: String, start: Long): Boolean = active[idOf(channelId, start)]?.state == RECORDING
 
     /** Keeps [p] on [channel]; false when it is already kept, over, or there is no room for it. */
-    fun record(context: Context, channel: IptvChannel, p: Programme): Boolean {
+    @Synchronized fun record(context: Context, channel: IptvChannel, p: Programme): Boolean {
         init(context)
         val now = System.currentTimeMillis()
         if (p.stop <= now || has(channel.id, p.start)) return false
@@ -325,7 +335,8 @@ object LiveRecordings {
             return false
         }
         val day = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.ROOT).format(java.util.Date(p.start))
-        val name = "${channel.name} - ${p.title} $day".replace(Regex("""[\\/:*?"<>|]"""), " ").replace(Regex(" +"), " ").trim().take(120)
+        // (a long title cut, never the day after it: two airings of one would share a file)
+        val name = "${channel.name} - ${p.title}".replace(Regex("""[\\/:*?"<>|]"""), " ").replace(Regex(" +"), " ").trim().take(100).trim() + " $day"
         val r = Recording(
             id = idOf(channel.id, p.start),
             channelId = channel.id,
@@ -350,7 +361,7 @@ object LiveRecordings {
         unalarm(id)
         val r = list.firstOrNull { it.id == id } ?: return
         // (one airing of a followed programme taken off stays off: the rule doesn't set it again)
-        if (r.state == SCHEDULED && follows(r.channelId, r.title)) { skipped += id; saveRules() }
+        if (r.state == SCHEDULED && (follows(r.channelId, r.title) || OsTeams.recorded.any { OsTeams.plays(r.title, it) })) { skipped += id; saveRules() }
         list = if (r.state == SCHEDULED) list.filterNot { it.id == id } else list.map {
             if (it.id != id) it else {
                 val kept = File(it.file).length()

@@ -64,6 +64,7 @@ import coil.compose.AsyncImage
 import com.lumera.app.youtube.YtNowPlaying
 import com.lumera.app.youtube.YtPlayback
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.text.withStyle
 import androidx.compose.animation.togetherWith
 
@@ -112,7 +113,7 @@ internal fun ShortsSurround(now: YtNowPlaying, player: Player, aside: () -> Floa
         while (true) {
             val size = player.videoSize
             if (size.width > 0 && size.height > 0) aspect = size.width * size.pixelWidthHeightRatio / size.height
-            delay(300)
+            com.lumera.app.youtube.delayInFront(300)
         }
     }
     // The Short's own colour, for the dark either side of it (looks critic round 5: two thirds of
@@ -192,7 +193,7 @@ internal fun ShortsInfo(
             if (size.width > 0 && size.height > 0) aspect = size.width * size.pixelWidthHeightRatio / size.height
             val dur = player.duration
             done = if (dur > 0) (player.currentPosition.toFloat() / dur).coerceIn(0f, 1f) else 0f
-            delay(200)
+            com.lumera.app.youtube.delayInFront(200)
         }
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -552,7 +553,9 @@ internal fun LiveChat(chatKey: String, modifier: Modifier = Modifier, compact: B
     }
     LaunchedEffect(chatKey, replayAt != null) {
         if (replayAt == null) {
-            com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { take(it) }
+            // (Neon Tokyo OS: only while someone sees it: behind Home it was asked for all night)
+            if (!os) com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { take(it) }
+            else com.lumera.app.youtube.YtFront.on.collectLatest { front -> if (front) com.lumera.app.youtube.YtEngine.liveChat(chatKey).collect { take(it) } }
             return@LaunchedEffect
         }
         // Neon Tokyo OS: a finished stream's chat, said as the video reaches each message: a part

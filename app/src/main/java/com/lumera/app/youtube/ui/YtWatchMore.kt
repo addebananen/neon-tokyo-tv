@@ -387,7 +387,7 @@ private fun KeyHint(key: String, word: String, modifier: Modifier = Modifier) {
 @Composable
 private fun WatchProgress(pos: () -> Long, dur: () -> Long) {
     var tick by remember { mutableStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) { tick = pos(); delay(500) } }
+    LaunchedEffect(Unit) { while (true) { tick = pos(); com.lumera.app.youtube.delayInFront(500) } }
     val total = dur().coerceAtLeast(0L)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.width(150.dp).height(3.dp)) {

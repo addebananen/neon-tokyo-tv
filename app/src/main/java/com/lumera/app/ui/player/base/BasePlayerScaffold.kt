@@ -1513,7 +1513,9 @@ fun BasePlayerScaffold(
         if (com.lumera.app.os.NeonOs.active) LaunchedEffect(uiState.errorMessage.isNullOrBlank()) {
             if (!uiState.errorMessage.isNullOrBlank() && activePanel != PlayerPanel.NONE && activePanel != PlayerPanel.SOURCES) activePanel = PlayerPanel.NONE
         }
-        if (!uiState.errorMessage.isNullOrBlank()) {
+        // (in the corner the strip says it stopped: this page, laid out for the whole screen, took the
+        // focus from the page being used; the speed critic, round 22)
+        if (!uiState.errorMessage.isNullOrBlank() && !mini) {
             PlayerErrorOverlay(
                 errorMessage = uiState.errorMessage.orEmpty(),
                 aside = com.lumera.app.os.NeonOs.osPlayer && panelOpen,

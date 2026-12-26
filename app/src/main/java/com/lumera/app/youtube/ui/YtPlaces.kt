@@ -86,7 +86,7 @@ internal fun YtKeepsPlace(holder: SaveableStateHolder, screen: YtScreen?, /** th
             var none = 0
             delay(1_200)
             while (true) {
-                delay(400)
+                com.lumera.app.youtube.delayInFront(400)
                 if (held[0] || !inFront()) { none = 0; continue }
                 if (++none < 2) continue
                 // (the page's own first button, waited for a little: asked for as a whole, a channel
