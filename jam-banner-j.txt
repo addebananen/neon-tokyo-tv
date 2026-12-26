@@ -1,0 +1,8 @@
+=== 09:21:13
+--------- beginning of main
+12-26 09:20:55.194  2184  2184 I OsBanner: shown Bass · Warm · Live · mode 2 of 8
+12-26 09:20:57.055  2184  2184 I OsBanner: drawn Bass · Warm
+=== 09:23:49
+--------- beginning of main
+12-26 09:20:55.194  2184  2184 I OsBanner: shown Bass · Warm · Live · mode 2 of 8
+12-26 09:20:57.055  2184  2184 I OsBanner: drawn Bass · Warm

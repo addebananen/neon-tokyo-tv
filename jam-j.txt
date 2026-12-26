@@ -1,0 +1,117 @@
+12-26 09:33:14.291  2184  2184 I BassDojo: tuned E
+12-26 09:33:20.888  2184  2184 I BassDojo: tuned A
+12-26 09:33:26.033  2184  2184 I BassDojo: tuned D
+12-26 09:33:30.988  2184  2184 I BassDojo: tuned G
+12-26 09:30:57.594  2184  2184 I BassDojo: wrong C♯, asked B
+12-26 09:31:26.241  2184  2184 I BassDojo: result notes 3: 1 stars, 72 %, combo 6, +112 XP, new belt
+12-26 09:31:29.312  2184  2184 I BassDojo: stars landed 1
+12-26 09:31:36.254  2184  2184 I BassDojo: play groove 3 (demo)
+12-26 09:31:37.956  2184  2184 I BassDojo: groove count 2
+12-26 09:31:38.805  2184  2184 I BassDojo: groove count 3
+12-26 09:31:39.512  2184  2184 I BassDojo: groove count 4
+12-26 09:31:40.770  2184  2184 I BassDojo: groove bar 1
+12-26 09:31:42.561  2184  2184 I BassDojo: groove bar 2
+12-26 09:31:45.570  2184  2184 I BassDojo: groove bar 3
+12-26 09:31:47.891  2184  2184 I BassDojo: groove bar 4
+12-26 09:31:51.686  2184  2184 I BassDojo: result groove 3: 3 stars, 97 %, combo 16, +192 XP
+12-26 09:31:56.751  2184  2184 I BassDojo: stars landed 3
+12-26 09:32:06.467  2184  2184 I BassDojo: play roots 1 (demo)
+12-26 09:32:07.612  2184  2184 I BassDojo: groove count 2
+12-26 09:32:08.556  2184  2184 I BassDojo: groove count 3
+12-26 09:32:09.677  2184  2184 I BassDojo: groove count 4
+12-26 09:32:10.318  2184  2184 I BassDojo: groove bar 1
+12-26 09:32:13.849  2184  2184 I BassDojo: groove bar 2
+12-26 09:32:16.355  2184  2184 I BassDojo: groove bar 3
+12-26 09:32:20.085  2184  2184 I BassDojo: play scales 1 (demo)
+12-26 09:32:20.085  2184  2184 I BassDojo: groove bar 4
+12-26 09:32:36.428  2184  2184 I BassDojo: tone said
+12-26 09:32:51.929  2184  2184 I BassDojo: play echo 3 (demo)
+12-26 09:33:14.291  2184  2184 I BassDojo: tuned E
+12-26 09:33:20.888  2184  2184 I BassDojo: tuned A
+12-26 09:33:26.033  2184  2184 I BassDojo: tuned D
+12-26 09:33:30.988  2184  2184 I BassDojo: tuned G
+12-26 09:33:30.988  2184  2184 I BassDojo: all in tune
+12-26 09:33:48.527  2184  2184 I BassDojo: sync
+--------- beginning of main
+12-26 09:20:55.178  2184  2184 I JamDebug: asked: bannerhold=25000, jam=sim, mode=bass:2
+12-26 09:20:55.179  2184  2184 I NeonJam : simulated, source 1
+12-26 09:21:46.542  2184  2184 I JamDebug: asked: song=demo
+12-26 09:22:07.448  2184  2184 I JamDebug: asked: song=pages
+12-26 09:22:50.471  2184  2184 I JamDebug: asked: banner=card
+12-26 09:23:50.238  2184  2184 I JamDebug: asked: bannerhold=0
+12-26 09:24:54.138  2184  2184 I JamDebug: asked: jam=panel
+12-26 09:24:55.642  2184  2184 I JamPanel: open
+12-26 09:24:56.882  2184  2184 I JamPanel: drawn song rest chords on
+12-26 09:24:56.883  2184  2184 I JamPanel: drawn mode Warm
+12-26 09:25:00.760  2184  2184 I JamPanel: drawn Main
+12-26 09:25:25.982  2184  2184 I JamDebug: asked: page=main, focus=1
+12-26 09:25:29.165  2184  2184 I JamPanel: drawn song focused chords on
+12-26 09:25:49.071  2184  2184 I JamDebug: asked: chords=off
+12-26 09:25:52.346  2184  2184 I JamPanel: drawn song focused chords off
+12-26 09:26:11.695  2184  2184 I JamDebug: asked: chords=on
+12-26 09:26:14.048  2184  2184 I JamPanel: drawn song focused chords on
+12-26 09:26:21.938  2184  2184 I JamDebug: asked: mode=bass:7, page=main, focus=2
+12-26 09:26:23.952  2184  2184 I JamPanel: drawn song rest chords on
+12-26 09:26:23.953  2184  2184 I JamPanel: drawn mode Fuzz
+12-26 09:26:54.054  2184  2184 I JamDebug: asked: page=main, focus=3
+12-26 09:26:56.197  2184  2184 I JamPanel: drawn pedal Comp
+12-26 09:27:13.089  2184  2184 I JamDebug: asked: page=amp, focus=1
+12-26 09:27:13.137  2184  2184 I JamPanel: drawn Amp
+12-26 09:27:37.104  2184  2184 I JamDebug: asked: page=output, focus=1
+12-26 09:27:37.153  2184  2184 I JamPanel: drawn Output
+12-26 09:27:59.982  2184  2184 I JamDebug: asked: problem=feedback, page=main, focus=2
+12-26 09:28:00.085  2184  2184 I JamPanel: drawn Main
+12-26 09:28:00.087  2184  2184 I JamPanel: drawn mode Fuzz
+12-26 09:28:25.002  2184  2184 I JamDebug: asked: problem=off
+12-26 09:28:26.105  2184  2184 I JamPanel: drawn song rest chords on
+12-26 09:28:35.564  2184  2184 I JamDebug: asked: jam=close
+12-26 09:28:35.576  2184  2184 I JamPanel: closed
+12-26 09:28:40.600  2184  2184 I JamDebug: asked: jam=guitar-sim, mode=guitar:8
+12-26 09:28:40.601  2184  2184 I NeonJam : simulated, source 2
+12-26 09:28:46.255  2184  2184 I JamDebug: asked: jam=panel
+12-26 09:28:47.272  2184  2184 I JamPanel: open
+12-26 09:28:47.563  2184  2184 I JamPanel: drawn song rest chords on
+12-26 09:28:47.565  2184  2184 I JamPanel: drawn mode Metal
+12-26 09:28:48.763  2184  2184 I JamPanel: drawn Main
+12-26 09:29:18.351  2184  2184 I JamDebug: asked: jam=close
+12-26 09:29:18.361  2184  2184 I JamPanel: closed
+12-26 09:29:21.465  2184  2184 I JamDebug: asked: song=off
+12-26 09:29:22.807  2184  2184 I JamDebug: asked: jam=stop
+12-26 09:29:22.808  2184  2184 I NeonJam : stop (asked over ADB)
+12-26 09:29:25.694  2184  2184 I JamDebug: asked: mode=bass:2
+12-26 09:30:16.453  2184  2184 I JamDebug: asked: dojo=fresh;saves;xp:240;stars:notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1
+12-26 09:30:46.861  2184  2184 I JamDebug: asked: bannerhold=7000
+12-26 09:30:46.875  2184  2184 I NeonJam : simulated, source 3
+12-26 09:31:08.525  2184  2184 I JamDebug: asked: bannerhold=0
+12-26 09:31:36.253  2184  2184 I NeonJam : simulated, source 3
+12-26 09:32:06.466  2184  2184 I NeonJam : simulated, source 3
+12-26 09:32:20.082  2184  2184 I NeonJam : simulated, source 3
+12-26 09:32:35.688  2184  2184 I JamDebug: asked: bannerhold=10000
+12-26 09:32:51.666  2184  2184 I JamDebug: asked: bannerhold=0
+12-26 09:32:51.925  2184  2184 I NeonJam : simulated, source 3
+12-26 09:33:08.644  2184  2184 I NeonJam : simulated, source 3
+12-26 09:33:48.525  2184  2184 I NeonJam : simulated, source 3
+12-26 09:27:54.739  2184  2184 I JamSong : chord G in C major
+12-26 09:27:56.253  2184  2184 I JamSong : chord C in C major
+12-26 09:27:58.159  2184  2184 I JamSong : chord Am in C major
+12-26 09:27:59.974  2184  2184 I JamSong : chord F in C major
+12-26 09:28:04.481  2184  2184 I JamSong : chord C in C major
+12-26 09:28:08.436  2184  2184 I JamSong : chord F in C major
+12-26 09:28:12.275  2184  2184 I JamSong : chord C in C major
+12-26 09:28:16.965  2184  2184 I JamSong : chord F in C major
+12-26 09:28:20.787  2184  2184 I JamSong : chord C in C major
+12-26 09:28:25.002  2184  2184 I JamSong : chord F in C major
+12-26 09:28:29.056  2184  2184 I JamSong : chord C in C major
+12-26 09:28:33.254  2184  2184 I JamSong : chord F in C major
+12-26 09:28:37.625  2184  2184 I JamSong : chord Am in C major
+12-26 09:28:40.600  2184  2184 I JamSong : chord F in C major
+12-26 09:28:43.313  2184  2184 I JamSong : chord G in C major
+12-26 09:28:45.593  2184  2184 I JamSong : chord Am in C major
+12-26 09:28:47.907  2184  2184 I JamSong : chord F in C major
+12-26 09:28:50.586  2184  2184 I JamSong : chord G in C major
+12-26 09:28:54.506  2184  2184 I JamSong : chord Am in C major
+12-26 09:28:59.434  2184  2184 I JamSong : chord C in C major
+12-26 09:29:03.855  2184  2184 I JamSong : chord F in C major
+12-26 09:29:07.852  2184  2184 I JamSong : chord C in C major
+12-26 09:29:12.154  2184  2184 I JamSong : chord F in C major
+12-26 09:29:18.340  2184  2184 I JamSong : chord Am in C major
