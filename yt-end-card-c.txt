@@ -1,0 +1,3 @@
+12-26 05:35:59.144  2741  2741 I NeonYouTube: autoplay off (test hook)
+12-26 05:36:07.083  2741  2741 I NeonYouTube: end card: oRdxUFDoQe0 ended with Autoplay off
+12-26 05:36:10.262  2741  2741 I NeonYouTube: end card: oRdxUFDoQe0 played again

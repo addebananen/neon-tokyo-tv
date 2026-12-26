@@ -1,0 +1,51 @@
+    mResumedActivity: ActivityRecord{bb3f1e5 u0 com.neontokyo.os/com.lumera.app.MainActivity t5}
+  ResumedActivity: ActivityRecord{bb3f1e5 u0 com.neontokyo.os/com.lumera.app.MainActivity t5}
+on screen: 
+12-26 05:45:25.626  2688  2688 I ExoPlayerImpl: Init 6f8fa3d [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+12-26 05:45:26.327 26186 26186 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 05:45:26.354 26186 26186 I AndroidRuntime: Using default boot image
+12-26 05:45:26.354 26186 26186 I AndroidRuntime: Leaving lock profiling enabled
+12-26 05:45:26.453 26186 26186 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 05:45:26.488  2688  2688 I Choreographer: Skipped 36 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:27.140 26186 26186 D AndroidRuntime: Shutting down VM
+12-26 05:45:27.142  2688  2688 I Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:27.212  2688  2688 I ExoPlayerImpl: Release 6f8fa3d [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30] [media3.common, media3.exoplayer, media3.decoder, media3.datasource, media3.extractor, media3.datasource.okhttp, media3.decoder.ffmpeg, media3.decoder.iamf, media3.decoder.mpegh, media3.ui, media3.session]
+12-26 05:45:28.645   468  2129 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.neontokyo.os/com.lumera.app.MainActivity (has extras)} from uid 2000
+12-26 05:45:28.756  2688  2688 I NeonStart: title line 'TOKYO NIGHTS' size 151 total 1374 start 273 ink 278..1644 shift -0.9
+12-26 05:45:30.177  2688  2688 I ExoPlayerImpl: Init d7080d6 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+12-26 05:45:33.044  2688 26240 I Choreographer: Skipped 42 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:34.271  2688 26240 I Choreographer: Skipped 41 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:35.731  2688  2688 I Choreographer: Skipped 49 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:37.518  2688  2688 I Choreographer: Skipped 73 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:38.912  2688  2688 I Choreographer: Skipped 72 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:40.115  2688  2688 I Choreographer: Skipped 41 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:40.644  2688  2688 I Choreographer: Skipped 30 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:42.732  2688  2688 I Choreographer: Skipped 106 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:43.031  2688  2688 I NeonStart: tag line ネオン東京 | · | NEON TOKYO ink -65..66, -2..2, -118..118 total 431
+12-26 05:45:44.019  2688  2688 I Choreographer: Skipped 58 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:45.331  2688  2688 I Choreographer: Skipped 51 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:46.179  2688  2688 I Choreographer: Skipped 50 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:47.559  2688  2688 I Choreographer: Skipped 54 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:48.175  2688  2688 I Choreographer: Skipped 36 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:48.732  2688  2688 I Choreographer: Skipped 33 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:50.083  2688  2688 I Choreographer: Skipped 79 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:51.463  2688  2688 I Choreographer: Skipped 37 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:52.060  2688  2688 I Choreographer: Skipped 34 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:52.854  2688  2688 I Choreographer: Skipped 47 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:53.822  2688  2688 I Choreographer: Skipped 36 frames!  The application may be doing too much work on its main thread.
+12-26 05:45:54.473  2688  2688 I NeonStart: done scene 1.73 s in 25.03 s real, 52 frames
+12-26 05:45:54.473  2688  2688 I Choreographer: Skipped 38 frames!  The application may be doing too much work on its main thread.
+12-26 05:46:03.892 26943 26943 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 05:46:03.993 26943 26943 I AndroidRuntime: Using default boot image
+12-26 05:46:03.993 26943 26943 I AndroidRuntime: Leaving lock profiling enabled
+12-26 05:46:04.280 26943 26943 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-26 05:46:04.284 26943 26943 D AndroidRuntime: Shutting down VM
+12-26 05:46:04.285   468   497 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.google.android.tvlauncher/.MainActivity (has extras)} from uid 0
+12-26 05:46:04.837   468   504 D ArtManagerInternalImpl: /data/misc/iorapd/com.google.android.tvlauncher/1010908465/com.google.android.tvlauncher.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 05:46:10.990   468  3593 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LEANBACK_LAUNCHER] flg=0x10200000 cmp=com.neontokyo.os/com.lumera.app.MainActivity} from uid 2000
+12-26 05:46:11.300   468   504 D ArtManagerInternalImpl: /data/misc/iorapd/com.neontokyo.os/8040/com.lumera.app.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-26 05:46:19.419 27168 27168 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-26 05:46:19.420 27168 27168 I AndroidRuntime: Using default boot image
+12-26 05:46:19.420 27168 27168 I AndroidRuntime: Leaving lock profiling enabled
+12-26 05:46:19.468 27168 27168 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-26 05:46:20.491 27168 27168 D AndroidRuntime: Shutting down VM

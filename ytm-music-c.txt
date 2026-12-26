@@ -1,0 +1,15 @@
+--------- beginning of system
+--------- beginning of main
+12-26 05:37:12.497  2741 17762 I NeonYtMusic: channel UCuAXFkgsw1L7xaCfnd5JJOw: banner from YouTube Music
+12-26 05:38:42.214 27548 27851 I NeonYtMusic: search 'queen' (Albums): 20
+12-26 05:42:12.721 31530 31697 I NeonYtMusic: home: 10 shelves, 10 of the home's own in 4 parts (Today's biggest hits, Trending community playlists, Throwbacks, Song mixes, Low key vibes, The holiday season, Feeling happy, New releases, Trending songs for you, Covers and remixes)
+12-26 05:42:57.537 31530 31702 I NeonYtMusic: home (New releases): 3 shelves (Albums & singles, Music videos, New releases)
+12-26 05:43:10.867 31530 31702 I NeonYtMusic: search 'a night at the opera queen': Top result 1, Songs 20, Videos 3, Albums 3, Artists 3, Playlists 4
+12-26 05:43:10.868 31530 31530 I NeonYtMusic: ytm_album 'a night at the opera queen': MPREb_eEpQf8QskKl
+12-26 05:43:11.314 31530 31706 I NeonYtMusic: page MPREb_eEpQf8QskKl (Album): 'A Night At The Opera', 12 songs, 2 shelves
+12-26 05:43:32.218 31530 31702 I NeonYtMusic: search 'queen': Top result 4, Songs 20, Videos 3, Albums 3, Artists 3, Playlists 6, Collaborations 3
+12-26 05:43:32.218 31530 31530 I NeonYtMusic: ytm_artist 'queen': UCEPMVbUzImPl4p8k4LkGevA
+12-26 05:43:32.835 31530 31702 I NeonYtMusic: page UCEPMVbUzImPl4p8k4LkGevA (Artist): 'Queen', 5 songs, 8 shelves
+12-26 05:43:45.959 31530 31702 I NeonYtMusic: page VLOLAK5uy_k1shthGfZd9raDVyW94KdQI-Mv1zbvGsQ: 48 more songs in 1 parts
+12-26 05:43:45.960 31530 31702 I NeonYtMusic: page VLOLAK5uy_k1shthGfZd9raDVyW94KdQI-Mv1zbvGsQ (Playlist): 'Top songs', 148 songs, 0 shelves
+12-26 05:43:53.885 31530 31708 I NeonYtMusic: page UCEPMVbUzImPl4p8k4LkGevA (Artist): 'Queen', 5 songs, 8 shelves

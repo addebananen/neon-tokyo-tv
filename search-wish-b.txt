@@ -1,0 +1,4 @@
+12-26 05:31:06.562  2688  2688 I OsSearch: wish Comedy · 1990s · Under 2 h · Films: 20 titles, first The Truman Show
+12-26 05:31:06.562  2688  2688 I OsSearch: wish Comedy · 1990s · Under 2 h · Films: 20 titles, first The Truman Show
+12-26 05:31:17.304  2688  2688 I OsSearch: wish without 1990s
+12-26 05:31:17.563  2688  2688 I OsSearch: wish Comedy · Under 2 h · Films: 20 titles, first Deadpool

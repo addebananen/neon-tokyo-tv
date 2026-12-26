@@ -1,0 +1,8 @@
+Starting: Intent { cmp=com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.neontokyo.os/com.lumera.app.launcher.NeonHomeActivity
+TotalTime: 404
+WaitTime: 428
+Complete
+Home's main answered 0 s after its first frame

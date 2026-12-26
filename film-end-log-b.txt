@@ -1,0 +1,4 @@
+12-26 05:43:48.150  2688  2688 I NeonMoments: film end: 12 titles like it
+12-26 05:44:06.558  2688  2688 I NeonMoments: film end shown: 12 to offer
+--------- beginning of system
+12-26 05:44:21.056  2688  2688 I NeonRatings: rated movie (no id): Love it, not kept

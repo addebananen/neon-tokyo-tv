@@ -1,0 +1,16 @@
+12-26 05:44:35.813 31530 31530 I NeonYouTube: shuffle off
+12-26 05:44:38.798 31530 31530 I NeonYouTube: shuffle on
+12-26 05:44:53.755 31530 31530 I NeonYouTube: card menu: Video fJ9rUzIMcZQ (Playing)
+12-26 05:44:53.774 31530 31530 I NeonYouTube: card menu rows: Start radio from this song|Listen together|Dislike|Save to a playlist on this TV|Go to album|Go to Queen|Sleep timer|Fade between songs: Off|Share|Clear your queue|Save queue as a playlist on this TV
+12-26 05:45:21.469 31530 31530 I NeonYouTube: fade between songs: 3 s
+12-26 05:45:23.934 31530 31530 I NeonYouTube: fade between songs: 6 s
+12-26 05:45:25.869 31530 31530 I NeonYouTube: fade between songs: 10 s
+12-26 05:45:27.745 31530 31530 I NeonYouTube: fade between songs: off
+12-26 05:45:31.760 31530 31530 I NeonYouTube: card menu: share link for fJ9rUzIMcZQ
+12-26 05:45:35.768 31530 31530 I NeonYouTube: card menu: share start at 87 s
+12-26 05:45:35.785 31530 31530 I NeonYouTube: card menu: share link for fJ9rUzIMcZQ
+12-26 05:45:37.984 31530 31530 I NeonYouTube: card menu: back to its rows
+12-26 05:45:40.444 31530 31530 I NeonYouTube: card menu: closed by Back
+12-26 05:45:46.259 31530 31530 I NeonYouTube: card menu: Music a01QQZyl-_I (Queue)
+12-26 05:45:46.318 31530 31530 I NeonYouTube: card menu rows: Play now|Move down|Remove from queue|Start radio from this song|Save to a playlist on this TV|More from Queen|Share
+12-26 05:45:48.789 31530 31530 I NeonYouTube: card menu: closed by Back
