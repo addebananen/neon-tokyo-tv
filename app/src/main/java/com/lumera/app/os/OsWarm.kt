@@ -57,6 +57,8 @@ internal object OsWarm {
             // whether the box takes a spoken search (the package manager)
             runCatching { com.lumera.app.livetv.LiveTv.source(app) }
             runCatching { com.lumera.app.ui.search.VoiceSearch.available(app) }
+            // Then the letters a film's start is lit in
+            runCatching { com.lumera.app.ui.player.os.NeonStartFaces.warm(app) }
         }
     }
 }

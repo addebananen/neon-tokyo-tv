@@ -160,6 +160,23 @@ private fun grabFilm(root: View, scene: NeonStartScene, frame: Boolean) {
     }
 }
 
+/**
+ * The start's own letters, read once and kept: Android reads a font out of the app's assets again
+ * each time it is asked for one, also when it already has it, which was done on the main thread as
+ * every film began (StrictMode, run 826). [warm] reads them ahead, away from it.
+ */
+internal object NeonStartFaces {
+    private val kept = java.util.concurrent.ConcurrentHashMap<String, Typeface>()
+
+    fun of(context: Context, file: String): Typeface? =
+        kept[file] ?: runCatching { Typeface.createFromAsset(context.assets, "fonts/$file") }.getOrNull()?.also { kept[file] = it }
+
+    fun warm(context: Context) {
+        of(context, "tiltneon.ttf")
+        of(context, "monoton.ttf")
+    }
+}
+
 internal class NeonStartScene(context: Context, private val title: String, mood: String? = null, private val tag: String = "NEON TOKYO") {
     // ---------- the genre's look: horror burns red and flickers, anime goes pink with a gold tag ----------
     private class Look(
@@ -213,7 +230,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
     private val MAX_W = 1380f
     private val HORROR_DROPS = listOf(1.22f to .07f, 1.58f to .1f, 1.94f to .07f, 2.38f to .1f)
 
-    private val tilt: Typeface = runCatching { Typeface.createFromAsset(context.assets, "fonts/tiltneon.ttf") }.getOrNull()
+    private val tilt: Typeface = NeonStartFaces.of(context, "tiltneon.ttf")
         ?: runCatching { ResourcesCompat.getFont(context, R.font.outfit_semibold) }.getOrNull() ?: Typeface.DEFAULT
     private val jp: Typeface = runCatching { ResourcesCompat.getFont(context, R.font.neon_jp) }.getOrNull() ?: Typeface.DEFAULT
 
@@ -357,7 +374,7 @@ internal class NeonStartScene(context: Context, private val title: String, mood:
     // Monoton (80s multi-tube capitals, +0.04 em, wider word spaces) while its letters stay at least
     // 125 units tall and the title is Latin; otherwise Tilt Neon (+0.06 em), tinted, on up to two lines
     private class Glyph(val ch: String, var x: Float, val y: Float, val ring: Boolean = false) { var k = 0; val path = Path() }
-    private val mono: Typeface? = runCatching { Typeface.createFromAsset(context.assets, "fonts/monoton.ttf") }.getOrNull()
+    private val mono: Typeface? = NeonStartFaces.of(context, "monoton.ttf")
     private val face: Typeface
     private val monoTitle: Boolean
     private val titleSize: Float
