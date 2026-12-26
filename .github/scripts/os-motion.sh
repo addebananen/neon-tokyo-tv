@@ -1497,7 +1497,18 @@ PY
       texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-picked.xml" | head -n 12 | tr '\n' ' ')
       echo "after the pick: $texts" >> "$OUT/reenter-$1.txt"
     fi
-    [ -n "$texts" ] || echo "::warning::back into the app after a film ($1): nothing on the screen ($(head -n 2 "$OUT/reenter-$1.txt" | tr '\n' ' '))"
+    # (no words is not yet a black screen: the box's player comes back as the film, paused, with no
+    # words over it; the last shot's light tells the two apart, runs 806 and 813)
+    if [ -z "$texts" ]; then
+      local last yavg
+      last=$(ls -t "$OUT"/*-reenter-"$1"-*.png 2>/dev/null | head -n 1)
+      yavg=$(ffmpeg -hide_banner -nostdin -i "$last" -vf "scale=64:36,signalstats,metadata=print:key=lavfi.signalstats.YAVG" -f null - 2>&1 | grep -o 'YAVG=[0-9.]*' | head -n 1 | cut -d= -f2)
+      if [ "${yavg%.*}" -ge 24 ] 2>/dev/null; then
+        echo "back into the app after a film ($1): a picture with no words on it (YAVG $yavg): the film" | tee -a "$OUT/reenter-$1.txt"
+      else
+        echo "::warning::back into the app after a film ($1): a dark screen with nothing on it (YAVG ${yavg:-?}; $(head -n 2 "$OUT/reenter-$1.txt" | tr '\n' ' '))"
+      fi
+    fi
     adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
   }
   # (with the system's animations on, as on the TV: the app's intro plays again after 2 min away,

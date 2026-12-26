@@ -1666,8 +1666,12 @@ if [ -n "$rkey" ]; then
   rm -f "$OUT/.siri.so"
   adb shell "cd /data/local/tmp; CLASSPATH=$apk setsid app_process /system/bin com.lumera.app.siri.SiriBridge $PKG sim > /data/local/tmp/neon-siri.log 2>&1 < /dev/null &" > /dev/null 2>&1
   sleep 4
+  # (the screen awake first: runs 806 and 813 had it asleep by here, Settings came up behind the
+  # sleep, the phone's first arrow only woke the box and Home was in front for the typing)
+  adb shell input keyevent KEYCODE_WAKEUP; sleep 1
   adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1
   sleep 4
+  adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity" | tr -d '\r' | sed 's/^ */in front for the bridge: /' >> "$pc"
   # (a bridge just started on a slow emulator answers late: the first key is pressed until it does)
   for i in $(seq 1 8); do
     r=$(curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"down"}' "http://127.0.0.1:18765/api/key"); echo "$r" >> "$pc"
