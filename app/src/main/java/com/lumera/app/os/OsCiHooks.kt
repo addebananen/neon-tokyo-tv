@@ -15,6 +15,8 @@ import android.util.Log
  * - `--es os_daynight on|follow|off`: Day & night (with `--es tide night` for the evening).
  * - `--es os_my_look save:<name>|forget`: what is worn now kept as a look of its own, or every one forgotten.
  * - `--es os_find <word>`: Settings opens on what Find a setting finds for the word (the keys stood in for).
+ * - `--es os_today all|default`: every Today card on for the profile on Home (the shots of the
+ *   weather, hockey and sky cards), or back to what a new profile shows (none of those on the SK3).
  */
 object OsCiHooks {
     private const val TAG = "OsCiHooks"
@@ -64,6 +66,13 @@ object OsCiHooks {
                 val p = profiles.active()
                 mine.save(context, it.removePrefix("save:"), p, com.lumera.app.launcher.wornThemeKey(p))
             } else mine.list.forEach { s -> mine.forget(context, s.key) }
+            took = true
+        }
+        intent.getStringExtra("os_today")?.let {
+            val id = profiles.active().id
+            val today = com.lumera.app.launcher.HomeToday
+            if (it == "all") today.set(context, id, com.lumera.app.launcher.TodayCard.entries.toSet()) else today.reset(context, id)
+            Log.i(TAG, "today cards ${today.cards(context, id).joinToString()}")
             took = true
         }
         intent.getStringExtra("os_find")?.takeIf { it.isNotBlank() }?.let {
