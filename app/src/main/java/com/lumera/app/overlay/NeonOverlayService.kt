@@ -943,7 +943,7 @@ class NeonOverlayService : AccessibilityService() {
             taken()
             if (uri == null) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself"), holdMs = holdMs)
             else withThumb(uri) { thumb ->
-                showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "Capture kept", "Games › Captures", thumb = thumb), holdMs = holdMs)
+                showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "Screenshot kept", "Games › Captures", thumb = thumb), holdMs = holdMs)
             }
         }
     }

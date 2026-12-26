@@ -376,6 +376,9 @@ internal class GameBar(private val context: Context, private val actions: Action
         val along = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
         if (event.repeatCount > 0 && !shoulder && !along) return true
         touched.longValue = SystemClock.uptimeMillis()
+        // (the volume leaves the header with the next other press too: in the CI's still pictures
+        // it has no clock of its own, and visual critic 6 saw it stay over every later card)
+        if (!shoulder && volume.value != null) { main.removeCallbacks(volumeGone); volume.value = null }
         val isClassic = retro.value != null
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> move(-1)
@@ -1152,9 +1155,17 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                         style = style(11f, 0.62f, true).copy(letterSpacing = 1.6.sp)
                     )
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        m.slots.forEachIndexed { i, slot ->
-                            SlotCard(slot, m.slotsFor, focused = m.focus.slots && m.focus.index == i, saved = m.savedSlot == slot.slot, asked = m.asked == "slot:${slot.slot}", glow = glow, still = still)
+                    // (the slots span the cards' row under them, end to end: visual critic 6 found
+                    // four of 176 dp stopping well short of the cards' right edge)
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val n = m.acts.size.coerceAtLeast(1)
+                        val cardsRow = minOf(maxWidth, 100.dp * n + 10.dp * (n - 1))
+                        val k = m.slots.size.coerceAtLeast(1)
+                        val slotWidth = ((cardsRow - 14.dp * (k - 1)) / k).coerceIn(176.dp, 240.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            m.slots.forEachIndexed { i, slot ->
+                                SlotCard(slot, m.slotsFor, focused = m.focus.slots && m.focus.index == i, saved = m.savedSlot == slot.slot, asked = m.asked == "slot:${slot.slot}", glow = glow, still = still, width = slotWidth)
+                            }
                         }
                     }
                     Spacer(Modifier.height(20.dp))
@@ -1299,7 +1310,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
 
 /** One save slot: the picture of its moment (sharp pixels), its name and when; an empty one a dashed frame. */
 @Composable
-private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Boolean, saved: Boolean, asked: Boolean, glow: Color, still: Boolean) {
+private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Boolean, saved: Boolean, asked: Boolean, glow: Color, still: Boolean, width: androidx.compose.ui.unit.Dp = 176.dp) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 160 else 110), label = "slotLit")
     val scale by animateFloatAsState(if (focused && !still) 1.05f else 1f, spring(dampingRatio = 0.75f, stiffness = 520f), label = "slotScale")
     // (a slot just saved into flashes white and settles, as a camera's does)
@@ -1310,11 +1321,12 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
     val shape = RoundedCornerShape(16.dp)
     // (loading from an empty slot does nothing: it stands back)
     val dim = if (kind == GameBar.SlotsFor.Load && slot.empty) 0.45f else 1f
-    Column(Modifier.width(176.dp).graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0.5f, 1f); alpha = dim }) {
+    Column(Modifier.width(width).graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0.5f, 1f); alpha = dim }) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(99.dp)
+                // (a picture's 16:9 at any width)
+                .height(width * 9f / 16f)
                 // (a shadow under the see-through empty slot showed inside it as a dark box: games
                 // critic round 2; only a picture casts one)
                 .shadow(if (slot.picture != null) (16f * lit).dp else 0.dp, shape, ambientColor = glow, spotColor = glow)

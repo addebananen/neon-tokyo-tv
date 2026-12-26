@@ -276,6 +276,9 @@ internal fun GamesTab(
                             brand = Color(0xFF39C4FF),
                             shape = shape,
                             focus = if (last == null) lead else null,
+                            // (beside the wide Continue card it grows away from it: visual critic 6
+                            // measured 7 px left between them)
+                            growFrom = if (last != null) 0.25f else 0.5f,
                             onFocusColor = onFocusColor,
                             onSpot = onSpot,
                             onClick = { allGames = Shelf.All }
@@ -717,6 +720,21 @@ private fun GameTile(
                                 )
                             }
                     )
+                    // A floor of night under the words, clearing toward the scene (visual critic 6:
+                    // "Continue playing" read 3.1:1 and the name crossed a bright pipe at 3.7:1)
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .clip(shape)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    0f to Color.Black.copy(alpha = 0.55f),
+                                    0.55f to Color.Black.copy(alpha = 0.42f),
+                                    0.85f to Color.Black.copy(alpha = 0.12f),
+                                    1f to Color.Transparent
+                                )
+                            )
+                    )
                 }
             }
             if (pic != null) {
@@ -751,11 +769,13 @@ private fun GameTile(
     ) { focused ->
         val l by lit(focused)
         if (wide) {
-            val words = if (picture != null) Color.White else look.text
+            val words = if (picture != null || classicScene != null) Color.White else look.text
             // Over a picture the small lines stand brighter and carry a soft shadow (round 35:
             // "Played ..." was hard to read over a busy capture)
-            val small = if (picture != null) 0.9f else 0.72f
-            val shade = if (picture != null) androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f) else null
+            // (and over a game's scene too: visual critic 6)
+            val busy = picture != null || classicScene != null
+            val small = if (busy) 0.9f else 0.72f
+            val shade = if (busy) androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f) else null
             val classic = if (retro) classicGame?.name ?: remember(app.packageName) { com.lumera.app.os.RetroLibrary.lastName(context) } else classicGame?.name
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(width = 56.dp, height = 68.dp), contentAlignment = Alignment.Center) {
@@ -1010,6 +1030,7 @@ private fun InfoTile(
     shape: RoundedCornerShape,
     focus: FocusRequester? = null,
     dim: Boolean = false,
+    growFrom: Float = 0.5f,
     onFocusColor: (String?, String, Color) -> Unit,
     onSpot: (Spot) -> Unit,
     onClick: () -> Unit
@@ -1023,7 +1044,8 @@ private fun InfoTile(
         onClick = onClick,
         onFocus = { onFocusColor(null, title, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
-        focusRequester = focus
+        focusRequester = focus,
+        growFrom = growFrom
     ) { focused ->
         val l by lit(focused)
         // Not on the box yet: said by a small "Get" at the corner rather than by greying the card
@@ -1034,27 +1056,24 @@ private fun InfoTile(
         // The name sits at one height on every card, whether its line under it takes one line or
         // two (round 28: centred, Moonlight's and GeForce NOW's names rode higher than Steam Link's)
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+            // (visual critic 6: the chip under the mark hung there like the icon's caption; "Get"
+            // leads the card's own line now, brighter than the rest of it)
             Column(Modifier.align(Alignment.CenterVertically).width(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(if (dim) 26.dp else 30.dp), plain = look.glassy)
-                if (dim) {
-                    Spacer(Modifier.height(5.dp))
-                    BasicText(
-                        "Get",
-                        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 10.sp, letterSpacing = 0.2.sp, color = look.text.copy(alpha = 0.9f)),
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                    )
-                }
+                NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(30.dp), plain = look.glassy)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(top = CardNameTop)) {
                 TileName(title, 14.sp)
                 Spacer(Modifier.height(3.dp))
                 BasicText(
-                    detail,
+                    if (!dim) androidx.compose.ui.text.AnnotatedString(detail)
+                    else androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = look.text.copy(alpha = 0.95f)))
+                        append("Get")
+                        pop()
+                        append(" \u00B7 ")
+                        append(detail)
+                    },
                     style = TextStyle(fontFamily = look.font, fontSize = 11.5.sp, color = look.text.copy(alpha = 0.72f)),
                     // (one line on every card, so the names and their lines stand at one height)
                     maxLines = 1,

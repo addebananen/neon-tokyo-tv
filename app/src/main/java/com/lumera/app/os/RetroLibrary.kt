@@ -234,6 +234,7 @@ object RetroLibrary {
             val demo = demoLibrary()
             now = if (sent.isEmpty()) demo else withSent(demo, sent)
             Log.i(TAG, "demo ${now.games.size} games, ${now.consoles.size} consoles, ${sent.size} sent")
+            warm(context, lastGame(context) ?: demoPlaying())
             return now
         }
         val found = ArrayList<Where>()
@@ -285,7 +286,26 @@ object RetroLibrary {
         // critic 4)
         if (found.isNotEmpty() && found.all { it.config == null }) readAt = 0L
         Log.i(TAG, "read ${all.size} games, ${consoles.size} consoles, ${last.size} played last (${found.joinToString { it.pkg }})")
+        warm(context, lastGame(context) ?: last.firstOrNull())
         return now
+    }
+
+    /**
+     * The game played last: its box and scene into memory (and fetched, the first time) as the
+     * library is read, so the Games tab's Continue card has them from its first frame (visual
+     * critic 6: the card stood on its console plate first, its art kept all along).
+     */
+    private fun warm(context: Context, game: Game?) {
+        game ?: return
+        if (cachedArt(game) != null && cachedScene(game) != null) return
+        Thread {
+            runCatching {
+                if (art(context, game) == null || scene(context, game) == null) {
+                    fetchArt(context, listOf(game))
+                    art(context, game); scene(context, game)
+                }
+            }
+        }.apply { isDaemon = true; name = "RetroLibrary.warm" }.start()
     }
 
     /** The games sent to the box ([GameDrop]), as games of the library (their RetroArch filled in by [load]). */
