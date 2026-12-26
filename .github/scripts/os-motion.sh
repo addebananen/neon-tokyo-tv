@@ -1072,6 +1072,51 @@ PY
   grep -q "rated movie .*: Love it" "$OUT/film-end-log.txt" || echo "::warning::the film's end never took a rating"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
+  # Back into the app after a film (Adrian 26 Dec, the TCL: a film played, Home, the app opened
+  # again from its tile, and the screen stayed dark): a film playing, Home, then the app's own
+  # launcher intent as a tile sends it, twice (a few seconds later, and past the 2 min that bring the intro back)
+  reenter() {
+    adb logcat -c
+    adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+    for i in $(seq 1 60); do adb logcat -d | grep -q "NeonStart.*done\|first frame\|onRenderedFirstFrame\|FIRST_FRAME" && break; sleep 1; done
+    sleep 6
+    pshot "reenter-$1-playing"
+    # (the TV may take the app's screen down while it is away, to free memory: it comes back from its
+    # saved state, Who's watching first; "Don't keep activities" does that on every leave. am kill
+    # can't: on the TV Neon Home is the same process, and in CI it never killed it)
+    [ "${3:-}" = kill ] && adb shell settings put global always_finish_activities 1
+    adb shell input keyevent HOME; sleep "$2"
+    pshot "reenter-$1-home"
+    adb shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -f 0x10200000 -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
+    sleep 8
+    pshot "reenter-$1-back"
+    [ "${3:-}" = kill ] && adb shell settings put global always_finish_activities 0
+    timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
+    adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-back.xml"
+    adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity|ResumedActivity" | head -n 3 > "$OUT/reenter-$1.txt"
+    local texts; texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-back.xml" | head -n 12 | tr '\n' ' ')
+    echo "on screen: $texts" >> "$OUT/reenter-$1.txt"
+    adb logcat -d -b crash > "$OUT/reenter-$1-crash.txt" 2>&1
+    adb logcat -d | grep -E "MainActivity|NeonFilms|ExoPlayer|AndroidRuntime|Profile|NeonStart|Choreographer" | tail -n 80 >> "$OUT/reenter-$1.txt"
+    # the profile picker as the app comes up again: OK on the first face, then the films should show
+    if grep -q "Who.s watching" "$OUT/reenter-$1-back.xml"; then
+      adb shell input keyevent DPAD_CENTER; sleep 6
+      pshot "reenter-$1-picked"
+      timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
+      adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-picked.xml"
+      texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-picked.xml" | head -n 12 | tr '\n' ' ')
+      echo "after the pick: $texts" >> "$OUT/reenter-$1.txt"
+    fi
+    [ -n "$texts" ] || echo "::warning::back into the app after a film ($1): nothing on the screen ($(head -n 2 "$OUT/reenter-$1.txt" | tr '\n' ' '))"
+    adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+  }
+  # (with the system's animations on, as on the TV: the app's intro plays again after 2 min away,
+  # and the emulator runs with them off)
+  adb shell settings put global animator_duration_scale 1
+  reenter killed 6 kill
+  reenter soon 4
+  reenter later 130
+  adb shell settings put global animator_duration_scale 0
   adb reverse --remove tcp:8090 > /dev/null 2>&1
   kill "$SRV" 2> /dev/null
 else
