@@ -28,15 +28,32 @@ internal object YtNewMusic {
 
     /** An artist's page as it was at the last look: the records on it. */
     internal class Look(val at: Long, val ids: Set<String>)
-    /** A record [by] an artist of one's own; [fresh]: it came since the last look, not there at the first. */
-    internal class Found(val card: YtVideo, val at: Long, val fresh: Boolean)
+    /** A record by an artist of one's own ([artist], their page); [fresh]: it came since the last look, not there at the first. */
+    internal class Found(val card: YtVideo, val at: Long, val fresh: Boolean, val artist: String = "")
 
     @Volatile private var app: Context? = null
     @Volatile private var looked: Map<String, Look>? = null
     @Volatile private var found: List<Found>? = null
 
     fun init(context: Context) { if (app == null) app = context.applicationContext }
-    @Synchronized fun turned() { looked = null; found = null }
+    @Synchronized fun turned() { looked = null; found = null; mineKept = null }
+
+    /** Artists followed on the account from here, their pages and names: the account knows only their channels. */
+    @Volatile private var mineKept: Map<String, String>? = null
+    private const val MINE = "mine"
+
+    @Synchronized private fun mine(): Map<String, String> = mineKept ?: runCatching {
+        val o = JSONObject(prefs()?.getString(MINE, "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.optString(it) }
+    }.getOrDefault(emptyMap()).also { mineKept = it }
+
+    /** [artist] is one's own now ([on]), or no longer. */
+    @Synchronized fun mine(artist: String, name: String, on: Boolean) {
+        if (!artist.startsWith("UC")) return
+        val now = if (on) mine() + (artist to name) else mine() - artist
+        mineKept = now
+        runCatching { prefs()?.edit()?.putString(MINE, JSONObject(now as Map<*, *>).toString())?.apply() }
+    }
 
     private val YEAR = Regex("\\b(?:19|20)\\d{2}\\b")
 
@@ -53,8 +70,8 @@ internal object YtNewMusic {
     private fun yearOf(v: YtVideo): Int? = YEAR.find(v.subtitle)?.value?.toIntOrNull()
 
     /** Whose pages are looked at: those followed as artists, then those played most, none who rests. */
-    private fun who(): List<Pair<String, String>> =
-        (YtFollows.all().mapNotNull { f -> f.music?.let { it to f.name } } + MusicListens.artists(6).mapNotNull { a -> a.channelId?.let { it to a.name } })
+    private fun who(most: Int = 6): List<Pair<String, String>> =
+        (YtFollows.all().mapNotNull { f -> f.music?.let { it to f.name } } + mine().toList() + MusicListens.artists(most).mapNotNull { a -> a.channelId?.let { it to a.name } })
             .distinctBy { it.first }.filterNot { MusicListens.rests(YtVideo.bare(it.first).copy(channel = it.second)) }
 
     /** The day's look, when it is due; true: something was found. Called from the music tab, after its own rows. */
@@ -78,7 +95,7 @@ internal object YtNewMusic {
                 val was = looks()[id]
                 val new = fresh(records, was, year)
                 if (new.isNotEmpty()) some += new.size
-                keep(id, Look(System.currentTimeMillis(), was?.ids.orEmpty() + records.map { it.second.id }), new.map { (w, v) -> card(w, v, name, was?.ids?.isNotEmpty() == true) })
+                keep(id, Look(System.currentTimeMillis(), was?.ids.orEmpty() + records.map { it.second.id }), new.map { (w, v) -> card(w, v, name, was?.ids?.isNotEmpty() == true, id) })
             }
             delay(APART_MS)
         }
@@ -86,10 +103,10 @@ internal object YtNewMusic {
         return some > 0
     }
 
-    private fun card(word: String, v: YtVideo, name: String, fresh: Boolean): Found {
+    private fun card(word: String, v: YtVideo, name: String, fresh: Boolean, artist: String = ""): Found {
         val year = YEAR.find(v.subtitle)?.value
         val said = if (fresh) "New ${word.lowercase()} \u00B7 $name" else listOfNotNull(word, year, name).joinToString(" \u00B7 ")
-        return Found(v.copy(subtitle = said, channel = name, badge = null, raw = null), System.currentTimeMillis(), fresh)
+        return Found(v.copy(subtitle = said, channel = name, badge = null, raw = null), System.currentTimeMillis(), fresh, artist)
     }
 
     /** The CI's: [records] as if they had come out today, by an artist of one's own. */
@@ -112,7 +129,9 @@ internal object YtNewMusic {
 
     private fun standing(): List<Found> {
         val now = System.currentTimeMillis()
-        return finds().filter { now - it.at < STAYS_MS && !MusicListens.rests(it.card) }.sortedWith(compareByDescending<Found> { it.fresh }.thenByDescending { it.at }).distinctBy { it.card.id }.take(20)
+        // (whoever is no longer followed, nor among those played most, takes their records with them)
+        val own = who(20).mapTo(HashSet()) { it.first }
+        return finds().filter { now - it.at < STAYS_MS && (it.artist.isEmpty() || it.artist in own) && !MusicListens.rests(it.card) }.sortedWith(compareByDescending<Found> { it.fresh }.thenByDescending { it.at }).distinctBy { it.card.id }.take(20)
     }
 
     // ---- Kept on the box ----
@@ -133,7 +152,7 @@ internal object YtNewMusic {
             Found(
                 YtVideo.bare(id, o.optString("t")).copy(
                     subtitle = o.optString("st"), channel = o.optString("c"), channelId = o.optString("ci").ifBlank { null }, thumb = o.optString("th").ifBlank { null }, kind = YtVideo.Kind.Playlist
-                ), o.optLong("at"), o.optBoolean("n")
+                ), o.optLong("at"), o.optBoolean("n"), o.optString("a")
             )
         }
     }.getOrDefault(emptyList()).also { found = it }
@@ -147,7 +166,7 @@ internal object YtNewMusic {
         found = f
         val lo = JSONObject().apply { l.forEach { (k, v) -> put(k, JSONObject().put("at", v.at).put("ids", JSONArray(v.ids.toList()))) } }
         val fo = JSONArray().apply {
-            f.forEach { x -> put(JSONObject().put("id", x.card.id).put("t", x.card.title).put("st", x.card.subtitle).put("c", x.card.channel).put("ci", x.card.channelId.orEmpty()).put("th", x.card.thumb.orEmpty()).put("at", x.at).put("n", x.fresh)) }
+            f.forEach { x -> put(JSONObject().put("id", x.card.id).put("t", x.card.title).put("st", x.card.subtitle).put("c", x.card.channel).put("ci", x.card.channelId.orEmpty()).put("th", x.card.thumb.orEmpty()).put("at", x.at).put("n", x.fresh).put("a", x.artist)) }
         }
         runCatching { prefs()?.edit()?.putString(LOOKED, lo.toString())?.putString(FOUND, fo.toString())?.apply() }
     }

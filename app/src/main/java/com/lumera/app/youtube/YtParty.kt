@@ -1417,6 +1417,8 @@ object YtParty {
                 val play = m.optBoolean("play")
                 if (play == YtPlayback.isPlaying()) { publishState(force = true); return }
                 val nowMs = System.currentTimeMillis()
+                // (a video the host left behind Home stays there: a guest's Play brought it up over a film)
+                if (NeonOs.active && play && YtPlayback.behindHome()) { note(g, "behind", "TV:n visar något annat just nu", "The TV is showing something else right now"); publishState(force = true); return }
                 if (nowMs - lastPauseAt < 3_000) { note(g, "slowpause", "Vänta ett ögonblick", "Wait a moment"); publishState(force = true); return }
                 lastPauseAt = nowMs
                 // (what the phone asked for, never a toggle: a press while the song was still

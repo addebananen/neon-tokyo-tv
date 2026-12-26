@@ -57,7 +57,13 @@ internal object MusicListens {
         val page = playingPage?.takeIf { System.currentTimeMillis() - playingPageAt < 3 * 3_600_000L }
         // (the three hours run from the page's last song heard, not from its start: a long party
         // playlist kept counting as the playlist; function critic round 18)
-        if (page != null && kept.id in page.second) { heardFrom[kept.id] = page.first; playingPageAt = System.currentTimeMillis() }
+        if (page != null && kept.id in page.second) {
+            heardFrom[kept.id] = page.first
+            playingPageAt = System.currentTimeMillis()
+            // (mixed, a record has no place to go on from)
+            if (com.lumera.app.os.NeonOs.active && !YtPlayback.state.value.shuffled) YtMarks.heard(page.first, page.second.toList(), kept.id, picked = pagePicked)
+            pagePicked = false
+        }
         else heardFrom.remove(kept.id)
         pageKnown.add(kept.id)
         cache = now
@@ -87,6 +93,7 @@ internal object MusicListens {
         picksRow = null
         heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
         MusicDiary.clear()
+        YtMarks.clear()
         runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(KEY).remove(PLAYS).remove(TASTE).remove(PICKS).remove(PAGES).apply() }
         version++
         changes.value = version
@@ -1052,6 +1059,8 @@ internal object MusicListens {
 
     private const val PAGES = "pages"
     private const val MAX_PAGES = 12
+    /** The page playing was begun from itself or its card, and none of its songs has been heard since. */
+    @Volatile private var pagePicked = false
     private class Heard(val card: YtVideo, val at: Long, val songs: Set<String>)
     @Volatile private var pagesCache: List<Heard>? = null
 
@@ -1070,6 +1079,7 @@ internal object MusicListens {
         val heard = Heard(card, System.currentTimeMillis(), page.songs.take(100).map { it.id }.toSet())
         playingPage = page.id to page.songs.map { it.id }.toSet()
         playingPageAt = System.currentTimeMillis()
+        pagePicked = true
         val now = (listOf(heard) + pages()).distinctBy { it.card.id }.take(MAX_PAGES)
         pagesCache = now
         version++

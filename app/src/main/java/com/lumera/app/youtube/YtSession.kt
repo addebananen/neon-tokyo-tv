@@ -40,6 +40,9 @@ internal object YtSession {
     @Volatile private var playing = false
     /** What is kept is where someone was last awake, not where the music stopped for the night ([sleptFrom]). */
     @Volatile private var asleep = false
+    /** Since when the music has played on from where the night left it, the place held all the same (0: it hasn't). */
+    private var onSince = 0L
+    private const val LET_GO_MS = 3L * 60_000
 
     /** The card back to the music, while none plays and there is some to go back to (null: nothing to offer). */
     val offer = MutableStateFlow<YtVideo?>(null)
@@ -87,6 +90,7 @@ internal object YtSession {
     fun sleptFrom(k: Kept, ms: Long) {
         keep(k.at(ms.coerceAtLeast(1L)))
         asleep = true
+        onSince = 0L
         app?.let { YtGuest.prefs(it, PREFS) }?.edit()?.putString("id", k.song.id)?.putLong("ms", ms)?.putBoolean("slept", true)?.apply()
         Log.i("NeonYouTube", "session: held at ${k.song.id}, ${ms / 1000} s, where a key was last pressed")
         tell()
@@ -95,7 +99,18 @@ internal object YtSession {
     /** Whether the way back leads to where one fell asleep. */
     fun slept(): Boolean = asleep && now() != null
 
+    /**
+     * Whether where one fell asleep is held still: Play pressed half awake, on Home or a phone, goes on
+     * from where the night ended, and the way back stands three minutes more (critic of an evening
+     * with music, round 2: that one press let it go).
+     */
+    fun holds(): Boolean = asleep && (onSince == 0L || android.os.SystemClock.elapsedRealtime() - onSince < LET_GO_MS)
+
+    /** It was gone back to, or let go in so many words. */
+    fun takenUp() = awake()
+
     private fun awake() {
+        onSince = 0L
         if (!asleep) return
         asleep = false
         app?.let { YtGuest.prefs(it, PREFS) }?.edit()?.remove("slept")?.apply()
@@ -124,7 +139,13 @@ internal object YtSession {
         // (paused for the night it says nothing; played on after all, the place held is let go)
         // (and what plays now is kept at once: only a new song did, and a stop within this one led
         // back to last night; code critic round 58)
-        if (asleep) { if (!YtPlayback.isPlaying()) return; awake(); if (!YtPlayback.keepSession()) tell() }
+        if (asleep) {
+            if (!YtPlayback.isPlaying()) return
+            if (onSince == 0L) onSince = android.os.SystemClock.elapsedRealtime()
+            if (holds()) return
+            awake()
+            if (!YtPlayback.keepSession()) tell()
+        }
         val k = kept?.takeIf { it.song.id == id } ?: return
         kept = k.at(ms)
         app?.let { YtGuest.prefs(it, PREFS) }?.edit()?.putString("id", id)?.putLong("ms", ms)?.apply()

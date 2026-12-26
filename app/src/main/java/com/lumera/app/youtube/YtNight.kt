@@ -171,8 +171,12 @@ internal object YtNight {
 
     private fun nightNow() = isNight(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
 
-    /** No key for so long that no one is likely listening: what is heard now says nothing of anyone's taste. */
-    fun dozing(): Boolean = nightNow() && idle() >= 3 * HOUR / 2
+    /**
+     * No key for so long that no one is likely listening: what is heard now says nothing of anyone's
+     * taste. A sleep timer set says when it is meant to happen: a quarter of an hour after the last key.
+     */
+    fun dozing(): Boolean = nightNow() && idle() >= 3 * HOUR / 2 ||
+        YtPlayback.sleep.value?.endOfSong == false && idle() >= 15 * 60_000L
 
     /** [id] stands paused where the night left it: its place is not the one to go on from. */
     fun keepsNoPlace(id: String): Boolean = id in slept && YtPlayback.playerOrNull?.isPlaying != true
@@ -390,6 +394,14 @@ internal object YtNight {
         val from = seen
         val fromMs = place()
         Log.i("NeonYouTube", "night: awake again")
+        // (music slept through: asked too, before Play goes on from wherever the night left it; critic
+        // of an evening with music, round 2)
+        if (now != null && s.songMode && YtSession.slept()) {
+            val song = YtSession.now()?.song ?: return
+            back = null
+            show(Card(Kind.Where, "Fell asleep?", "You were last here at ${com.lumera.app.youtube.ui.playerTitle(song.title)}", listOf("Back to that song", "Continue from here")))
+            return
+        }
         if (now == null || s.songMode || from == null || (from.id == now.id && at - fromMs <= apartMs)) return
         fun clock(ms: Long): String { val t = ms / 1000; return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t / 60 % 60, t % 60) else "%d:%02d".format(t / 60, t % 60) }
         val name = com.lumera.app.youtube.ui.playerTitle(from.title)
@@ -445,7 +457,10 @@ internal object YtNight {
             Kind.Live -> if (i == 0) offered?.let { wanted.tryEmit(it) }
             Kind.Where -> {
                 slept = emptySet()
-                val (v, ms) = back ?: return
+                val (v, ms) = back ?: run {
+                    if (i == 0) YtPlayback.goOn(context) else { YtSession.takenUp(); YtPlayback.playerOrNull?.play(); YtPlayback.keepSession() }
+                    return
+                }
                 if (i == 1) { YtPlayback.playerOrNull?.play(); return }
                 if (YtPlayback.state.value.video?.id == v.id) YtPlayback.playerOrNull?.let { it.seekTo(ms); it.play() }
                 else { YtPlayback.startAt(v.id, ms); YtPlayback.play(context, v, music = false) }

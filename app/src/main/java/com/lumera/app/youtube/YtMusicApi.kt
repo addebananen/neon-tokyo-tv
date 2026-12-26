@@ -69,13 +69,16 @@ object YtMusicApi {
      * (function critic round 45).
      */
     suspend fun findAlbum(v: YtVideo) = withContext(Dispatchers.IO) {
-        if (albumLines[v.id] != null || !albumAsked.also { if (it.size > 4_000) it.clear() }.add(v.id)) return@withContext
+        // (named but with no way to it, the record is looked for all the same: "Go to album" and where in
+        // it one is stayed away; critic of an evening with music, round 2)
+        val named = albumLines[v.id]
+        if (named != null && (albums[v.id] != null || !com.lumera.app.os.NeonOs.active) || !albumAsked.also { if (it.size > 4_000) it.clear() }.add(v.id)) return@withContext
         val (who, song) = CoverRules.query(v.title, v.channel) ?: return@withContext
         // (asked again the next time when this one was cut short: the song changed, the screen left)
         val row = try { searchKind("$who $song", -1) } catch (e: kotlinx.coroutines.CancellationException) { albumAsked.remove(v.id); throw e }
             ?: run { albumAsked.remove(v.id); return@withContext }
         // (the song itself among them has told its record already, as its card was made)
-        if (albumLines[v.id] == null) {
+        if (albumLines[v.id] == null || albums[v.id] == null) {
             val want = CoverRules.plainTitle(song)
             row.firstOrNull()?.items.orEmpty().take(6)
                 .filter { s -> albumLines[s.id] != null && CoverRules.plainTitle(s.title) == want && CoverRules.sameArtist(s.channel, who) &&
@@ -83,15 +86,22 @@ object YtMusicApi {
                 // (the earliest of the records it is on, its own rather than a collection years after:
                 // function critic round 46 found a song dated nine years late)
                 .let { l -> if (com.lumera.app.os.NeonOs.active) l else l.take(1) }
+                // (and with its name known, that record alone)
+                .filter { s -> named == null || recordName(albumLines[s.id]) == recordName(named) }
                 .minByOrNull { s -> albumLines[s.id].orEmpty().substringAfterLast(" \u00B7 ", "").toIntOrNull() ?: 9999 }
                 ?.let { hit ->
                     albumLines.putIfAbsent(v.id, albumLines[hit.id] ?: return@let)
                     albums[hit.id]?.let { page -> albums.putIfAbsent(v.id, page) }
+                    // (the sleeve is that record's too: one was looked up in a catalogue of its own, and
+                    // the picture and the words beside it told of two records)
+                    if (com.lumera.app.os.NeonOs.active) hit.thumb?.takeIf { it.contains("googleusercontent.com") }?.let { CoverArt.given(v.id, YtMusicParse.sharper(it)) }
                 }
         }
         Log.i(TAG, "album of ${v.id}: ${if (albumLines[v.id] != null) "found" else "none"}")
         albumNews.value++
     }
+
+    private fun recordName(line: String?): String = line.orEmpty().substringBeforeLast(" \u00B7 ").lowercase().filter { it.isLetterOrDigit() }
 
     /** The album page [videoId] is on, when YouTube Music linked it. */
     fun albumOf(videoId: String): String? = albums[videoId]

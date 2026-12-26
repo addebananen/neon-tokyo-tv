@@ -165,7 +165,7 @@ object YtCast {
             Command.TYPE_OPEN_VIDEO, Command.TYPE_SUBTITLES -> open(context, command)
             Command.TYPE_PLAY -> {
                 val player = YtPlayback.playerOrNull
-                if (player != null && YtPlayback.state.value.video != null) { if (!player.isPlaying) YtPlayback.togglePause() } else reopen(context)
+                if (player != null && YtPlayback.state.value.video != null) { if (com.lumera.app.os.NeonOs.active) YtPlayback.resume("phone") else if (!player.isPlaying) YtPlayback.togglePause() } else reopen(context)
             }
             Command.TYPE_PAUSE -> YtPlayback.playerOrNull?.let { if (it.isPlaying || it.playWhenReady) it.pause() }
             Command.TYPE_SEEK -> YtPlayback.playerOrNull?.let { it.seekTo(command.currentTimeMs.coerceAtLeast(0)); post(it) }
@@ -192,6 +192,15 @@ object YtCast {
         val player = YtPlayback.playerOrNull
         val at = command.currentTimeMs.coerceAtLeast(0)
         if (YtPlayback.state.value.video?.id == id && player != null) {
+            // (Neon Tokyo OS: captions turned on or off on the phone leave a paused video paused, and one
+            // still filling its buffer isn't paused by the same video sent once more)
+            if (com.lumera.app.os.NeonOs.active) {
+                if (command.type == Command.TYPE_SUBTITLES) return
+                if (at > 0 && kotlin.math.abs(player.currentPosition - at) > 3_000) player.seekTo(at)
+                front(context, null)
+                YtPlayback.resume("phone")
+                return
+            }
             // The same video again (the phone moved on in it): only the place changes
             if (at > 0 && kotlin.math.abs(player.currentPosition - at) > 3_000) player.seekTo(at)
             if (!player.isPlaying) YtPlayback.togglePause()

@@ -218,10 +218,19 @@ fun YtSearch(
         // (a search's own finds stay as they were while one of them is watched and come back from)
         LaunchedEffect(query, musicNow, filterNow, if (query.isBlank()) kept to heard else null) {
             val q = query.trim()
-            own = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 runCatching { if (q.isEmpty()) com.lumera.app.youtube.OwnSearch.recent(musicNow) else listOfNotNull(com.lumera.app.youtube.OwnSearch.find(q, musicNow, filterNow)) }.getOrDefault(emptyList())
             }
+            own = found
             ownFor = q
+            // (a line of a song heard here finds it, read from the disk behind what is known at once:
+            // [LyricsFinder.sung])
+            val sung = if (q.isEmpty() || filterNow > 0) emptyList() else com.lumera.app.youtube.LyricsFinder.sung(q)
+            if (sung.isNotEmpty()) {
+                val ids = sung.mapTo(HashSet()) { it.id }
+                val row = found.firstOrNull()
+                own = listOf(row?.copy(items = sung + row.items.filter { it.id !in ids }) ?: YtRow("Heard here", sung, null, 0))
+            }
             if (own.isNotEmpty()) android.util.Log.i("NeonYouTube", "search: ${own.joinToString { r -> "${r.items.size} ${r.title}" }} for \"${q.take(40)}\"")
         }
     }

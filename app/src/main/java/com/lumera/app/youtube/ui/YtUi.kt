@@ -663,6 +663,7 @@ fun YtCard(
             // 31's PLAYLIST chips still sat on the charts' lettering)
             // (and a song's square sleeve wears no length either, as YouTube Music's own covers
             // never carry one: looks critic round 17 found one cover with a length in a row, m-136)
+            if (com.lumera.app.os.NeonOs.active && square && video.kind == YtVideo.Kind.Playlist) RecordMark(video)
             CardBadges(video, quiet = com.lumera.app.os.NeonOs.active && square && (video.kind == YtVideo.Kind.Playlist || video.kind == YtVideo.Kind.Music))
         }
         Spacer(Modifier.height(8.dp))
@@ -762,6 +763,8 @@ fun YtCard(
         val sub = when {
             news -> ""
             channel -> video.subtitle
+            // (a song found by a line of its words shows the line: [LyricsFinder.sung])
+            com.lumera.app.os.NeonOs.active && video.subtitle.startsWith('\u201C') -> video.subtitle.replace('\u00B7', ' ').replace('\u2022', ' ')
             // (when it begins is on its badge, in the evening's own words)
             com.lumera.app.os.NeonOs.active && video.isUpcoming && com.lumera.app.youtube.YtWhen.starts(video) != null -> com.lumera.app.youtube.YtWhen.withoutStart(com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle))
             else -> com.lumera.app.youtube.HomeRows.cardLine(video.channel, video.subtitle)
@@ -771,10 +774,13 @@ fun YtCard(
             if (com.lumera.app.os.NeonOs.active && line.isBlank() && video.kind == YtVideo.Kind.Playlist && !square && !vertical)
                 playlistWord(video).lowercase().replaceFirstChar { it.uppercaseChar() }.replace("Ep", "EP") else line
         }
+        // (Neon Tokyo OS: a record left partway says where, before whose it is: [YtMarks])
+        val mark = if (com.lumera.app.os.NeonOs.active && square && video.kind == YtVideo.Kind.Playlist)
+            com.lumera.app.youtube.YtMarks.news.collectAsState().value.let { n -> remember(video.id, n) { com.lumera.app.youtube.YtMarks.of(video.id) } } else null
         if (sub.isNotEmpty() && !vertical) {
             // OS: a line too long for the card gives up its last part (how long ago) rather than
             // being cut mid-word ("3 months a…")
-            var parts by remember(sub) {
+            var parts by remember(sub, mark) {
                 mutableStateOf(
                     if (!com.lumera.app.os.NeonOs.active) sub.split(" • ")
                     // OS: some lists (Up next) give the parts apart by wide spaces or lines, not dots,
@@ -803,6 +809,7 @@ fun YtCard(
                             val k = p.indexOfFirst { it.lowercase() in LIST_KINDS }
                             if (com.lumera.app.os.NeonOs.active && k > 0) listOf(p[k]) + p.filterIndexed { i, _ -> i != k } else p
                         }
+                        .let { p -> if (mark != null) listOf("${mark.at} of ${mark.of}") + p.filterNot { it.lowercase() in LIST_KINDS || Regex("(19|20)\\d\\d").matches(it) } else p }
                 )
             }
             // OS: the one separator the whole OS uses, a middle dot with room round it
@@ -858,6 +865,16 @@ private val ALBUM_WORD = Regex("\\b(full )?album\\b", RegexOption.IGNORE_CASE)
 /** The card's own line under it says what list it is ("Playlist", "Album", "Single", "EP"). */
 private fun saysItsKind(video: YtVideo): Boolean =
     video.subtitle.split('·', '•').any { it.trim().lowercase() in setOf("playlist", "album", "single", "ep", "mix") }
+
+/** Neon Tokyo OS: how far into a record left partway one was, along its sleeve's foot as a video's card has it. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.RecordMark(video: YtVideo) {
+    val n by com.lumera.app.youtube.YtMarks.news.collectAsState()
+    val m = remember(video.id, n) { com.lumera.app.youtube.YtMarks.of(video.id) } ?: return
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x59FFFFFF))) {
+        Box(Modifier.fillMaxWidth(m.at / m.of.coerceAtLeast(1).toFloat()).height(3.dp).background(Yt.Red))
+    }
+}
 
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.CardBadges(video: YtVideo, quiet: Boolean = false) {

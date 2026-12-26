@@ -29,8 +29,8 @@ internal object MusicDiary {
 
     /** The start of an evening's card id. */
     const val CARD = "neon-evening-music:"
-    /** This many are kept, and some more before the file is written over. */
-    private const val MAX = 3_000
+    /** This many are kept, and some more before the file is written over: over a year of evenings (3,000 was a season). */
+    private const val MAX = 12_000
     private const val SLACK = 300
 
     @Volatile private var dir: File? = null
@@ -105,7 +105,7 @@ internal object MusicDiary {
         MusicListens.test(songs.filter { it.channel.isNotBlank() }.distinctBy { MusicListens.artistKeyOf(it.channel) }.take(6))
         io.launch {
             synchronized(this@MusicDiary) {
-                val made = (3 downTo 1).flatMap { d -> (0 until 14).map { i -> Play(songs[(i + d * 5) % songs.size], now - d * 24 * 3_600_000L + (i - 14) * 200_000L, 1) } }
+                val made = (0 until 12).map { i -> Play(songs[(i + 3) % songs.size], now - 365 * DAY_MS + (i - 12) * 200_000L, 1) } + (3 downTo 1).flatMap { d -> (0 until 14).map { i -> Play(songs[(i + d * 5) % songs.size], now - d * 24 * 3_600_000L + (i - 14) * 200_000L, 1) } }
                 kept = ArrayList((made + load()).sortedBy { it.at }).also { write(it); read = it.toList() }
             }
             Log.i("NeonYouTube", "diary: tested with ${songs.size} songs")
@@ -166,6 +166,18 @@ internal object MusicDiary {
         return out.asReversed().take(max)
     }
 
+    /** The sitting of a year ago to the day, or the nearest within three days of it (null: the box wasn't here yet, or was quiet). */
+    internal fun yearAgo(all: List<Play>, now: Long): Evening? {
+        val then = now - 365 * DAY_MS
+        return evenings(all.filter { it.at in then - 4 * DAY_MS..then + 4 * DAY_MS }, now).filter { kotlin.math.abs(it.from - then) < 3 * DAY_MS + DAY_MS / 2 }.minByOrNull { kotlin.math.abs(it.from - then) }
+    }
+
+    /** What that sitting is called: "A year ago tonight", or "today", when it was that very day and time of day. */
+    internal fun yearName(from: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): String {
+        if (kotlin.math.abs(now - 365 * DAY_MS - from) >= 5 * 3_600_000L) return "A year ago this week"
+        return if (Calendar.getInstance(zone).apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY) in 5..16) "A year ago today" else "A year ago tonight"
+    }
+
     /**
      * What a sitting begun at [from] is called: "Friday evening", and "Tuesday 9 December" once a
      * week has gone. The hours after midnight belong to the night before.
@@ -190,14 +202,16 @@ internal object MusicDiary {
     fun row(): YtRow? {
         if (!com.lumera.app.os.NeonOs.active) return null
         val now = System.currentTimeMillis()
-        val got = evenings(plays(), now).let(::kindly)
+        val all = plays()
+        val year = yearAgo(all, now)?.let { kindly(listOf(it)).firstOrNull() }
+        val got = listOfNotNull(year) + evenings(all, now).let(::kindly).filter { it.from != year?.from }
         shown = got
         news.value++
-        Log.i("NeonYouTube", "diary: ${got.size} evenings")
+        Log.i("NeonYouTube", "diary: ${got.size} evenings${if (year != null) ", one a year ago" else ""}")
         return got.takeIf { it.isNotEmpty() }?.let { l ->
             YtRow("Your evenings", l.map { e ->
                 YtVideo(
-                    id = e.id, title = nameOf(e.from, now), subtitle = factsOf(e), channel = "", channelId = null, thumb = e.songs.first().thumb, durationMs = 0L, badge = null,
+                    id = e.id, title = if (e === year) yearName(e.from, now) else nameOf(e.from, now), subtitle = factsOf(e), channel = "", channelId = null, thumb = e.songs.first().thumb, durationMs = 0L, badge = null,
                     watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Playlist, playlistId = null, playlistIndex = 0, raw = null
                 )
             }, null, 0)

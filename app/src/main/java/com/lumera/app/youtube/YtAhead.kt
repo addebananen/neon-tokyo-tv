@@ -185,6 +185,9 @@ internal object YtAhead {
         (whole(context, id) != null).also { if (it) { write(context); news.update { n -> n + 1 } } }
     }
 
+    /** How loud song [id] is, as the engine told it when it was read (null: not read here, or not told). */
+    fun levelOf(id: String): Float? = songs[id]?.loudness?.takeIf { it != 0.5f }
+
     /** As [whole], asked on the main thread: only what is known already, never the disk opened for it. */
     fun ready(id: String): Boolean {
         val c = cache ?: return false

@@ -220,6 +220,14 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     var settled by remember(video?.id) { androidx.compose.runtime.mutableStateOf(false) }
                     androidx.compose.runtime.LaunchedEffect(video?.id) { kotlinx.coroutines.delay(8_000); settled = true }
                     val sing = com.lumera.app.os.NeonOs.active && timed != null && settled
+                    // (no words to sing and a record playing: the back of its sleeve, its songs with this
+                    // one lit; critic of an evening with music, round 2: half the screen stood empty)
+                    val albumNews by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
+                    val record by produceState<com.lumera.app.youtube.YtRecord.Of?>(null, video?.id, now.upNext.firstOrNull()?.id, albumNews) {
+                        val v = video?.takeIf { com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtRecord.playing(now) }
+                        value = if (v == null) null else com.lumera.app.youtube.YtRecord.find(v)?.takeIf { it.at > 0 && it.songs > 2 }
+                    }
+                    val back = record?.takeIf { settled && tall && words?.synced != true }
                     androidx.compose.runtime.LaunchedEffect(sing) { if (sing) android.util.Log.i("NeonYouTube", "rest: the words large") }
                     val name: @Composable (SongFace) -> Unit = { face ->
                         val small = face.small
@@ -235,7 +243,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     }
                     // (a new song's name comes just behind its sleeve; the same song's gives way to its words)
                     androidx.compose.animation.AnimatedContent(
-                        SongFace(video?.id, null, now.title.ifBlank { video?.title.orEmpty() }, now.channel.ifBlank { video?.channel.orEmpty() }, small = sing),
+                        SongFace(video?.id, null, now.title.ifBlank { video?.title.orEmpty() }, now.channel.ifBlank { video?.channel.orEmpty() }, small = sing || back != null),
                         contentKey = { it.id to it.small }, transitionSpec = {
                             if (initialState.id != targetState.id) songTurn(step, behind = 80, deep = false)
                             else (fadeIn(tween(520, 160)) togetherWith fadeOut(tween(260))) using androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(620) }
@@ -277,7 +285,10 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                                 .let { if (os) it.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading, lineHeight = 24.sp) else it },
                             maxLines = if (os) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
-                    if (tall && !sing) {
+                    if (back != null && !sing) {
+                        Spacer(Modifier.height(20.dp))
+                        SleeveBack(back, Modifier.weight(1f))
+                    } else if (tall && !sing) {
                         Spacer(Modifier.weight(1f))
                         // (a song with no words to sing: what comes after it stands over its line)
                         var quiet by remember(video?.id) { androidx.compose.runtime.mutableStateOf(false) }
@@ -330,6 +341,37 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
     }
 }
 
+/**
+ * Neon Tokyo OS: the back of the sleeve, for the resting screen: the record's name and its songs, the
+ * one playing lit and never at the edge while more stand past it, as many as there is room for.
+ */
+@Composable
+private fun SleeveBack(of: com.lumera.app.youtube.YtRecord.Of, modifier: Modifier) {
+    androidx.compose.runtime.LaunchedEffect(of.id, of.at) { android.util.Log.i("NeonYouTube", "rest: the back of the sleeve, song ${of.at} of ${of.songs}") }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        val row = 30.dp
+        val fit = ((maxHeight - 26.dp) / row).toInt().coerceIn(1, 9)
+        val songs = of.page.songs
+        val from = (of.at - 1 - fit / 2).coerceIn(0, (songs.size - fit).coerceAtLeast(0))
+        Column {
+            CutText(of.page.title.uppercase(), style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.6f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(26.dp))
+            for (i in from until minOf(from + fit, songs.size)) {
+                val here = i == of.at - 1
+                val ink = Color.White.copy(alpha = if (here) 1f else if (i < of.at - 1) 0.4f else 0.6f)
+                Row(Modifier.fillMaxWidth().height(row), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${i + 1}", style = Yt.body(14.sp, ink, FontWeight.Medium).copy(fontFeatureSettings = "tnum"), textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, modifier = Modifier.width(24.dp))
+                    Spacer(Modifier.width(14.dp))
+                    CutText(playerTitle(songs[i].title), style = Yt.body(16.sp, ink, if (here) FontWeight.Bold else FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (songs[i].durationMs > 0) {
+                        Spacer(Modifier.width(12.dp))
+                        Text(formatDuration(songs[i].durationMs), style = Yt.body(13.sp, ink.copy(alpha = ink.alpha * 0.8f)).copy(fontFeatureSettings = "tnum"), maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** The resting screen's slow wander, over the drift's 48 s: nothing on it stands still for hours. */
 private fun driftX(t: Float) = if (com.lumera.app.os.NeonOs.active) (12f * cos(t)).dp else 0.dp
 private fun driftY(t: Float) = if (com.lumera.app.os.NeonOs.active) (8f * sin(t)).dp else 0.dp
@@ -342,7 +384,8 @@ private fun RestClock(modifier: Modifier) {
     val time by produceState(now()) {
         while (true) { kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L + 50L); value = now() }
     }
-    Text(time, style = Yt.body(17.sp, Color.White.copy(alpha = 0.62f), FontWeight.Medium).copy(fontFeatureSettings = "tnum"), maxLines = 1, modifier = modifier)
+    // (24 sp: 17 was not read from a bed; critic of an evening with music, round 2)
+    Text(time, style = Yt.body(24.sp, Color.White.copy(alpha = 0.62f), FontWeight.Medium).copy(fontFeatureSettings = "tnum"), maxLines = 1, modifier = modifier)
 }
 
 /**

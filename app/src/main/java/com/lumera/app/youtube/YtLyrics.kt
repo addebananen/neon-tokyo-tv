@@ -2,6 +2,7 @@ package com.lumera.app.youtube
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -35,6 +36,7 @@ object LyricsFinder {
 
     /** The words for [video] (with the title and artist the player shows), or null when none are found. */
     suspend fun find(video: YtVideo, title: String, channel: String): YtLyrics? {
+        if (testNone) return null
         synchronized(cache) { if (cache.containsKey(video.id)) return cache[video.id] }
         var failed = 0
         val found = withContext(Dispatchers.IO) {
@@ -111,6 +113,57 @@ object LyricsFinder {
             f.parentFile?.listFiles()?.takeIf { it.size > KEPT + 20 }?.sortedBy { it.lastModified() }?.let { l -> l.take(l.size - KEPT).forEach { it.delete() } }
         }.onFailure { Log.w(TAG, "lyrics $id: not kept (${it.message})") }
         Unit
+    }
+
+    /** [text] as words are compared: small letters, no marks, no apostrophes, one gap between. */
+    internal fun bare(text: String): String = OwnSearch.plain(text.replace(Regex("['\u2019\u2018`]"), ""))
+
+    /** Enough of a line to tell it by: three words and twelve letters. */
+    internal fun isLine(ask: String): Boolean = ask.length >= 12 && ask.count { it == ' ' } >= 2
+
+    /** Which of [lines] [ask] ([bare]) is sung in, or begins in when it runs on into the next (-1: none). */
+    internal fun lineWith(lines: List<String>, ask: String): Int {
+        val l = lines.map { bare(it) }
+        l.indexOfFirst { " $ask" in " $it" }.let { if (it >= 0) return it }
+        return l.indices.firstOrNull { i -> l[i].isNotEmpty() && i < l.lastIndex && " $ask" in " ${l[i]} ${l.drop(i + 1).firstOrNull { it.isNotEmpty() }.orEmpty()}" } ?: -1
+    }
+
+    /**
+     * Neon Tokyo OS: the songs heard here in whose words [query] is sung, the latest heard first, each
+     * with that line under its name: a song is as often remembered by a line as by what it is called
+     * (critic of an evening with music, 26 Dec, round 2). Only the words kept on this box are read.
+     */
+    suspend fun sung(query: String): List<YtVideo> = withContext(Dispatchers.IO) {
+        val ask = bare(query)
+        if (!com.lumera.app.os.NeonOs.active || YtGuest.has() || !isLine(ask)) return@withContext emptyList()
+        val heard = (MusicListens.all() + MusicDiary.known().asReversed().map { it.song }).associateBy { it.id }
+        val out = ArrayList<YtVideo>()
+        for (f in dir?.listFiles()?.filter { it.name.removeSuffix(".json") in heard }?.sortedByDescending { it.lastModified() }.orEmpty()) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (out.size >= 6) break
+            runCatching {
+                val o = JSONObject(f.readText())
+                val a = o.getJSONArray("l")
+                val lines = (0 until a.length()).map { a.getJSONArray(it).getString(1) }
+                val at = lineWith(lines, ask)
+                if (at < 0) return@runCatching
+                // (words read ahead of a song that was never played are no song heard)
+                val song = heard[f.name.removeSuffix(".json")] ?: return@runCatching
+                out += song.copy(subtitle = "\u201C${lines[at].trim()}\u201D")
+            }
+        }
+        if (out.isNotEmpty()) Log.i(TAG, "words: ${out.size} songs with what was asked for in them")
+        out
+    }
+
+    /** The CI's: a song with no words to it. */
+    @Volatile internal var testNone = false
+    /** The CI's: some line of the words kept here, to look for its song by. */
+    internal suspend fun lineForTest(): String? = withContext(Dispatchers.IO) {
+        val heard = MusicListens.all().mapTo(HashSet()) { it.id }
+        dir?.listFiles()?.filter { it.name.removeSuffix(".json") in heard }?.sortedBy { it.lastModified() }?.firstNotNullOfOrNull { f ->
+            runCatching { JSONObject(f.readText()).getJSONArray("l").let { a -> (0 until a.length()).map { a.getJSONArray(it).getString(1) } } }.getOrNull()?.lastOrNull { isLine(bare(it)) }
+        }
     }
 
     /** Not found ahead of time this session: asked once more only as the song itself plays. */

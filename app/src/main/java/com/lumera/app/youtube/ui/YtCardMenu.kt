@@ -170,6 +170,8 @@ enum class CardAction {
     Sleep,
     /** Neon Tokyo OS: Now Playing's fade between songs; OK steps it on (Off, 3, 6, 10 s) and the menu stays open. */
     SongFade,
+    /** Neon Tokyo OS: which way the radio after the queue leans; OK steps it on and the menu stays open. */
+    RadioLeans,
     /** Neon Tokyo OS, signed out: a channel's card followed on this TV, or let go. */
     Follow,
     /** Neon Tokyo OS, signed out: a song taken out of Liked on this TV. */
@@ -345,6 +347,8 @@ private fun actionsFor(
         if (com.lumera.app.os.NeonOs.active) add(CardAction.Sleep to sleepLabel(com.lumera.app.youtube.YtPlayback.sleep.value))
         // (function critic round 26: no crossfade, which YouTube Music has on a phone)
         if (com.lumera.app.os.NeonOs.active) add(CardAction.SongFade to "Fade between songs: " + com.lumera.app.youtube.YtPlayback.songFadeSeconds.value.let { if (it == 0) "Off" else "$it s" })
+        // (not at a party: the room's own songs say what comes after them)
+        if (com.lumera.app.os.NeonOs.active && now.songMode && !party) add(CardAction.RadioLeans to "Radio plays: " + com.lumera.app.youtube.YtPlayback.radioLeans.value.label)
         // (as the video player's More has it: function critic round 13 found no way to send the song to a phone)
         if (com.lumera.app.os.NeonOs.active && video.playable) add(CardAction.Share to "Share")
         // (function critic round 7: no way to empty a long queue but one song at a time)
@@ -898,6 +902,7 @@ fun CardMenuSheet(
                         PickRow(
                             if (sleepRow) PickItem(i, "Sleep timer", label.substringAfter(": ", "Off").replaceFirstChar { it.uppercase() })
                             else if (fadeRow) PickItem(i, "Fade between songs", label.substringAfter(": "), toggle = true, cycles = true)
+                            else if (action == CardAction.RadioLeans) PickItem(i, "Radio plays", label.substringAfter(": "), toggle = true, cycles = true)
                             else PickItem(i, shown, null),
                             on = false, more = action == CardAction.SaveToPlaylist || action == CardAction.Share || sleepRow,
                             // (in the pane no room kept for a chosen mark, which a menu never shows)
@@ -912,6 +917,7 @@ fun CardMenuSheet(
                                 // one press at a time; critic of an evening with music, 26 Dec)
                                 CardAction.Sleep -> if (place == YtCardMenu.Place.Playing && now.songMode) { sleepAsked.tryEmit(Unit); onAction(v, action) } else com.lumera.app.youtube.YtPlayback.sleepNext()
                                 CardAction.SongFade -> com.lumera.app.youtube.YtPlayback.songFadeNext(menuContext)
+                                CardAction.RadioLeans -> com.lumera.app.youtube.YtPlayback.radioLeansNext(menuContext)
                                 CardAction.DropList, CardAction.DropAccount, CardAction.ClearAccount -> if (dropArmed) onAction(v, action) else dropArmed = true
                                 else -> onAction(v, action)
                             }

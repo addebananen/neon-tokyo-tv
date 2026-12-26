@@ -843,6 +843,7 @@ if [ -f ytstandin/standin.mp4 ]; then
   YTS=(--es standin http://localhost:8091/standin.mp4 --es standin_board http://localhost:8091/board.jpg
        --ei standin_each "$(cat ytstandin/each.txt)" --es standin_vtt http://localhost:8091/standin.vtt)
   [ -f ytstandin/short.mp4 ] && YTS+=(--es standin_short http://localhost:8091/short.mp4)
+  [ -f ytstandin/song.webm ] && YTS+=(--es standin_song http://localhost:8091/song.webm)
 else
   echo "::warning::no YouTube stand-in: the player shots show the cloud's problem page"
 fi
@@ -1600,6 +1601,19 @@ fi
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez bedtime false > /dev/null 2>&1
 key BACK; sleep 1
 key MEDIA_PAUSE; sleep 1.5
+# Play from a headset or the Control Center while the video stands behind Home: YouTube comes forward
+# with it, never its sound alone; and Home's YT Music tile opens the music, not the video left there
+# (speed thread's critic, round 20)
+key HOME; sleep 12
+key MEDIA_PLAY; sleep 6
+yshot yt-play-behind-home
+yt_log | grep -E "stands behind Home|session play" | tail -n 3 > "$OUT/yt-play-behind-home.txt" 2>&1 || true
+grep -q "stands behind Home, YouTube comes forward" "$OUT/yt-play-behind-home.txt" || echo "::warning::Play while a video stood behind Home did not bring YouTube forward"
+key MEDIA_PAUSE; sleep 1; key HOME; sleep 12
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1; sleep 6
+yshot ytm-tile-over-video
+yt_log | grep -q "made way: the video .* is let go of" || echo "::warning::The YT Music tile opened over a video left behind Home did not put it away"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab home > /dev/null 2>&1; sleep 3
 # Hours away with nothing playing: YouTube opens on Home from its top, not where it stood
 # (gap critic, 25 Dec; two seconds stand for the three hours)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei away_anew 2 > /dev/null 2>&1; sleep 1
@@ -1847,6 +1861,16 @@ key DPAD_CENTER; sleep 7
 shot ytm-record; ycrash ytm-record
 yt_log | grep "record of " | tail -n 2 > "$OUT/ytm-record.txt" 2>&1 || true
 grep -qE "record of .*song [1-9][0-9]* of [1-9]" "$OUT/ytm-record.txt" || echo "::warning::Now Playing did not find where on its record the song is"
+# (heard there for its half minute, the record keeps the place: its page and its card say so)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 150000 > /dev/null 2>&1; sleep 4
+yt_log | grep "mark: " | tail -n 3 > "$OUT/ytm-mark.txt" 2>&1 || true
+grep -qE "mark: .* at [2-9][0-9]* of [1-9]" "$OUT/ytm-mark.txt" || echo "::warning::A record left partway kept no place in it"
+# (and with no words to sing, the resting screen shows the back of the sleeve)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez no_words true --ez rest true > /dev/null 2>&1; sleep 13
+shot ytm-rest-record; ycrash ytm-rest-record
+yt_log | grep -q "rest: the back of the sleeve, song [1-9]" || echo "::warning::A record's song with no words did not show the back of its sleeve at rest"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez no_words false > /dev/null 2>&1
+key DPAD_UP; sleep 1
 key BACK; sleep 2
 shot ytm-album-marked; ycrash ytm-album-marked
 key BACK; sleep 1.5
@@ -2017,6 +2041,19 @@ if [ -n "$fdn" ]; then
 else
   echo "::warning::Now Playing's More has no Fade between songs row"
 fi
+# (and which way the radio leans: Familiar, New to me, and as it comes again for the steps after)
+rln=$(printf '%s\n' "$rows" | grep -n "^Radio plays" | head -n 1 | cut -d: -f1)
+if [ -n "$rln" ] && [ "$rln" -gt "$at" ]; then
+  for _ in $(seq $((at + 1)) "$rln"); do key DPAD_DOWN; done
+  at=$rln
+  key DPAD_CENTER; sleep 0.5; key DPAD_CENTER; sleep 5
+  yshot ytm-radio-leans
+  yt_log | grep -E "radio plays: |music radio: New" | tail -n 4 > "$OUT/ytm-radio-leans.txt" 2>&1 || true
+  grep -q "radio plays: New to me" "$OUT/ytm-radio-leans.txt" || echo "::warning::Now Playing's Radio plays did not step to New to me"
+  key DPAD_CENTER; sleep 1
+else
+  echo "::warning::Now Playing's More has no Radio plays row"
+fi
 if [ -n "$shn" ]; then
   for _ in $(seq $((at + 1)) "$shn"); do key DPAD_DOWN; done
   key DPAD_CENTER; sleep 2
@@ -2179,6 +2216,17 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics 
 sleep 8
 yshot ytm-lyrics
 adb logcat -d -s NeonLyrics:I | tail -n 3 > "$OUT/ytm-lyrics.txt" 2>&1 || true
+# (line by line with the remote: down into the words, three lines on, and OK plays from there)
+wl=$(yt_log | grep -c "words: plays from line" || true); wo=$(yt_log | grep -c "words: on line" || true)
+key DPAD_DOWN; sleep 0.3; quick DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 0.9
+yshot ytm-lyrics-line
+# (a line stood on is let go of after four seconds, which the shot may have taken)
+quick DPAD_DOWN DPAD_CENTER; sleep 1.2
+yt_log | grep "words: " | tail -n 5 > "$OUT/ytm-lyrics-line.txt" 2>&1 || true
+# (only timed words have lines to stand on; the last look-up in the log can be of the song after)
+if [ "$(yt_log | grep -c "words: on line" || true)" -gt "$wo" ]; then
+  [ "$(yt_log | grep -c "words: plays from line" || true)" -gt "$wl" ] || echo "::warning::OK on a line of the song's words did not play from it"
+else echo "::notice::The song's words had no lines to stand on (not timed, or none found)"; fi
 # The song's Related (YouTube Music's third tab): songs like it, playlists, artists like this one
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez related true > /dev/null 2>&1
 sleep 7
@@ -2226,10 +2274,18 @@ grep -q "plays from the disk" "$OUT/ytm-ahead.txt" || echo "::warning::With the 
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline false > /dev/null 2>&1; sleep 1
 # Gapless music: in a song's last seconds the next one waits in the player behind it, and the
 # music runs into it with no pause (the log says so; the shot shows the next song playing)
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true > /dev/null 2>&1
-sleep 7
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 12000 > /dev/null 2>&1
+sleep 15
 yshot ytm-gapless
-yt_log | grep -E "gapless|stand-in for" | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
+yt_log | grep -E "gapless|stand-in for|join: " | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
+# (two records' songs: the silence their files end and begin with is cut to a breath, and with the fade
+# on they are heard at once; critic of an evening with music, 26 Dec, round 2)
+grep -qE "join: [0-9.]+ s of silence cut" "$OUT/ytm-gapless.txt" || echo "::warning::The silence between two songs was not cut ($(grep join "$OUT/ytm-gapless.txt" | tail -n 1 | cut -c1-120))"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei song_fade 3 --ez seek_end true --ei seek_left 14000 > /dev/null 2>&1
+sleep 16
+yt_log | grep -E "gapless|join: " | tail -n 4 > "$OUT/ytm-join.txt" 2>&1 || true
+grep -qE "join: [23][0-9.]* s over each other" "$OUT/ytm-join.txt" || echo "::warning::With the fade at 3 s two songs were not heard at once ($(grep join "$OUT/ytm-join.txt" | tail -n 1 | cut -c1-120))"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei song_fade 0 > /dev/null 2>&1; sleep 1
 # One song giving way to the next, slowed for a shot of the turn: the old sleeve going left, the new
 # one coming from the right, its name behind it
 adb shell settings put global animator_duration_scale 12; sleep 0.5
@@ -2366,6 +2422,13 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
   yshot ytm-evening-plays
   yt_log | grep -E "diary: |evening: " | tail -n 8 > "$OUT/ytm-evenings.txt" 2>&1 || true
   grep -q "diary: [1-9][0-9]* evenings" "$OUT/ytm-evenings.txt" || echo "::warning::The music tab has no evenings to play once more"
+  yt_log | grep -q "diary: .*one a year ago" || echo "::warning::The evening of a year ago is not among Your evenings"
+  # A song found by a line of its words, one of those kept on the box (never written out here)
+  key BACK; sleep 1
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez words_test true > /dev/null 2>&1; sleep 7
+  yshot ytm-found-by-words
+  adb logcat -d -s NeonLyrics:I | grep "words: " | tail -n 2 > "$OUT/ytm-found-by-words.txt" 2>&1 || true
+  grep -q "words: [1-9][0-9]* songs with what was asked for" "$OUT/ytm-found-by-words.txt" || echo "::warning::A line of a song's words did not find the song"
   # What this TV has gathered of one's taste, in the Library, with a way to answer it
   key BACK; sleep 1
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1; sleep 5

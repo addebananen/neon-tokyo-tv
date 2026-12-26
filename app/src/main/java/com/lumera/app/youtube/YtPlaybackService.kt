@@ -102,12 +102,14 @@ class YtPlaybackService : MediaSessionService() {
         }
         // (nor the last song's item under one whose streams are on their way: Play in a headset
         // sounded it a moment; code critic, 25 Dec)
-        override fun prepare() { if (!YtPlayback.opening() && !tookEnd() && !triedAgain()) super.prepare() }
+        // (nor a video that stands behind Home: play, which comes with it, brings YouTube forward)
+        override fun prepare() { if (!YtPlayback.opening() && !behindHome() && !tookEnd() && !triedAgain()) super.prepare() }
+        private fun behindHome() = com.lumera.app.os.NeonOs.active && YtPlayback.behindHome()
         override fun seekToDefaultPosition() { if (!tookEnd()) super.seekToDefaultPosition() }
         // (and Play over a video that failed tries it again, as the remote's Play does: a headset's
         // or Neon Home's Play did nothing there; function critic round 37)
         override fun play() {
-            if (tookEnd() || triedAgain()) return
+            if (YtPlayback.playInFront("session") || tookEnd() || triedAgain()) return
             if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonYouTube", "session play: ${if (isPlaying) "kept playing" else "plays"}")
             super.play()
         }

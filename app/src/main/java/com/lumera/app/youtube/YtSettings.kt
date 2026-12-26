@@ -162,6 +162,11 @@ class YtSettings private constructor(private val own: SharedPreferences, private
         get() = prefs.getInt("song_fade", 0)
         set(value) = prefs.edit().putInt("song_fade", value).apply()
 
+    /** Neon Tokyo OS: which way the music's radio leans ([YtSteer], as its place in it). */
+    var radioLeans: Int
+        get() = prefs.getInt("radio_leans", 0)
+        set(value) = prefs.edit().putInt("radio_leans", value).apply()
+
     /** Neon Tokyo OS: what the music's sleep timer was last set to ([YtPlayback.Sleep.minutes]), offered first the next night. */
     var sleepLast: Int
         get() = prefs.getInt("sleep_last", 30)

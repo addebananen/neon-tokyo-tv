@@ -49,8 +49,24 @@ object CoverRules {
      */
     fun fullArtist(title: String, channel: String): String? = split(title, channel)?.first
 
+    /** What a record's own title says after a dash of which take it is ("Paper Lanterns - Remastered 2011"): no song's name. */
+    private val TAKE = Regex(
+        """^(?:(?:19|20)\d{2}\s+)?(?:(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+(?:19|20)\d{2})?(?:\s+version)?|live(?:\s+(?:at|in|from|on)\b.*|\s+(?:version|session)|\s+(?:19|20)\d{2})?|from\s+["\u201C\u2018'].*|""" +
+            """(?:mono|stereo|demo|acoustic|instrumental|unplugged|original|extended|alternate|single|album|radio|bonus)(?:\s+(?:version|mix|edit|take|track|session))?|(?:[\p{L}\d'\u2019.&]+\s+){0,4}(?:remix|edit|mix|version|session))\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+
     private fun split(title: String, channel: String): Pair<String, String>? {
-        val clean = NOISE.replace(title, "").replace("|", "-").trim()
+        val clean = NOISE.replace(title, "").replace("|", "-").trim().let { t ->
+            // (the take left off, the song before it is what is looked for and shown: "Paper Lanterns -
+            // Live" stood in the queue as the song "Live" by Paper Lanterns)
+            val at = Regex("""\s+[-–—]\s+""").findAll(t).lastOrNull() ?: return@let t
+            // (never the song itself where the artist stands before the one dash there is: a song may
+            // well be called "Live" or "Original")
+            val head = t.substring(0, at.range.first).trim()
+            val whose = CHANNEL_NOISE.replace(channel.substringBefore('\u2022').substringBefore('\u00B7').trim(), "").trim()
+            if (com.lumera.app.os.NeonOs.active && !head.equals(whose, ignoreCase = true) && TAKE.containsMatchIn(t.substring(at.range.last + 1))) head else t
+        }
         val dash = Regex("""\s+[-–—]\s+""").find(clean)
         val (artist, track) = if (dash != null) {
             clean.substring(0, dash.range.first) to clean.substring(dash.range.last + 1)
@@ -185,10 +201,15 @@ object CoverArt {
 
     /**
      * Neon Tokyo OS: a cover YouTube Music gave with the song (its album's square picture): kept
-     * in memory for this visit so no lookup guesses it, never over one found before.
+     * in memory for this visit so no lookup guesses it. Over one a lookup found before too, in the OS:
+     * the sleeve and the album's name beside it come from one place (critic of an evening with music,
+     * round 2).
      */
     fun given(id: String, url: String) {
-        synchronized(known) { if (known[id] == null || known[id] == NONE) known[id] = url }
+        synchronized(known) {
+            val had = known[id]
+            if (had == null || had == NONE || com.lumera.app.os.NeonOs.active && url.contains("googleusercontent.com") && !had.contains("googleusercontent.com")) known[id] = url
+        }
     }
 
     /** The cover for [v], looked up once; null when there is none (or none yet). */

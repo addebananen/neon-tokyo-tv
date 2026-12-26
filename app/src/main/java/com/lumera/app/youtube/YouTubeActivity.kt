@@ -89,6 +89,7 @@ class YouTubeActivity : ComponentActivity() {
         YtFollows.init(this)
         YtLooked.init(this)
         YtNewMusic.init(this)
+        YtMarks.init(this)
         YtReminders.init(this)
         YtLocalLists.init(this)
         LocalResume.init(this)
@@ -809,7 +810,7 @@ class YouTubeActivity : ComponentActivity() {
                 })
             }
             // (the menu opens the playlists in its own place)
-            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep, com.lumera.app.youtube.ui.CardAction.SongFade -> {}
+            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep, com.lumera.app.youtube.ui.CardAction.SongFade, com.lumera.app.youtube.ui.CardAction.RadioLeans -> {}
             // (a song card listened to starts with nothing queued, so YouTube's radio follows it)
             com.lumera.app.youtube.ui.CardAction.StartRadio -> {
                 if (place == com.lumera.app.youtube.ui.YtCardMenu.Place.Card) openCard(video, null, true)
@@ -1608,6 +1609,13 @@ class YouTubeActivity : ComponentActivity() {
         // (and a video played now keeps the videos queued by hand after it, as the songs are kept:
         // "Add to queue" then another video from Home lost the whole queue; function critic round 40)
         val own = keptQueue(video, asMusic)
+        // (one of an album's songs played from its page is the album from there on, in its order, and
+        // Listen again keeps the album: critic of an evening with music, round 2)
+        if (NeonOs.active && asMusic) (model.stack.value.lastOrNull() as? YtScreen.MusicPage)?.let { YtPagesKept.musicPage(it.id)?.page as? YtMusicApi.MusicPage }
+            ?.takeIf { p -> p.songs.any { it.id == video.id } && row?.items?.size == p.songs.size }?.let { p ->
+                MusicListens.addPage(p)
+                if (p.type == YtMusicParse.Type.Album) YtPlayback.shuffleOff()
+            }
         // (picked by itself, it is no longer one of the evening "Play something" dealt)
         YtPlayback.evening(emptyList())
         // (an episode picked from a row or a playlist: the episodes after it follow in their own
@@ -1663,7 +1671,8 @@ class YouTubeActivity : ComponentActivity() {
                 val board = intent?.getStringExtra("standin_board")?.takeIf { local(it) }
                 val vtt = intent?.getStringExtra("standin_vtt")?.takeIf { local(it) }
                 val short = intent?.getStringExtra("standin_short")?.takeIf { local(it) }
-                YtPlayback.standIn = YtPlayback.StandIn(url, board, intent?.getIntExtra("standin_each", 8_000) ?: 8_000, vtt, short)
+                YtPlayback.standIn = YtPlayback.StandIn(url, board, intent?.getIntExtra("standin_each", 8_000) ?: 8_000, vtt, short,
+                    song = intent?.getStringExtra("standin_song")?.takeIf { local(it) })
                 android.util.Log.i("NeonYouTube", "stand-in on: $url board=${board != null} subtitles=${vtt != null}")
             }
         }
@@ -1744,6 +1753,7 @@ class YouTubeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS, for CI: a channel's page ("id|name")
         if (intent?.hasExtra("yt_channel") == true && ciBox) intent.getStringExtra("yt_channel")?.split('|')?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
+            makeWay()
             model.push(YtScreen.Channel(id, name))
             intent.removeExtra("yt_channel")
         }
@@ -1787,6 +1797,19 @@ class YouTubeActivity : ComponentActivity() {
             val left = intent.getIntExtra("seek_left", 2_500).toLong().also { intent.removeExtra("seek_left") }
             YtPlayback.playerOrNull?.let { p -> if (p.duration > left + 2_500) p.seekTo(p.duration - left) }
         }
+        if (intent?.hasExtra("no_words") == true && ciBox) { LyricsFinder.testNone = intent.getBooleanExtra("no_words", false); intent.removeExtra("no_words") }
+        if (intent?.getBooleanExtra("words_test", false) == true && ciBox) {
+            intent.removeExtra("words_test")
+            lifecycleScope.launch {
+                val line = LyricsFinder.lineForTest() ?: return@launch
+                while (model.pop()) Unit
+                model.openSearch(music = true, focus = false)
+                model.searchQuery.value = line
+                model.searchFilter.value = 0
+                model.search(line)
+            }
+        }
+        if (intent?.hasExtra("song_fade") == true && ciBox) { YtPlayback.songFadeForTest(this, intent.getIntExtra("song_fade", 0)); intent.removeExtra("song_fade") }
         // Neon Tokyo OS test hook: the player's More, "Start from the first episode"
         if (intent?.getBooleanExtra("from_first", false) == true && ciBox) { intent.removeExtra("from_first"); YtPlayback.fromFirst(this) }
         // Neon Tokyo OS test hook: the page of all the episodes of what is playing, and Your series
@@ -1871,6 +1894,15 @@ class YouTubeActivity : ComponentActivity() {
             if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
             lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.restAsked.tryEmit(Unit) }
         }
+        intent?.getStringExtra(EXTRA_TAB)?.takeIf { NeonOs.active }?.let { tab ->
+            // (Home's YT Music tile while a video was left on the screen: the tab came under it and the
+            // old video was what one saw. The music's own pages stay, they are what the tile asks for;
+            // speed thread's critic, round 20)
+            val top = model.stack.value.lastOrNull()
+            val stays = tab == "music" && (top == YtScreen.NowPlaying || top is YtScreen.MusicPage)
+            makeWay(video = !stays)
+            if (!stays) while (model.pop()) Unit
+        }
         when (intent?.getStringExtra(EXTRA_TAB)) {
             "home" -> if (com.lumera.app.os.NeonOs.active) model.tab.value = YtTab.Home
             "music" -> model.tab.value = YtTab.Music
@@ -1885,10 +1917,7 @@ class YouTubeActivity : ComponentActivity() {
         intent?.getStringExtra(EXTRA_FIND)?.trim()?.takeIf { NeonOs.active && it.isNotEmpty() }?.let { said ->
             val music = intent?.getBooleanExtra(EXTRA_FIND_MUSIC, false) == true
             intent?.removeExtra(EXTRA_FIND)
-            val s = YtPlayback.state.value
-            if (model.stack.value.lastOrNull() == YtScreen.Player && !s.music) {
-                if (s.video != null && (s.problem == null || s.upcomingAt > 0L) && !s.shorts) mini.value = true else YtPlayback.leaveVideo()
-            }
+            makeWay()
             while (model.pop()) Unit
             model.find(said, music)
         }
@@ -1918,6 +1947,7 @@ class YouTubeActivity : ComponentActivity() {
         }
         intent?.getStringExtra(EXTRA_VIDEO)?.let { id ->
             castVideo = if (intent?.getBooleanExtra("fromPhone", false) == true) id else null
+            makeWay(video = false)
             // Neon Tokyo OS: a video from a phone's YouTube app plays on in the phone's own queue
             val list = intent?.getStringExtra("list")?.takeIf { com.lumera.app.os.NeonOs.active && it.isNotBlank() }
             val video = if (list != null) known(id).copy(playlistId = list, playlistIndex = intent?.getIntExtra("index", -1) ?: -1) else known(id)
@@ -1981,9 +2011,41 @@ class YouTubeActivity : ComponentActivity() {
                     YtVideo.bare(qid).copy(title = bits.getOrNull(1).orEmpty(), channel = bits.getOrNull(2).orEmpty(), kind = YtVideo.Kind.Music)
                 }
             }
+            makeWay(video = false)
             YtPlayback.play(this, known(id), queue, music = true)
             model.push(YtScreen.NowPlaying)
         }
+    }
+
+    /**
+     * Neon Tokyo OS: something asked for from outside (a tile on Home, a phone, words said to the remote)
+     * while a card's menu, a sheet or a video stands in front: the menus are put away, or it would land
+     * under them, and with [video] the one on the screen goes on in the corner, one left paused behind
+     * Home is let go of, its place kept.
+     */
+    override fun onResume() {
+        super.onResume()
+        // (what asked for YouTube has been told by now: a stopped screen hears of it before this)
+        cameBehind = false
+    }
+
+    /** A video stood behind Home as YouTube came forward (it is made ready again before what was asked for is known). */
+    private var cameBehind = false
+
+    private fun makeWay(video: Boolean = true) {
+        if (!NeonOs.active) return
+        // (someone is here: the night's question isn't left to stand over what they asked for)
+        YtNight.someone()
+        com.lumera.app.youtube.ui.YtCardMenu.close()
+        model.pendingAdd.value = null
+        model.renaming.value = null
+        model.partySheet.value = false
+        if (!video || model.stack.value.lastOrNull() != YtScreen.Player) return
+        val s = YtPlayback.state.value
+        if (s.music) return
+        val goesOn = s.video != null && (s.problem == null || s.upcomingAt > 0L) && !s.shorts && !cameBehind && !YtPlayback.behindHome()
+        android.util.Log.i("NeonYouTube", "made way: the video ${s.video?.id} ${if (goesOn) "goes on in the corner" else "is let go of"}")
+        if (goesOn) mini.value = true else { YtPlayback.leaveVideo(); model.refreshResume() }
     }
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
@@ -2167,6 +2229,7 @@ class YouTubeActivity : ComponentActivity() {
         // behind other apps. Binding it here as well started the service, and made a player and a
         // session, on the main thread on every opening, before the first picture.)
         startAnew()
+        cameBehind = YtPlayback.behindHome()
         if (YtPlayback.state.value.songMode && model.stack.value.lastOrNull() == YtScreen.Player) YtPlayback.setVideoShown(true)
         YtPlayback.resumeFromBackground()
     }
@@ -2179,7 +2242,8 @@ class YouTubeActivity : ComponentActivity() {
      * a video left paused goes to Continue watching. Music (paused too) and a party stay as they are.
      */
     private fun startAnew() {
-        if (!NeonOs.active || leftAt == 0L) return
+        // (nor when a Play from a phone or a headset is what brings it forward)
+        if (!NeonOs.active || leftAt == 0L || YtPlayback.askedBack()) return
         val away = android.os.SystemClock.elapsedRealtime() - leftAt
         leftAt = 0L
         if (away < awayAnew) return

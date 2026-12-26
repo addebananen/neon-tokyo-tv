@@ -50,6 +50,13 @@ class MusicDiaryTest {
         // (a party's songs, or what played to a sleeping room, are no evening of one's own)
         assertEquals(listOf(fri), MusicDiary.evenings(sitting(fri, 9) + sitting(sun, 12, first = 20).map { it.copy(weight = 0) }, sun + 10 * hour).map { it.from })
         assertEquals(1, MusicDiary.evenings(plays, sun + 10 * hour, max = 1).size)
+        // (a year later the evening nearest that day is found again, one a week off is not)
+        val year = 365 * 24 * hour
+        assertEquals(fri, MusicDiary.yearAgo(plays, fri + year)?.from)
+        assertEquals("A year ago tonight", MusicDiary.yearName(fri, fri + year + hour, zone))
+        assertEquals("A year ago today", MusicDiary.yearName(fri, fri + year - 4 * hour, zone))
+        assertEquals("A year ago this week", MusicDiary.yearName(fri, fri + year + 24 * hour, zone))
+        assertEquals(null, MusicDiary.yearAgo(plays, fri + year + 8 * 24 * hour))
     }
 
     @Test

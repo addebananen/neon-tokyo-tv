@@ -65,6 +65,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import com.lumera.app.youtube.YtPagesKept
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.PlayArrow
 
 /**
@@ -213,6 +214,16 @@ private fun factsOf(page: YtMusicApi.MusicPage): String {
         .distinct().joinToString("  ·  ")
 }
 
+/** Neon Tokyo OS: the page stands with Play lit: its first song's streams are asked for, so Play starts as a card rested on does. */
+@Composable
+private fun WarmFirst(page: YtMusicApi.MusicPage, waiting: Boolean, from: Int = 0) {
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(page.id, waiting, from) {
+        if (waiting) return@LaunchedEffect
+        kotlinx.coroutines.delay(700)
+        page.songs.drop(from).firstOrNull { it.playable }?.let { com.lumera.app.youtube.YtPlayback.warm(it) }
+    }
+}
+
 @Composable
 private fun AlbumPage(
     model: YtModel,
@@ -227,6 +238,19 @@ private fun AlbumPage(
 ) {
     val songsRow = remember(page) { YtRow(page.title, page.songs, null, 0) }
     val (playsId, playsNow) = playsHere()
+    val marks by com.lumera.app.youtube.YtMarks.news.collectAsState()
+    // (Neon Tokyo OS: where it was left, while it isn't what plays now)
+    val markNow = if (!com.lumera.app.os.NeonOs.active) -1 else remember(page, marks, playsId, playsNow) {
+        val m = com.lumera.app.youtube.YtMarks.of(page.id)
+        if (m == null || page.songs.any { it.id == playsId } && playsNow) -1 else page.songs.indexOfFirst { it.id == m.song }
+    }
+    // (the buttons stay as they are while one stands on them: a song paused from a phone took the one
+    // in focus away)
+    var onHead by remember(page.id) { mutableStateOf(false) }
+    val markHeld = remember(page.id) { intArrayOf(markNow) }
+    if (!onHead) markHeld[0] = markNow
+    val markAt = markHeld[0]
+    WarmFirst(page, waiting, markAt.coerceAtLeast(0))
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var busy by remember(page.id) { mutableStateOf(false) }
     // Neon Tokyo OS: with the focus on the page's own buttons the page stands at its top, its cover
@@ -277,13 +301,23 @@ private fun AlbumPage(
                         Spacer(Modifier.height(16.dp))
                         // (the room the cover leaves under the words, so the buttons end on its foot)
                         if (osHead) Spacer(Modifier.weight(1f))
-                        if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TextChip(if (osHead) "Play" else "\u25B6  Play", lit = true, icon = if (osHead) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null, modifier = Modifier.focusRequester(first)) { onPlay(page.songs, false) }
+                        if (page.songs.isNotEmpty()) Row(Modifier.onFocusChanged { onHead = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            // (left partway the last time, it goes on from there first: [YtMarks])
+                            if (markAt > 0) TextChip("Go on from ${markAt + 1}", lit = true, icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow, modifier = Modifier.focusRequester(first)) {
+                                android.util.Log.i("NeonYouTube", "mark: ${page.id} goes on from ${markAt + 1} of ${page.songs.size}")
+                                onPlay(page.songs.drop(markAt), false)
+                            }
+                            TextChip(
+                                if (osHead) "Play" else "\u25B6  Play", lit = markAt <= 0, icon = if (osHead && markAt <= 0) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null,
+                                modifier = if (markAt > 0) Modifier else Modifier.focusRequester(first)
+                            ) { onPlay(page.songs, false) }
                             TextChip("Shuffle") { onPlay(page.songs, true) }
                             // (Neon Tokyo OS: the album's or playlist's own radio, and Save, as YouTube
                             // Music's header has them: function critic round 9 found Play and Shuffle alone)
                             if (com.lumera.app.os.NeonOs.active) {
-                                TextChip("Radio") {
+                                // (with the way on from where it was left, the row is full: the radio is in
+                                // the page's own menu too)
+                                if (markAt <= 0) TextChip("Radio") {
                                     if (busy) return@TextChip
                                     val radio = page.radioId
                                     if (radio == null) { onRadio(page.songs.first()); return@TextChip }
@@ -346,7 +380,7 @@ private fun AlbumPage(
                             // function critic round 6 found no way from an album to who made it)
                             val artistId = page.artistId
                             if (com.lumera.app.os.NeonOs.active && artistId != null && page.artist.isNotBlank()) {
-                                TextChip(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").let { if (it.length > 22) it.take(21).trimEnd() + "\u2026" else it } + "  \u203A") {
+                                TextChip(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").let { val most = if (markAt > 0) 15 else 22; if (it.length > most) it.take(most - 1).trimEnd() + "\u2026" else it } + "  \u203A") {
                                     android.util.Log.i("NeonYouTube", "album ${page.id}: to its artist $artistId")
                                     model.push(com.lumera.app.youtube.YtScreen.MusicPage(artistId, page.artist))
                                 }
@@ -362,7 +396,7 @@ private fun AlbumPage(
                 // (Neon Tokyo OS: the first songs fit under the cover and name, which stay in sight
                 // for them as Apple Music's albums do; run 435's third song had scrolled both away)
                 // (an album's own artist isn't said again under every song: looks critic round 12, m-115)
-                TrackRow(v, i + 1, playing = v.id == playsId, moves = playsNow, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp),
+                TrackRow(v, i + 1, playing = v.id == playsId, moves = playsNow, marked = markAt > 0 && i == markAt, showCover = page.type == YtMusicParse.Type.Playlist, modifier = (if (i < 4) pinTop else Modifier).padding(horizontal = LocalYtGutter.current - 8.dp),
                     hideArtist = com.lumera.app.os.NeonOs.active && page.type == YtMusicParse.Type.Album && v.channel.trim().equals(page.artist.substringBefore(" \u2022 ").substringBefore(" \u00B7 ").trim(), ignoreCase = true)) {
                     open(v, songsRow, true)
                 }
@@ -398,6 +432,7 @@ private fun ArtistPage(
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val songsRow = remember(page) { YtRow("Top songs", page.songs, null, 0) }
     val (playsId, playsNow) = playsHere()
+    WarmFirst(page, waiting)
     val pinScope = androidx.compose.runtime.rememberCoroutineScope()
     val pinTop = Modifier.onFocusChanged { if (it.hasFocus && com.lumera.app.os.NeonOs.active) pinScope.launch { kotlinx.coroutines.delay(20); list.animateScrollToItem(0) } }
     // (Neon Tokyo OS: an artist with a wide picture has it across the top of the page, as Apple
@@ -525,6 +560,7 @@ private fun ArtistPage(
                                     scope.launch {
                                         val ok = com.lumera.app.youtube.YtEngine.subscribe(channel, !was)
                                         android.util.Log.i("NeonYouTube", "artist ${page.id}: ${if (!was) "subscribe" else "unsubscribe"} ${if (ok) "taken" else "not taken"}")
+                                        if (ok) com.lumera.app.youtube.YtNewMusic.mine(page.id, page.title, !was)
                                         if (!ok) { subscribed = was; com.lumera.app.youtube.YtPlayback.say("YouTube didn\u2019t take it, try again") }
                                     }
                                 }
@@ -709,6 +745,8 @@ private fun TrackRow(
     v: YtVideo, number: Int, showCover: Boolean, modifier: Modifier = Modifier, hideArtist: Boolean = false, numbered: Boolean = false,
     /** Neon Tokyo OS: this is the song that plays, and whether it does or stands paused */
     playing: Boolean = false, moves: Boolean = false,
+    /** Neon Tokyo OS: the record was left at this one ([com.lumera.app.youtube.YtMarks]) */
+    marked: Boolean = false,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -774,6 +812,10 @@ private fun TrackRow(
             // album, with the artist's name left out)
             val second = if (hideArtist && numbered) v.subtitle.split(" \u2022 ").map { it.trim() }.filter { it.isNotEmpty() && !it.equals(v.channel, true) }.joinToString("  \u00B7  ") else v.channel.takeIf { !hideArtist }.orEmpty()
             if (second.isNotBlank()) CutText(second, style = Yt.body(12.sp, ink(Color.White.copy(alpha = 0.6f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (marked) {
+            Spacer(Modifier.width(12.dp))
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Bookmark, "Left here", tint = Yt.Red, modifier = Modifier.size(18.dp))
         }
         // (no empty column where YouTube Music gives no length)
         if (v.durationMs > 0 || !numbered) {

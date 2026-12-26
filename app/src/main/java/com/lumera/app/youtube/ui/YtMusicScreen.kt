@@ -484,7 +484,13 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                                     if (on != null && said != value) android.util.Log.i("NeonYouTube", "record of ${v.id}: ${on.id}, song $said")
                                     value = said
                                 }
-                                val named = record?.takeIf { artist.length + it.length <= 48 }
+                                // (a long album name is cut, its year first, rather than left out: critic
+                                // of an evening with music, round 2)
+                                val named = record?.let { r ->
+                                    val room = 48 - artist.length
+                                    val bare = r.substringBeforeLast("  \u00B7  ")
+                                    if (r.length <= room) r else if (bare.length <= room) bare else if (room >= 14) bare.take(room - 1).trimEnd(' ', ',', '(', '-', ':') + "\u2026" else null
+                                }
                                 val said = listOfNotNull(named, nth?.takeIf { artist.length + (named?.length ?: 0) <= 50 }).joinToString("  \u00B7  ")
                                 if (said.isNotEmpty() && now.problem == null && face.guest == null)
                                     Text("  \u00B7  $said", style = Yt.body(16.sp, Color.White.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
@@ -1670,14 +1676,31 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
     // line, m-123/m-127; the dots are the list's first item, so the lines count from 1)
     val intro = NeonOs.active && lyrics.synced
     val off = if (intro) 1 else 0
-    LaunchedEffect(current, handAt) {
-        if (current < 0) return@LaunchedEffect
+    // (Neon Tokyo OS: Up and Down go from line to line, the one stood on lit with its time under the
+    // words, and OK plays from it; four seconds later the words follow the song again. They scrolled
+    // past by the screenful, and OK jumped to whichever line happened to lie at the top; critic of an
+    // evening with music, round 2)
+    var hand by remember(lyrics) { mutableStateOf<Int?>(null) }
+    fun step(by: Int): Boolean {
+        var to = (hand ?: current) + by
+        while (to in lines.indices && lyricGap(lines[to].text)) to += by
+        // (up from the first line is up to the tabs)
+        if (to < 0) { hand = null; handAt = 0L; return false }
+        handAt = System.currentTimeMillis()
+        if (to <= lines.lastIndex) { hand = to; android.util.Log.i("NeonYouTube", "words: on line ${to + 1} of ${lines.size}") }
+        return true
+    }
+    LaunchedEffect(current, handAt, hand) {
+        val on = hand
+        if (on != null) list.animateScrollToItem(on + off)
+        else if (current < 0) { if (intro) list.animateScrollToItem(0); return@LaunchedEffect }
         val wait = handAt + 4_000 - System.currentTimeMillis()
         if (wait > 0) delay(wait)
-        list.animateScrollToItem(current + off)
+        if (on != null) hand = null else list.animateScrollToItem(current + off)
     }
     val ring by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "ring")
     val introTop by androidx.compose.animation.core.animateDpAsState(if (intro && current < 0) 12.dp else 96.dp, tween(700), label = "introTop")
+    if (NeonOs.active) androidx.activity.compose.BackHandler(enabled = focused && hand != null) { hand = null; handAt = 0L }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
             state = list,
@@ -1714,12 +1737,13 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                 .drawBehind {
                     if (ring > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = CornerRadius(18.dp.toPx()), alpha = 0.35f * ring, style = Stroke(1.5.dp.toPx()))
                 }
-                .onFocusChanged { focused = it.isFocused }
+                .onFocusChanged { focused = it.isFocused; if (!it.isFocused) hand = null }
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
                         Key.DirectionDown, Key.DirectionUp -> {
                             val down = e.key == Key.DirectionDown
+                            if (intro) return@onPreviewKeyEvent step(if (down) 1 else -1)
                             // at the top, Up goes back to the tabs
                             if (!down && list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) return@onPreviewKeyEvent false
                             handAt = System.currentTimeMillis()
@@ -1728,6 +1752,13 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                         }
                         Key.DirectionCenter, Key.Enter -> {
                             if (!lyrics.synced) return@onPreviewKeyEvent false
+                            if (intro) {
+                                // (with none stood on, the line being sung is: what OK does shows before it does it)
+                                val on = hand
+                                if (on == null) step(if (current < 0 || lyricGap(lines[current].text)) 1 else 0)
+                                else { android.util.Log.i("NeonYouTube", "words: plays from line ${on + 1}"); onSeek(lines[on].atMs); hand = null; handAt = 0L }
+                                return@onPreviewKeyEvent true
+                            }
                             // the first line fully in view: what the eye is on after scrolling by hand
                             val i = list.layoutInfo.visibleItemsInfo.firstOrNull { it.offset >= 0 }?.index ?: return@onPreviewKeyEvent false
                             lines.getOrNull(i - off)?.let { onSeek(it.atMs); handAt = 0L }
@@ -1747,7 +1778,9 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
                 // come do: run 395 lit them all at once)
                 // (and the first line a step brighter while the dots breathe, so the words read in
                 // order, never one flat grey: whole-OS critic round 55, m-124/127/128)
-                LyricLine(line.text, lyrics.synced, {
+                LyricLine(line.text, lyrics.synced, marked = { hand == i }, light = {
+                    // (the line stood on is the lit one, the one being sung a step behind it)
+                    if (hand != null) (if (i == hand) 1f else if (i == current) 0.6f else 0.3f) else
                     // (Neon Tokyo OS: before the first sung line the dots are the lit line, the first
                     // words only a step ahead of the rest: looks critic round 31 found the dots grey
                     // while the next line glowed, m-143)
@@ -1761,7 +1794,9 @@ private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long
         // (Neon Tokyo OS: the credit apart from the words, a hairline over it, so the last line's
         // fade ends before it: looks critic round 25 read the two run together)
         if (NeonOs.active) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.10f)))
-        Text(osEn("Text: ${lyrics.source}", "Lyrics: ${lyrics.source}"), style = Yt.body(11.sp, Yt.Muted), modifier = Modifier.padding(top = if (NeonOs.active) 8.dp else 6.dp, start = if (NeonOs.active) 16.dp else 6.dp))
+        // (and what the remote does with them, while it is on them)
+        val said = if (!intro || !focused) "" else hand?.let { "OK plays from ${formatDuration(lines[it].atMs.coerceAtLeast(1_000L))}" } ?: "Up and down pick a line to play from"
+        Text(if (said.isNotEmpty()) said else osEn("Text: ${lyrics.source}", "Lyrics: ${lyrics.source}"), style = Yt.body(if (said.isNotEmpty()) 12.sp else 11.sp, if (hand != null && said.isNotEmpty()) Yt.Text else Yt.Muted), modifier = Modifier.padding(top = if (NeonOs.active) 8.dp else 6.dp, start = if (NeonOs.active) 16.dp else 6.dp))
     }
 }
 
@@ -1800,8 +1835,10 @@ internal fun lyricGap(text: String): Boolean =
     text.isBlank() || (NeonOs.active && text.all { it.isWhitespace() || it in "\u266A\u266B\u266C\u2669\u2026.\u00B7" })
 
 @Composable
-private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
-    val shown by animateFloatAsState(light(), tween(360), label = "line")
+private fun LyricLine(text: String, synced: Boolean, marked: () -> Boolean = { false }, light: () -> Float) {
+    val here = marked()
+    val shown by animateFloatAsState(light(), tween(if (here) 140 else 360), label = "line")
+    val plate by animateFloatAsState(if (here) 1f else 0f, tween(140), label = "plate")
     if (lyricGap(text)) {
         // a pause in the singing
         // (Neon Tokyo OS: white, so a pause being sung lights as a line does: run 527's current
@@ -1838,6 +1875,10 @@ private fun LyricLine(text: String, synced: Boolean, light: () -> Float) {
         style = if (NeonOs.active) style.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else style,
         modifier = Modifier
             .fillMaxWidth()
+            // (a soft plate under the line the remote stands on, out into the pane's own margin)
+            .drawBehind {
+                if (plate > 0.01f) drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(-12.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(size.width + 24.dp.toPx(), size.height), CornerRadius(12.dp.toPx()), alpha = 0.14f * plate)
+            }
             .padding(vertical = if (synced) 7.dp else 3.dp)
             .graphicsLayer {
                 alpha = shown
@@ -2023,7 +2064,8 @@ private fun QueueList(
                     Spacer(Modifier.width(8.dp))
                     // (as the radio is made: from the song playing as the queue runs short, never
                     // promised from the queue's last song; function critic round 41)
-                    Text("A radio like what\u2019s playing", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val leans by com.lumera.app.youtube.YtPlayback.radioLeans.collectAsState()
+                    Text("A radio like what\u2019s playing" + if (YtParty.info.collectAsState().value != null) "" else leans.said, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -2083,7 +2125,11 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
         // Neon Tokyo OS: the song and who sings it, as a music app names them, not the upload's
         // title and channel ("Queen – Bohemian Rhapsody (Official Video)" by "Queen Official":
         // Bohemian Rhapsody, Queen; round 22 saw the raw titles in the queue)
-        val song = if (NeonOs.active) remember(v.id, v.title, v.channel) { com.lumera.app.youtube.CoverRules.query(v.title, v.channel) } else null
+        // (a song YouTube Music ties to a record is called what it calls it, whole, its take too)
+        val song = if (NeonOs.active) remember(v.id, v.title, v.channel) {
+            if (v.raw == null && v.channel.isNotBlank() && com.lumera.app.youtube.YtMusicApi.albumOf(v.id) != null) v.channel to v.title
+            else com.lumera.app.youtube.CoverRules.query(v.title, v.channel)
+        } else null
         Column(Modifier.weight(1f)) {
             // Neon Tokyo OS: who sings it, quieter, on a line of its own only when it is known; a
             // title with no such line may take two (round 43: titles cut in the queue)
