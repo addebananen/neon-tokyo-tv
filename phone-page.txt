@@ -1,0 +1,4 @@
+page at http://tv.lan:18082/8g9xd5: secure context false, wake lock false
+keep-awake video playing: true after 376 ms
+page opened again with 101187584 of 253671566 bytes on the TV: the phone shows "40 %  ·  97 MB of 242 MB"
+page ends on "done", TV state {"state":"done","received":253671566,"id":"phone-video.mp4%3A253671566%3A1798283586492","room":5201403904}, 127 s

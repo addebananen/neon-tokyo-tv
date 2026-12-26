@@ -1,0 +1,38 @@
+ACCESSIBILITY MANAGER (dumpsys accessibility)
+
+currentUserId=0
+User state[
+     attributes:{id=0, touchExplorationEnabled=false, serviceHandlesDoubleTap=false, requestMultiFingerGestures=false, displayMagnificationEnabled=false, autoclickEnabled=false, nonInteractiveUiTimeout=0, interactiveUiTimeout=0, installedServiceCount=2}
+     shortcut key:{}
+     button:{}
+     button target:{null}
+     Bound services:{Service[label=Neon Tokyo overlays, feedbackType[FEEDBACK_GENERIC], capabilities=137, eventTypes=TYPE_WINDOW_STATE_CHANGED, notificationTimeout=150, requestA11yBtn=false]}
+     Enabled services:{{com.neontokyo.tv/com.lumera.app.overlay.NeonOverlayService}}
+     Binding services:{}
+     Crashed services:{}]
+12-26 11:46:14.166  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+Starting: Intent { cmp=com.neontokyo.tv/com.lumera.app.control.ControlSetupActivity }
+control gone after 0.0 s more
+control-list gone after 0.0 s more
+--------- beginning of main
+--------- beginning of system
+12-26 11:46:02.100  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:46:14.166  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:46:26.952  3017 29429 I Dumps   : Saved the report to /storage/emulated/0/Android/data/com.neontokyo.tv/files/diagnostics/latest.txt
+--------- beginning of crash
+12-26 11:46:46.502  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:46:48.124  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:46:49.667  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:46:51.235  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:46:53.294  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:46:57.669  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:47:03.190  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:47:04.725  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:47:06.634  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:47:12.169  3017  3017 I NeonOverlay: Connected, chords on, keys on their own thread
+12-26 11:47:16.604  3017  3017 I ControlCenter: open Main, still true, playing null
+12-26 11:47:17.398  3017  3017 I ControlCenter: drawn Main
+12-26 11:47:20.051  3017  3017 I ControlCenter: close Main
+12-26 11:47:22.473  3017  3017 I ControlCenter: open Audio, still true, playing null
+12-26 11:47:23.028  3017  3017 I ControlCenter: drawn Audio
+12-26 11:47:32.955  3017  3017 I ControlCenter: close Eq

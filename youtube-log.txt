@@ -1,0 +1,13 @@
+12-26 10:56:46.864 I/NeonYouTube( 2312): reminders: none left, the look stops
+12-26 11:59:33.631 I/NeonYouTube( 3017): feed rows=9
+12-26 11:59:53.598 I/NeonYouTube( 3017): asking again as another client for mSeXTKI8Dzs (Sign in to confirm you’re not a bot)
+12-26 11:59:55.084 I/NeonYouTube( 3017): asking again as another client for mSeXTKI8Dzs (Sign in to confirm you’re not a bot)
+12-26 11:59:56.603 W/NeonYouTube( 3017): problem mSeXTKI8Dzs: Sign in to confirm you’re not a bot
+12-26 12:00:06.236 I/NeonYouTube( 3017): chunk groups=3 kept=2 items=14
+12-26 12:00:06.356 I/NeonYouTube( 3017): music rows=10 (YouTube Music 0)
+12-26 12:00:16.651 I/NeonYouTube( 3017): asking again as another client for mSeXTKI8Dzs (Sign in to confirm you’re not a bot)
+12-26 12:00:18.262 I/NeonYouTube( 3017): asking again as another client for mSeXTKI8Dzs (Sign in to confirm you’re not a bot)
+12-26 12:00:20.003 W/NeonYouTube( 3017): problem mSeXTKI8Dzs: Sign in to confirm you’re not a bot
+12-26 12:01:45.992 I/NeonYouTube( 3017): asking again as another client for E8gmARGvPlI (Sign in to confirm you’re not a bot)
+12-26 12:01:47.540 I/NeonYouTube( 3017): asking again as another client for E8gmARGvPlI (Sign in to confirm you’re not a bot)
+12-26 12:01:49.127 W/NeonYouTube( 3017): problem E8gmARGvPlI: Sign in to confirm you’re not a bot

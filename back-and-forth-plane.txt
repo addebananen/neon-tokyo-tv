@@ -1,0 +1,25 @@
+--------- beginning of main
+12-26 11:28:15.047  3017  3017 I PlaneSurface: let go
+12-26 11:28:15.100  3017  3017 I PlaneSurface: let go
+--------- beginning of system
+12-26 11:28:18.890  3017  3017 I PlaneSurface: showing 2131755026
+12-26 11:28:25.392  3017  3017 I PlaneSurface: let go
+12-26 11:28:25.542  3017  3017 I PlaneSurface: let go
+12-26 11:28:26.980  3017  3017 I PlaneSurface: let go
+12-26 11:28:27.222  3017  3017 I PlaneSurface: let go
+12-26 11:28:29.490  3017  3017 I PlaneSurface: showing 2131755026
+12-26 11:28:31.497  3017  3017 I PlaneSurface: let go
+12-26 11:28:31.737  3017  3017 I PlaneSurface: let go
+12-26 11:28:36.256  3017  3017 I PlaneSurface: let go
+12-26 11:28:36.508  3017  3017 I PlaneSurface: let go
+12-26 11:28:38.180  3017  3017 I PlaneSurface: showing 2131755026
+12-26 11:28:40.478  3017  3017 I PlaneSurface: let go
+12-26 11:28:40.656  3017  3017 I PlaneSurface: let go
+12-26 11:28:42.512  3017  3017 I PlaneSurface: let go
+12-26 11:28:42.823  3017  3017 I PlaneSurface: let go
+12-26 11:28:47.353  3017  3017 I PlaneSurface: showing 2131755026
+12-26 11:28:49.763  3017  3017 I PlaneSurface: let go
+12-26 11:28:49.913  3017  3017 I PlaneSurface: let go
+12-26 11:28:51.601  3017  3017 I PlaneSurface: let go
+12-26 11:28:51.733  3017  3017 I PlaneSurface: let go
+12-26 11:28:53.538  3017  3017 I PlaneSurface: showing 2131755026

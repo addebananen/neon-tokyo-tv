@@ -1,0 +1,9 @@
+--------- beginning of main
+12-26 11:29:46.269  3017  3017 I PlaneSurface: let go
+12-26 11:29:46.607  3017  3017 I PlaneSurface: let go
+--------- beginning of system
+12-26 11:29:49.450  3017 21419 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+12-26 11:29:50.048  3017 21418 I NeonGlass: NeonGlass running (set up in 747 ms, the film waited 750 ms, off the main thread)
+12-26 11:30:00.003  3017 21419 I NeonGlass: surface 1920x1080
+12-26 11:30:01.008  3017 21419 I NeonGlass: first frame on the surface (relit false)
+12-26 11:30:01.245  3017  3017 I PlaneSurface: showing 2131755026 (the glass drew it after 50 ms)

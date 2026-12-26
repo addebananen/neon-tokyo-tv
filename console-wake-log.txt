@@ -1,0 +1,1 @@
+12-26 11:39:02.161  3017  3017 I ConsoleWake: card up: Switch 2 is on, Play has the focus
