@@ -1,0 +1,31 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/5hr52"}
+12-26 11:56:42.855  3034  3034 I WatchMatch: sheet: open http://10.0.2.15:8111/5hr52
+12-26 11:57:36.773  3034  3034 I WatchMatch: mood Comedy
+12-26 11:57:36.991  3034 12424 I WatchMatch: pile: 100 (movie, Comedy)
+12-26 11:57:37.100  3034 12852 I WatchMatch: from the film app's Home rows: 28, 10 new in the pile
+pile starts: tt11995650 tt0314331 tt0319343 tt37969426
+  I Play Rocky 2026 ['Biography', 'Drama'] 
+  Love Actually 2003 ['Comedy', 'Drama', 'Romance'] 7.5
+  Elf 2003 ['Adventure', 'Comedy', 'Family'] 7.1
+  The Muppet Show 2026 ['Comedy', 'Family', 'Music'] 8.0
+poster through the box: 200 161188
+undo gave back: tt0319343
+match for the phones: Elf
+{"ok":true}
+--------- beginning of main
+12-26 11:58:25.084  3034  3034 I HandoffOpen: page of tt0319343 (movie) opened
+12-26 11:58:27.349  3034  3034 I HandoffOpen: page of tt0319343 shown (was menu)
+12-26 11:57:36.991  3034 12424 I WatchMatch: pile: 100 (movie, Comedy)
+12-26 11:57:37.100  3034 12852 I WatchMatch: from the film app's Home rows: 28, 10 new in the pile
+12-26 11:57:56.857  3034 12971 I WatchMatch: page opened
+12-26 11:57:56.891  3034 12973 I WatchMatch: Adrian joined (1 in the room)
+12-26 11:57:56.961  3034 12978 I WatchMatch: Sara joined (2 in the room)
+12-26 11:57:57.023  3034 12980 I WatchMatch: Mia joined (3 in the room)
+12-26 11:58:04.100  3034  3034 I WatchMatch: sheet: 3 phones, 7 swiped, 2 close
+12-26 11:58:06.142  3034  3034 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+12-26 11:58:12.680  3034 13066 I WatchMatch: a swipe taken back
+12-26 11:58:12.737  3034 13067 I WatchMatch: match: Elf (tt0319343)
+12-26 11:58:15.484  3034  3034 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+12-26 11:58:15.486  3034  3034 I WatchMatch: match drawn Elf
+12-26 11:58:25.075  3034  3034 I WatchMatch: open Elf on the TV
+12-26 11:58:25.518  3034  3034 I WatchMatch: sheet: closed

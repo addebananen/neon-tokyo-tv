@@ -1,0 +1,8 @@
+sample base pss=325500 java=26850 native=176915 graphics=0 threads=176 fds=557 activities=3 leaked=0 strict=28/30 stalls=0
+sample round1 pss=308390 java=32028 native=138721 graphics=0 threads=116 fds=585 activities=2 leaked=0 strict=34/36 stalls=0
+sample round2 pss=303388 java=31958 native=125534 graphics=0 threads=114 fds=620 activities=2 leaked=0 strict=36/41 stalls=0
+sample rebuilt pss=306174 java=32559 native=124407 graphics=0 threads=113 fds=615 activities=3 leaked=0 strict=36/44 stalls=0
+sample round3 pss=285018 java=33423 native=96640 graphics=0 threads=112 fds=637 activities=2 leaked=0 strict=36/44 stalls=0
+sample round4 pss=319211 java=33399 native=129751 graphics=0 threads=116 fds=672 activities=2 leaked=0 strict=36/47 stalls=0
+sample round5 pss=303303 java=32789 native=107045 graphics=0 threads=111 fds=662 activities=2 leaked=0 strict=39/53 stalls=0
+sample round6 pss=301236 java=33810 native=97470 graphics=0 threads=109 fds=645 activities=2 leaked=0 strict=39/56 stalls=0

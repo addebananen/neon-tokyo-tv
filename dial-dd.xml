@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0">
+  <specVersion><major>1</major><minor>0</minor></specVersion>
+  <device>
+    <deviceType>urn:dial-multiscreen-org:device:dial:1</deviceType>
+    <friendlyName>Neon Tokyo</friendlyName>
+    <manufacturer>Neon Tokyo</manufacturer>
+    <modelName>Android SDK built for x86_64</modelName>
+    <UDN>uuid:1eae8dac-89f7-4dca-836f-82750a3c11b4</UDN>
+  </device>
+</root>
