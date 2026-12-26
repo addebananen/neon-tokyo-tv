@@ -79,11 +79,15 @@ internal object GameCapture {
         })
     }
 
-    /** All but black, as a protected picture comes out (a few points across it are enough). */
+    /**
+     * Black through and through, as a protected picture comes out (a few points across it are
+     * enough): pure black only, so a dark cave or a night scene is kept (function critic 12 found
+     * dark frames thrown away as "protected").
+     */
     private fun black(pic: Bitmap): Boolean {
         for (y in 1..7) for (x in 1..11) {
             val c = pic.getPixel(pic.width * x / 12, pic.height * y / 8)
-            if (((c shr 16) and 255) + ((c shr 8) and 255) + (c and 255) > 24) return false
+            if (((c shr 16) and 255) + ((c shr 8) and 255) + (c and 255) > 0) return false
         }
         return true
     }

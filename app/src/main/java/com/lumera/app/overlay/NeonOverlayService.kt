@@ -477,7 +477,7 @@ class NeonOverlayService : AccessibilityService() {
                     keyHandler.postDelayed(guideHeld, GUIDE_HOLD_MS)
                     // A game streamed from elsewhere has its own guide on this button (Steam's),
                     // as has any game whose options give the button back to it
-                    if (!com.lumera.app.os.OsGames.barFor(this, game)) return false
+                    if (!com.lumera.app.os.OsGames.barFor(this, game)) { guideToGame = true; return false }
                     // Any other game: a short press brings the game bar down as it is let go
                     guideBar = true
                     return true
@@ -488,6 +488,9 @@ class NeonOverlayService : AccessibilityService() {
             }
             if (event.action == KeyEvent.ACTION_UP) {
                 keyHandler.removeCallbacks(guideHeld)
+                // (its press went to the game, a PC's stream: so does its let-go, held or not, or
+                // the PC saw Guide held down for good; function critic 12)
+                if (guideToGame) { guideToGame = false; guideFired = false; return false }
                 if (guideBar) {
                     guideBar = false
                     val fired = guideFired
@@ -509,7 +512,8 @@ class NeonOverlayService : AccessibilityService() {
         // own menu (function critic round 2). A controller's buttons stay the game's.
         if (code == KeyEvent.KEYCODE_BACK && com.lumera.app.os.NeonOs.active && !fromPad(event)) {
             val game = com.lumera.app.os.OsGames.inFront
-            if (game != null && com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" && (control?.engaged != true)) {
+            // (and over Dolphin: Back there opened Dolphin's own menu; function critic 12)
+            if (game != null && (com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" || game == com.lumera.app.os.RetroLibrary.DOLPHIN) && (control?.engaged != true)) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     backToMenu = true
                     return true
@@ -881,6 +885,8 @@ class NeonOverlayService : AccessibilityService() {
     @Volatile private var guideDown = false
     /** Held in a game long enough to leave it: the rest of the press is ours. */
     @Volatile private var guideFired = false
+    /** The Guide's press went on to the game (a stream with a guide of its own): its let-go goes too. */
+    @Volatile private var guideToGame = false
     private val guideHeld = Runnable {
         guideFired = true
         // (a classic game kept where it is first, its own save written: function critic 9)
@@ -917,7 +923,10 @@ class NeonOverlayService : AccessibilityService() {
         handler.postDelayed({
             if (com.lumera.app.os.OsGames.inFront != game || gameBar?.isOpen == true || padsNow() >= before) return@postDelayed
             android.util.Log.i(TAG, "a controller dropped over $game: the game menu, paused")
-            openGameBar(game, -1, idleMs = GameBar.HELD_MAX_MS, why = "Controller disconnected")
+            // (held open long only over a game that stands still under it, RetroArch's or Dolphin's:
+            // over an app game that plays on, the menu goes by itself as ever; function critic 12)
+            val stands = com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch" || game == com.lumera.app.os.RetroLibrary.DOLPHIN
+            openGameBar(game, -1, idleMs = if (stands) GameBar.HELD_MAX_MS else GameBar.IDLE_MS, why = "Controller disconnected")
         }, 1_500L)
     }
 

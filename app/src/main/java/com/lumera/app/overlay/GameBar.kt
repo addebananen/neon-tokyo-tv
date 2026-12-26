@@ -316,7 +316,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         if (isOpen) android.util.Log.i("GameBar", "closed")
         // (the time the game stood still under the menu isn't play: function critic 11 found it
         // counted in "Played … this week")
-        if (isOpen && openedAt > 0L && (retro.value != null || frozen != null)) {
+        if (isOpen && openedAt > 0L && (retro.value != null || heldStill.value)) {
             OsGames.pausedMs += (SystemClock.uptimeMillis() - openedAt).coerceAtLeast(0L)
         }
         main.removeCallbacks(holdStill)
@@ -465,7 +465,9 @@ internal class GameBar(private val context: Context, private val actions: Action
                     if (!slot.empty && asked.value != "slot:${slot.slot}") { asked.value = "slot:${slot.slot}"; return }
                     saveInto(slot.slot)
                 }
-                SlotsFor.Load -> if (!slot.empty) loadFrom(slot.slot)
+                // (an empty-looking slot too: loadFrom asks the box and says "Nothing saved" if so,
+                // where before OK did nothing and said nothing; function critic 12)
+                SlotsFor.Load -> loadFrom(slot.slot)
                 null -> Unit
             }
             return
@@ -711,12 +713,18 @@ internal class GameBar(private val context: Context, private val actions: Action
      */
     private fun quickLoadAsked() {
         val list = menuSlots()
-        if (slotsFor.value == SlotsFor.Load && focus.value.slots && list.getOrNull(focus.value.index)?.slot == 0) {
+        val on = list.getOrNull(focus.value.index)?.slot
+        // (the second press counted even before the slots' pictures are read: the focus is on the
+        // quick save from the first; function critic 12 found a quick second L2 opening them again)
+        if (slotsFor.value == SlotsFor.Load && focus.value.slots && (on == 0 || (on == null && quickAsked))) {
+            quickAsked = false
             loadFrom(0)
             return
         }
         slotsFor.value = SlotsFor.Load
         asked.value = null
+        quickAsked = true
+        focus.value = Focus(true, list.indexOfFirst { it.slot == 0 }.coerceAtLeast(0))
         readSlots {
             val q = menuSlots().indexOfFirst { it.slot == 0 }
             focus.value = Focus(true, if (q >= 0) q else slotStart())
@@ -724,8 +732,12 @@ internal class GameBar(private val context: Context, private val actions: Action
         android.util.Log.i("GameBar", "slots: load, on the quick save (L2 again loads it)")
     }
 
+    /** L2 has opened the saves on the quick save: a second L2 loads it. */
+    private var quickAsked = false
+
     private fun openSlots(kind: SlotsFor) {
         slotsFor.value = kind
+        quickAsked = false
         asked.value = null
         readSlots { focus.value = Focus(true, slotStart()) }
         android.util.Log.i("GameBar", "slots: ${kind.name.lowercase()}")
@@ -921,8 +933,6 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     companion object {
         private const val VOLUME_HOLD_MS = 3_000L
-        /** How long after the menu shows Dolphin is held still: its loss of focus taken in first. */
-        private const val FREEZE_AFTER_MS = 450L
         /** RetroArch's commands one after another on one thread, in the order they were asked (pause, then save, never the other way round). */
         private val retroLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "retro-lane").apply { isDaemon = true } }
         /** Quitting an app game, on a lane of its own (never ahead of RetroArch's commands). */
@@ -1462,7 +1472,7 @@ private fun Hints(m: MenuState) {
         // (a Nintendo-style 8BitDo, Pro 2 or SN30, is printed L1/R1 and L2/R2 as a DualSense is,
         // not LB/RB and LT/RT; function critic 10)
         val numbered = ps || n
-        if (m.retro != null) PillHint(if (numbered) "L2  R2" else "LT  RT", "Quick load and save", ::textOf)
+        if (m.retro != null) PillHint(if (numbered) "L2  R2" else "LT  RT", "Load (twice) and save", ::textOf)
         PillHint(if (numbered) "L1  R1" else "LB  RB", "Volume", ::textOf)
         PillHint(if (ps) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", ::textOf)
     }
