@@ -1451,6 +1451,8 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_sear
 sleep 9
 yshot ytm-search
 yt_log | grep -E "search shelves: " | tail -n 1 >> "$OUT/yt-search.txt" 2>&1 || true
+adb logcat -d -s NeonYtMusic:I | grep -E "search 'queen': " | tail -n 1 >> "$OUT/yt-search.txt" 2>&1 || true
+grep -qE "search shelves: Top result" "$OUT/yt-search.txt" || echo "::warning::The band searched for by its name did not stand first ($(grep -E "shelves|'queen': " "$OUT/yt-search.txt" | cut -c40-260 | tr '\n' ' '))"
 grep -qE "search shelves: .*Albums" "$OUT/yt-search.txt" || echo "::warning::YouTube Music's answer did not stand in its own shelves"
 # Shorts in the menu down the left (started afresh on Home): the menu opens on Home, Down is
 # Shorts, OK goes straight into the Shorts player as YouTube's TV app does
@@ -2119,8 +2121,10 @@ for i in 1 2 3 4 5 6; do sleep 1; [ "$(yt_log | grep -c "sleep line: " || true)"
 # left the line for the queue; run 799)
 sl=$(yt_log | grep -oE "sleep line: [-0-9,]+" | tail -n 1 | sed 's/,$//' | tr ',' '\n' | wc -l || true)
 for i in $(seq 3 "${sl:-6}"); do key DPAD_RIGHT; sleep 0.3; done
-key DPAD_CENTER; sleep 1
-yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer was not put off from its line"
+yshot ytm-sleep-off
+key DPAD_CENTER
+for i in 1 2 3 4; do sleep 1; yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" && break; done
+yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer was not put off from its line ($sl choices: $(yt_log | grep -oE "sleep (line|timer): .*" | tail -n 4 | tr '\n' '|'))"
 yts --ez bedtime false; sleep 1
 yt_log | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
 # Step 6: a party with three guests (their phones' messages handed to the TV by a hook, as if they

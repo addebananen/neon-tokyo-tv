@@ -462,12 +462,18 @@ object YtMusicApi {
                 return@coroutineScope null
             }
             val rows = root?.let { rowsOf(YtMusicParse.shelves(it)) }.orEmpty().toMutableList()
+            // (Neon Tokyo OS: the top result comes in a shelf with no name as well, some of the times: a
+            // band searched for by its name stood under other artists' songs; run 805, m-127)
+            if (com.lumera.app.os.NeonOs.active && rows.none { it.title == TOP }) {
+                val i = rows.indexOfFirst { it.title == NAMELESS && it.items.size <= 6 }
+                if (i >= 0) rows.add(0, rows.removeAt(i).copy(title = TOP))
+            }
             val songs = songsRoot?.let { r -> rowsOf(YtMusicParse.shelves(r)).flatMap { it.items } }.orEmpty()
                 .filter { it.kind == YtVideo.Kind.Music }.distinctBy { it.id }.take(24)
             val at = rows.indexOfFirst { it.title == "Songs" }
             if (songs.size > (rows.getOrNull(at)?.items?.size ?: 0)) {
                 val row = YtRow("Songs", songs, null, 0)
-                if (at >= 0) rows[at] = row else rows.add(if (rows.firstOrNull()?.title == "Top result") 1 else 0, row)
+                if (at >= 0) rows[at] = row else rows.add(if (rows.firstOrNull()?.title == TOP) 1 else 0, row)
             }
             Log.i(TAG, "search '$query': ${rows.joinToString { r -> "${r.title} ${r.items.size}" }}")
             rows
@@ -576,9 +582,13 @@ object YtMusicApi {
 
     // ── Reading into the app's cards ──────────────────────────────────────────────────
 
+    /** What a shelf that comes with no name is called, and what a search's own best answer is. */
+    private const val NAMELESS = "YouTube Music"
+    private const val TOP = "Top result"
+
     private fun rowsOf(shelves: List<YtMusicParse.Shelf>): List<YtRow> = shelves.mapNotNull { s ->
         val items = s.items.mapNotNull { videoOf(it) }.distinctBy { it.key }
-        if (items.isEmpty()) null else YtRow(s.title.ifBlank { "YouTube Music" }, items, null, 0)
+        if (items.isEmpty()) null else YtRow(s.title.ifBlank { NAMELESS }, items, null, 0)
     }
 
     private fun videoOf(item: YtMusicParse.Item): YtVideo? {
