@@ -1,0 +1,2 @@
+12-26 10:36:25.413  2785  2785 I NeonLive: teams: follow Luleå, 2 reminders
+12-26 10:36:54.593  2785  2785 I NeonLive: teams: stop Luleå, 2 reminders off

@@ -1,0 +1,2 @@
+12-26 10:39:46.158  2785  2785 I OsSearch: channels: News 24
+12-26 10:39:46.161  2785  2785 I OsSearch: programmes: News at Eight 10:15 on News 24, Sport News 12:45 on Nordic Sport, Night News 14:15 on News 24

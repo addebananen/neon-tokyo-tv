@@ -1,0 +1,79 @@
+--------- beginning of main
+--------- beginning of system
+12-26 10:12:36.421  2375  2375 W NeonHealth: the fault watch begins
+12-26 10:17:39.250  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:18:11.541  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:20:57.072  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:21:23.845  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:21:39.863  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:21:53.828  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:24:30.437  2785  2916 W NeonHealth: STALL 22960 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:433)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:658)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.view.ViewRootImpl.draw(ViewRootImpl.java:4101)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:3828)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3099)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:1952)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8184)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:972)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:796)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:731)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:957)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.os.Looper.loop(Looper.java:223)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7656)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:592)
+12-26 10:24:30.437  2785  2916 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:947)
+12-26 10:24:37.087  2785  2916 W NeonHealth: STALL 5649 ms (seen 2 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:433)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:658)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.view.ViewRootImpl.draw(ViewRootImpl.java:4101)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:3828)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3099)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:1952)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8184)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:972)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:796)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:731)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:957)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.os.Looper.loop(Looper.java:223)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7656)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:592)
+12-26 10:24:37.087  2785  2916 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:947)
+12-26 10:26:46.135  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:27:26.967  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:27:55.611  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:29:45.780  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:29:54.027  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:29:57.643  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:30:08.964  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:30:37.031  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:30:52.715  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:31:48.862  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:32:22.530  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:32:55.038  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:33:10.299  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:34:38.052  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:34:49.566  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:35:02.259  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:35:33.764  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:36:11.626  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:36:28.018  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:36:58.011  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:37:18.797  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:37:39.397  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:37:56.879  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:38:24.594  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:39:07.062  2785  2785 I NeonFocus: a sheet's keys are guarded
+12-26 10:40:16.696  2785  2785 I NeonFocus: a sheet's keys are guarded
+--------- beginning of main
+12-26 10:54:39.418  2785  2785 I NeonFocus: a sheet's keys are guarded
+--------- beginning of system
+12-26 10:57:02.631 10899 10899 W NeonHealth: the fault watch ends

@@ -1,0 +1,6 @@
+12-26 10:36:33.048  4609  4609 I NeonYouTube: explore: News 2 rows of 4
+12-26 10:36:33.048  4609  4609 I NeonYouTube: explore: Sports 3 rows of 4
+12-26 10:36:34.852  4609  4609 I NeonYouTube: explore: Gaming given a second row from a search
+12-26 10:36:34.852  4609  4609 I NeonYouTube: explore: Gaming 2 rows of 2
+12-26 10:36:34.852  4609  4609 I NeonYouTube: explore: Music 1 rows of 4
+12-26 10:37:12.444  4609  4609 I NeonYouTube: Nature, Long: 20

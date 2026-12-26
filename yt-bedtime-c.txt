@@ -1,0 +1,6 @@
+12-26 10:34:28.916  1139  1139 I NeonYouTube: sleep timer: 15 min
+12-26 10:34:31.852  1139  1139 I NeonYouTube: sleep timer: 30 min
+12-26 10:34:33.473  1139  1139 I NeonYouTube: sleep timer: 45 min
+12-26 10:34:35.089  1139  1139 I NeonYouTube: sleep timer: 60 min
+12-26 10:34:36.711  1139  1139 I NeonYouTube: sleep timer: end of this song
+12-26 10:34:38.322  1139  1139 I NeonYouTube: sleep timer: off

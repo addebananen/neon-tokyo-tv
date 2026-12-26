@@ -1,0 +1,7 @@
+12-26 10:55:29.151  2785  2785 I NeonMoments: corner film: into the corner
+12-26 10:55:29.584  2785  2785 I NeonMoments: corner film: playing in the corner (Tokyo Nights)
+12-26 10:56:21.418  2785  2785 I NeonMoments: corner film: full screen
+12-26 10:56:40.302  2785  2785 I NeonMoments: corner film: into the corner
+12-26 10:56:40.583  2785  2785 I NeonMoments: corner film: playing in the corner (Tokyo Nights)
+12-26 10:56:46.173  2785  2785 I NeonMoments: corner film: stopped (Back held)
+12-26 10:56:46.173  2785  2785 I NeonMoments: corner film: notice stopped at 1:12

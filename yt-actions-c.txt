@@ -1,0 +1,8 @@
+12-26 10:13:46.490  2850  2850 I NeonYouTube: card menu: Video OnmDQHVuiEs (Card)
+12-26 10:13:46.711  2850  2850 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend Popcorn|Go to Popcorn|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share
+12-26 10:13:49.722  2850  2850 I NeonYouTube: card menu: closed by Back
+12-26 10:13:55.108  2850  2850 I NeonYouTube: up next: 2 other take(s) of dQw4w9WgXcQ moved back
+12-26 10:18:15.529  2850  2850 I NeonYouTube: comments: 20 so far
+12-26 10:22:19.160  2850  2850 I NeonYouTube: up next in 9 s, over the video's end: Hc9seZ0W8Ug
+12-26 10:22:33.482  2850  2850 I NeonYouTube: up next: playing Hc9seZ0W8Ug
+12-26 10:22:34.640  2850  2850 I NeonYouTube: up next: 1 other take(s) of Hc9seZ0W8Ug moved back

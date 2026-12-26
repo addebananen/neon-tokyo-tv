@@ -1,0 +1,2 @@
+12-26 10:38:00.886  4609  4609 I NeonYouTube: history: 5 of 5 for "" (All)
+12-26 10:38:06.215  4609  4609 I NeonYouTube: history: 0 of 5 for "the" (All)

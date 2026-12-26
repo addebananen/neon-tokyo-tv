@@ -1,0 +1,3 @@
+12-26 10:35:34.040  2785  2785 I LiveTvPlayer: tuned to Nordic Sport
+12-26 10:35:40.954  2785  2785 I NeonLive: Nordic Sport: the stream ended, asked for again in 1 s
+12-26 10:35:47.819  2785  2785 I NeonLive: Nordic Sport: the stream ended, asked for again in 2 s

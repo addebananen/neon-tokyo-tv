@@ -1,0 +1,11 @@
+12-26 10:13:20.468  2850  3072 I NeonYouTube: home kept on disk: 6 rows, 2 beside them
+12-26 10:20:08.754  2850 14708 I NeonYouTube: home kept on disk: 6 rows, 2 beside them
+12-26 10:24:01.905  2850 10205 I NeonYouTube: home kept on disk: 6 rows, 3 beside them
+12-26 10:24:49.759 22414 22414 I NeonYouTube: home from disk: 6 rows at 10:13, 652 ms after opening
+12-26 10:24:57.674 22414 22491 I NeonYouTube: home kept on disk: 10 rows, 3 beside them
+12-26 10:25:09.571 22414 22491 I NeonYouTube: home kept on disk: 10 rows, 3 beside them
+12-26 10:25:45.991 23311 23311 I NeonYouTube: home from disk: 10 rows at 10:24, 1104 ms after opening
+12-26 10:25:53.392 23311 23333 I NeonYouTube: home kept on disk: 10 rows, 3 beside them
+12-26 10:28:39.291 28204 28204 I NeonYouTube: home from disk: 10 rows at 10:25, 668 ms after opening
+12-26 10:29:07.179 28550 28550 I NeonYouTube: home from disk: 10 rows at 10:25, 926 ms after opening
+12-26 10:29:17.667 28550 28736 I NeonYouTube: home kept on disk: 6 rows, 3 beside them

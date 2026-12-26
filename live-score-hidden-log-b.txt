@@ -1,0 +1,2 @@
+12-26 10:31:37.628  2785  2785 I NeonLive: score: scores hidden
+12-26 10:32:20.394  2785  2785 I NeonLive: score: scores shown

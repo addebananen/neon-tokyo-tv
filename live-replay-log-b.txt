@@ -1,0 +1,4 @@
+12-26 10:28:16.598  2785  2785 I NeonLive: replay: Hockey Live 30 s behind live
+12-26 10:28:18.616  2785  2785 I NeonLive: replay: Hockey Live 60 s behind live
+12-26 10:28:34.843  2785  2785 I NeonLive: replay: Hockey Live 28 s behind live
+12-26 10:28:37.182  2785  2785 I NeonLive: replay: caught up, back to live Hockey Live

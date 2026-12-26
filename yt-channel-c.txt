@@ -1,0 +1,9 @@
+12-26 10:24:09.394  2850  2850 I NeonYouTube: series: the first of LN0ucKNX0hc is O5nskjZ_GoI among 29 of its channel's for "Crash Course Computer Science 1"
+12-26 10:27:39.458 23311 23311 I NeonYouTube: channel UCuAXFkgsw1L7xaCfnd5JJOw: sorts Latest, Popular, Oldest
+12-26 10:27:41.783 23311 23311 W NeonYouTube: focus: nothing had it on channel|UCuAXFkgsw1L7xaCfnd5JJOw, its first now does
+12-26 10:27:41.783 23311 23311 I NeonYouTube: channel Rick Astley: 4.57M subscribers, subscribed=false
+12-26 10:27:50.555 23311 23311 I NeonYouTube: channel UCuAXFkgsw1L7xaCfnd5JJOw: sorted by Oldest: 29 videos
+12-26 10:27:51.894 23311 23311 I NeonYouTube: channel Rick Astley: 4.57M subscribers, subscribed=false
+12-26 10:28:23.435 23311 23311 I NeonYouTube: channel search Rick Astley "never": 29
+12-26 10:28:31.758 23311 23311 I NeonYouTube: channel Rick Astley: 4.57M subscribers, subscribed=false
+12-26 10:27:40.596 23311 23487 I NeonYtMusic: channel UCuAXFkgsw1L7xaCfnd5JJOw: banner from YouTube Music
