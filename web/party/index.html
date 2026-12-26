@@ -56,7 +56,17 @@
     </div>
   </section>
 
+  <!-- The host's phone (the TV lets a guest's phone run the party): volume, new songs, the end -->
+  <section id="host" class="host" hidden>
+    <span class="vol"><button data-do="softer" aria-label="Lägre" data-ta="softer">−</button><span id="volNow" class="volNow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/></svg></span><button data-do="louder" aria-label="Högre" data-ta="louder">+</button></span>
+    <span id="hostAdd" class="seg"><button data-do="open" data-t="aOpen">Öppet</button><button data-do="last" data-t="aLast">Sista rundan</button><button data-do="pause" data-t="aPause">Pausat</button></span>
+    <button class="endBtn" data-do="end" aria-label="Avsluta partyt" data-ta="endBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8"/><path d="M7 6.5a7.5 7.5 0 1 0 10 0"/></svg></button>
+  </section>
+
   <div id="lock" class="lock" hidden data-t="lockBanner">Värden har pausat nya låtar en stund</div>
+
+  <!-- What became of a song of one's own -->
+  <div id="news" class="news" hidden role="status"><span id="newsText"></span><button id="newsFind" class="find" data-t="findOther" hidden>Hitta en annan version</button><button id="newsClose" class="x" aria-label="Stäng" data-ta="close">×</button></div>
 
   <div class="panes">
     <section id="pane-search" class="pane active">
@@ -115,6 +125,26 @@
     <button id="shCancel" class="ghost" data-t="cancel">Avbryt</button>
   </div>
 </div>
+
+<!-- The code: for a friend to scan here, the link to share, one's name, the way out -->
+<div id="invite" class="sheet" hidden>
+  <div class="sheetCard inviteCard">
+    <b class="inTitle" data-t="invite">Bjud in fler</b>
+    <p id="inLede" class="sheetHint"></p>
+    <div id="inQr" class="inQr"></div>
+    <div id="inCode" class="inCode"></div>
+    <button id="inShare" class="primary" data-t="share">Dela länken</button>
+    <form id="inForm" class="inForm" autocomplete="off"><input id="inName" class="field" maxlength="24" aria-label="Ditt namn" data-ta="lblName"><button class="secondary" type="submit" data-t="saveName">Byt namn</button></form>
+    <div class="inFoot"><button id="inLeave" class="ghost" data-t="leaveBtn">Lämna partyt</button><button id="inClose" class="ghost" data-t="close">Stäng</button></div>
+  </div>
+</div>
+
+<!-- The party is over: its songs -->
+<main id="over" class="screen" hidden>
+  <div class="overHead"><span class="jp">パーティー</span><h1 data-t="overTitle">Tack för i kväll!</h1><p id="overLine" class="lede"></p></div>
+  <ul id="overList" class="list"></ul>
+  <div class="overFoot"><button id="overShare" class="primary" data-t="shareList">Dela listan</button><button id="overNew" class="ghost" data-t="newRoom">Gå med i ett annat party</button></div>
+</main>
 
 <div id="toast" class="toast" role="status"></div>
 <div id="offline" class="offline" hidden data-t="connecting">Ansluter…</div>

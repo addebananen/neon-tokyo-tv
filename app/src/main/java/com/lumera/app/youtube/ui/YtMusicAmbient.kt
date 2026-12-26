@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -131,22 +130,11 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             if (com.lumera.app.os.NeonOs.active) RestPicture(artist, if (now.music) now.channel.ifBlank { now.video?.channel.orEmpty() } else "") { t }
         }
             val wide = cover?.contains("ytimg") == true
-            // (Neon Tokyo OS: with the party's card under the words the cover grows a little and
-            // the gaps close up, so the words stand about as tall as the cover beside them: looks
-            // critic round 25 found the block hanging over the cover at both ends, m-139)
-            val partyOn = com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtParty.info.collectAsState().value != null
-            // (a wide picture with the party's card: its foot on the card's foot, as a square one's
-            // is; looks critic round 28 found the frame's foot 102 px over the card's, m-140)
-            Box(Modifier.fillMaxSize().padding(horizontal = 96.dp), contentAlignment = Alignment.CenterStart) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = if (wide && partyOn) Alignment.Bottom else Alignment.CenterVertically) {
-                // (Neon Tokyo OS: with the party's card tighter still, so a sung line on two rows and the
-                // line after it leave the card's foot on the cover's: looks critic round 31 found the
-                // block 16 px past the cover at both ends, m-141)
-                // (and beside a square cover with no party, so two rows of a name and two of each line stand within it)
-                val gap = if (partyOn && !wide) 14.dp else if (partyOn) 20.dp else if (com.lumera.app.os.NeonOs.active && !wide) 16.dp else 28.dp
-                val step = songStep(56.dp)
+            val step = songStep(56.dp)
+            // The sleeve, a square one [square] on a side, a video's own picture [wideBy] across
+            val sleeve: @Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit = { square, wideBy ->
                 androidx.compose.animation.AnimatedContent(
-                    SongFace(video?.id, cover), contentKey = { it.id }, contentAlignment = if (wide && partyOn) Alignment.BottomStart else Alignment.CenterStart,
+                    SongFace(video?.id, cover), contentKey = { it.id }, contentAlignment = Alignment.CenterStart,
                     transitionSpec = { songTurn(step) }, label = "restSleeve",
                     modifier = Modifier
                         .onGloballyPositioned { c -> c.boundsInRoot().let { r -> if (r.width > 1f && r != place) place = r } }
@@ -167,7 +155,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                 val wide = cover?.contains("ytimg") == true
                 Box(
                     Modifier
-                        .size(width = if (wide) 400.dp else if (partyOn) 352.dp else 320.dp, height = if (wide) 225.dp else if (partyOn) 352.dp else 320.dp)
+                        .size(width = if (wide) wideBy else square, height = if (wide) wideBy * 9 / 16 else square)
                         .graphicsLayer {
                             scaleX = breathe; scaleY = breathe
                             shadowElevation = 40.dp.toPx()
@@ -192,14 +180,20 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     AsyncImage(restCover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { if (wide && com.lumera.app.os.NeonOs.active) { scaleX = 1.12f; scaleY = 1.12f } })
                 }
                 }
+            }
+            // (Neon Tokyo OS: a party's night at rest is the room's jukebox: who picked this one, what
+            // comes next and the way in, all to be read from across the room; party critic, 26 Dec)
+            val party = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtParty.info.collectAsState().value else null
+            if (party != null) PartyWall(party, now, words, { night.value }, pos, dur, sleeve)
+            else Box(Modifier.fillMaxSize().padding(horizontal = 96.dp), contentAlignment = Alignment.CenterStart) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // (beside a square cover closer, so two rows of a name and two of each line stand within it)
+                val gap = if (com.lumera.app.os.NeonOs.active && !wide) 16.dp else 28.dp
+                sleeve(320.dp, 400.dp)
                 Spacer(Modifier.width(56.dp))
-                // (Neon Tokyo OS: with the party's card, the words at least as tall as the cover, the
-                // card's foot on the cover's foot and the eyebrow on its top, any room left between the
-                // song's line and the card: looks critic round 26 found the block 12 px over the
-                // cover's top and 17 px under its foot, m-140)
-                // (and with no party beside a square cover, the words as tall as it: what plays on its
+                // (Neon Tokyo OS: beside a square cover, the words as tall as it: what plays on its
                 // top line, the song's line on its foot; looks critic round 45)
-                val tall = com.lumera.app.os.NeonOs.active && !partyOn && !wide
+                val tall = com.lumera.app.os.NeonOs.active && !wide
                 Column(Modifier.weight(1f)
                     // (a pool of night under the words, so a face in the artist's picture never stands in them)
                     .then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
@@ -211,18 +205,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     } else Modifier)
                     // (the words once the page under them is dark: they came in over the lyrics still full
                     // there; looks critic round 46, m-172)
-                    .graphicsLayer { alpha = ((night.value - 0.5f) * 2f).coerceIn(0f, 1f) }.then(if (partyOn && !wide) Modifier.heightIn(min = 352.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min) else if (tall) Modifier.height(320.dp) else Modifier)) {
+                    .graphicsLayer { alpha = ((night.value - 0.5f) * 2f).coerceIn(0f, 1f) }.then(if (tall) Modifier.height(320.dp) else Modifier)) {
                     val by = now.video?.id?.let { now.addedBy[it] }
-                    // (Neon Tokyo OS: a sleep timer running says so at rest too, beside what plays:
-                    // function critic round 15 found it only under Now Playing's bar)
-                    val sleep by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
-                    val sleepWords by androidx.compose.runtime.produceState<String?>(null, sleep) {
-                        val s = sleep ?: run { value = null; return@produceState }
-                        while (true) {
-                            value = if (s.endOfSong) "PAUSES AFTER THIS SONG" else "PAUSES IN ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} MIN"
-                            kotlinx.coroutines.delay(10_000)
-                        }
-                    }
+                    val sleepWords = restSleepWords()
                     Text(
                         (if (by != null) "PICKED BY ${by.uppercase()}" else "NOW PLAYING") + (sleepWords?.let { "  \u00B7  \u263E $it" } ?: ""),
                         style = YtType.eyebrow(12.sp, Color.White.copy(alpha = 0.7f)), maxLines = 1
@@ -234,7 +219,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     val timed = words?.takeIf { it.synced && it.lines.isNotEmpty() }
                     var settled by remember(video?.id) { androidx.compose.runtime.mutableStateOf(false) }
                     androidx.compose.runtime.LaunchedEffect(video?.id) { kotlinx.coroutines.delay(8_000); settled = true }
-                    val sing = com.lumera.app.os.NeonOs.active && timed != null && settled && !partyOn
+                    val sing = com.lumera.app.os.NeonOs.active && timed != null && settled
                     androidx.compose.runtime.LaunchedEffect(sing) { if (sing) android.util.Log.i("NeonYouTube", "rest: the words large") }
                     val name: @Composable (SongFace) -> Unit = { face ->
                         val small = face.small
@@ -312,8 +297,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                     Spacer(Modifier.height(gap))
                     // A fine line for where the song is, read while drawing
                     Box(
-                        // (Neon Tokyo OS: out to the page's right line, where the party's card ends
-                        // too, so the two line up: looks critic round 13, m-129)
+                        // (Neon Tokyo OS: out to the page's right line: looks critic round 13, m-129)
                         Modifier.fillMaxWidth(if (com.lumera.app.os.NeonOs.active) 1f else 0.8f).height(3.dp).drawBehind {
                             val d = dur()
                             val f = if (d > 0) (pos().toFloat() / d).coerceIn(0f, 1f) else 0f
@@ -321,28 +305,34 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                             drawRect(Color.White.copy(alpha = 0.85f), size = size.copy(width = size.width * f))
                         }
                     )
-                    if (com.lumera.app.os.NeonOs.active) {
-                        val party by com.lumera.app.youtube.YtParty.info.collectAsState()
-                        party?.let { p ->
-                            Spacer(Modifier.height(if (partyOn && !wide) 14.dp else 24.dp))
-                            if (partyOn && !wide) Spacer(Modifier.weight(1f))
-                            // (as wide as the song's line over it, the QR at its right end: looks
-                            // critic round 24 found the card stopping short of the line, m-140)
-                            RestPartyCard(p, Modifier.fillMaxWidth())
-                        }
-                    }
                 }
             }
             }
             // A party going on keeps its code on the screen at rest, so a guest who comes late can
             // still join without waking the TV (looks critic round 5: the code went with the buttons)
-            // (Neon Tokyo OS: under the song's line, on the words' own edge, not loose in the corner
-            // under the safe line: looks critic round 19, m-135)
+            // (in Neon Tokyo OS a card of [PartyWall]'s)
             if (!com.lumera.app.os.NeonOs.active) {
                 val party by com.lumera.app.youtube.YtParty.info.collectAsState()
                 party?.let { p -> RestPartyCard(p, Modifier.align(Alignment.BottomEnd).padding(end = 64.dp, bottom = 30.dp)) }
             }
     }
+}
+
+/**
+ * Neon Tokyo OS: a sleep timer running says so at rest too, beside what plays: function critic round
+ * 15 found it only under Now Playing's bar.
+ */
+@Composable
+internal fun restSleepWords(): String? {
+    val sleep by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
+    val words by produceState<String?>(null, sleep) {
+        val s = sleep ?: run { value = null; return@produceState }
+        while (true) {
+            value = if (s.endOfSong) "PAUSES AFTER THIS SONG" else "PAUSES IN ${((s.at - System.currentTimeMillis()).coerceAtLeast(0L) + 59_999L) / 60_000L} MIN"
+            kotlinx.coroutines.delay(10_000)
+        }
+    }
+    return words
 }
 
 /** Neon Tokyo OS: the line being sung, large, and the two after it, for the resting screen. */
@@ -451,7 +441,7 @@ private fun RestPicture(artist: String?, name: String, t: () -> Float) {
     }
 }
 
-/** A party's code and QR at rest, for a guest who comes late. */
+/** A party's code and QR at rest, for a guest who comes late (the Google TV app's; the OS has [PartyWall]). */
 @Composable
 private fun RestPartyCard(p: com.lumera.app.youtube.YtParty.Info, modifier: Modifier) {
     // (with the QR a late guest scans, as the party's card has it: looks critic round 7
@@ -466,7 +456,7 @@ private fun RestPartyCard(p: com.lumera.app.youtube.YtParty.Info, modifier: Modi
     ) {
         androidx.compose.foundation.layout.Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (p.online) (if (com.lumera.app.os.NeonOs.active) Color(0xFF3EF0FF) else Color(0xFF3DFFA8)) else Yt.Sun))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (p.online) Color(0xFF3DFFA8) else Yt.Sun))
                 Spacer(Modifier.width(10.dp))
                 Text("JOIN THE PARTY", style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.7f)))
             }
@@ -475,10 +465,7 @@ private fun RestPartyCard(p: com.lumera.app.youtube.YtParty.Info, modifier: Modi
         }
         if (qr != null) {
             Spacer(Modifier.width(14.dp))
-            if (com.lumera.app.os.NeonOs.active) Spacer(Modifier.weight(1f))
-            // (scannable from a sofa: 64 dp was the smallest QR in the OS, under the party card's;
-            // looks critic round 23 asked for one at least as big, m-139)
-            androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(if (com.lumera.app.os.NeonOs.active) 90.dp else 64.dp).clip(RoundedCornerShape(10.dp)))
+            androidx.compose.foundation.Image(qr.asImageBitmap(), null, Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)))
         }
     }
 }

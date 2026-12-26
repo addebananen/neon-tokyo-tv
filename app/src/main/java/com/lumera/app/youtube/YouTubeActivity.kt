@@ -50,7 +50,9 @@ import com.lumera.app.youtube.ui.QueueChoice
 import com.lumera.app.youtube.ui.pictureWindow
 import com.lumera.app.youtube.ui.QueueToast
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -428,12 +430,52 @@ class YouTubeActivity : ComponentActivity() {
                     }
                     if (NeonOs.active) Box(sheetBack) { com.lumera.app.youtube.ui.RenameOver(model) { lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } } } }
                     val partyOpen by model.partySheet.collectAsState()
-                    LaunchedEffect(partyOpen) { if (partyOpen && YtParty.info.value == null) YtParty.start(this@YouTubeActivity) }
+                    val closeParty = {
+                        model.partySheet.value = false
+                        lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
+                        Unit
+                    }
+                    LaunchedEffect(partyOpen) { if (partyOpen && YtParty.info.value == null && YtParty.over.value == null) YtParty.start(this@YouTubeActivity) }
+                    if (NeonOs.active) {
+                        // (a party that ended by itself, its last round played or ended from the host's
+                        // phone: its songs are offered here, the sheet opened for it)
+                        // (over a video that fills the screen it waits until that is left, half an hour at the most)
+                        LaunchedEffect(Unit) {
+                            YtParty.over.collectLatest { o ->
+                                if (o == null || model.partySheet.value) return@collectLatest
+                                val clear = kotlinx.coroutines.withTimeoutOrNull(30 * 60_000L) { model.stack.first { it.lastOrNull() != YtScreen.Player } } != null
+                                if (clear) model.partySheet.value = true else YtParty.overSeen()
+                            }
+                        }
+                        // (ended with too little heard to keep, by its last round or from a phone: said, and
+                        // the sheet doesn't stand waiting for a party that is gone; code critic round 57)
+                        LaunchedEffect(Unit) {
+                            var on = YtParty.info.value != null
+                            YtParty.info.map { it != null }.distinctUntilChanged().collect { now ->
+                                if (on && !now) {
+                                    delay(250)
+                                    if (YtParty.info.value == null && YtParty.over.value == null) {
+                                        if (model.partySheet.value) closeParty()
+                                        model.toast("The party is over")
+                                    }
+                                }
+                                on = now
+                            }
+                        }
+                        // (a guest's song that follows the host's video: the music's own screen, not
+                        // the player's with no picture)
+                        LaunchedEffect(Unit) {
+                            YtPlayback.state.map { s -> s.music && !s.showVideo && s.video != null && s.addedBy[s.video.id] != null }.distinctUntilChanged().collect { song ->
+                                if (song && YtParty.info.value != null && model.stack.value.lastOrNull() == YtScreen.Player) {
+                                    android.util.Log.i("NeonYouTube", "party: a guest's song after the video, on Now Playing")
+                                    model.popTo { it == YtScreen.Player }
+                                    model.push(YtScreen.NowPlaying)
+                                }
+                            }
+                        }
+                    }
                     Box(sheetBack) {
-                        com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = {
-                            model.partySheet.value = false
-                            lifecycleScope.launch { delay(60); runCatching { model.lastFocus?.requestFocus() }.onFailure { model.focusLost.tryEmit(Unit) } }
-                        }, onKeep = { songs -> keepAsPlaylist(songs, "Party", "party", quiet = true) })
+                        com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = closeParty, onKeep = { songs -> keepAsPlaylist(songs, "Party", "party", quiet = true) })
                     }
                     val toast by model.toast.collectAsState()
                     // Neon Tokyo OS: the player's own few words (a like that needs an account) in the same toast
@@ -770,6 +812,7 @@ class YouTubeActivity : ComponentActivity() {
             com.lumera.app.youtube.ui.CardAction.MoveDown -> YtPlayback.moveInQueue(video.id, 1)
             com.lumera.app.youtube.ui.CardAction.Remove -> {
                 YtPlayback.removeFromQueue(video.id)
+                if (YtParty.info.value != null) YtParty.songGone(video, "takenout", null)
                 model.toast("Removed from the queue")
             }
             com.lumera.app.youtube.ui.CardAction.Dislike -> YtPlayback.toggleDislike()
@@ -1548,7 +1591,9 @@ class YouTubeActivity : ComponentActivity() {
         if (!NeonOs.active) return emptyList()
         val s = YtPlayback.state.value
         // (songs keep a queue of songs, videos one of videos: never one kind's queue under the other)
-        if (s.music != asMusic || s.queued <= 0) return emptyList()
+        // (but a party's line stands whatever the host puts on: one video threw away every guest's
+        // song; party critic, 26 Dec)
+        if (s.queued <= 0 || (s.music != asMusic && YtParty.info.value == null)) return emptyList()
         return YtPlayback.queuedByHand().filter { it.id != next.id }.also {
             if (it.isNotEmpty()) android.util.Log.i("NeonYouTube", "play now: ${it.size} queued ${if (asMusic) "songs" else "videos"} kept after it")
         }
@@ -1671,6 +1716,7 @@ class YouTubeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS, for CI: the party's sheet, and phones' messages as if they came over the brokers
         if (intent?.getBooleanExtra("party", false) == true && ciBox) { model.partySheet.value = true; intent.removeExtra("party") }
+        if (intent?.getBooleanExtra("party_last", false) == true && ciBox) { YtParty.setAdding(YtParty.Adding.LastRound); intent.removeExtra("party_last") }
         if (intent?.hasExtra("party_guest") == true && ciBox) intent.getStringExtra("party_guest")?.let { said ->
             if (YtParty.info.value == null) YtParty.start(this)
             said.split('\n').filter { it.isNotBlank() }.forEach { YtParty.asIfFromPhone(it) }
@@ -1817,7 +1863,9 @@ class YouTubeActivity : ComponentActivity() {
             // Neon Tokyo OS: a video from a phone's YouTube app plays on in the phone's own queue
             val list = intent?.getStringExtra("list")?.takeIf { com.lumera.app.os.NeonOs.active && it.isNotBlank() }
             val video = if (list != null) known(id).copy(playlistId = list, playlistIndex = intent?.getIntExtra("index", -1) ?: -1) else known(id)
-            YtPlayback.play(this, video, emptyList(), music = false)
+            // (a video sent from a phone in the middle of a party: the guests' songs wait behind it)
+            val waiting = if (YtParty.info.value != null) keptQueue(video, asMusic = false) else emptyList()
+            YtPlayback.play(this, video, waiting, music = false, own = waiting.size)
             model.push(YtScreen.Player)
         }
         // Neon Tokyo OS test hook: the first stream LIVE NOW for some words (`--es live_search "lofi"`),

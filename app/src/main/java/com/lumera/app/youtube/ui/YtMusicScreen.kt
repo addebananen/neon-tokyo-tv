@@ -322,12 +322,16 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
             .background(Yt.Deep)
             .onPreviewKeyEvent { e ->
                 if (NeonOs.active) {
+                    // (the volume is turned with the resting screen left as it is: a party's wall gave way
+                    // to the buttons every time someone turned it up; party critic, 26 Dec)
+                    if (resting && (e.key == Key.VolumeUp || e.key == Key.VolumeDown || e.key == Key.VolumeMute)) return@onPreviewKeyEvent false
                     keyAt = System.currentTimeMillis()
                     // (the key that wakes the screen from rest does nothing else, its lift included)
                     // (a media key wakes it and does its own job too: the remote's Pause did nothing on
                     // the first press after the rest came, when it is most wanted; function critic round 35)
                     val mediaKey = e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause || e.key == Key.MediaNext ||
                         e.key == Key.MediaPrevious || e.key == Key.MediaFastForward || e.key == Key.MediaRewind
+                    if (resting && e.type == KeyEventType.KeyDown) android.util.Log.i("NeonYouTube", "rest: woken")
                     if (resting && e.type == KeyEventType.KeyDown && mediaKey) resting = false
                     if (resting && e.type == KeyEventType.KeyDown) { resting = false; wakingKey = true; return@onPreviewKeyEvent true }
                     if (wakingKey) { if (e.type == KeyEventType.KeyUp) wakingKey = false; return@onPreviewKeyEvent true }
@@ -1123,7 +1127,7 @@ private fun PartyBand(info: YtParty.Info, onOpen: () -> Unit = {}) {
 }
 
 /** Neon Tokyo OS: how long a party's news stays on Now Playing's party card. */
-private const val PARTY_NEWS_MS = 8_000L
+internal const val PARTY_NEWS_MS = 8_000L
 
 /** One of the right pane's two tabs: the queue or the words. Lit when chosen, white-hot in focus. */
 @Composable
@@ -1948,25 +1952,7 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
         // last, on a soft square meanwhile: run 395's guests' songs stood as empty squares)
         // (round 7: still empty, a cover found for the song that never loaded held the square:
         // the video's own still now lies under it, and the square cover lays over it once it comes)
-        if (NeonOs.active) Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f))) {
-            // (and a still that doesn't come gives way to YouTube's own: the comment promised one, and
-            // the square stayed empty; function critic round 27)
-            var stillFailed by remember(v.id) { mutableStateOf(false) }
-            val still = v.thumb?.takeIf { it.isNotBlank() && !stillFailed } ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg"
-            AsyncImage(still, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(still); scaleX = z; scaleY = z },
-                onError = { if (!stillFailed && !still.contains("i.ytimg.com")) stillFailed = true })
-            // (a song whose cover isn't known yet is looked up while its row is on screen, as a
-            // card's is: function critic round 22 found the queue showing video stills only)
-            val queueCover by androidx.compose.runtime.produceState(com.lumera.app.youtube.CoverArt.known(v), v.id) {
-                if (value == null) value = com.lumera.app.youtube.CoverArt.find(v)
-                // (none found, the square cover of its record on YouTube Music, as Now Playing
-                // shows it: looks critic round 42 found one song with two pictures)
-                if (value == null && NeonOs.active) value = com.lumera.app.youtube.YtMusicApi.recordCover(v)
-            }
-            queueCover?.takeIf { it != still }?.let { cover ->
-                AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            }
-        } else AsyncImage(com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
+        if (NeonOs.active) SongSquare(v, 48.dp) else AsyncImage(com.lumera.app.youtube.CoverArt.known(v) ?: v.thumb ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", null, contentScale = ContentScale.Crop,
             modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)))
         Spacer(Modifier.width(12.dp))
         // Neon Tokyo OS: the song and who sings it, as a music app names them, not the upload's
@@ -2007,6 +1993,30 @@ private fun QueueRow(v: YtVideo, by: String?, index: Int, requester: FocusReques
             Spacer(Modifier.width(12.dp))
             Text(if (v.durationMs > 0) formatDuration(v.durationMs) else "", style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum") /* (even digits down the column: looks critic round 19) */, textAlign = TextAlign.End, maxLines = 1, softWrap = false, modifier = Modifier.width(48.dp))
         } else if (!NeonOs.active && v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, Yt.Muted))
+    }
+}
+
+/** Neon Tokyo OS: a song's square cover in a list, looked up while it is on the screen, the video's own still under it. */
+@Composable
+internal fun SongSquare(v: YtVideo, size: Dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.07f))) {
+        // (and a still that doesn't come gives way to YouTube's own: the comment promised one, and
+        // the square stayed empty; function critic round 27)
+        var stillFailed by remember(v.id) { mutableStateOf(false) }
+        val still = v.thumb?.takeIf { it.isNotBlank() && !stillFailed } ?: "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg"
+        AsyncImage(still, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(still); scaleX = z; scaleY = z },
+            onError = { if (!stillFailed && !still.contains("i.ytimg.com")) stillFailed = true })
+        // (a song whose cover isn't known yet is looked up while its row is on screen, as a
+        // card's is: function critic round 22 found the queue showing video stills only)
+        val square by androidx.compose.runtime.produceState(com.lumera.app.youtube.CoverArt.known(v), v.id) {
+            if (value == null) value = com.lumera.app.youtube.CoverArt.find(v)
+            // (none found, the square cover of its record on YouTube Music, as Now Playing
+            // shows it: looks critic round 42 found one song with two pictures)
+            if (value == null) value = com.lumera.app.youtube.YtMusicApi.recordCover(v)
+        }
+        square?.takeIf { it != still }?.let { cover ->
+            AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 

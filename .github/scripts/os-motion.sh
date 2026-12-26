@@ -2036,6 +2036,19 @@ screen_has "End party" || echo "::warning::The party sheet's buttons show no wor
 # (the dump keeps a chip's words though they are clipped in a squeezed pill: the sheet's own word on
 # its measure counts too; function critic round 39)
 yt_log | grep -E "party sheet: left column (height not known|squeezed)" | tail -n 1 | sed 's/^/::warning::/' || true
+# A guest's row opens what the host can do with them: let their phone run the party, or take them out;
+# and the library's rule, hidden and shared again (party critic, 26 Dec)
+key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.8
+key DPAD_CENTER; sleep 1.5
+yshot ytm-party-guest
+screen_has "Let them run the party" || echo "::warning::OK on a guest did not open what the host can do with them"
+key DPAD_CENTER; sleep 1.5
+host=$(yt_log | grep -oE "party host's phone: (Sara|Erik|Moa|Lea) on" | tail -n 1 | awk '{print $4}' || true)
+for i in 1 2 3 4 5 6 7; do screen_has "Guests pick from your liked songs" && break; key DPAD_UP; sleep 0.8; done
+yshot ytm-party-library
+key DPAD_CENTER; sleep 1.2; key DPAD_CENTER; sleep 1.2
+yt_log | grep -q "party library hidden" || echo "::warning::The party's library rule did not turn (or the remote never got to it)"
+yt_log | grep "party library" | tail -n 1 | grep -q shared || echo "::warning::The party's library was not shared again"
 # Back puts the host's sheet away (counted from here: run 387's Back was taken by the music tab's
 # rows under Now Playing, and the sheet stayed over the skip and the words)
 psb=$(yt_log | grep -c "party sheet: closed by Back" || true)
@@ -2044,6 +2057,24 @@ psa=$(yt_log | grep -c "party sheet: closed by Back" || true)
 if [ "${psa:-0}" -le "${psb:-0}" ]; then echo "::warning::Back did not close the party's sheet (run 369 and 387: it stayed over the music)"; fi
 pg '{"op":"skip","g":"gerik00002","n":"Erik"}'; sleep 3
 yshot ytm-party-skipped
+# The host's phone calls the last round: one song more each, the second turned away; then open again
+case "$host" in Sara) hg=gsara00001 ;; Erik) hg=gerik00002 ;; Moa) hg=gmoa000003 ;; Lea) hg=glea000004 ;; *) hg="" ;; esac
+if [ -n "$hg" ]; then
+  pg "{\"op\":\"host\",\"g\":\"$hg\",\"n\":\"$host\",\"do\":\"last\"}"; sleep 0.5
+  pg '{"op":"add","g":"gmoa000003","n":"Moa","id":"fJ9rUzIMcZQ","t":"Bohemian Rhapsody","c":"Queen"}'; sleep 0.5
+  pg '{"op":"add","g":"gmoa000003","n":"Moa","id":"BciS5krYL80","t":"Hotel California","c":"Eagles"}'; sleep 1.5
+  yt_log | grep -q "party adding last round" || echo "::warning::The host's phone could not call the last round"
+  yt_log | grep -q "the last round, Moa has had theirs" || echo "::warning::In the last round a guest's second song was not turned away"
+  pg "{\"op\":\"host\",\"g\":\"$hg\",\"n\":\"$host\",\"do\":\"open\"}"; sleep 0.5
+else
+  echo "::warning::The party's sheet did not make a guest's phone the host's"
+fi
+pg '{"op":"host","g":"gnobody009","n":"Nobody","do":"end"}'; sleep 0.5
+yt_log | grep -q "party ended from Nobody" && echo "::warning::A phone that is no host's ended the party"
+pg '{"op":"bye","g":"gnobody009","n":"Nobody"}'; sleep 0.5
+# as one types: the songs alone
+pg '{"op":"search","g":"gerik00002","n":"Erik","q":"hotel cal","r":"t1","typed":true}'; sleep 2.5
+yt_log | grep -qE 'party typed "hotel cal": [1-9]' || echo "::warning::A guest's search as they type found no songs"
 # A whole album from a guest's search, its songs in the queue in the guest's own turns (function
 # critic round 46: a dozen presses on the phone)
 al=$(yt_log | grep 'party search "plastic love"' | grep -oE "MPREb_[A-Za-z0-9_-]+" | tail -n 1 || true)
@@ -2093,6 +2124,10 @@ yshot ytm-rest-travels
 adb shell settings put global animator_duration_scale 1
 sleep 6
 yshot ytm-rest
+# (the volume leaves the wall as it is; party critic, 26 Dec)
+rwk=$(yt_log | grep -c "rest: woken" || true)
+key VOLUME_UP; sleep 0.8; key VOLUME_DOWN; sleep 0.8
+[ "$(yt_log | grep -c "rest: woken" || true)" -eq "$rwk" ] || echo "::warning::A volume key woke the resting screen"
 yt_log | grep "artist picture: " | tail -n 3 > "$OUT/ytm-rest-picture.txt" 2>&1 || true
 grep -q "artist picture: found" "$OUT/ytm-rest-picture.txt" || echo "::warning::The resting screen has no artist's picture behind the words"
 # (a media key wakes it and acts at once: Pause pauses, the shot shows it woken; Play plays on
@@ -2128,6 +2163,7 @@ yshot ytm-turn
 adb shell settings put global animator_duration_scale 1; sleep 3
 # The party ended from its sheet: the songs it heard are offered as a playlist, one OK keeps them
 # (gap critic, 25 Dec: a night's songs were gone with the party)
+for w in gsara00001:Sara gerik00002:Erik gmoa000003:Moa; do pg "{\"op\":\"unqueueall\",\"g\":\"${w%%:*}\",\"n\":\"${w##*:}\"}"; sleep 0.4; done
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party_heard true --ez party true > /dev/null 2>&1; sleep 3
 key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.6
 key DPAD_CENTER; sleep 0.8; key DPAD_CENTER; sleep 2
@@ -2144,6 +2180,19 @@ key DPAD_UP; sleep 1
 yt_log | grep -E "party over: |on this TV: 'Party" | tail -n 3 > "$OUT/ytm-party-over.txt" 2>&1 || true
 grep -q "party over: [1-9]" "$OUT/ytm-party-over.txt" || echo "::warning::Ending the party from its sheet offered no songs to keep"
 grep -q "on this TV: 'Party" "$OUT/ytm-party-over.txt" || echo "::warning::The party's songs were not kept as a playlist on this TV"
+# A new party's last round: its one song plays out and the party is over by itself, its songs offered
+pg '{"op":"hello","g":"gsara00001","n":"Sara","l":"en"}'; sleep 1.5
+pg '{"op":"add","g":"gsara00001","n":"Sara","id":"yZR4zH9Zy34","t":"Dream On","c":"Aerosmith"}'; sleep 1
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party_heard true --ez party_last true > /dev/null 2>&1; sleep 0.8
+# (the host's own songs from before are still queued, in turns with hers: past them, to the last one)
+for i in 1 2 3 4 5 6 7 8; do key MEDIA_NEXT; sleep 2; yt_log | grep "party last round: " | tail -n 1 | grep -q ": 0 to come" && break; done
+sleep 4
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true > /dev/null 2>&1
+for i in $(seq 1 12); do yt_log | grep -q "the last round has played out" && break; sleep 1; done
+sleep 2
+yshot ytm-party-played-out
+yt_log | grep -q "the last round has played out" || echo "::warning::A party's last round did not end it when its last song had played"
+key BACK; sleep 1.5
 key BACK; sleep 1; key BACK; sleep 1
 # This box's own Listen again: the songs heard above as music (30 s each) stand in the music tab
 # after YouTube Music's first shelf (YouTube Music no longer lets the TV account into its own home)

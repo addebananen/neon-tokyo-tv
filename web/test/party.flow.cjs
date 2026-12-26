@@ -1,0 +1,123 @@
+// The party page walked as a guest would, against a made-up TV and two made-up brokers (its WebSockets are
+// answered here, no network): python3 -m http.server 8765 --directory web & node web/test/party.flow.cjs
+const { chromium, devices } = require('playwright');
+const { webcrypto: C } = require('crypto');
+const enc = new TextEncoder(), dec = new TextDecoder();
+const sha = async (s) => new Uint8Array(await C.subtle.digest('SHA-256', enc.encode(s)));
+const CODE = 'KX742M', SECRET = 'abcdEFGH12345678';
+let key, base; const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const u16 = (n) => [n >> 8, n & 255], str = (s) => { const b = enc.encode(s); return [...u16(b.length), ...b]; };
+const pack = (h, b) => { const l = []; let n = b.length; do { let d = n % 128; n = Math.floor(n / 128); if (n) d |= 128; l.push(d); } while (n); return Buffer.from([h, ...l, ...b]); };
+class Broker {
+  constructor(n) { this.n = n; this.kept = new Map(); this.socks = new Set(); this.down = false; this.got = []; }
+  attach(ws) {
+    if (this.down) { ws.close(); return; }
+    const s = { ws, subs: [], buf: Buffer.alloc(0) }; this.socks.add(s);
+    ws.onMessage((m) => { s.buf = Buffer.concat([s.buf, Buffer.from(m)]); this.read(s); });
+    ws.onClose(() => this.socks.delete(s));
+  }
+  read(s) {
+    for (;;) {
+      if (s.buf.length < 2) return; let len = 0, mul = 1, i = 1, b;
+      do { b = s.buf[i++]; len += (b & 127) * mul; mul *= 128; } while (b & 128);
+      if (s.buf.length < i + len) return;
+      const type = s.buf[0] >> 4, q = (s.buf[0] >> 1) & 3, body = s.buf.subarray(i, i + len); s.buf = s.buf.subarray(i + len);
+      if (type === 1) s.ws.send(Buffer.from([0x20, 2, 0, 0]));
+      else if (type === 8) { const tl = body.readUInt16BE(2), t = body.subarray(4, 4 + tl).toString(); s.subs.push(t); s.ws.send(Buffer.from([0x90, 3, body[0], body[1], 1])); if (this.kept.has(t)) this.push(s, t, this.kept.get(t), true); }
+      else if (type === 3) { const tl = body.readUInt16BE(0), t = body.subarray(2, 2 + tl).toString(); let p = 2 + tl; if (q) { const id = body.subarray(p, p + 2); p += 2; if (!this.mute) s.ws.send(Buffer.from([0x40, 2, ...id])); } this.arrive?.(t, body.subarray(p)); }
+      else if (type === 12) s.ws.send(Buffer.from([0xd0, 0]));
+    }
+  }
+  push(s, t, payload, kept) { s.ws.send(pack(0x30 | (kept ? 1 : 0), [...str(t), ...payload])); }
+  publish(t, payload, retain) { if (this.tvOff) return; if (retain) { if (payload.length) this.kept.set(t, payload); else this.kept.delete(t); } for (const s of this.socks) if (s.subs.includes(t)) this.push(s, t, payload, false); }
+  drop() { for (const s of this.socks) s.ws.close(); this.socks.clear(); }
+}
+const A = new Broker('a'), B = new Broker('b');
+const seal = async (o) => { const iv = C.getRandomValues(new Uint8Array(12)); const d = new Uint8Array(await C.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(o)))); return Buffer.concat([iv, d]); };
+const open = async (b) => { try { return JSON.parse(dec.decode(await C.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, key, b.subarray(12)))); } catch { return null; } };
+// what the TV checks: each ask signed by the key its phone said hello with
+const keys = new Map(), unsigned = []; const FIELDS = ['m', 'g', 'n', 'op', 'id', 'do', 'play', 'a'];
+const signedWell = async (m) => {
+  if (m.k && !keys.has(m.g)) keys.set(m.g, m.k);
+  const k = keys.get(m.g); if (!k || !m.s) return false;
+  const pub = await C.subtle.importKey('spki', Buffer.from(k, 'base64'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  return C.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, Buffer.from(m.s, 'base64'), enc.encode(FIELDS.map((f) => String(m[f] ?? '')).join('\n')));
+};
+const said = [], seen = new Set(); let onSaid = () => {};
+for (const br of [A, B]) br.arrive = async (t, p) => { if (br.tvOff || t !== base + '/in') return; const m = await open(p); if (!m || seen.has(m.m)) return; seen.add(m.m); said.push(m); onSaid(m); if (!await signedWell(m)) unsigned.push(m.op); };
+const tell = async (t, o, retain) => { const b = await seal({ ...o, m: Math.random().toString(36).slice(2) }); for (const x of [A, B]) x.publish(base + '/' + t, b, retain); };
+const tv = (on, who = [A, B]) => who.forEach((x) => x.publish(base + '/tv', Buffer.from(on ? '1' : ''), true));
+let ok = 0, bad = 0; const check = (n, c, extra = '') => { c ? ok++ : bad++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : ' ' + extra)); };
+(async () => {
+  key = await C.subtle.importKey('raw', await sha('neon-party|' + CODE + '.' + SECRET), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  base = 'neontokyo/party/' + Buffer.from(await sha('neon-topic|' + CODE + '.' + SECRET)).toString('hex').slice(0, 24);
+  const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 13'], locale: 'en-US' });
+  await ctx.addInitScript(() => { try { localStorage.setItem('np_name', 'Moa'); } catch {} window.confirm = () => true; });
+  await ctx.routeWebSocket(/broker\.emqx/, (ws) => A.attach(ws)); await ctx.routeWebSocket(/broker\.hivemq/, (ws) => B.attach(ws));
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  const S = { v: 1, rule: 'any', turns: true, unq: 1, all: 2, v2: 1, g: ['Moa'], np: { id: 'aaaaaaaaaaa', t: 'Paper Lanterns', c: 'Mira Vale', p: 1000, dur: 200000, pl: true, at: Date.now() }, q: [] };
+  const state = (x = {}, retain = true) => { Object.assign(S, x); S.np = S.np && { ...S.np, at: Date.now() }; return tell('state', S, retain); };
+  const txt = (s) => p.locator(s).textContent(); const vis = (s) => p.locator(s).isVisible();
+  tv(true); await state(); await tell('lib', { v: 1, liked: [{ id: 'lllllllllll', t: 'Harbour Days', c: 'Ola Berg', d: 200 }], again: [], lists: [] }, true);
+  const find = [{ id: 'bbbbbbbbbbb', t: 'Harbour Night', c: 'Ola Berg', d: 210 }, { id: 'ccccccccccc', t: 'Long Mix', c: 'Ola Berg', d: 3600 }];
+  onSaid = async (m) => {
+    const g = 'out/' + m.g;
+    if (m.op === 'hello') await tell(g, { op: 'welcome', n: 'Moa', host: false });
+    if (m.op === 'search') await tell(g, m.q === 'zzzz' ? { op: 'results', r: m.r, items: [], noanswer: true } : { op: 'results', r: m.r, items: find });
+    if (m.op === 'add' && !silent) { S.q.push({ id: m.id, t: m.t, c: m.c, by: 'Moa', m: 1, d: 200 }); await tell(g, { op: 'added', id: m.id, t: m.t, pos: S.q.length, ...(S.v2 ? { a: m.a } : {}) }); await state(); }
+    if (m.op === 'link' && !silent) await tell(g, { op: 'note', k: 'live', text: '', ...(S.v2 ? { a: m.a } : {}) });
+  };
+  let silent = false;
+  await p.goto(`http://localhost:8765/party/?lang=en#${CODE}.${SECRET}`); await sleep(900);
+  check('joins and shows what plays', (await txt('#npTitle')) === 'Paper Lanterns' && (await p.locator('#dot.on').count()) === 1);
+  // one broker loses the TV: still online
+  tv(false, [A]); await sleep(200); check('one broker without the TV is not the TV gone', (await txt('#npEyebrow')) === 'NOW PLAYING');
+  tv(false, [B]); await sleep(200); check('both without it: offline', (await txt('#npEyebrow')) === 'THE TV IS OFFLINE' && !(await vis('#skip')));
+  // typing: the TV's own first, then the found
+  await p.fill('#q', 'harb'); await sleep(100); check('typing shows the TV\'s own at once', (await p.locator('#results .row').count()) === 1);
+  // add while away, then back
+  await p.locator('#results .add').first().click(); await sleep(200); check('a song while away waits', said.every((m) => m.op !== 'add') && /offline/.test(await txt('#toast')));
+  tv(true); await sleep(500); check('goes out when the TV is back', said.filter((m) => m.op === 'add').length === 1, JSON.stringify(said.map((m) => m.op)));
+  check('and is taken', (await p.evaluate(() => localStorage.getItem('np_mine'))).includes('lllllllllll') && (await p.evaluate(() => localStorage.getItem('np_out'))).includes('"items":[]'));
+  await p.fill('#q', 'harbo'); await sleep(900); check('typed words find songs', said.some((m) => m.op === 'search' && m.typed && m.q === 'harbo') && (await p.locator('#results .row').count()) === 3, String(await p.locator('#results .row').count()));
+  await p.fill('#q', 'zzzz'); await sleep(900); check('no answer is not "no results"', /YouTube didn/.test(await txt('#results')), await txt('#results'));
+  await p.fill('#q', 'harbo'); await sleep(900);
+  // the TV silent: sent again by itself, then said
+  silent = true; const n0 = said.filter((m) => m.op === 'add').length; await p.locator('#results .add:not(.done)').first().click(); await sleep(15600);
+  check('an unanswered song is sent again', said.filter((m) => m.op === 'add').length === n0 + 1 + 1, String(said.filter((m) => m.op === 'add').length - n0));
+  const twice = said.filter((m) => m.op === 'add').slice(-2); check('as the same ask', twice[0].a && twice[0].a === twice[1].a && twice[0].m !== twice[1].m);
+  // reload with it unanswered: kept
+  await p.reload(); await sleep(1500); check('kept through a reload', said.filter((m) => m.op === 'add').length === n0 + 3, String(said.filter((m) => m.op === 'add').length - n0));
+  // taken the first time, and played since: told so, not put in again, nothing of it left waiting
+  await tell('out/' + said.at(-1).g, { op: 'added', again: true, id: twice[0].id, a: twice[0].a, t: '', pos: -1 }); await sleep(200);
+  check('one that has played already is let go', (await p.evaluate(() => localStorage.getItem('np_out'))).includes('"items":[]') && !(await p.evaluate(() => localStorage.getItem('np_mine'))).includes(twice[0].id));
+  // host's phone
+  silent = false; const g = said.at(-1).g; await tell('out/' + g, { op: 'host', on: true }); await sleep(200); check('the host\'s controls show', await vis('#host'));
+  await p.click('#host [data-do="last"]'); await sleep(200); check('last round asked for', said.some((m) => m.op === 'host' && m.do === 'last')); await state({ last: true }); await sleep(200); check('and its banner', /Last round/.test(await txt('#lock')));
+  await tell('out/' + g, { op: 'note', k: 'cantplay', id: 'lllllllllll', t: 'Harbour Days', c: 'Ola Berg' }); await sleep(200); check('told a song can\'t play', (await vis('#newsFind')) && /Harbour Days/.test(await txt('#newsText')));
+  await p.click('#newsFind'); await sleep(300); check('and another looked for', said.some((m) => m.op === 'search' && m.q === 'Ola Berg Harbour Days' && !m.typed));
+  await p.click('button[data-pane="link"]'); await p.fill('#link', 'https://youtu.be/ddddddddddd'); await p.click('#linkForm button'); await sleep(400); check('a live link is refused in words', /live stream/.test(await txt('#toast')) && (await p.evaluate(() => JSON.parse(localStorage.getItem('np_out')).items.filter((x) => x.op === 'link').length)) === 0);
+  // own songs together
+  await state({ q: [{ id: 'eeeeeeeeeee', t: 'Tide', c: 'X', by: 'Moa', m: 1, d: 200 }, { id: 'fffffffffff', t: 'Glow', c: 'Y', by: 'Erik', m: 1, d: 200 }, { id: 'lllllllllll', t: 'Harbour Days', c: 'Ola Berg', by: 'Moa', m: 1, d: 200 }] });
+  await p.evaluate(() => 0); await tell('out/' + g, { op: 'added', id: 'eeeeeeeeeee', t: 'Tide', pos: 1 }); await tell('out/' + g, { op: 'added', id: 'lllllllllll', t: 'Harbour Days', pos: 3 }); await sleep(300);
+  await p.click('button[data-pane="queue"]'); await sleep(500); check('one\'s own at the top', (await p.locator('.yoursRow').count()) === 2); await p.click('.yoursRow .up'); await sleep(200); check('swap asked', said.some((m) => m.op === 'swap' && m.id === 'lllllllllll'));
+  await p.click('.yoursHead button'); await sleep(200); check('take all back asked', said.some((m) => m.op === 'unqueueall'));
+  check('host takes out another\'s', (await p.locator('#queue .rm').count()) === 3, String(await p.locator('#queue .rm').count()));
+  // the phone sleeps, both sockets dropped, the party ended meanwhile
+  A.down = B.down = true; A.drop(); B.drop(); await tell('state', { v: 1, ended: true, songs: [{ id: 'aaaaaaaaaaa', t: 'Paper Lanterns', c: 'Mira Vale', by: 'Erik' }, { id: 'lllllllllll', t: 'Harbour Days', c: 'Ola Berg', by: 'Moa' }] }, true); A.down = B.down = false; await sleep(3000);
+  check('the end reaches a phone that slept', (await vis('#over')) && (await p.locator('#overList li').count()) === 2 && /one of them yours/.test(await txt('#overLine')), await txt('#overLine'));
+  await p.click('#overNew'); await sleep(200); check('and on to another', await vis('#join'));
+  // a TV from before all this: no ids sent back, a song and a link still settle
+  onSaid = async (m) => { const g = 'out/' + m.g; if (m.op === 'search') await tell(g, { op: 'results', r: m.r, items: find }); if (m.op === 'add') await tell(g, { op: 'added', id: m.id, t: m.t, pos: 1 }); if (m.op === 'link') await tell(g, { op: 'note', k: 'missing', text: 'none' }); };
+  delete S.v2; delete S.last; await tell('state', S, true); await p.goto('about:blank'); await p.goto(`http://localhost:8765/party/?lang=en#${CODE}.${SECRET}`); await sleep(900);
+  await p.fill('#q', 'harb'); await p.press('#q', 'Enter'); await sleep(500); await p.locator('#results .add').last().click(); await sleep(300);
+  await p.click('button[data-pane="link"]'); await p.fill('#link', 'https://youtu.be/ddddddddddd'); await p.click('#linkForm button'); await sleep(300);
+  check('an older TV\'s answers settle both', (await p.evaluate(() => localStorage.getItem('np_out'))).includes('"items":[]'), await p.evaluate(() => localStorage.getItem('np_out')));
+  // a new code for the same party
+  await tell('state', S, true); await p.goto('about:blank'); await p.goto(`http://localhost:8765/party/?lang=en#${CODE}.${SECRET}`); await sleep(900); await tell('state', { v: 1, ended: true, moved: true }, true); await sleep(300);
+  check('a new code is said as that', (await vis('#join')) && /new code/.test(await txt('#joinNote')) && (await p.inputValue('#code')) === '', await txt('#joinNote') + ' ' + await p.inputValue('#code'));
+  // a TV that never answers
+  onSaid = () => {}; A.kept.clear(); B.kept.clear(); await p.goto('about:blank'); await tell('state', S, true); await p.goto(`http://localhost:8765/party/?lang=en#${CODE}.${SECRET}`); await sleep(6800); check('a TV that is off reads as off', (await txt('#npEyebrow')) === 'THE TV IS OFFLINE' && (await p.locator('#now.playing').count()) === 0, await txt('#npEyebrow'));
+  check('every ask signed by the phone\'s own key', unsigned.length === 0 && keys.size === 1, unsigned.join(','));
+  console.log(`${ok} ok, ${bad} failed`, errs.length ? 'page errors: ' + errs.join(' | ') : ''); await b.close();
+})();

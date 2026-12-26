@@ -1583,6 +1583,8 @@ object YtPlayback {
     /** Whether this song goes on to another by itself, not the next of the same album. */
     private fun fadesOut(s: YtNowPlaying): Boolean {
         if (s.repeat == YtRepeat.One || s.countdown != null) return false
+        // (a party's last song fades out as well: nothing after it to run into)
+        if (roundOver(s)) return true
         if (s.queued <= 0 && app?.let { goesOn(it, s) } != true) return false
         val list = s.video?.playlistId
         val next = s.upNext.firstOrNull() ?: return true
@@ -3140,6 +3142,7 @@ object YtPlayback {
                 return@launch
             }
             Log.i("NeonYouTube", "moving on from ${video.id}: it can't play")
+            if (YtParty.info.value != null) YtParty.songGone(video, "cantplay", null)
             if (!now.songMode) say(osEn("Hoppade över en video som inte går att spela här", "Skipped a video that can’t play here"))
             app?.let { next(it, skipped = true) }
         }
@@ -3311,6 +3314,11 @@ object YtPlayback {
         // (a key, a phone or a control asked for it: someone is awake)
         if (!auto && !skipped) YtNight.someone()
         val s = _state.value.let { if (com.lumera.app.os.NeonOs.active && it.songMode && !online()) onDiskFirst(it) else it }
+        // (a party's last round played out: the music stops here and the night's songs are offered to
+        // keep; party critic, 26 Dec)
+        // (skipped past, or one that can't play, ends it just the same: nothing nobody picked comes
+        // on in between; code critic round 57)
+        if (roundOver(s)) { if (!auto || continuing) exo?.pause(); YtParty.playedOut(); return }
         // Autoplay is about YouTube's own suggestions: a queue someone made always goes on
         if (auto && s.queued == 0 && !goesOn(context, s)) return
         val nextVideo = s.upNext.firstOrNull() ?: return
@@ -3322,7 +3330,9 @@ object YtPlayback {
         // (at a party a guest's song is played once: their songs went round for ever, ahead of the
         // songs still to come from the others; function critic round 41)
         val guestsSong = current != null && YtParty.info.value != null && s.addedBy[current.id] != null
-        if (com.lumera.app.os.NeonOs.active && !skipped && !guestsSong && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
+        // (a guest whose song was cut short here hears so on their phone, not only that it is gone)
+        if (!auto && !skipped && guestsSong && leavesEarly()) YtParty.songGone(current!!, "skipped", null)
+        if (com.lumera.app.os.NeonOs.active && !skipped && !guestsSong && !YtParty.lastRound() && s.repeat == YtRepeat.All && s.queued > 0 && current != null && current.id != nextVideo.id && queue.none { it.id == current.id }) {
             queue = queue + current
         }
         // Neon Tokyo OS: the radio after the songs queued by hand goes on with the next song, at
@@ -3333,7 +3343,38 @@ object YtPlayback {
         playInMode(context, nextVideo, queue)
         keepRadio(nextVideo, radioRest)
         _state.update { it.copy(addedBy = by.filterKeys { id -> id == nextVideo.id || it.upNext.any { v -> v.id == id } }) }
+        if (YtParty.lastRound()) Log.i("NeonYouTube", "party last round: ${queuedByHand().size} to come after ${nextVideo.id}")
+        // (a party's last song waiting starts: what YouTube plays after it follows the room as it is
+        // now, not the radio of the song that ran when the evening began; party critic, 26 Dec)
+        if (com.lumera.app.os.NeonOs.active && queue.isEmpty() && by[nextVideo.id] != null && YtParty.info.value != null && _state.value.songMode) {
+            Log.i("NeonYouTube", "party mix: the queue's last song plays, what follows is made from it")
+            radioCarriedFor = null
+            musicRadioFor = null
+            fetchMusicRadio(nextVideo)
+        }
     }
+
+    /** Neon Tokyo OS: a party's last round has played: nothing a person queued is left (an album under it stops too). */
+    private fun roundOver(s: YtNowPlaying): Boolean =
+        com.lumera.app.os.NeonOs.active && YtParty.lastRound() && queuedByHand().isEmpty() && !YtParty.roundJustCalled(s.video?.id)
+
+    /** What still comes in a party's last round: up to the last song a person queued, none of what YouTube would play after it. */
+    fun roundQueue(): List<YtVideo> {
+        val s = _state.value
+        val last = queuedByHand().lastOrNull() ?: return emptyList()
+        return s.upNext.take(s.upNext.indexOfLast { it.id == last.id } + 1)
+    }
+
+    /** One song on repeat goes on to the next after it (a party's last round). */
+    fun repeatOneOff() {
+        if (_state.value.repeat != YtRepeat.One) return
+        musicRepeat = YtRepeat.Off
+        exo?.repeatMode = Player.REPEAT_MODE_OFF
+        _state.update { it.copy(repeat = YtRepeat.Off) }
+    }
+
+    /** What plays has more than its last quarter of a minute left. */
+    private fun leavesEarly(): Boolean = exo?.let { p -> p.duration > 0 && p.duration - p.currentPosition > 15_000L && p.currentPosition > 1_500L } == true
 
     /**
      * Neon Tokyo OS: a song queued by hand that plays while YouTube Music's radio runs keeps that
@@ -3378,7 +3419,9 @@ object YtPlayback {
         val queued = (if (idx in 0 until s.queued) s.queued - 1 else s.queued).coerceAtMost(rest.size)
         // (while the evening "Play something" dealt runs, one's own goes after what one queued before,
         // ahead of the rest of the evening: it waited behind fourteen others; function critic round 45)
-        val dealt = com.lumera.app.os.NeonOs.active && !s.songMode && eveningRuns(s)
+        // (and a guest's song goes after what people queued, ahead of the rest of the host's album:
+        // it waited behind all fifty of them; party critic, 26 Dec)
+        val dealt = com.lumera.app.os.NeonOs.active && ((!s.songMode && eveningRuns(s)) || (by != null && YtParty.info.value != null))
         val mine = if (dealt) synchronized(byHand) { byHand.toSet() } else emptySet()
         val at = if (next) 0 else if (dealt) rest.take(queued).indexOfLast { it.id in mine || s.addedBy.containsKey(it.id) } + 1 else queued
         val queue = rest.toMutableList().apply { add(at, video) }
@@ -3886,6 +3929,19 @@ object YtPlayback {
         return gone
     }
 
+    /** Neon Tokyo OS: two songs waiting in the queue change places (a guest's own two at a party). */
+    fun swapInQueue(a: String, b: String): Boolean {
+        val s = _state.value
+        val i = s.upNext.take(s.queued).indexOfFirst { it.id == a }
+        val j = s.upNext.take(s.queued).indexOfFirst { it.id == b }
+        if (i < 0 || j < 0 || i == j) return false
+        _state.update { st ->
+            if (st.upNext.getOrNull(i)?.id != a || st.upNext.getOrNull(j)?.id != b) st
+            else st.copy(upNext = st.upNext.toMutableList().also { q -> val v = q[i]; q[i] = q[j]; q[j] = v })
+        }
+        return true
+    }
+
     fun removeFromQueue(videoId: String) = _state.update { s ->
         val idx = s.upNext.indexOfFirst { it.id == videoId }
         if (idx < 0) s else s.copy(upNext = s.upNext.filterIndexed { i, _ -> i != idx }, queued = if (idx < s.queued) s.queued - 1 else s.queued)
@@ -4132,7 +4188,7 @@ object YtPlayback {
         val nextVideo = s.upNext.firstOrNull() ?: return
         // (a run of videos too, a playlist's or the evening's, which goes on whatever Autoplay says:
         // its next one began unannounced; function critic round 45)
-        if (s.songMode || s.shorts || (s.queued == 0 && app?.let { YtSettings.get(it).autoplay } != true)) return
+        if (s.songMode || s.shorts || roundOver(s) || (s.queued == 0 && app?.let { YtSettings.get(it).autoplay } != true)) return
         // (the count runs in the video's own time: at 1.5x its ten seconds pass in under seven)
         val wall = (left / player.playbackParameters.speed.coerceAtLeast(0.1f)).toLong()
         _state.update { it.copy(countdown = YtCountdown(nextVideo, android.os.SystemClock.uptimeMillis() + wall, wall, early = true)) }
@@ -4266,6 +4322,14 @@ object YtPlayback {
         } else saveNow()
         val ctx = app ?: return
         val s = _state.value
+        // (a party's last round played out, with the host's video after it or the last song itself:
+        // over here, before anything of YouTube's is asked for or counted down to)
+        if (roundOver(s)) {
+            countdownJob?.cancel()
+            _state.update { it.copy(countdown = null, endedAlone = !s.songMode, findingNext = false) }
+            YtParty.playedOut()
+            return
+        }
         if (com.lumera.app.os.NeonOs.active && s.video?.isLive == true) askForReplay(s.video)
         if (com.lumera.app.os.NeonOs.active && !s.songMode && s.queued > 0) {
             // (a queue goes straight on, unless its next one was turned down over this one's end)
@@ -4778,7 +4842,10 @@ object YtPlayback {
 
     fun playInMode(context: Context, video: YtVideo, queue: List<YtVideo> = emptyList()) {
         val s = _state.value
-        play(context, video, queue, s.songMode, fresh = false)
+        // (a guest's song waiting behind a video the host put on plays as the song it is, on Now
+        // Playing, not as one more video; party critic, 26 Dec)
+        val song = s.songMode || (com.lumera.app.os.NeonOs.active && s.addedBy[video.id] != null && YtParty.info.value != null)
+        play(context, video, queue, song, fresh = false)
         if (s.songMode && !s.music) watch()
     }
 
@@ -5077,7 +5144,7 @@ object YtPlayback {
 
     /** Songs heard as music, going on to the next by themselves (not one on repeat, not a video, not Shorts). */
     private fun gaplessFits(s: YtNowPlaying): Boolean =
-        s.music && !s.showVideo && s.repeat != YtRepeat.One && !s.shorts && s.countdown == null &&
+        s.music && !s.showVideo && s.repeat != YtRepeat.One && !s.shorts && s.countdown == null && !roundOver(s) &&
             (s.queued > 0 || app?.let { goesOn(it, s) } == true)
 
     /**
