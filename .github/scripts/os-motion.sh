@@ -1074,7 +1074,7 @@ PY
   adb shell input keyevent BACK; sleep 2
   # Back into the app after a film (Adrian 26 Dec, the TCL: a film played, Home, the app opened
   # again from its tile, and the screen stayed dark): a film playing, Home, then the app's own
-  # launcher intent as a tile sends it, twice (once a few seconds later, once after a minute)
+  # launcher intent as a tile sends it, twice (a few seconds later, and past the 2 min that bring the intro back)
   reenter() {
     adb logcat -c
     adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
@@ -1105,8 +1105,12 @@ PY
     [ -n "$texts" ] || echo "::warning::back into the app after a film ($1): nothing on the screen ($(head -n 2 "$OUT/reenter-$1.txt" | tr '\n' ' '))"
     adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
   }
+  # (with the system's animations on, as on the TV: the app's intro plays again after 2 min away,
+  # and the emulator runs with them off)
+  adb shell settings put global animator_duration_scale 1
   reenter soon 4
-  reenter later 60
+  reenter later 130
+  adb shell settings put global animator_duration_scale 0
   adb reverse --remove tcp:8090 > /dev/null 2>&1
   kill "$SRV" 2> /dev/null
 else
