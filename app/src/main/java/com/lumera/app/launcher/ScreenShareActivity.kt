@@ -404,7 +404,7 @@ private fun MirrorView(state: State.Mirroring, demo: Boolean, onSurface: (androi
         SharingPill("Sharing your screen", Modifier.align(Alignment.TopCenter).padding(top = 22.dp))
         // (an upright phone leaves room at the side: what it is stays said there, quietly, once the
         // pill has gone; a mirror with no word at all read as a stray picture, whole-OS round 58)
-        if (state.aspect < 1.5f) MarginCue(Modifier.align(Alignment.CenterStart).padding(start = 64.dp))
+        if (state.aspect < 1.5f) MarginCue(Modifier.align(Alignment.CenterStart).padding(start = 54.dp))
     }
 }
 
