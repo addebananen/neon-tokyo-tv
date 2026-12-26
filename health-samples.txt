@@ -1,0 +1,11 @@
+sample home pss=161692 java=7563 native=54605 graphics=0 threads=73 fds=243 activities=1 leaked=0 strict=4/4 stalls=1
+sample films pss=244613 java=9279 native=125399 graphics=0 threads=129 fds=343 activities=2 leaked=0 strict=11/27 stalls=1
+sample youtube pss=353915 java=13792 native=157841 graphics=0 threads=163 fds=539 activities=3 leaked=0 strict=27/46 stalls=1
+sample base pss=341507 java=13835 native=143291 graphics=0 threads=138 fds=538 activities=3 leaked=0 strict=27/46 stalls=1
+sample round1 pss=314291 java=18173 native=96842 graphics=0 threads=114 fds=593 activities=2 leaked=0 strict=35/58 stalls=1
+sample round2 pss=348976 java=18476 native=131371 graphics=0 threads=112 fds=642 activities=2 leaked=0 strict=37/60 stalls=1
+sample rebuilt pss=355395 java=25240 native=128661 graphics=0 threads=114 fds=638 activities=2 leaked=0 strict=37/60 stalls=1
+sample round3 pss=336078 java=19642 native=110157 graphics=0 threads=111 fds=649 activities=2 leaked=0 strict=37/60 stalls=1
+sample round4 pss=350741 java=19804 native=122952 graphics=0 threads=115 fds=671 activities=2 leaked=0 strict=37/60 stalls=1
+sample round5 pss=350687 java=19429 native=119858 graphics=0 threads=113 fds=678 activities=2 leaked=0 strict=40/63 stalls=1
+sample round6 pss=363683 java=19730 native=131855 graphics=0 threads=110 fds=675 activities=2 leaked=0 strict=40/63 stalls=1

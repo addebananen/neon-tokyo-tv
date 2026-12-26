@@ -1,0 +1,1 @@
+- WARN: the Java heap stood 6 MB over round 2 after every screen was rebuilt
