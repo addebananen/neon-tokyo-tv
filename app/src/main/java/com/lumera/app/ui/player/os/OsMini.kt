@@ -332,7 +332,7 @@ fun OsMiniStopped() {
                 maxLines = 1
             )
             Text(
-                "  \u00B7  Kept in Continue watching",
+                "  \u00B7  kept in Continue watching",
                 style = LocalTextStyle.current.merge(TextStyle(fontSize = 13.sp, lineHeight = 17.sp, color = Color.White.copy(alpha = 0.62f))),
                 maxLines = 1
             )

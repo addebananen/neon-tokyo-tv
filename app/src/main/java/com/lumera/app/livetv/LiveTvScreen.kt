@@ -2522,6 +2522,9 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                 Text(words.substringBefore('\t'), color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(12.dp))
                 Text(words.substringAfter('\t'), color = ink.copy(alpha = 0.66f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                // (ending where the value lines' values end, inside their chevron's room: 16 px in
+                // here against 43 px for "Every one", critic film round 63)
+                Spacer(Modifier.width(20.dp))
             }
             else if (!step) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // (a named value, "Keep\tLast 10": the name on the menu's line, the value at the right

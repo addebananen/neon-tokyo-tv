@@ -320,6 +320,7 @@ internal fun OsMultiview(
                                 // small picture "… · 3…" lost it, critic film round 39)
                                 score = onNowShow?.let { p -> OsLiveScore.of(p.title, OsLiveScore.seen, t, p.start, p.stop)?.takeIf { !OsLiveScore.hidden }?.let { if (it.live) "\u25CF${it.words}" else it.words } },
                                 framed = i == framed && !onAddTile,
+                                bigCard = spot.w >= 400f,
                                 sound = i == soundAt && sound.ours,
                                 onDead = { onDead(i) },
                                 modifier = Modifier.fillMaxWidth(),
@@ -397,7 +398,10 @@ internal fun OsMultiview(
                 onAddTile || framed >= columns -> "\u25C0 \u25B6 \u25B2"
                 else -> "\u25C0 \u25B6 \u25BC"
             }
-            com.lumera.app.os.OsKeyHint(moveKeys, if (onAddTile || channels.getOrNull(framed)?.id in dead) "Move" else "Move the sound")
+            // ("Move" in every state: the head says where the sound is, and "Move the sound" against
+            // "Move" set the centred keys 42 px apart as the frame crossed a dead tile, critic film
+            // round 63)
+            com.lumera.app.os.OsKeyHint(moveKeys, "Move")
             com.lumera.app.os.OsKeyHint("OK", if (onAddTile) "Add a channel" else "Watch it alone")
             PlayPauseHint(if (featured) "Grid" else "Big picture")
             if (featured && channels.size == 3 && framed == 0 && onAdd != null && choices.isNotEmpty()) com.lumera.app.os.OsKeyHint("\u25B2", "Add a fourth")
@@ -634,7 +638,9 @@ private fun MultiviewTile(
     /** Under the name in the foot, "33 min left · Next 19:55 · SHL Studio", where no lines stand under the tile. */
     facts: String? = null,
     /** [facts] without the next one's name, where that won't fit. */
-    factsShort: String? = null
+    factsShort: String? = null,
+    /** The no-picture card at the big picture's size: false in the grid's and the stack's tiles. */
+    bigCard: Boolean = true
 ) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
@@ -736,7 +742,9 @@ private fun MultiviewTile(
         if (failed) OsNoPicture(
             letters = osChannelLetters(channel.name),
             name = if (onNow != null) "${channel.name}  \u00B7  $onNow" else channel.name,
-            big = true,
+            // (sized to its tile: in the stack and the grid the big card's 18 sp name outweighed
+            // the live picture beside it, critic film round 63)
+            big = bigCard,
             modifier = Modifier.fillMaxSize().padding(bottom = 26.dp)
         )
         // The channel's name while its picture comes

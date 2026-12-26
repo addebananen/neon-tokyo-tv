@@ -96,6 +96,10 @@ class NeonTokyoStarterPackTest {
             NeonTokyoStarterPack.hubBlurb("Netflix", "nt_services_home")
         )
         assertEquals("Everything on Netflix in Sweden. Updates by itself.", NeonTokyoStarterPack.hubBlurb("Netflix", "nt_services_movies"))
-        assertEquals("Popular Horror series, kept up to date from Cinemeta.", NeonTokyoStarterPack.hubBlurb("Horror", "nt_genres_series"))
+        // (the OS: sentence case and no add-on named, critic film round 62)
+        assertEquals(
+            if (com.lumera.app.os.NeonOs.active) "Popular horror series." else "Popular Horror series, kept up to date from Cinemeta.",
+            NeonTokyoStarterPack.hubBlurb("Horror", "nt_genres_series")
+        )
     }
 }

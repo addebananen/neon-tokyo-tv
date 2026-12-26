@@ -841,7 +841,9 @@ fun CinematicLayout(
                             // ...and the next row's heading at the frame's foot melts into it, a hint of
                             // more below rather than a bare heading under the title-safe line (critic
                             // film round 18)
-                            .osBottomFade(40.dp) { verticalListState.canScrollForward },
+                            // (64 dp: under the short On TV now row the next row's posters peeked
+                            // up and ended near the bezel through a 40 dp fade, critic film round 63)
+                            .osBottomFade(64.dp) { verticalListState.canScrollForward },
                         contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
                         // (Neon Tokyo OS: some 28 dp between the poster in focus and the next row's
                         // heading; at -12 the heading sat 4 dp under the lifted poster, critic round 2)

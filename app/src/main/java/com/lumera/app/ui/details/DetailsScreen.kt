@@ -1214,14 +1214,14 @@ private fun DetailsScreenBody(
                                 // (one only to cinemas is asked about for its day at home, which the
                                 // box can play: on its cinema day the reminder aimed at a day nothing
                                 // would play it, critic film round 34)
-                                label = if (osHome) (if (waiting) "Reminder set  \u00B7  For its home release" else "Remind me when it\u2019s out at home")
+                                label = if (osHome) (if (waiting) "Reminder set  \u00B7  for its home release" else "Remind me when it\u2019s out at home")
                                     else if (waiting) "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay)
                                     else "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay),
                                 // (OS: fitted to its own words, as "Will record" is once set: kept
                                 // at the longer label's width it had 45 px spare each side, critic
                                 // film round 38)
                                 alsoFits = if (com.lumera.app.os.NeonOs.active) null
-                                    else if (osHome) (if (waiting) "Remind me when it\u2019s out at home" else "Reminder set  \u00B7  For its home release")
+                                    else if (osHome) (if (waiting) "Remind me when it\u2019s out at home" else "Reminder set  \u00B7  for its home release")
                                     else if (waiting) "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay)
                                     else "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay),
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,

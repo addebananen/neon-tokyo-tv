@@ -3599,8 +3599,14 @@ private fun FocusableSeekBar(
                             drawCircle(Color.White.copy(alpha = 0.8f), radius = r, center = Offset(x, 9.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
                         }
                 )
+                // (a step already made, the playhead moved there: the time on the left says where it
+                // is, so the pill says only how far, "+0:10": "2:05 · +0:10" over "2:05" gave the one
+                // number twice, critic film round 63; a scrub keeps "1:23 · +0:47", the left
+                // holding where it set out)
+                val stepMade = !(OsScrubbing.value && OsScrubFrom.longValue >= 0L)
                 Text(
                     if (kotlin.math.abs(moved) < 1_000L) formatTime(currentPosition)
+                    else if (stepMade) "${if (moved > 0) "+" else "\u2212"}${formatTime(kotlin.math.abs(moved))}"
                     else "${formatTime(currentPosition)}  \u00b7  ${if (moved > 0) "+" else "\u2212"}${formatTime(kotlin.math.abs(moved))}",
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
                     color = Color.White,

@@ -638,7 +638,9 @@ private fun OsWatchedRow(
             if (focusedAt >= 0 && !holdsOff) {
                 Spacer(Modifier.width(18.dp))
                 // (it clears the title from what was watched, not from the list, critic film round 33)
-                com.lumera.app.os.OsHoldHint("Hold to clear it from Watched lately")
+                // (the action alone, beside the head that names the row: "… from Watched lately"
+                // said the head twice, critic film round 63)
+                com.lumera.app.os.OsHoldHint("Hold to clear it")
             }
         }
         androidx.compose.foundation.lazy.LazyRow(
