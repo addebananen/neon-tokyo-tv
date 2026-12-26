@@ -360,7 +360,7 @@ internal fun OsLiveBanner(
                 val behindable = catchUp != 0 || replayable || startOver
                 val ghosts = remember(behindable, replayable, count > 1) {
                     buildList {
-                        add("What's on later"); add("Cancel reminder"); add("Hold to record\u2026")
+                        add("What's on later"); add("Cancel reminder"); add("Hold to record")
                         if (behindable) add("Catch up at 1.25\u00D7")
                         if (replayable) add("30 s back or ahead")
                         if (count > 1) add("Change channel")
@@ -394,7 +394,7 @@ internal fun OsLiveBanner(
                     // "Record…": Remind is plain OK's, critic film round 50)
                     // (and it says the hold, "Hold to record…", as every other hold hint does: two OK marks
                     // told apart by shape alone invited a press, critic film round 51)
-                    com.lumera.app.os.OsHoldHint("Hold to record\u2026", wordColor = Color.White.copy(alpha = 0.72f), slot = 76.dp, shadow = true)
+                    com.lumera.app.os.OsHoldHint("Hold to record", wordColor = Color.White.copy(alpha = 0.72f), slot = 76.dp, shadow = true)
                     KeyHint("◀ ▶", "Earlier, later")
                 } else {
                     // (said on every banner that can: it is the one way to it; then at most two more,

@@ -150,25 +150,13 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
             // (the title's picture standing in reads as a picture, with a small play mark at its
             // foot that says it is a video: dimmed to half under nothing, it read as an empty grey
             // slab, critic film round 38)
-            if (standIn && fallbackShown) Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 12.dp)
-                    .graphicsLayer { alpha = 1f - lit }
-                    .size(26.dp)
-                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            }
             // Until its still has come (or with none), the card is set in type as an artless poster
             // is: a short rule over its own name in the display face, so two cards without stills no
             // longer show the same picture side by side (critic film round 21)
             // (with a picture of its own under it, no word set over it: "TRAILER 2" painted on
             // repeated the name under the card, critic film round 26; with none at all, the type)
             if (standIn && !fallbackShown) Column(
-                Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                Modifier.fillMaxSize().padding(start = 16.dp, end = 48.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.Bottom
             ) {
                 Box(Modifier.size(width = 22.dp, height = 2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f), RoundedCornerShape(1.dp)))
@@ -200,6 +188,21 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 modifier = Modifier.fillMaxSize()
             )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
+            // (on every card at rest, its own still or not, over the still at the foot's right: on
+            // the stand-ins alone, under the still that covered it, it said two kinds of card,
+            // critic film round 62)
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 12.dp)
+                    .graphicsLayer { alpha = 1f - lit }
+                    .size(26.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            }
             // A play mark on the one in focus only: these play, they don't open a page (critic
             // round 2: a disc on every still sat over faces and the trailers' own lettering)
             Box(

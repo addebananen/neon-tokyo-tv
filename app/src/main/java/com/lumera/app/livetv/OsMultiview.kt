@@ -346,7 +346,9 @@ internal fun OsMultiview(
                             )
                             // (under a picture with room below it: how far it has got and what
                             // comes next, where the screen stood empty, critic film round 23)
-                            if (spot.info) MultiviewInfo(guide[channel.epgId], i == framed, hidden = picking)
+                            // (white with the frame only: with the Add tile framed, the first
+                            // picture's line stayed white, critic film round 62)
+                            if (spot.info) MultiviewInfo(guide[channel.epgId], i == framed && !onAddTile, hidden = picking)
                         }
                     }
                 }

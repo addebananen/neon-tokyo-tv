@@ -1538,9 +1538,12 @@ fun LiveTvScreen(
                     // (and its whole airing, as every other airing line says it: "Today 15:23 ·
                     // Nordic Sport" was the last in the short form, critic film round 53)
                     val t = System.currentTimeMillis()
-                    val ahead = "${osDayWord(r.start, t, day)} ${hhmm(r.start)} \u2013 ${hhmm(r.stop)}  \u00B7  ${r.channelName}" +
-                        (osStartsInHalf(r.start, t)?.let { "  \u00B7  $it" } ?: "")
-                    (if (every) 'e' else 's') to "${r.title}\n${if (every) "Every time  \u00B7  " else ""}$ahead"
+                    // (how soon at the title line's right, as the rule menu sets "Every one": at the
+                    // grey line's end it was the first to give way, and the line said none, critic
+                    // film round 62)
+                    val ahead = "${osDayWord(r.start, t, day)} ${hhmm(r.start)} \u2013 ${hhmm(r.stop)}  \u00B7  ${r.channelName}"
+                    val soon = osStartsInHalf(r.start, t)?.let { "\t$it" } ?: ""
+                    (if (every) 'e' else 's') to "${r.title}$soon\n${if (every) "Every time  \u00B7  " else ""}$ahead"
                 }
                 // (where it was left, "12 min left", as Continue watching says it)
                 fun left(r: LiveRecordings.Recording): String {
@@ -2512,6 +2515,13 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
                     }
                     Text(if (hintOk) hint.removePrefix("OK ") else hint, color = ink.copy(alpha = 0.7f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
                 }
+            }
+            // (a line with a quiet value at its right, "Football Tonight\tin 2½ h": the name cut
+            // first, the value whole)
+            else if (!step && '\t' in words) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(words.substringBefore('\t'), color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Text(words.substringAfter('\t'), color = ink.copy(alpha = 0.66f), fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
             }
             else if (!step) Text(words, color = ink, fontFamily = com.lumera.app.ui.theme.GlassFamily, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // (a named value, "Keep\tLast 10": the name on the menu's line, the value at the right

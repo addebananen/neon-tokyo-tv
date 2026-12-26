@@ -2903,9 +2903,11 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
             // one stressed thing now, white on navy, and the cyan here stressed a second one, critic
             // film round 61)
             val landing = Color.White
-            Text("Ends at $endTime", style = timeStyle, color = landing.copy(alpha = if (keepsStart) 0.95f else 0.72f))
+            // (at their resting strength while scrubbing too, only the digits changing: "Ends at"
+            // rose to full white, a second stress beside the pill, critic film round 62)
+            Text("Ends at $endTime", style = timeStyle, color = landing.copy(alpha = 0.72f))
             Spacer(Modifier.width(16.dp))
-            Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = landing.copy(alpha = if (keepsStart) 0.95f else 0.86f))
+            Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = landing.copy(alpha = 0.86f))
         }
     }
 }
@@ -3066,6 +3068,12 @@ private fun BoxScope.OsScenesStrip(
                                     val x = size.width * starts[k] / durationMs
                                     drawRect(Color.White.copy(alpha = 0.7f), Offset(x - 1.dp.toPx(), y - 4.dp.toPx()), androidx.compose.ui.geometry.Size(2.dp.toPx(), 8.dp.toPx()))
                                 }
+                                // where the film is: a white notch over the span, taller than the
+                                // ticks on a dark rim, so "where I am" stays in the cyan of the scene
+                                // playing (critic film round 62)
+                                val px = size.width * (now.toFloat() / durationMs).coerceIn(0f, 1f)
+                                drawRoundRect(Color(0xE60A1020), Offset(px - 2.5.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(5.dp.toPx(), size.height), androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()))
+                                drawRoundRect(Color.White, Offset(px - 1.5.dp.toPx(), 1.dp.toPx()), androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height - 2.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()))
                             }
                     )
                     Spacer(Modifier.width(12.dp))
