@@ -1,0 +1,13 @@
+12-26 11:41:14.251  3230  3230 I NeonYouTube: listen again: Fly-Day Chinatown is a guest's, not kept
+12-26 11:42:03.271  3230  3230 I NeonYouTube: listen again: Another Man is a guest's, not kept
+12-26 11:43:52.670  3230  3230 I NeonYouTube: listen again: Bohemian Rhapsody kept, 4 songs
+12-26 11:44:18.026  3230  3230 I NeonYouTube: listen again: Dream On is a guest's, not kept
+12-26 11:31:07.374  3230  3230 I NeonYouTube: music rows=17 (YouTube Music 10)
+12-26 11:31:59.504  3230  3230 I NeonYouTube: music rows=3 (YouTube Music 3)
+12-26 11:44:39.009 10219 10219 I NeonYouTube: music rows=18 (YouTube Music 13)
+12-26 11:44:45.513 10219 10512 I NeonYouTube: quick picks: only 0 songs from 2 radios, YouTube's picks asked
+12-26 11:44:47.093 10219 10393 I NeonYouTube: quick picks: 12 songs from YouTube's picks of Queen, a-ha
+12-26 11:37:44.307  3230  6996 I NeonYtMusic: radio from fJ9rUzIMcZQ (its record BSTsnWoslP4): 49 songs, 49 records (We Are the Champions / Queen, Dream On / Aerosmith, Hotel California / Eagles)
+12-26 11:37:44.750  3230  5256 I NeonYtMusic: radio from S-LO6dctBms: 49 songs, 47 records (Burning Heart (From "Rocky IV" Soundtrack) / Survivor, Beat It / Michael Jackson, Don't Stop Believin' (2022 Remaster) / Journey)
+12-26 11:37:44.906  3230  5256 I NeonYtMusic: radio from ufQUxoidxkM: 49 songs, 49 records (Peace of Mind / Boston, Have You Ever Seen The Rain / Creedence Clearwater Revival, Wheel in the Sky / Journey)
+12-26 11:44:11.372  3230  7749 I NeonYtMusic: radio from yZR4zH9Zy34: 49 songs, 48 records (Sweet Emotion / Aerosmith, Simple Man / Lynyrd Skynyrd, Ain't No Sunshine / Bill Withers)

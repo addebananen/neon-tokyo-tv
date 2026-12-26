@@ -1,0 +1,2 @@
+12-26 11:36:06.643  2815  2815 I NeonYouTube: note: Captions off
+12-26 11:36:12.568  2815  2815 I NeonYouTube: note: English captions · hold OK for languages and size

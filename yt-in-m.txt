@@ -1,0 +1,12 @@
+12-26 11:35:50.093  3230  3230 I NeonYouTube: card menu rows: Start radio from this song|Listen together|Dislike|Save to a playlist on this TV|Go to album|Go to Queen|Sleep timer|Fade between songs: Off|Radio plays: As it comes|Share|Clear this queue|Save queue as a playlist on this TV
+12-26 11:36:41.859  3230  3230 I NeonYouTube: card menu rows: Play now|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to album|Go to a-ha|Share
+12-26 11:36:54.190  3230  3230 I NeonYouTube: card menu rows: Play now|Play next|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to album|Go to a-ha|Share
+12-26 11:37:41.866  3230  3230 W NeonYouTube: focus: nothing had it on music|UCEPMVbUzImPl4p8k4LkGevA, its first now does
+12-26 11:39:08.624  3230  3230 W NeonYouTube: focus: nothing had it on music|UCEPMVbUzImPl4p8k4LkGevA, its first now does
+12-26 11:43:15.142  3230  3230 I NeonYouTube: on this TV: new playlist 'Party, 26 Dec' (p1)
+12-26 11:45:55.745 10905 10905 I NeonYouTube: card menu rows: Play|Play next|Add to queue|Like|Save to a playlist on this TV|Start radio|More from Queen|Less of Queen|Share
+12-26 11:46:58.419 10905 10905 I NeonYouTube: card menu rows: Open the artist|More of Queen|Less of Queen|Forget what was played
+12-26 11:47:44.667 11754 11754 I NeonYouTube: stand-in account: being made
+12-26 11:47:55.037 11754 11754 I NeonYouTube: stand-in account: 0 videos found
+12-26 11:47:55.037 11754 11754 W NeonYouTube: stand-in account: only 0 videos found
+12-26 11:47:55.037 11754 11754 I NeonYouTube: stand-in account: not made

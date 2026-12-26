@@ -1,0 +1,9 @@
+12-26 11:50:01.710 27895 27895 I NeonYouTube: channel UCuAXFkgsw1L7xaCfnd5JJOw: sorts Latest, Popular, Oldest
+12-26 11:50:03.824 27895 27895 I NeonYouTube: channel UCuAXFkgsw1L7xaCfnd5JJOw: 1 uploads from its feed
+12-26 11:50:04.547 27895 27895 W NeonYouTube: focus: nothing had it on channel|UCuAXFkgsw1L7xaCfnd5JJOw, its first now does
+12-26 11:50:04.547 27895 27895 I NeonYouTube: channel Rick Astley: 4.57M subscribers, subscribed=false
+12-26 11:50:16.512 27895 27895 I NeonYouTube: channel UCuAXFkgsw1L7xaCfnd5JJOw: sorted by Popular: 30 videos
+12-26 11:50:17.636 27895 27895 I NeonYouTube: channel Rick Astley: 4.57M subscribers, subscribed=false
+12-26 11:50:53.670 27895 27895 I NeonYouTube: channel search Rick Astley "never": 29
+12-26 11:51:02.903 27895 27895 I NeonYouTube: channel Rick Astley: 4.57M subscribers, subscribed=false
+12-26 11:50:03.001 27895 27923 I NeonYtMusic: channel UCuAXFkgsw1L7xaCfnd5JJOw: banner from YouTube Music

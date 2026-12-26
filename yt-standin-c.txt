@@ -1,0 +1,16 @@
+12-26 11:30:34.064  2815  2815 I NeonYouTube: stand-in on: http://localhost:8091/standin.mp4 board=true subtitles=true
+12-26 11:31:27.906  2815  2815 I NeonYouTube: card menu rows: Play|Play next|Save to Watch later|More like this|Not interested|Don't recommend Don't Tell Comedy - Legends|Go to Don't Tell Comedy - Legends|Add to queue|Save to a playlist on this TV|Listen (sound only)|Share
+12-26 11:31:36.393  2815  2815 I NeonYouTube: stand-in for dQw4w9WgXcQ: http://localhost:8091/standin.mp4
+12-26 11:31:36.784  2815  2815 I NeonYouTube: picture: a surface of its own, at the back of the window
+12-26 11:31:45.693  2815  2815 I NeonYouTube: frame rate dQw4w9WgXcQ: 30.000 fps (measured from 29 fps frames), 960x540
+12-26 11:31:45.895  2815  2815 I NeonYouTube: frame rate: UCuAXFkgsw1L7xaCfnd5JJOw's 30 fps videos run at 30.000
+12-26 11:31:45.931  2815  2815 I NeonYouTube: frame rate dQw4w9WgXcQ: 30.000 fps, the TV's mode stays
+12-26 11:34:06.323  2815  2815 W NeonYouTube: stand-in for dQw4w9WgXcQ stopped (ERROR_CODE_DECODING_FAILED): prepared again from 129s, try 1
+12-26 11:34:07.450  2815  2815 W NeonYouTube: stand-in for dQw4w9WgXcQ stopped (ERROR_CODE_FAILED_RUNTIME_CHECK): prepared again from 129s, try 2
+12-26 11:36:18.768  2815  2815 I NeonYouTube: stand-in for E9de-cmycx8: http://localhost:8091/standin.mp4
+12-26 11:36:24.041  2815  2815 I NeonYouTube: frame rate E9de-cmycx8: 30.000 fps (measured from 29 fps frames), 960x540
+12-26 11:36:24.044  2815  2815 I NeonYouTube: frame rate E9de-cmycx8: 30.000 fps, the TV's mode stays
+--------- beginning of system
+12-26 11:31:45.931  2815  2815 I NeonMode: youtube 60.000015fps dv=false: 60.000004Hz -> 60.000004Hz (1920x1080)
+--------- beginning of crash
+12-26 11:36:24.044  2815  2815 I NeonMode: youtube 59.999992fps dv=false: 60.000004Hz -> 60.000004Hz (1920x1080)

@@ -1,0 +1,6 @@
+12-26 11:48:12.455 27895 27895 I NeonYouTube: shorts: jNQXAC9IVRw with 2 after it
+12-26 11:48:18.727 27895 27895 I NeonYouTube: shorts: 11 to come
+12-26 11:48:31.049 27895 27895 I NeonYouTube: shorts: asks for the next one's streams, 9bZkp7q19f0
+12-26 11:48:34.245 27895 27895 I NeonYouTube: shorts: next 9bZkp7q19f0
+12-26 11:48:34.253 27895 27895 I NeonYouTube: shorts: the band turns to 9bZkp7q19f0
+12-26 11:48:34.940 27895 27895 I NeonYouTube: shorts: band held at 0.45

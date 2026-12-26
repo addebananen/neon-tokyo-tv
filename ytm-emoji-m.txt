@@ -1,0 +1,2 @@
+12-26 11:30:56.513  3230  3230 I NeonEmoji: bundled emoji font: loading (state was 3)
+12-26 11:31:00.543  3230  3230 I NeonEmoji: bundled emoji font loaded

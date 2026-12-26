@@ -1,0 +1,7 @@
+12-26 11:49:01.458 27895 27895 I NeonYouTube: live search "lofi hip hop radio": asking
+12-26 11:49:01.805 27895 27895 I NeonYouTube: live search "lofi hip hop radio": rFZHOHl-L8A (live=true, 20 found, from search)
+12-26 11:51:12.098   729   729 I NeonYouTube: search "city pop" filter All
+12-26 11:51:21.909   729   729 I NeonYouTube: search "lofi" filter Live+Most viewed
+12-26 11:51:30.330   729   844 I NeonYtMusic: search 'queen' (Albums): 20
+12-26 11:51:41.688   729   729 I NeonYouTube: search shelves: Top result 4, Albums 3, Artists 3, Songs 20, Videos 3, Playlists 6, Search results for queen 20, Queen 11
+12-26 11:51:39.842   729   765 I NeonYtMusic: search 'queen': Top result 4, Songs 20, Videos 3, Albums 3, Artists 3, Playlists 6

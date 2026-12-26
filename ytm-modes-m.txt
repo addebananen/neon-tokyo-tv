@@ -1,0 +1,16 @@
+12-26 11:36:13.948  3230  3230 I NeonYouTube: radio plays: Familiar
+12-26 11:36:14.852  3230  5256 I NeonYouTube: music radio: Familiar, 0 of 49 heard here before, begins with 4 known of 5
+12-26 11:36:15.852  3230  3230 I NeonYouTube: radio plays: New to me
+12-26 11:36:16.753  3230  5256 I NeonYouTube: music radio: New to me, 0 of 49 heard here before, begins with 0 known of 5
+12-26 11:36:22.999  3230  3230 I NeonYouTube: radio plays: As it comes
+12-26 11:36:26.839  3230  3230 I NeonYouTube: card menu: share link for fJ9rUzIMcZQ
+12-26 11:36:31.424  3230  3230 I NeonYouTube: card menu: share start at 88 s
+12-26 11:36:31.438  3230  3230 I NeonYouTube: card menu: share link for fJ9rUzIMcZQ
+12-26 11:36:33.682  3230  3230 I NeonYouTube: card menu: back to its rows
+12-26 11:36:36.114  3230  3230 I NeonYouTube: card menu: closed by Back
+12-26 11:36:41.845  3230  3230 I NeonYouTube: card menu: Music djV11Xbc914 (Queue)
+12-26 11:36:41.859  3230  3230 I NeonYouTube: card menu rows: Play now|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to album|Go to a-ha|Share
+12-26 11:36:45.956  3230  3230 I NeonYouTube: card menu: Carry djV11Xbc914
+12-26 11:36:54.177  3230  3230 I NeonYouTube: card menu: Music djV11Xbc914 (Queue)
+12-26 11:36:54.190  3230  3230 I NeonYouTube: card menu rows: Play now|Play next|Move it|Remove from queue|Like|Start radio from this song|Save to a playlist on this TV|Go to album|Go to a-ha|Share
+12-26 11:36:57.684  3230  3230 I NeonYouTube: card menu: PlayNext djV11Xbc914

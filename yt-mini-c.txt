@@ -1,0 +1,3 @@
+12-26 11:39:06.692  2815  2815 I YtPlayer: mini: tucked, out of the focused card's way
+12-26 11:39:32.576  2815  2815 I YtPlayer: mini: out again
+12-26 11:39:38.091  2815  2815 I YtPlayer: mini: tucked, out of the focused card's way

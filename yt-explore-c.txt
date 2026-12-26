@@ -1,0 +1,7 @@
+12-26 12:00:10.295  9995  9995 I NeonYouTube: explore: News 2 rows of 4
+12-26 12:00:10.296  9995  9995 I NeonYouTube: explore: Sports 3 rows of 4
+12-26 12:00:12.729  9995  9995 I NeonYouTube: explore: Gaming given a second row from a search
+12-26 12:00:12.729  9995  9995 I NeonYouTube: explore: Gaming 2 rows of 2
+12-26 12:00:12.730  9995  9995 I NeonYouTube: explore: Music 1 rows of 4
+12-26 12:00:29.186  9995  9995 I NeonYouTube: Nature, All: 56 in The ocean, Documentaries, Wildlife
+12-26 12:00:48.403  9995  9995 I NeonYouTube: Nature, Long: 56 in The ocean, Documentaries, Wildlife

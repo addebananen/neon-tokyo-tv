@@ -1,0 +1,4 @@
+12-26 11:30:59.046  3230  3292 I NeonYouTube: music moods: 12 (New releases, Charts, Energize, Feel good, Workout, Party, Relax, Commute, Sad, Focus, Romance, Sleep)
+12-26 11:31:55.714  3230  3230 I NeonYouTube: music moods: focused
+12-26 11:31:58.575  3230  3230 I NeonYouTube: music mood: New releases
+12-26 11:31:59.503  3230  3636 I NeonYtMusic: home (New releases): 3 shelves (Albums & singles, Music videos, New releases)

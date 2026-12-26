@@ -1,0 +1,3 @@
+12-26 11:37:30.791  2815  2815 I NeonYouTube: test segment intro at 67 s
+12-26 11:37:30.957  2815  2815 I NeonYouTube: offering to skip intro
+12-26 11:38:04.854  2815  2815 I NeonYouTube: skipped intro when asked

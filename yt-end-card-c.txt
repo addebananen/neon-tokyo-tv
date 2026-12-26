@@ -1,0 +1,6 @@
+12-26 11:44:25.927  2815  2815 I NeonYouTube: autoplay off (test hook)
+12-26 11:44:34.410  2815  2815 I NeonYouTube: end card: vMwtLu5pz18 ended with Autoplay off
+12-26 11:44:34.462  2815  2815 I NeonYouTube: end card: next video shown with its still (OPgmcvepiso, 3:29), 4 more under it
+12-26 11:44:53.242  2815  2815 I NeonYouTube: end card: Play pressed the chip in focus
+12-26 11:44:53.242  2815  2815 I NeonYouTube: end card: Play on the "Play now" chip
+12-26 11:44:53.243  2815  2815 I NeonYouTube: end card: playing OPgmcvepiso

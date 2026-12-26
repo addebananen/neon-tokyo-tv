@@ -1,0 +1,16 @@
+--------- beginning of main
+--------- beginning of system
+12-26 11:31:05.956  3230  3350 I NeonYtMusic: page VLRDCLAK5uy_lJ8xZWiZj2GCw7MArjakb6b0zfvqwldps (Playlist): 'Country Hotlist', 51 songs, 0 shelves
+12-26 11:31:06.653  3230  3634 I NeonYtMusic: home: 10 shelves, 10 of the home's own in 4 parts (Today's biggest hits, The holiday season, Irresistible sing-alongs, Song mixes, Feeling happy, Pump it up, Trending songs for you, New releases, Featured playlists for you, Covers and remixes)
+12-26 11:31:33.891  3230  3636 I NeonYtMusic: page VLRDCLAK5uy_kOeihDkxwRjMxrIyvzrY3K-iUiWeaxZhY (Playlist): 'Christmas Hits', 89 songs, 0 shelves
+12-26 11:31:59.503  3230  3636 I NeonYtMusic: home (New releases): 3 shelves (Albums & singles, Music videos, New releases)
+12-26 11:32:13.032  3230  3550 I NeonYtMusic: search 'a night at the opera queen': Top result 1, Songs 20, Videos 3, Albums 3, Artists 3, Playlists 4
+12-26 11:32:13.032  3230  3230 I NeonYtMusic: ytm_album 'a night at the opera queen': MPREb_eEpQf8QskKl
+12-26 11:32:21.435  3230  3550 I NeonYtMusic: page MPREb_eEpQf8QskKl (Album): 'A Night At The Opera', 12 songs, 2 shelves
+12-26 11:32:43.711  3230  3548 I NeonYtMusic: page UCEPMVbUzImPl4p8k4LkGevA (Artist): 'Queen', 5 songs, 8 shelves
+12-26 11:34:25.442  3230  3547 I NeonYtMusic: page MPREb_WJwI6tiy8uO (Album): '是名王菲', 8 songs, 0 shelves
+12-26 11:34:27.020  3230  3547 I NeonYtMusic: search 'queen': Top result 4, Songs 20, Videos 3, Albums 3, Artists 3, Playlists 6
+12-26 11:34:27.426  3230  3230 I NeonYtMusic: ytm_artist 'queen': UCEPMVbUzImPl4p8k4LkGevA
+12-26 11:34:28.102  3230  3548 I NeonYtMusic: page UCEPMVbUzImPl4p8k4LkGevA (Artist): 'Queen', 5 songs, 8 shelves
+12-26 11:34:40.431  3230  3550 I NeonYtMusic: page VLOLAK5uy_k1shthGfZd9raDVyW94KdQI-Mv1zbvGsQ: 48 more songs in 1 parts
+12-26 11:34:40.432  3230  3550 I NeonYtMusic: page VLOLAK5uy_k1shthGfZd9raDVyW94KdQI-Mv1zbvGsQ (Playlist): 'Top songs', 148 songs, 0 shelves

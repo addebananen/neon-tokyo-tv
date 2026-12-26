@@ -1,0 +1,10 @@
+12-26 11:31:32.101  2815  2815 I NeonYouTube: card menu: closed by Back
+12-26 11:36:03.503  2815  2815 I NeonYouTube: up next in 9 s, over the video's end: E9de-cmycx8
+12-26 11:36:18.763  2815  2815 I NeonYouTube: up next: playing E9de-cmycx8
+12-26 11:36:20.931  2815  2815 I NeonYouTube: up next: 2 other take(s) of E9de-cmycx8 moved back
+12-26 11:36:55.951  2815  2815 I NeonYouTube: comments: 20 so far
+12-26 11:38:54.010  2815  2815 I NeonYouTube: up next: 2 other take(s) of E9de-cmycx8 moved back
+12-26 11:40:53.136  2815  2815 I NeonYouTube: up next in 9 s, over the video's end: 9BwV1K2wQLY
+12-26 11:41:09.760  2815  2815 I NeonYouTube: up next: playing 9BwV1K2wQLY
+12-26 11:43:50.938  2815  2815 I NeonYouTube: up next in 9 s, over the video's end: vMwtLu5pz18
+12-26 11:44:06.271  2815  2815 I NeonYouTube: up next: playing vMwtLu5pz18

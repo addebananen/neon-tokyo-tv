@@ -1,0 +1,15 @@
+12-26 11:47:32.822 27063 27063 I NeonYouTube: opening: first frame of 1T0K-IMpqhw after 2384 ms, cold
+12-26 11:47:55.307 27895 27895 I NeonYouTube: opening: LN0ucKNX0hc grows from its card, 754x424 at 1056,172
+12-26 11:47:57.898 27895 27895 I NeonYouTube: opening: first frame of LN0ucKNX0hc after 2568 ms, cold
+12-26 11:48:13.943 27895 27895 I NeonYouTube: opening: first frame of jNQXAC9IVRw after 1512 ms, cold
+12-26 11:48:37.295 27895 27895 I NeonYouTube: opening: first frame of 9bZkp7q19f0 after 3057 ms, cold
+12-26 11:49:03.871 27895 27895 I NeonYouTube: opening: first frame of rFZHOHl-L8A after 2065 ms, cold
+12-26 11:52:42.390  1353  1353 I NeonYouTube: opening: first frame of 2kwoIDOyzTc after 2053 ms, cold
+12-26 11:53:38.498  3243  3243 I NeonYouTube: warm: r8UnLi6lZ-o asked for, its card is rested on
+12-26 11:53:45.084  3243  3243 I NeonYouTube: opening: r8UnLi6lZ-o grows from its card, 380x213 at 233,246
+12-26 11:53:46.169  3243  3243 I NeonYouTube: opening: held at 0.4
+12-26 11:53:47.384  3243  3243 I NeonYouTube: opening: first frame of r8UnLi6lZ-o after 2261 ms, cold
+12-26 11:54:01.165  3243  3243 I NeonYouTube: warm: r8UnLi6lZ-o not to be had after 22667 ms
+12-26 11:49:04.486 27895 27895 I YtPlayer: opening: rFZHOHl-L8A with its name over it
+12-26 11:52:42.865  1353  1353 I YtPlayer: opening: 2kwoIDOyzTc with its name over it
+12-26 11:53:47.529  3243  3243 I YtPlayer: opening: r8UnLi6lZ-o with its name over it

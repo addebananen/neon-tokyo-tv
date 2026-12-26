@@ -1,0 +1,3 @@
+12-26 12:01:54.272  9995  9995 I NeonYouTube: history: 7 of 7 for "b" (All)
+12-26 12:01:54.704  9995  9995 I NeonYouTube: history: 7 of 7 for "bi" (All)
+12-26 12:01:55.266  9995  9995 I NeonYouTube: history: 1 of 7 for "big" (All)
