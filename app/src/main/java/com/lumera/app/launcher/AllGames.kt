@@ -891,7 +891,7 @@ private fun HeroPicture(g: AnyGame) {
                 )
                 // The box itself, standing at the right as a box on a shelf
                 val aspect = cover.width / cover.height.toFloat()
-                Box(Modifier.fillMaxSize().padding(end = Side, top = 30.dp, bottom = 70.dp), contentAlignment = Alignment.TopEnd) {
+                Box(Modifier.fillMaxSize().padding(end = Side, top = 38.dp, bottom = 62.dp), contentAlignment = Alignment.TopEnd) {
                     Image(
                         cover, null,
                         contentScale = ContentScale.Fit,
@@ -926,7 +926,7 @@ private fun HeroPicture(g: AnyGame) {
                         )
                     }
                 )
-                Box(Modifier.fillMaxSize().padding(end = Side, top = 30.dp, bottom = 70.dp), contentAlignment = Alignment.TopEnd) {
+                Box(Modifier.fillMaxSize().padding(end = Side, top = 38.dp, bottom = 62.dp), contentAlignment = Alignment.TopEnd) {
                     CoverFace(
                         color = g.color,
                         art = null,
@@ -1054,9 +1054,12 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
                 // (a square mark may stand taller, to 52 of the box's 58 dp, and the wide ones
                 // a little smaller: games visual critic 8 still read Baldur's Gate 3 at half
                 // Cyberpunk's weight, held to 46 dp high)
-                val tall = kotlin.math.sqrt(LOGO_AREA / aspect).coerceAtMost(52f)
+                // (48 dp at most and standing on the box's foot, so every mark keeps one line
+                // under it and room under the eyebrow: games visual critic 9 read Baldur's Gate 3
+                // 8 px under the eyebrow at 52 dp, centred)
+                val tall = kotlin.math.sqrt(LOGO_AREA / aspect).coerceAtMost(48f)
                 val across = (tall * aspect).coerceAtMost(340f)
-                Image(logo, g.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.size(across.dp, (across / aspect).dp))
+                Image(logo, g.title, contentScale = ContentScale.Fit, alignment = Alignment.BottomStart, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 2.dp).size(across.dp, (across / aspect).dp))
             } else {
                 BasicText(
                     g.title,
@@ -1300,8 +1303,8 @@ internal fun CoverFace(color: Color, art: ImageBitmap?, tag: String, glyph: Glyp
                 if (field != null) Image(field, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
                 else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to lerp(shadeOf(color), Night, 0.72f), 1f to lerp(shadeOf(color), Night, 0.9f))))
                 // (the foot darkened by little: games visual critic 8 read Super Mario World's sinking to
-                // crimson-black)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Night.copy(alpha = 0.16f), 0.5f to Night.copy(alpha = 0.04f), 1f to Night.copy(alpha = 0.16f))))
+                // crimson-black; visual critic 9 still read the foot going to black: none there now)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Night.copy(alpha = 0.14f), 0.5f to Night.copy(alpha = 0.04f), 1f to Night.copy(alpha = 0.06f))))
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Image(
                         art, null,

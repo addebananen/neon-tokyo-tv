@@ -1289,7 +1289,7 @@ private fun facts(m: MenuState): String {
         minutes < 60L -> "$minutes min this time"
         else -> "${minutes / 60} h ${minutes % 60} min this time"
     }
-    val where = m.classic?.let { listOf(it.console.short, RetroLibrary.engineName(it).removePrefix("RetroArch · ")) }.orEmpty()
+    val where = m.classic?.let { listOf(it.console.name, RetroLibrary.engineName(it).removePrefix("RetroArch · ")) }.orEmpty()
     val saved = when {
         m.retro?.said == "Saved" -> "Saved just now"
         // (RetroArch saves as a game is left; another emulator under the menu may not)
@@ -1385,7 +1385,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
     ) {
         NeonGlyph(act.glyph, markColour, Modifier.size(24.dp).align(Alignment.TopStart), plain = true)
         if (act == GameBar.Act.Save && m.retro?.said == "Saved" && m.slotsFor != GameBar.SlotsFor.Save) {
-            NeonGlyph(Glyph.Check, if (onPlate) Color(0xFF0A7FB8) else Good, Modifier.size(15.dp).align(Alignment.TopEnd), plain = true)
+            NeonGlyph(Glyph.Check, if (onPlate) Color(0xFF0A7FB8) else Good, Modifier.size(19.dp).align(Alignment.TopEnd), plain = true)
         }
         Column(Modifier.align(Alignment.BottomStart)) {
             // (nine cards, with a game's discs, are narrower: the words a step smaller there)
@@ -1489,7 +1489,12 @@ private fun Hints(m: MenuState) {
         // (a Nintendo-style 8BitDo, Pro 2 or SN30, is printed L1/R1 and L2/R2 as a DualSense is,
         // not LB/RB and LT/RT; function critic 10)
         val numbered = ps || n
-        if (m.retro != null) PillHint(if (numbered) "L2  R2" else "LT  RT", "Load (twice) and save", ::textOf)
+        // (each trigger its own hint: "L2 R2 Load (twice) and save" left which did which; games
+        // visual critic 9)
+        if (m.retro != null) {
+            PillHint(if (numbered) "L2" else "LT", "Load (twice)", ::textOf)
+            PillHint(if (numbered) "R2" else "RT", "Quick save", ::textOf)
+        }
         PillHint(if (numbered) "L1  R1" else "LB  RB", "Volume", ::textOf)
         PillHint(if (ps) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", ::textOf)
     }

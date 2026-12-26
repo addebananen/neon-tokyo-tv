@@ -167,17 +167,25 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
         } else if (art != null) {
             Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            // (in a card's small slot: the console's mark alone, as a cartridge's label: always one
-            // line in the middle; round 38 saw "SNES" on one line and "MEGA / DRIVE" on two)
+            // (in a card's small slot: the console's mark small at the top, one line, and the
+            // glyph of what it is, as the game view's and the library's plain covers draw it;
+            // games visual critic 9 read lettered tiles here beside the glyph covers there)
+            Box(Modifier.fillMaxWidth().height(3.dp).background(console.color.copy(alpha = 0.9f)))
             BasicText(
                 cartridgeTag(console),
                 style = TextStyle(
-                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.5.sp,
-                    color = Color.White.copy(alpha = 0.92f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 9.sp, letterSpacing = 0.5.sp,
+                    color = Color.White.copy(alpha = 0.86f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 ),
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
+            )
+            NeonGlyph(
+                consoleGlyph(console),
+                lerp(console.color, Color.White, 0.55f).copy(alpha = 0.7f),
+                Modifier.align(Alignment.Center).padding(top = 10.dp).size(24.dp),
+                plain = true, lines = true
             )
         }
     }

@@ -1036,9 +1036,11 @@ class NeonOverlayService : AccessibilityService() {
         }
         GameClips.save(this, game, endUs) { uri, secs ->
             if (uri == null) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Replay, "No clip", "Couldn\u2019t keep this one"), holdMs = holdMs)
-            else withThumb(uri) { thumb ->
+            else withThumb(uri, length = true) { thumb, ms ->
+                // (the kept file's own length, as the Captures card and the viewer say it: games
+                // visual critic 9 read 0:13 here and 0:14 there)
                 showBanner(
-                    BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "${com.lumera.app.launcher.clipLength((secs * 1000f).toLong())} long · Games › Captures", thumb = thumb),
+                    BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "${com.lumera.app.launcher.clipLength(ms ?: (secs * 1000f).toLong())} long · Games › Captures", thumb = thumb),
                     holdMs = holdMs
                 )
             }
@@ -1049,13 +1051,23 @@ class NeonOverlayService : AccessibilityService() {
      * What was just kept at [uri], small, for its banner: read off the main thread (Android's own
      * thumbnail of a picture or a video), then [then] on it; null where it can't be read.
      */
-    private fun withThumb(uri: android.net.Uri, then: (androidx.compose.ui.graphics.ImageBitmap?) -> Unit) {
+    private fun withThumb(uri: android.net.Uri, then: (androidx.compose.ui.graphics.ImageBitmap?) -> Unit) = withThumb(uri, false) { image, _ -> then(image) }
+
+    /** [then] with the capture's thumbnail and, with [length], a video's own length in ms (null if unread). */
+    private fun withThumb(uri: android.net.Uri, length: Boolean, then: (androidx.compose.ui.graphics.ImageBitmap?, Long?) -> Unit) {
         Thread {
             val thumb = if (Build.VERSION.SDK_INT >= 29) runCatching {
                 contentResolver.loadThumbnail(uri, android.util.Size(320, 180), null)
             }.onFailure { Log.w("OsBanner", "no thumbnail: ${it.javaClass.simpleName}") }.getOrNull() else null
             val image = thumb?.asImageBitmap()
-            handler.post { then(image) }
+            val ms = if (!length) null else runCatching {
+                val r = android.media.MediaMetadataRetriever()
+                try {
+                    r.setDataSource(this, uri)
+                    r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                } finally { r.release() }
+            }.getOrNull()
+            handler.post { then(image, ms) }
         }.start()
     }
 
