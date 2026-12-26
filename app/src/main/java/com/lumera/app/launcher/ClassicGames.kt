@@ -316,13 +316,10 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                 val grid = rememberLazyGridState()
                 // (another console starts at its first game, not as far down as the last one stood)
                 LaunchedEffect(chosen) { grid.scrollToItem(0) }
-                // (round 50: a wide box, a Super Nintendo's, two columns at the row's height, as in
-                // the game view, so it fills its cover instead of standing small in a tall one)
-                val wide by produceState(emptySet<String>(), shown, RetroLibrary.artCame) {
-                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        shown.filter { RetroLibrary.isWide(context, it) == true }.map { it.path }.toSet()
-                    }
-                }
+                // (a wide box, a Super Nintendo's, in a 2:3 cover like the rest, whole over a field
+                // of its own colours, as in the game view: spanning two columns broke the grid;
+                // games visual critics 4 and 5)
+                val wide = emptySet<String>()
                 LazyVerticalGrid(
                     // (five across, 16 dp apart, as the game view's covers: round 43 found 3:4 plain
                     // covers here beside the game view's 2:3 ones)

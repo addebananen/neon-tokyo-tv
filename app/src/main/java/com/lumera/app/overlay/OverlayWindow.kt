@@ -177,15 +177,26 @@ private class KeyRoot(context: Context, private val take: (android.view.KeyEvent
 
     private var leftDown = false
     private var rightDown = false
+    // A trigger counts only once it has been seen let go since the window came up: one already
+    // held as the menu opened (an N64's Z on L2, held through play) never fires a quick load the
+    // moment a stick moves (function critic 10)
+    private var leftArmed = false
+    private var rightArmed = false
 
     override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
         if (!event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) return super.dispatchGenericMotionEvent(event)
         if (event.action == android.view.MotionEvent.ACTION_MOVE) {
+            // (a pad that sends L2/R2 as keys too, a DualSense, has them from its keys: the axes
+            // as well would say each press twice)
+            val keys = event.device?.hasKeys(android.view.KeyEvent.KEYCODE_BUTTON_L2, android.view.KeyEvent.KEYCODE_BUTTON_R2)
+            if (keys != null && keys.size == 2 && keys[0] && keys[1]) return false
             val left = maxOf(event.getAxisValue(android.view.MotionEvent.AXIS_LTRIGGER), event.getAxisValue(android.view.MotionEvent.AXIS_BRAKE))
             val right = maxOf(event.getAxisValue(android.view.MotionEvent.AXIS_RTRIGGER), event.getAxisValue(android.view.MotionEvent.AXIS_GAS))
+            if (left < TRIGGER_OFF) leftArmed = true
+            if (right < TRIGGER_OFF) rightArmed = true
             // (pressed past half way, let go under a third: a trigger resting at 0.4 never flickers)
-            leftDown = trigger(event, leftDown, left, android.view.KeyEvent.KEYCODE_BUTTON_L2)
-            rightDown = trigger(event, rightDown, right, android.view.KeyEvent.KEYCODE_BUTTON_R2)
+            if (leftArmed) leftDown = trigger(event, leftDown, left, android.view.KeyEvent.KEYCODE_BUTTON_L2)
+            if (rightArmed) rightDown = trigger(event, rightDown, right, android.view.KeyEvent.KEYCODE_BUTTON_R2)
         }
         // (the hat and the sticks still Android's, sent on as D-pad keys)
         return false

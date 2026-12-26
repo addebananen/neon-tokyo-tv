@@ -66,14 +66,9 @@ import com.lumera.app.os.OsAccess
 internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -> Unit, onHold: (AnyGame) -> Unit, onDone: () -> Unit) {
     val query = remember { mutableStateOf(typed) }
     val found = remember(games, query.value) { GameFind.find(games, query.value) { it.title } }
-    // (a box that lies wide, a Super Nintendo's, two columns at the row's height as in the game
-    // view, not letterboxed in a tall cover; games critic round 3)
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val wide by androidx.compose.runtime.produceState(emptySet<String>(), found, com.lumera.app.os.RetroLibrary.artCame) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            found.filter { g -> g.classic != null && com.lumera.app.os.RetroLibrary.isWide(context, g.classic) == true }.map { it.key }.toSet()
-        }
-    }
+    // (a box that lies wide, a Super Nintendo's, in a 2:3 cover as in the game view, whole over a
+    // field of its own colours; games visual critics 4 and 5)
+    val wide = emptySet<String>()
     LaunchedEffect(Unit) { Log.i(TAG, "open") }
     LaunchedEffect(query.value, found.size) { if (query.value.isNotBlank()) Log.i(TAG, "\"${query.value}\": ${found.size} found") }
     DisposableEffect(Unit) { onDispose { Log.i(TAG, "closed") } }

@@ -2317,6 +2317,10 @@ internal fun NeonTile(
     front: @Composable BoxScope.(focused: Boolean) -> Unit = {},
     // Drawn on the card itself, under what lifts off it in focus (a picture filling the card)
     onGlass: (@Composable BoxScope.(focused: Boolean) -> Unit)? = null,
+    // Where across the card it grows from in focus (0.5 its middle): the Games tab's wide Continue
+    // card grows from its right edge, into the margin, so it never closes the gap to the card
+    // beside it (whole-OS round 56: 4 px left of "All your games")
+    growFrom: Float = 0.5f,
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     val look = LocalHomeLook.current
@@ -2541,7 +2545,8 @@ internal fun NeonTile(
                     translationY = bumpWay[1] * b * 5.dp.toPx()
                 }
                 // Glass grows round its own middle rather than that of it and its name
-                if (captionRoom > 0.dp) transformOrigin = TransformOrigin(0.5f, height / (height + captionRoom) / 2f)
+                if (captionRoom > 0.dp) transformOrigin = TransformOrigin(growFrom, height / (height + captionRoom) / 2f)
+                else if (growFrom != 0.5f) transformOrigin = TransformOrigin(growFrom, 0.5f)
             }
     ) {
         if (glass) {

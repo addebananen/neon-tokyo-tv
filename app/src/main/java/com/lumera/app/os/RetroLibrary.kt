@@ -581,9 +581,12 @@ object RetroLibrary {
             Thread.sleep(5_000L)
             repeat(10) {
                 if (DolphinTune.hasRun(engine)) {
-                    // (its own files written first)
-                    Thread.sleep(2_500L)
-                    Log.i(TAG, "Dolphin ran for the first time: the controller set up, ${game.name} again")
+                    // (its own files written first: its Dolphin.ini there and nothing in its folder
+                    // changed for 3 s, looked at every second for at most 20 s; function critic 9:
+                    // a fixed 2.5 s could stop it mid copy of its Sys files)
+                    var waited = 0
+                    while (waited < 20 && !DolphinTune.settled(engine)) { Thread.sleep(1_000L); waited++ }
+                    Log.i(TAG, "Dolphin ran for the first time (its files settled after ${waited} s): the controller set up, ${game.name} again")
                     gettingReady(
                         context, game,
                         title = "Setting up your controller in Dolphin",

@@ -188,8 +188,13 @@ internal class GameBar(private val context: Context, private val actions: Action
     /** The slots the menu offers (the quick save and three more; where the game was left is RetroArch's own at its start). */
     private fun menuSlots(): List<RetroSaves.Slot> = slots.value.filter { it.slot >= 0 }
 
-    /** [idleMs]: how long a game that goes on under it leaves it untouched (longer for the CI's slow screenshots). */
-    fun open(pkg: String, padKind: OsGames.PadKind?, idleMs: Long = IDLE_MS) {
+    /**
+     * [idleMs]: how long a game that goes on under it leaves it untouched (longer for the CI's slow
+     * screenshots). [why]: what brought it down when the player didn't (a controller that dropped),
+     * said over the game's name.
+     */
+    fun open(pkg: String, padKind: OsGames.PadKind?, idleMs: Long = IDLE_MS, why: String? = null) {
+        reason = why
         val pm = context.packageManager
         val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
         // (a classic game started from Home by its own name, not RetroArch's; the CI's stand-in
@@ -310,6 +315,7 @@ internal class GameBar(private val context: Context, private val actions: Action
     fun close(fast: Boolean = false, letGo: Boolean = true, after: (() -> Unit)? = null) {
         if (isOpen) android.util.Log.i("GameBar", "closed")
         main.removeCallbacks(holdStill)
+        reason = null
         // (Dolphin let go first, whatever comes next: back to it, Home, the switcher or Quit; held
         // on only for a screenshot, let go once the picture is taken)
         if (letGo) frozen?.let { freeze(it, false) }
@@ -365,6 +371,10 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     /** A press while the menu is open (on the main thread): what it does, and true, as every press is the menu's. */
     fun key(event: KeyEvent): Boolean {
+        // (a press queued behind the menu's going, posted while it was still open, acts on nothing:
+        // a pad sending L2 as a key and an axis in one report ran a second save on a closed menu;
+        // function critic 10. Create's let-go still takes its screenshot)
+        if (!isOpen && !(event.action == KeyEvent.ACTION_UP && createDown != 0L)) return true
         // Create let go before it was held: a screenshot, the menu out of it first
         if (event.action == KeyEvent.ACTION_UP) {
             if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && createDown != 0L) {
@@ -459,8 +469,13 @@ internal class GameBar(private val context: Context, private val actions: Action
             Act.Restart -> {
                 // (asks once: a second OK starts the game over)
                 if (asked.value != "restart") { asked.value = "restart"; return }
-                retroDo("RESET")
-                close()
+                // (once RetroArch has its focus back and plays: sent while the menu had the focus it
+                // could land on a RetroArch gone idle, as Speed and Save avoid; function critic 10)
+                android.util.Log.i("GameBar", "classic: RESET")
+                close {
+                    playing()
+                    if (!OsGames.demo) com.lumera.app.os.RetroCommand.send("RESET")
+                }
             }
             Act.Speed -> {
                 // (back to the game first: a paused RetroArch doesn't take the toggle)
@@ -880,6 +895,9 @@ internal class GameBar(private val context: Context, private val actions: Action
         /** Whether a game menu is open now (its window up). */
         @Volatile var anyOpen = false
             private set
+        /** What brought the menu down when the player didn't ([open]'s why), or null. */
+        var reason by androidx.compose.runtime.mutableStateOf<String?>(null)
+            private set
         /** Holding Dolphin still under the menu and letting it go, one after the other. */
         private val freezeLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "freeze-lane").apply { isDaemon = true } }
         /** The app games being quit, by package, to the quit's token; a start of the same app calls its quit off ([calledOff]). */
@@ -1075,12 +1093,14 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 )
                 // (the save slots open over the middle: it goes deeper with them, so their
                 // pictures stand on night and never on the game's own picture)
+                // (from the very top: begun at the header's foot it left a band at y 155-222
+                // where the header's night had thinned and the slots' had not yet come, read as a
+                // seam; games visual critic 5)
                 if (slotsShown > 0.01f) drawRect(
                     Brush.verticalGradient(
-                        0.22f to Color.Transparent,
                         // (about .96 with the night under it: games critic 4 still read Home's
                         // tiles through the slots at .84)
-                        0.32f to Night.copy(alpha = 0.93f * slotsShown * a),
+                        0f to Night.copy(alpha = 0.93f * slotsShown * a),
                         0.62f to Night.copy(alpha = 0.93f * slotsShown * a),
                         0.68f to Color.Transparent,
                         startY = 0f, endY = size.height
@@ -1113,7 +1133,8 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
             // critic round 2)
             Column(Modifier.widthIn(max = if (m.volume != null) 360.dp else 460.dp)) {
                 BasicText(
-                    if (m.retro?.paused == true) "PAUSED" else "IN GAME",
+                    // (and why, when it came down by itself: "CONTROLLER DISCONNECTED · PAUSED")
+                    (GameBar.reason?.let { "${it.uppercase()} · " } ?: "") + if (m.retro?.paused == true || m.held) "PAUSED" else "IN GAME",
                     style = style(11f, 1f, true, lerp(glow, Color.White, 0.45f)).copy(letterSpacing = 1.8.sp)
                 )
                 Spacer(Modifier.height(2.dp))
@@ -1124,7 +1145,7 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
             // (the volume and the pads share what the name and the clock leave: the clock is
             // measured first and never cut, games critic round 3 read "18:5" as the volume came in)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                m.volume?.let { VolumeChip(it, m.shown.playstation); Spacer(Modifier.width(22.dp)) }
+                m.volume?.let { VolumeChip(it, m.shown.playstation || m.shown.nintendo); Spacer(Modifier.width(22.dp)) }
                 m.pads.take(3).forEach { pad -> PadChip(pad, ::textOf); Spacer(Modifier.width(16.dp)) }
             }
             Spacer(Modifier.width(6.dp))
@@ -1365,10 +1386,10 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
     }
 }
 
-/** The volume as the shoulder buttons left it, by the clock. */
+/** The volume as the shoulder buttons left it, by the clock ([numbered]: a pad printed L1/R1, a DualSense's or a Nintendo-style 8BitDo's). */
 @Composable
-private fun VolumeChip(volume: String, playstation: Boolean) {
-    VolumeLevel(if (playstation) "L1  R1" else "LB  RB", volume, ::textOf)
+private fun VolumeChip(volume: String, numbered: Boolean) {
+    VolumeLevel(if (numbered) "L1  R1" else "LB  RB", volume, ::textOf)
 }
 
 /** The keys a player uses without looking, under the cards. */
@@ -1379,8 +1400,11 @@ private fun Hints(m: MenuState) {
         val n = m.shown.nintendo
         Hint(if (ps) FaceMark.Cross else if (n) FaceMark.B else FaceMark.A, "Select", ::textOf)
         Hint(if (ps) FaceMark.Circle else if (n) FaceMark.A else FaceMark.B, if (m.slotsFor != null) "Back" else "Back to the game", ::textOf)
-        if (m.retro != null) PillHint(if (ps) "L2  R2" else "LT  RT", "Quick load and save", ::textOf)
-        PillHint(if (ps) "L1  R1" else "LB  RB", "Volume", ::textOf)
+        // (a Nintendo-style 8BitDo, Pro 2 or SN30, is printed L1/R1 and L2/R2 as a DualSense is,
+        // not LB/RB and LT/RT; function critic 10)
+        val numbered = ps || n
+        if (m.retro != null) PillHint(if (numbered) "L2  R2" else "LT  RT", "Quick load and save", ::textOf)
+        PillHint(if (numbered) "L1  R1" else "LB  RB", "Volume", ::textOf)
         PillHint(if (ps) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", ::textOf)
     }
 }

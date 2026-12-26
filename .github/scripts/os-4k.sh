@@ -43,8 +43,21 @@ shot() {
     adb exec-out screencap -p > "$OUT/$name.png"
     echo "$(date +%T) $name taken again: the isn't responding dialog came up as it was taken" >> "$OUT/retaken.txt"
   fi
+  # (the last dump is taken away first: uiautomator says nothing went wrong when it can't get the
+  # screen still, and the shot before's words were kept as this one's; run 51381611851's 86 held
+  # the pairing sheet's words under a shot of Home)
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
   ui_dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
+}
+# reshoot <name> <words> <seconds>: the shot just taken again, once, when its screen doesn't have
+# the words yet (the 4K emulator's RenderThread can lag a sheet seconds behind the app saying it
+# was drawn: run 51381611851's game options shot caught Home alone, mid "isn't responding")
+reshoot() {
+  local f; f=$(printf "%02d-%s" "$step" "$1")
+  grep -qE "$2" "$OUT/$f.xml" 2>/dev/null && return 0
+  echo "::warning::$1 had no \"$2\" on screen; once more in $3 s"
+  sleep "$3"; step=$((step - 1)); shot "$1"
 }
 # No key while the system's "isn't responding" dialog is up: the watcher answers it with Wait
 # within seconds, and a key sent meanwhile goes to the dialog (run 51230352976: a mood picked with
@@ -831,6 +844,13 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "unveiled$")
 glass_caught_up 30 || true
 sleep 2
 shot home-games-classic-sent
+# (the page stays up a while after its sheet has closed, at the same address: a folder half sent
+# from a computer goes on; function critic 10 found it gone with the sheet)
+if [ -n "${drop_url:-}" ]; then
+  drop_after=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$drop_port/$drop_token" || true)
+  echo "page after the sheet closed: $drop_after" >> "$OUT/game-drop.txt"
+  [ "$drop_after" = "200" ] || echo "::warning::the Add games page went with its sheet ($drop_after)"
+fi
 # Play from your PC: the setup and the PCs found on the network (stand-ins: an Apollo PC Moonlight
 # already knows, a Sunshine PC streaming), the first in focus
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
@@ -891,6 +911,7 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" 
 adb logcat -d -s NeonHome:I | grep -E "sheet over Home|veiled" | tail -n 6 > "$OUT/veil-options.txt"
 sleep 3
 shot games-options
+reshoot games-options "text=\"(Play|Favourite)\"" 10
 # (what the sheet and Home said about it, for a shot without the sheet in it)
 adb logcat -d -s GameOptions:I NeonHome:I HomeVeil:I AndroidRuntime:E | tail -n 60 > "$OUT/gameopts-log-b.txt" 2>&1
 # (the windows on screen then: round 33's shot had Home blurred and no sheet over it)
@@ -902,11 +923,15 @@ key BACK; sleep 3
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
 g0=$(adb logcat -d -s GameOptions:I | grep -c "drawn")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es pcopts 1 > /dev/null 2>&1
+# (the sheet's own word that it opened, then drawn: the 4K emulator took over 20 s to bring it up
+# after the box game's options, and the shot a moment later had it, so the wait was too short)
+for _ in $(seq 1 60); do adb logcat -d -s GameOptions:I | grep -q "open shortcut" && break; sleep 0.5; done
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s GameOptions:I | grep -c "drawn")" -gt "$g0" ] && break; sleep 0.5; done
 adb logcat -d -s GameOptions:I | grep -q "open shortcut" || echo "::warning::a kept game's options never opened"
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
 sleep 3
 shot games-pc-options
+reshoot games-pc-options "Remove from Games" 10
 # (round 50: after a stall the sheet stayed under the welcome and Settings shots: Back until the
 # sheet says it closed, at most three presses)
 c0=$(adb logcat -d -s GameOptions:I | grep -c "closed")

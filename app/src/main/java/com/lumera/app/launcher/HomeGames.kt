@@ -40,6 +40,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -189,8 +192,10 @@ internal fun GamesTab(
     if (adding || HomeGamesHook.gameDrop) GameDropSheet(onClose = { adding = false; HomeGamesHook.gameDrop = false })
     var pcSetup by remember { mutableStateOf(false) }
     if (pcSetup || HomeGamesHook.pcSetup) {
-        // (the PCs Moonlight already knows: it keeps a launcher shortcut for each)
-        val known = remember(streamed) { (streamed.filter { !it.pinned }.map { it.name } + streamed.mapNotNull { it.host }).toSet() }
+        // (the PCs Moonlight already knows: it keeps a launcher shortcut for each, and its own list
+        // of paired PCs, read with the PC games; function critic 10: a PC paired in Moonlight with
+        // no shortcut opened Moonlight's list rather than playing)
+        val known = remember(streamed, pcLibrary) { (streamed.filter { !it.pinned }.map { it.name } + streamed.mapNotNull { it.host } + pcLibrary.pcs).toSet() }
         PcSheet(known, onClose = { pcSetup = false; HomeGamesHook.pcSetup = false })
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
@@ -546,11 +551,22 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
             // A row left by the focus goes back to its start, so every row not in focus begins
             // with its first card at the keyline
             var held by remember { mutableStateOf(false) }
-            LaunchedEffect(held) {
-                if (!held && along.canScrollBackward) {
-                    kotlinx.coroutines.delay(350)
-                    along.animateScrollToItem(0)
-                }
+            // (and so does one whose list grew at its front while it wasn't in focus: a row keeps
+            // its first card by name, so a PC game or a classic game come in after the row was
+            // first drawn stood off the left edge, a sliver of it at x 0-55; games visual critic 5.
+            // Never focused yet, it jumps there at once, else it glides back)
+            var everHeld by remember { mutableStateOf(false) }
+            LaunchedEffect(along) {
+                snapshotFlow { !held && along.canScrollBackward }
+                    .distinctUntilChanged()
+                    .collectLatest { back ->
+                        if (!back) return@collectLatest
+                        if (!everHeld) along.scrollToItem(0)
+                        else {
+                            kotlinx.coroutines.delay(350)
+                            along.animateScrollToItem(0)
+                        }
+                    }
             }
             LazyRow(
                 state = along,
@@ -572,7 +588,7 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                     .fadeEdges(start = Side, startOn = { along.canScrollBackward }, startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null })
                     .osTrailingFade(Side + 56.dp, clear = 10.dp) { along.canScrollForward }
                     .paneTrail(trail)
-                    .onFocusChanged { held = it.hasFocus }
+                    .onFocusChanged { held = it.hasFocus; if (it.hasFocus) everHeld = true }
                     .focusGroup(),
                 content = content
             )
@@ -652,6 +668,9 @@ private fun GameTile(
         focusRequester = focus,
         // OK held: the game's own options (its game mode, what the Guide button does)
         onLongClick = onHold,
+        // (the wide card stands first at the keyline: it grows into the margin, never toward
+        // "All your games"; whole-OS round 56 measured 4 px between them)
+        growFrom = if (wide) 1f else 0.5f,
         caption = if (wide) null else app.name,
         captionAlways = true,
         // The picture is the card's own face, so it stays inside the glass's rounded edge while the
