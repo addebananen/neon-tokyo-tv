@@ -189,7 +189,8 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
 
     override val practise: String?
         get() = missed.entries.sortedByDescending { it.value }.take(2).takeIf { it.isNotEmpty() }
-            ?.joinToString(" · ", prefix = "Practise: ") { (k, n) -> if (n > 1) "$k ×$n" else k }
+            // (with how often: "Practise: B" alone said nothing of why, round 15)
+            ?.joinToString(" · ", prefix = "Practise: ") { (k, n) -> "$k, missed ${if (n == 1) "once" else if (n == 2) "twice" else "$n times"}" }
 
     override fun start() {
         phase = Phase.Ready

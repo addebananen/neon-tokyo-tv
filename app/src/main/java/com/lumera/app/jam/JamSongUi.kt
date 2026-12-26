@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -227,7 +228,8 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                         else drawCircle(ink.copy(alpha = 0.7f), r - 0.8.dp.toPx(), style = Stroke(1.6.dp.toPx()))
                         // (played: a white ring round it, the root's fill and the third's ring kept,
                         // as on the corner card; a green fill wiped them out, round 10)
-                        if (lit > 0f) drawCircle(Color.White.copy(alpha = lit), r + 3.dp.toPx(), style = Stroke(2.5.dp.toPx()))
+                        // (closer in: further out it covered the degree under it, round 15)
+                        if (lit > 0f) drawCircle(Color.White.copy(alpha = lit), r + 1.5.dp.toPx(), style = Stroke(2.dp.toPx()))
                     },
                     contentAlignment = Alignment.Center
                 ) {
@@ -236,6 +238,7 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                         style = TextStyle(color = if (i == 0) Ink0 else ink, fontSize = 12.sp, fontFamily = Body)
                     )
                 }
+                Spacer(Modifier.height(2.dp))
                 BasicText(
                     if (i == 0) "1" else intervalOf(chord.q, i), maxLines = 1,
                     style = TextStyle(color = ink.copy(alpha = 0.7f), fontSize = 10.5.sp, fontFamily = Body)

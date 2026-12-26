@@ -189,8 +189,10 @@ private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
             .drawBehind {
                 val r = CornerRadius(20.dp.toPx())
                 if (lit > 0f) drawRoundRect(s.color.copy(alpha = 0.35f * lit), Offset(-5.dp.toPx(), -5.dp.toPx()), Size(size.width + 10.dp.toPx(), size.height + 10.dp.toPx()), CornerRadius(25.dp.toPx()))
-                drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF16223D), s.color, 0.22f + 0.2f * lit), Color(0xFF0A1226))), cornerRadius = r)
-                drawRoundRect(lerp(s.color.copy(alpha = 0.45f), s.color, lit), cornerRadius = r, style = Stroke((1.5f + 1.5f * lit).dp.toPx()))
+                // (quiet out of focus, a hairline and a faint tint, its colour kept in the play disc:
+                // a saturated rim competed with the tile in focus, round 15)
+                drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF16223D), s.color, 0.08f + 0.34f * lit), Color(0xFF0A1226))), cornerRadius = r)
+                drawRoundRect(lerp(Color.White.copy(alpha = 0.16f), s.color, lit), cornerRadius = r, style = Stroke((1f + 2f * lit).dp.toPx()))
             }
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically

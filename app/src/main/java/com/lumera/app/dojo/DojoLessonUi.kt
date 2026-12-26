@@ -360,7 +360,8 @@ private fun NoteRow(l: NoteLesson, q: Theory.Question, accent: Color) {
                 // (an ear drill's degrees would give the answer away: said once the note is played)
                 Say(if (hideNames && !done) "" else tg.label ?: "", 11.sp, color = if (done) accent else Faint, font = Digits)
             }
-            if (q.gaps != null && i < q.gaps.size) Say(q.gaps[i], 10.sp, color = Faint, modifier = Modifier.padding(bottom = 18.dp))
+            // (larger: "whole"/"half" at 10 sp grey were hard to read from the sofa, round 15)
+            if (q.gaps != null && i < q.gaps.size) Say(q.gaps[i], 12.sp, color = Soft, modifier = Modifier.padding(bottom = 18.dp))
         }
     }
 }
@@ -393,9 +394,12 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
         // (only a dot a ring really touches: the middle dots sit between the D and A strings, the
         // 12th's between G and D and between A and E; a whole fret's dot went for a ring on the E
         // string far from it, round 14)
-        val busy: Set<Pair<Int, Int>> = if (w0 != null && now() - l.wrongAt < l.wrongMs) {
+        val busy: Set<Pair<Int, Int>> = (if (w0 != null && now() - l.wrongAt < l.wrongMs) {
             ((0 until 4).map { it to (w0.midi - Theory.STRING_MIDI[it]) } + listOfNotNull(if (!l.showMap) answerPlace(l, q) else null)).toSet()
-        } else emptySet()
+        } else emptySet()) +
+            // (and under a pattern's map, whose rings are see-through: slivers of the dots showed
+            // between a scale's notes, round 15)
+            (if (l.showMap) q.map?.filterNotNull()?.map { it.s to it.f }.orEmpty() else emptyList())
         fun touched(f: Int, strings: List<Int>) = strings.any { (it to f) in busy }
         for (f in frets) if (f in setOf(3, 5, 7, 9) && !touched(f, listOf(1, 2))) drawCircle(Color.White.copy(alpha = 0.08f), 6.dp.toPx(), Offset(x(f), (top + bottom) / 2))
         // (the 12th's two dots between the strings, as on a bass: between G and D, between A and E)
@@ -701,8 +705,10 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
             drawLine(Color.White.copy(alpha = (if (barLine) 0.3f else 0.1f) * e), Offset(x, cy - (if (barLine) 50 else 34).dp.toPx()), Offset(x, cy + (if (barLine) 50 else 34).dp.toPx()), (if (barLine) 2f else 1f).dp.toPx())
         }
         // the line the hits land on
-        drawLine(accent.copy(alpha = 0.3f), Offset(lineX, cy - 64.dp.toPx()), Offset(lineX, cy + 64.dp.toPx()), 10.dp.toPx(), StrokeCap.Round)
-        drawLine(Color.White, Offset(lineX, cy - 60.dp.toPx()), Offset(lineX, cy + 60.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+        // (from just over the lane's top: it rose 20 dp higher and ran through the verdict's
+        // "on the beat" over it, round 15)
+        drawLine(accent.copy(alpha = 0.3f), Offset(lineX, cy - 50.dp.toPx()), Offset(lineX, cy + 64.dp.toPx()), 10.dp.toPx(), StrokeCap.Round)
+        drawLine(Color.White, Offset(lineX, cy - 47.dp.toPx()), Offset(lineX, cy + 60.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
         // the hits
         for (h in l.hits) {
             val x = lineX + (h.beat - b) * perBeat
@@ -747,7 +753,9 @@ private fun Highway(l: GrooveLesson, accent: Color, modifier: Modifier) {
                     drawCircle(j.color.copy(alpha = 0.3f * e), 22.dp.toPx(), c)
                     drawCircle(j.color.copy(alpha = 0.55f * e), 22.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                     drawLine(Color.White.copy(alpha = 0.35f * e), Offset(x, cy - 30.dp.toPx()), Offset(x, cy - 24.dp.toPx()), 1.5f.dp.toPx(), StrokeCap.Round)
-                    if (p < 1f) burst(at, 22.dp.toPx(), p, j.color.copy(alpha = e))
+                    // (the burst stays where it landed, on the hit line: riding off with the note it
+                    // went 180 px left of the verdict over the line, round 15)
+                    if (p < 1f) burst(Offset(lineX + off, cy), 22.dp.toPx(), p, j.color.copy(alpha = e))
                     drawCircle(j.color.copy(alpha = e), 11.dp.toPx(), at)
                 }
             }
@@ -1091,13 +1099,18 @@ internal fun TunerScreen(t: Tuner) {
                     )
                     Say(
                         when {
-                            restTuned -> if (t.tuned.all { it }) "In tune" else "In tune · now the next string"
+                            // (the string still to tune by name: "now the next string" pointed nowhere, round 15)
+                            restTuned -> if (t.tuned.all { it }) "All four in tune" else "In tune · now the ${Theory.STRING_NAMES[t.tuned.indexOfFirst { !it }]} string"
                             // (what was heard, said as heard: a big grey "E" over "Not an open string"
                             // read as a contradiction, round 11; an E an octave off is said so)
                             s < 0 -> if (n == null || fading) "Pluck a string" else {
                                 val m = n.midi.roundToInt()
                                 val near = Theory.STRING_MIDI.indexOfFirst { (m - it) % 12 == 0 }
-                                if (near >= 0) "Heard ${n.name}${n.octave} · an octave off the open ${Theory.STRING_NAMES[near]}"
+                                // (the pitch said with its Hz and which way: "Heard E1 · an octave off" beside
+                                // the open E's own 41.2 Hz read as a contradiction, round 15)
+                                val hz = (440.0 * Math.pow(2.0, (m - 69) / 12.0)).roundToInt()
+                                val way = if (near >= 0 && m > Theory.STRING_MIDI[near]) "above" else "below"
+                                if (near >= 0) "Heard ${n.name}${m / 12 - 1} · $hz Hz · an octave $way the open ${Theory.STRING_NAMES[near]}"
                                 else "Heard ${n.name} · not an open string"
                             }
                             inTune || cents.roundToInt() == 0 -> {
