@@ -1734,6 +1734,7 @@ fi
 wm="$OUT/watch-match.txt"
 wlog() { adb logcat -d -s WatchMatch:I; }
 o0=$(wlog | grep -c "sheet: open")
+wv0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$"); ws0=$(adb logcat -d -s HomeVeil:I | grep -c "still ")
 if [ -n "$rkey" ]; then
   r=$(curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:18765/api/watch")
   echo "from the phone remote: $r" >> "$wm"
@@ -1759,6 +1760,10 @@ if [ -z "$wport" ] && [ -n "$rkey" ] && [ -n "${r:-}" ]; then
   wtoken=$(echo "$r" | sed -n 's/.*"url":"http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\)".*/\2/p')
   [ -n "$wport" ] && echo "::warning::what should we watch: the TV's sheet had not opened yet; the phones use the room the phone was sent to"
 fi
+# (Home veiled under it and its still kept before the shot, as for the hockey panel: run 806 shot
+# the sheet's words over a sharp Home, round 57)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$wv0" ] && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeVeil:I | grep -c "still ")" -gt "$ws0" ] && break; sleep 0.5; done
 sleep 3
 shot watch-match
 # A mood for the pile: from Films (the focus) Down to the moods' row, Right to Comedy, OK; a new

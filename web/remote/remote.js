@@ -601,6 +601,8 @@
         tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t === b));
         document.querySelectorAll('.page').forEach((p) => p.classList.toggle('away', p.dataset.page !== page));
         placeMark();
+        // (a toast belongs to the page it was said on: Search's reminder followed onto Share, round 57)
+        $('.toast')?.classList.remove('on');
         if (page === 'apps') $$apps.load();
       });
       requestAnimationFrame(placeMark);
@@ -768,7 +770,7 @@
         // installed web app on https), so the steps are copy and paste; an iPhone makes a Shortcut
         const android = /android/i.test(navigator.userAgent);
         if (android) share.innerHTML = `
-          <button class="row" id="share-open" aria-expanded="false">${svg('send')}<span>Send from another app</span></button>
+          <button class="row" id="share-open" aria-expanded="false">${svg('apps')}<span>Send from another app</span>${svg('send')}</button>
           <div class="steps" id="share-steps" hidden>
             <ol class="say">
               <li>In YouTube, Spotify, IMDb or Chrome, tap <b>Share › Copy link</b>.</li>
@@ -777,7 +779,7 @@
             ${shareTab ? '' : `<p class="say">In YouTube you can also tap <b>Cast</b> and pick <b>${esc(state.name || 'the TV')}</b>: the phone then becomes the remote for that video.</p>`}
           </div>`;
         else share.innerHTML = `
-          <button class="row" id="share-open" aria-expanded="false">${svg('send')}<span>Send from the share menu</span></button>
+          <button class="row" id="share-open" aria-expanded="false">${svg('apps')}<span>Send from the share menu</span>${svg('send')}</button>
           <div class="steps" id="share-steps" hidden>
             <p class="say">Once, on your iPhone, and then <b>Share › Send to TV</b> works from YouTube, Spotify, IMDb or Safari:</p>
             <ol class="say">
@@ -924,9 +926,10 @@
         const found = $('#found'), page = found.closest('.page');
         let findTimer = 0, asked = '';
         const wants = (kind) => where === 'smart' || (where === 'neon' && (kind === 'titles' || kind === 'live')) || (where === 'youtube' && kind === 'videos');
-        // (a programme's start, as the phone tells time: "19:00", or "Tomorrow 07:30")
+        // (a programme's start in the TV's own 24-hour time: "19:00", or "Tomorrow 07:30"; the phone's
+        // "08:54 AM" stood beside the TV's "08:54", round 57)
         const when = (p) => {
-          const d = new Date(p.start), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const d = new Date(p.start), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
           return d.toDateString() === new Date().toDateString() ? t : `Tomorrow ${t}`;
         };
         const fill = (r) => {
