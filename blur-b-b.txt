@@ -1,0 +1,4 @@
+1
+null
+12-26 15:11:28.537  2991  2991 I HomeVeil: still 960x540 in 751 ms (main held 492 ms)
+12-26 15:11:39.923  2991  2991 I HomeVeil: still 960x540 in 1020 ms (main held 412 ms)

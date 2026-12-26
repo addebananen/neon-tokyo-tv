@@ -1,0 +1,30 @@
+12-26 14:55:03.408  2991  2991 I NeonHome: style DeepBlue
+12-26 15:02:22.115  2991  2991 I HomeVeil: sheets open: 1
+12-26 15:02:25.337  2991  2991 I HomeVeil: cross-window blur on (left to homeVeil)
+12-26 15:02:43.381  2991  2991 I HomeVeil: still 960x540 in 2792 ms (main held 18 ms)
+12-26 15:03:23.770  2991  2991 I HomeVeil: sheets open: 1
+12-26 15:03:40.459  2991  2991 I HomeVeil: still 960x540 in 1366 ms (main held 558 ms)
+12-26 15:04:56.288  2991  2991 I HomeVeil: sheets open: 2
+12-26 15:05:19.881  2991  2991 I HomeVeil: sheets open: 1
+12-26 15:05:25.546  2991  2991 I HomeVeil: sheets open: 2
+12-26 15:05:36.883  2991  2991 I HomeVeil: still 960x540 in 2206 ms (main held 392 ms)
+12-26 15:05:57.267  2991  2991 I HomeVeil: sheets open: 1
+12-26 15:06:11.171  2991  2991 I HomeVeil: still 960x540 in 1531 ms (main held 405 ms)
+12-26 15:06:56.944  2991  2991 I HomeVeil: sheets open: 1
+12-26 15:07:10.367  2991  2991 I HomeVeil: still 960x540 in 1272 ms (main held 953 ms)
+12-26 15:07:21.864  2991  2991 I HomeVeil: sheets open: 1
+12-26 15:07:39.479  2991  2991 I HomeVeil: still 960x540 in 2060 ms (main held 1788 ms)
+12-26 15:08:05.786  2991  2991 I HomeVeil: sheets open: 1
+12-26 15:08:25.732  2991  2991 I HomeVeil: still 960x540 in 1242 ms (main held 911 ms)
+12-26 15:09:06.276  2991  2991 I HomeVeil: sheets open: 1
+12-26 15:09:23.466  2991  2991 I HomeVeil: still 960x540 in 903 ms (main held 337 ms)
+12-26 15:10:12.607  2991  2991 I HomeVeil: sheets open: 1
+12-26 15:10:31.577  2991  2991 I HomeVeil: still 960x540 in 3369 ms (main held 156 ms)
+12-26 15:11:01.870  2991  2991 I HomeVeil: still 960x540 in 1857 ms (main held 690 ms)
+12-26 15:11:24.065  2991  2991 I HomeVeil: live while it changes
+12-26 15:11:25.400  2991  2991 I OsThemes: trying look:neontokyo
+12-26 15:11:28.537  2991  2991 I HomeVeil: still 960x540 in 751 ms (main held 492 ms)
+12-26 15:11:37.206  2991  2991 I OsThemes: trying look:still
+12-26 15:11:39.923  2991  2991 I HomeVeil: still 960x540 in 1020 ms (main held 412 ms)
+12-26 15:11:49.301  2991  2991 I OsThemes: trying look:midnight
+12-26 15:11:50.882  2991  2991 I NeonHome: style Neon

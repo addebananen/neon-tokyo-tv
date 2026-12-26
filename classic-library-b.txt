@@ -1,0 +1,12 @@
+--------- beginning of main
+12-26 14:59:13.736  2991  3168 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+12-26 14:59:14.477  2991  4658 I RetroLibrary: scene for Super Mario World (256x224)
+12-26 14:59:14.477  2991  4658 I RetroLibrary: art for 1 of 1
+12-26 15:02:15.949  2991  5514 I RetroLibrary: demo 12 games, 6 consoles, 0 sent
+12-26 15:02:28.612  2991  2991 I ClassicGames: in focus Tobu Tobu Girl
+12-26 15:02:29.937  2991  2991 I ClassicGames: open 12 games
+12-26 15:02:30.053  2991  2991 I ClassicGames: drawn
+12-26 15:02:49.343  2991  2991 I ClassicGames: console GB Color
+12-26 15:02:52.197  2991  2991 I ClassicGames: console Mega Drive
+12-26 15:03:04.453  2991  2991 I RetroLibrary: play Midnight Expressway (Mega Drive, demo)
+12-26 15:03:04.478  2991  2991 I ClassicGames: closed

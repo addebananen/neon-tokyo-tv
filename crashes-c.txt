@@ -1,0 +1,32 @@
+--------- beginning of crash
+12-26 15:15:48.834  3312  3364 F libc    : Fatal signal 6 (SIGABRT), code -6 (SI_TKILL) in tid 3364 (RenderThread), pid 3312 (om.neontokyo.os)
+12-26 15:15:49.301 10469 10469 F DEBUG   : *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+12-26 15:15:49.301 10469 10469 F DEBUG   : Build fingerprint: 'Android/sdk_phone64_x86_64/emulator64_x86_64:12/SE1A.220826.006.A1/10064458:userdebug/test-keys'
+12-26 15:15:49.301 10469 10469 F DEBUG   : Revision: '0'
+12-26 15:15:49.301 10469 10469 F DEBUG   : ABI: 'x86_64'
+12-26 15:15:49.301 10469 10469 F DEBUG   : Timestamp: 2026-12-26 15:15:48.955123709+0000
+12-26 15:15:49.301 10469 10469 F DEBUG   : Process uptime: 0s
+12-26 15:15:49.301 10469 10469 F DEBUG   : Cmdline: com.neontokyo.os
+12-26 15:15:49.301 10469 10469 F DEBUG   : pid: 3312, tid: 3364, name: RenderThread  >>> com.neontokyo.os <<<
+12-26 15:15:49.301 10469 10469 F DEBUG   : uid: 10105
+12-26 15:15:49.301 10469 10469 F DEBUG   : signal 6 (SIGABRT), code -6 (SI_TKILL), fault addr --------
+12-26 15:15:49.301 10469 10469 F DEBUG   : Abort message: 'drawRenderNode called on a context with no surface!'
+12-26 15:15:49.301 10469 10469 F DEBUG   :     rax 0000000000000000  rbx 0000000000000cf0  rcx 000078ebd6bb95cf  rdx 0000000000000006
+12-26 15:15:49.301 10469 10469 F DEBUG   :     r8  0000000000035000  r9  0000000000035000  r10 000078e8c5341300  r11 0000000000000207
+12-26 15:15:49.301 10469 10469 F DEBUG   :     r12 000078e958632c60  r13 0000000000000001  r14 000078e8c53412f8  r15 0000000000000d24
+12-26 15:15:49.301 10469 10469 F DEBUG   :     rdi 0000000000000cf0  rsi 0000000000000d24
+12-26 15:15:49.301 10469 10469 F DEBUG   :     rbp 0000000000000001  rsp 000078e8c53412f0  rip 000078ebd6bb95cf
+12-26 15:15:49.301 10469 10469 F DEBUG   : backtrace:
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #00 pc 000000000005e5cf  /apex/com.android.runtime/lib64/bionic/libc.so (abort+191) (BuildId: 5db8d317d3741b337ef046540bbdd0f7)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #01 pc 00000000008213b4  /apex/com.android.art/lib64/libart.so (art::Runtime::Abort(char const*)+628) (BuildId: 3b1db20899723b272c02f87dde9d55fc)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #02 pc 00000000000194ac  /apex/com.android.art/lib64/libbase.so (android::base::SetAborter(std::__1::function<void (char const*)>&&)::$_3::__invoke(char const*)+60) (BuildId: a5f823bb6cb32d94038f9d5b24374cd9)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #03 pc 00000000000075f2  /system/lib64/liblog.so (__android_log_assert+370) (BuildId: 93b6eea29968e6806b1f68e2a8476ae0)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #04 pc 000000000047153c  /system/lib64/libhwui.so (android::uirenderer::skiapipeline::SkiaOpenGLPipeline::getFrame()+60) (BuildId: 820d61f24d00d21e2d697aeaa0faf946)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #05 pc 0000000000523c8f  /system/lib64/libhwui.so (android::uirenderer::renderthread::CanvasContext::draw()+783) (BuildId: 820d61f24d00d21e2d697aeaa0faf946)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #06 pc 000000000052297e  /system/lib64/libhwui.so (_ZNSt3__110__function6__funcIZN7android10uirenderer12renderthread13DrawFrameTask11postAndWaitEvE3$_0NS_9allocatorIS6_EEFvvEEclEv$c1671e787f244890c877724752face20+814) (BuildId: 820d61f24d00d21e2d697aeaa0faf946)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #07 pc 000000000052f819  /system/lib64/libhwui.so (android::uirenderer::WorkQueue::process()+153) (BuildId: 820d61f24d00d21e2d697aeaa0faf946)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #08 pc 000000000052f59f  /system/lib64/libhwui.so (android::uirenderer::renderthread::RenderThread::threadLoop()+95) (BuildId: 820d61f24d00d21e2d697aeaa0faf946)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #09 pc 0000000000013c49  /system/lib64/libutils.so (android::Thread::_threadLoop(void*)+313) (BuildId: 0b21e18f17c36471b0becec44f99518b)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #10 pc 0000000000013489  /system/lib64/libutils.so (thread_data_t::trampoline(thread_data_t const*)+425) (BuildId: 0b21e18f17c36471b0becec44f99518b)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #11 pc 00000000000c758a  /apex/com.android.runtime/lib64/bionic/libc.so (__pthread_start(void*)+58) (BuildId: 5db8d317d3741b337ef046540bbdd0f7)
+12-26 15:15:49.301 10469 10469 F DEBUG   :       #12 pc 000000000005fd87  /apex/com.android.runtime/lib64/bionic/libc.so (__start_thread+55) (BuildId: 5db8d317d3741b337ef046540bbdd0f7)

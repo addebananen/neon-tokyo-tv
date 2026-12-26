@@ -1,0 +1,35 @@
+--- neontokyo.local
+12-26 15:05:22.636  3312  3380 I LocalName: answering for neontokyo.local (10.0.2.15)
+12-26 15:06:04.820  3312  3380 W LocalName: stopped: Socket closed
+12-26 15:06:05.957  3312  3380 I LocalName: answering for neontokyo.local (10.0.2.15)
+12-26 15:10:12.123  3312  3380 W LocalName: stopped: Socket closed
+12-26 15:10:12.125  3312  3380 W LocalName: can't answer for neontokyo.local: setsockopt failed: ENODEV (No such device)
+12-26 15:10:17.158  3312  3380 I LocalName: answering for neontokyo.local (10.0.2.15)
+12-26 15:10:18.168  3312  3380 W LocalName: stopped: Socket closed
+12-26 15:10:19.169  3312  3380 I LocalName: answering for neontokyo.local (10.0.2.15)
+answer from the shell: 
+12-26 15:11:21.250  3312  8263 I PhoneRemote: sent from the share menu
+12-26 15:11:21.251  3312  8056 I PhoneRemote: link opened: Opening the channel on YouTube
+12-26 15:11:36.028  3312  8348 I PhoneRemote: sent from the share menu
+12-26 15:15:34.864  3312  3312 I PhoneConnect: open
+12-26 15:15:41.508  3312  3312 I PhoneConnect: drawn
+12-26 15:15:50.161 10478 10527 I PhoneRemote: Phone remote on port 8765
+in front for the bridge: mResumedActivity: ActivityRecord{764700e u0 com.android.settings/.homepage.SettingsHomepageActivity t18}
+{"result":"ok"}
+{"result":"ok"}
+{"result":"ok"}
+Neon Tokyo Siri Remote bridge 1 running (pid 11116) in simulation
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 19 from the phone: ok
+{"result":"keys"}
+{"result":"keys"}
+type from the phone (4 letters, 0 deletes): ok
+type from the phone (0 letters, 4 deletes): ok
+{"result":"ok"}
+wake: asleep as 'Asleep', after a key from the phone 'Awake' ({"result":"ok"})
+12-26 15:11:21.256  3312  3312 I WakeTv  : screen on for a video from a phone
+12-26 15:11:45.939  3312  3312 I WakeTv  : screen on for screen sharing
+12-26 15:17:16.597 10478 10527 I WakeTv  : woke for the phone's up (bridge)
+share from an Android phone: {"name":"Neon Tokyo","result":"none","how":"This TV can't show an Android phone's screen yet. In YouTube tap Cast and pick Neon Tokyo, or send a link here"}
+share from an iPhone: {"name":"Neon Tokyo","result":"ok","how":"Open Control Center, tap Screen Mirroring and pick Neon Tokyo"}

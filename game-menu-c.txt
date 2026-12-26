@@ -1,0 +1,11 @@
+--------- beginning of main
+12-26 15:00:25.134  3312  3312 I GameBar : open over com.retroarch (Super Mario World)
+12-26 15:00:34.368  3312  3312 I GameBar : drawn
+12-26 15:00:47.095  3312  3312 I GameBar : volume up: Volume 40%
+12-26 15:00:55.309  3312  3312 I GameBar : classic: SAVE_STATE into slot 0
+12-26 15:01:09.465  3312  3312 I GameBar : slots: save
+12-26 15:01:09.494  3312  5030 I RetroSaves: Super Mario World: demo saves, picture 256x224
+12-26 15:01:15.597  3312  3312 I GameBar : slots shown: 2 saved
+12-26 15:01:33.016  3312  3312 I GameBar : slots: load
+12-26 15:01:33.035  3312  5140 I RetroSaves: Super Mario World: demo saves, picture 256x224
+12-26 15:01:33.037  3312  3312 I GameBar : slots shown: 2 saved

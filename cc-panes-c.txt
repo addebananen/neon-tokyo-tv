@@ -1,0 +1,52 @@
+12-26 14:56:20.168  3312  3312 I ControlCenter: drawn Main
+12-26 14:56:24.505  3312  3312 I ControlCenter: close Main
+12-26 14:56:24.555  3312  3530 D NeonGlassPanes: panes 9: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0] [2964,144 128x128 k0] [3124,144 144x128 k0] [3300,144 144x128 k0] [3476,144 144x128 k0]
+12-26 14:56:37.456  3312  3312 I ControlCenter: open Main, still false, playing null
+12-26 14:56:38.468  3312  3530 D NeonGlassPanes: panes 5: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0]
+12-26 14:56:44.250  3312  3312 I ControlCenter: drawn Main
+control:main overlay windows: 3
+12-26 14:56:44.250  3312  3312 I ControlCenter: drawn Main
+12-26 14:57:10.516  3312  3312 I ControlCenter: close Main
+12-26 14:57:10.542  3312  3530 D NeonGlassPanes: panes 9: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0] [2964,144 128x128 k0] [3124,144 144x128 k0] [3300,144 144x128 k0] [3476,144 144x128 k0]
+12-26 14:57:19.140  3312  3312 I ControlCenter: open Picture, still false, playing null
+12-26 14:57:24.329  3312  3530 D NeonGlassPanes: panes 5: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0]
+12-26 14:57:28.220  3312  3312 I ControlCenter: drawn Picture
+control:picture overlay windows: 3
+12-26 14:57:28.220  3312  3312 I ControlCenter: drawn Picture
+12-26 14:57:39.169  3312  3312 I ControlCenter: close Picture
+12-26 14:57:39.188  3312  3530 D NeonGlassPanes: panes 9: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0] [2964,144 128x128 k0] [3124,144 144x128 k0] [3300,144 144x128 k0] [3476,144 144x128 k0]
+12-26 14:57:44.835  3312  3312 I ControlCenter: open Modes, still false, playing null
+12-26 14:57:45.673  3312  3530 D NeonGlassPanes: panes 5: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0]
+12-26 14:57:49.641  3312  3312 I ControlCenter: drawn Modes
+control:modes overlay windows: 3
+12-26 14:57:49.641  3312  3312 I ControlCenter: drawn Modes
+12-26 14:57:58.442  3312  3312 I ControlCenter: close Modes
+12-26 14:57:58.465  3312  3530 D NeonGlassPanes: panes 9: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0] [2964,144 128x128 k0] [3124,144 144x128 k0] [3300,144 144x128 k0] [3476,144 144x128 k0]
+12-26 14:58:06.260  3312  3312 I ControlCenter: open Audio, still false, playing null
+12-26 14:58:12.038  3312  3530 D NeonGlassPanes: panes 5: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0]
+12-26 14:58:16.277  3312  3312 I ControlCenter: drawn Audio
+control:audio overlay windows: 3
+12-26 14:58:16.277  3312  3312 I ControlCenter: drawn Audio
+12-26 14:58:26.782  3312  3312 I ControlCenter: close Audio
+12-26 14:58:26.807  3312  3530 D NeonGlassPanes: panes 9: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0] [2964,144 128x128 k0] [3124,144 144x128 k0] [3300,144 144x128 k0] [3476,144 144x128 k0]
+12-26 14:58:32.537  3312  3312 I ControlCenter: open Profiles, still false, playing null
+12-26 14:58:33.672  3312  3530 D NeonGlassPanes: panes 5: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0]
+12-26 14:58:39.537  3312  3312 I ControlCenter: drawn Profiles
+control:profiles overlay windows: 3
+12-26 14:58:39.537  3312  3312 I ControlCenter: drawn Profiles
+12-26 14:58:51.425  3312  3312 I ControlCenter: close Profiles
+12-26 14:58:51.459  3312  3530 D NeonGlassPanes: panes 9: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0] [2964,144 128x128 k0] [3124,144 144x128 k0] [3300,144 144x128 k0] [3476,144 144x128 k0]
+12-26 14:58:58.228  3312  3312 I ControlCenter: open Sleep, still false, playing null
+12-26 14:59:04.028  3312  3530 D NeonGlassPanes: panes 5: [199,1060 846x421 k0] [1085,1071 805x401 k0] [1950,1071 805x401 k0] [2815,1071 805x401 k0] [220,842 251x106 k0]
+12-26 14:59:09.439  3312  3312 I ControlCenter: drawn Sleep
+control:sleep overlay windows: 3
+--------- beginning of main
+12-26 15:00:25.134  3312  3312 I GameBar : open over com.retroarch (Super Mario World)
+12-26 15:00:34.368  3312  3312 I GameBar : drawn
+12-26 15:00:47.095  3312  3312 I GameBar : volume up: Volume 40%
+12-26 15:00:55.309  3312  3312 I GameBar : classic: SAVE_STATE into slot 0
+--------- beginning of main
+12-26 15:02:38.530  3312  5340 I GameCapture: kept Super Mario World
+12-26 15:02:39.993  3312  3312 I OsBanner: drawn Screenshot kept
+12-26 15:03:29.390  3312  3312 I OsBanner: shown Clip kept · 0:13 long · Games › Captures
+12-26 15:03:30.846  3312  3312 I OsBanner: drawn Clip kept

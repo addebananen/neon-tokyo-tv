@@ -1,0 +1,3 @@
+--------- beginning of main
+12-26 14:59:13.520  2991  3168 I OsShortcuts: not the Home: no shortcuts
+12-26 14:59:13.521  2991  3168 I OsShortcuts: games 1 · PCs 1 (demo)

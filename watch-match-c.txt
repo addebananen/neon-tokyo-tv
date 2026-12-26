@@ -1,0 +1,31 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/xmcrs"}
+12-26 15:17:51.754 10478 10478 I WatchMatch: sheet: open http://10.0.2.15:8111/xmcrs
+12-26 15:18:22.001 10478 10478 I WatchMatch: mood Comedy
+12-26 15:18:22.428 10478 11438 I WatchMatch: from the film app's Home rows: 26
+12-26 15:18:22.428 10478 11438 I WatchMatch: pile: 109 (movie, Comedy)
+pile starts: tt0097958 tt37593192 tt37969426 tt0314331
+  National Lampoon's Christmas Vacation 1989 ['Comedy'] 7.5
+  Bad Day 2026 ['Action', 'Comedy'] 
+  The Muppet Show 2026 ['Comedy', 'Family', 'Music'] 8.0
+  Love Actually 2003 ['Comedy', 'Drama', 'Romance'] 7.5
+poster through the box: 200 274781
+undo gave back: tt37969426
+match for the phones: The Muppet Show
+{"ok":true}
+--------- beginning of main
+12-26 15:18:53.328 10478 10478 I HandoffOpen: page of tt37969426 (movie) opened
+12-26 15:18:56.295 10478 10478 I HandoffOpen: page of tt37969426 shown (was menu)
+12-26 15:18:22.428 10478 11438 I WatchMatch: from the film app's Home rows: 26
+12-26 15:18:22.428 10478 11438 I WatchMatch: pile: 109 (movie, Comedy)
+12-26 15:18:29.204 10478 11877 I WatchMatch: page opened
+12-26 15:18:29.214 10478 11878 I WatchMatch: Adrian joined (1 in the room)
+12-26 15:18:29.222 10478 11879 I WatchMatch: Sara joined (2 in the room)
+12-26 15:18:29.229 10478 11880 I WatchMatch: Mia joined (3 in the room)
+12-26 15:18:29.386 10478 10478 I WatchMatch: sheet: 3 phones, 1 swiped, 0 close
+12-26 15:18:34.385 10478 10478 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+12-26 15:18:40.604 10478 11958 I WatchMatch: a swipe taken back
+12-26 15:18:40.621 10478 11959 I WatchMatch: match: The Muppet Show (tt37969426)
+12-26 15:18:44.428 10478 10478 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+12-26 15:18:44.431 10478 10478 I WatchMatch: match drawn The Muppet Show
+12-26 15:18:53.321 10478 10478 I WatchMatch: open The Muppet Show on the TV
+12-26 15:18:53.632 10478 10478 I WatchMatch: sheet: closed

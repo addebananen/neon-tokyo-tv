@@ -1,0 +1,6 @@
+12-26 15:08:17.388  2991  2991 I NeonHome: sheet over Home: true
+12-26 15:08:23.741  2991  2991 I NeonHome: veiled
+12-26 15:08:42.319  2991  2991 I NeonHome: sheet over Home: false
+12-26 15:08:45.787  2991  2991 I NeonHome: unveiled
+12-26 15:09:14.557  2991  2991 I NeonHome: sheet over Home: true
+12-26 15:09:20.794  2991  2991 I NeonHome: veiled
