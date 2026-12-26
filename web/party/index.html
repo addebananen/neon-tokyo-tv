@@ -14,6 +14,11 @@
 <link rel="stylesheet" href="party.css">
 </head>
 <body>
+<!-- Until the page's own code runs: on a slow line, or in a browser too old for it, all a guest had was the night sky -->
+<div id="boot" class="boot"><span class="jp">パーティー</span><b>Neon Party</b><p>Ansluter… · Connecting…</p>
+  <p class="old">Kommer inget mer? Öppna länken i Safari eller Chrome.<br>Nothing more? Open the link in Safari or Chrome.</p></div>
+<noscript><p class="boot">Slå på JavaScript för att vara med. · Turn on JavaScript to join.</p></noscript>
+<script>setTimeout(function () { var b = document.getElementById('boot'); if (b && !b.hidden) b.className += ' slow'; }, 8000);</script>
 <div class="sky" aria-hidden="true"><div class="sun"></div><div class="floor"></div></div>
 
 <!-- Join: the code (from the link or typed) and your name -->
@@ -44,11 +49,30 @@
       <div class="npTitle" id="npTitle" data-t="nothing">Inget spelas just nu</div>
       <div class="npArtist" id="npArtist" data-t="addFirst">Lägg till den första låten!</div>
       <div class="bar"><i id="npBar"></i></div>
+      <!-- the buttons on the link's line, under the words: beside them they cut the artist to a few
+           letters (looks critic round 20) -->
+      <div class="npFoot">
+        <a id="npOpen" class="npOpen" target="_blank" rel="noopener" hidden data-t="openYtm">YouTube Music ↗</a>
+        <span class="npBtns">
+          <button id="pp" class="icon" aria-label="Pausa" hidden>⏸</button>
+          <button id="skip" class="icon" aria-label="Hoppa över" data-ta="skip">⏭</button>
+        </span>
+      </div>
     </div>
-    <button id="skip" class="icon" aria-label="Hoppa över" data-ta="skip">⏭</button>
+  </section>
+
+  <!-- The host's phone (the TV lets a guest's phone run the party): volume, new songs, the end -->
+  <section id="host" class="host" hidden>
+    <span class="vol"><button data-do="softer" aria-label="Lägre" data-ta="softer">−</button><span id="volNow" class="volNow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/></svg></span><button data-do="louder" aria-label="Högre" data-ta="louder">+</button></span>
+    <span id="hostAdd" class="seg"><button data-do="open" data-t="aOpen">Öppet</button><button data-do="last" data-t="aLast">Sista rundan</button><button data-do="pause" data-t="aPause">Pausat</button></span>
+    <button id="hostMore" class="endBtn more" aria-label="Mer" data-ta="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button>
+    <button id="hostEnd" class="endBtn" data-do="end" aria-label="Avsluta partyt" data-ta="endBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8"/><path d="M7 6.5a7.5 7.5 0 1 0 10 0"/></svg></button>
   </section>
 
   <div id="lock" class="lock" hidden data-t="lockBanner">Värden har pausat nya låtar en stund</div>
+
+  <!-- What became of a song of one's own -->
+  <div id="news" class="news" hidden role="status"><span id="newsText"></span><button id="newsFind" class="find" data-t="findOther" hidden>Hitta en annan version</button><button id="newsClose" class="x" aria-label="Stäng" data-ta="close">×</button></div>
 
   <div class="panes">
     <section id="pane-search" class="pane active">
@@ -61,7 +85,7 @@
     </section>
 
     <section id="pane-queue" class="pane">
-      <h2><span data-t="queue">Kön</span> <span id="qCount" class="badge"></span></h2>
+      <h2><span data-t="queue">Kö</span> <span id="qCount" class="badge"></span></h2>
       <ul id="queue" class="list"></ul>
     </section>
 
@@ -91,7 +115,7 @@
   <nav class="tabs">
     <!-- (drawn icons: the old ⌕ ☰ ♥ ⤓ signs came out as empty boxes in some phones' fonts) -->
     <button data-pane="search" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span data-t="tabSearch">Sök</span></button>
-    <button data-pane="queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h8"/><path d="M18 14v6l3-1.6" /></svg><span data-t="queue">Kön</span><i id="tabBadge" class="tbadge" hidden></i></button>
+    <button data-pane="queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h8"/><path d="M18 14v6l3-1.6" /></svg><span data-t="queue">Kö</span><i id="tabBadge" class="tbadge" hidden></i></button>
     <button data-pane="lib"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8.5 20.5h7M12 17v3.5"/></svg><span data-t="fromTv">Från TV:n</span></button>
     <button data-pane="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span data-t="tabLink">Länk</span></button>
   </nav>
@@ -107,6 +131,35 @@
     <button id="shCancel" class="ghost" data-t="cancel">Avbryt</button>
   </div>
 </div>
+
+<!-- The host's phone: what can be done with a song in the queue, a guest, the evening -->
+<div id="menu" class="sheet" hidden>
+  <div class="sheetCard">
+    <b id="menuTitle" class="inTitle"></b><p id="menuSub" class="sheetHint" hidden></p>
+    <div id="menuList" class="menuList"></div>
+    <button id="menuClose" class="ghost" data-t="close">Stäng</button>
+  </div>
+</div>
+
+<!-- The code: for a friend to scan here, the link to share, one's name, the way out -->
+<div id="invite" class="sheet" hidden>
+  <div class="sheetCard inviteCard">
+    <b class="inTitle" data-t="invite">Bjud in fler</b>
+    <p id="inLede" class="sheetHint"></p>
+    <div id="inQr" class="inQr"></div>
+    <div id="inCode" class="inCode"></div>
+    <button id="inShare" class="primary" data-t="share">Dela länken</button>
+    <form id="inForm" class="inForm" autocomplete="off"><input id="inName" class="field" maxlength="24" aria-label="Ditt namn" data-ta="lblName"><button class="secondary" type="submit" data-t="saveName">Byt namn</button></form>
+    <div class="inFoot"><button id="inLeave" class="ghost" data-t="leaveBtn">Lämna partyt</button><button id="inClose" class="ghost" data-t="close">Stäng</button></div>
+  </div>
+</div>
+
+<!-- The party is over: its songs -->
+<main id="over" class="screen" hidden>
+  <div class="overHead"><span class="jp">パーティー</span><h1 data-t="overTitle">Tack för i kväll!</h1><p id="overLine" class="lede"></p></div>
+  <ul id="overList" class="list"></ul>
+  <div class="overFoot"><button id="overShare" class="primary" data-t="shareList">Dela listan</button><button id="overNew" class="ghost" data-t="newRoom">Gå med i ett annat party</button></div>
+</main>
 
 <div id="toast" class="toast" role="status"></div>
 <div id="offline" class="offline" hidden data-t="connecting">Ansluter…</div>

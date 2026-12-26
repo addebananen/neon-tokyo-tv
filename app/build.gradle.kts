@@ -38,6 +38,10 @@ android {
     // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
     // Google TV app gets src/tv/java's stand-ins that say there is none
     sourceSets["main"].java.srcDir(if ((project.findProperty("ntEdition") as String?) == "os") "src/os/java" else "src/tv/java")
+    // Adrian's four live wallpapers: the SK3's 4K films (10-40 MB each) in src/os/res; the Google TV
+    // app gets src/tv/res's lighter 1080p copies of the same names (2-7 MB each, its own TV decodes
+    // them on the video plane like Ice Lake)
+    sourceSets["main"].res.srcDir(if ((project.findProperty("ntEdition") as String?) == "os") "src/os/res" else "src/tv/res")
 
     defaultConfig {
         // -PntEdition=os builds Neon Tokyo OS, the Ugoos SK3 edition: its own app (com.neontokyo.os),
@@ -310,6 +314,22 @@ abstract class OsManifestPermissions : DefaultTask() {
             check("</queries>" in out) { "the OS manifest has no <queries> to add web links to" }
             out = out.replaceFirst("</queries>", "$webLinks    </queries>")
         }
+        // Live TV recordings set for later: an alarm wakes the box a minute before (exact, as a
+        // recorder's start has to be) and the box's start sets them going again (speed round 12)
+        val exact = "<uses-permission android:name=\"android.permission.USE_EXACT_ALARM\" />\n" +
+            "    <uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" android:maxSdkVersion=\"32\" />"
+        if ("USE_EXACT_ALARM" !in out) out = out.replaceFirst("<application", "$exact\n\n    <application")
+        val alarm = """
+        <receiver
+            android:name="com.lumera.app.livetv.LiveRecordingAlarm"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+"""
+        if ("LiveRecordingAlarm" !in out) out = out.replaceFirst("</application>", "$alarm    </application>")
+        check("com.lumera.app.livetv.LiveRecordingAlarm" in out) { "the OS manifest has no </application> to put the recording alarm in" }
         updatedManifest.get().asFile.writeText(out)
     }
 }
@@ -449,6 +469,8 @@ dependencies {
     implementation(files("../playbackcore/libs/lib-exoplayer-release.aar"))
     // Neon Tokyo OS: screen sharing from iPhones and iPads (AirPlay), built into the box
     if ((project.findProperty("ntEdition") as String?) == "os") implementation(project(":airplay"))
+    // Neon Tokyo OS: today's emoji in its own font (the box's Android 11 draws newer ones as boxes)
+    if ((project.findProperty("ntEdition") as String?) == "os") implementation("androidx.emoji2:emoji2-bundled:1.5.0")
     implementation(files("../playbackcore/libs/lib-decoder-av1-release.aar"))
     implementation(files("../playbackcore/libs/lib-decoder-ffmpeg-release.aar"))
     implementation(files("../playbackcore/libs/lib-decoder-iamf-release.aar"))

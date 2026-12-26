@@ -23,6 +23,11 @@ rm -f "$OUT/one.mp4"
 ffmpeg -hide_banner -loglevel error -y -i "$RAW/home_style_deepblue.mp4" -f lavfi -i "sine=frequency=262:sample_rate=48000:duration=20" \
   -t 20 -vf "scale=-2:960,crop=540:960,fps=30,setsar=1" -map 0:v -map 1:a -c:v libx264 -preset veryfast -crf 26 -g 60 -pix_fmt yuv420p \
   -c:a aac -b:a 64k -shortest -movflags +faststart "$OUT/short.mp4" || echo "::warning::no upright stand-in for Shorts"
+# A song's stand-in, sound alone in WebM/Opus as YouTube Music's are: the film's length, silent for its
+# first second and a half and its last three, so what is done with a song's ends is heard to be done
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=220:sample_rate=48000:duration=217.5" -f lavfi -i "sine=frequency=277:sample_rate=48000:duration=217.5" \
+  -filter_complex "[0:a][1:a]amix=inputs=2,adelay=1500:all=1,apad=pad_dur=3,aformat=channel_layouts=stereo[s]" -map "[s]" \
+  -c:a libopus -b:a 96k "$OUT/song.webm" || echo "::warning::no stand-in for songs"
 dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/standin.mp4")
 each=$(python3 -c "print(int(float('$dur') * 1000 / 25))")
 echo "$each" > "$OUT/each.txt"

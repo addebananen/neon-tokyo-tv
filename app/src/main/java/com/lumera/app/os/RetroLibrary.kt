@@ -234,6 +234,7 @@ object RetroLibrary {
             val demo = demoLibrary()
             now = if (sent.isEmpty()) demo else withSent(demo, sent)
             Log.i(TAG, "demo ${now.games.size} games, ${now.consoles.size} consoles, ${sent.size} sent")
+            warm(context, lastGame(context) ?: demoPlaying())
             return now
         }
         val found = ArrayList<Where>()
@@ -285,7 +286,26 @@ object RetroLibrary {
         // critic 4)
         if (found.isNotEmpty() && found.all { it.config == null }) readAt = 0L
         Log.i(TAG, "read ${all.size} games, ${consoles.size} consoles, ${last.size} played last (${found.joinToString { it.pkg }})")
+        warm(context, lastGame(context) ?: last.firstOrNull())
         return now
+    }
+
+    /**
+     * The game played last: its box and scene into memory (and fetched, the first time) as the
+     * library is read, so the Games tab's Continue card has them from its first frame (visual
+     * critic 6: the card stood on its console plate first, its art kept all along).
+     */
+    private fun warm(context: Context, game: Game?) {
+        game ?: return
+        if (cachedArt(game) != null && cachedScene(game) != null) return
+        Thread {
+            runCatching {
+                if (art(context, game) == null || scene(context, game) == null) {
+                    fetchArt(context, listOf(game))
+                    art(context, game); scene(context, game)
+                }
+            }
+        }.apply { isDaemon = true; name = "RetroLibrary.warm" }.start()
     }
 
     /** The games sent to the box ([GameDrop]), as games of the library (their RetroArch filled in by [load]). */
@@ -581,9 +601,12 @@ object RetroLibrary {
             Thread.sleep(5_000L)
             repeat(10) {
                 if (DolphinTune.hasRun(engine)) {
-                    // (its own files written first)
-                    Thread.sleep(2_500L)
-                    Log.i(TAG, "Dolphin ran for the first time: the controller set up, ${game.name} again")
+                    // (its own files written first: its Dolphin.ini there and nothing in its folder
+                    // changed for 3 s, looked at every second for at most 20 s; function critic 9:
+                    // a fixed 2.5 s could stop it mid copy of its Sys files)
+                    var waited = 0
+                    while (waited < 20 && !DolphinTune.settled(engine)) { Thread.sleep(1_000L); waited++ }
+                    Log.i(TAG, "Dolphin ran for the first time (its files settled after ${waited} s): the controller set up, ${game.name} again")
                     gettingReady(
                         context, game,
                         title = "Setting up your controller in Dolphin",

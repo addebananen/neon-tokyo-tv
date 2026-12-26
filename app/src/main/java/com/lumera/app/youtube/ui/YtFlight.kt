@@ -1,0 +1,204 @@
+package com.lumera.app.youtube.ui
+
+import android.util.Log
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import coil.compose.AsyncImage
+import coil.memory.MemoryCache
+import coil.request.ImageRequest
+import com.lumera.app.os.NeonOs
+import com.lumera.app.youtube.YtVideo
+import kotlinx.coroutines.delay
+import kotlin.math.abs
+
+/**
+ * Neon Tokyo OS: the card picked grows into the video's screen. Its picture lifts off the page and
+ * fills the screen in [GROW_MS], and the player waits behind it with the very same picture, so a
+ * video begins with itself and never with a black screen or a panel of buttons (gap critic, 25 Dec).
+ */
+internal object YtFlight {
+    /** The card's picture [url] ([key]: where it lies in memory), growing from [from] on the screen. */
+    class Flight(val id: String, val url: String?, val key: MemoryCache.Key?, val from: Rect, val corner: Dp, val upright: Boolean)
+
+    /** The picture on its way now; null when none flies. */
+    var flight by mutableStateOf<Flight?>(null)
+        private set
+
+    /** The last one flown: its picture is in memory, so the waiting player shows it at once. */
+    var last: Flight? = null
+        private set
+
+    /** CI hook: the picture stops this far on its way (1: all the way), so it can be pictured. */
+    @Volatile var holdAt = 1f
+
+    /** The card in focus grows into [video]'s screen, when it is that video's card and its picture is on the screen. */
+    fun launch(video: YtVideo) {
+        // (with Reduce motion the video opens in place)
+        if (!NeonOs.active || com.lumera.app.os.OsAccess.still) return
+        val spot = YtFocusSpot
+        val rect = spot.picture ?: return
+        if (spot.pictureId != video.id || rect.width < 40f || rect.height < 40f) return
+        val ratio = rect.width / rect.height
+        val upright = abs(ratio - 9f / 16f) < 0.04f
+        // (a square sleeve, a round face or a card half off the screen has no way into a wide screen)
+        if (!upright && abs(ratio - 16f / 9f) > 0.09f) return
+        // (a Short on a wide card, or a video on a tall one, would land in the other's shape)
+        if (video.isShorts != upright) return
+        // (as large as the focus drew it)
+        val lift = spot.pictureLift
+        val from = Rect(rect.center.x - rect.width * lift / 2f, rect.center.y - rect.height * lift / 2f, rect.center.x + rect.width * lift / 2f, rect.center.y + rect.height * lift / 2f)
+        val f = Flight(video.id, spot.pictureUrl, spot.pictureKey(), from, spot.pictureCorner, upright)
+        last = f
+        flight = f
+        Log.i("NeonYouTube", "opening: ${video.id} grows from its card, ${from.width.toInt()}x${from.height.toInt()} at ${from.left.toInt()},${from.top.toInt()}")
+    }
+
+    fun land(f: Flight) { if (flight === f) flight = null }
+}
+
+private const val GROW_MS = 360
+
+/** The picture on its way, over the page it leaves and the player it becomes. */
+@Composable
+internal fun YtFlightLayer() {
+    val f = YtFlight.flight ?: return
+    val p = remember(f) { Animatable(0f) }
+    LaunchedEffect(f) {
+        val stop = YtFlight.holdAt
+        if (stop < 1f) {
+            p.animateTo(stop, tween((GROW_MS * stop).toInt().coerceAtLeast(1), easing = LinearEasing))
+            Log.i("NeonYouTube", "opening: held at $stop")
+            // (a hook left on never holds a video back for good)
+            repeat(600) { if (YtFlight.holdAt < 1f) delay(50) }
+        }
+        p.animateTo(1f, tween(GROW_MS, easing = FastOutSlowInEasing))
+        YtFlight.land(f)
+    }
+    // (the screen gone in the middle of it: never flown again over the next one)
+    androidx.compose.runtime.DisposableEffect(f) { onDispose { YtFlight.land(f) } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val screen = constraints.maxWidth.toFloat()
+        // Laid out once as large as it lands (an upright Short on its own frame in the middle, a
+        // video on the whole screen); each frame only moves and scales the layer
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .then(if (f.upright) Modifier.fillMaxHeight().aspectRatio(9f / 16f, matchHeightConstraintsFirst = true) else Modifier.fillMaxSize())
+                .graphicsLayer {
+                    val at = p.value
+                    val left = (screen - size.width) / 2f
+                    val s = (lerp(f.from.width, size.width, at) / size.width).coerceAtLeast(0.02f)
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = s
+                    scaleY = s
+                    translationX = lerp(f.from.left, left, at) - left
+                    translationY = lerp(f.from.top, 0f, at)
+                    // (in over its first few frames: Home's lead melts its picture into the card)
+                    alpha = (at / 0.05f).coerceIn(0f, 1f)
+                    // (the corners keep their size on the screen while it grows, and are gone as it lands)
+                    shape = RoundedCornerShape(f.corner.toPx() * (1f - at) / s)
+                    clip = true
+                }
+        ) { OpeningStill(f.id, f.upright) }
+    }
+}
+
+/**
+ * The video's own picture while it waits for its first frame: the card's picture at once, from
+ * memory, and the large still over it as it comes. The same in flight and in the waiting player,
+ * so one gives way to the other unseen.
+ */
+@Composable
+internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
+    val context = LocalContext.current
+    val card = YtFlight.last?.takeIf { it.id == id }
+    // (a Short that came with no picture: the upright middle of the still every video has)
+    val small = card?.url ?: thumb?.takeIf { it.isNotBlank() } ?: if (upright) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
+    Box(Modifier.fillMaxSize()) {
+        if (small != null) {
+            // (a Short's own upright still isn't there for every one: then the one every video has,
+            // where the band turned through black; run 766's m-115)
+            var none by remember(id, small) { mutableStateOf(false) }
+            val request = remember(id, small, none) {
+                ImageRequest.Builder(context).data(if (none) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else small).apply { card?.key?.let { placeholderMemoryCacheKey(it) } }.build()
+            }
+            AsyncImage(
+                request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                onError = { if (upright) none = true },
+                onSuccess = { s -> if (upright && s.result.drawable.intrinsicWidth == 120) none = true }
+            )
+        }
+        if (!upright) {
+            // (its large still, then the smaller one every video has; YouTube's grey "no picture" is 120 x 90)
+            val stills = remember(id) { listOf("https://i.ytimg.com/vi/$id/hq720.jpg", "https://i.ytimg.com/vi/$id/hqdefault.jpg") }
+            var tried by remember(id) { mutableIntStateOf(0) }
+            var plate by remember(id, tried) { mutableStateOf(false) }
+            val request = remember(id, tried) { ImageRequest.Builder(context).data(stills[tried]).crossfade(if (small != null) 140 else 0).build() }
+            AsyncImage(
+                request, null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (plate) 0f else 1f },
+                onError = { if (tried < stills.lastIndex) tried++ else plate = true },
+                onSuccess = { s -> if (s.result.drawable.intrinsicWidth == 120) { if (tried < stills.lastIndex) tried++ else plate = true } }
+            )
+        }
+    }
+}
+
+/**
+ * The line a waiting video shows, where its own seek line will be: a light running along it. Drawn
+ * only, from the frame's clock.
+ */
+@Composable
+internal fun OpeningLine(modifier: Modifier) {
+    val still = com.lumera.app.os.OsAccess.still
+    val run by rememberInfiniteTransition(label = "openingLine").animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Restart), label = "openingRun")
+    Box(modifier.drawBehind {
+        val r = CornerRadius(size.height / 2f)
+        drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = r)
+        // (with Reduce motion the line breathes where it is)
+        if (still) { drawRoundRect(Color.White.copy(alpha = 0.6f * (1f - abs(run * 2f - 1f))), cornerRadius = r); return@drawBehind }
+        val w = size.width * 0.24f
+        val x = lerp(-w, size.width, run)
+        val from = x.coerceAtLeast(0f)
+        val to = (x + w).coerceAtMost(size.width)
+        if (to > from) drawRoundRect(
+            Brush.horizontalGradient(0f to Color.White.copy(alpha = 0f), 0.75f to Color.White, 1f to Color.White.copy(alpha = 0.9f), startX = x, endX = x + w),
+            topLeft = Offset(from, 0f), size = Size(to - from, size.height), cornerRadius = r
+        )
+    })
+}

@@ -22,6 +22,7 @@ adb shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS > /dev/null 2
 adb shell settings get secure screensaver_components 2>/dev/null | grep -q NeonDreamService || { adb shell am force-stop "$PKG"; sleep 2; }
 t_home
 sleep 14
+[ "${T_HALF:-themes}" = settings ] && step=400
 shot home
 # (Home's first start on the box makes Neon's screensaver the system's)
 { adb shell settings get secure screensaver_components; adb shell settings get secure screensaver_enabled; adb shell settings get system screen_off_timeout; adb shell settings get secure sleep_timeout; adb logcat -d -s OsRest:I | tail -n 4; } > "$OUT/rest-start.txt" 2>&1
@@ -32,7 +33,6 @@ grep -q "NeonDreamService" "$OUT/rest-start.txt" || fail "Home's start didn't ma
 # = Settings and Day & night
 T_HALF=${T_HALF:-themes}
 if [ "$T_HALF" = settings ]; then
-  step=400
   # (what the first half set up for Settings: the profile named, a second one)
   t_home --es os_profile_name Adrian; sleep 3
   t_home --es os_profiles two; sleep 3
@@ -64,6 +64,16 @@ shot themes-golden
 t_walk deepblue:aurora 10
 sleep 7
 shot themes-aurora
+# The SK3's own films (2026-12-24), each tried on Home behind the picker; then back left to the
+# Northern Lights card, so the tabs after it stand as before
+t_walk falls 4
+sleep 9
+shot themes-falls
+t_walk synthwave 4
+sleep 9
+shot themes-synthwave
+quick DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
+sleep 4
 # Each tab in turn: Up to the tabs, Right opens the next, Down lands on its card in use, Right tries
 # the next card; waited for by the picker's own word that it tried a card of that kind (round t1:
 # a tab switch lost under the playing Old TV card left every shot after it one tab behind)
@@ -202,8 +212,9 @@ t_neon() {
   n0=$(t_count NeonStart "done held"); s0=$(t_count NeonHome "os intro: neon")
   t_home --es intro "neon@$1"
   t_wait NeonHome "os intro: neon" "$s0" 25
-  sleep 6
-  shot "$2"
+  # (3 s, not 6: round t4's slow emulator saw the log late and shot Home after the 11 s hold)
+  sleep 3
+  SHOT_NOW=1 shot "$2"
   t_wait NeonStart "done held" "$n0" 30
   sleep 2
 }
@@ -250,9 +261,12 @@ p0=$(t_count HomeProfiles "open")
 d0=$(t_count NeonHome "os intro done")
 t_home --es intro tide
 t_wait NeonHome "os intro done" "$d0" 120 || echo "::warning::the wake played for Who's watching? never ended"
+f0=$(t_count HomeProfiles "face in focus")
 t_wait HomeProfiles "open" "$p0" 30 || fail "Who's watching? didn't come up as the box woke with two profiles"
-# (the sheet fades in over the blurred Home: run 51129730792 shot the blur before it came)
-sleep 12
+# (the sheet fades in over the blurred Home: run 51129730792 shot the blur before it came; round
+# t4's shot came before any face had the focus, so it waits for one, then for its lift)
+t_wait HomeProfiles "face in focus" "$f0" 40 || echo "::warning::Who's watching? came up with no face in focus"
+sleep 5
 shot wake-whos-watching
 key BACK
 sleep 3
@@ -311,7 +325,22 @@ t_wait HomeMotion "panel closed" "$n0" 15 || { key BACK; sleep 3; }
 sleep 6
 shot home-contrast
 t_access off; sleep 2
-t_home --es bold on
+# Home in each of the SK3's own films, as Settings previews a style (the film needs a few seconds
+# to show its first frame on the emulator's software decoder)
+for film in falls sakuratree blocksunset synthwave; do
+  t_home --es style "$film"
+  sleep 11
+  shot "home-film-$film"
+done
+t_home --es style deepblue; sleep 5
+# (round t4's Home stood unchanged: the hook was sent and never taken, so it is sent again until
+# the box says Bold text is on)
+b0=$(t_count OsAccess "bold text on")
+for b in 1 2 3; do
+  t_home --es bold on
+  t_wait OsAccess "bold text on" "$b0" 10 && break
+done
+[ "$(t_count OsAccess "bold text on")" -gt "$b0" ] || echo "::warning::Bold text never came on for Home's shot"
 sleep 6
 shot home-bold
 
@@ -405,7 +434,7 @@ t_close
 t_settings settings
 t_up_to() {
   local i
-  for i in 1 2 3; do
+  for i in $(seq 1 "${2:-3}"); do
     adb logcat -d -s OsSettings:I | grep "in focus" | tail -n 1 | grep -q " $1\$" && return 0
     key DPAD_UP; sleep 2
   done
@@ -485,6 +514,9 @@ t_close
 # Look & feel's Look row and first among the picker's looks, then forgotten again
 t_home --es os_my_look save:Evenings; sleep 3
 t_settings settings:look
+# (Look & feel opens on the row last left, Late at night: up to the Look row that names the look)
+t_up_to look:themes 16 || echo "::warning::Look & feel never came up to its Look row"
+sleep 2
 shot settings-look-mine
 t_close
 n0=$(t_count OsThemes "shown")

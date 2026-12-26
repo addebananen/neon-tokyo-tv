@@ -1239,6 +1239,18 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack))
                             translationY = (1f - shown()) * 14.dp.toPx()
                         }
+                        // Neon Tokyo OS: a soft pool of night right behind the tabs' words, wide and
+                        // low, so they hold on the brightest of the sea's lights (h8: "Games" and
+                        // "Inputs" on the dawn look's pink glow)
+                        .drawBehind {
+                            if (com.lumera.app.os.NeonOs.active) {
+                                val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                                val r = size.height * 1.5f
+                                withTransform({ scale((size.width / r * 0.62f).coerceAtLeast(1f), 1f, pivot = c) }) {
+                                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.24f), 0.6f to Color.Black.copy(alpha = 0.12f), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
+                                }
+                            }
+                        }
                         .onFocusChanged { onTabs = it.hasFocus }
                         // Up from the tiles lands on the open tab, never on the other one, which would open it
                         .focusProperties {
@@ -2317,6 +2329,10 @@ internal fun NeonTile(
     front: @Composable BoxScope.(focused: Boolean) -> Unit = {},
     // Drawn on the card itself, under what lifts off it in focus (a picture filling the card)
     onGlass: (@Composable BoxScope.(focused: Boolean) -> Unit)? = null,
+    // Where across the card it grows from in focus (0.5 its middle): the Games tab's wide Continue
+    // card grows from its right edge, into the margin, so it never closes the gap to the card
+    // beside it (whole-OS round 56: 4 px left of "All your games")
+    growFrom: Float = 0.5f,
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     val look = LocalHomeLook.current
@@ -2541,7 +2557,8 @@ internal fun NeonTile(
                     translationY = bumpWay[1] * b * 5.dp.toPx()
                 }
                 // Glass grows round its own middle rather than that of it and its name
-                if (captionRoom > 0.dp) transformOrigin = TransformOrigin(0.5f, height / (height + captionRoom) / 2f)
+                if (captionRoom > 0.dp) transformOrigin = TransformOrigin(growFrom, height / (height + captionRoom) / 2f)
+                else if (growFrom != 0.5f) transformOrigin = TransformOrigin(growFrom, 0.5f)
             }
     ) {
         if (glass) {
@@ -4265,11 +4282,14 @@ private fun ambientLine(context: android.content.Context, now: Long, music: Stri
     val team = HomeHockey.team(context)
     if (music == null) HomeHockey.kept(context)?.first?.let { HomeHockey.pick(it, team, now) }?.let { h ->
         val g = h.game
-        val us = g.side(team).short
-        val them = g.other(team).short
+        // (Neon Tokyo OS: the home side first, as the Today card and its panel write a game: h8
+        // read "Luleå vs Skellefteå" here and "Skellefteå vs Luleå" on the card)
+        val os = com.lumera.app.os.NeonOs.active
+        val us = if (os) g.home.short else g.side(team).short
+        val them = if (os) g.away.short else g.other(team).short
         when (h.mode) {
             HockeyNow.Mode.Live -> {
-                val home = g.home.code.equals(team, true)
+                val home = os || g.home.code.equals(team, true)
                 val ours = if (home) g.homeScore else g.awayScore
                 val theirs = if (home) g.awayScore else g.homeScore
                 parts += if (ours != null && theirs != null) "$us $ours\u2013$theirs $them · Live" else "$us vs $them · Live now"

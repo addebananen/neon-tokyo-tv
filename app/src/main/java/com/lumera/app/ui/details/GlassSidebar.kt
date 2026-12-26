@@ -1171,7 +1171,12 @@ private fun OsSourceItem(
                 release,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
                 // (a solid slate on the white plate: Ink at .5 was about 3:1, critic film round 17)
-                color = if (focused) Color(0xFF3A4452) else Color.White.copy(alpha = 0.5f),
+                // (the release's own words read in full on the card in focus, faint on the others:
+                // on every card at half ink, the list read as rows of jargon, critic film round 35;
+                // kept on all, so no card changes height as the focus moves)
+                // (at .3 about 3.3:1 on navy, under the 4.5 text needs: the panel's quiet grey,
+                // still a step under the card's name, critic film round 39)
+                color = if (focused) Color(0xFF3A4452) else Color.White.copy(alpha = 0.52f),
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
@@ -1312,7 +1317,11 @@ internal fun osSourceLanguages(release: String): String? {
         "Multi-audio".takeIf { has("\\bmulti\\b|\\bdual[ .-]?audio\\b") },
         "Swedish".takeIf { has("\\bswedish\\b|\\bswe\\b|\\bsvenska\\b") },
         "Nordic subs".takeIf { has("\\bnordic\\b") },
-        "Dubbed".takeIf { has("\\bdubbed\\b") }
+        "Dubbed".takeIf { has("\\bdubbed\\b") },
+        // (subtitles for the deaf and hard of hearing, and a described track, where the name says
+        // so, critic film round 24: what each source offers for access)
+        "SDH".takeIf { has("\\bsdh\\b") },
+        "Audio description".takeIf { has("\\baudio[ ._-]?description\\b|\\baudiodescription\\b") }
     ).takeIf { it.isNotEmpty() }?.joinToString(", ")
 }
 

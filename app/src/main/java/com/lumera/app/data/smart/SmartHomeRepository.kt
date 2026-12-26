@@ -268,9 +268,22 @@ class SmartHomeRepository @Inject constructor(
             async {
                 gate.withPermit {
                     val name = r.title ?: r.name ?: return@withPermit null
-                    val day = com.lumera.app.os.OsComingSoon.comingDay(r.releaseDate, today) ?: return@withPermit null
+                    val cinemaDay = com.lumera.app.os.OsComingSoon.comingDay(r.releaseDate, today) ?: return@withPermit null
+                    // (the day to stream when TMDB knows one, else the cinema day said as such:
+                    // "Out tomorrow" for a cinema day promised what no source would have, critic
+                    // film round 27; one already out to stream is not coming)
+                    val releases = withTimeoutOrNull(4_000) {
+                        runCatching { tmdbApi.getMovieReleaseDates(r.id, com.lumera.app.BuildConfig.TMDB_API_KEY).body()?.results }.getOrNull()
+                    }.orEmpty()
+                    val stream = com.lumera.app.os.OsComingSoon.streamDay(
+                        releases.associate { c -> (c.iso31661 ?: "") to c.releaseDates.orEmpty().map { d -> (d.type ?: 0) to d.releaseDate } }
+                    )
+                    if (stream != null && !stream.isAfter(today)) return@withPermit null
+                    val cinema = stream == null
+                    val day = stream ?: cinemaDay
                     val imdb = withTimeoutOrNull(5_000) { tmdbService.tmdbToImdb(r.id, "movie") } ?: return@withPermit null
                     com.lumera.app.os.OsComingSoon.known[imdb] = day.toString()
+                    com.lumera.app.os.OsComingSoon.inCinemas[imdb] = cinema
                     day to MetaItem(
                         id = imdb,
                         type = "movie",
@@ -280,7 +293,9 @@ class SmartHomeRepository @Inject constructor(
                         description = r.overview,
                         releaseInfo = day.year.toString(),
                         addonBaseUrl = NeonTokyoStarterPack.CINEMETA_URL,
-                        badge = com.lumera.app.os.OsComingSoon.badge(day, today)
+                        // (marked to stand at the poster's top: at its foot the day covered the
+                        // poster's own title art, critic film round 29)
+                        badge = com.lumera.app.os.OsComingSoon.TOP + com.lumera.app.os.OsComingSoon.badge(day, today, cinema)
                     )
                 }
             }

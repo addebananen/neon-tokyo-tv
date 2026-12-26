@@ -34,6 +34,9 @@ import com.lumera.app.data.torrent.TorrentProgress
 import com.lumera.app.launcher.CinemaLights
 import com.lumera.app.ui.player.base.NowPlayingMeta
 import com.lumera.app.ui.player.base.PauseInfo
+import com.lumera.app.ui.player.os.OsMiniShadow
+import com.lumera.app.ui.player.os.OsMiniStrip
+import com.lumera.app.ui.player.os.osMiniLayer
 
 data class PlayerSessionResult(
     val positionMs: Long,
@@ -79,20 +82,48 @@ fun PlayerScreen(
     profileId: Int? = null,
     /** Neon Tokyo OS: open another title's page from the film's end ("More like this") */
     onOpenTitle: ((type: String, id: String, name: String, poster: String?, backdrop: String?) -> Unit)? = null,
+    /** Neon Tokyo OS: the film plays on in the corner of the film app ([com.lumera.app.ui.player.os.OsMini]). */
+    mini: Boolean = false,
+    /** Neon Tokyo OS: the player's "In the corner" button: the film app shows its page again. */
+    onMini: (() -> Unit)? = null,
     viewModel: PlayerViewModel = hiltViewModel()
 ) {
+    // Neon Tokyo OS: in the corner the film keeps what it was started with, whatever page the
+    // viewer opens under it (opening a page picks that title in the film app)
+    val holder = remember { HeldBox() }
+    if (mini) {
+        if (holder.args == null) holder.args = HeldArgs(videoUrl, trailerAudioUrl, title, seriesTitle, logoUrl, poster, movieId, mediaType, currentPlaybackId)
+    } else holder.args = null
+    val held = holder.args
+    @Suppress("NAME_SHADOWING") val videoUrl = held?.videoUrl ?: videoUrl
+    @Suppress("NAME_SHADOWING") val trailerAudioUrl = if (held != null) held.trailerAudioUrl else trailerAudioUrl
+    @Suppress("NAME_SHADOWING") val title = held?.title ?: title
+    @Suppress("NAME_SHADOWING") val seriesTitle = if (held != null) held.seriesTitle else seriesTitle
+    @Suppress("NAME_SHADOWING") val logoUrl = if (held != null) held.logoUrl else logoUrl
+    @Suppress("NAME_SHADOWING") val poster = held?.poster ?: poster
+    @Suppress("NAME_SHADOWING") val movieId = held?.movieId ?: movieId
+    @Suppress("NAME_SHADOWING") val mediaType = held?.mediaType ?: mediaType
+    @Suppress("NAME_SHADOWING") val currentPlaybackId = if (held != null) held.currentPlaybackId else currentPlaybackId
     val context = LocalContext.current
     val hostView = LocalView.current
     val isTrailer = movieId.startsWith("trailer_")
     // Neon Tokyo OS: what a film's credits offer next, looked up as it starts
     val filmEndItems by androidx.compose.runtime.produceState(emptyList<com.lumera.app.data.tmdb.TmdbMetaPreview>(), movieId, mediaType) {
-        if (!com.lumera.app.os.NeonOs.active || isTrailer || mediaType.equals("series", ignoreCase = true) || onOpenTitle == null) return@produceState
+        if (!com.lumera.app.os.NeonOs.osPlayer || isTrailer || mediaType.equals("series", ignoreCase = true) || onOpenTitle == null) return@produceState
         val source = if (com.lumera.app.os.OsPlayerPreview.testFile != null) "tmdb:693134" else movieId
         value = viewModel.moreLikeThis(source, "movie")
         android.util.Log.i("NeonMoments", "film end: ${value.size} titles like it")
     }
+    // Neon Tokyo OS: a scene the film keeps in or after its credits, said as they roll
+    val filmEndScene by androidx.compose.runtime.produceState<String?>(null, movieId, mediaType) {
+        if (!com.lumera.app.os.NeonOs.active || isTrailer || mediaType.equals("series", ignoreCase = true) || onOpenTitle == null) return@produceState
+        val source = if (com.lumera.app.os.OsPlayerPreview.testFile != null) "tmdb:693134" else movieId
+        val scenes = viewModel.creditsScenes(source)
+        value = scenes?.line
+        android.util.Log.i("NeonMoments", "film end: credits scenes " + (scenes?.line ?: if (scenes == null) "unknown" else "none"))
+    }
     // Neon Tokyo OS: what the profile thought of the film, asked at its end
-    var filmRating by remember(movieId) { androidx.compose.runtime.mutableIntStateOf(if (com.lumera.app.os.NeonOs.active) viewModel.ratingOf(movieId) else 0) }
+    var filmRating by remember(movieId) { androidx.compose.runtime.mutableIntStateOf(if (com.lumera.app.os.NeonOs.osPlayer) viewModel.ratingOf(movieId) else 0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val runtime = remember(movieId, backendType, playbackSettings) {
         PlayerBackendFactory.create(context, backendType, playbackSettings)
@@ -227,6 +258,8 @@ fun PlayerScreen(
         // (Neon Tokyo OS test hook: the CI's test file picked up again at a given spot)
         val resumePosition = com.lumera.app.os.OsPlayerPreview.resumeAtMs
             .takeIf { com.lumera.app.os.NeonOs.active && it > 0L && videoUrl == com.lumera.app.os.OsPlayerPreview.testFile }
+            // (a kept Live TV recording picks up where it was left, critic film round 27)
+            ?: (if (com.lumera.app.BuildConfig.NEON_OS && videoUrl.startsWith("file:")) com.lumera.app.livetv.LiveRecordings.resumeOf(videoUrl).takeIf { it > 0L } else null)
             ?: savedPosition
         if (resumePosition > 0L && !isTrailer) {
             resumeNotice = "Picking up at ${clockFor(resumePosition)}" + if (rewound) " · 10 s back into the scene" else ""
@@ -365,7 +398,7 @@ fun PlayerScreen(
             // (OS: in the title page's order and words, "Film · Drama · 2024 · 6 min", critic film
             // round 12: year first and two genres was a third way of saying the same facts)
             factsLine = (if (ciFilm) "Film  ·  Drama  ·  2024  ·  6 min"
-                else if (com.lumera.app.os.NeonOs.active) listOfNotNull(
+                else if (com.lumera.app.os.NeonOs.osPlayer) listOfNotNull(
                     if (mediaType.equals("series", true)) "Series" else "Film",
                     meta?.genres?.firstOrNull(),
                     year,
@@ -381,7 +414,8 @@ fun PlayerScreen(
                 com.lumera.app.ui.player.base.PauseCast("Yui Hara", "Mika", null)
             ) else com.lumera.app.ui.player.base.NowPlayingMeta.castFor(titleKey).take(4).map {
                 com.lumera.app.ui.player.base.PauseCast(it.name, it.character, it.photo)
-            }
+            },
+            advisory = if (ciFilm) "PG-13" else com.lumera.app.ui.player.base.NowPlayingMeta.ageFor(titleKey)
         )
     }
 
@@ -406,7 +440,27 @@ fun PlayerScreen(
         onDispose { if (lightsAvailable) CinemaLights.restore(context) }
     }
 
+    // Neon Tokyo OS: the corner film ends as Back would end it (place, Trakt, the source kept), and
+    // its strip names it; the whole player screen glides into the corner and back
+    val osMini = com.lumera.app.ui.player.os.OsMini
+    androidx.compose.runtime.SideEffect {
+        osMini.stop = persistAndBack
+        osMini.title = pauseInfo.title
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            osMini.stop = null
+            osMini.on = false
+        }
+    }
+    val miniK by androidx.compose.animation.core.animateFloatAsState(
+        if (mini) 1f else 0f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 260f),
+        label = "osMini"
+    )
+    LaunchedEffect(mini) { if (mini) android.util.Log.i("NeonMoments", "corner film: playing in the corner (${pauseInfo.title})") }
     Box(modifier = Modifier.fillMaxSize()) {
+        if (miniK > 0.001f) OsMiniShadow(miniK)
         BasePlayerScaffold(
             playbackController = playbackController,
             renderSurface = renderSurface,
@@ -418,6 +472,7 @@ fun PlayerScreen(
             // Neon Tokyo OS: a film's credits offer what to watch next (the CI's test file stands
             // in for Dune: Part Two, TMDB 693134, so the row has something to show)
             filmEndItems = filmEndItems,
+            filmEndScene = filmEndScene,
             filmRating = filmRating,
             onRateFilm = if (isTrailer) null else { key ->
                 filmRating = key
@@ -456,6 +511,9 @@ fun PlayerScreen(
                 lightsOn = on
                 CinemaLights.setEnabled(context, profileId, on)
             },
+            mini = mini,
+            onMini = onMini?.takeIf { !isTrailer },
+            modifier = Modifier.osMiniLayer { miniK },
             onSleepNow = {
                 hostView.keepScreenOn = false
                 // Neon Tokyo's helper can put the TV to sleep; without it the TV's own timer does
@@ -465,7 +523,38 @@ fun PlayerScreen(
                 }
             }
         )
+        if (miniK > 0.001f) OsMiniStrip(
+            miniK, pauseInfo.title,
+            progress = {
+                val u = playbackController.uiState.value
+                if (u.durationMs > 0L) u.positionMs.toFloat() / u.durationMs else 0f
+            },
+            left = {
+                val u = playbackController.uiState.value
+                if (u.durationMs > 0L) com.lumera.app.livetv.leftOf((u.durationMs - u.positionMs).coerceAtLeast(0L)) else null
+            },
+            // (paused by the viewer, not a moment's buffering: "II Tokyo Nights" stood over a film
+            // that played on, critic film round 54)
+            paused = { !playbackController.uiState.value.playWhenReady }
+        )
     }
+}
+
+/** What a corner film was started with (see [PlayerScreen]'s mini). */
+private class HeldArgs(
+    val videoUrl: String,
+    val trailerAudioUrl: String?,
+    val title: String,
+    val seriesTitle: String?,
+    val logoUrl: String?,
+    val poster: String,
+    val movieId: String,
+    val mediaType: String,
+    val currentPlaybackId: String?
+)
+
+private class HeldBox {
+    var args: HeldArgs? = null
 }
 
 private fun clockFor(ms: Long): String {

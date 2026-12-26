@@ -128,7 +128,9 @@ class DetailsViewModel @Inject constructor(
         /** The source this profile picked for the title last time, which Play reuses */
         val remembered: Boolean,
         /** How many sources it was chosen from */
-        val count: Int
+        val count: Int,
+        /** OS: the chips that are better than at the last visit ("4K" where it was 1080p) */
+        val news: Set<String> = emptySet()
     )
 
     data class DetailsState(
@@ -162,7 +164,13 @@ class DetailsViewModel @Inject constructor(
         /** This title's own TMDB id, to mark it in its collection's row ("This film"). */
         val tmdbSelfId: Int? = null,
         val bestSource: BestSource? = null,
-        val findingBestSource: Boolean = false
+        val findingBestSource: Boolean = false,
+        /** OS: every prefetched source's release name, for Information's Audio line before the list is opened */
+        val sourceNames: List<String> = emptyList(),
+        /** Neon Tokyo OS: the streaming services the title is on in Sweden ("Netflix", "SVT Play"). */
+        val streamingOn: List<String> = emptyList(),
+        /** OS: the add-ons were asked and none had a source for it */
+        val sourcesNone: Boolean = false,
     )
 
     private val _state = MutableStateFlow(DetailsState())
@@ -281,6 +289,7 @@ class DetailsViewModel @Inject constructor(
                     tmdbSelfId = null,
                     bestSource = null,
                     findingBestSource = true,
+                    sourcesNone = false,
                     tmdbEnabled = isTmdbEnabled,
                     tmdbLoading = isTmdbEnabled
                 ) }
@@ -532,6 +541,7 @@ class DetailsViewModel @Inject constructor(
                 val enrichmentDeferred = async { tmdbMetadataService.fetchEnrichment(tmdbId, mediaType, language) }
                 val recommendationsDeferred = async { tmdbMetadataService.fetchRecommendations(tmdbId, mediaType, language) }
                 val trailerDeferred = async { tmdbMetadataService.fetchBestTrailerKey(tmdbId, mediaType, language) }
+                val streamingDeferred = async { if (com.lumera.app.os.NeonOs.active) tmdbMetadataService.fetchStreamingOn(tmdbId, mediaType) else emptyList() }
                 // Neon Tokyo OS: every trailer and clip TMDB has (in English when the language has none)
                 val extrasDeferred = async {
                     if (!com.lumera.app.os.NeonOs.active) emptyList()
@@ -605,11 +615,15 @@ class DetailsViewModel @Inject constructor(
                     } else emptyMap()
                 } else emptyMap()
 
-                // (the seasons took their time: another title's page may be up by now)
+                // Neon Tokyo OS: where else it streams here, for the page's Information (critic
+                // film round 30: the Apple TV and Google TV apps say which services have a title)
+                val streamingOn = streamingDeferred.await()
+                if (streamingOn.isNotEmpty()) Log.i("NeonFilm", "streaming on: ${streamingOn.joinToString()}")
                 _state.update { now -> if (now.contentKey != contentKey) now else now.copy(
                     meta = enrichedMeta,
                     tmdbLoading = false,
                     tmdbEnrichment = enrichment,
+                    streamingOn = streamingOn,
                     tmdbRecommendations = recommendations,
                     tmdbTrailer = trailer,
                     tmdbExtras = extras,
@@ -801,7 +815,7 @@ class DetailsViewModel @Inject constructor(
         prefetchedStreams = null
         prefetchedSubtitles = null
         prefetchedSelectionId = selectionId
-        _state.update { now -> now.copy(bestSource = null, findingBestSource = true) }
+        _state.update { now -> now.copy(bestSource = null, findingBestSource = true, sourcesNone = false) }
         val coming = SourcesSoFar()
         prefetchSoFar = coming
         prefetchStreamsJob = viewModelScope.launch {
@@ -832,6 +846,9 @@ class DetailsViewModel @Inject constructor(
 
     private var bestSourceJob: Job? = null
     private var prefetchedSelectionId: String? = null
+    // OS: what got better since the last visit, kept for the whole visit (the store already
+    // holds the new best, so a second look in the same visit would find nothing new)
+    private val sourceNews = HashMap<String, Set<String>>()
 
     /** Names the source Play will start, after the sources were fetched or the player closed. */
     private fun refreshBestSource() {
@@ -873,7 +890,17 @@ class DetailsViewModel @Inject constructor(
             null
         }
         if (prefetchedStreamKey != key) return
-        _state.update { now -> now.copy(bestSource = best, findingBestSource = false) }
+        val shown = if (com.lumera.app.os.NeonOs.active && best != null && !best.remembered) {
+            val fresh = withContext(Dispatchers.IO) { OsSourceNews.check(appContext, key, best.labels, System.currentTimeMillis()) }
+            if (fresh != null) {
+                sourceNews[key] = fresh
+                android.util.Log.i("NeonSources", "source news: $key ${fresh.joinToString(" ")}")
+            }
+            sourceNews[key]?.let { best.copy(news = it) } ?: best
+        } else best
+        if (prefetchedStreamKey != key) return
+        val names = if (com.lumera.app.os.NeonOs.active) raw.map { st -> st.description ?: st.title ?: st.name ?: "" } else emptyList()
+        _state.update { now -> now.copy(bestSource = shown, findingBestSource = false, sourceNames = names, sourcesNone = com.lumera.app.os.NeonOs.active && raw.isEmpty()) }
         warmBestSource(key)
     }
 

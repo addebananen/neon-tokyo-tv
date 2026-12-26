@@ -179,7 +179,14 @@ class HomeViewModel @Inject constructor(
         smartJob?.cancel()
         smartJob = viewModelScope.launch {
             // (Neon Tokyo OS: a film asked about that came out leaves its notice now)
-            if (com.lumera.app.os.NeonOs.active) launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.lumera.app.os.OsComingSoon.check(context) } }
+            // (and one asked about for its day at home asks TMDB whether that day is known now)
+            if (com.lumera.app.os.NeonOs.active) launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    com.lumera.app.os.OsComingSoon.checkHome(context, { id ->
+                        tmdbService.ensureTmdbId(id, "movie")?.toIntOrNull()?.let { tmdbMetadataService.streamDay(it) }
+                    })
+                }
+            }
             val rows = runCatching { smartHome.build(profileId) }.getOrNull() ?: return@launch
             if (rows != smartRows) applySmartRows(profileId, rows)
         }
@@ -697,17 +704,23 @@ class HomeViewModel @Inject constructor(
     // without its episodes ("Series · Drama · 2026" said nothing of its size, critic film round 22)
     private val osSeasonsAsked = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    // (and a title's age rating, the box the title page shows: the hero left it out, critic film
+    // round 24; TMDB's enrichment is cached, so the page asks no second time)
     fun ensureOsSeasons(item: MetaItem?) {
-        if (!com.lumera.app.os.NeonOs.active || item == null || item.type != "series") return
-        if (!item.videos.isNullOrEmpty() || OsHomeSeasons.known.containsKey(item.id)) return
+        if (!com.lumera.app.os.NeonOs.active || item == null || (item.type != "series" && item.type != "movie")) return
+        val needSeasons = item.type == "series" && item.videos.isNullOrEmpty() && !OsHomeSeasons.known.containsKey(item.id)
+        if (!needSeasons && OsHomeSeasons.ages.containsKey(item.id)) return
         if (!askNow(osSeasonsAsked, item.id)) return
         val language = tmdbProfileCache?.tmdbLanguage?.ifBlank { null } ?: "en"
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val mediaType = tmdbService.normalizeMediaType(item.type)
                 val tmdbId = tmdbService.ensureTmdbId(item.id, mediaType) ?: return@launch
-                val seasons = tmdbMetadataService.fetchEnrichment(tmdbId, mediaType, language)?.seasons ?: return@launch
-                kotlinx.coroutines.withContext(Dispatchers.Main) { OsHomeSeasons.known[item.id] = seasons }
+                val enrichment = tmdbMetadataService.fetchEnrichment(tmdbId, mediaType, language) ?: return@launch
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    if (needSeasons) enrichment.seasons?.let { OsHomeSeasons.known[item.id] = it }
+                    OsHomeSeasons.ages[item.id] = enrichment.ageRating?.trim().orEmpty()
+                }
             }.onFailure { Log.w("HomeViewModel", "seasons for ${item.id}: ${it.message}") }
         }
     }
@@ -1136,6 +1149,9 @@ class HomeViewModel @Inject constructor(
 /** Neon Tokyo OS: series' season counts from TMDB, by id, for Home's facts line. */
 internal object OsHomeSeasons {
     val known = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+
+    /** Titles' age ratings by id ("PG-13"; blank when TMDB has none for the title). */
+    val ages = androidx.compose.runtime.mutableStateMapOf<String, String>()
 }
 
 /**

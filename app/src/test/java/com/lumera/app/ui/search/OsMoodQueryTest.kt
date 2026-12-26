@@ -38,6 +38,34 @@ class OsMoodQueryTest {
         assertNull(osMoodOf("the office"))
         assertNull(osMoodOf("films"))
         assertNull(osMoodOf("90s"))
+        assertNull(osMoodOf("90"))
+    }
+
+    @Test
+    fun aBareDecadeIsReadAsSoonAsItIsTyped() {
+        assertEquals(listOf("Comedy", "1990s"), osMoodOf("funny 90")!!.words)
+        assertEquals(listOf("Comedy", "1980s", "Films"), osMoodOf("funny 1980 films")!!.words)
+        assertEquals(listOf("Comedy", "2000s"), osMoodOf("comedy 00")!!.words)
+        // (and from its first digit, while it is typed)
+        assertEquals(listOf("Comedy", "1990s"), osMoodOf("funny 9")!!.words)
+        assertNull(osMoodOf("9"))
+        // (a length's number being typed stays one)
+        assertEquals(listOf("Comedy", "Films"), osMoodOf("funny films under 90")!!.words)
+    }
+
+    @Test
+    fun aWishIsReadAsItIsTyped() {
+        assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films under")!!.words)
+        assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films under tw")!!.words)
+        assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films less than 9")!!.words)
+        assertEquals(listOf("Comedy", "1990s"), osMoodOf("funny 90s fil")!!.words)
+        assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films unde")!!.words)
+        assertEquals(listOf("Comedy", "1990s", "Films"), osMoodOf("funny 90s films les")!!.words)
+        // (a half word after one thing alone is still a title being typed)
+        assertNull(osMoodOf("horror ho"))
+        assertNull(osMoodOf("funny films under the"))
+        assertEquals(listOf("tense", "films"), osUnfinishedLengthOff(listOf("tense", "films", "under", "2")))
+        assertEquals(listOf("under", "the", "skin"), osUnfinishedLengthOff(listOf("under", "the", "skin")))
     }
 
     @Test

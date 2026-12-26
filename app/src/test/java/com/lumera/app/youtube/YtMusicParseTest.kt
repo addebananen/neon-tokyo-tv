@@ -114,11 +114,40 @@ class YtMusicParseTest {
         assertEquals(YtMusicParse.Type.Song, under.type)
         assertEquals(248_000L, under.durationMs)
         assertEquals("Queen • Hot Space • 1981", under.subtitle)
+        assertEquals("Hot Space \u00B7 1981", under.record)
         assertEquals("https://lh3.googleusercontent.com/x=w544-h544-l90-rj", under.thumb)
         val video = songs[2]
         assertEquals(YtMusicParse.Type.Video, video.type)
         assertEquals("a-ha", video.artist)
         assertEquals("RADIO2", YtMusicParse.radioContinuation(root))
+    }
+
+    @Test
+    fun aMusicVideoPlaysAsItsRecordWhenSongsAreWanted() {
+        fun panel(id: String, title: String, type: String) = """{"playlistPanelVideoRenderer":{"videoId":"$id","title":{"runs":[{"text":"$title"}]},
+            "longBylineText":{"runs":[{"text":"Queen"}]},"lengthText":{"runs":[{"text":"4:08"}]},
+            "navigationEndpoint":{"watchEndpoint":{"videoId":"$id","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"$type"}}}}}}"""
+        val json = """{"contents":[{"playlistPanelVideoWrapperRenderer":{"primaryRenderer":${panel("VIDEO1", "Under Pressure (Official Video)", "MUSIC_VIDEO_TYPE_OMV")},
+            "counterpart":[{"counterpartRenderer":${panel("SONG1", "Under Pressure", "MUSIC_VIDEO_TYPE_ATV")}}]}}]}"""
+        val root = YtMusicParse.parse(json)!!
+        // as it was: the video
+        assertEquals(listOf("VIDEO1"), YtMusicParse.queue(root).map { it.videoId })
+        // songs wanted: its record, and which video it stands for
+        val swapped = HashMap<String, String>()
+        val songs = YtMusicParse.queue(root, preferSongs = true, swapped = swapped)
+        assertEquals(listOf("SONG1"), songs.map { it.videoId })
+        assertEquals(YtMusicParse.Type.Song, songs[0].type)
+        assertEquals("VIDEO1", swapped["SONG1"])
+    }
+
+    @Test
+    fun theRecordIsSaidOnceAfterTheArtist() {
+        assertEquals("Harbour Days  \u00B7  1984", YtMusicParse.recordLine("Harbour Days \u00B7 1984", "Paper Lanterns"))
+        assertEquals("Harbour Days", YtMusicParse.recordLine("Harbour Days", "Paper Lanterns"))
+        // a record named as its song says nothing, nor does its year alone
+        assertEquals(null, YtMusicParse.recordLine("Paper Lanterns (Deluxe) \u00B7 1984", "Paper Lanterns"))
+        assertEquals(null, YtMusicParse.recordLine("Paper Lanterns", "Paper Lanterns"))
+        assertEquals(null, YtMusicParse.recordLine(null, "Paper Lanterns"))
     }
 
     @Test
@@ -205,5 +234,55 @@ class YtMusicParseTest {
         val artist = YtMusicParse.page(load("artist-header-2026.json"))
         assertTrue(artist.shuffleId!!.startsWith("RDAO"))
         assertTrue(artist.radioId!!.startsWith("RDEM"))
+    }
+
+    /** An artist's subscribe button names the YouTube channel to follow, and the count under the name (function critic round 19). */
+    @Test
+    fun artistHeaderNamesItsChannelAndAudience() {
+        val json = """{"header":{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"Someone"}]},
+            "subscriptionButton":{"subscribeButtonRenderer":{"channelId":"UCaaaaaaaaaaaaaaaaaaaaaa","subscribed":false,
+            "subscriberCountText":{"runs":[{"text":"7.69M"}]},"longSubscriberCountText":{"runs":[{"text":"7.69M subscribers"}]}}}}},
+            "contents":{}}""".trimIndent()
+        val page = YtMusicParse.page(YtMusicParse.parse(json)!!)
+        assertEquals("UCaaaaaaaaaaaaaaaaaaaaaa", page.channelId)
+        assertEquals("7.69M subscribers", page.audience)
+        val short = YtMusicParse.page(YtMusicParse.parse(json.replace("\"longSubscriberCountText\":{\"runs\":[{\"text\":\"7.69M subscribers\"}]}", "\"x\":1"))!!)
+        assertEquals("7.69M subscribers", short.audience)
+    }
+
+    @Test
+    fun aChannelsBannerFromEitherHeader() {
+        // (the web client's new page header: its image banner's widest source)
+        val modern = """{"header":{"pageHeaderRenderer":{"content":{"pageHeaderViewModel":{"banner":{"imageBannerViewModel":{"image":{"sources":[
+            {"url":"https://yt3.googleusercontent.com/b=w1060","width":1060,"height":175},{"url":"https://yt3.googleusercontent.com/b=w2560","width":2560,"height":424}]}}}}}}}}"""
+        assertEquals("https://yt3.googleusercontent.com/b=w2560", YtMusicParse.bannerOf(YtMusicParse.parse(modern)!!))
+        // (the older header: its TV banner first, a protocol-relative address made whole)
+        val older = """{"header":{"c4TabbedHeaderRenderer":{"banner":{"thumbnails":[{"url":"//yt3.ggpht.com/web","width":1060}]},
+            "tvBanner":{"thumbnails":[{"url":"//yt3.ggpht.com/tv=w320","width":320},{"url":"//yt3.ggpht.com/tv=w2120","width":2120}]}}}}"""
+        assertEquals("https://yt3.ggpht.com/tv=w2120", YtMusicParse.bannerOf(YtMusicParse.parse(older)!!))
+        assertNull(YtMusicParse.bannerOf(YtMusicParse.parse("""{"header":{"pageHeaderRenderer":{}}}""")!!))
+    }
+
+    @Test
+    fun anArtistsWidePictureFromYouTubeMusic() {
+        val page = """{"header":{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"Mira Vale"}]},
+            "thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[
+            {"url":"https://lh3.googleusercontent.com/a=w540-h225","width":540,"height":225},
+            {"url":"https://lh3.googleusercontent.com/a=w2880-h1200","width":2880,"height":1200}]}}}}}}"""
+        assertEquals("https://lh3.googleusercontent.com/a=w2880-h1200", YtMusicParse.immersiveBannerOf(YtMusicParse.parse(page)!!))
+        // (an album's or a plain channel's header has no wide picture)
+        assertNull(YtMusicParse.immersiveBannerOf(YtMusicParse.parse("""{"header":{"musicVisualHeaderRenderer":{"thumbnail":{"thumbnails":[{"url":"x","width":9}]}}}}""")!!))
+    }
+
+    @Test
+    fun anArtistsPageHasTheirWidePictureAndAnAlbumsHasNone() {
+        fun header(name: String, pictures: String) = YtMusicParse.page(YtMusicParse.parse("""{"header":{"$name":{"title":{"runs":[{"text":"Mira Vale"}]},
+            "thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[$pictures]}}}}}}""")!!)
+        val wide = header("musicImmersiveHeaderRenderer", """{"url":"https://lh3.googleusercontent.com/a=w540-h225-p-l90-rj","width":540,"height":225},
+            {"url":"//lh3.googleusercontent.com/a=w2880-h1200-p-l90-rj","width":2880,"height":1200}""")
+        // (asked for at a TV page's width, whole: not the strip that cuts heads off)
+        assertEquals("https://lh3.googleusercontent.com/a=w1440-l90-rj", wide.banner)
+        assertNull(header("musicResponsiveHeaderRenderer", """{"url":"https://lh3.googleusercontent.com/b=w544-h544-l90-rj","width":544,"height":544}""").banner)
+        assertNull(YtMusicParse.page(YtMusicParse.parse("{}")!!).banner)
     }
 }

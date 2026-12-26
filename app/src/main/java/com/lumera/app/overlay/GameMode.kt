@@ -106,6 +106,16 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             .onFailure { Log.w(TAG, "could not hold game mode", it) }
     }
 
+    /**
+     * [ms] of play added to [pkg], and to the classic game it was playing (RetroArch's or Dolphin's
+     * game started last from Home): each classic game its own time, not every one RetroArch's
+     * (function critic 10).
+     */
+    private fun addPlayed(pkg: String, ms: Long) {
+        OsGames.addPlay(context, pkg, ms)
+        com.lumera.app.os.RetroLibrary.lastIn(context, pkg)?.let { OsGames.addPlay(context, OsGames.classicKey(it.path), ms) }
+    }
+
     fun release() {
         GameBar.wentAway()
         // (a classic game left: its saves copied out of RetroArch's own data, beside the games)
@@ -122,7 +132,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
     }
 
     private fun addTime(pkg: String) {
-        if (OsGames.since > 0L) OsGames.addPlay(context, pkg, android.os.SystemClock.elapsedRealtime() - OsGames.since)
+        if (OsGames.since > 0L) addPlayed(pkg, android.os.SystemClock.elapsedRealtime() - OsGames.since)
     }
 
     // The screen off with the game still in front (the box put to sleep from it) isn't play: its time

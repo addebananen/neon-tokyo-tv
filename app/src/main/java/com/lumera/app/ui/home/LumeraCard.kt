@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxHeight
+import com.lumera.app.ui.home.osRestHeightInView
 import com.lumera.app.ui.motion.neonFocus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -111,6 +112,8 @@ fun LumeraCard(
             .width(140.dp)
             .aspectRatio(2f / 3f)
             .zIndex(if (isFocused) 10f else 0f)
+            // (lists scroll by the poster's own height, not its lifted, tipped layer's)
+            .then(if (com.lumera.app.ui.motion.NeonMotion.enabled) Modifier.osRestHeightInView(lift = 1.08f, pinLeft = LocalCardPinLeft.current) else Modifier)
             .then(
                 when {
                     // Neon Tokyo OS: the poster tips, catches the light and breathes (NeonMotion)
@@ -205,7 +208,29 @@ fun LumeraCard(
                 )
 
                 // Watched badge — corner triangle with checkmark
-                if (isWatched) {
+                if (isWatched && com.lumera.app.os.NeonOs.active) {
+                    // Neon Tokyo OS: a round cyan badge with a dark tick, 8 dp in at the top
+                    // right as the day chips are: a thin white tick on a pale folded corner hardly
+                    // read and looked like no other mark, critic film round 32
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 8.dp, end = 8.dp)
+                            .size(22.dp)
+                    ) {
+                        drawCircle(Color.Black.copy(alpha = 0.35f), radius = size.minDimension / 2f + 1.5.dp.toPx())
+                        drawCircle(com.lumera.app.ui.components.NeonPalette.Cyan)
+                        val st = 2.2.dp.toPx()
+                        val w = size.width
+                        drawPath(
+                            androidx.compose.ui.graphics.Path().apply {
+                                moveTo(w * 0.28f, w * 0.52f); lineTo(w * 0.44f, w * 0.68f); lineTo(w * 0.73f, w * 0.36f)
+                            },
+                            Color(0xFF06101F),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(st, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                        )
+                    }
+                } else if (isWatched) {
                     val badgeColor = MaterialTheme.colorScheme.primary
                     Canvas(
                         modifier = Modifier
@@ -252,14 +277,20 @@ fun LumeraCard(
                 if (!badge.isNullOrBlank()) {
                     // Neon Tokyo OS: low on the left and a little see-through, off the poster's own title
                     val os = com.lumera.app.os.NeonOs.active
+                    // (a day to come stands at the poster's top, its own night there: at the foot
+                    // it covered the title art, "Golmaal 5", critic film round 29)
+                    val atTop = os && badge.startsWith(com.lumera.app.os.OsComingSoon.TOP)
                     // The poster's foot goes to night under the chip, so the poster's own small
                     // print (dates, credits) never runs into it
                     if (os) Box(
                         Modifier
-                            .align(Alignment.BottomCenter)
+                            .align(if (atTop) Alignment.TopCenter else Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .fillMaxHeight(0.3f)
-                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.85f))))
+                            .fillMaxHeight(if (atTop) 0.22f else 0.3f)
+                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                                if (atTop) listOf(Color.Black.copy(alpha = 0.7f), Color.Black.copy(alpha = 0.35f), Color.Transparent)
+                                else listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.85f))
+                            ))
                     )
                     // Neon Tokyo OS: a place in a top list is its number, large, on the poster's
                     // night foot, as the TV apps' top charts write it (critic round 0: "#1" in a
@@ -281,18 +312,23 @@ fun LumeraCard(
                             .padding(start = 8.dp, bottom = if (progress > 0f) 10.dp else 2.dp)
                     ) else Box(
                         modifier = Modifier
-                            .align(if (os) Alignment.BottomStart else Alignment.TopStart)
+                            .align(if (os && !atTop) Alignment.BottomStart else Alignment.TopStart)
                             .padding(start = 5.dp, top = 5.dp, end = 5.dp, bottom = if (os && progress > 0f) 12.dp else 5.dp)
                                                         .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(7.dp))
                             .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (isFocused) 0.95f else 0.6f), RoundedCornerShape(7.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
+                        // (on one line, a step smaller on a narrow poster: a search cell's "In
+                        // cinemas" wrapped and showed "In" alone, critic film round 46)
+                        var chipStep by remember(badge) { mutableStateOf(0) }
                         Text(
-                            badge,
+                            badge.removePrefix(com.lumera.app.os.OsComingSoon.TOP),
                             color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.let { s -> if (chipStep > 0) s.copy(fontSize = s.fontSize * (1f - 0.08f * chipStep), letterSpacing = 0.sp) else s },
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            onTextLayout = { r -> if (r.hasVisualOverflow && chipStep < 3) chipStep++ }
                         )
                     }
                 }

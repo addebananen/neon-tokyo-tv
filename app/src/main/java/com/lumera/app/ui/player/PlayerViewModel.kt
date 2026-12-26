@@ -39,8 +39,36 @@ class PlayerViewModel @Inject constructor(
      */
     suspend fun moreLikeThis(id: String, type: String): List<com.lumera.app.data.tmdb.TmdbMetaPreview> = runCatching {
         val tmdbId = tmdbService.ensureTmdbId(id, type) ?: return emptyList()
-        tmdbMetadata.fetchRecommendations(tmdbId, type, "en", 12)
+        val like = tmdbMetadata.fetchRecommendations(tmdbId, type, "en", 12)
+        // (a film in a collection offers its next part first, Dune then Dune: Part Two, as the
+        // Apple TV app does at a film's end, critic film round 30; only a part that is out)
+        val next = if (type == "movie") runCatching { nextInCollection(tmdbId) }.getOrNull() else null
+        if (next == null) like
+        else {
+            android.util.Log.i("NeonMoments", "film end: next in its collection, ${next.name}")
+            listOf(next) + like.filterNot { it.tmdbId == next.tmdbId }
+        }
     }.getOrDefault(emptyList())
+
+    /** Neon Tokyo OS: the scenes a film keeps in or after its credits (TMDB keywords), or null. */
+    suspend fun creditsScenes(id: String): com.lumera.app.os.OsCreditsScenes? = runCatching {
+        val tmdbId = tmdbService.ensureTmdbId(id, "movie") ?: return null
+        tmdbMetadata.fetchCreditsScenes(tmdbId)
+    }.getOrNull()
+
+    private suspend fun nextInCollection(tmdbId: String): com.lumera.app.data.tmdb.TmdbMetaPreview? {
+        val collection = tmdbMetadata.fetchEnrichment(tmdbId, "movie", "en")?.collectionId ?: return null
+        val parts = tmdbMetadata.fetchCollection(collection, "en")
+        val at = parts.indexOfFirst { it.tmdbId.toString() == tmdbId }
+        if (at < 0) return null
+        // (the next part only once it can be had at home: its cinema day some six weeks gone;
+        // one still in cinemas is the page's Coming soon, not a film end's next)
+        val year = java.time.Year.now().value
+        val next = parts.drop(at + 1).firstOrNull { p -> p.releaseInfo?.toIntOrNull()?.let { it <= year } == true } ?: return null
+        val day = tmdbMetadata.fetchEnrichment(next.tmdbId.toString(), "movie", "en")?.releaseInfo
+            ?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() } ?: return null
+        return next.takeIf { !day.isAfter(java.time.LocalDate.now().minusDays(45)) }
+    }
 
     fun saveProgress(
         id: String,

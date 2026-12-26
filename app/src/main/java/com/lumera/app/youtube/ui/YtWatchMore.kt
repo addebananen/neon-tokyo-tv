@@ -25,6 +25,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -262,7 +265,7 @@ internal fun BoxScope.WatchMore(
         val frameH = maxHeight * mix(FRAME_BIG, FRAME_SMALL, d)
         val top = mix(FRAME_TOP_BIG.value, FRAME_TOP_SMALL.value, d).dp
         NowPlayingInfo(
-            now, pos, dur, compact = d > 0.5f,
+            now, pos, dur, compact = d > 0.5f, channelFade = (1f - d * 2f).coerceIn(0f, 1f), depth = d,
             modifier = Modifier
                 .padding(start = GUTTER, top = top)
                 .width(w - GUTTER - FRAME_RIGHT - frameW - 32.dp)
@@ -274,31 +277,97 @@ internal fun BoxScope.WatchMore(
 }
 
 @Composable
-private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, compact: Boolean, modifier: Modifier) {
+private fun NowPlayingInfo(now: YtNowPlaying, pos: () -> Long, dur: () -> Long, compact: Boolean, modifier: Modifier, channelFade: Float = 1f, depth: Float = if (compact) 1f else 0f) {
     val soft = Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 12f)
+    // (looks critic round 35, m-94: the corner over the words stood empty beside the frame's top;
+    // the channel's face and name now stand there, on the frame's top line, and leave the line
+    // under the title to the views and the date. Only while the title takes two lines or fewer,
+    // so the column never runs out of room)
+    val who = now.channel.trim()
+    val channelUp = !compact && who.isNotEmpty() && playerTitle(now.title).length <= 48
     Column(modifier, verticalArrangement = Arrangement.Bottom) {
+        if (channelUp) {
+            // (it fades as the frame shrinks, gone by the time the words step down: it popped
+            // away half way; looks critic round 36)
+            Box(Modifier.graphicsLayer { alpha = channelFade }) { WatchChannel(now, who, soft) }
+            Spacer(Modifier.weight(1f))
+        }
         Text(osEn("SPELAS NU", "NOW PLAYING"), style = YtType.eyebrow(11.sp).copy(color = Color.White.copy(alpha = 0.72f), shadow = soft))
         Spacer(Modifier.height(6.dp))
-        Text(
+        CutText(
             playerTitle(now.title),
-            style = YtType.headline(if (compact) 18.sp else 24.sp).copy(shadow = soft),
+            // (lines of even length, never one word alone under a long first line: looks critic round 19, m-94)
+            // (its size follows the frame's shrink, never a jump from 24 to 18 half way: looks critic round 37)
+            style = YtType.headline((24f - 6f * depth.coerceIn(0f, 1f)).sp).copy(shadow = soft, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
             maxLines = if (compact) 2 else 3,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(6.dp))
-        val meta = listOf(now.channel, now.views, osDate(now.published)).filter { it.isNotBlank() }.joinToString("  ·  ")
-        Text(meta, style = Yt.body(14.sp, Color.White.copy(alpha = 0.84f)).copy(shadow = soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        fun metaOf(withChannel: Boolean) = listOf(if (withChannel) now.channel else "", now.views, osDate(now.published)).map { it.trim() }.filter { it.isNotBlank() }.joinToString("  ·  ")
+        val metaStyle = Yt.body(14.sp, Color.White.copy(alpha = 0.84f)).copy(shadow = soft)
+        // (the channel's name comes into the line as it leaves the corner, the two lines crossfading
+        // round half way, not the line set again in one frame: looks critic round 37, m-94/m-95)
+        val canUp = who.isNotEmpty() && playerTitle(now.title).length <= 48
+        // (the channel's name opening in front of "views · date", which slides over for it: two
+        // whole lines crossfading showed "views · date" twice, 90 px apart; looks critic round 38)
+        if (canUp && metaOf(false).isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            val t = ((depth - 0.4f) / 0.2f).coerceIn(0f, 1f)
+            if (t > 0f) Text(
+                who + "  ·  ", style = metaStyle, maxLines = 1, softWrap = false,
+                modifier = Modifier
+                    .graphicsLayer { alpha = t; clip = true }
+                    .layout { m, c ->
+                        val p = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+                        val w = (p.width * t).toInt().coerceAtMost(c.maxWidth)
+                        layout(w, p.height) { p.place(0, 0) }
+                    }
+            )
+            CutText(metaOf(false), style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        }
+        else CutText(metaOf(true), style = metaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // (round 49: an empty line under the words while the video can't play said nothing)
         if (now.problem == null) {
             Spacer(Modifier.height(14.dp))
             WatchProgress(pos, dur)
         }
-        if (!compact) {
+        if (!compact) Column(
+            // (it fades and folds away with the frame's shrink, gone by half way, so nothing over it
+            // drops when it goes: looks critic round 37)
+            Modifier
+                .graphicsLayer { alpha = channelFade; clip = true }
+                .layout { m, c ->
+                    val p = m.measure(c)
+                    layout(p.width, (p.height * channelFade).toInt()) { p.place(0, 0) }
+                }
+        ) {
             Spacer(Modifier.height(14.dp))
             // (round 47: "▲ FULL SCREEN" in spaced capitals was the one hint in the OS not said as
             // its key in a chip, then the word)
             KeyHint(osEn("Upp", "Up"), if (now.problem != null) osEn("Försök igen", "Try again") else osEn("Hela skärmen", "Full screen"))
+            // (and some air under it before "Up next": looks critic round 27 read the two as cramped, m-94)
+            Spacer(Modifier.height(10.dp))
         }
+    }
+}
+
+/** The channel's face (its initial on its colour until the picture comes) and its name. */
+@Composable
+private fun WatchChannel(now: YtNowPlaying, who: String, soft: Shadow) {
+    val pic = now.channelAvatar ?: now.channelId?.let { ChannelPictures.of(it) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape)
+                .background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color(0xFF0A1222), 0.45f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(who.take(1).uppercase(), style = Yt.body(15.sp, Color.White, androidx.compose.ui.text.font.FontWeight.SemiBold))
+            if (pic != null) AsyncImage(
+                coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current).data(pic).crossfade(200).build(), null,
+                Modifier.matchParentSize().clip(CircleShape), contentScale = ContentScale.Crop
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        CutText(who, style = Yt.body(15.sp, Color.White.copy(alpha = 0.92f), androidx.compose.ui.text.font.FontWeight.Medium).copy(shadow = soft), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -333,8 +402,8 @@ private fun WatchProgress(pos: () -> Long, dur: () -> Long) {
     }
 }
 
-/** One row to browse: its name and its cards. */
-private data class MoreRow(val key: String, val title: String, val items: List<YtVideo>)
+/** One row to browse: its name and its cards; [own] the channel whose row it is ("More from"), its name left off the titles in it. */
+private data class MoreRow(val key: String, val title: String, val items: List<YtVideo>, val own: String? = null)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -358,12 +427,21 @@ private fun WatchRows(
         buildList {
             val next = now.upNext.filter { it.id != playingId }.take(20)
             if (next.isNotEmpty()) add(MoreRow("next", osEn("Härnäst", "Up next"), next))
-            val channel = fromChannel.filter { it.id != playingId }.take(20)
-            if (channel.isNotEmpty()) add(MoreRow("channel", osEn("Mer från ${now.channel}", "More from ${now.channel}"), channel))
-            homeRows()
-                .filter { r -> r.title.isNotBlank() && r.items.count { it.playable && it.kind == YtVideo.Kind.Video } >= 3 }
-                .take(6)
-                .forEachIndexed { i, r -> add(MoreRow("home$i", r.title, r.items.filter { it.playable && it.id != playingId }.take(20))) }
+            // (signed out, without what was disliked or turned down on this TV: function critic round 21)
+            val nope = com.lumera.app.youtube.YtLocalLists.nope()
+            val channel = fromChannel.filter { it.id != playingId && it.id !in nope }.take(20)
+            if (channel.isNotEmpty()) add(MoreRow("channel", osEn("Mer från ${now.channel}", "More from ${now.channel}"), channel, own = now.channel))
+            // (Neon Tokyo OS: each video once among them all, what is coming and the channel's included)
+            val shown = HashSet<String>().apply { playingId?.let { add(it) }; next.forEach { add(it.id) }; channel.forEach { add(it.id) } }
+            var n = 0
+            for (r in homeRows()) {
+                if (n == 6) break
+                val left = if (com.lumera.app.os.NeonOs.active) r.items.filter { it.id !in shown } else r.items
+                if (r.title.isBlank() || left.count { it.playable && it.kind == YtVideo.Kind.Video } < 3) continue
+                val cards = left.filter { it.playable && it.id != playingId }.take(20)
+                cards.mapTo(shown) { it.id }
+                add(MoreRow("home${n++}", r.title, cards))
+            }
         }
     }
     val list = rememberLazyListState()
@@ -416,13 +494,18 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
     var here by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (here) 1f else 0.72f, spring(stiffness = 400f), label = "rowLit")
     Column(Modifier.fillMaxWidth().onFocusChanged { here = it.hasFocus; if (it.hasFocus) onFocused() }) {
-        Text(
+        CutText(
             row.title,
             style = YtType.rowTitle(17.sp).copy(color = Color.White, shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 1f), 10f)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = GUTTER, end = GUTTER, bottom = 2.dp).graphicsLayer { alpha = lit }
+            // (8 dp under it, so a focused card's ring keeps clear of the heading as on the rows of
+            // Home: looks critic round 38 found 9 px, m-94)
+            modifier = Modifier.padding(start = GUTTER, end = GUTTER, bottom = 8.dp).graphicsLayer { alpha = lit }
         )
+        // (Neon Tokyo OS: the channel's own row leaves its name off its titles, as its page does:
+        // looks critic round 24 read "Name - " on every card, m-95)
+        androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides row.own?.takeIf { com.lumera.app.os.NeonOs.active }) {
         LazyRow(
             state = state,
             contentPadding = PaddingValues(horizontal = GUTTER, vertical = 10.dp),
@@ -433,6 +516,7 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
                 .osTrailingFade(GUTTER + 72.dp, clear = 14.dp) { state.canScrollForward }
         ) {
             itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
+                // (titles cleaned by YtCard itself now, on every card: looks critic round 40)
                 YtCard(
                     v,
                     onClick = { onPick(v) },
@@ -440,6 +524,7 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
                     modifier = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
                 )
             }
+        }
         }
     }
 }

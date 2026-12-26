@@ -21,28 +21,28 @@ public class ActionsService {
         Call<ActionResult> wrapper =
                 mActionsApi.setLike(ActionsApiHelper.getLikeActionQuery(videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        RetrofitHelper.act(wrapper); // ignore result
     }
 
     public void removeLike(String videoId) {
         Call<ActionResult> wrapper =
                 mActionsApi.removeLike(ActionsApiHelper.getLikeActionQuery(videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        RetrofitHelper.act(wrapper); // ignore result
     }
 
     public void setDislike(String videoId) {
         Call<ActionResult> wrapper =
                 mActionsApi.setDislike(ActionsApiHelper.getLikeActionQuery(videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        RetrofitHelper.act(wrapper); // ignore result
     }
 
     public void removeDislike(String videoId) {
         Call<ActionResult> wrapper =
                 mActionsApi.removeDislike(ActionsApiHelper.getLikeActionQuery(videoId));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        RetrofitHelper.act(wrapper); // ignore result
     }
 
     /**
@@ -57,7 +57,7 @@ public class ActionsService {
         Call<ActionResult> wrapper =
                 mActionsApi.subscribe(ActionsApiHelper.getSubscribeActionQuery(channelId, params));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        RetrofitHelper.act(wrapper); // ignore result
     }
 
     public void unsubscribe(String channelId) {
@@ -69,22 +69,22 @@ public class ActionsService {
         Call<ActionResult> wrapper =
                 mActionsApi.unsubscribe(ActionsApiHelper.getSubscribeActionQuery(channelId, null));
 
-        RetrofitHelper.get(wrapper); // ignore result
+        RetrofitHelper.act(wrapper); // ignore result
     }
 
     public void pauseWatchHistory() {
         Call<Void> wrapper = mActionsApi.pauseWatchHistory(ActionsApiHelper.getEmptyQuery());
-        RetrofitHelper.get(wrapper);
+        RetrofitHelper.act(wrapper);
     }
 
     public void resumeWatchHistory() {
         Call<Void> wrapper = mActionsApi.resumeWatchHistory(ActionsApiHelper.getEmptyQuery());
-        RetrofitHelper.get(wrapper);
+        RetrofitHelper.act(wrapper);
     }
 
     public void clearWatchHistory() {
         Call<Void> wrapper = mActionsApi.clearWatchHistory(ActionsApiHelper.getEmptyQuery());
-        RetrofitHelper.get(wrapper);
+        RetrofitHelper.act(wrapper);
     }
 
     public void clearSearchHistory() {
@@ -92,7 +92,7 @@ public class ActionsService {
         //boolean skipAuth = getBrowseService().getSuggestToken() == null;
 
         Call<Void> wrapper = mActionsApi.clearSearchHistory(ActionsApiHelper.getEmptyQuery());
-        RetrofitHelper.get(wrapper);
+        RetrofitHelper.act(wrapper);
     }
 
     @NonNull

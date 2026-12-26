@@ -125,19 +125,31 @@ enum class TodayCard(val title: String) {
 }
 
 /**
- * Which Today cards each home profile shows. All of them are on until a profile turns one off:
- * a card with nothing to say (no lights at home, say) keeps out of the row by itself.
+ * Which Today cards each home profile shows. In the Google TV app all of them are on until a
+ * profile turns one off; on the SK3 the weather and the hockey wait until a profile adds them
+ * (Adrian, 2026-12-25: not there from the start, but there to add). A card with nothing to say
+ * (no lights at home, say) keeps out of the row by itself, and with none the row is gone.
  */
 object HomeToday {
     private const val PREFS = "neon_home_today"
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
+    /** What a profile shows before it has chosen. */
+    internal fun defaults(box: Boolean = com.lumera.app.os.NeonOs.box): Set<TodayCard> =
+        if (box) TodayCard.entries.toSet() - setOf(TodayCard.Weather, TodayCard.Hockey) else TodayCard.entries.toSet()
+
     fun cards(context: Context, profileId: String): Set<TodayCard> = runCatching {
-        val text = context.prefsOf(PREFS).getString(profileId, null) ?: return TodayCard.entries.toSet()
+        val text = context.prefsOf(PREFS).getString(profileId, null) ?: return defaults()
         val off = JSONArray(text).let { a -> (0 until a.length()).mapNotNull { i -> runCatching { TodayCard.valueOf(a.getString(i)) }.getOrNull() } }
         TodayCard.entries.toSet() - off.toSet()
-    }.getOrDefault(TodayCard.entries.toSet())
+    }.getOrDefault(defaults())
+
+    /** Back to what a new profile shows ([defaults]). */
+    fun reset(context: Context, profileId: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(profileId).apply()
+        _version.update { it + 1 }
+    }
 
     fun set(context: Context, profileId: String, cards: Set<TodayCard>) {
         val off = TodayCard.entries.filter { it !in cards }.map { it.name }
@@ -385,6 +397,8 @@ internal object TodayCache {
     /** Whether the TV lets Neon Tokyo see what plays, and whether Spotify is on it, as last asked. */
     @Volatile var listening: Boolean? = null
     @Volatile var spotify: Boolean? = null
+    /** Neon Tokyo OS: the cards the row last showed, so one just added waits for its answer in its place. */
+    @Volatile var seenCards: Set<TodayCard>? = null
     /** Neon Tokyo OS: the row has waited for its cards once since Home started. */
     @Volatile var settled = false
 }
@@ -480,9 +494,15 @@ internal fun TodayRow(
     // Neon Tokyo OS: for the first few seconds a card still on its way keeps its place as a faint
     // pane, so the row never reflows from one card to two to three as the answers come in
     var waiting by remember { mutableStateOf(os && !TodayCache.settled) }
-    LaunchedEffect(Unit) {
-        if (!waiting) return@LaunchedEffect
-        delay(4_000)
+    // (and again for a card just added in Settings, or by the CI: h7 saw the row lay itself out
+    // three times as the weather, the game and the sky came one by one after the start's wait)
+    LaunchedEffect(cards) {
+        val seen = TodayCache.seenCards ?: cards
+        val added = cards.any { it !in seen }
+        TodayCache.seenCards = cards
+        if (!waiting && !(os && added)) return@LaunchedEffect
+        waiting = true
+        delay(if (added) 8_000 else 4_000)
         waiting = false
         TodayCache.settled = true
     }
@@ -1278,7 +1298,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
             val live = current?.mode == HockeyNow.Mode.Live
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PanelNote(
-                    (if (live) "ON NOW  ·  " else "NEXT  ·  ") + game.home.short + " – " + game.away.short + "  ·  " +
+                    (if (live) "ON NOW  ·  " else "NEXT  ·  ") + game.home.short + (if (com.lumera.app.os.NeonOs.active) " vs " else " – ") + game.away.short + "  ·  " +
                         listOfNotNull(if (live) null else HomeHockey.whenText(game.start, now), game.venue).joinToString("  ·  "),
                     look
                 )
@@ -1811,6 +1831,14 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
                         // round it (round 28: the window took the top half, and the hockey panel
                         // cut through Home's date)
                         window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                        // (and no status bar over it: a dialog is a window of its own, and a box
+                        // build that has one showed its clock and icons over the panel's night, as
+                        // Home itself never does: run 551's sky panel)
+                        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+                        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                        }
                     }
                     onDispose { }
                 }

@@ -2,6 +2,7 @@ package com.lumera.app.youtube
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -35,12 +36,14 @@ object LyricsFinder {
 
     /** The words for [video] (with the title and artist the player shows), or null when none are found. */
     suspend fun find(video: YtVideo, title: String, channel: String): YtLyrics? {
+        if (testNone) return null
         synchronized(cache) { if (cache.containsKey(video.id)) return cache[video.id] }
         var failed = 0
         val found = withContext(Dispatchers.IO) {
+            fromDisk(video.id)?.let { return@withContext it }
             val q = CoverRules.query(title.ifBlank { video.title }, channel.ifBlank { video.channel })
             val seconds = (video.durationMs / 1000).toInt()
-            val lrc = q?.let { (artist, track) -> runCatching { lrclib(artist, track, seconds) }.onFailure { failed++; Log.w(TAG, "LRCLIB: ${it.message}") }.getOrNull() }
+            val lrc = q?.let { (artist, track) -> runCatching { lrclib(artist, track, seconds, video.id) }.onFailure { failed++; Log.w(TAG, "LRCLIB: ${it.message}") }.getOrNull() }
             lrc ?: runCatching { youtubeMusic(video.id) }.onFailure { failed++; Log.w(TAG, "YouTube Music: ${it.message}") }.getOrNull()
         }
         Log.i(TAG, "lyrics ${video.id}: ${found?.let { "${it.lines.size} lines, synced=${it.synced}, ${it.source}" } ?: "none"}")
@@ -48,9 +51,131 @@ object LyricsFinder {
         // time, rather than kept as "no lyrics" for the rest of the visit)
         // (and a song where either look-up failed is asked again too, with Try again offered)
         if (found != null || failed == 0 || !com.lumera.app.os.NeonOs.active) synchronized(cache) { cache[video.id] = found }
+        if (found != null) toDisk(video.id, found)
         lastUnreached = if (found == null && failed >= 1) video.id else null
         return found
     }
+
+    /**
+     * Neon Tokyo OS: the next song's words looked up while this one plays, so Lyrics shows them
+     * from its first second (function critic round 18: Lyrics waited on its look-ups each song).
+     * Only words found are kept; a miss is asked again when the song itself plays.
+     */
+    suspend fun prefetch(video: YtVideo) {
+        synchronized(cache) { if (cache.containsKey(video.id) || missedLately(video.id)) return }
+        var failed = false
+        val found = withContext(Dispatchers.IO) {
+            fromDisk(video.id)?.let { return@withContext it }
+            val q = CoverRules.query(video.title, video.channel)
+            val seconds = (video.durationMs / 1000).toInt()
+            q?.let { (artist, track) -> runCatching { lrclib(artist, track, seconds, video.id) }.onFailure { failed = true }.getOrNull() }
+                ?: runCatching { youtubeMusic(video.id) }.onFailure { failed = true }.getOrNull()
+        }
+        if (found != null) { synchronized(cache) { if (!cache.containsKey(video.id)) cache[video.id] = found }; toDisk(video.id, found) }
+        // (one that couldn't be asked about is asked about again)
+        else if (!failed) missed(video.id)
+        Log.i(TAG, "lyrics ${video.id}: ${if (found != null) "ready ahead, ${found.lines.size} lines" else "none found ahead"}")
+    }
+
+    // --- On the disk ----------------------------------------------------------------------
+
+    /**
+     * Neon Tokyo OS: the words kept beside the songs ([YtAhead]), so music that plays on with the
+     * net away, or after a restart, has its words too (function critic round 46). None are written
+     * for a guest: what they heard goes with them.
+     */
+    @Volatile private var dir: java.io.File? = null
+    private const val KEPT = 300
+
+    fun init(context: android.content.Context) { if (dir == null && com.lumera.app.os.NeonOs.active) dir = java.io.File(context.applicationContext.cacheDir, "yt_words") }
+
+    private fun file(id: String): java.io.File? = dir?.takeIf { id.matches(Regex("[A-Za-z0-9_-]{11}")) }?.let { java.io.File(it, "$id.json") }
+
+    private fun fromDisk(id: String): YtLyrics? = runCatching {
+        val f = file(id)?.takeIf { it.isFile } ?: return null
+        val o = JSONObject(f.readText())
+        val a = o.getJSONArray("l")
+        f.setLastModified(System.currentTimeMillis())
+        YtLyrics((0 until a.length()).map { i -> a.getJSONArray(i).let { YtLyrics.Line(it.getLong(0), it.getString(1)) } }, o.optBoolean("s"), o.optString("f"))
+            .takeIf { it.lines.isNotEmpty() }?.also { Log.i(TAG, "lyrics $id: from the disk") }
+    }.getOrNull()
+
+    private suspend fun toDisk(id: String, words: YtLyrics) = withContext(Dispatchers.IO) {
+        val f = file(id) ?: return@withContext
+        if (f.isFile || YtGuest.has()) return@withContext
+        runCatching {
+            f.parentFile?.mkdirs()
+            val a = JSONArray()
+            words.lines.forEach { a.put(JSONArray().put(it.atMs).put(it.text)) }
+            val part = java.io.File(f.path + ".part")
+            part.writeText(JSONObject().put("s", words.synced).put("f", words.source).put("l", a).toString())
+            part.renameTo(f)
+            f.parentFile?.listFiles()?.takeIf { it.size > KEPT + 20 }?.sortedBy { it.lastModified() }?.let { l -> l.take(l.size - KEPT).forEach { it.delete() } }
+        }.onFailure { Log.w(TAG, "lyrics $id: not kept (${it.message})") }
+        Unit
+    }
+
+    /** [text] as words are compared: small letters, no marks, no apostrophes, one gap between. */
+    internal fun bare(text: String): String = OwnSearch.plain(text.replace(Regex("['\u2019\u2018`]"), ""))
+
+    /** Enough of a line to tell it by: three words and twelve letters. */
+    internal fun isLine(ask: String): Boolean = ask.length >= 12 && ask.count { it == ' ' } >= 2
+
+    /** Which of [lines] [ask] ([bare]) is sung in, or begins in when it runs on into the next (-1: none). */
+    internal fun lineWith(lines: List<String>, ask: String): Int {
+        val l = lines.map { bare(it) }
+        l.indexOfFirst { " $ask" in " $it" }.let { if (it >= 0) return it }
+        return l.indices.firstOrNull { i -> l[i].isNotEmpty() && i < l.lastIndex && " $ask" in " ${l[i]} ${l.drop(i + 1).firstOrNull { it.isNotEmpty() }.orEmpty()}" } ?: -1
+    }
+
+    /**
+     * Neon Tokyo OS: the songs heard here in whose words [query] is sung, the latest heard first, each
+     * with that line under its name: a song is as often remembered by a line as by what it is called
+     * (critic of an evening with music, 26 Dec, round 2). Only the words kept on this box are read.
+     */
+    suspend fun sung(query: String): List<YtVideo> = withContext(Dispatchers.IO) {
+        val ask = bare(query)
+        if (!com.lumera.app.os.NeonOs.active || YtGuest.has() || !isLine(ask)) return@withContext emptyList()
+        val heard = (MusicListens.all() + MusicDiary.known().asReversed().map { it.song }).associateBy { it.id }
+        val out = ArrayList<YtVideo>()
+        for (f in dir?.listFiles()?.filter { it.name.removeSuffix(".json") in heard }?.sortedByDescending { it.lastModified() }.orEmpty()) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (out.size >= 6) break
+            runCatching {
+                val o = JSONObject(f.readText())
+                val a = o.getJSONArray("l")
+                val lines = (0 until a.length()).map { a.getJSONArray(it).getString(1) }
+                val at = lineWith(lines, ask)
+                if (at < 0) return@runCatching
+                // (words read ahead of a song that was never played are no song heard)
+                val song = heard[f.name.removeSuffix(".json")] ?: return@runCatching
+                out += song.copy(subtitle = "\u201C${lines[at].trim()}\u201D")
+            }
+        }
+        if (out.isNotEmpty()) Log.i(TAG, "words: ${out.size} songs with what was asked for in them")
+        out
+    }
+
+    /** The CI's: a song with no words to it. */
+    @Volatile internal var testNone = false
+    /** The CI's: some line of the words kept here, to look for its song by. */
+    internal suspend fun lineForTest(): String? = withContext(Dispatchers.IO) {
+        val heard = MusicListens.all().mapTo(HashSet()) { it.id }
+        dir?.listFiles()?.filter { it.name.removeSuffix(".json") in heard }?.sortedBy { it.lastModified() }?.firstNotNullOfOrNull { f ->
+            runCatching { JSONObject(f.readText()).getJSONArray("l").let { a -> (0 until a.length()).map { a.getJSONArray(it).getString(1) } } }.getOrNull()?.lastOrNull { isLine(bare(it)) }
+        }
+    }
+
+    /** Not found ahead of time this session: asked once more only as the song itself plays. */
+    private val missed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** A week after, someone may have written them down (gap critic, 25 Dec: a box on for a month never asked again). */
+    private const val ASK_AGAIN_MS = 7L * 24 * 3_600_000
+    private fun missed(id: String) { if (missed.size > 2_000) missed.clear(); missed[id] = System.currentTimeMillis() }
+    private fun missedLately(id: String): Boolean = missed[id]?.let { System.currentTimeMillis() - it < ASK_AGAIN_MS } == true
+
+    /** The songs LRCLIB says have no words at all. */
+    private val wordless = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun instrumental(id: String?): Boolean = id != null && id in wordless
 
     /** The song whose last look-up reached neither LRCLIB nor YouTube Music (to offer Try again). */
     @Volatile var lastUnreached: String? = null
@@ -58,19 +183,23 @@ object LyricsFinder {
 
     // --- LRCLIB ---------------------------------------------------------------------------
 
-    private fun lrclib(artist: String, track: String, seconds: Int): YtLyrics? {
+    private fun lrclib(artist: String, track: String, seconds: Int, id: String): YtLyrics? {
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
         // The exact song first (artist, title, and its length within a few seconds) ...
         val exact = get("https://lrclib.net/api/get?artist_name=${enc(artist)}&track_name=${enc(track)}" + if (seconds > 0) "&duration=$seconds" else "")
             ?.let { runCatching { JSONObject(it) }.getOrNull() }
-        exact?.let { fromLrclib(it) }?.let { return it }
+        // (Neon Tokyo OS: timed words end the search, plain ones are kept while it is asked whether
+        // someone timed the same song; critic of an evening with music, 26 Dec)
+        val plain = exact?.let { fromLrclib(it) }
+        if (plain != null && (plain.synced || !com.lumera.app.os.NeonOs.active)) return plain
+        if (exact?.optBoolean("instrumental") == true && com.lumera.app.os.NeonOs.active) { wordless.add(id); return null }
         // ... then a search, taking a timed one whose length fits before a plain one
         val list = get("https://lrclib.net/api/search?artist_name=${enc(artist)}&track_name=${enc(track)}")
-            ?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return null
+            ?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return plain
         val items = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
             .filter { o -> seconds <= 0 || o.optDouble("duration", 0.0).let { d -> d <= 0 || kotlin.math.abs(d - seconds) <= 4 } }
         val best = items.firstOrNull { !it.optString("syncedLyrics").isNullOrBlankJson() } ?: items.firstOrNull { !it.optString("plainLyrics").isNullOrBlankJson() }
-        return best?.let { fromLrclib(it) }
+        return best?.let { fromLrclib(it) }?.takeIf { plain == null || it.synced } ?: plain
     }
 
     private fun String?.isNullOrBlankJson() = this == null || isBlank() || this == "null"

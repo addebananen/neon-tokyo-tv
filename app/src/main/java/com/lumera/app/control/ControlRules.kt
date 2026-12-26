@@ -264,11 +264,21 @@ object NoticeRules {
     /** Neon Tokyo OS: the button a notice that goes somewhere shows first in focus. */
     const val OPEN = "Open"
 
-    enum class To { App, Sound, Controllers, Captures, Phone, Nowhere }
+    enum class To { App, Sound, Controllers, Captures, Phone, YouTube, Nowhere }
 
-    /** Another app's notice opens that app; the box's own open the page about what they tell. */
-    fun goesTo(pkg: String?, glyph: com.lumera.app.launcher.Glyph): To {
+    /** The key of the box's own notice that a channel with a bell went live: the stream it tells of. */
+    const val LIVE = "yt-live:"
+
+    /** The stream a "… is live on YouTube" notice tells of, from its [key]; else null. */
+    fun liveVideo(key: String?): String? = key?.takeIf { it.startsWith(LIVE) }?.removePrefix(LIVE)?.takeIf { it.isNotBlank() }
+
+    /**
+     * Another app's notice opens that app; the box's own open the page about what they tell (and a
+     * channel gone live, that stream in YouTube: the YouTube thread's critic found it opened nothing).
+     */
+    fun goesTo(pkg: String?, glyph: com.lumera.app.launcher.Glyph, key: String? = null): To {
         if (pkg != null) return To.App
+        if (liveVideo(key) != null) return To.YouTube
         return when (glyph) {
             com.lumera.app.launcher.Glyph.Earbuds, com.lumera.app.launcher.Glyph.Headphones,
             com.lumera.app.launcher.Glyph.Speaker, com.lumera.app.launcher.Glyph.Bluetooth -> To.Sound
@@ -284,11 +294,12 @@ object NoticeRules {
      * app's notice names its app ("Sound · 1 min ago" over "AirPods Pro"): one layout for both
      * (critic h5 found the headphones' notice laid out apart from the apps').
      */
-    fun source(glyph: com.lumera.app.launcher.Glyph): String = when (goesTo(null, glyph)) {
+    fun source(glyph: com.lumera.app.launcher.Glyph, key: String? = null): String = when (goesTo(null, glyph, key)) {
         To.Sound -> "Sound"
         To.Controllers -> "Controllers"
         To.Captures -> "Captures"
         To.Phone -> "Phone"
+        To.YouTube -> "YouTube"
         else -> "Neon Tokyo"
     }
 

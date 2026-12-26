@@ -275,6 +275,7 @@ internal data class MediaItemFormatInfoImpl(private val playerResult: PlayerResu
     override fun isUnknownError() = _isUnknownError
 
     override fun getPlayabilityReason(): String? = _playabilityReason
+    override fun getPlayabilityWords(): String? = _playabilityReason
 
     override fun isStreamSeekable() = _isHfr || _isStreamSeekable
 

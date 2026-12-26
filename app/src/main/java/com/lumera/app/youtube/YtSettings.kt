@@ -6,7 +6,31 @@ import android.content.SharedPreferences
 import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment
 
 /** The YouTube mode's own choices, kept on the TV. */
-class YtSettings private constructor(private val prefs: SharedPreferences) {
+class YtSettings private constructor(private val own: SharedPreferences, private val guests: SharedPreferences) {
+
+    /** Where they are read and written: a guest's own copy while one has the TV ([YtGuest]). */
+    private val prefs: SharedPreferences get() = if (YtGuest.has()) guests else own
+
+    /**
+     * Neon Tokyo OS: a guest comes: they begin with the choices as they are, and what they change
+     * (Autoplay, captions, the quality, the fade between songs) goes with them (function critic
+     * round 45: a guest's captions stayed on for the owner).
+     */
+    fun forGuest() {
+        val e = guests.edit().clear()
+        own.all.forEach { (k, v) ->
+            if (k.endsWith(KEY_HISTORY)) return@forEach
+            when (v) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is Float -> e.putFloat(k, v)
+                is String -> e.putString(k, v)
+                is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toSet())
+            }
+        }
+        e.apply()
+    }
 
     /** SponsorBlock: which kinds of segment are skipped by themselves. */
     var skipCategories: Set<String>
@@ -50,6 +74,21 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getString(KEY_CAPTIONS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CAPTIONS, value).apply()
 
+    /** Neon Tokyo OS: the language last shown, kept when they are turned off: OK on the subtitles' button brings it back. */
+    var captionLast: String
+        get() = prefs.getString("captions_last", "") ?: ""
+        set(value) = prefs.edit().putString("captions_last", value).apply()
+
+    /** Neon Tokyo OS: how many times the subtitles' button has said what holding OK on it does. */
+    var captionHints: Int
+        get() = prefs.getInt("captions_hints", 0)
+        set(value) = prefs.edit().putInt("captions_hints", value).apply()
+
+    /** Neon Tokyo OS: what picking another song or video does while something plays ([PICKS]). */
+    var onPick: String
+        get() = prefs.getString("on_pick", null) ?: PICKS.first().first
+        set(value) = prefs.edit().putString("on_pick", value).apply()
+
     /** Neon Tokyo OS: how large the subtitles are drawn, times the standard size (0.8 to 1.5). */
     var captionScale: Float
         get() = prefs.getFloat(KEY_CAPTION_SCALE, 1f)
@@ -75,6 +114,64 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean("live_chat", true)
         set(value) = prefs.edit().putBoolean("live_chat", value).apply()
 
+    /** Neon Tokyo OS: a Short that ends goes on to the next by itself, hands free (off: it loops, as YouTube's do). */
+    var shortsFlow: Boolean
+        get() = prefs.getBoolean("shorts_flow", false)
+        set(value) = prefs.edit().putBoolean("shorts_flow", value).apply()
+
+    /** Neon Tokyo OS: a card rested on plays a few silent seconds of its video. */
+    var movingPreviews: Boolean
+        get() = prefs.getBoolean("moving_previews", true)
+        set(value) = prefs.edit().putBoolean("moving_previews", value).apply()
+
+    /** Neon Tokyo OS: how many visits have been told that OK held opens a card's menu, and whether it has been opened. */
+    var holdHints: Int
+        get() = prefs.getInt("hold_hints", 0)
+        set(value) = prefs.edit().putInt("hold_hints", value).apply()
+    var cardMenuKnown: Boolean
+        get() = prefs.getBoolean("card_menu_known", false)
+        set(value) = prefs.edit().putBoolean("card_menu_known", value).apply()
+
+    /** Neon Tokyo OS: how often the bar of what plays has said that Play/Pause held opens it, and whether it has been. */
+    var playHoldHints: Int
+        get() = prefs.getInt("play_hold_hints", 0)
+        set(value) = prefs.edit().putInt("play_hold_hints", value).apply()
+    var playHoldKnown: Boolean
+        get() = prefs.getBoolean("play_hold_known", false)
+        set(value) = prefs.edit().putBoolean("play_hold_known", value).apply()
+
+    /** Neon Tokyo OS: the chat in a column beside the picture (off: over its right side). */
+    var chatBeside: Boolean
+        get() = prefs.getBoolean("chat_beside", true)
+        set(value) = prefs.edit().putBoolean("chat_beside", value).apply()
+
+    /**
+     * Neon Tokyo OS: a finished stream's chat replay shows beside it; off unless turned on, as
+     * YouTube's TV app has it (function critic round 22: it shared the live chat's switch and
+     * covered every past stream's picture).
+     */
+    var chatReplay: Boolean
+        get() = prefs.getBoolean("chat_replay", false)
+        set(value) = prefs.edit().putBoolean("chat_replay", value).apply()
+
+    /**
+     * Neon Tokyo OS: seconds one song fades out and the next fades in over, as YouTube Music's
+     * crossfade on a phone (0: off, songs run into each other as they are).
+     */
+    var songFade: Int
+        get() = prefs.getInt("song_fade", 0)
+        set(value) = prefs.edit().putInt("song_fade", value).apply()
+
+    /** Neon Tokyo OS: which way the music's radio leans ([YtSteer], as its place in it). */
+    var radioLeans: Int
+        get() = prefs.getInt("radio_leans", 0)
+        set(value) = prefs.edit().putInt("radio_leans", value).apply()
+
+    /** Neon Tokyo OS: what the music's sleep timer was last set to ([YtPlayback.Sleep.minutes]), offered first the next night. */
+    var sleepLast: Int
+        get() = prefs.getInt("sleep_last", 30)
+        set(value) = prefs.edit().putInt("sleep_last", value).apply()
+
     /** The music player shows the song's words instead of the queue. */
     var showLyrics: Boolean
         get() = prefs.getBoolean(KEY_LYRICS, false)
@@ -82,14 +179,41 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
 
     /** What was searched for, newest first, as YouTube's own search lists it before you type. */
     var searchHistory: List<String>
-        get() = prefs.getString(KEY_HISTORY, "").orEmpty().split('\u001F').filter { it.isNotBlank() }
-        set(value) = prefs.edit().putString(KEY_HISTORY, value.take(MAX_HISTORY).joinToString("\u001F")).apply()
+        get() = prefs.getString(YtGuest.key(KEY_HISTORY), "").orEmpty().split('\u001F').filter { it.isNotBlank() }
+        set(value) = prefs.edit().putString(YtGuest.key(KEY_HISTORY), value.take(MAX_HISTORY).joinToString("\u001F")).apply()
+
+    /** Neon Tokyo OS: the accounts whose YouTube history was paused from this TV, by [MusicListens.seedOwner]'s name for each (YouTube doesn't say). */
+    var historyPaused: Set<String>
+        get() = own.getStringSet("history_paused", null).orEmpty()
+        set(value) = own.edit().putStringSet("history_paused", value).apply()
+
+    /** What a guest chose and searched for, let go ([YtGuest]). */
+    fun wipeGuest() {
+        guests.edit().clear().apply()
+        // (searches kept beside the owner's by a guest before the guests' choices had a set of their own)
+        own.edit().remove("guest_$KEY_HISTORY").apply()
+    }
+
+    /**
+     * Neon Tokyo OS: whether the TV keeps what is watched and heard here (History on this TV, the
+     * songs behind Listen again and Quick picks, searches); off pauses it, as YouTube's own
+     * "Pause watch history" (function critic round 21).
+     */
+    var keepHistory: Boolean
+        get() = prefs.getBoolean("keep_history", true)
+        set(value) = prefs.edit().putBoolean("keep_history", value).apply()
 
     /** Puts [query] first in the search history (once, whatever its case). */
     fun rememberSearch(query: String) {
         val q = query.trim()
         if (q.length < 2) return
+        if (com.lumera.app.os.NeonOs.active && !keepHistory) return
         searchHistory = listOf(q) + searchHistory.filterNot { it.equals(q, ignoreCase = true) }
+    }
+
+    /** One past search taken out. */
+    fun forgetSearch(query: String) {
+        searchHistory = searchHistory.filterNot { it.equals(query.trim(), ignoreCase = true) }
     }
 
     companion object {
@@ -132,14 +256,20 @@ class YtSettings private constructor(private val prefs: SharedPreferences) {
             SponsorSegment.CATEGORY_OUTRO to osEn("Eftertexter", "End credits"),
             SponsorSegment.CATEGORY_PREVIEW_RECAP to osEn("Förhandstitt och repris", "Preview and recap"),
             SponsorSegment.CATEGORY_FILLER to osEn("Utfyllnad", "Filler"),
-            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to osEn("Prat i musikvideor", "Talk in music videos")
+            SponsorSegment.CATEGORY_MUSIC_OFF_TOPIC to osEn("Prat i musikvideor", "Non-music part") // (the name the skip note gives it too: looks critic round 16)
         )
+
+        /** Neon Tokyo OS: what a pick does while something plays: asked first unless set otherwise. */
+        val PICKS = listOf("ask" to "Ask", "now" to "Play now", "next" to "Play next", "last" to "Add to queue")
 
         val QUALITIES = listOf(0 to osEn("Bästa (upp till 4K)", "Best (up to 4K)"), 2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p")
 
         @Volatile private var instance: YtSettings? = null
         fun get(context: Context): YtSettings = instance ?: synchronized(this) {
-            instance ?: YtSettings(context.applicationContext.getSharedPreferences("neon_youtube", Context.MODE_PRIVATE)).also { instance = it }
+            instance ?: YtSettings(
+                context.applicationContext.getSharedPreferences("neon_youtube", Context.MODE_PRIVATE),
+                context.applicationContext.getSharedPreferences("guest_neon_youtube", Context.MODE_PRIVATE)
+            ).also { instance = it }
         }
     }
 }

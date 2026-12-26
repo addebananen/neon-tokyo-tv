@@ -93,4 +93,29 @@ class HomeStyleTest {
         assertEquals(false, liquid.upperTitles)
         assertEquals(neon.accent, liquid.accent)
     }
+
+    @Test
+    fun theFilmsAreEverywhereAndThePaintingsLeaveTheBoxOnly() {
+        val films = listOf(HomeStyle.Falls, HomeStyle.SakuraTree, HomeStyle.BlockSunset, HomeStyle.Synthwave)
+        val gone = listOf(HomeStyle.Aurora, HomeStyle.Dusk, HomeStyle.Nature, HomeStyle.Clean)
+        // The SK3
+        films.forEach { assertEquals(it.name, true, HomeStyle.offered(it, active = true, box = true)) }
+        gone.forEach { assertEquals(it.name, false, HomeStyle.offered(it, active = true, box = true)) }
+        listOf(HomeStyle.DeepBlue, HomeStyle.IceLake, HomeStyle.Neon).forEach { assertEquals(it.name, true, HomeStyle.offered(it, active = true, box = true)) }
+        // The Google TV app, in the OS look and classic: the films too (lighter 1080p copies from
+        // src/tv/res, Adrian 2026-12-24), and still the paintings
+        films.forEach {
+            assertEquals(it.name, true, HomeStyle.offered(it, active = true, box = false))
+            assertEquals(it.name, true, HomeStyle.offered(it, active = false, box = false))
+        }
+        listOf(HomeStyle.Dusk, HomeStyle.Nature, HomeStyle.Clean).forEach { assertEquals(it.name, true, HomeStyle.offered(it, active = false, box = false)) }
+        assertEquals(true, HomeStyle.offered(HomeStyle.Aurora, active = true, box = false))
+        assertEquals(false, HomeStyle.offered(HomeStyle.Aurora, active = false, box = false))
+        // Each film loops behind Home with the rows down at the foot, under liquid glass
+        films.forEach {
+            assertNotNull(it.name, it.video)
+            assertEquals(it.name, true, it.rowsDown)
+            assertEquals(it.name, HomeGlass.Liquid, it.glass)
+        }
+    }
 }

@@ -136,6 +136,12 @@ class NowRulesTest {
         assertEquals(NoticeRules.To.Captures, NoticeRules.goesTo(null, Glyph.Replay))
         assertEquals(NoticeRules.To.Phone, NoticeRules.goesTo(null, Glyph.Phone))
         assertEquals(NoticeRules.To.Nowhere, NoticeRules.goesTo(null, Glyph.Pulse))
+        // a channel gone live: its stream, named by the notice's key
+        assertEquals(NoticeRules.To.YouTube, NoticeRules.goesTo(null, Glyph.Bell, NoticeRules.LIVE + "abc123"))
+        assertEquals("abc123", NoticeRules.liveVideo("yt-live:abc123"))
+        assertEquals(null, NoticeRules.liveVideo("yt-live:"))
+        assertEquals(NoticeRules.To.Nowhere, NoticeRules.goesTo(null, Glyph.Bell, "0|com.android.shell|2020|nt-dl|2000"))
+        assertEquals("YouTube", NoticeRules.source(Glyph.Bell, "yt-live:abc123"))
     }
 
     @Test

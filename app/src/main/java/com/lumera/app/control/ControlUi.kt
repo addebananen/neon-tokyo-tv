@@ -613,11 +613,14 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     // (Undo's row stays glass in focus and its button lights, as a notice's buttons do: h6 saw a
     // white row round a grey pill, the button that OK presses the one thing not lit)
     val undoRow = Os && (row.key == "notice-undo" || row.key == "notice-undo-all") && row.value != null
-    val lit by animateFloatAsState(if (focused && !onChip && !undoRow) 1f else 0f, tween(120), label = "CcRowLit")
+    // (nothing to show: words on the glass, no plate and no lift in focus, as a phone's empty
+    // notification centre says it; h7 read the lit row as a button to press)
+    val empty = Os && row.key == "notices-none"
+    val lit by animateFloatAsState(if (focused && !onChip && !undoRow && !empty) 1f else 0f, tween(120), label = "CcRowLit")
     // Neon Tokyo OS: an app's notice: its name and time on a small line over the title, its words
     // under it, all of them while it has the focus (the row grows to hold them: critic h3)
     val appRow = Os && row.eyebrow != null
-    val scale by animateFloatAsState(if (focused) (if (Os) 1.03f else 1.05f) else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
+    val scale by animateFloatAsState(if (focused && !empty) (if (Os) 1.03f else 1.05f) else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
     val shape = if (appRow) RoundedCornerShape(24.dp) else RoundedCornerShape(50)
     val ink = lerp(Color.White, Ink, lit)
     // A picked row gives a short press, so a preset that changes only the sound still answers
@@ -640,7 +643,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 if (appRow) Modifier.animateContentSize(tween(200)).heightIn(min = 56.dp)
                 else Modifier.height(if ((row.detail != null && !(Os && row.key in OsValueRows)) || row.battery != null) 48.dp else 42.dp)
             )
-            .then(if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
+            .then(if (empty) Modifier else if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
             .padding(start = 8.dp, end = 10.dp, top = if (appRow) 8.dp else 0.dp, bottom = if (appRow) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -780,6 +783,11 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 NoticeChips(row.chips, model.chip, lit)
                 Spacer(Modifier.width(4.dp))
             }
+        } else if (row.key == "queue-now" && Os) {
+            // (what plays at the queue's head: the meter's bars, as the tile and the switcher show
+            // it, not the word: h7)
+            PlayingMark(row.value == "Playing", ink.copy(alpha = 0.85f), Modifier.size(14.dp))
+            Spacer(Modifier.width(24.dp))
         } else if (row.value != null && Os && !appRow) {
             // (a choice that steps on with each press: its value as the switches' word is; a
             // notice's time, fixed at the right so a long body never pushes it out: critic h1)
@@ -832,8 +840,8 @@ private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float, start: andr
 @Composable
 private fun AppIconDisc(pkg: String, modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, pkg) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.OsBanners.appIcon(context, pkg) }
+    val icon by androidx.compose.runtime.produceState(com.lumera.app.overlay.OsBanners.knownIcon(pkg), pkg) {
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.OsBanners.appIcon(context, pkg) }
     }
     // (a circle, as the banner draws the same icon: critic h1)
     Box(modifier.size(30.dp).clip(CircleShape), contentAlignment = Alignment.Center) {

@@ -7,14 +7,15 @@ APK="$1"
 OUT="$2"
 PKG=${NT_PKG:-com.neontokyo.os}
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
-# their own, so the whole pass takes as long as its longest part): all, or a, b, c
+# their own, so the whole pass takes as long as its longest part): all, or a, b, c (YouTube),
+# m (YouTube Music and the party; until run 766 the end of c, which ran past its forty minutes)
 PART="${3:-all}"
 want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
-case "$PART" in b) step=20 ;; c) step=70 ;; esac
+case "$PART" in b) step=20 ;; c) step=70 ;; m) step=179 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
 # crashed the first ("already registered", the speed critic, round 7)
@@ -35,14 +36,62 @@ shot() {
 # No OK while the system's "isn't responding" dialog is up (OK there pressed Close app in run
 # 51230352976); a quick run of keys or a held one waits once, before it starts (only OK is
 # checked key by key here: a dumpsys before every key would sit inside the clips' motion)
+# (each press given at most 20 s: run 690's walk stood still for 27 minutes after a step, the part's
+# whole time, with nothing more said)
 anr_up() { timeout 10 adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; }
 anr_wait() { if anr_up; then for _ in $(seq 1 12); do sleep 2; anr_up || break; done; sleep 3; fi; }
 key() { for k in "$@"; do
   case "$k" in DPAD_CENTER|ENTER|KEYCODE_DPAD_CENTER|KEYCODE_ENTER|23|66) anr_wait ;; esac
-  adb shell input keyevent "$k"; sleep 0.8; done; }
+  timeout 20 adb shell input keyevent "$k"; sleep 0.8; done; }
 quick() { anr_wait; for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qi "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# A line on the screen tapped by its words (a uiautomator dump: only what is on the screen)
+tap_text() {
+  ui_dump /sdcard/ui.xml >/dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  [ -n "$b" ] || return 1
+  set -- $b
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+# (a menu's lines scroll inside its card: a line below its foot is brought up with Down, a step
+# at a time, until it is on the screen to be tapped)
+tap_seek() {
+  local i
+  for i in $(seq 0 12); do
+    tap_text "$1" && return 0
+    adb shell input keyevent DPAD_DOWN; sleep 0.5
+  done
+  return 1
+}
+# focus_seek <text> <key> [presses]: presses the key (at most 14 times) until the element in focus holds the text (a TV row
+# takes no tap: it answers the remote only), then leaves it in focus
+focus_seek() {
+  local i
+  for i in $(seq 0 "${3:-14}"); do
+    ui_dump /sdcard/ui.xml >/dev/null 2>&1
+    adb shell cat /sdcard/ui.xml > "$OUT/.focus.xml" 2>/dev/null
+    python3 - "$OUT/.focus.xml" "$1" "$OUT/focus-seek.txt" <<'PY_FOCUS' && return 0
+import sys, xml.etree.ElementTree as ET
+log = open(sys.argv[3], "a")
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    log.write("seek %s: no dump\n" % sys.argv[2]); sys.exit(1)
+for n in root.iter("node"):
+    if n.get("focused") == "true":
+        words = [d.get("text", "") for d in n.iter("node")] + [d.get("content-desc", "") for d in n.iter("node")]
+        # (what held the focus at each step, so a seek that never got there says where it was)
+        log.write("seek %s: focus on %s\n" % (sys.argv[2], " | ".join(w for w in words if w)[:120]))
+        sys.exit(0 if any(sys.argv[2] in w for w in words) else 1)
+log.write("seek %s: nothing in focus\n" % sys.argv[2])
+sys.exit(1)
+PY_FOCUS
+    adb shell input keyevent "$2"; sleep 0.4
+  done
+  return 1
+}
 # hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
 # the down, the repeats and the up; `input keyevent` can only tap)
 hold_keys() {
@@ -151,17 +200,18 @@ adb shell input keyevent DPAD_LEFT
 sleep 5
 record_end music-shelf
 
-# Aurora (an OS-only style) with the OS's default focus, Depth: the glass tips in from the side
-# the focus came from and floats, the icon hovers over it and slides against the tilt
+# Synthwave (one of the SK3's own films; Aurora is off the box since 2026-12-24) with the OS's
+# default focus, Depth: the glass tips in from the side the focus came from and floats, the icon
+# hovers over it and slides against the tilt
 adb shell am force-stop "$PKG"
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style aurora > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style synthwave > /dev/null 2>&1
 sleep 15
-record aurora-depth 26
+record film-depth 26
 for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; do adb shell input keyevent $k; sleep 1.6; done
 sleep 3
-shot aurora-depth
+shot film-depth
 sleep 12
-record_end aurora-depth
+record_end film-depth
 
 # Back from an app: Home settles from a touch closer into place
 # (a full-screen app: TV Settings is a side panel, which leaves Home running behind it)
@@ -344,16 +394,19 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_b
 sleep 3
 # Home's "Coming soon" (films not out yet, each with its day): walked down to, a bare cap of the
 # row with a film in focus (its place depends on the profile's own rows), then that film's page
-# with "Notify me" in Play's place, pressed once ("We'll tell you") and once more to take it back
+# with "Remind me" in Play's place, pressed once ("Reminder set") and once more to take it back
 adb logcat -d -s NeonComing:I | tail -n 4 > "$OUT/coming-log.txt" 2>&1 || true
 if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
   for i in $(seq 1 14); do
     adb shell input keyevent DPAD_DOWN; sleep 1.6
+    # (a second try when none came: a dump that found no idle screen left nothing new, the walk
+    # read on past the row and missed it, run 640)
     ui_dump /sdcard/ui.xml >/dev/null 2>&1
-    if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="Out \(tomorrow\|on \|[0-9]\)'; then
+    adb shell test -s /sdcard/ui.xml || { sleep 1.5; ui_dump /sdcard/ui.xml >/dev/null 2>&1; }
+    if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="\(Out\|In cinemas\) \(tomorrow\|on \|[0-9]\)'; then
       sleep 2; adb exec-out screencap -p > "$OUT/home-coming-soon.png"
       key DPAD_CENTER
-      if wait_for "Notify me" 20; then
+      if wait_for "Remind me" 20; then
         sleep 2.5; adb exec-out screencap -p > "$OUT/page-film-coming.png"
         key DPAD_CENTER; sleep 1.5
         adb exec-out screencap -p > "$OUT/page-film-coming-on.png"
@@ -361,14 +414,13 @@ if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
         adb logcat -d -s NeonComing:I | grep "notify\|forget" | tail -n 2 >> "$OUT/coming-log.txt"
       else
         adb exec-out screencap -p > "$OUT/page-film-coming.png"
-        echo "::warning::a Coming soon film's page showed no Notify me"
+        echo "::warning::a Coming soon film's page showed no Remind me"
       fi
       key BACK; sleep 2
       break
     fi
   done
-  [ -f "$OUT/home-coming-soon.png" ] || { adb exec-out screencap -p > "$OUT/home-coming-missed.png"
-    echo "::warning::walked down the film home and never reached Coming soon (home-coming-missed.png is where it stood)"; }
+  [ -f "$OUT/home-coming-soon.png" ] || { echo "::warning::walked down the film home and never reached Coming soon"; adb exec-out screencap -p > "$OUT/home-coming-miss.png"; adb shell cat /sdcard/ui.xml > "$OUT/home-coming-miss.xml" 2>/dev/null; }
 else echo "::warning::no Coming soon row was built (see coming-log.txt)"; fi
 
 # --- Film and series pages ---------------------------------------------------------------------
@@ -390,9 +442,9 @@ json.dump({"id": "neon.ci.sources", "version": "1.0.0", "name": "Neon CI Sources
            "resources": ["stream"], "types": ["movie", "series"], "idPrefixes": ["tt"], "catalogs": []}, open(out + "/manifest.json", "w"))
 url = "http://localhost:8090/Tokyo%20Nights.mp4"
 rows = [("4K", "Dune Part Two 2024 2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1", 62.4),
-        ("4K", "Dune Part Two 2024 2160p WEB-DL DV HDR DDP5.1 Atmos H.265", 18.1),
+        ("4K", "Dune Part Two 2024 2160p WEB-DL DV HDR DDP5.1 Atmos H.265 MULTi SDH", 18.1),
         ("1080p", "Dune Part Two 2024 1080p Remux AVC DTS-HD MA 7.1", 31.7),
-        ("1080p", "Dune Part Two 2024 1080p WEB-DL DDP5.1 Atmos H.264", 7.9),
+        ("1080p", "Dune Part Two 2024 1080p WEB-DL DDP5.1 Atmos H.264 NORDiC", 7.9),
         ("720p", "Dune Part Two 2024 720p WEB-DL AAC2.0 H.264", 2.3)]
 streams = [{"name": "Neon CI\n" + q, "title": "%s\n\U0001F4BE %.1f GB" % (t, gb), "url": url,
             "behaviorHints": {"filename": t.replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in rows]
@@ -510,23 +562,31 @@ if [ -s "$OUT/episode-menu-log.txt" ]; then
   screen_has 'Mark as' >> "$OUT/episode-menu-log.txt" 2>&1 && echo "menu shows Mark as" >> "$OUT/episode-menu-log.txt"
   # "Hide stories of episodes ahead" (tapped by its words): the unseen episodes after the first
   # show a soft still and no story (a bare cap, logged), then shown again for the passes after
-  tap_words() {
-    ui_dump /sdcard/ui.xml >/dev/null 2>&1
-    local b
-    b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
-    [ -n "$b" ] || return 1
-    set -- $b
-    adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
-  }
-  # (looked for three times: a slow runner's dump of the menu can come back empty)
-  if tap_words "Hide stories" || { sleep 2; tap_words "Hide stories"; } || { sleep 3; tap_words "Hide stories"; }; then
+  # (its later lines sit below the card's foot: brought up with Down until on the screen; looked
+  # for again after a wait, as a slow runner's dump of the menu can come back empty)
+  if tap_seek "Hide stories" || { sleep 2; tap_text "Hide stories"; }; then
     sleep 3
     adb exec-out screencap -p > "$OUT/page-series-spoilers.png"
     hold_keys 23 1.4; sleep 2
-    tap_words "Show stories" || key BACK
+    tap_seek "Show stories" || key BACK
     sleep 1.5
     adb logcat -d -s NeonFilm:* | grep "spoilers" | tail -n 2 >> "$OUT/episode-menu-log.txt"
     grep -q "spoilers hidden" "$OUT/episode-menu-log.txt" || echo "::warning::Hide stories of episodes ahead never took"
+    # "Story so far" (critic film round 29): three on along the row, OK held, the menu's line;
+    # the sheet tells the episodes before it (a bare cap, logged), Back closes it
+    for k in 1 2 3; do adb shell input keyevent DPAD_RIGHT; sleep 0.6; done
+    sleep 1
+    hold_keys 23 1.4; sleep 2
+    if tap_seek "Story so far"; then
+      sleep 2.5
+      adb exec-out screencap -p > "$OUT/page-series-story.png"
+      adb logcat -d -s NeonFilm:* | grep "story so far" | tail -n 1 >> "$OUT/episode-menu-log.txt"
+      grep -q "story so far" "$OUT/episode-menu-log.txt" || echo "::warning::Story so far did not open"
+      key BACK; sleep 1.5
+    else
+      echo "::warning::the episode menu had no Story so far"
+      key BACK; sleep 1.5
+    fi
   else
     echo "::warning::the episode menu had no Hide stories of episodes ahead"
     key BACK; sleep 1.5
@@ -573,7 +633,28 @@ adb shell input text "funny%s90s%sfilms%sunder%stwo%shours"; sleep 8
 adb exec-out screencap -p > "$OUT/search-wish.png"
 adb logcat -d -s OsSearch:I | grep "wish " | tail -n 2 > "$OUT/search-wish.txt"
 grep -q "titles" "$OUT/search-wish.txt" || echo "::warning::a search said as a wish found nothing"
-for i in $(seq 1 32); do adb shell input keyevent DEL; sleep 0.12; done
+# What was understood stands as chips; OK on one searches again without it: "1990s"
+# goes, the field keeps the words as said; a bare cap
+# (with the remote, as a viewer does: Right into the titles, Up to the chips, along them to
+# "1990s", OK. A tap put the box in touch mode, where nothing holds the focus, so the shot showed
+# no chip in focus and no hint, critic film round 25)
+# (Right from the keyboard's top row lands on the chips themselves, which stand level with it:
+# seven Rights went along them and Up then left the page, so first to "Comedy", then on)
+wish_chips=no
+if focus_seek "Comedy" DPAD_RIGHT 6; then wish_chips=yes
+else key DPAD_UP; focus_seek "Comedy" DPAD_LEFT 6 && wish_chips=yes; fi
+if [ "$wish_chips" = yes ] && focus_seek "1990s" DPAD_RIGHT 3; then
+  key DPAD_CENTER
+  sleep 7
+  adb exec-out screencap -p > "$OUT/search-wish-less.png"
+  adb logcat -d -s OsSearch:I | grep "wish " | tail -n 3 >> "$OUT/search-wish.txt"
+  grep -q "wish without 1990s" "$OUT/search-wish.txt" || echo "::warning::OK on the wish's 1990s chip never left it out"
+else
+  echo "::warning::the wish head had no 1990s chip"
+fi
+# (the field emptied whole, in one adb call: 32 DELs one call each lost some and left "funny 9",
+# which the search from Home then opened with, critic film round 51)
+adb shell input keyevent $(printf 'DEL %.0s' $(seq 1 48)); sleep 1
 key BACK; sleep 1
 # The remote's search key on Home opens this same search (the OS's own, not Google's)
 # (Home's first start in this part, in the film app's process: its first frame waited for (-W),
@@ -695,9 +776,27 @@ with open(out + "/guide.xml", "w") as f:
         i = 0
         while at < now + 5 * 3600:
             length = random.choice([30, 45, 60, 60, 90, 120]) * 60
+            # (the hockey match is on for the whole Live TV walk, its score on the banner: a
+            # short draw ended it before the walk began, run 652; the draw itself still made, so
+            # no other channel's times move)
+            if cid == "hockey" and i == 0: length = max(length, now - at + 40 * 60)
             title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
+            # (what comes next on Cinema Blue is a film of the catalog, so the channel menu offers
+            # its page, "About the film · Dune: Part Two"; the title alone, no time moves)
+            if cid == "cinema" and i == 1: title = "Dune: Part Two"
             f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + length), cid, title))
             at += length; i += 1
+        if cid == "hockey":
+            # (each of its shows once more after that, as a channel repeats them: whatever is on
+            # when the walk opens its menu airs again, for "Also on"; no random draw, so the other
+            # channels' times stay as they were)
+            for title in shows[cid]:
+                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 1800), cid, title.replace("&", "&amp;")))
+                at += 1800
+        if cid == "cinema":
+            # (a film of the catalog later on, so its title page says "On TV ... · Cinema Blue";
+            # after the drawn hours, so no other channel's times move)
+            f.write('<programme start="%s" stop="%s" channel="%s"><title>Dune: Part Two</title><desc>A made-up airing for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 166 * 60), cid))
     f.write("</tv>\n")
 PY
 # A channel that really plays: a minute and a half of the test film as a transport stream
@@ -710,7 +809,7 @@ fi
 adb reverse tcp:8091 tcp:8091 > /dev/null
 sleep 1
 adb logcat -c
-adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 --es nt_score "'Lulea 2-1 Frolunda'" > /dev/null 2>&1
 sleep 14
 adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
@@ -742,27 +841,58 @@ lshot live-guide-later
 adb logcat -d -s NeonGuide:* | grep "later\|earlier" | tail -n 3 >> "$OUT/guide-log.txt"
 # OK held on the channel: its menu, first "Remind me" on what is on at the moved line's start;
 # OK sets it. (The run's long lead, nt_remind_lead, brings it up over the guide at once, as a
-# minute before its start would: OK there tunes to it, which the next steps do anyway)
+# minute before its start would: Play/Pause there tunes to it, which the next steps do anyway)
 hold_keys 23 1.4; sleep 1.5
 lshot live-guide-remind
+# (Record leads the menu since round 51: down to Remind me first)
+focus_seek "Remind me" DPAD_DOWN 6 || echo "::warning::the guide's menu had no Remind me"
 key DPAD_CENTER; sleep 1
 key DPAD_LEFT DPAD_LEFT; sleep 6
 lshot live-guide-reminder
 adb logcat -d -s NeonLive:* | grep "reminder" | tail -n 4 > "$OUT/live-reminder-log.txt"
 grep -q "reminder due" "$OUT/live-reminder-log.txt" || echo "::warning::A Live TV reminder never came up"
 [ -s /tmp/iptv/hockey.ts ] && { grep -q "preview: playing" "$OUT/live-preview-log.txt" || echo "::warning::The guide's live window never showed a picture"; }
-# OK plays the channel in focus: its banner over the picture (a minute of the test film as the
-# channel's stream, when the runner made one)
+# Play/Pause tunes to the reminder's channel (OK stays with the guide's rows): its banner over the
+# picture (a minute of the test film as the channel's stream, when the runner made one)
 if [ -s /tmp/iptv/hockey.ts ]; then
-  key DPAD_CENTER; sleep 6
+  key MEDIA_PLAY_PAUSE; sleep 6
+  adb logcat -d -s NeonLive:* | grep "reminder: tune" | tail -n 1 >> "$OUT/live-reminder-log.txt"
+  grep -q "reminder: tune" "$OUT/live-reminder-log.txt" || echo "::warning::Play/Pause on a due reminder never tuned its channel"
+  # The match on now has its score by its name (made up by nt_score, as SHL's schedule would give
+  # it: "Luleå 2–1 Frölunda"); then a goal while watching (the made-up score turned 3–1) says who
+  # scored along the top and brings the banner up with the new score. Shot as soon as it is logged
+  # (the notice stands 2 s), then the banner is let go so the steps below start as before
+  adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 > "$OUT/live-score-log.txt"
+  key DPAD_RIGHT; sleep 1.2
+  lshot live-score
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_score "'Lulea 3-1 Frolunda'" --ei nt_remind_lead 240 > /dev/null 2>&1
+  for i in $(seq 1 40); do adb logcat -d -s NeonLive:* | grep -q "score: Goal" && break; sleep 0.25; done
+  # (a moment for the frame after the log: the chip turns GOAL one frame after the new score,
+  # run 674 shot the frame between; it stays 8 s)
+  # (run 689 shot bare picture at 0.9 s: 1.4 s, well inside the chip's 8 s)
+  sleep 1.4
+  adb exec-out screencap -p > "$OUT/live-score-goal.png"
+  adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 >> "$OUT/live-score-log.txt"
+  grep -q "score: SHL: Luleå – Frölunda 2 – 1 live" "$OUT/live-score-log.txt" || echo "::warning::The hockey match on now never showed its score on the banner"
+  grep -q "score: Goal for Luleå" "$OUT/live-score-log.txt" || echo "::warning::A goal while watching never said so"
+  sleep 6
   # Right brings the banner back over the running picture; Right again looks ahead: what comes
   # next on the channel, when, and "OK Remind me"
   adb logcat -c
   key DPAD_RIGHT; sleep 0.4
   key DPAD_RIGHT; sleep 1.2
   lshot live-channel
-  adb logcat -d -s NeonLive:* | grep "ahead " | tail -n 2 > "$OUT/live-ahead-log.txt"
+  # Held there, OK opens Record or Remind for that programme, as the title page's On TV button
+  # (at once, the logs read after: with a log read and clear between, the hold came after the
+  # banner's few seconds and toggled the channel's favourite, which moved every later step's
+  # channel, batch 122's runs)
+  hold_keys 23 1.4; sleep 1.5
+  adb exec-out screencap -p > "$OUT/live-ahead-menu.png"
+  adb logcat -d -s NeonLive:* | grep "ahead " | tail -n 3 > "$OUT/live-ahead-log.txt"
   grep -q "ahead 1: " "$OUT/live-ahead-log.txt" || echo "::warning::Right on the channel banner never looked ahead"
+  grep -q "ahead menu: " "$OUT/live-ahead-log.txt" || echo "::warning::OK held while looking ahead never opened Record or Remind"
+  key BACK; sleep 1
   # Left back to now ("OK Start over": the channel keeps its past); OK plays what is on from its
   # start, off the archive: the banner says so, with the mark where the picture is and how far
   # behind live; Right goes back to live
@@ -773,6 +903,28 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   key DPAD_RIGHT; sleep 3
   adb logcat -d -s NeonLive:* | grep "start over\|back to live" | tail -n 4 > "$OUT/live-start-over-log.txt"
   grep -q "start over: Hockey Live from" "$OUT/live-start-over-log.txt" || echo "::warning::Start over never played the hockey channel's programme from its start"
+  # Instant replay: Rewind steps 30 s back along the channel's past, twice is a minute (the
+  # stream asked for on each release; the banner says REPLAY and how far behind); Fast-forward
+  # steps on, and caught up with now it is live again
+  adb logcat -c
+  key MEDIA_REWIND; sleep 0.5
+  key MEDIA_REWIND; sleep 2.8
+  adb exec-out screencap -p > "$OUT/live-channel-replay.png"
+  # A minute behind, OK on the banner catches up at 1.25x (the banner's key and the pill say so,
+  # a bare cap); the fast-forward after it still steps on and meets live
+  # (the banner goes 5 s after the last key and the cap before took some of them: an OK with it
+  # gone only brings it back, so a second OK then)
+  key DPAD_CENTER; sleep 1.5
+  adb logcat -d -s NeonLive:* | grep -q "catch up: 1.25x" || { key DPAD_CENTER; sleep 1.5; }
+  sleep 1.7
+  adb exec-out screencap -p > "$OUT/live-channel-catchup.png"
+  adb logcat -d -s NeonLive:* | grep "catch up" | tail -n 2 > "$OUT/live-catchup-log.txt"
+  grep -q "catch up: 1.25x on Hockey Live" "$OUT/live-catchup-log.txt" || echo "::warning::OK a minute behind never caught up at 1.25x"
+  key MEDIA_FAST_FORWARD; sleep 0.6
+  key MEDIA_FAST_FORWARD; sleep 2.5
+  adb logcat -d -s NeonLive:* | grep "replay" | tail -n 5 > "$OUT/live-replay-log.txt"
+  grep -q "replay: Hockey Live [5-9][0-9] s behind live" "$OUT/live-replay-log.txt" || echo "::warning::Rewind on the hockey channel never stepped back along its past"
+  grep -q "replay: caught up, back to live" "$OUT/live-replay-log.txt" || echo "::warning::Fast-forward never brought the replayed channel back to live"
   # Up zaps to the channel before it (Nordic Sport, the other one that plays); Play/Pause holds it
   # where it is (the pause mark and how long), Right goes back to live
   key DPAD_UP; sleep 3.5
@@ -794,7 +946,12 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | tail -n 10 > "$OUT/live-list-log.txt"
   grep -q "digits: 4 -> " "$OUT/live-list-log.txt" || echo "::warning::Live TV never tuned a typed channel number"
   grep -q "list: tune" "$OUT/live-list-log.txt" || echo "::warning::The Live TV channel list never tuned a channel"
-  key BACK; sleep 2
+  key BACK; sleep 3
+  # Back in the guide, the channel watched last plays on in the guide's window at once, with its
+  # sound (a speaker beside LIVE), the focus on its row
+  adb exec-out screencap -p > "$OUT/live-guide-playing-on.png"
+  adb logcat -d -s NeonLive:* | grep "preview: \|back in the guide" | tail -n 4 > "$OUT/live-playing-on-log.txt"
+  grep -q "preview: playing .* with sound" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, the channel watched never played on in its window"
   # Back in the guide: the top row, then down to the hockey channel; OK held opens its menu, where
   # "Earlier on Hockey Live" (under "Watch from the start") lists what it showed before off its
   # archive; OK plays the latest of them from its start (logged, no shot), Back leaves it
@@ -808,56 +965,92 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "earlier\|replay" | tail -n 4 > "$OUT/live-earlier-log.txt"
   grep -q "replay: Hockey Live from" "$OUT/live-earlier-log.txt" || echo "::warning::Earlier on a channel never played a programme off its archive"
   key BACK; sleep 2
-  # The box keeps a programme: OK held on the hockey channel, Down three times (past Watch from the
-  # start, Earlier on, Remind me) to "Record · <what is on>", OK; some seconds of its stream go to
+  # The box keeps a programme: OK held on the hockey channel, Down twice (past Watch from the
+  # start and Earlier on, under the NOW head) to "Record", OK; some seconds of its stream go to
   # the box, then the same line, now "Stop recording", stops it (a bare cap of that menu, logged)
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
-  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 0.5
+  key DPAD_DOWN DPAD_DOWN; sleep 0.5
   key DPAD_CENTER; sleep 8
+  # (the guide's head says REC while it records: a bare cap of it before the menu)
+  adb exec-out screencap -p > "$OUT/live-guide-rec.png"
   hold_keys 23 1.4; sleep 1.5
   adb exec-out screencap -p > "$OUT/live-recording-menu.png"
-  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 0.5
-  key DPAD_CENTER; sleep 2
+  # (a recording under way stops from that line; the CI's short stream is kept whole at once, so
+  # the line plays it instead, "Play the recording": the menu only closes, the walk stays here)
+  tap_text "Stop recording" || key BACK
+  sleep 2
   adb logcat -d -s NeonRecord:* | tail -n 6 > "$OUT/live-record-log.txt"
   adb shell ls -l "/sdcard/Android/data/$PKG/files/Movies/recordings/" >> "$OUT/live-record-log.txt" 2>&1
   grep -q "kept: " "$OUT/live-record-log.txt" || echo "::warning::Live TV never kept a recording"
-  # Multiview (the box): OK held on Hockey Live, "Add to multiview" (tapped by its words, as its
-  # place in the menu moves with the programme's lines); Up to the channel above, OK held,
-  # "Watch 2 in multiview": the two side by side, the sound from the framed one; Right moves the
-  # frame and the sound (bare caps, logged); Back leaves
-  tap_text() {
-    ui_dump /sdcard/ui.xml >/dev/null 2>&1
-    local b
-    b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
-    [ -n "$b" ] || return 1
-    set -- $b
-    adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
-  }
+  # Scores hidden: OK held on Hockey Live (its match on), "Hide scores" (tapped by its words): the
+  # guide's head says SCORE HIDDEN where the score stood (a bare cap and the log); shown again at
+  # once, so the multiview below still carries them
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
-  if tap_text "Add to multiview"; then
+  if tap_seek "Hide scores"; then
+    sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-score-hidden.png"
+    hold_keys 23 1.4; sleep 1.5
+    tap_seek "Show scores" || key BACK
+    sleep 1
+  else
+    echo "::warning::the match's channel menu had no Hide scores"
+    key BACK; sleep 1
+  fi
+  adb logcat -d -s NeonLive:* | grep "score: scores" | tail -n 2 > "$OUT/live-score-hidden-log.txt"
+  # Multiview (the box): OK held on Hockey Live, "Add to multiview" (tapped by its words, as its
+  # place in the menu moves with the programme's lines); Up to the channel above, OK held,
+  # "Open multiview · 2 channels": the two side by side, the sound from the framed one; Right moves the
+  # frame and the sound (bare caps, logged); Back leaves
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Add to multiview"; then
     sleep 1.2
     key DPAD_UP; sleep 1.5
     hold_keys 23 1.4; sleep 1.5
-    tap_text "Watch 2 in multiview" || echo "::warning::the channel menu had no Watch 2 in multiview"
+    tap_seek "Open multiview" || echo "::warning::the channel menu had no Open multiview"
     sleep 7
     adb exec-out screencap -p > "$OUT/live-multiview.png"
     key DPAD_RIGHT; sleep 2
     adb exec-out screencap -p > "$OUT/live-multiview-right.png"
-    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 8 > "$OUT/live-multiview-log.txt"
+    # Down from the pictures: the other channels in a strip; OK swaps the one picked in for the
+    # framed picture without leaving (two bare caps)
+    key DPAD_DOWN; sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-multiview-strip.png"
+    key DPAD_CENTER; sleep 5
+    adb exec-out screencap -p > "$OUT/live-multiview-swapped.png"
+    # Play/Pause: the big picture, the framed channel large and the other beside it (a bare cap)
+    key 85; sleep 1.8
+    adb exec-out screencap -p > "$OUT/live-multiview-big.png"
+    # Up: "Add a channel" over the small picture; OK opens the strip, OK again adds the first
+    key DPAD_UP; sleep 1.2
+    adb exec-out screencap -p > "$OUT/live-multiview-add.png"
+    key DPAD_CENTER; sleep 1.5
+    key DPAD_CENTER; sleep 4
+    adb exec-out screencap -p > "$OUT/live-multiview-added.png"
+    # Play/Pause again: the grid, three in the square and "Add a channel" in its fourth place
+    key 85; sleep 1.8
+    adb exec-out screencap -p > "$OUT/live-multiview-grid.png"
+    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 20 > "$OUT/live-multiview-log.txt"
+    grep -q "multiview: .* added" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview's Add a channel added nothing"
+    grep -q "multiview: big picture" "$OUT/live-multiview-log.txt" || echo "::warning::Play/Pause gave the multiview no big picture"
     grep -q "multiview: playing" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview showed no picture"
+    grep -q "swapped for" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview's channel strip swapped nothing"
     # Home pressed over it: its players let go of their decoders and their sound (the speed critic,
     # round 13: they played on behind Home for good), and play again once it is back
     if grep -q "multiview: playing" "$OUT/live-multiview-log.txt"; then
       n0=$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")
       key HOME
-      for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonLive:* | grep -c "player rests")" -ge 2 ] && break; sleep 0.5; done
-      rests=$(adb logcat -d -s NeonLive:* | grep -c "player rests")
+      # (as many players rest as had a picture: by here the walk has swapped in and added channels
+      # with no stream, so it may be one; none may still be heard behind Home)
+      for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonLive:* | grep -c "player rests")" -ge 1 ] && break; sleep 0.5; done
       sleep 2
+      rests=$(adb logcat -d -s NeonLive:* | grep -c "player rests")
       adb shell dumpsys audio 2>/dev/null | tr -d '\r' | grep -E "AudioPlaybackConfiguration.*state:started" > "$OUT/live-multiview-behind.txt" || true
-      echo "players that rested behind Home: $rests" | tee -a "$OUT/live-multiview-behind.txt"
-      [ "$rests" -ge 2 ] || fail "Live TV's multiview kept playing behind Home ($rests of 2 players let go)"
+      heard=$(grep -c "state:started" "$OUT/live-multiview-behind.txt" || true)
+      echo "players that rested behind Home: $rests, still heard: $heard" | tee -a "$OUT/live-multiview-behind.txt"
+      { [ "$rests" -ge 1 ] && [ "${heard:-0}" -eq 0 ]; } || fail "Live TV's multiview kept playing behind Home ($rests players let go, $heard still heard)"
       adb shell am start -W -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
       for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")" -gt "$n0" ] && break; sleep 0.5; done
       [ "$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")" -gt "$n0" ] || echo "::warning::the multiview did not play again as the film app came back"
@@ -872,13 +1065,31 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   # (a bare cap and the log)
   adb logcat -c
   hold_keys 23 1.4; sleep 1.5
-  if tap_text "Record every"; then
+  if tap_seek "Record every"; then
     sleep 2
     hold_keys 23 1.4; sleep 1.5
     adb exec-out screencap -p > "$OUT/live-record-every.png"
     key BACK; sleep 1
     adb logcat -d -s NeonRecord:* | tail -n 10 > "$OUT/live-record-every-log.txt"
     grep -q "every: " "$OUT/live-record-every-log.txt" || echo "::warning::Record every kept no rule"
+    # The rule's own choices under it, value lines stepped by the remote with the menu open:
+    # focus on "Keep · Every one", Right (the last 10), Right (the last 5), Left (the last 10
+    # again); a bare cap with the line in focus and the log
+    adb logcat -c
+    hold_keys 23 1.4; sleep 1.5
+    if focus_seek "Every one" DPAD_DOWN 16; then
+      key DPAD_RIGHT; sleep 0.8
+      key DPAD_RIGHT; sleep 0.8
+      key DPAD_LEFT; sleep 1.2
+      adb exec-out screencap -p > "$OUT/live-record-rule.png"
+      adb logcat -d -s NeonLive:* | grep "keeps " | tail -n 4 > "$OUT/live-record-rule-log.txt"
+      key BACK; sleep 1
+      adb logcat -d -s NeonRecord:* | grep -q "keep the last" || echo "::warning::the rule took no keep-the-last choice"
+      tail -n 1 "$OUT/live-record-rule-log.txt" | grep -q "keeps the last 10" || echo "::warning::Left did not step the keep line back to the last 10"
+    else
+      echo "::warning::no Keep · Every one under the record-every rule"
+      key BACK; sleep 1
+    fi
   else
     echo "::warning::no Record every in the channel menu"
     key BACK; sleep 1
@@ -897,6 +1108,102 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     elif [ "$(ended)" -lt 2 ]; then echo "::warning::a live channel whose stream ended was not asked for again twice ($(ended))"; fi
     key BACK; sleep 2
   fi
+  # A team followed: up to the top row and down to the hockey channel (its match on now, "SHL:
+  # Luleå – Frölunda"), OK held, "Remind me of every Luleå match" (tapped by its words): every
+  # match of theirs in the guide gets a reminder (logged); the menu again, the focus on the line
+  # now "Stop reminding me of every Luleå match" (a bare cap), which OK takes back with its reminders
+  # (so none comes up over the walk's later steps)
+  quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Remind me of every Lule"; then
+    sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    if focus_seek "Stop reminding me of every Lule" DPAD_DOWN 18; then
+      adb exec-out screencap -p > "$OUT/live-team.png"
+      key DPAD_CENTER; sleep 1.5
+    else
+      echo "::warning::the menu never showed Stop reminding me of every Luleå match"
+      key BACK; sleep 1
+    fi
+    adb logcat -d -s NeonLive:* | grep "teams:" | tail -n 4 > "$OUT/live-team-log.txt"
+    grep -q "teams: follow Luleå, [1-9]" "$OUT/live-team-log.txt" || echo "::warning::following Luleå set no reminder"
+  else
+    echo "::warning::no Remind me of every Luleå match in the hockey channel's menu"
+    key BACK; sleep 1
+  fi
+  # A team recorded: the menu again, "Record every Luleå match" (tapped by its words), each match
+  # of theirs set once, its replays left (logged); then "Stop recording every Luleå match" takes
+  # the ones to come back, so none stands in the later shots
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Record every Lule"; then
+    sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    tap_seek "Stop recording every Lule" || key BACK
+    sleep 1.5
+    adb logcat -d -s NeonLive:* | grep "teams: record\|teams: stop recording" | tail -n 3 > "$OUT/live-team-record-log.txt"
+    grep -q "teams: record Luleå" "$OUT/live-team-record-log.txt" || echo "::warning::Record every Luleå match kept no rule"
+  else
+    echo "::warning::no Record every Luleå match in the hockey channel's menu"
+    key BACK; sleep 1
+  fi
+  # Also on: the menu again, down to the same programme's next airing ("[OK] reminds you of this
+  # one", under "Also on · <programme>"; a bare cap); OK sets that reminder (logged), and the
+  # menu once more takes it back, so none comes up over the walk's later steps
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if focus_seek "Remind this airing" DPAD_DOWN 24; then
+    adb exec-out screencap -p > "$OUT/live-also-on.png"
+    key DPAD_CENTER; sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    if focus_seek "Reminder set" DPAD_DOWN 24; then key DPAD_CENTER; sleep 1.5; else key BACK; sleep 1; fi
+    adb logcat -d -s NeonLive:* | grep "also on:" | tail -n 3 > "$OUT/live-also-on-log.txt"
+    grep -q "also on: .*reminder set" "$OUT/live-also-on-log.txt" || echo "::warning::Also on set no reminder"
+  else
+    echo "::warning::the hockey channel's menu showed no Also on"
+    key BACK; sleep 1
+  fi
+  # The box's recordings: Back to the groups, Up to "Recordings" and OK: what was kept, what
+  # records now, the every-time rules and the room left (a bare cap); Back closes it
+  key BACK; sleep 1.5
+  if focus_seek "Recordings" DPAD_UP; then
+    key DPAD_CENTER; sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-recordings.png"
+    key BACK; sleep 1
+  else
+    echo "::warning::no Recordings among the Live TV groups"
+  fi
+  # (the made-up sources addon again from here to the On TV page: killed after the series' page,
+  # the pages opened from Live TV and On TV had no source line, critic film rounds 40-42)
+  (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
+  adb reverse tcp:8092 tcp:8092 > /dev/null
+  # The guide to the catalog: into the channels, up to the top and down to Cinema Blue (next on it,
+  # "Dune: Part Two"), OK held, the focus down to "About the film · Dune: Part Two" (a bare cap),
+  # OK opens the film's page (a bare cap once Play shows; logged)
+  # (back down to "All channels" first: the seek for Recordings went past "Swedish hockey", which
+  # a group in focus shows, and Hockey Live alone was in the list, run 646)
+  adb logcat -c
+  focus_seek "All channels" DPAD_DOWN 8 || echo "::warning::the focus never reached All channels"
+  sleep 1; key DPAD_RIGHT; sleep 1
+  quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
+  if focus_seek "Cinema Blue" DPAD_DOWN 10; then
+    hold_keys 23 1.4; sleep 3
+    if focus_seek "About the film" DPAD_DOWN 24; then
+      adb exec-out screencap -p > "$OUT/live-about-film.png"
+      key DPAD_CENTER
+      if wait_for "Play\\|Resume" 30; then sleep 3; adb exec-out screencap -p > "$OUT/page-from-live.png"; fi
+      key BACK; sleep 1.5
+    else
+      echo "::warning::Cinema Blue's menu offered no About the film"
+      key BACK; sleep 1
+    fi
+  else
+    echo "::warning::the focus never reached Cinema Blue"
+  fi
+  adb logcat -d -s NeonLive:* NeonFilm:* | grep "menu: pages\|menu: open the page\|first focus" | tail -n 4 > "$OUT/about-film-log.txt"
+  grep -q "menu: open the page of Dune" "$OUT/about-film-log.txt" || echo "::warning::the channel menu never opened Dune's page"
 fi
 key BACK; sleep 1; key BACK; sleep 1
 # The one search finds the live channels too, with what is on them now, and the programmes on
@@ -908,6 +1215,27 @@ adb logcat -d -s OsSearch:I | grep -E "channels:|programmes:" | tail -n 3 > "$OU
 grep -q "News 24" "$OUT/search-live.txt" || echo "::warning::the search never found the live channel News 24"
 grep -q "programmes: .*News at Eight" "$OUT/search-live.txt" || echo "::warning::the search never found the programme News at Eight on TV"
 key BACK; sleep 1
+# A film of the catalog on a channel later (the guide's last airing on Cinema Blue): its page
+# says so beside Play, "On TV ... · Cinema Blue" (a bare cap with the button in focus)
+adb logcat -c
+open_title movie tt15239678 "Dune: Part Two"
+if wait_for "Play\\|Resume" 30; then
+  sleep 4
+  if focus_seek "On TV" DPAD_RIGHT 6; then
+    sleep 1; adb exec-out screencap -p > "$OUT/page-film-on-tv.png"
+    # Held: Record / Remind me for that airing; OK on "Record", and the button says "Will record"
+    hold_keys 23 1.4; sleep 1.5
+    adb exec-out screencap -p > "$OUT/page-film-on-tv-menu.png"
+    key DPAD_CENTER; sleep 1.5
+    adb exec-out screencap -p > "$OUT/page-film-on-tv-rec.png"
+  fi
+fi
+adb logcat -d -s NeonFilm:I | grep "on tv:" | tail -n 6 > "$OUT/on-tv-log.txt"
+kill "$ADDON" 2> /dev/null
+adb reverse --remove tcp:8092 > /dev/null 2>&1
+grep -q "on tv: Dune" "$OUT/on-tv-log.txt" || echo "::warning::Dune's page never said it is on TV"
+grep -q "on tv: recording Dune" "$OUT/on-tv-log.txt" || echo "::warning::holding On TV recorded nothing"
+key BACK; sleep 1.5
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
 
@@ -966,6 +1294,9 @@ PY
   sleep 2
   adb logcat -d -s NeonSignal:* | tail -n 3 > "$OUT/player-log.txt"
   pshot player-film
+  # (the age rating stands top left for its first seconds)
+  adb logcat -d -s NeonMoments:* | grep "advisory" | tail -n 1 >> "$OUT/player-log.txt"
+  grep -q "advisory: " "$OUT/player-log.txt" || echo "::warning::the film's start never said its age rating"
   # The emulator takes a second or two per key, longer than the controls wait while the film
   # plays: the walk through the buttons runs paused (paused, the controls stay). Controls open
   # with the focus on the line (OK plays and pauses there, as on Apple TV)
@@ -983,12 +1314,11 @@ PY
   adb shell input keyevent DPAD_CENTER; sleep 2.5
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent DPAD_DOWN; sleep 1.5
-  for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.3; done
   # (the seek picture of that spot is decoded on the side meanwhile; a step back and forth
-  # keeps the scrub open past its 1.4 s and lands on the picture already made)
-  sleep 0.9
-  adb shell input keyevent DPAD_LEFT; sleep 0.6
-  adb shell input keyevent DPAD_RIGHT; sleep 0.5
+  # keeps the scrub open and lands on the picture already made. All in one shell, keys given
+  # together: one adb call per key took over 2.5 s on a busy emulator, the scrub closed between
+  # them and the shot showed a fresh scrub that had gone nowhere, no time pill, runs 640/646)
+  adb shell 'input keyevent 22 22 22 22; sleep 1.0; input keyevent 21 22'; sleep 0.5
   pshot player-scrub
   # Playing again (OK on the line), then left alone: the controls go, and Right alone brings
   # only the bar
@@ -996,6 +1326,12 @@ PY
   adb shell input keyevent DPAD_RIGHT; sleep 0.8
   adb shell input keyevent DPAD_RIGHT; sleep 1
   pshot player-seekbar
+  # The number keys jump through the film: 5 to its middle, said in the notice (a bare cap, so
+  # the numbered shots after it keep their numbers)
+  sleep 2.5
+  adb shell input keyevent 12; sleep 1.4
+  adb exec-out screencap -p > "$OUT/player-number-key.png"
+  sleep 3
   # Paused and left alone for ten seconds: the pause screen over the dimmed frame; then the
   # Picture and sound panel (Up out of it, Up to the buttons, along to the last but one)
   adb shell input keyevent DPAD_CENTER; sleep 12
@@ -1005,6 +1341,16 @@ PY
   for k in 1 2 3; do adb shell input keyevent DPAD_RIGHT; sleep 0.8; done
   adb shell input keyevent DPAD_CENTER; sleep 2.5
   pshot player-tools
+  # Sound to: down to its row ("Sound to · TV") and OK: the Control Center's sound page opens
+  # over the film, its devices and Pair new (a bare cap); Back closes it, as Back closed the panel
+  if focus_seek "Sound to" DPAD_DOWN 6; then
+    key DPAD_CENTER; sleep 2.5
+    adb exec-out screencap -p > "$OUT/player-sound-to.png"
+    adb logcat -d -s NeonFilm:* | grep "sound to:" | tail -n 2 > "$OUT/player-sound-to-log.txt"
+    grep -q "sound to:" "$OUT/player-sound-to-log.txt" || echo "::warning::OK on Sound to did nothing"
+  else
+    echo "::warning::Picture & sound shows no Sound to row"
+  fi
   adb shell input keyevent BACK; sleep 1.5
   adb logcat -d | grep -iE "PlaybackException|ExoPlayerImpl|MediaCodecRenderer|ExoPlayerBackend|Codec.*error|NeonSignal|SeekThumbnailer" | tail -n 60 > "$OUT/player-errors.txt"
   sleep 3
@@ -1114,6 +1460,145 @@ PY
   grep -q "rated movie .*: Love it" "$OUT/film-end-log.txt" || echo "::warning::the film's end never took a rating"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
+  # Back into the app after a film (Adrian 26 Dec, the TCL: a film played, Home, the app opened
+  # again from its tile, and the screen stayed dark): a film playing, Home, then the app's own
+  # launcher intent as a tile sends it, twice (a few seconds later, and past the 2 min that bring the intro back)
+  reenter() {
+    adb logcat -c
+    # (kept in the history under a test id: a loose file has none and is never kept, and the
+    # Watchlist's Watched lately below shows this film)
+    adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --es nt_play_id ci:tokyo-nights > /dev/null 2>&1
+    for i in $(seq 1 60); do adb logcat -d | grep -q "NeonStart.*done\|first frame\|onRenderedFirstFrame\|FIRST_FRAME" && break; sleep 1; done
+    sleep 6
+    pshot "reenter-$1-playing"
+    # (the TV may take the app's screen down while it is away, to free memory: it comes back from its
+    # saved state, Who's watching first; "Don't keep activities" does that on every leave. am kill
+    # can't: on the TV Neon Home is the same process, and in CI it never killed it)
+    [ "${3:-}" = kill ] && adb shell settings put global always_finish_activities 1
+    adb shell input keyevent HOME; sleep "$2"
+    pshot "reenter-$1-home"
+    adb shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -f 0x10200000 -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
+    sleep 8
+    pshot "reenter-$1-back"
+    [ "${3:-}" = kill ] && adb shell settings put global always_finish_activities 0
+    timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
+    adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-back.xml"
+    adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity|ResumedActivity" | head -n 3 > "$OUT/reenter-$1.txt"
+    local texts; texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-back.xml" | head -n 12 | tr '\n' ' ')
+    echo "on screen: $texts" >> "$OUT/reenter-$1.txt"
+    adb logcat -d -b crash > "$OUT/reenter-$1-crash.txt" 2>&1
+    adb logcat -d | grep -E "MainActivity|NeonFilms|ExoPlayer|AndroidRuntime|Profile|NeonStart|Choreographer" | tail -n 80 >> "$OUT/reenter-$1.txt"
+    # the profile picker as the app comes up again: OK on the first face, then the films should show
+    if grep -q "Who.s watching" "$OUT/reenter-$1-back.xml"; then
+      adb shell input keyevent DPAD_CENTER; sleep 6
+      pshot "reenter-$1-picked"
+      timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
+      adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-picked.xml"
+      texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-picked.xml" | head -n 12 | tr '\n' ' ')
+      echo "after the pick: $texts" >> "$OUT/reenter-$1.txt"
+    fi
+    # (no words is not yet a black screen: the box's player comes back as the film, paused, with no
+    # words over it; the last shot's light tells the two apart, runs 806 and 813)
+    if [ -z "$texts" ]; then
+      local last yavg
+      last=$(ls -t "$OUT"/*-reenter-"$1"-*.png 2>/dev/null | head -n 1)
+      yavg=$(ffmpeg -hide_banner -nostdin -i "$last" -vf "scale=64:36,signalstats,metadata=print:key=lavfi.signalstats.YAVG" -f null - 2>&1 | grep -o 'YAVG=[0-9.]*' | head -n 1 | cut -d= -f2)
+      if [ "${yavg%.*}" -ge 24 ] 2>/dev/null; then
+        echo "back into the app after a film ($1): a picture with no words on it (YAVG $yavg): the film" | tee -a "$OUT/reenter-$1.txt"
+      else
+        echo "::warning::back into the app after a film ($1): a dark screen with nothing on it (YAVG ${yavg:-?}; $(head -n 2 "$OUT/reenter-$1.txt" | tr '\n' ' '))"
+      fi
+    fi
+    adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+  }
+  # (with the system's animations on, as on the TV: the app's intro plays again after 2 min away,
+  # and the emulator runs with them off)
+  adb shell settings put global animator_duration_scale 1
+  reenter killed 6 kill
+  reenter soon 4
+  reenter later 130
+  adb shell settings put global animator_duration_scale 0
+  # The watchlist's "Watched lately": the test film just seen, saying when; OK held takes it off
+  # the list (a bare cap before and after, and the log)
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1
+  sleep 4
+  # "Coming up" over it: what records, what it reminds of, what it waits for (the recording of
+  # Dune set on its page, the record-every rule's next airing), the first tile in focus
+  adb exec-out screencap -p > "$OUT/film-coming-up.png"
+  adb logcat -d -s NeonFilm:* | grep "coming up:" | tail -n 2 > "$OUT/coming-up-log.txt"
+  grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
+  for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
+  sleep 1.2
+  adb exec-out screencap -p > "$OUT/film-watched.png"
+  hold_keys 23 1.4; sleep 2
+  adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
+  adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
+  grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
+  # ... and OK while its notice stands (6 s) puts it back: Undo (a bare cap, and the log)
+  key DPAD_CENTER; sleep 2
+  adb exec-out screencap -p > "$OUT/film-watched-undo.png"
+  adb logcat -d -s NeonWatched:* | grep "undo:" | tail -n 1 >> "$OUT/watched-log.txt"
+  grep -q "undo: " "$OUT/watched-log.txt" || echo "::warning::OK on the Watched lately notice undid nothing"
+  # The film home's "On TV now": after its first row, what is on across the test channels (the
+  # match first), a tile in focus and the hero saying the programme; OK tunes the channel (bare
+  # caps, and the log). Down from the first row, or Up from a row further down
+  # (the test channels' streams again for this step, so the hero's live window has a picture:
+  # the server stopped after the Live TV steps, and run 684's window said No picture)
+  (cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
+  adb reverse tcp:8091 tcp:8091 > /dev/null
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home > /dev/null 2>&1
+  sleep 5
+  for k in DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; do
+    adb logcat -d -s NeonFilm:* | grep -q "on tv now: focus" && break
+    key "$k"; sleep 1.2
+  done
+  # (the hero's live window starts once the focus has rested 1.2 s on a tile: room for its frame)
+  sleep 3.5
+  adb exec-out screencap -p > "$OUT/film-on-tv-now.png"
+  adb logcat -d -s NeonLive:* | grep "preview:" | tail -n 2 > "$OUT/on-tv-now-window.txt"
+  grep -q "preview: playing" "$OUT/on-tv-now-window.txt" || echo "::warning::the On TV now hero's live window showed no picture"
+  if adb logcat -d -s NeonFilm:* | grep -q "on tv now: focus"; then
+    key DPAD_CENTER; sleep 4
+    adb exec-out screencap -p > "$OUT/film-on-tv-tuned.png"
+  fi
+  adb logcat -d -s NeonFilm:* | grep "on tv now:" | tail -n 8 > "$OUT/on-tv-now-log.txt"
+  grep -q "on tv now: focus" "$OUT/on-tv-now-log.txt" || echo "::warning::the film home showed no On TV now row"
+  grep -q "on tv now: tune" "$OUT/on-tv-now-log.txt" || echo "::warning::the film home's On TV now never tuned a channel"
+  kill "$IPTV" 2> /dev/null
+  adb reverse --remove tcp:8091 > /dev/null 2>&1
+  # Picture in picture: from the film app's home, the film's controls' last button, "In the
+  # corner", puts it top right and the home comes back under it with the keys; Down and Right
+  # walk the rows while it plays on; Play/Pause brings it back full screen; in the corner again,
+  # Back held stops it, its place kept (bare caps, and the log). The walk to the button goes in
+  # one shell: the controls hide while the film plays, faster than one adb call per key
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home > /dev/null 2>&1
+  sleep 4
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 3
+  corner() { adb shell 'input keyevent 19; sleep 1.5; input keyevent 19; sleep 1.0; input keyevent 22 22 22 22 22 22; sleep 1.0; input keyevent 23'; }
+  corner; sleep 3.5
+  adb exec-out screencap -p > "$OUT/player-corner.png"
+  key DPAD_DOWN DPAD_RIGHT; sleep 1.5
+  adb exec-out screencap -p > "$OUT/player-corner-browse.png"
+  # (4 s without a key: the keys leave, the picture alone with its name and progress line)
+  sleep 4.5
+  adb exec-out screencap -p > "$OUT/player-corner-rest.png"
+  key MEDIA_PLAY_PAUSE; sleep 2.5
+  adb exec-out screencap -p > "$OUT/player-corner-full.png"
+  sleep 5
+  corner; sleep 3.5
+  hold_keys 4 1.2; sleep 1.5
+  adb exec-out screencap -p > "$OUT/player-corner-stopped.png"
+  adb logcat -d -s NeonMoments:I | grep "corner film" | tail -n 10 > "$OUT/corner-log.txt"
+  grep -q "playing in the corner" "$OUT/corner-log.txt" || echo "::warning::the player's In the corner button never put the film in the corner"
+  grep -q "corner film: full screen" "$OUT/corner-log.txt" || echo "::warning::Play/Pause never brought the corner film back full screen"
+  grep -q "stopped (Back held)" "$OUT/corner-log.txt" || echo "::warning::Back held never stopped the corner film"
+  grep -q "notice stopped at" "$OUT/corner-log.txt" || echo "::warning::the stopped corner film said nothing of where it stood"
+  key BACK; sleep 1
   adb reverse --remove tcp:8090 > /dev/null 2>&1
   kill "$SRV" 2> /dev/null
 else
@@ -1122,7 +1607,7 @@ fi
 key HOME; sleep 2
 fi
 
-if want c; then
+if want c || want m; then
 # The box is marked for the YouTube test hooks that change what plays or who is at a party (the
 # app ignores them on any other box: its YouTube screen is exported)
 adb shell setprop debug.neon.ci 1 > /dev/null 2>&1 || true
@@ -1140,6 +1625,7 @@ if [ -f ytstandin/standin.mp4 ]; then
   YTS=(--es standin http://localhost:8091/standin.mp4 --es standin_board http://localhost:8091/board.jpg
        --ei standin_each "$(cat ytstandin/each.txt)" --es standin_vtt http://localhost:8091/standin.vtt)
   [ -f ytstandin/short.mp4 ] && YTS+=(--es standin_short http://localhost:8091/short.mp4)
+  [ -f ytstandin/song.webm ] && YTS+=(--es standin_song http://localhost:8091/song.webm)
 else
   echo "::warning::no YouTube stand-in: the player shots show the cloud's problem page"
 fi
@@ -1148,15 +1634,81 @@ fi
 adb logcat -G 16M > /dev/null 2>&1 || true
 # Plain screencaps while something plays (a uiautomator dump waits for an idle screen that a playing
 # video never gives, up to 20 s, and the controls are gone by then)
-yshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+yshot() { step=$((step + 1)); timeout 30 adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; ycrash "$1"; yt_wire "$1"; true; }
+# (run 713: by the Explore step the box's adb link was new, the pids started low again, and every
+# song after it was "Can't play this song" with the stand-in's port gone; each shot now gives the
+# port back, starts the stand-in's server and the live log again if they stopped, and says so)
+yt_wire() {
+  local up
+  up=$(timeout 10 adb shell cut -d. -f1 /proc/uptime 2> /dev/null | tr -dc '0-9')
+  if [ -n "$up" ] && [ -n "${YT_UP:-}" ] && [ "$up" -lt "$YT_UP" ]; then
+    echo "::warning::the box started again by the YouTube step $1 (up ${up} s)"
+    # (and the test's own setting and the stand-in, kept only in the app's memory, given again,
+    # or the hooks and every video after it go quiet: function critic round 36)
+    timeout 10 adb shell setprop debug.neon.ci 1 > /dev/null 2>&1 || true
+    timeout 10 adb reverse tcp:8091 tcp:8091 > /dev/null 2>&1 || true
+    timeout 15 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1 || true
+    sleep 6
+  fi
+  [ -n "$up" ] && YT_UP=$up
+  [ -n "${YT_LIVE_PID:-}" ] && yt_live_on
+  [ -n "${YSRV:-}" ] || return 0
+  kill -0 "$YSRV" 2> /dev/null || { python3 "$(dirname "$0")/yt-serve.py" ytstandin 8091 > /dev/null 2>&1 & YSRV=$!; echo "the stand-in's server started again"; }
+  timeout 10 adb reverse --list 2> /dev/null | grep -q "tcp:8091" || { timeout 10 adb reverse tcp:8091 tcp:8091 > /dev/null 2>&1; echo "the stand-in's port given to the box again"; }
+}
+# (run 615: the Library closed the app, a later step's logcat -c wiped the crash, and the run went
+# green with a launcher shot; each YouTube shot now looks for a crash since the last one and fails)
+ycrash() {
+  local c
+  c=$(timeout 20 adb logcat -d -b crash 2>/dev/null | grep -A12 "Process: com.neontokyo.os" | head -n 30)
+  [ -z "$c" ] && return 0
+  printf '%s\n' "$c" > "$OUT/crash-$1.txt"
+  adb logcat -c -b crash > /dev/null 2>&1 || true
+  fail "the OS app crashed by the YouTube step $1: $(printf '%s' "$c" | grep -m2 -E 'Exception|Error' | tr '\n' ' ' | cut -c1-240)"
+}
+# The stand-in's plays are counted in a live log of the app's own tag, kept from here to the end of
+# the YouTube steps (run 687: even the 16 MB ring was full by the Shorts, so the count fell back,
+# and two waits ran out at forty slow dumps of the whole log each, nine minutes that took the part
+# past its forty; a live file never loses a line and is read at once)
+YT_LIVE="$OUT/.yt-live.log"
+adb logcat -T 1 -s NeonYouTube:I > "$YT_LIVE" 2> /dev/null & YT_LIVE_PID=$!
+# (and started again, adding on, should it have stopped)
+# (the ring's lines from while it was stopped go in first, and no line is written twice, so the
+# stand-in's plays are still counted once each)
+yt_live_on() {
+  kill -0 "$YT_LIVE_PID" 2> /dev/null && return 0
+  { cat "$YT_LIVE" 2> /dev/null; timeout 20 adb logcat -d -s NeonYouTube:I 2> /dev/null; } | awk '!seen[$0]++' > "$YT_LIVE.n" && mv "$YT_LIVE.n" "$YT_LIVE"
+  adb logcat -T 1 -s NeonYouTube:I 2> /dev/null | awk -v f="$YT_LIVE" 'BEGIN { while ((getline l < f) > 0) seen[l] = 1 } !seen[$0]++ { print; fflush() }' >> "$YT_LIVE" &
+  YT_LIVE_PID=$!
+  echo "the YouTube steps' live log started again"
+}
+yt_seen() { grep -c 'stand-in for' "$YT_LIVE" 2> /dev/null || true; }
+# (and the steps' own checks read it too, each at once where a dump of the ring took seconds)
+# (run 713: the live reader stopped after the Explore step and every check after it read an old
+# file; a stopped reader now adds a dump of the ring, each line once, in the order it came)
+yt_log() {
+  if kill -0 "$YT_LIVE_PID" 2> /dev/null; then cat "$YT_LIVE" 2> /dev/null || true; return 0; fi
+  { cat "$YT_LIVE" 2> /dev/null; timeout 20 adb logcat -d -s NeonYouTube:I 2> /dev/null; } | awk '!seen[$0]++' || true
+}
 # Waits until the stand-in plays the [n]th time (its log line), then a moment for the first frames
-standin_wait() { local i; for i in $(seq 1 40); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for')" -ge "$1" ] && { sleep "${2:-3}"; return 0; }; sleep 1; done; echo "::warning::the YouTube stand-in never played ($1)"; return 1; }
-ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
+standin_wait() { local i; yt_wire wait; for i in $(seq 1 40); do [ "$(yt_seen)" -ge "$1" ] && { sleep "${2:-3}"; return 0; }; sleep 1; done; echo "::warning::the YouTube stand-in never played ($1)"; return 1; }
+ytn=$(yt_seen)
 
+if want c; then
 # YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
 # while you browse (Back), then growing back (Up from the top of the page)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
-sleep 12
+sleep 6
+# ("Hold OK for more" once a card has been rested on, the first three visits: gap critic, 25 Dec)
+# (it stands in a card's own line: with a large card leading Home, one step down to the first row)
+# (the large card says it too, once: the row's card's own is the one after the step down)
+holdlead=0; hinted=0
+for i in $(seq 1 8); do yt_log | grep -qE "home leads with (Resume|Next|Live|New|Pick)" && { holdlead=1; hinted=$(yt_log | grep -c "hold hint shown" || true); key DPAD_DOWN; break; }; yt_log | grep -q "hold hint shown" && break; sleep 1; done
+for i in $(seq 1 14); do [ "$(yt_log | grep -c "hold hint shown" || true)" -gt "$hinted" ] && break; sleep 1; done
+sleep 1
+yshot yt-hold-hint
+yt_log | grep -q "hold hint shown" || echo "::warning::The first visit's hint about holding OK never showed"
+[ "$holdlead" = 1 ] && { key DPAD_UP; sleep 0.8; }
 record yt-motion 175
 key DPAD_DOWN
 quick DPAD_RIGHT DPAD_RIGHT
@@ -1165,17 +1717,23 @@ sleep 1.5
 adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot yt-card-menu
 # Home's row of what streams live now (YouTube's Live page in brief), after the Shorts
-adb logcat -d -s NeonYouTube:I | grep "live now:" | tail -n 1 > "$OUT/yt-live-now.txt" || true
+yt_log | grep "live now:" | tail -n 1 > "$OUT/yt-live-now.txt" || true
 grep -qE "live now: [1-9]" "$OUT/yt-live-now.txt" || echo "::warning::Home found nothing streaming live"
 key BACK; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
 if [ ${#YTS[@]} -gt 0 ]; then
   ytn=$((ytn + 1)); standin_wait "$ytn" 3
-  # the controls come up with the video, over it while it plays
+  # (the video opens as itself, with its name for a moment; a key brings the deck: gap critic, 25 Dec)
+  key DPAD_DOWN; sleep 0.8
   yshot yt-playing
   # left alone they go after five seconds: the video and nothing over it
   sleep 7
   yshot yt-clear
+  # the remote's own Play key on a playing video keeps it playing, only Play/Pause toggles (TV
+  # remotes over HDMI-CEC send them apart; function critic rounds 34 and 35)
+  rpb=$(yt_log | grep -c "remote play: kept playing" || true)
+  adb shell input keyevent 126; sleep 2
+  [ "$(yt_log | grep -c "remote play: kept playing" || true)" -gt "$rpb" ] || echo "::warning::The remote's Play key on a playing video did not keep it playing ($(yt_log | grep -E "remote (play|pause)" | tail -n 2 | tr '\n' ' ' | cut -c1-200))"
 else
   sleep 16
   for i in 1 2 3; do
@@ -1183,7 +1741,7 @@ else
     echo "YouTube did not answer, try $i"
     key DPAD_CENTER; sleep 16
   done
-  shot yt-playing
+  shot yt-playing; ycrash yt-playing
 fi
 # The emulator takes up to nine seconds a key, longer than the controls stay up: they are held up
 # (a CI hook) from here through the settings, so one step's presses meet the same controls
@@ -1191,12 +1749,15 @@ hold_controls() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActi
 hold_controls 40
 # Scrubbing: the first press shows the bar on its line, the next two scrub on, and the picture of
 # that moment (the storyboard) stands over the bar
-scrub_base=$(adb logcat -d -s YtPlayer:I | grep -c "scrub: picture at")
+# (counted from the device's own time before the keys, not from a count of the whole log: run
+# 633's log buffer turned over meanwhile, the count never grew by two, and the shot came 36 s on,
+# the picture long gone)
+scrub_t0=$(adb shell "date +'%m-%d %H:%M:%S.000'" 2>/dev/null | tr -d '\r')
 key DPAD_RIGHT; sleep 1.5
 quick DPAD_RIGHT DPAD_RIGHT
 # (the shot waits for the last press to land: the picture goes 2 s after it, and with keys taking
 # seconds here run 493's shot came after it had gone; looks critic round 10, m-74)
-for i in $(seq 1 24); do [ "$(adb logcat -d -s YtPlayer:I | grep -c "scrub: picture at")" -ge $((scrub_base + 2)) ] && break; sleep 0.5; done
+for i in $(seq 1 24); do [ "$(adb logcat -d -T "$scrub_t0" -s YtPlayer:I 2>/dev/null | grep -c "scrub: picture at")" -ge 2 ] && break; sleep 0.5; done
 sleep 0.4
 yshot yt-scrub
 # (run 395's shot had no picture over the bar: what the bar said it showed)
@@ -1208,10 +1769,23 @@ grep -q "went to the hidden feed" "$OUT/yt-scrub.txt" && echo "::warning::A key 
 grep -q "scrub: picture at" "$OUT/yt-scrub.txt" || echo "::warning::Scrubbing showed no picture over the bar ($(tr '\n' ' ' < "$OUT/yt-scrub.txt" | cut -c1-200))"
 sleep 2.5
 if [ ${#YTS[@]} -gt 0 ]; then
-  # The remote's subtitles button opens the subtitles; English on, then the controls go and the
+  # The remote's subtitles button held opens the subtitles (a tap turns them on or off; run 766's
+  # taps walked the settings steps on to the next video); English on, then the controls go and the
   # words run over the video
-  adb shell input keyevent 175; sleep 2
+  adb shell input keyevent --longpress 175; sleep 2
   yshot yt-captions
+  # (run 548 met "Can't play" here: what the player said, kept)
+  adb logcat -d -s NeonYouTube:W NeonYouTube:I | grep -E "player error|captions stopped|stopped \(|problem |sound failed" | tail -n 6 > "$OUT/yt-player-errors.txt" 2>&1 || true
+  # (run 601 lost its video here and every settings shot after it showed the problem page: the
+  # video is opened again and the step taken again, said as a warning; function critic round 18)
+  if screen_has "play this video" || screen_has "stopped playing"; then
+    echo "::warning::The player stood on its problem page at the captions step: the video opened again ($(tail -n 2 "$OUT/yt-player-errors.txt" | tr '\n' ' ' | cut -c1-200))"
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
+    ytn=$((ytn + 1)); standin_wait "$ytn" 4
+    hold_controls 40
+    adb shell input keyevent --longpress 175; sleep 2
+    step=$((step - 1)); yshot yt-captions
+  fi
   key DPAD_DOWN; key DPAD_CENTER; sleep 1.5
   # (back on the CC button: one to the right is the gear, its settings, the quality list)
   key DPAD_RIGHT DPAD_CENTER; sleep 1.5
@@ -1224,19 +1798,36 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # The words' size, under the subtitles' own panel: one step up (Large) shows over the video as it
   # is picked, then at rest; three more steps go round to the standard size again
   capsize() {
-    adb shell input keyevent 175; sleep 2
-    if ! screen_has "Text size"; then adb shell input keyevent 175; sleep 2; fi
+    adb shell input keyevent --longpress 175; sleep 2
+    if ! screen_has "Text size"; then adb shell input keyevent --longpress 175; sleep 2; fi
     key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN
   }
+  # (counted from here, the size lines alone: the sample's own "caption size sample" lines and a
+  # tail of four cut the Large step off; function critic round 37)
+  csb=$(yt_log | grep -cE "caption size (Small|Standard|Large|Larger|Largest|Huge)" || true)
   capsize; key DPAD_CENTER; sleep 1.5
   yshot yt-caption-size
   key BACK; sleep 7
   yshot yt-subtitles-large
   capsize; key DPAD_CENTER DPAD_CENTER DPAD_CENTER; sleep 1
   key BACK; sleep 2
-  adb logcat -d -s NeonYouTube:I | grep -E "caption size" | tail -n 4 > "$OUT/yt-caption-size.txt" 2>&1 || true
+  yt_log | grep -E "caption size (Small|Standard|Large|Larger|Largest|Huge)" | tail -n "+$(( ${csb:-0} + 1 ))" > "$OUT/yt-caption-size.txt" 2>&1 || true
   grep -q "caption size Large" "$OUT/yt-caption-size.txt" || echo "::warning::The subtitles' Text size row did not step to Large"
   grep -q "caption size Standard" "$OUT/yt-caption-size.txt" || echo "::warning::The subtitles' size did not go round to Standard again"
+  # (OK on the subtitles' button turns them off and on again in the same language; the panel is
+  # opened with the remote's key and closed with Back, which leaves the focus on the button)
+  hold_controls 40
+  adb shell input keyevent --longpress 175; sleep 2; key BACK; sleep 1.5
+  key DPAD_CENTER; sleep 1.5; key DPAD_CENTER; sleep 1.5
+  yshot yt-captions-on
+  hold_controls 0
+  yt_log | grep -E "note: .*[Cc]aptions" | tail -n 2 > "$OUT/yt-caption-toggle.txt" 2>&1 || true
+  { grep -q "note: Captions off" "$OUT/yt-caption-toggle.txt" && grep -q "note: English captions" "$OUT/yt-caption-toggle.txt"; } || echo "::warning::OK on the subtitles' button did not turn them off and on ($(tr '\n' ' ' < "$OUT/yt-caption-toggle.txt" | cut -c1-160))"
+  # (run 591's slower walk let the video run out during the comments step: its countdown came
+  # and went there, and the countdown step later had nothing to count down. Back near the start
+  # here, so the panels below and the end's countdown all come over the same playing video)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 200000 > /dev/null 2>&1
+  sleep 1.5
   # Stats for nerds (the gear's last row; handed over here as the rows differ per video): what
   # plays, the decoders, the TV's mode and the frame rate measured from the frames
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez stats true > /dev/null 2>&1
@@ -1262,15 +1853,22 @@ if [ ${#YTS[@]} -gt 0 ]; then
   yshot yt-comments
   key BACK BACK; sleep 1
   key BACK; sleep 1.5
+  # Share (More's row): the link as a QR a phone opens, and a switch to start where the TV is
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es player_menu share > /dev/null 2>&1
+  sleep 2.5
+  yshot yt-share
+  adb logcat -d -s YtPlayer:I | grep -q "share: link for" || echo "::warning::The player's Share panel did not open (test hook)"
+  key BACK BACK; sleep 1
+  key BACK; sleep 1.5
   # SponsorBlock's offered kinds (intros, recaps, credits): a "Skip intro" pill on the picture, a
   # key shows the deck with "Skip intro" in focus, OK skips it (the stand-in gets an intro by hook)
   # (the hook grows the video in the corner back first; the deck that comes with it goes by
   # itself after 5 s, then the pill shows)
-  sk_base=$(adb logcat -d -s NeonYouTube:I | grep -c "offering to skip" || true)
+  sk_base=$(yt_log | grep -c "offering to skip" || true)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es sb_ask intro > /dev/null 2>&1
   sleep 6
   # (the shot waits for the offer itself: run 527's came 13 s after the hook, past the shots)
-  for i in $(seq 1 15); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "offering to skip" || true)" -gt "$sk_base" ] && break; sleep 1; done
+  for i in $(seq 1 15); do [ "$(yt_log | grep -c "offering to skip" || true)" -gt "$sk_base" ] && break; sleep 1; done
   sleep 6
   yshot yt-skip-intro
   # (the deck held up between the two presses: with a key taking up to 9 s here, the deck had gone
@@ -1281,28 +1879,44 @@ if [ ${#YTS[@]} -gt 0 ]; then
   key DPAD_CENTER
   # (the emulator can take seconds per key: the shot waits for the skip itself, not a set time;
   # looks critic round 10 read run 493's "done" shot as a skip that never fired, m-87)
-  for i in $(seq 1 14); do adb logcat -d -s NeonYouTube:I | grep -q "when asked" && break; sleep 1; done
+  for i in $(seq 1 14); do yt_log | grep -q "when asked" && break; sleep 1; done
   sleep 1.2
   yshot yt-skip-intro-done
   hold_controls 0
-  adb logcat -d -s NeonYouTube:I | grep -E "segment|offering|when asked" | tail -n 6 > "$OUT/yt-skip-intro.txt" 2>&1 || true
+  yt_log | grep -E "segment|offering|when asked" | tail -n 6 > "$OUT/yt-skip-intro.txt" 2>&1 || true
   # (the deck goes by itself, as it was before)
   sleep 6
-  { adb logcat -d -s NeonYouTube:I | grep -E "stand-in|speed|quality|frame rate|sound|picture" | tail -n 14
+  { yt_log | grep -E "stand-in|speed|quality|frame rate|sound|picture" | tail -n 14
     adb logcat -d -s NeonMode:I | tail -n 4; } > "$OUT/yt-standin.txt" 2>&1 || true
   # An upcoming live stream (hook): its card says when it starts and counts down; Check now asks
   # again (the stand-in then plays on, as a stream that has begun)
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei upcoming_in 135 > /dev/null 2>&1
   sleep 4
   yshot yt-upcoming
-  adb logcat -d -s NeonYouTube:I | grep -E "upcoming" | tail -n 4 > "$OUT/yt-upcoming.txt" 2>&1 || true
+  yt_log | grep -E "upcoming" | tail -n 4 > "$OUT/yt-upcoming.txt" 2>&1 || true
   grep -q "test card" "$OUT/yt-upcoming.txt" || echo "::warning::the upcoming stream's card never showed"
+  # (Remind me comes first and has the focus since round 25: one Right to Check now, never a
+  # reminder set, which left run 658 on this page through the corner-video steps)
+  key DPAD_RIGHT; sleep 0.8
   key DPAD_CENTER; sleep 6
 fi
 sleep 2
+# (held part of the way there for a picture; the same surface all the way to the corner and back:
+# the decoder is never given another one, gap critic 2's eighth move)
+pic_base=$(yt_log | grep -c "picture: a surface" || true)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei corner_hold 45 > /dev/null 2>&1; sleep 1
 key BACK
+for i in $(seq 1 12); do adb logcat -d -s YtPlayer:I | grep -q "mini: held at" && break; sleep 0.5; done
+sleep 1.5
+yshot yt-mini-on-its-way
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei corner_hold 100 > /dev/null 2>&1
 sleep 2.5
+# (the focus comes back to a card, under which the corner video tucks small at once: run 591's
+# three corner shots were all the tucked one. One Up to the sort chips, off the cards, lets it out
+# with its name on its pool; Down goes back to the card)
+key DPAD_UP; sleep 2.5
 yshot yt-mini
+key DPAD_DOWN; sleep 1
 quick DPAD_RIGHT DPAD_DOWN DPAD_RIGHT
 sleep 2
 yshot yt-mini-browse
@@ -1313,18 +1927,38 @@ sleep 2
 yshot yt-mini-tucked
 adb logcat -d -s YtPlayer:I | grep -E "mini: (tucked|out again)" | tail -n 4 > "$OUT/yt-mini.txt" 2>&1 || true
 grep -q "tucked" "$OUT/yt-mini.txt" || echo "::warning::the corner video never tucked out of a focused card's way"
-key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP
+# (Up until the page's top, where Up brings the whole player back: run 548's six Ups, sent while
+# the slow emulator still worked through the keys before them, left it in the corner over Home,
+# and every player step after it was shot over Home)
+sleep 4
+grow_base=$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")
+for i in $(seq 1 14); do
+  [ "$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")" -gt "$grow_base" ] && break
+  key DPAD_UP; sleep 1.5
+  # (run 766 sent all fourteen before it grew: what took them, in a picture)
+  [ "$i" = 8 ] && yshot yt-up-stuck
+done
+[ "$(adb logcat -d -s YtPlayer:I | grep -c "mini: grows back")" -gt "$grow_base" ] || echo "::warning::Up never brought the corner video back to the whole screen"
 sleep 3
 yshot yt-grown
+pic_now=$(yt_log | grep -c "picture: a surface" || true)
+[ "${pic_base:-0}" -gt 0 ] && [ "${pic_now:-0}" -eq "${pic_base:-0}" ] || echo "::warning::The video got another surface on its way to the corner and back (${pic_base:-0} then ${pic_now:-0})"
+# (back near the start again: run 598's walk reached the browse step with the stand-in at its end,
+# "3:42 / 3:42" under Now playing and the next video loading in the deep shot)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 200000 > /dev/null 2>&1
+sleep 1.5
 # More videos while it plays (Adrian 2026-12-19): Down past the controls, the video glides into a
 # frame at the top right and the rows to browse come under it; further down the frame grows smaller
 hold_controls 40
+# (counted from here: the whole log's grep passed on a line from an earlier step, and run 596's
+# browse shots showed no rows; function critic round 17)
+brb=$(adb logcat -d -s YtPlayer:I | grep -c "browse: more videos" || true)
 for i in 1 2 3 4 5; do
-  adb logcat -d -s YtPlayer:I | grep -q "browse: more videos" && break
+  [ "$(adb logcat -d -s YtPlayer:I | grep -c "browse: more videos" || true)" -gt "${brb:-0}" ] && break
   key DPAD_DOWN; sleep 1.2
 done
 sleep 2.5
-adb logcat -d -s YtPlayer:I | grep -q "browse: more videos" || echo "::warning::Down from the player's controls never opened the rows to browse"
+[ "$(adb logcat -d -s YtPlayer:I | grep -c "browse: more videos" || true)" -gt "${brb:-0}" ] || echo "::warning::Down from the player's controls never opened the rows to browse"
 yshot yt-browse
 key DPAD_DOWN; sleep 2.5
 yshot yt-browse-deep
@@ -1337,49 +1971,207 @@ if [ ${#YTS[@]} -gt 0 ]; then
   # YouTube's end card does (OK plays it now; else it starts as the video ends)
   # (the card takes no keys and steps aside while the deck shows: no key here, the deck fades after
   # 5 s and the card shows; the video then runs out and the next one plays by itself)
-  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
   # (run 381's shot came a second before the card, which shows at ten seconds left; run 517's
-  # hook landed late and the shot caught the deck at 11 s left: the shot waits for the card itself)
-  cd_base=$(adb logcat -d -s NeonYouTube:I | grep -c "over the video's end")
-  sleep 6
-  for i in $(seq 1 20); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "over the video's end")" -gt "$cd_base" ] && break; sleep 1; done
-  sleep 2.5
+  # hook landed late and the shot caught the deck at 11 s left: the shot waits for the card itself.
+  # Run 557 waited by dumping the whole 16 MB log each second, so slowly that the next video was
+  # already playing when the shot came: the card is now waited for in a live log of new lines only)
+  cd_log="$OUT/.countdown-live.log"
+  adb logcat -T 1 -s NeonYouTube:I > "$cd_log" 2> /dev/null &
+  cd_pid=$!
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
+  # (20 s, as the second try waits: the card comes at ten seconds left of the 19 left, and the slow
+  # emulator's seek took the rest of a 12 s wait in runs 636 and 638, which then fell back)
+  for i in $(seq 1 40); do grep -q "over the video's end" "$cd_log" 2> /dev/null && break; sleep 0.5; done
+  # (nothing counted down: the video playing by now is one with no Up next or under a minute;
+  # the walk's own video again, from its start, then its end)
+  if ! grep -q "over the video's end" "$cd_log" 2> /dev/null; then
+    echo "::warning::no countdown over the end of what played: the walk's video again"
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video dQw4w9WgXcQ --es title "'Rick Astley - Never Gonna Give You Up (Official Video)'" --es channel "'Rick Astley'" > /dev/null 2>&1
+    ytn=$((ytn + 1)); standin_wait "$ytn" 6
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 19000 > /dev/null 2>&1
+    for i in $(seq 1 40); do grep -q "over the video's end" "$cd_log" 2> /dev/null && break; sleep 0.5; done
+  fi
+  sleep 1.5
   yshot yt-countdown
-  adb logcat -d -s NeonYouTube:I | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
-  sleep 12
+  # (the deck goes after five seconds and the card stands alone over the video's end: looks critic
+  # round 15 never saw the card itself, only the deck's line)
+  # (run 593's card shot came after the whole log was searched and five seconds more, ten in all,
+  # and caught the next video already playing: the search waits until after the shots)
+  sleep 2.5
+  yshot yt-countdown-card
+  kill "$cd_pid" 2> /dev/null || true
+  rm -f "$cd_log"
+  sleep 7
   yshot yt-countdown-next
-  adb logcat -d -s NeonYouTube:I | grep -E "card menu|up next|comments|playlists|skip undone|start: " | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
+  yt_log | grep -q "over the video's end" || echo "::warning::The next video did not count down over the video's last seconds"
+  # (what the countdown had to go on: run 563's video ended on Play with an empty Up next)
+  adb logcat -d -s NeonYouTube:I YtEngine:W | grep -E "up next|details of|No metadata" | tail -n 8 > "$OUT/yt-countdown.txt" 2>&1 || true
+  yt_log | grep -E "card menu|up next|comments|playlists|skip undone|start: " | tail -n 10 > "$OUT/yt-actions.txt" 2>&1 || true
+  # The end card (function critic round 31: no step met it): Autoplay off, the video now playing run
+  # to its end, the card over its last frame; the remote's Play plays it again, Autoplay back on
+  ecb=$(yt_log | grep -c "end card: " || true)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez autoplay false --ez seek_end true --ei seek_left 6000 > /dev/null 2>&1
+  for i in $(seq 1 30); do [ "$(yt_log | grep -c "end card: " || true)" -gt "${ecb:-0}" ] && break; sleep 1; done
+  sleep 2
+  yshot yt-end-card
+  # (the next video as a small card of its own, its still, channel and length: looks critic round 38)
+  if screen_has "Up next" && ! yt_log | grep -q "end card: next video shown with its still"; then echo "::warning::The end card named a next video without its still"; fi
+  yt_log | grep "end card: next video shown" | tail -n 1 || true
+  # (the page's cards under the next video: Down to them, Up back to the buttons)
+  if yt_log | grep "end card: next video shown" | tail -n 1 | grep -qE "[1-5] more under it"; then
+    key DPAD_DOWN; sleep 1.5
+    yshot yt-end-cards
+    key DPAD_UP; sleep 0.8
+  fi
+  if [ "$(yt_log | grep -c "end card: " || true)" -gt "${ecb:-0}" ]; then
+    # (the chip in focus is what Play presses: one step right to Play again and back to Play now, and
+    # Play plays what that chip offers; function critic round 36)
+    epb=$(yt_log | grep -c "end card: Play pressed the chip in focus" || true)
+    eplb=$(yt_log | grep -cE "end card: (playing|.* played again)" || true)
+    epn=$(yt_log | grep -c "end card: playing " || true)
+    epa=$(yt_log | grep -c "end card: .* played again" || true)
+    epm=$(yt_log | grep -c 'end card: Play on the "More videos" chip' || true)
+    key DPAD_RIGHT; sleep 0.8
+    if yt_log | grep -q "end card: next video shown with its still"; then key DPAD_LEFT; sleep 0.8; fi
+    key MEDIA_PLAY; sleep 2.5
+    [ "$(yt_log | grep -c "end card: Play pressed the chip in focus" || true)" -gt "$epb" ] || echo "::warning::The remote's Play on the end card did not press the chip in focus"
+    yt_log | grep 'end card: Play on the ' | tail -n 1 || true
+    # (with no next video the card has no Play now: one step right is More videos, and Play opening
+    # more videos is right there; run 724 warned "played nothing" for it)
+    if [ "$(yt_log | grep -c 'end card: Play on the "More videos" chip' || true)" -gt "${epm:-0}" ]; then
+      echo "end card: no next video named, so one step right was More videos and Play opened them"
+    else
+    # (counted from before the press: any old "played again" line passed it; function critic round 37)
+    [ "$(yt_log | grep -cE "end card: (playing|.* played again)" || true)" -gt "${eplb:-0}" ] || echo "::warning::The remote's Play on the end card played nothing"
+    fi
+    # (with a next video named, the first button is Play now: Play must start that video, never play
+    # the ended one again; function critic round 39 found a stale chip action passing the check above)
+    if yt_log | grep -q "end card: next video shown with its still"; then
+      { [ "$(yt_log | grep -c "end card: playing " || true)" -gt "${epn:-0}" ] && [ "$(yt_log | grep -c "end card: .* played again" || true)" -le "${epa:-0}" ]; } || echo "::warning::The remote's Play on the end card's Play now did not start the next video"
+    fi
+  else
+    echo "::warning::No end card over a video that ended with Autoplay off"
+  fi
+  yt_log | grep -E "end card: |autoplay (on|off)" | tail -n 6 > "$OUT/yt-end-card.txt" 2>&1 || true
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez autoplay true > /dev/null 2>&1
 fi
 record_end yt-motion
 
+# A series: an episode opened by its link alone is followed by the next one, found among its
+# channel's own videos, and the countdown says so (gap critic, 25 Dec). A numbered public course.
+if [ ${#YTS[@]} -gt 0 ]; then
+  ytn=$(yt_seen)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video O5nskjZ_GoI --es title "'Early Computing: Crash Course Computer Science #1'" --es channel "'CrashCourse'" > /dev/null 2>&1
+  standin_wait "$((ytn + 1))" 8
+  for i in $(seq 1 12); do yt_log | grep -qE "series: [0-9]+ episodes" && break; sleep 1; done
+  # (long enough to be in this TV's history: half a minute really played)
+  sleep 14
+  srb=$(yt_log | grep -c "over the video's end" || true)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 17000 > /dev/null 2>&1
+  for i in $(seq 1 40); do [ "$(yt_log | grep -c "over the video's end" || true)" -gt "${srb:-0}" ] && break; sleep 0.5; done
+  sleep 4
+  yshot yt-series-next
+  sleep 6
+  yt_log | grep -E "series: " | tail -n 5 > "$OUT/yt-series.txt" 2>&1 || true
+  # (found among the channel's videos, or in the video's own list, which says so as it ends)
+  grep -qE "series: ([1-9][0-9]* episodes|[^ ]+ is next in Continue watching)" "$OUT/yt-series.txt" || echo "::warning::An episode's next one was not found ($(tr '\n' ' ' < "$OUT/yt-series.txt" | cut -c1-200))"
+  # (and from the second episode back to the first, as the player's More offers it)
+  sleep 6
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez from_first true > /dev/null 2>&1
+  for i in $(seq 1 14); do yt_log | grep -q "series: the first of" && break; sleep 1; done
+  yt_log | grep -E "series: the first of" | tail -n 2 >> "$OUT/yt-series.txt" 2>&1 || true
+  grep -qE "series: the first of [^ ]+ is O5nskjZ_GoI" "$OUT/yt-series.txt" || echo "::warning::The first episode was not found from a later one ($(tail -n 1 "$OUT/yt-series.txt" | cut -c1-200))"
+  # (and the show's own page from the player's More: every episode in order, the one to go on with
+  # in focus, then Home with the show as one card and what goes with what was watched; gap critic 2)
+  sleep 5
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez show_page true > /dev/null 2>&1
+  for i in $(seq 1 25); do yt_log | grep -q "show: [0-9]* episodes" && break; sleep 1; done
+  sleep 3
+  yshot yt-show-page
+  key DPAD_DOWN; key DPAD_DOWN; sleep 2
+  yshot yt-show-page-down
+  # (an episode's menu there: seen, and everything up to here seen; function critic round 46)
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 2
+  yshot yt-show-page-menu
+  yt_log | grep "card menu rows: " | tail -n 1 | grep -qi "watched" || echo "::warning::An episode's menu on its show's page offered no way to say it was seen ($(yt_log | grep "card menu rows: " | tail -n 1 | cut -c1-200))"
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  sleep 9
+  bwb=$(yt_log | grep -c "because you watched: " || true)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez show_one true > /dev/null 2>&1
+  sleep 6
+  # (the videos' own suggestions are asked of YouTube: a slow test machine had no answer yet; run 778)
+  for i in $(seq 1 35); do [ "$(yt_log | grep -c "because you watched: " || true)" -gt "${bwb:-0}" ] && break; sleep 1; done
+  # (one row down at a time: whether Continue watching stands over them differs from run to run)
+  key DPAD_DOWN; sleep 2
+  yshot yt-home-rows-1
+  key DPAD_DOWN; sleep 2
+  yshot yt-home-rows-2
+  key DPAD_DOWN; sleep 2
+  yshot yt-home-rows-3
+  yt_log | grep -E "show: |your series: |because you watched: |home leads with" | tail -n 12 > "$OUT/yt-shows.txt" 2>&1 || true
+  grep -qE "show: ([5-9]|[1-9][0-9]+) episodes" "$OUT/yt-shows.txt" || echo "::warning::A show's page found fewer than five of its episodes ($(grep "show: " "$OUT/yt-shows.txt" | tail -n 1 | cut -c1-160))"
+  grep -qE "your series: [1-9]" "$OUT/yt-shows.txt" || echo "::warning::A show begun and seen to an episode's end is not among Your series"
+  # (YouTube's own suggestions may hold nothing about the same: no row then, on purpose)
+  grep -qE "because you watched: ([1-9]|.*too few fit)" "$OUT/yt-shows.txt" || echo "::warning::Home has no row from what was watched ($(grep "because you" "$OUT/yt-shows.txt" | tail -n 1 | cut -c1-160))"
+  # (Play with nothing playing starts the card in focus; held, with nothing in focus asked for, what
+  # one was in the middle of goes on; function critic round 46: it did nothing at all)
+  key MEDIA_PLAY_PAUSE; sleep 8
+  yshot yt-play-key-card
+  yt_log | grep -q "play key: the card in focus starts" || echo "::warning::Play with nothing playing did not start the card in focus"
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  sleep 9
+  adb shell input keyevent --longpress MEDIA_PLAY_PAUSE; sleep 8
+  yshot yt-play-key-held
+  yt_log | grep -q "play key (held): goes on with" || echo "::warning::Play held with nothing playing did not go on with what was begun"
+  key BACK; sleep 1
+fi
+
 # Shorts (step 5): three as a row of them plays them, the upright stand-in looping in the middle,
 # the Short's words beside it; Down goes to the next one
-ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
+ytn=$(yt_seen)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es shorts "'jNQXAC9IVRw|9bZkp7q19f0|kJQP7kiw5Fk'" > /dev/null 2>&1
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else sleep 12; fi
 yshot yt-shorts
+# (the band part of the way between two of them, held for the shot; the next one's streams asked for
+# while the first plays: gap critic 2's seventh move)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei band_hold 45 --ez warm_test true > /dev/null 2>&1; sleep 1.5
 key DPAD_DOWN
+for i in $(seq 1 30); do yt_log | grep -q "shorts: band held at" && break; sleep 0.4; done
+sleep 0.4
+yshot yt-shorts-band
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei band_hold 100 --ez warm_test false > /dev/null 2>&1
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else sleep 10; fi
 yshot yt-shorts-next
 key BACK; sleep 1.5
-adb logcat -d -s NeonYouTube:I | grep -E "shorts" | tail -n 8 > "$OUT/yt-shorts.txt" 2>&1 || true
+yt_log | grep -E "shorts" | tail -n 12 > "$OUT/yt-shorts.txt" 2>&1 || true
+grep -q "shorts: band held at" "$OUT/yt-shorts.txt" || echo "::warning::Down on a Short did not turn the band ($(tr '\n' ' ' < "$OUT/yt-shorts.txt" | cut -c1-200))"
+grep -q "asks for the next one's streams" "$OUT/yt-shorts.txt" || echo "::warning::The next Short's streams were not asked for ahead"
 
 # A live video's chat (step 5): a 24/7 live stream's page and chat are YouTube's own (the stand-in
 # plays in place of its picture); the chat floats at the right, each line on a pool of its own
-ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
+ytn=$(yt_seen)
 # (the stream is found by a search for what is live now: a fixed id stops being live when its
 # stream is restarted, as jfKfPfyJRdk had by run 306, and then has no chat)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es live_search "'lofi hip hop radio'" > /dev/null 2>&1
 # (run 395's search answered only after 30 s and its stream then opened over the channel's page:
 # waited for here, up to 50 s)
 for i in $(seq 1 25); do
-  adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q 'live search "lofi hip hop radio"' && break
+  yt_log | grep -q 'live search "lofi hip hop radio"' && break
   sleep 2
 done
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 20; else sleep 22; fi
 sleep 4
 yshot yt-live-chat
-adb logcat -d -s NeonYouTube:I | grep -E "live search|live chat" | tail -n 6 > "$OUT/yt-live-chat.txt" 2>&1 || true
+yt_log | grep -E "live search|live chat" | tail -n 6 > "$OUT/yt-live-chat.txt" 2>&1 || true
+# (the chat in its own column beside the picture, the deck under both; then over the picture, as
+# More's "Chat's place" has it: gap critic, 25 Dec)
+adb logcat -d -s YtPlayer:I | grep -q "chat: beside the picture" || echo "::warning::The live chat did not stand beside the picture"
+key DPAD_DOWN; sleep 1.5
+yshot yt-live-chat-deck
+sleep 6
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat_over true > /dev/null 2>&1; sleep 3
+yshot yt-live-chat-over
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat_over false > /dev/null 2>&1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez chat false > /dev/null 2>&1
 key BACK; sleep 1.5
 # A channel's page: its head (picture, name, subscribers, Play all, Shuffle, Subscribe), then its rows
@@ -1387,7 +2179,7 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_chan
 # (its rows, up to 60 s: run 395's came after the shots, and its search had nothing to search;
 # the page asks again once after 15 s and then waits 30 s)
 for i in $(seq 1 30); do
-  adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q "channel Rick Astley: " && break
+  yt_log | grep -q "channel Rick Astley: " && break
   sleep 2
 done
 sleep 2
@@ -1395,10 +2187,10 @@ yshot yt-channel
 # Its videos sorted as YouTube's page offers (Latest, Popular, Oldest: chips under the head):
 # Popular takes the Videos row's place (only with the chips there: else Down is the rows)
 sorts=0
-if adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -E "channel UCuAXFkgsw1L7xaCfnd5JJOw: sorts" | tail -n 1 | grep -qv "sorts none"; then
+if yt_log | grep -E "channel UCuAXFkgsw1L7xaCfnd5JJOw: sorts" | tail -n 1 | grep -qv "sorts none"; then
   sorts=1
   key DPAD_DOWN; key DPAD_RIGHT DPAD_CENTER
-  for i in $(seq 1 8); do adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -q "sorted by" && break; sleep 1.5; done
+  for i in $(seq 1 8); do yt_log | grep -q "sorted by" && break; sleep 1.5; done
   sleep 2
   yshot yt-channel-sorted
 fi
@@ -1409,22 +2201,26 @@ yshot yt-channel-down
 key DPAD_UP; sleep 1
 [ "$sorts" = 1 ] && { key DPAD_UP; sleep 1; }
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
-adb shell input text "never"; sleep 6
+timeout 20 adb shell input text "never"; sleep 6
 yshot yt-channel-search
 key BACK; sleep 1.5
-adb logcat -d -s NeonYouTube:I | grep -E "channel" | tail -n 8 > "$OUT/yt-channel.txt" 2>&1 || true
+yt_log | grep -E "channel" | tail -n 8 > "$OUT/yt-channel.txt" 2>&1 || true
 grep -qE "channel search .*never.*: [1-9]" "$OUT/yt-channel.txt" || echo "::warning::A channel's own search found none of its videos"
 grep -qE "sorted by .*: [1-9]" "$OUT/yt-channel.txt" || echo "::warning::A channel's videos did not sort ($(grep -E "sorts|sorted" "$OUT/yt-channel.txt" | tail -n 2 | tr '\n' ' ' | cut -c1-200))"
+# (the channel's banner over its head, from YouTube's web client: looks critic round 25)
+adb logcat -d -s NeonYtMusic:I | grep -E "channel UC.*banner" | tail -n 2 >> "$OUT/yt-channel.txt" 2>&1 || true
+grep -qE "channel UC.*: banner" "$OUT/yt-channel.txt" || echo "::warning::The channel's banner never came ($(grep -E "banner" "$OUT/yt-channel.txt" | tail -n 1 | cut -c1-160))"
 key BACK; sleep 1.5
 # Search with its filters (step 5): the chips over the results, All and then Live (started afresh,
 # so no player or page stands over the search)
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'city pop'" > /dev/null 2>&1
 sleep 10
 yshot yt-search
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'lofi|Live'" > /dev/null 2>&1
+# (two chips mixed: live streams, the most watched first; function critic round 11 could pick one only)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'lofi|Live+Most viewed'" > /dev/null 2>&1
 sleep 7
 yshot yt-search-live
-adb logcat -d -s NeonYouTube:I | grep -E "search \"" | tail -n 4 > "$OUT/yt-search.txt" 2>&1 || true
+yt_log | grep -E "search \"" | tail -n 4 > "$OUT/yt-search.txt" 2>&1 || true
 # YouTube Music's own chips on a music search (function critic round 7: YouTube's video filters
 # stood over it): Albums alone, as its chip lists them
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'queen|Albums|music'" > /dev/null 2>&1
@@ -1434,9 +2230,76 @@ adb logcat -d -s NeonYtMusic:I | grep -E "search 'queen' \(Albums\)" | tail -n 1
 if ! grep -qE "\(Albums\): [1-9]" "$OUT/yt-search.txt"; then echo "::warning::YouTube Music's Albums chip found no albums"; fi
 # Shorts in the menu down the left (started afresh on Home): the menu opens on Home, Down is
 # Shorts, OK goes straight into the Shorts player as YouTube's TV app does
+# (and the restart opens on Home as it last looked, read from the disk, before YouTube has answered:
+# gap critic, 25 Dec found every cold start on empty cards)
+menusaid=$(yt_log | grep -cE "menu: (open|shut)" || true)
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
-ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
-sleep 12
+ytn=$(yt_seen)
+sleep 2.5
+yshot yt-home-from-disk
+sleep 9
+yt_log | grep -E "from disk: |kept on disk: " | tail -n 12 > "$OUT/yt-from-disk.txt" 2>&1 || true
+grep -qE "home from disk: [1-9]" "$OUT/yt-from-disk.txt" || echo "::warning::Home did not open on its last look after a restart ($(tr '\n' ' ' < "$OUT/yt-from-disk.txt" | cut -c1-200))"
+# What Home leads with, large at its top, and "Play something" beside it: an evening dealt from the
+# page, one video after another (gap critic, 25 Dec: a grid of equal cards gave no answer to "what now?")
+yshot yt-home-lead
+# (of this start only: run 776 read the word the one before it left)
+yt_log | grep -E "menu: (open|shut)" | tail -n "+$((menusaid + 1))" | tail -n 1 | grep -q "menu: open" && echo "::warning::The menu lay open over Home after the start, the focus in the page"
+# (a card rested on plays YouTube's own few seconds of it: gap critic, 25 Dec)
+key DPAD_DOWN; sleep 6
+yshot yt-preview
+yt_log | grep "preview: " | tail -n 4 > "$OUT/yt-preview.txt" 2>&1 || true
+grep -q "preview: .* moves" "$OUT/yt-preview.txt" || echo "::warning::A card rested on for six seconds played no preview ($(tr '\n' ' ' < "$OUT/yt-preview.txt" | cut -c1-160))"
+key DPAD_UP; sleep 1
+key DPAD_RIGHT; sleep 1
+yshot yt-home-something
+# (three of the evening on the table first, three others with Deal again: critic, 26 Dec, round 2)
+key DPAD_CENTER; sleep 4
+yshot yt-hand
+key DPAD_DOWN; sleep 0.8; key DPAD_CENTER; sleep 3
+yshot yt-hand-again
+key DPAD_UP; sleep 0.8
+# (the opening's words held for the slow emulator's shot: they carry "Play something, 1 of 15")
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei opening_hold 20 > /dev/null 2>&1; sleep 1
+key DPAD_CENTER
+if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 4; else sleep 12; fi
+yshot yt-play-something
+# (long enough into it to be begun, its place written down at 35 s: Home then offers to go on with the evening)
+sleep 34
+yt_log | grep -E "home leads with|play something: " | tail -n 6 > "$OUT/yt-lead.txt" 2>&1 || true
+grep -qE "home leads with (Resume|Next|Live|New|Pick)" "$OUT/yt-lead.txt" || echo "::warning::Nothing led YouTube's Home"
+grep -qE "play something: [0-9]+ videos dealt" "$OUT/yt-lead.txt" || echo "::warning::Play something dealt no videos"
+grep -qE "play something: [^ ]+ picked" "$OUT/yt-lead.txt" || echo "::warning::None of the three videos dealt was played ($(tail -n 2 "$OUT/yt-lead.txt" | tr '\n' ' ' | cut -c1-200))"
+# A card rested on asks for its video's streams; picked, its picture grows into the player (held
+# part of the way for the shot), and the video opens as itself with its name over it, no panel of
+# buttons until a key asks (gap critic, 25 Dec)
+if [ ${#YTS[@]} -gt 0 ]; then
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  ytn=$(yt_seen)
+  sleep 9
+  # (the evening dealt a moment ago, kept over the restart: "Go on: 1 of 15"; function critic round 45)
+  yshot yt-home-go-on
+  yt_log | grep -q "evening: goes on with" || echo "::warning::Home did not offer to go on with the evening Play something dealt"
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 40 --ei opening_hold 25 --ez warm_test true > /dev/null 2>&1; sleep 1.5
+  key DPAD_DOWN; sleep 4
+  key DPAD_CENTER
+  for i in $(seq 1 30); do yt_log | grep -q "opening: held at" && break; sleep 0.4; done
+  sleep 0.4
+  yshot yt-opening-grows
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 100 > /dev/null 2>&1
+  standin_wait "$((ytn + 1))" 2
+  yshot yt-opening
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei opening_hold 0 --ez warm_test false > /dev/null 2>&1
+  yt_log | grep -E "opening: |warm: " | tail -n 12 > "$OUT/yt-opening.txt" 2>&1 || true
+  adb logcat -d -s YtPlayer:I | grep "opening: " | tail -n 3 >> "$OUT/yt-opening.txt" 2>&1 || true
+  grep -q "with its name over it" "$OUT/yt-opening.txt" || echo "::warning::The video opened without its name over it"
+  grep -q "opening: .* grows from its card" "$OUT/yt-opening.txt" || echo "::warning::The picked card's picture did not grow into the player ($(tr '\n' ' ' < "$OUT/yt-opening.txt" | cut -c1-200))"
+  grep -q "opening: first frame of" "$OUT/yt-opening.txt" || echo "::warning::A video's first frame was never told of ($(tr '\n' ' ' < "$OUT/yt-opening.txt" | cut -c1-200))"
+  grep -q "warm: " "$OUT/yt-opening.txt" || echo "::warning::A card rested on never asked for its streams"
+fi
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+ytn=$(yt_seen)
+sleep 9
 quick DPAD_LEFT DPAD_LEFT DPAD_LEFT
 sleep 1.2
 key DPAD_DOWN; sleep 1.2
@@ -1444,32 +2307,327 @@ yshot yt-rail-shorts
 key DPAD_CENTER
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else sleep 12; fi
 yshot yt-shorts-tab
-adb logcat -d -s NeonYouTube:I | grep -E "shorts tab" | tail -n 2 > "$OUT/yt-shorts-tab.txt" 2>&1 || true
+yt_log | grep -E "shorts tab" | tail -n 2 > "$OUT/yt-shorts-tab.txt" 2>&1 || true
 grep -qE "shorts tab: [1-9]" "$OUT/yt-shorts-tab.txt" || echo "::warning::Shorts in the menu did not open the Shorts player"
 # A key on a Short shows the Short's own buttons beside it (Like, Dislike, Comments, Channel), not
 # the long video's deck (run 369's m-102 had the deck over a 20-second Short); Back puts them away
 key DPAD_CENTER; sleep 1.5
 yshot yt-shorts-buttons
 adb logcat -d -s YtPlayer:I | grep -q "shorts: own buttons shown" || echo "::warning::A key on a Short did not show its own buttons"
+# its More, the last of its buttons: Description, Share, Dislike (and Not interested signed in);
+# function critic round 17 found the CI never opened it
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+sleep 0.8
+key DPAD_CENTER; sleep 1.8
+yshot yt-shorts-more
+# "Play one after another" is its second row: on, a Short that ends goes on to the next by itself
+key DPAD_DOWN DPAD_CENTER; sleep 1
+# (More closed, then the Short's own buttons: while they are up a Short stays)
+key BACK; sleep 1; key BACK; sleep 1
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 4000 > /dev/null 2>&1
+sleep 9
+yt_log | grep -E "shorts: (one after|each loop|.* over, on by itself|next )" | tail -n 4 > "$OUT/yt-shorts-flow.txt" 2>&1 || true
+grep -q "over, on by itself" "$OUT/yt-shorts-flow.txt" || echo "::warning::A Short that ended did not go on to the next by itself"
 key BACK; sleep 1
 key BACK; sleep 1.5
 
+# The network away: YouTube started again still shows its last rows and says from when, and reads
+# them afresh by itself once the network is back (gap critic, 25 Dec)
+adb shell cmd connectivity airplane-mode enable > /dev/null 2>&1; sleep 2
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+sleep 12
+yshot yt-home-offline
+yt_log | grep -E "no fresh answer" | tail -n 3 > "$OUT/yt-offline.txt" 2>&1 || true
+grep -qE "no fresh answer, [1-9]" "$OUT/yt-offline.txt" || echo "::warning::With the network away, YouTube's Home did not keep its last rows"
+adb shell cmd connectivity airplane-mode disable > /dev/null 2>&1
+for i in $(seq 1 30); do adb shell dumpsys connectivity 2> /dev/null | grep -q "VALIDATED" && break; sleep 1; done
+sleep 14
+yshot yt-home-back-online
+yt_log | grep -E "network back: " | tail -n 2 >> "$OUT/yt-offline.txt" 2>&1 || true
+grep -q "network back: Home" "$OUT/yt-offline.txt" || echo "::warning::With the network back, YouTube's Home did not load again"
+
+# A second video watched past half a minute, so History on this TV holds two and its library row
+# ends in See all (run 636's held one, and the tile shows from two); paused by its media key, which
+# keeps the place at once
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video aqz-KE-bpKQ --es title "'Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film'" --es channel "'Blender'" > /dev/null 2>&1
+sleep 34
+key MEDIA_PLAY; sleep 8
+# Asleep in front of it: hours with no key ask "Still watching?", no answer fades the sound out and
+# turns the screen black, and the first key after offers the place where a key was last pressed
+# (gap critic, 25 Dec; the test asks at once, waits 12 s for its answer and leaves the box on)
+nn=$(yt_log | grep -c "night: " || true)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez night_test true > /dev/null 2>&1
+night() { for i in $(seq 1 "$2"); do yt_log | grep "night: " | tail -n +"$((nn + 1))" | grep -q "$1" && return 0; sleep 1; done; return 1; }
+if night "asked after" 12; then
+  sleep 1
+  yshot yt-night-ask
+  night "dark" 40 || echo "::warning::With no answer to Still watching, the screen did not go dark"
+  sleep 3
+  yshot yt-night-dark
+  key DPAD_DOWN; sleep 1.5
+  yshot yt-night-awake
+  night "awake again" 3 || echo "::warning::A key did not bring the picture back from the dark"
+  key BACK; sleep 1
+else
+  echo "::warning::Hours with no key did not ask Still watching"
+fi
+yt_log | grep "night: " | tail -n 8 > "$OUT/yt-night.txt" 2>&1 || true
+# After ten in the evening the sleep timer stands among the player's buttons, left of Previous: OK
+# sets 15 min, five more step it round to off (gap critic, 25 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez bedtime true > /dev/null 2>&1; sleep 1
+key DPAD_CENTER; sleep 1.2
+key DPAD_LEFT; sleep 0.5; key DPAD_LEFT; sleep 0.8
+key DPAD_CENTER; sleep 1
+yshot yt-bedtime
+yt_log | grep "sleep timer: " | tail -n 1 > "$OUT/yt-bedtime.txt" 2>&1 || true
+if grep -q "sleep timer: 15 min" "$OUT/yt-bedtime.txt"; then
+  for i in 1 2 3 4 5; do key DPAD_CENTER; sleep 0.3; done; sleep 0.8
+  yt_log | grep "sleep timer: " | tail -n 7 > "$OUT/yt-bedtime.txt" 2>&1 || true
+  tail -n 1 "$OUT/yt-bedtime.txt" | grep -q "sleep timer: off" || echo "::warning::The sleep timer did not step round to off from the deck ($(sed 's/.*sleep timer: //' "$OUT/yt-bedtime.txt" | tr '\n' ',' | cut -c1-160))"
+else
+  echo "::warning::In the evening the sleep timer did not stand before Previous on the deck"
+fi
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez bedtime false > /dev/null 2>&1
+key BACK; sleep 1
+key MEDIA_PAUSE; sleep 1.5
+# Play from a headset or the Control Center while the video stands behind Home: YouTube comes forward
+# with it, never its sound alone; and Home's YT Music tile opens the music, not the video left there
+# (speed thread's critic, round 20)
+key HOME; sleep 12
+key MEDIA_PLAY; sleep 6
+yshot yt-play-behind-home
+yt_log | grep -E "stands behind Home|session play" | tail -n 3 > "$OUT/yt-play-behind-home.txt" 2>&1 || true
+grep -q "stands behind Home, YouTube comes forward" "$OUT/yt-play-behind-home.txt" || echo "::warning::Play while a video stood behind Home did not bring YouTube forward"
+key MEDIA_PAUSE; sleep 1; key HOME; sleep 12
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1; sleep 6
+yshot ytm-tile-over-video
+yt_log | grep -q "made way: the video .* is let go of" || echo "::warning::The YT Music tile opened over a video left behind Home did not put it away"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab home > /dev/null 2>&1; sleep 3
+# Hours away with nothing playing: YouTube opens on Home from its top, not where it stood
+# (gap critic, 25 Dec; two seconds stand for the three hours)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei away_anew 2 > /dev/null 2>&1; sleep 1
+# (a slow box stops what was left up to ten seconds after Home came: run 780 counted from then)
+key HOME; sleep 14
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1; sleep 5
+yshot yt-back-anew
+yt_log | grep "Home from its top" | tail -n 1 > "$OUT/yt-back-anew.txt" 2>&1 || true
+[ -s "$OUT/yt-back-anew.txt" ] || echo "::warning::Hours after it was left YouTube did not open on Home from its top"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei away_anew 10800 > /dev/null 2>&1; sleep 1
+# What can't be played offers four others at once, and the way to sign in when that is what it takes
+key DPAD_DOWN; sleep 0.8
+ytn=$(yt_seen)
+key DPAD_CENTER; standin_wait "$((ytn + 1))" 3
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es problem login > /dev/null 2>&1; sleep 10
+yshot yt-problem
+yt_log | grep "to watch instead" | tail -n 1 > "$OUT/yt-problem.txt" 2>&1 || true
+grep -q ": [1-9] to watch instead" "$OUT/yt-problem.txt" || echo "::warning::A video that can't play offered nothing to watch instead"
+key DPAD_DOWN; sleep 1.2
+yshot yt-problem-instead
+key BACK; sleep 1
+key BACK; sleep 1.5
+
+# Explore: YouTube's Trending, Gaming, News and Sports pages in one tab of the menu, each under
+# its own name, what streams live now at its end
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab explore > /dev/null 2>&1
+sleep 16
+yshot yt-explore
+yt_log | grep -E "explore: " | tail -n 6 > "$OUT/yt-explore.txt" 2>&1 || true
+# (a door to each subject first: the page behind one, and that page narrowed to long videos; critic
+# of finding something to watch, 26 Dec)
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1
+key DPAD_CENTER; sleep 7
+yshot yt-subject
+key DPAD_UP; sleep 0.8
+quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 0.8
+key DPAD_CENTER; sleep 7
+yshot yt-subject-long
+yt_log | grep -E "Nature, " | tail -n 2 >> "$OUT/yt-explore.txt" 2>&1 || true
+grep -qE "Nature, Long: [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore's first door, narrowed to long videos, found none ($(tail -n 1 "$OUT/yt-explore.txt" | cut -c1-160))"
+key BACK; sleep 1
+# (YouTube took its Trending page away in 2025 and run 557's came back empty: any of the four counts)
+grep -qE "explore: [A-Za-z]+ [1-9]" "$OUT/yt-explore.txt" || echo "::warning::Explore found no rows on any of its pages"
+# Library signed out: what this TV kept, the videos begun here first (function critic round 18)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
+sleep 5
+yshot yt-library
+# (and its rows with the rail closed: the shot above has the rail open over them)
+key DPAD_RIGHT; sleep 2
+yshot yt-library-rows
+yt_log | grep -E "library: " | tail -n 2 > "$OUT/yt-library.txt" 2>&1 || true
+# (the videos watched here half a minute or more, seen to their end too: function critic round 19)
+grep -q "History on this TV" "$OUT/yt-library.txt" || echo "::warning::Library signed out showed no History on this TV ($(tr '\n' ' ' < "$OUT/yt-library.txt" | cut -c1-200))"
+# (the first row's end: See all, its own page with Play all; function critic round 22. The walk
+# watched far fewer than 40 videos, so 40 Rights stop on the tile, never on a card OK would play)
+adb shell input keyevent $(printf 'DPAD_RIGHT %.0s' $(seq 1 40)); sleep 3
+yshot yt-library-see-all
+if screen_has "See all"; then
+  key DPAD_CENTER; sleep 3
+  yshot yt-library-page
+  screen_has "Play all" || { sleep 2; screen_has "Play all"; } || echo "::warning::The library row's See all page showed no Play all"
+  # (given time to land: run 643's BACK came after the account tab's start below and closed it,
+  # the account shots showing Home; function critic round 24)
+  key BACK; sleep 3
+else
+  echo "::warning::The library's first row ended in no See all"
+fi
+# (the history searched in by itself: its days, then a word typed; critic, 26 Dec, round 2)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_past true > /dev/null 2>&1; sleep 5
+yshot yt-past
+adb shell input text "the"; sleep 3
+yshot yt-past-word
+yt_log | grep -E "history: .* of .* for" | tail -n 3 > "$OUT/yt-past.txt" 2>&1 || true
+grep -qE 'history: [1-9][0-9]* of [1-9][0-9]* for "the"' "$OUT/yt-past.txt" || echo "::warning::The history's own search showed nothing of what was watched ($(tr '\n' ' ' < "$OUT/yt-past.txt" | cut -c1-200))"
+key BACK; sleep 1; key BACK; sleep 1
+# The account page: what the TV keeps, paused or cleared there (function critic round 21)
+# (the tab opens with the rail in focus, open over the page: Right goes into the page first, as
+# run 628's shots showed the rail moving instead; five Downs reach Clear History, never pressed:
+# a slip onto the switch above it would pause what the later steps count on)
+acc_before=$(yt_log | grep -c "account page shown" || true)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
+sleep 4
+# (asked once more when the tab didn't change: run 658 stayed on the Library)
+# (the page's own log line counts too: run 669 showed the page while the screen's text dump failed)
+account_up() { [ "$(yt_log | grep -c "account page shown" || true)" -gt "${acc_before:-0}" ] || screen_has "Skipping"; }
+if ! account_up; then
+  sleep 3
+  if ! account_up; then
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
+    sleep 5
+    account_up || echo "::warning::The account tab never opened from its intent"
+  fi
+fi
+# (Right goes to the chip of the part shown; each chip shows its part as it takes the focus, and
+# Down goes into it: History is the third, its first Clear row two Downs in, never pressed)
+# (Left first: the page may have the focus already or the rail may, by the moment the tab changed;
+# from the first chip Left goes to the rail, in the rail it stays there. Run 762 was one chip off)
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
+yshot yt-account
+key DPAD_RIGHT; sleep 0.6; key DPAD_RIGHT; sleep 0.6
+key DPAD_DOWN DPAD_DOWN; sleep 1.5
+yshot yt-account-tv
+{ yt_log | grep -q "account: History" || screen_has "Keep history on this TV"; } || echo "::warning::The YouTube account page showed no History part"
+key DPAD_UP; sleep 0.4; key DPAD_UP; sleep 0.8
+key DPAD_RIGHT; sleep 1.5
+yshot yt-account-playback
+key BACK; sleep 1
+
+# Guest mode: its row under Sign in; Home then says so beside its name, the Library is empty of
+# the owner's History, and ending it brings that back (gap critic, 25 Dec: a guest's evening was
+# the owner's history the morning after)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
+sleep 3
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1
+key DPAD_DOWN; sleep 0.6
+key DPAD_DOWN; sleep 0.8
+key DPAD_CENTER
+for i in $(seq 1 15); do yt_log | grep -q "guest: has the TV" && break; sleep 1; done
+sleep 10
+yshot yt-guest-home
+if yt_log | grep -q "guest: has the TV"; then
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
+  sleep 4
+  key DPAD_RIGHT; sleep 1.5
+  yshot yt-guest-library
+  screen_has "History on this TV" && echo "::warning::The owner's History on this TV showed in guest mode"
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab account > /dev/null 2>&1
+  sleep 3
+  # (from the Library's page the focus comes in on the first chip, Accounts, its Guest row the
+  # first under it: one Right more went to Playback and changed the quality, run 751; and run
+  # 762 had the focus in the rail, so the guest never left: Left, then Right, as above)
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8
+  key DPAD_DOWN; sleep 0.8
+  yshot yt-guest-account
+  key DPAD_CENTER
+  for i in $(seq 1 15); do yt_log | grep -q "guest: gone" && break; sleep 1; done
+  sleep 5
+  key DPAD_RIGHT; sleep 1.5
+  yshot yt-guest-over
+  gl=$(yt_log | grep -c "library: " || true)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1
+  sleep 5
+  { yt_log | grep -E "guest: "; yt_log | grep -E "library: " | tail -n +"$((gl + 1))"; } | tail -n 6 > "$OUT/yt-guest.txt" 2>&1 || true
+  grep -q "guest: gone" "$OUT/yt-guest.txt" || echo "::warning::Guest mode did not end from its row"
+  { grep -q "History on this TV" "$OUT/yt-guest.txt" || screen_has "History on this TV"; } || echo "::warning::After guest mode the owner's History on this TV did not come back"
+else
+  echo "::warning::Guest mode did not start from its row under Account"
+fi
+key BACK; sleep 1
+
+# The search remembers this TV: the latest watched here before a letter is typed, and what the
+# words find among it before YouTube's own answer (gap critic, 25 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab search > /dev/null 2>&1
+sleep 4
+key DPAD_RIGHT; sleep 1.5
+yshot yt-search-remembers
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'big buck'" > /dev/null 2>&1
+sleep 11
+key DPAD_RIGHT; sleep 1.5
+yshot yt-search-found-here
+yt_log | grep -E "search: [0-9]+ " | tail -n 6 > "$OUT/yt-search-own.txt" 2>&1 || true
+grep -q "Watched here" "$OUT/yt-search-own.txt" || echo "::warning::The empty search did not show what was watched here"
+grep -q "From this TV" "$OUT/yt-search-own.txt" || echo "::warning::A search for a video watched here did not find it on this TV"
+key BACK; sleep 1; key BACK; sleep 1
+
+# Asked for in words, as the remote's voice sends them: how long is the search's own filter, the rest
+# its words; and a filter with nothing under it says so with the way out (critic of finding
+# something to watch, 26 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es find "'long videos about trains'" > /dev/null 2>&1
+sleep 11
+yshot yt-find-said
+yt_log | grep -E "find: " | tail -n 1 > "$OUT/yt-find.txt" 2>&1 || true
+grep -qE 'find: "trains" filter [1-9]' "$OUT/yt-find.txt" || echo "::warning::Long videos about trains, said, did not become a search for trains with a length ($(cut -c1-160 "$OUT/yt-find.txt"))"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'zqxv harbourlanterns 88172|Live'" > /dev/null 2>&1
+sleep 9
+yshot yt-search-nothing-under
+key BACK; sleep 1; key BACK; sleep 1
+
+# How long one has, chosen beside Home's name: a quarter of an hour, then what is live; and the card
+# in focus said large at the top once the page's own name has gone (the same critic)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab home > /dev/null 2>&1
+sleep 4
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.2
+key DPAD_UP; sleep 0.8
+key DPAD_CENTER; sleep 11
+yshot yt-time
+yt_log | grep -E "home time: " | tail -n 3 > "$OUT/yt-time.txt" 2>&1 || true
+grep -qE "home time: About 15 min, [1-9]" "$OUT/yt-time.txt" || echo "::warning::The time chosen beside Home's name showed nothing that fits ($(tr '\n' ' ' < "$OUT/yt-time.txt" | cut -c1-200))"
+quick DPAD_CENTER DPAD_CENTER DPAD_CENTER; sleep 7
+yshot yt-time-live
+key DPAD_CENTER; sleep 2
+quick DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2.5
+yshot yt-reading-line
+key BACK; sleep 1
+
+fi
+
+if want m; then
+# (on a runner of its own: Home seen once first, for its page on the disk and the stand-in's first play)
+if [ "$PART" = m ]; then
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  for i in $(seq 1 20); do yt_log | grep -q "home leads with" && break; sleep 1; done
+  sleep 6
+fi
 # YouTube Music: the music tab, then a song in Now Playing (playing the stand-in's sound, its clock
 # running, YouTube's own up next beside it), then its words
 # (started afresh: the video player above stays open over a plain new intent; a fresh start forgets
 # the stand-in, so it is handed over again)
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
-ytn=$(adb logcat -d -s NeonYouTube:I | grep -c 'stand-in for' || true)
+ytn=$(yt_seen)
 sleep 12
-shot ytm-home
+shot ytm-home; ycrash ytm-home
+# (the emoji font the OS carries, loaded half a second after the first screen of the process just
+# started: the chat's newer emoji drew as boxes without it; looks critic round 24)
+# (one filter for the tag: a second spec for it, NeonEmoji:W, replaced the first and hid the I line)
+adb logcat -d -s NeonEmoji:I | grep -v "^-" | tail -n 2 > "$OUT/ytm-emoji.txt" 2>&1 || true
+grep -q "bundled emoji font loaded" "$OUT/ytm-emoji.txt" || echo "::warning::The bundled emoji font did not load ($(tail -n 1 "$OUT/ytm-emoji.txt" | cut -c1-160))"
 key DPAD_DOWN; sleep 2
-shot ytm-focus
-# YouTube Music's moods over the music tab: up to the chips, one to the right of All (Relax), OK
+shot ytm-focus; ycrash ytm-focus
+# YouTube Music's moods over the music tab: up to the chips, one to the right of All (New releases), OK
 # shows that mood's shelves alone
 # (the chips come with YouTube Music's first answer: run 381's emulator had none yet at this point,
 # and the keys played a song instead; waited for here, up to 40 s)
 for i in $(seq 1 20); do
-  adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -qE "music moods: [1-9]" && break
+  yt_log | grep -qE "music moods: [1-9]" && break
   sleep 2
 done
 # (Up from the first row now leads to the chips; the rows above the one in focus differ from run
@@ -1478,29 +2636,59 @@ done
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez moods true > /dev/null 2>&1
 sleep 2
 key DPAD_RIGHT DPAD_CENTER; sleep 9
-shot ytm-mood
+shot ytm-mood; ycrash ytm-mood
 adb logcat -d -s NeonYouTube:I NeonYtMusic:I 2>/dev/null | grep -E "music mood|home \(" | tail -n 4 > "$OUT/ytm-mood.txt" || true
 grep -qE "home \([^)]+\): [1-9]" "$OUT/ytm-mood.txt" || echo "::warning::A YouTube Music mood chip brought no shelves"
 # Step 4b: YouTube Music's own pages: an album (its songs in order beside its cover, Play and
 # Shuffle) and an artist (top songs, albums, singles, videos), found by search
+# (held on its way for the first shot: its card's cover and name in their places, the songs shapes)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei page_hold 8 > /dev/null 2>&1; sleep 1
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_album "'a night at the opera queen'" > /dev/null 2>&1
+for i in $(seq 1 14); do adb logcat -d -s NeonYtMusic:I | grep -q "ytm_album 'a night" && break; sleep 0.5; done
+sleep 2.5
+shot ytm-page-opens; ycrash ytm-page-opens
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei page_hold 0 > /dev/null 2>&1
 sleep 9
-shot ytm-album
+shot ytm-album; ycrash ytm-album
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 1.5
-shot ytm-album-songs
+shot ytm-album-songs; ycrash ytm-album-songs
+# (a song from its page: Now Playing says where on the record it is, and the page marks it; critic of
+# an evening with music, 26 Dec)
+key DPAD_CENTER; sleep 7
+shot ytm-record; ycrash ytm-record
+yt_log | grep "record of " | tail -n 2 > "$OUT/ytm-record.txt" 2>&1 || true
+grep -qE "record of .*song [1-9][0-9]* of [1-9]" "$OUT/ytm-record.txt" || echo "::warning::Now Playing did not find where on its record the song is"
+# (heard there for its half minute, the record keeps the place: its page and its card say so)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 150000 > /dev/null 2>&1; sleep 4
+yt_log | grep "mark: " | tail -n 3 > "$OUT/ytm-mark.txt" 2>&1 || true
+grep -qE "mark: .* at [2-9][0-9]* of [1-9]" "$OUT/ytm-mark.txt" || echo "::warning::A record left partway kept no place in it"
+# (and with no words to sing, the resting screen shows the back of the sleeve)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez no_words true --ez rest true > /dev/null 2>&1; sleep 13
+shot ytm-rest-record; ycrash ytm-rest-record
+yt_log | grep -q "rest: the back of the sleeve, song [1-9]" || echo "::warning::A record's song with no words did not show the back of its sleeve at rest"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez no_words false > /dev/null 2>&1
+key DPAD_UP; sleep 1
+key BACK; sleep 2
+shot ytm-album-marked; ycrash ytm-album-marked
 key BACK; sleep 1.5
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_artist "'queen'" > /dev/null 2>&1
 sleep 9
-shot ytm-artist
+shot ytm-artist; ycrash ytm-artist
 # The artist's Shuffle plays all their songs (the songs shelf's "See all"), not the page's five
 # (focus opens on the first chip, Play; Shuffle is right of it; Back from Now Playing returns here)
 key DPAD_RIGHT; sleep 1.2
 key DPAD_CENTER; sleep 6
-adb logcat -d -s NeonYouTube:I | grep -E "artist shuffle" | tail -n 1 > "$OUT/ytm-artist-shuffle.txt" 2>&1 || true
+yt_log | grep -E "artist shuffle" | tail -n 1 > "$OUT/ytm-artist-shuffle.txt" 2>&1 || true
 grep -qE "artist shuffle .*: ([6-9]|[1-9][0-9]+) songs" "$OUT/ytm-artist-shuffle.txt" || echo "::warning::The artist's Shuffle played no more than the page's own songs"
-key BACK; sleep 1.5
-key DPAD_DOWN; sleep 1.5
-shot ytm-artist-down
+yt_log | grep -E "artist: (a|the) wide picture" | tail -n 2 > "$OUT/ytm-artist-hero.txt" 2>&1 || true
+grep -q "artist: a wide picture" "$OUT/ytm-artist-hero.txt" || echo "::warning::The artist's page has no wide picture across its top"
+key BACK; sleep 2
+# (Back from the music lands on the button it was started from, the page as it stood: gap critic 2's ninth move)
+yt_log | grep -E "page: (back on|.* read ahead)" | tail -n 4 > "$OUT/ytm-back.txt" 2>&1 || true
+grep -q "page: back on .*Shuffle" "$OUT/ytm-back.txt" || echo "::warning::Back from the artist's music did not land where it was started ($(tr '\n' ' ' < "$OUT/ytm-back.txt" | cut -c1-160))"
+# (the top songs stand three beside three under the picture, which stays: Down, then Right to the fourth)
+key DPAD_DOWN DPAD_RIGHT; sleep 1.5
+shot ytm-artist-down; ycrash ytm-artist-down
 adb logcat -d -s NeonYtMusic:I | tail -n 24 > "$OUT/ytm-music.txt" 2>&1 || true
 # (a search gives its songs a shelf of their own, filled from YouTube Music's Songs filter)
 grep -qE "search 'queen':.*Songs ([6-9]|[1-9][0-9])" "$OUT/ytm-music.txt" || echo "::warning::YouTube Music's search for queen gave fewer than 6 songs"
@@ -1623,31 +2811,104 @@ yshot ytm-repeat
 key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_CENTER; sleep 1.5
 # (the artist's Shuffle above left shuffle on as the mode, as YouTube Music does: then this press
 # put it off, as in run 387, and one more puts it on for the shot)
-if adb logcat -d -s NeonYouTube:I | grep -E "NeonYouTube: shuffle (on|off)" | tail -n 1 | grep -q "shuffle off"; then
+if yt_log | grep -E "NeonYouTube: shuffle (on|off)" | tail -n 1 | grep -q "shuffle off"; then
   key DPAD_CENTER; sleep 1.5
 fi
 yshot ytm-shuffle
 key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 2
 yshot ytm-more
+# The song's Share (second from the foot, above "Clear your queue" while songs are queued by hand):
+# its link as a code for a phone, in the menu's own place (function critic round 13)
+# (found by its name in the menu's own list of rows: which rows show depends on the queue and the song)
+rows=$(yt_log | grep "card menu rows:" | tail -n 1 | sed 's/.*card menu rows: //' | tr -d '\r' | tr '|' '\n')
+shn=$(printf '%s\n' "$rows" | grep -n -x "Share" | head -n 1 | cut -d: -f1)
+printf '%s\n' "$rows" | grep -q "^Sleep timer" || echo "::warning::Now Playing's More has no Sleep timer row"
+at=1
+# (then the fade between songs, function critic round 26: OK once is 3 s, three more go round to
+# off again, so later steps hear the songs as they are)
+fdn=$(printf '%s\n' "$rows" | grep -n "^Fade between songs" | head -n 1 | cut -d: -f1)
+if [ -n "$fdn" ]; then
+  for _ in $(seq $((at + 1)) "$fdn"); do key DPAD_DOWN; done
+  at=$fdn
+  key DPAD_CENTER; sleep 1
+  yt_log | grep "fade between songs:" | tail -n 1 | grep -q "fade between songs: 3 s" || echo "::warning::Now Playing's Fade between songs did not step to 3 s"
+  for _ in 1 2 3; do key DPAD_CENTER; sleep 0.4; done
+  sleep 0.6
+  yt_log | grep "fade between songs:" | tail -n 1 | grep -q "fade between songs: off" || echo "::warning::Fade between songs did not go round to off"
+else
+  echo "::warning::Now Playing's More has no Fade between songs row"
+fi
+# (and which way the radio leans: Familiar, New to me, and as it comes again for the steps after)
+rln=$(printf '%s\n' "$rows" | grep -n "^Radio plays" | head -n 1 | cut -d: -f1)
+if [ -n "$rln" ] && [ "$rln" -gt "$at" ]; then
+  for _ in $(seq $((at + 1)) "$rln"); do key DPAD_DOWN; done
+  at=$rln
+  key DPAD_CENTER; sleep 0.5; key DPAD_CENTER; sleep 5
+  yshot ytm-radio-leans
+  yt_log | grep -E "radio plays: |music radio: New" | tail -n 4 > "$OUT/ytm-radio-leans.txt" 2>&1 || true
+  grep -q "radio plays: New to me" "$OUT/ytm-radio-leans.txt" || echo "::warning::Now Playing's Radio plays did not step to New to me"
+  key DPAD_CENTER; sleep 1
+else
+  echo "::warning::Now Playing's More has no Radio plays row"
+fi
+if [ -n "$shn" ]; then
+  for _ in $(seq $((at + 1)) "$shn"); do key DPAD_DOWN; done
+  key DPAD_CENTER; sleep 2
+  yshot ytm-share
+  yt_log | grep -q "card menu: share link for" || echo "::warning::The song's Share showed no link (Now Playing's More)"
+  # (the song playing can be shared from where it is, and Back goes back to the menu's rows:
+  # looks critic round 26)
+  key DPAD_CENTER; sleep 0.8
+  yt_log | grep -q "card menu: share start at" || echo "::warning::The song's Share had no Start at switch"
+  key BACK; sleep 1
+  yt_log | grep -q "card menu: back to its rows" || echo "::warning::Back on the song's Share did not go back to the menu's rows"
+else
+  echo "::warning::Now Playing's More has no Share row"
+fi
 # (counted from here: run 387's check was met by a YouTube card's menu much earlier, while this
 # Back was taken by the music tab's rows under Now Playing)
-cmb=$(adb logcat -d -s NeonYouTube:I | grep -c "card menu: closed by Back" || true)
+cmb=$(yt_log | grep -c "card menu: closed by Back" || true)
 key BACK; sleep 1.5
-cma=$(adb logcat -d -s NeonYouTube:I | grep -c "card menu: closed by Back" || true)
+cma=$(yt_log | grep -c "card menu: closed by Back" || true)
 if [ "${cma:-0}" -le "${cmb:-0}" ]; then echo "::warning::Back did not close the song's menu over Now Playing (run 369 and 387 picked its radio instead)"; fi
 key DPAD_RIGHT; sleep 1
 adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 yshot ytm-queue-menu
-adb logcat -d -s NeonYouTube:I | grep -q "card menu: .*(Queue)" || echo "::warning::OK held on a queue song did not open its menu (run 375: Back left the focus on Play, Right went to Next)"
+yt_log | grep -q "card menu: .*(Queue)" || echo "::warning::OK held on a queue song did not open its menu (run 375: Back left the focus on Play, Right went to Next)"
 key BACK; sleep 1.5
-adb logcat -d -s NeonYouTube:I | grep -E "repeat|shuffle|card menu|radio" | tail -n 12 > "$OUT/ytm-modes.txt" 2>&1 || true
+# (the sleep timer from ten at night: its choices in one line under the song, the last one taken in
+# focus; the moon on the deck after, and off again from its line; critic of an evening with music)
+yts() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" "$@" > /dev/null 2>&1; }
+yts --ez bedtime true --ez sleep_line true; sleep 2.5
+yshot ytm-sleep
+key DPAD_CENTER; sleep 2
+yshot ytm-moon
+yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: 30 min" || echo "::warning::Now Playing's sleep line did not set 30 min"
+sla=$(yt_log | grep -c "sleep line: " || true)
+key DPAD_CENTER
+for i in 1 2 3 4 5 6; do sleep 1; [ "$(yt_log | grep -c "sleep line: " || true)" -gt "$sla" ] && break; done; sleep 1
+# (Off is the last of its choices, one further along where the song's album is known; run 783)
+sl=$(yt_log | grep -oE "sleep line: [-0-9,]+" | tail -n 1 | tr ',' '\n' | wc -l || true)
+for i in $(seq 3 "${sl:-6}"); do key DPAD_RIGHT; sleep 0.3; done
+key DPAD_CENTER; sleep 1
+yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer was not put off from its line"
+yts --ez bedtime false; sleep 1
+yt_log | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
 # Step 6: a party with three guests (their phones' messages handed to the TV by a hook, as if they
 # came over the brokers): the host's sheet with the night's rules and the guests, then a guest's
 # skip taking the song away at once (no votes, no reactions: Adrian 2026-12-22)
 pg() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es party_guest "'$1'" > /dev/null 2>&1; }
+# (the party lit from the sofa: the way in large while nobody has come, then the first one in, asked
+# whose phone it is; party critic, 26 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1; sleep 4
+yshot ytm-party-empty
+screen_has "Or type" || echo "::warning::A party nobody has joined did not show its code large"
 # (real songs, as a phone's search finds them: invented ids had no pictures, and the queue's guest
 # rows were empty squares in every run's shot)
-pg '{"op":"hello","g":"gsara00001","n":"Sara","l":"en"}'; sleep 1
+pg '{"op":"hello","g":"gsara00001","n":"Sara","l":"en"}'; sleep 2.5
+yshot ytm-party-first
+screen_has "phone yours?" || echo "::warning::The first guest's phone was not offered to run the party"
+key BACK; sleep 1
 pg '{"op":"hello","g":"gerik00002","n":"Erik","l":"en"}'
 pg '{"op":"hello","g":"gmoa000003","n":"Moa","l":"sv"}'
 # a phone that typed the code knocks in the lobby and is handed the room's secret (the QR carries it)
@@ -1663,24 +2924,98 @@ pg '{"op":"unqueue","g":"gsara00001","n":"Sara","id":"BciS5krYL80"}'
 # a guest's search finds songs (YouTube Music's), not only videos
 pg '{"op":"search","g":"gerik00002","n":"Erik","q":"plastic love","r":"r1"}'
 sleep 2
+# (knocked again once the room is surely open: run 596's one knock came 16 ms before the lobby
+# opened and was never let in; function critic round 17)
+yt_log | grep -q "party knock from Lea: in" || { sleep 1.5; pg '{"op":"knock","g":"glea000004","n":"Lea","l":"en"}'; sleep 1.5; }
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1
 sleep 4
 yshot ytm-party-host
+# (the sheet's buttons carry their words: round 36's code fitting squeezed them to empty pills, m-137)
+screen_has "End party" || echo "::warning::The party sheet's buttons show no words (End party not on screen)"
+# (the dump keeps a chip's words though they are clipped in a squeezed pill: the sheet's own word on
+# its measure counts too; function critic round 39)
+yt_log | grep -E "party sheet: left column (height not known|squeezed)" | tail -n 1 | sed 's/^/::warning::/' || true
+# A guest's row opens what the host can do with them: let their phone run the party, or take them out;
+# and the library's rule, hidden and shared again (party critic, 26 Dec)
+key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.8
+key DPAD_CENTER; sleep 1.5
+yshot ytm-party-guest
+screen_has "Let them run the party" || echo "::warning::OK on a guest did not open what the host can do with them"
+key DPAD_CENTER; sleep 1.5
+host=$(yt_log | grep -oE "party host's phone: (Sara|Erik|Moa|Lea) on" | tail -n 1 | awk '{print $4}' || true)
+for i in 1 2 3 4 5 6 7; do screen_has "Guests pick from your liked songs" && break; key DPAD_UP; sleep 0.8; done
+yshot ytm-party-library
+key DPAD_CENTER; sleep 1.2; key DPAD_CENTER; sleep 1.2
+yt_log | grep -q "party library hidden" || echo "::warning::The party's library rule did not turn (or the remote never got to it)"
+yt_log | grep "party library" | tail -n 1 | grep -q shared || echo "::warning::The party's library was not shared again"
+# (a playlist shared from Spotify: every song in it found; party critic, 26 Dec, round 3)
+pg '{"op":"link","g":"gsara00001","n":"Sara","asks":true,"url":"https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe"}'
+# (and a second song of Erik's, for the last round to set aside and bring back)
+pg '{"op":"add","g":"gerik00002","n":"Erik","id":"GHdj-vZQXl0","t":"Fly-Day Chinatown","c":"Yasuha"}'
+# The last round planned for an hour, then its hour come (party critic, 26 Dec)
+key DPAD_UP; sleep 0.8; key DPAD_CENTER; sleep 1
+yt_log | grep -q "party last round planned in" || echo "::warning::The party's last round could not be planned for an hour"
+yshot ytm-party-planned
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party_due true > /dev/null 2>&1; sleep 2
+yshot ytm-party-last
+yt_log | grep -q "the hour planned for the last round has come" || echo "::warning::The last round did not come at its hour"
+# (OK on the same line opens the party again: the host's phone has a last round of its own to call below)
+key DPAD_CENTER; sleep 1
+yt_log | grep "party adding" | tail -n 1 | grep -q "adding open" || echo "::warning::OK on the last round did not open the party again"
 # Back puts the host's sheet away (counted from here: run 387's Back was taken by the music tab's
 # rows under Now Playing, and the sheet stayed over the skip and the words)
-psb=$(adb logcat -d -s NeonYouTube:I | grep -c "party sheet: closed by Back" || true)
+psb=$(yt_log | grep -c "party sheet: closed by Back" || true)
 key BACK; sleep 2
-psa=$(adb logcat -d -s NeonYouTube:I | grep -c "party sheet: closed by Back" || true)
+psa=$(yt_log | grep -c "party sheet: closed by Back" || true)
 if [ "${psa:-0}" -le "${psb:-0}" ]; then echo "::warning::Back did not close the party's sheet (run 369 and 387: it stayed over the music)"; fi
 pg '{"op":"skip","g":"gerik00002","n":"Erik"}'; sleep 3
 yshot ytm-party-skipped
-adb logcat -d -s NeonYouTube:I | grep -E "party" | tail -n 24 > "$OUT/ytm-party.txt" 2>&1 || true
-adb logcat -d -s NeonYouTube:I | grep -q "party knock from Lea: in" || echo "::warning::A typed code's knock was not let in (party lobby)"
-adb logcat -d -s NeonYouTube:I | grep -q "party skip by Erik" || echo "::warning::A guest's skip did not skip the song at once"
-adb logcat -d -s NeonYouTube:I | grep -q "party: Moa's play-next waits its turn" || echo "::warning::A guest's Play next jumped the turns"
-adb logcat -d -s NeonYouTube:I | grep -q "party unqueue by Sara" || echo "::warning::A guest could not take back their own song"
-adb logcat -d -s NeonYouTube:I | grep -q "party unqueue by Erik" && echo "::warning::A guest took back someone else's song"
-adb logcat -d -s NeonYouTube:I | grep -qE "party search \"plastic love\": [1-9]" || echo "::warning::A guest's search found no songs on YouTube Music"
+# The host's phone calls the last round: one song more each, the second turned away; then open again
+case "$host" in Sara) hg=gsara00001 ;; Erik) hg=gerik00002 ;; Moa) hg=gmoa000003 ;; Lea) hg=glea000004 ;; *) hg="" ;; esac
+if [ -n "$hg" ]; then
+  lrb=$(yt_log | grep -c "party adding last round" || true)
+  pg "{\"op\":\"host\",\"g\":\"$hg\",\"n\":\"$host\",\"do\":\"last\"}"; sleep 0.5
+  pg '{"op":"add","g":"gmoa000003","n":"Moa","id":"fJ9rUzIMcZQ","t":"Bohemian Rhapsody","c":"Queen"}'; sleep 0.5
+  pg '{"op":"add","g":"gmoa000003","n":"Moa","id":"BciS5krYL80","t":"Hotel California","c":"Eagles"}'; sleep 1.5
+  lra=$(yt_log | grep -c "party adding last round" || true)
+  [ "${lra:-0}" -gt "${lrb:-0}" ] || echo "::warning::The host's phone could not call the last round"
+  yt_log | grep -q "the last round, Moa has had theirs" || echo "::warning::In the last round a guest's second song was not turned away"
+  pg "{\"op\":\"host\",\"g\":\"$hg\",\"n\":\"$host\",\"do\":\"open\"}"; sleep 0.5
+else
+  echo "::warning::The party's sheet did not make a guest's phone the host's"
+fi
+pg '{"op":"host","g":"gnobody009","n":"Nobody","do":"end"}'; sleep 0.5
+yt_log | grep -q "party ended from Nobody" && echo "::warning::A phone that is no host's ended the party"
+pg '{"op":"bye","g":"gnobody009","n":"Nobody"}'; sleep 0.5
+# as one types: the songs alone
+pg '{"op":"search","g":"gerik00002","n":"Erik","q":"hotel cal","r":"t1","typed":true}'; sleep 2.5
+yt_log | grep -qE 'party typed "hotel cal": [1-9]' || echo "::warning::A guest's search as they type found no songs"
+yt_log | grep -E "spotify playlist: |party: one song each|songs back in the line" | tail -n 6 > "$OUT/ytm-party-lists.txt" 2>&1 || true
+grep -qE "spotify playlist: [1-9]" "$OUT/ytm-party-lists.txt" || echo "::warning::A Spotify playlist's songs were not found from its link ($(tr '\n' ' ' < "$OUT/ytm-party-lists.txt" | cut -c1-200))"
+grep -q "party: one song each" "$OUT/ytm-party-lists.txt" || echo "::warning::The last round left the queue as it was, no song set aside"
+grep -q "[1-9] songs back in the line" "$OUT/ytm-party-lists.txt" || echo "::warning::The songs the last round set aside did not come back when it was called off"
+# A whole album from a guest's search, its songs in the queue in the guest's own turns (function
+# critic round 46: a dozen presses on the phone)
+al=$(yt_log | grep 'party search "plastic love"' | grep -oE "MPREb_[A-Za-z0-9_-]+" | tail -n 1 || true)
+if [ -n "$al" ]; then
+  pg "{\"op\":\"addall\",\"g\":\"gerik00002\",\"n\":\"Erik\",\"id\":\"$al\"}"
+  for i in $(seq 1 14); do yt_log | grep -q "party: Erik added [0-9]* songs from a list" && break; sleep 1; done
+  sleep 1
+  yshot ytm-party-album
+  yt_log | grep -q "party: Erik added [1-9][0-9]* songs from a list" || echo "::warning::A guest's whole album did not come into the queue ($al)"
+fi
+yt_log | grep -E "party" | tail -n 24 > "$OUT/ytm-party.txt" 2>&1 || true
+yt_log | grep -q "party knock from Lea: in" || echo "::warning::A typed code's knock was not let in (party lobby)"
+yt_log | grep -q "party skip by Erik" || echo "::warning::A guest's skip did not skip the song at once"
+yt_log | grep -q "party: Moa's play-next waits its turn" || echo "::warning::A guest's Play next jumped the turns"
+yt_log | grep -q "party unqueue by Sara" || echo "::warning::A guest could not take back their own song"
+yt_log | grep -q "party unqueue by Erik" && echo "::warning::A guest took back someone else's song"
+yt_log | grep -qE "party search \"plastic love\": [1-9]" || echo "::warning::A guest's search found no songs on YouTube Music"
+# a second phone named like a guest already in is told apart by a number, and goes with a goodbye
+# (function critic round 42)
+pg '{"op":"hello","g":"gsara00005","n":"Sara","l":"en"}'; sleep 1.5
+yt_log | grep -q "party: a second Sara is Sara 2 here" || echo "::warning::A second phone named Sara was not told apart as Sara 2"
+pg '{"op":"bye","g":"gsara00005","n":"Sara"}'; sleep 0.5
 # The song's words (the pane's choice is kept; the hook picks it for the shot); a sheet Back
 # left up gets one more Back first (run 352's words and rest shots were of the sheet)
 if [ "${psa:-0}" -le "${psb:-0}" ]; then key BACK; sleep 1.5; fi
@@ -1688,6 +3023,17 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics 
 sleep 8
 yshot ytm-lyrics
 adb logcat -d -s NeonLyrics:I | tail -n 3 > "$OUT/ytm-lyrics.txt" 2>&1 || true
+# (line by line with the remote: down into the words, three lines on, and OK plays from there)
+wl=$(yt_log | grep -c "words: plays from line" || true); wo=$(yt_log | grep -c "words: on line" || true)
+key DPAD_DOWN; sleep 0.3; quick DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 0.9
+yshot ytm-lyrics-line
+# (a line stood on is let go of after four seconds, which the shot may have taken)
+quick DPAD_DOWN DPAD_CENTER; sleep 1.2
+yt_log | grep "words: " | tail -n 5 > "$OUT/ytm-lyrics-line.txt" 2>&1 || true
+# (only timed words have lines to stand on; the last look-up in the log can be of the song after)
+if [ "$(yt_log | grep -c "words: on line" || true)" -gt "$wo" ]; then
+  [ "$(yt_log | grep -c "words: plays from line" || true)" -gt "$wl" ] || echo "::warning::OK on a line of the song's words did not play from it"
+else echo "::notice::The song's words had no lines to stand on (not timed, or none found)"; fi
 # The song's Related (YouTube Music's third tab): songs like it, playlists, artists like this one
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez related true > /dev/null 2>&1
 sleep 7
@@ -1699,33 +3045,434 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez lyrics 
 sleep 3
 # Now Playing at rest (after 45 s with no key; the hook asks at once): the song has the screen,
 # its words' line when they are timed; the first key only wakes it
+# (the sleeve travels there from Now Playing's own place: ten times slower for one shot of its way,
+# the emulator draws four frames a second; gap critic, 25 Dec)
+adb shell settings put global animator_duration_scale 10; sleep 0.5
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1
 sleep 3.5
+yshot ytm-rest-travels
+adb shell settings put global animator_duration_scale 1
+sleep 6
 yshot ytm-rest
-key DPAD_LEFT; sleep 1.5
+# (the volume leaves the wall as it is; party critic, 26 Dec)
+rwk=$(yt_log | grep -c "rest: woken" || true)
+key VOLUME_UP; sleep 0.8; key VOLUME_DOWN; sleep 0.8
+[ "$(yt_log | grep -c "rest: woken" || true)" -eq "$rwk" ] || echo "::warning::A volume key woke the resting screen"
+yt_log | grep "artist picture: " | tail -n 3 > "$OUT/ytm-rest-picture.txt" 2>&1 || true
+grep -q "artist picture: found" "$OUT/ytm-rest-picture.txt" || echo "::warning::The resting screen has no artist's picture behind the words"
+# (a media key wakes it and acts at once: Pause pauses, the shot shows it woken; Play plays on
+# for the steps after it; function critic round 36)
+rpp=$(yt_log | grep -c "remote pause: paused" || true)
+key MEDIA_PAUSE; sleep 1.5
 yshot ytm-rest-woken
+[ "$(yt_log | grep -c "remote pause: paused" || true)" -gt "$rpp" ] || echo "::warning::The remote's Pause at rest did not pause the song"
+key MEDIA_PLAY; sleep 1.5
+# The network away under the music: the song and the next three are read whole to the disk while it
+# plays, so the next one starts from there with YouTube not asked (gap critic, 25 Dec; the hook
+# takes the network from the player alone, the emulator keeps its own)
+for i in $(seq 1 30); do yt_log | grep -qE "ahead: [0-9]+ of [0-9]+ songs whole" && break; sleep 2; done
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline true > /dev/null 2>&1; sleep 2
+yshot ytm-offline
+key MEDIA_NEXT; sleep 5
+yshot ytm-from-disk
+yt_log | grep -E "ahead: |offline: " | tail -n 6 > "$OUT/ytm-ahead.txt" 2>&1 || true
+grep -qE "ahead: [1-9][0-9]* of" "$OUT/ytm-ahead.txt" || echo "::warning::No songs were read ahead to the disk"
+grep -q "plays from the disk" "$OUT/ytm-ahead.txt" || echo "::warning::With the network away the next song did not play from the disk"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline false > /dev/null 2>&1; sleep 1
 # Gapless music: in a song's last seconds the next one waits in the player behind it, and the
 # music runs into it with no pause (the log says so; the shot shows the next song playing)
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true > /dev/null 2>&1
-sleep 7
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true --ei seek_left 12000 > /dev/null 2>&1
+sleep 15
 yshot ytm-gapless
-adb logcat -d -s NeonYouTube:I | grep -E "gapless|stand-in for" | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
+yt_log | grep -E "gapless|stand-in for|join: " | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
+# (two records' songs: the silence their files end and begin with is cut to a breath, and with the fade
+# on they are heard at once; critic of an evening with music, 26 Dec, round 2)
+grep -qE "join: [0-9.]+ s of silence cut" "$OUT/ytm-gapless.txt" || echo "::warning::The silence between two songs was not cut ($(grep join "$OUT/ytm-gapless.txt" | tail -n 1 | cut -c1-120))"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei song_fade 3 --ez seek_end true --ei seek_left 14000 > /dev/null 2>&1
+sleep 16
+yt_log | grep -E "gapless|join: " | tail -n 4 > "$OUT/ytm-join.txt" 2>&1 || true
+grep -qE "join: [23][0-9.]* s over each other" "$OUT/ytm-join.txt" || echo "::warning::With the fade at 3 s two songs were not heard at once ($(grep join "$OUT/ytm-join.txt" | tail -n 1 | cut -c1-120))"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei song_fade 0 > /dev/null 2>&1; sleep 1
+# One song giving way to the next, slowed for a shot of the turn: the old sleeve going left, the new
+# one coming from the right, its name behind it
+adb shell settings put global animator_duration_scale 12; sleep 0.5
+key MEDIA_NEXT; sleep 2.6
+yshot ytm-turn
+adb shell settings put global animator_duration_scale 1; sleep 3
+# The party's sheet left up with the music on and the remote put down: the room's wall comes by itself
+# (party critic, 26 Dec: begun from the music's tab it never came)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1; sleep 2
+key DPAD_LEFT
+for i in $(seq 1 40); do yt_log | grep -q "party: the wall comes by itself" && break; sleep 2; done
+sleep 9
+yshot ytm-party-wall
+yt_log | grep -q "party: the wall comes by itself, from the party's sheet" || echo "::warning::The party's wall did not come by itself from its sheet"
+key DPAD_UP; sleep 1.5
+# The party ended from its sheet: the songs it heard are offered as a playlist, one OK keeps them
+# (gap critic, 25 Dec: a night's songs were gone with the party)
+for w in gsara00001:Sara gerik00002:Erik gmoa000003:Moa; do pg "{\"op\":\"unqueueall\",\"g\":\"${w%%:*}\",\"n\":\"${w##*:}\"}"; sleep 0.4; done
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party_heard true --ez party true > /dev/null 2>&1; sleep 3
+key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.6
+key DPAD_CENTER; sleep 0.8; key DPAD_CENTER; sleep 2
+yshot ytm-party-over
+key DPAD_CENTER; sleep 2
+yshot ytm-party-kept
+# (Done; then the rest with no party on: 8 s in, a song with timed words gives its room to them, its
+# name small and the line sung large; the first key only wakes it)
+key DPAD_CENTER; sleep 1.5
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest true > /dev/null 2>&1; sleep 14
+yshot ytm-rest-words
+yt_log | grep -q "rest: the words large" || echo "::warning::At rest a song with timed words did not give them the room"
+key DPAD_UP; sleep 1
+# (over the queue what has been played, and one of them played again with all that waited behind it)
+yts --ez played true; sleep 3
+yshot ytm-played
+yt_log | grep -q "queue: [1-9][0-9]* songs played before this" || echo "::warning::The queue did not open on what was played before"
+key DPAD_CENTER; sleep 5
+yt_log | grep -q "played again: " || echo "::warning::A song played before was not played again from the queue"
+yt_log | grep -E "party over: |on this TV: 'Party" | tail -n 3 > "$OUT/ytm-party-over.txt" 2>&1 || true
+grep -q "party over: [1-9]" "$OUT/ytm-party-over.txt" || echo "::warning::Ending the party from its sheet offered no songs to keep"
+grep -q "on this TV: 'Party" "$OUT/ytm-party-over.txt" || echo "::warning::The party's songs were not kept as a playlist on this TV"
+# A new party's last round: its one song plays out and the party is over by itself, its songs offered
+pg '{"op":"hello","g":"gsara00001","n":"Sara","l":"en"}'; sleep 1.5
+pg '{"op":"add","g":"gsara00001","n":"Sara","id":"yZR4zH9Zy34","t":"Dream On","c":"Aerosmith"}'; sleep 1
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party_heard true --ez party_last true > /dev/null 2>&1; sleep 0.8
+# (the host's own songs from before are still queued, in turns with hers: past them, to the last one)
+for i in 1 2 3 4 5 6 7 8; do key MEDIA_NEXT; sleep 2; yt_log | grep "party last round: " | tail -n 1 | grep -q ": 0 to come" && break; done
+sleep 4
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez seek_end true > /dev/null 2>&1
+for i in $(seq 1 12); do yt_log | grep -q "the last round has played out" && break; sleep 1; done
+sleep 2
+yshot ytm-party-played-out
+yt_log | grep -q "the last round has played out" || echo "::warning::A party's last round did not end it when its last song had played"
+key BACK; sleep 1.5
 key BACK; sleep 1; key BACK; sleep 1
 # This box's own Listen again: the songs heard above as music (30 s each) stand in the music tab
 # after YouTube Music's first shelf (YouTube Music no longer lets the TV account into its own home)
-adb logcat -d -s NeonYouTube:I | grep -E "listen again" | tail -n 4 > "$OUT/ytm-listen-again.txt" 2>&1 || true
+yt_log | grep -E "listen again" | tail -n 4 > "$OUT/ytm-listen-again.txt" 2>&1 || true
 if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
-  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1
-  sleep 12
-  # (one step down: the row is the second, and run 527's two steps put it above the screen's top)
-  key DPAD_DOWN; sleep 2.5
+  # (the box's Quick picks come a little after the tab: waited for, so the step down doesn't
+  # land on a row they then push away; function critic round 20, m-138)
+  qp=$(yt_log | grep -c "quick picks:" || true)
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  sleep 8
+  for i in $(seq 1 20); do [ "$(yt_log | grep -c 'quick picks:' || true)" -gt "$qp" ] && break; sleep 1; done
+  sleep 2
+  # (no step down: signed out, Listen again leads the tab and has the focus, the box's own Quick
+  # picks under it once they come; run 643's one step passed both, function critic round 24)
+  sleep 0.5
   yshot ytm-listen-again
-  adb logcat -d -s NeonYouTube:I | grep -E "music rows=" | tail -n 1 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
+  yt_log | grep -E "music rows=|quick picks" | tail -n 6 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
+  # (the radios the picks come from: run 563's YouTube Music answered "next" with 403 Forbidden)
+  adb logcat -d -s NeonYtMusic:I | grep -E "radio from|next: HTTP|next failed" | tail -n 4 >> "$OUT/ytm-listen-again.txt" 2>&1 || true
+  grep -qE "quick picks: [0-9]+ songs from (the radios|YouTube.s picks|YouTube Music.s search)" "$OUT/ytm-listen-again.txt" || echo "::warning::No Quick picks from the songs heard ($(grep "quick picks" "$OUT/ytm-listen-again.txt" | tail -n 1 | cut -c1-160))"
+  # (the way back to the music leads the row after the restart: OK on it plays the song from its
+  # place with its queue; gap critic, 25 Dec found a queue gone with every restart)
+  grep -q "session from disk" "$YT_LIVE" || echo "::warning::The music last played was not kept over the restart"
+  # (it leads the tab large, its Play in focus: gap critic, 25 Dec)
+  if yt_log | grep -q "music leads with Session"; then
+    ytn=$(yt_seen)
+    key DPAD_CENTER
+    if [ ${#YTS[@]} -gt 0 ]; then standin_wait "$((ytn + 1))" 5; else sleep 8; fi
+    yshot ytm-go-on
+    yt_log | grep -E "session" | tail -n 4 > "$OUT/ytm-session.txt" 2>&1 || true
+    grep -q "session: goes on with" "$OUT/ytm-session.txt" || echo "::warning::OK on the way back to the music did not go on with it"
+    key BACK; sleep 2.5
+    # (with the music playing there is nothing to go back to: "Your mix" leads instead)
+    yshot ytm-your-mix
+    yt_log | grep "music leads with" | tail -n 3 >> "$OUT/ytm-session.txt" 2>&1 || true
+    grep -q "music leads with Mix" "$OUT/ytm-session.txt" || echo "::warning::Your mix did not lead the music tab while the music played"
+    # (Play/Pause held goes to what plays from the tab; left alone, Now Playing comes by itself)
+    adb shell input keyevent --longpress MEDIA_PLAY_PAUSE; sleep 2.5
+    yshot ytm-held-play
+    yt_log | grep -q "to what plays (held): Now Playing" || echo "::warning::Play/Pause held on the music tab did not open Now Playing"
+    key BACK; sleep 1.5
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez idle_tab true > /dev/null 2>&1; sleep 2
+    yt_log | grep -q "to what plays (left alone): Now Playing" || echo "::warning::A tab left alone with music playing did not give way to Now Playing"
+    key BACK; sleep 1.5
+    # (with the network away the songs on the disk stand first, what needs it stands back)
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline true > /dev/null 2>&1; sleep 4
+    yshot ytm-offline-row
+    yt_log | grep -q "offline: [1-9][0-9]* songs on this TV shown first" || echo "::warning::With the network away the music tab did not show this TV's songs first"
+    # (and Home, led by the same songs; function critic round 46: "the net away")
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab home > /dev/null 2>&1; sleep 4
+    yshot yt-offline-home
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1; sleep 1.5
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_offline false > /dev/null 2>&1; sleep 1
+  else
+    echo "::warning::The music tab after a restart did not offer the way back to the music"
+  fi
+  # Evenings with music here, to play once more, under Mixed for you (gap critic, 25 Dec; three made
+  # up of the tab's own songs), and a song's menu with "Less of" its artist
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez diary_test true > /dev/null 2>&1; sleep 3
+  adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  sleep 14
+  key DPAD_DOWN; sleep 0.8
+  adb shell input keyevent --longpress DPAD_CENTER; sleep 1.8
+  yshot ytm-less-of
+  key BACK; sleep 1
+  # (which row is which, from the tab's own list: the first is in focus now)
+  mrow() { yt_log | grep "music tab: " | tail -n 1 | sed 's/.*music tab: //' | tr -d '\r' | tr '|' '\n' | grep -n -x "$1" | head -n 1 | cut -d: -f1; }
+  mat=1
+  mgo() { while [ "$mat" -lt "$1" ]; do key DPAD_DOWN; sleep 0.6; mat=$((mat + 1)); done; while [ "$mat" -gt "$1" ]; do key DPAD_UP; sleep 0.6; mat=$((mat - 1)); done; sleep 1.4; }
+  # (what the artists played here have put out: the day's look at their pages, and one made up)
+  yt_log | grep "new music: " | tail -n 3 > "$OUT/ytm-new-music.txt" 2>&1 || true
+  yt_log | grep "music tab: " | tail -n 1 >> "$OUT/ytm-new-music.txt" 2>&1 || true
+  nr=$(mrow "New from your artists")
+  if [ -n "$nr" ]; then mgo "$nr"; yshot ytm-new-from-artists
+  else echo "::warning::The music tab has no row of what is new from one's artists"; fi
+  er=$(mrow "Your evenings"); mgo "${er:-4}"
+  yshot ytm-evenings
+  ytn=$(yt_seen)
+  key DPAD_CENTER
+  if [ ${#YTS[@]} -gt 0 ]; then standin_wait "$((ytn + 1))" 4; else sleep 8; fi
+  yshot ytm-evening-plays
+  yt_log | grep -E "diary: |evening: " | tail -n 8 > "$OUT/ytm-evenings.txt" 2>&1 || true
+  grep -q "diary: [1-9][0-9]* evenings" "$OUT/ytm-evenings.txt" || echo "::warning::The music tab has no evenings to play once more"
+  yt_log | grep -q "diary: .*one a year ago" || echo "::warning::The evening of a year ago is not among Your evenings"
+  # A song found by a line of its words, one of those kept on the box (never written out here)
+  key BACK; sleep 1
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez words_test true > /dev/null 2>&1; sleep 7
+  yshot ytm-found-by-words
+  adb logcat -d -s NeonLyrics:I | grep "words: " | tail -n 2 > "$OUT/ytm-found-by-words.txt" 2>&1 || true
+  grep -q "words: [1-9][0-9]* songs with what was asked for" "$OUT/ytm-found-by-words.txt" || echo "::warning::A line of a song's words did not find the song"
+  # What this TV has gathered of one's taste, in the Library, with a way to answer it
+  key BACK; sleep 1
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab library > /dev/null 2>&1; sleep 5
+  lrow=$(yt_log | grep "library: signed out" | tail -n 1 | sed 's/.*own: //' | tr ',' '\n' | grep -n "Artists you play most" | head -n 1 | cut -d: -f1)
+  if [ -n "$lrow" ]; then
+    # (into the rows from the menu, then from the first row's card down to it)
+    key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1
+    for _ in $(seq 2 "$lrow"); do key DPAD_DOWN; sleep 0.3; done
+    sleep 1.5
+    adb shell input keyevent --longpress DPAD_CENTER; sleep 1.8
+    yshot ytm-your-artists
+    yt_log | grep "card menu rows: " | tail -n 1 | grep -q "Forget what was played" || echo "::warning::An artist played most has no menu of its own in the Library"
+    key BACK; sleep 1
+  else echo "::warning::The Library has no row of the artists played most"; fi
+  # The night over the box: music left playing behind Home asks, and with no answer it fades out
+  # (what asks is the box's own overlay, which these parts run without: runs 771 and 774 never asked)
+  adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+  adb shell settings put secure accessibility_enabled 1; sleep 3
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez night_away true > /dev/null 2>&1; sleep 9
+  yshot home-still-listening
+  for i in $(seq 1 25); do yt_log | grep -q "night: the music fades" && break; sleep 1; done
+  yt_log | grep "night: " | tail -n 5 > "$OUT/yt-night-away.txt" 2>&1 || true
+  grep -q "asked over the box" "$OUT/yt-night-away.txt" || echo "::warning::Music left playing behind Home all night was not asked about"
+  grep -q "the music fades" "$OUT/yt-night-away.txt" || echo "::warning::With no answer behind Home the music did not stop"
+  adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1; sleep 1
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1; sleep 3
   key BACK; sleep 1; key BACK; sleep 1
 else
   echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"
 fi
+# An evening signed in, which no run had seen (critic of the signed-in evening, 25 Dec: 5.5, all of it
+# read out of the code): an account made for the test alone, from what a signed-out search finds and
+# kept in memory ([YtStandInAccount]). What can be done to its lists is done, once refused too, and
+# then one that Google no longer takes.
+yta() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" "$@" > /dev/null 2>&1; }
+menus() { yt_log | grep -c "card menu rows: " || true; }
+menu_rows() { yt_log | grep "card menu rows: " | tail -n 1 | sed 's/.*card menu rows: //'; }
+# card_menu <row's words> <tries> [key]: opens the menu of the card in focus, and of the one under it
+# (or where that key goes), until one has that row
+card_menu() {
+  local i n
+  for i in $(seq 1 "$2"); do
+    n=$(menus)
+    adb shell input keyevent --longpress DPAD_CENTER; sleep 1.8
+    if [ "$(menus)" -gt "$n" ]; then
+      menu_rows | grep -qE "$1" && return 0
+      key BACK; sleep 0.6
+    fi
+    key "${3:-DPAD_DOWN}"; sleep 0.6
+  done
+  return 1
+}
+# menu_pick <row's words>: from the menu's first row down to that one (its place read from the log)
+menu_pick() {
+  local at i
+  at=$(menu_rows | tr '|' '\n' | grep -nE "$1" | head -n 1 | cut -d: -f1)
+  [ -n "$at" ] || return 1
+  for i in $(seq 2 "$at"); do quick DPAD_DOWN; done
+}
+adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1; sleep 8
+inn=$(yt_log | grep -c "stand-in account: ready" || true)
+yta --es account_test "'Mira Vale'"
+for i in $(seq 1 50); do [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ] && break; sleep 1; done
+if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
+  sleep 9
+  yshot yt-in-home
+  # (more like a card, from its menu: YouTube's own suggestions as a page to choose from)
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1
+  if card_menu "More like this" 2 && menu_pick "More like this"; then
+    sleep 0.5; key DPAD_CENTER; sleep 7
+    yshot yt-more-like-this
+    screen_has "MORE LIKE THIS" || echo "::warning::More like this opened no page"
+  else
+    echo "::warning::The card's menu had no More like this ($(menu_rows | cut -c1-200))"
+  fi
+  key BACK; sleep 1.2
+  yta --es tab subscriptions; sleep 6
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
+  yshot yt-in-subscriptions
+  # (what the channels put up, laid out as an evening paper: critic of finding something, 26 Dec)
+  key DPAD_DOWN; sleep 1.2
+  yshot yt-in-paper
+  yt_log | grep -E "subscriptions: " | tail -n 1 > "$OUT/yt-in-paper.txt" 2>&1 || true
+  grep -qE "subscriptions: .*(New |Latest )" "$OUT/yt-in-paper.txt" || echo "::warning::Subscriptions was not laid out as a paper ($(cut -c1-160 "$OUT/yt-in-paper.txt"))"
+  key DPAD_UP; sleep 1
+  # (every channel followed, A to Z, behind the row's last tile)
+  for i in $(seq 1 13); do quick DPAD_RIGHT; done; sleep 1
+  yshot yt-in-channels-end
+  key DPAD_CENTER; sleep 2.5
+  yshot yt-in-channels
+  if screen_has "All channels"; then key BACK; sleep 1; else
+    echo "::warning::The row of the account's channels did not end in all of them"
+    screen_has "Your channels" || { key BACK; sleep 1; }
+  fi
+  yta --es tab library; sleep 7
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
+  yshot yt-in-library
+  # (a playlist of one's own: its card's menu, then its page, with what only its owner can do)
+  key DPAD_DOWN; sleep 1
+  if card_menu "Delete the playlist" 6 DPAD_RIGHT; then
+    sleep 0.6; yshot yt-in-playlist-menu
+    # (another name from the card: the sheet keeps the focus while it is typed, and the card has it at once)
+    if menu_pick "Rename"; then
+      n=$(yt_log | grep -c "focus: nothing had it" || true)
+      key DPAD_CENTER; sleep 3
+      adb shell input text "2" > /dev/null 2>&1; sleep 0.8
+      yshot yt-in-rename
+      [ "$(yt_log | grep -c "focus: nothing had it" || true)" -gt "$n" ] && echo "::warning::The page under it took the focus from the playlist's new name"
+      key 66; sleep 2.5
+      # (a real keyboard's Enter is Done; and Done itself, under the five rows of keys)
+      yt_log | grep -q "has another name" || { for i in 1 2 3 4 5; do quick DPAD_DOWN; done; key DPAD_CENTER; sleep 2; }
+      yt_log | grep -q "has another name" || echo "::warning::A playlist could not be given another name from its card"
+      yshot yt-in-renamed
+      card_menu "Delete the playlist" 3 DPAD_RIGHT || echo "::warning::The playlist's card had not the focus after its new name"
+    else
+      echo "::warning::A playlist of the account's own had no Rename in its card's menu ($(menu_rows | cut -c1-200))"
+    fi
+    key BACK; sleep 0.8; key DPAD_CENTER; sleep 5
+    yshot yt-in-playlist-page
+    { screen_has "Delete playlist" && screen_has "Rename"; } || echo "::warning::A playlist of the account's own had no Rename or Delete on its page"
+    # (one of its videos taken out: the focus on the one that came into its place)
+    n=$(yt_log | grep -c "account: " || true)
+    if card_menu "Remove from" 2 && menu_pick "Remove from"; then
+      key DPAD_CENTER; sleep 2.5
+      yshot yt-in-playlist-removed
+      [ "$(yt_log | grep -c "account: " || true)" -gt "$n" ] || echo "::warning::A video was not taken out of the account's own playlist"
+    else
+      echo "::warning::A video on the account's own playlist could not be taken out of it"
+    fi
+    key BACK; sleep 2
+  else
+    echo "::warning::The library's own playlist offered no Delete ($(menu_rows | cut -c1-200))"
+  fi
+  # (Watch later: a card's menu, then Clear watched, asked twice)
+  if card_menu "Remove from Watch later" 5; then
+    sleep 0.6; yshot yt-in-later-menu
+    if menu_pick "Clear watched"; then
+      key DPAD_CENTER; sleep 1
+      yshot yt-in-later-asks
+      key DPAD_CENTER; sleep 4
+      yshot yt-in-later-cleared
+      yt_log | grep -q "account: WL off" || echo "::warning::Clear watched took nothing out of Watch later"
+    else
+      echo "::warning::Watch later's menu had no Clear watched ($(menu_rows | cut -c1-200))"; key BACK; sleep 1
+    fi
+  else
+    echo "::warning::The account's Watch later offered no way out of it ($(menu_rows | cut -c1-200))"
+  fi
+  # (a new playlist from a card: its name typed on the OS's own keys, or one of the names ready)
+  if card_menu "Save to playlist" 3 && menu_pick "Save to playlist"; then
+    key DPAD_CENTER; sleep 3
+    for i in 1 2 3 4 5 6 7 8 9; do quick DPAD_DOWN; done
+    key DPAD_CENTER; sleep 1.2
+    key DPAD_CENTER; key DPAD_RIGHT; key DPAD_CENTER; sleep 0.6
+    yshot yt-in-new-list-typed
+    key DPAD_UP; sleep 0.4; key DPAD_CENTER; sleep 0.8
+    yshot yt-in-new-list
+    key DPAD_CENTER; sleep 3
+    yshot yt-in-new-list-made
+    yt_log | grep -q 'new playlist ".*" with .*: made' || echo "::warning::A new playlist could not be made from a card's Save to playlist"
+    key BACK; sleep 1
+  else
+    echo "::warning::A video of the account's library offered no Save to playlist ($(menu_rows | cut -c1-200))"
+  fi
+  # (YouTube says no: the card stays, and it is said)
+  yta --es account_test "'Mira Vale'" --ez account_refuses true; sleep 1.5
+  if card_menu "Remove from" 3 && menu_pick "Remove from"; then
+    key DPAD_CENTER; sleep 1.8
+    yshot yt-in-refused
+  fi
+  yta --es tab account; sleep 5
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
+  yshot yt-in-account
+  # (the account's own history, paused and let go from the TV: asked twice)
+  for i in 1 2 3 4; do
+    yt_log | grep -oE "account: (Accounts|Phone|History|Playback|Skipping)$" | tail -n 1 | grep -q History && break
+    key DPAD_RIGHT; sleep 1
+  done
+  key DPAD_DOWN; sleep 0.8
+  yshot yt-in-history
+  key DPAD_CENTER; sleep 1; key DPAD_DOWN; sleep 0.5; key DPAD_CENTER; sleep 0.8
+  yshot yt-in-history-asks
+  key DPAD_CENTER; sleep 1.5
+  yshot yt-in-history-refused
+  yt_log | grep -q "account: history paused: refused" || echo "::warning::The account's history was not asked to pause (or the test's refusal did not reach it)"
+  yt_log | grep -q "account: history cleared: refused" || echo "::warning::Clearing the account's history, asked twice, was never asked of YouTube"
+  # (another one signs in, with things saved on this TV before: asked where they are to be, kept here,
+  # then moved from Account after all, one by one, till none is left)
+  n=$(yt_log | grep -c "stand-in account: ready" || true)
+  yta --es account_test "'Ola Berg'" --ez account_moves true
+  for i in $(seq 1 50); do [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$n" ] && break; sleep 1; done
+  sleep 3
+  yshot yt-in-move
+  if yt_log | grep -q "move in: asked"; then
+    key DPAD_DOWN; sleep 0.6; key DPAD_CENTER; sleep 1.5
+    yshot yt-in-move-kept
+    # (back on the account's page: from the menu to the part it stands on, its History, and to the
+    # first part from there, where the row stands)
+    yta --es tab library; sleep 3; yta --es tab account; sleep 4
+    key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8
+    for i in 1 2 3 4; do
+      yt_log | grep -oE "account: (Accounts|Phone|History|Playback|Skipping)$" | tail -n 1 | grep -q Accounts && break
+      key DPAD_LEFT; sleep 0.8
+    done
+    for i in 1 2 3; do key DPAD_DOWN; sleep 0.4; done
+    yshot yt-in-move-row
+    key DPAD_CENTER; sleep 1.6
+    yshot yt-in-moving
+    for i in $(seq 1 25); do yt_log | grep -q "move in: .* taken" && break; sleep 1; done
+    sleep 1; yshot yt-in-moved
+    m=$(yt_log | grep "move in: .* taken" | tail -n 1 | sed 's/.*move in: //')
+    case "$m" in
+      "") echo "::warning::What was saved on this TV was never moved to the account (the row under Account not reached?)" ;;
+      *) [ "$(echo "$m" | cut -d' ' -f1)" = "$(echo "$m" | cut -d' ' -f3)" ] || echo "::warning::Not all that was saved on this TV went to the account: $m" ;;
+    esac
+    yta --es tab library; sleep 6
+    key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2
+    yshot yt-in-moved-library
+  else
+    echo "::warning::Signed in with things saved on this TV before, it was not asked where they are to be"
+  fi
+  yta --es account_test "''"; sleep 3
+  # (and one signed out by Google: said once, and where to sign in again)
+  yta --es account_lost "'Mira Vale'"; sleep 2
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
+  yshot yt-in-lost
+  yta --es tab library; sleep 5
+  key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
+  yshot yt-in-lost-library
+  yta --es account_lost "''"; sleep 1
+else
+  echo "::warning::The account made for the test never came ($(yt_log | grep "stand-in account" | tail -n 1 | cut -c1-200))"
+fi
+yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched|move in: |new playlist |has another name" | tail -n 90 > "$OUT/yt-in.txt" 2>&1 || true
+fi
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
+[ -n "${YT_LIVE_PID:-}" ] && { kill "$YT_LIVE_PID" 2> /dev/null; rm -f "$YT_LIVE"; }
 adb shell settings put global animator_duration_scale 0
 # (run 422: the player took no keys for minutes while its video played on, and the app's process
 # was replaced twice with no crash written: the app's own stall watch and the system's word on

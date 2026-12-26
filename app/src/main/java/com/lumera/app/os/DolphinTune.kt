@@ -41,7 +41,11 @@ object DolphinTune {
                 has(android.view.MotionEvent.AXIS_LTRIGGER) || has(android.view.MotionEvent.AXIS_BRAKE)
             )
         }.map { DolphinPads.device(it.controllerNumber, it.name) }.toSet()
-        val files = DolphinPads.files(console, devices, rx)
+        // (pads whose triggers are only buttons, no axis: the GameCube click from the button)
+        val buttonTriggers = pads.filter { d ->
+            d.getMotionRange(android.view.MotionEvent.AXIS_LTRIGGER) == null && d.getMotionRange(android.view.MotionEvent.AXIS_BRAKE) == null
+        }.map { DolphinPads.device(it.controllerNumber, it.name) }.toSet()
+        val files = DolphinPads.files(console, devices, rx, buttonTriggers)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val written = files.keys.mapNotNull { n -> prefs.getString(n, null)?.let { n to it } }.toMap()
         val ports = (if (console == "Wii") "" else DolphinPads.portsScript(pkg, devices.size)) + DolphinPads.askedScript(pkg) + DolphinPads.gfxScript(pkg)
@@ -51,6 +55,27 @@ object DolphinTune {
         edit.apply()
         Log.i(TAG, "$console in $pkg for $device: " + out.lines().filter { it.isNotBlank() }.joinToString(", "))
         return !out.contains("no dolphin folder")
+    }
+
+    /**
+     * Whether Dolphin [pkg]'s first run has finished writing its own folder, as root: its
+     * Dolphin.ini there and no file in the folder changed for [quietS] seconds (function critic 9:
+     * stopped 2.5 s after the folder appeared, a slow first copy of its Sys files could be cut).
+     */
+    fun settled(pkg: String, quietS: Int = 3): Boolean {
+        val user = DolphinPads.configDir(pkg).substringBeforeLast('/')
+        return RootShell.run(settledScript(user, quietS), 8_000)?.contains("settled") == true
+    }
+
+    /** The script [settled] runs (no Android in it, for the tests). */
+    internal fun settledScript(user: String, quietS: Int): String {
+        val d = RootShell.quote(user)
+        // (its Cache left out: the shaders it compiles as the game boots kept the folder from ever
+        // settling; function critic 10)
+        val cache = RootShell.quote("$user/Cache")
+        return "if [ ! -f $d/Config/Dolphin.ini ]; then echo no; else " +
+            "n=\$(find $d -path $cache -prune -o -type f -exec stat -c %Y {} + 2>/dev/null | sort -n | tail -n 1); " +
+            "t=\$(date +%s); if [ -n \"\$n\" ] && [ \$((t - n)) -ge $quietS ]; then echo settled; else echo busy; fi; fi"
     }
 
     /** Whether Dolphin [pkg] has made its own folder (it does as it first runs), as root. */

@@ -108,6 +108,13 @@ interface AddonDao {
     @Query("SELECT MAX(lastWatched) FROM watch_history WHERE $WATCHING")
     fun getLastWatchedAt(): Flow<Long?>
 
+    /**
+     * The latest of what was watched, finished titles too, for the OS Watchlist's "Watched
+     * lately": only the newest [most] rows, as a Trakt account's thousands stay in the database.
+     */
+    @Query("SELECT * FROM watch_history WHERE $WATCHING ORDER BY lastWatched DESC LIMIT :most")
+    fun getRecentHistory(most: Int): Flow<List<WatchHistoryEntity>>
+
 
     /** Saves as they are, profileId included. Use [upsertHistory] to save for the watching profile. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)

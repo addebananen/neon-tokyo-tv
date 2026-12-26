@@ -22,6 +22,8 @@ public interface MediaItemMetadata {
     boolean isSubscribed();
     boolean isLive();
     String getLiveChatKey();
+    /** Neon Tokyo: the chat key is a finished stream's chat replay, not a live chat. */
+    default boolean isLiveChatReplay() { return false; }
     String getCommentsKey();
     boolean isUpcoming();
     String getChannelId();

@@ -507,9 +507,11 @@ internal fun AppSwitcher(
             Row(
                 Modifier
                     // Neon Tokyo OS: at the foot on the left, where every sheet of the OS says its
-                    // keys (round 28: centred under the cards here alone)
+                    // keys (round 28: centred under the cards here alone), on the line the card in
+                    // front and its name start on, as a sheet's hints start on its words' line (h7:
+                    // the keys at the screen's edge, the card 184 px further in)
                     .then(
-                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 24.dp)
+                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = (screenW - cardW) / 2, bottom = 24.dp)
                         else Modifier.align(Alignment.TopCenter).offset(y = cardTop + cardH + 34.dp)
                     )
                     .graphicsLayer { alpha = shown.value * (1f - zoom.value) * 0.85f * (if (NeonOs.active) 1f - (sweep.value * 4f).coerceAtMost(1f) else 1f) },
@@ -562,7 +564,7 @@ private fun FittedLine(text: String, style: TextStyle, modifier: Modifier = Modi
                     val mid = (lo + hi + 1) / 2
                     if (width(text.take(mid).trimEnd() + "\u2026") <= max) lo = mid else hi = mid - 1
                 }
-                text.take(lo).trimEnd() + "\u2026"
+                SwitcherRules.cutAt(text, lo) + "\u2026"
             }
         }
         BasicText(shown, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
@@ -633,7 +635,7 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                 // (Neon Tokyo OS: cut to the width its letters take, so what it has left follows
                 // right after the "…": h6 measured a 15 px gap there)
                 if (com.lumera.app.os.NeonOs.active) FittedLine(
-                    SwitcherRules.nowLine(now.playing, now.title), nowStyle,
+                    SwitcherRules.nowLine(now.playing, now.title, os = true), nowStyle,
                     Modifier.weight(1f, fill = false).graphicsLayer { alpha = front() }
                 ) else BasicText(
                     SwitcherRules.nowLine(now.playing, now.title),
@@ -705,8 +707,9 @@ private fun PlayingBars(color: Color) {
     }
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
         val w = size.width / 5f
+        val levels = MeterBars.levels(t.floatValue)
         for (i in 0 until 3) {
-            val h = size.height * (0.35f + 0.65f * (0.5f + 0.5f * kotlin.math.sin(t.floatValue * (3.1f + i * 1.3f) + i * 1.7f)))
+            val h = size.height * levels[i]
             drawRoundRect(color, topLeft = Offset(i * 2f * w, size.height - h), size = Size(w, h), cornerRadius = CornerRadius(w / 2f))
         }
     }

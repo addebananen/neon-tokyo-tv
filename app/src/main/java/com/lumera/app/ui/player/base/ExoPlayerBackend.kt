@@ -339,6 +339,7 @@ class ExoPlayerBackend(
             if (retryFromStartAfter416(error)) return
             if (attemptAutoRetryFromIoError(error)) return
             if (waitOutNetworkCut(error)) return
+            if (recoverFromCodecHiccup(error)) return
             // Parsing errors near the end of a stream are common with some sources.
             // Treat them as playback completion instead of showing an error.
             if (isParsingErrorNearEnd(error)) {
@@ -375,8 +376,16 @@ class ExoPlayerBackend(
             PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
             PlaybackException.ERROR_CODE_DECODING_FAILED,
             PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
-            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
-                "The TV can't play this video's format. A 1080p source without HDR or Dolby Vision usually works."
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> {
+                // (Neon Tokyo OS: says which format, "This box can't decode HEVC 10-bit 4K HDR10",
+                // not only that it couldn't, critic film round 36)
+                val named = (error as? androidx.media3.exoplayer.ExoPlaybackException)
+                    ?.takeIf { com.lumera.app.os.NeonOs.active && it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER }
+                    ?.rendererFormat?.let(::osFormatName)
+                if (named != null && named.second) "This box can't decode its ${named.first} sound. Another audio track or source usually works."
+                else if (named != null) "This box can't decode ${named.first}. A 1080p source without HDR usually works."
+                else "The TV can't play this video's format. A 1080p source without HDR or Dolby Vision usually works."
+            }
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
             PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
@@ -386,6 +395,11 @@ class ExoPlayerBackend(
             PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
                 "The sound wouldn't start. Try another audio track or source."
             in 6000..6999 -> "This video is copy protected and can't be played here."
+            // (a decoder that fell over partway, said as that: "Playback stopped (failed runtime
+            // check)" gave no cause, critic film round 39)
+            PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK ->
+                if (codecFault(error)) "The decoder stopped partway through. Trying again usually works."
+                else "Playback stopped (" + error.errorCodeName.removePrefix("ERROR_CODE_").lowercase(Locale.US).replace('_', ' ') + "). Try another source."
             else -> "Playback stopped (" +
                 error.errorCodeName.removePrefix("ERROR_CODE_").lowercase(Locale.US).replace('_', ' ') +
                 "). Try another source."
@@ -393,6 +407,44 @@ class ExoPlayerBackend(
     }
 
     private var appliedVideoFrameRate: Float = 0f
+
+    /** A format by the names on a box or a file list, "HEVC 10-bit 4K HDR10" (and whether it is sound). */
+    private fun osFormatName(f: Format): Pair<String, Boolean>? {
+        val mime = f.sampleMimeType ?: return null
+        val audio = MimeTypes.isAudio(mime)
+        val codec = when (mime) {
+            MimeTypes.VIDEO_H265 -> "HEVC"
+            MimeTypes.VIDEO_H264 -> "H.264"
+            MimeTypes.VIDEO_AV1 -> "AV1"
+            MimeTypes.VIDEO_VP9 -> "VP9"
+            MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"
+            MimeTypes.VIDEO_MPEG2 -> "MPEG-2"
+            MimeTypes.VIDEO_VC1 -> "VC-1"
+            MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "Dolby Digital Plus"
+            MimeTypes.AUDIO_AC3 -> "Dolby Digital"
+            MimeTypes.AUDIO_TRUEHD -> "Dolby TrueHD"
+            MimeTypes.AUDIO_AC4 -> "Dolby AC-4"
+            MimeTypes.AUDIO_DTS -> "DTS"
+            MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS -> "DTS-HD"
+            MimeTypes.AUDIO_AAC -> "AAC"
+            MimeTypes.AUDIO_OPUS -> "Opus"
+            MimeTypes.AUDIO_FLAC -> "FLAC"
+            else -> return null
+        }
+        if (audio) return Pair(if (f.channelCount >= 6) "$codec ${f.channelCount - 1}.1" else codec, true)
+        val deep = mime == MimeTypes.VIDEO_H265 && (f.codecs?.contains("hvc1.2") == true || f.codecs?.contains("hev1.2") == true)
+        val size = when {
+            f.height >= 1600 || f.width >= 3000 -> "4K"
+            f.height >= 1000 || f.width >= 1800 -> "1080p"
+            else -> null
+        }
+        val light = when (f.colorInfo?.colorTransfer) {
+            C.COLOR_TRANSFER_ST2084 -> "HDR10"
+            C.COLOR_TRANSFER_HLG -> "HLG"
+            else -> null
+        }
+        return Pair(listOfNotNull(codec, "10-bit".takeIf { deep || light != null }, size, light).joinToString(" "), false)
+    }
 
     private val analyticsListener = object : AnalyticsListener {
         // What reaches the decoders, for picture diagnostics
@@ -769,6 +821,12 @@ class ExoPlayerBackend(
         val safe = delayMs.coerceIn(-AUDIO_DELAY_LIMIT_MS, AUDIO_DELAY_LIMIT_MS)
         audioDelayUs.set(safe * 1000L)
         _uiState.update { it.copy(audioDelayMs = safe) }
+    }
+
+    override fun setAudioOutput(device: android.media.AudioDeviceInfo?): Boolean {
+        if (released) return false
+        val player = exoPlayer ?: return false
+        return runCatching { player.setPreferredAudioDevice(device) }.isSuccess
     }
 
     override fun setNightMode(on: Boolean): Boolean {
@@ -1653,6 +1711,40 @@ class ExoPlayerBackend(
         return true
     }
 
+    private var codecRecoveredAt = 0L
+
+    /** Whether MediaCodec itself fell over (a CodecException, or its IllegalStateException on a flush or stop). */
+    private fun codecFault(error: PlaybackException): Boolean {
+        var cause: Throwable? = error.cause
+        while (cause != null) {
+            if (cause is android.media.MediaCodec.CodecException ||
+                (cause is IllegalStateException && cause.stackTrace.any { it.className.startsWith("android.media.MediaCodec") })
+            ) return true
+            cause = cause.cause
+        }
+        return false
+    }
+
+    /**
+     * A decoder that fell over in the middle (MediaCodec's IllegalStateException on a flush or
+     * stop, as after the app went to the background and came back): the film prepared once more
+     * where it was, with fresh decoders, before any error is shown. Once a minute at most, so a
+     * decoder that keeps failing still says so (the emulator's AAC decoder did this in run 652).
+     */
+    private fun recoverFromCodecHiccup(error: PlaybackException): Boolean {
+        if (error.errorCode != PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK &&
+            error.errorCode != PlaybackException.ERROR_CODE_DECODING_FAILED
+        ) return false
+        if (!codecFault(error)) return false
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (codecRecoveredAt != 0L && now - codecRecoveredAt < 60_000L) return false
+        codecRecoveredAt = now
+        val player = exoPlayer ?: return false
+        android.util.Log.i("ExoPlayerBackend", "decoder hiccup: preparing again at ${player.currentPosition} ms")
+        _uiState.update { it.copy(errorMessage = null, isBuffering = true) }
+        return runCatching { player.prepare() }.isSuccess
+    }
+
     private fun retryFromStartAfter416(error: PlaybackException): Boolean {
         if (hasRetriedCurrentSourceAfter416) return false
         val httpCause = error.cause as? HttpDataSource.InvalidResponseCodeException ?: return false
@@ -1744,6 +1836,8 @@ class ExoPlayerBackend(
                             label = buildAudioTrackLabel(format, audioOptions.size + 1),
                             language = format.language,
                             selected = selected,
+                            // (so the OS's audio list can say which track describes the picture)
+                            roleFlags = format.roleFlags,
                             audioFormat = inferAudioFormatTag(format)
                         )
                     }

@@ -64,6 +64,13 @@ class YtAvTest {
         assertEquals(0.667f, YtAv.volumeOf(level(9f)), 0.01f)
         assertEquals(1f, YtAv.volumeOf(Float.NaN), 0.001f)
         assertEquals(3f, YtAv.loudnessDbOf(level(3f)), 0.05f)
+        // quiet ones are lifted, never by more than 6 dB, and what is a hair off not at all
+        assertEquals(4f, YtAv.raiseDbOf(level(-4f)), 0.05f)
+        assertEquals(6f, YtAv.raiseDbOf(level(-14f)), 0.001f)
+        assertEquals(0f, YtAv.raiseDbOf(level(-0.5f)), 0.001f)
+        assertEquals(0f, YtAv.raiseDbOf(level(3f)), 0.001f)
+        assertEquals(0f, YtAv.raiseDbOf(0.5f), 0.001f)
+        assertEquals(0f, YtAv.raiseDbOf(Float.NaN), 0.001f)
     }
 
     /** Frames of a [real] fps video with [msOnly] timestamps (WebM), over the measuring time. */

@@ -43,8 +43,21 @@ shot() {
     adb exec-out screencap -p > "$OUT/$name.png"
     echo "$(date +%T) $name taken again: the isn't responding dialog came up as it was taken" >> "$OUT/retaken.txt"
   fi
+  # (the last dump is taken away first: uiautomator says nothing went wrong when it can't get the
+  # screen still, and the shot before's words were kept as this one's; run 51381611851's 86 held
+  # the pairing sheet's words under a shot of Home)
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
   ui_dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
+}
+# reshoot <name> <words> <seconds>: the shot just taken again, once, when its screen doesn't have
+# the words yet (the 4K emulator's RenderThread can lag a sheet seconds behind the app saying it
+# was drawn: run 51381611851's game options shot caught Home alone, mid "isn't responding")
+reshoot() {
+  local f; f=$(printf "%02d-%s" "$step" "$1")
+  grep -qE "$2" "$OUT/$f.xml" 2>/dev/null && return 0
+  echo "::warning::$1 had no \"$2\" on screen; once more in $3 s"
+  sleep "$3"; step=$((step - 1)); shot "$1"
 }
 # No key while the system's "isn't responding" dialog is up: the watcher answers it with Wait
 # within seconds, and a key sent meanwhile goes to the dialog (run 51230352976: a mood picked with
@@ -251,7 +264,12 @@ return 0
 
 if want a; then
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
-sleep 12
+sleep 8
+# (the weather and hockey cards are off on a new profile on the SK3 since 2026-12-25: turned on
+# here for the Today row's shots, its sky and hockey panels; time for the row to come and the
+# system bar the second start showed to go)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_today all > /dev/null 2>&1
+sleep 10
 shot home
 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
@@ -413,7 +431,7 @@ if [ -n "$LITE" ]; then
   theme_walk icelake 3
   sleep 6
   shot themes-golden
-  theme_walk dusk 4
+  theme_walk dusk 8
   sleep 7
   shot themes-aurora
 else
@@ -826,6 +844,13 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "unveiled$")
 glass_caught_up 30 || true
 sleep 2
 shot home-games-classic-sent
+# (the page stays up a while after its sheet has closed, at the same address: a folder half sent
+# from a computer goes on; function critic 10 found it gone with the sheet)
+if [ -n "${drop_url:-}" ]; then
+  drop_after=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$drop_port/$drop_token" || true)
+  echo "page after the sheet closed: $drop_after" >> "$OUT/game-drop.txt"
+  [ "$drop_after" = "200" ] || echo "::warning::the Add games page went with its sheet ($drop_after)"
+fi
 # Play from your PC: the setup and the PCs found on the network (stand-ins: an Apollo PC Moonlight
 # already knows, a Sunshine PC streaming), the first in focus
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
@@ -886,6 +911,7 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" 
 adb logcat -d -s NeonHome:I | grep -E "sheet over Home|veiled" | tail -n 6 > "$OUT/veil-options.txt"
 sleep 3
 shot games-options
+reshoot games-options "text=\"(Play|Favourite)\"" 10
 # (what the sheet and Home said about it, for a shot without the sheet in it)
 adb logcat -d -s GameOptions:I NeonHome:I HomeVeil:I AndroidRuntime:E | tail -n 60 > "$OUT/gameopts-log-b.txt" 2>&1
 # (the windows on screen then: round 33's shot had Home blurred and no sheet over it)
@@ -897,11 +923,15 @@ key BACK; sleep 3
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
 g0=$(adb logcat -d -s GameOptions:I | grep -c "drawn")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es pcopts 1 > /dev/null 2>&1
+# (the sheet's own word that it opened, then drawn: the 4K emulator took over 20 s to bring it up
+# after the box game's options, and the shot a moment later had it, so the wait was too short)
+for _ in $(seq 1 60); do adb logcat -d -s GameOptions:I | grep -q "open shortcut" && break; sleep 0.5; done
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s GameOptions:I | grep -c "drawn")" -gt "$g0" ] && break; sleep 0.5; done
 adb logcat -d -s GameOptions:I | grep -q "open shortcut" || echo "::warning::a kept game's options never opened"
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
 sleep 3
 shot games-pc-options
+reshoot games-pc-options "Remove from Games" 10
 # (round 50: after a stall the sheet stayed under the welcome and Settings shots: Back until the
 # sheet says it closed, at most three presses)
 c0=$(adb logcat -d -s GameOptions:I | grep -c "closed")
@@ -1542,10 +1572,13 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
 # (waits for the app's first screen, not a fixed 10 s: run 51020487908's intro outlasted them, the
 # profile steps were skipped, and the search and the room's Watch it met the welcome instead)
 wait_for "Create First Profile\\|Create profile\\|watching\\|Continue\\|Popular\\|Trending\\|Top" 40 || echo "::warning::the film app showed neither its welcome nor its rows in 40 s"
-if screen_has "Create First Profile\\|Create profile"; then
+# (the first profile through the app's welcome, as a function: the welcome can come up only
+# after the first screen matched; run 51443430508's search and the room's Watch it met "What
+# should we call you?" with no profile made)
+first_profile() {
   # (the welcome's button takes the focus with the first key, so OK may need saying twice: run
   # 285's one press only lit it, and the rest of the steps typed into the welcome)
-  for _ in 1 2 3; do key DPAD_CENTER; wait_for "call you" 6 && break; done
+  screen_has "call you" || for _ in 1 2 3; do key DPAD_CENTER; wait_for "call you" 6 && break; done
   sleep 3
   for i in 1 2 3; do
     adb shell input text "Adrian"; sleep 2
@@ -1557,7 +1590,11 @@ if screen_has "Create First Profile\\|Create profile"; then
   key DPAD_CENTER; sleep 2
   key DPAD_CENTER; sleep 4
   screen_has "Create First Profile\\|Create profile\\|call you" && echo "::warning::the film app's first profile was not made: $(adb shell cat /sdcard/ui.xml 2>/dev/null | grep -o 'text="[^"]\+"' | head -n 6 | tr '\n' ' ')"
-fi
+
+}
+if screen_has "Create First Profile\\|Create profile\\|call you"; then first_profile; fi
+wait_for "Create First Profile\\|Create profile\\|call you\\|Continue\\|Popular\\|Trending" 15 || true
+if screen_has "Create First Profile\\|Create profile\\|call you"; then first_profile; fi
 screen_has "Continue\\|Popular\\|Trending\\|Top" || { key DPAD_CENTER; sleep 4; }
 wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 40 || echo "::warning::the film app showed no rows before the search"
 n0=$(adb logcat -d -s OsSearch:I | grep -c "youtube:")
@@ -1629,8 +1666,12 @@ if [ -n "$rkey" ]; then
   rm -f "$OUT/.siri.so"
   adb shell "cd /data/local/tmp; CLASSPATH=$apk setsid app_process /system/bin com.lumera.app.siri.SiriBridge $PKG sim > /data/local/tmp/neon-siri.log 2>&1 < /dev/null &" > /dev/null 2>&1
   sleep 4
+  # (the screen awake first: runs 806 and 813 had it asleep by here, Settings came up behind the
+  # sleep, the phone's first arrow only woke the box and Home was in front for the typing)
+  adb shell input keyevent KEYCODE_WAKEUP; sleep 1
   adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1
   sleep 4
+  adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity" | tr -d '\r' | sed 's/^ */in front for the bridge: /' >> "$pc"
   # (a bridge just started on a slow emulator answers late: the first key is pressed until it does)
   for i in $(seq 1 8); do
     r=$(curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"down"}' "http://127.0.0.1:18765/api/key"); echo "$r" >> "$pc"
@@ -1697,6 +1738,7 @@ fi
 wm="$OUT/watch-match.txt"
 wlog() { adb logcat -d -s WatchMatch:I; }
 o0=$(wlog | grep -c "sheet: open")
+wv0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$"); ws0=$(adb logcat -d -s HomeVeil:I | grep -c "still ")
 if [ -n "$rkey" ]; then
   r=$(curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:18765/api/watch")
   echo "from the phone remote: $r" >> "$wm"
@@ -1722,6 +1764,10 @@ if [ -z "$wport" ] && [ -n "$rkey" ] && [ -n "${r:-}" ]; then
   wtoken=$(echo "$r" | sed -n 's/.*"url":"http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\)".*/\2/p')
   [ -n "$wport" ] && echo "::warning::what should we watch: the TV's sheet had not opened yet; the phones use the room the phone was sent to"
 fi
+# (Home veiled under it and its still kept before the shot, as for the hockey panel: run 806 shot
+# the sheet's words over a sharp Home, round 57)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$wv0" ] && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeVeil:I | grep -c "still ")" -gt "$ws0" ] && break; sleep 0.5; done
 sleep 3
 shot watch-match
 # A mood for the pile: from Films (the focus) Down to the moods' row, Right to Comedy, OK; a new

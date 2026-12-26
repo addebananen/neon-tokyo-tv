@@ -114,7 +114,9 @@ private fun osRankOf(badge: String?): String? =
 @Composable
 private fun OsRankSlot(rank: String?, card: @Composable () -> Unit) {
     Box(Modifier.width(ITEM_WIDTH + RANK_GUTTER)) {
-        if (rank != null) OsRankNumeral(rank, Modifier.align(androidx.compose.ui.Alignment.BottomStart))
+        // (each numeral set right in its gutter, 12 dp before its poster: set left, a narrow "1"
+        // stood 36 px off its poster and a "2" 20, critic film round 23)
+        if (rank != null) OsRankNumeral(rank, Modifier.align(androidx.compose.ui.Alignment.BottomStart).width(RANK_GUTTER - 12.dp))
         Box(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).width(ITEM_WIDTH)) {
             androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides true) { card() }
         }
@@ -148,7 +150,7 @@ private fun OsRankNumeral(rank: String, modifier: Modifier) {
             platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
         )
         val widest = (if (two) listOf("10") else (1..9).map { "$it" }).maxOf { measurer.measure(it, probe).size.width }
-        val room = with(density) { (RANK_GUTTER - 10.dp).toPx() } - stroke
+        val room = with(density) { (RANK_GUTTER - 12.dp).toPx() } - stroke
         if (widest <= room) size else size * room / widest
     }
     val style = androidx.compose.ui.text.TextStyle(
@@ -157,9 +159,26 @@ private fun OsRankNumeral(rank: String, modifier: Modifier) {
         letterSpacing = spacing,
         platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
     )
+    // (each figure's ink, not its advance, ends 12 dp from its poster: the figures are all one
+    // width, so a "1" stood 33 px off where "2" to "4" stood 18 to 22, critic film round 24)
+    val bearing = remember(rank, fitted, density) {
+        if (two) 0f else runCatching {
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = with(density) { fitted.sp.toPx() }
+                typeface = if (android.os.Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 900, false)
+                else android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
+            }
+            val ink = android.graphics.Rect()
+            paint.getTextBounds(rank, 0, rank.length, ink)
+            val eight = android.graphics.Rect()
+            paint.getTextBounds("8", 0, 1, eight)
+            // (measured against the "8", which fills its advance)
+            ((paint.measureText(rank) - ink.right) - (paint.measureText("8") - eight.right)).coerceIn(0f, with(density) { 24.dp.toPx() })
+        }.getOrDefault(0f)
+    }
     // (the line box ends some 0.22 em under the figures' foot: moved down by that, they stand on
     // the poster's foot line)
-    Box(modifier.offset(y = (fitted * 0.22f).dp)) {
+    Box(modifier.offset(x = with(density) { bearing.toDp() }, y = (fitted * 0.22f).dp), contentAlignment = androidx.compose.ui.Alignment.BottomEnd) {
         Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.14f)), maxLines = 1, softWrap = false)
         Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.88f), drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(stroke)), maxLines = 1, softWrap = false)
     }
@@ -514,6 +533,10 @@ private fun LinearContent(
                         } else false
                     }
             ) {
+                // (the first poster grows to the right only, its rim on the row head's line: grown
+                // from its middle it stood 6 dp past the line when the row came in from above,
+                // critic film round 34)
+                androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides (isFirstItem || com.lumera.app.ui.components.LocalCardPinLeft.current)) {
                 if (isLandscapeCards) {
                     val enriched = enrichedItems["${item.type}:${item.id}"]
                     LumeraLandscapeCard(
@@ -558,7 +581,7 @@ private fun LinearContent(
                         )
                     }
                 }
-            }
+            } }
         }
     }
 }

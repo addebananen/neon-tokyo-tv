@@ -1,5 +1,6 @@
 package com.liskovsoft.youtubeapi.playlist;
 
+import com.liskovsoft.googlecommon.common.helpers.NeonEdition;
 import com.liskovsoft.youtubeapi.common.helpers.PostDataHelper;
 
 public class PlaylistApiHelper {
@@ -17,6 +18,11 @@ public class PlaylistApiHelper {
     private static final String CREATE_PLAYLIST_AND_ADD_QUERY = "\"title\":\"%s\",\"videoIds\":[\"%s\"]";
     private static final String DELETE_PLAYLIST_QUERY = "\"playlistId\":\"%s\"";
 
+    /** Neon Tokyo: a typed name as JSON wants it: one with a quote in it was always refused. */
+    private static String name(String typed) {
+        return NeonEdition.os && typed != null ? typed.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ") : typed;
+    }
+
     public static String getPlaylistsInfoQuery(String videoId) {
         String queryTemplate = String.format(PLAYLISTS_INFO_QUERY, videoId);
         return PostDataHelper.createQueryTV(queryTemplate);
@@ -33,7 +39,7 @@ public class PlaylistApiHelper {
     }
 
     public static String getRenamePlaylistsQuery(String playlistId, String newName) {
-        String queryTemplate = String.format(RENAME_PLAYLISTS_QUERY, playlistId, newName);
+        String queryTemplate = String.format(RENAME_PLAYLISTS_QUERY, playlistId, name(newName));
         return PostDataHelper.createQueryTV(queryTemplate);
     }
 
@@ -49,7 +55,7 @@ public class PlaylistApiHelper {
 
     public static String getCreatePlaylistQuery(String playlistName, String videoId) {
         String queryTemplate = videoId == null ?
-                String.format(CREATE_PLAYLIST_QUERY, playlistName) : String.format(CREATE_PLAYLIST_AND_ADD_QUERY, playlistName, videoId);
+                String.format(CREATE_PLAYLIST_QUERY, name(playlistName)) : String.format(CREATE_PLAYLIST_AND_ADD_QUERY, name(playlistName), videoId);
         return PostDataHelper.createQueryWeb(queryTemplate);
     }
 

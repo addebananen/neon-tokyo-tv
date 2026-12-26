@@ -1,6 +1,8 @@
 package com.lumera.app.youtube
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoverRulesTest {
@@ -22,7 +24,48 @@ class CoverRulesTest {
     }
 
     @Test
+    fun aDuetLooksUpItsLeadArtistOnly() {
+        assertEquals("Queen" to "Under Pressure", CoverRules.query("Queen and David Bowie - Under Pressure (Official Video)", "Queen Official"))
+        assertEquals("Queen", CoverRules.lead("Queen & David Bowie"))
+        assertEquals("Simon", CoverRules.lead("Simon and Garfunkel"))
+        // "and" before a word that is not a name stays part of the band's name
+        assertEquals("Florence and the Machine", CoverRules.lead("Florence and the Machine"))
+        assertEquals("Artist", CoverRules.lead("Artist x Other"))
+        assertEquals("Artist", CoverRules.lead("Artist with Other"))
+    }
+
+    @Test
+    fun anotherArtistInsideADuetsNameIsNotTheSongsArtist() {
+        assertEquals(false, CoverRules.sameArtist("David Bowie", "Queen"))
+        assertEquals(true, CoverRules.sameArtist("Queen", "Queen"))
+        assertEquals(true, CoverRules.sameArtist("Simon & Garfunkel", "Simon"))
+        assertEquals(false, CoverRules.sameArtist("Paul Simon", "Simon"))
+    }
+
+    @Test
+    fun compilationsAndBoxSetsAreKnown() {
+        assertEquals(true, CoverRules.COMPILATION.containsMatchIn("A New Career in a New Town [1977 - 1982]"))
+        assertEquals(true, CoverRules.COMPILATION.containsMatchIn("Greatest Hits II"))
+        assertEquals(false, CoverRules.COMPILATION.containsMatchIn("Hot Space"))
+        assertEquals(false, CoverRules.COMPILATION.containsMatchIn("A Night at the Opera"))
+    }
+
+    @Test
     fun theQueryStillSplitsArtistAndSong() {
         assertEquals("Queen" to "Bohemian Rhapsody", CoverRules.query("Queen - Bohemian Rhapsody (Official Video Remastered)", "Queen Official"))
+    }
+
+    /** A duo's whole name is asked first, and a catalogue's longer name holding the lead counts (function critic round 22). */
+    @Test
+    fun aDuosWholeNameIsKeptForTheAsk() {
+        assertEquals("Hall & Oates", CoverRules.fullArtist("Hall & Oates - Rich Girl (Official Video)", "HallAndOatesVEVO"))
+        assertEquals("Hall" to "Rich Girl", CoverRules.query("Hall & Oates - Rich Girl (Official Video)", "HallAndOatesVEVO"))
+        assertTrue(CoverRules.namesLead("Daryl Hall & John Oates", "Hall"))
+        assertFalse(CoverRules.namesLead("David Bowie", "Queen"))
+        // (every one of the duo named, never the lead's solo records: function critic round 23)
+        assertTrue(CoverRules.namesAll("Daryl Hall & John Oates", "Hall & Oates"))
+        assertFalse(CoverRules.namesAll("Paul Simon", "Simon & Garfunkel"))
+        assertTrue(CoverRules.namesAll("Florence + the Machine", "Florence and the Machine"))
+        assertEquals(CoverRules.plainTitle("Bohemian Rhapsody"), CoverRules.plainTitle("Bohemian Rhapsody (Official Video Remastered)"))
     }
 }

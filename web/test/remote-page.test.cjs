@@ -52,12 +52,12 @@ async function visit(browser, port, kind, phone) {
     if (kind === 'os' && !roomNote) fail(`${name}: no "join the room" strip while a room is open`);
     else if (kind === 'os') ok(`${name}: a room on the TV is offered to join`);
     // (a room and what plays both up: what plays folds to one line and the pad keeps its room, round 56;
-    // Playwright's iPhone 13 is 664 px tall, Safari's toolbars taken off: 80 px before the fold)
+    // Playwright's iPhone 13 is 664 px tall, Safari's toolbars taken off: 80 px before the fold; 130 after it, 158 once the gaps closed up, round 57)
     if (kind === 'os' && roomNote) {
       const pad = await page.waitForFunction(() => document.querySelector('.page.with-room.with-np') && Math.round(document.querySelector('#pad').getBoundingClientRect().height), null, { timeout: 5000 })
         .then((h) => h.jsonValue(), () => 0);
       if (!pad) ok(`${name}: nothing plays on the stand-in, the pad is whole`);
-      else if (pad < (name.includes('Pixel') ? 240 : 120)) fail(`${name}: with a room and what plays up the touchpad is ${pad} px`);
+      else if (pad < (name.includes('Pixel') ? 260 : 145)) fail(`${name}: with a room and what plays up the touchpad is ${pad} px`);
       else ok(`${name}: with a room and what plays up the touchpad keeps ${pad} px`);
     }
     else if (roomNote) fail(`${name}: a "join the room" strip on the Google TV app's page`);

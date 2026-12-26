@@ -188,8 +188,13 @@ internal class GameBar(private val context: Context, private val actions: Action
     /** The slots the menu offers (the quick save and three more; where the game was left is RetroArch's own at its start). */
     private fun menuSlots(): List<RetroSaves.Slot> = slots.value.filter { it.slot >= 0 }
 
-    /** [idleMs]: how long a game that goes on under it leaves it untouched (longer for the CI's slow screenshots). */
-    fun open(pkg: String, padKind: OsGames.PadKind?, idleMs: Long = IDLE_MS) {
+    /**
+     * [idleMs]: how long a game that goes on under it leaves it untouched (longer for the CI's slow
+     * screenshots). [why]: what brought it down when the player didn't (a controller that dropped),
+     * said over the game's name.
+     */
+    fun open(pkg: String, padKind: OsGames.PadKind?, idleMs: Long = IDLE_MS, why: String? = null) {
+        reason = why
         val pm = context.packageManager
         val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
         // (a classic game started from Home by its own name, not RetroArch's; the CI's stand-in
@@ -310,6 +315,7 @@ internal class GameBar(private val context: Context, private val actions: Action
     fun close(fast: Boolean = false, letGo: Boolean = true, after: (() -> Unit)? = null) {
         if (isOpen) android.util.Log.i("GameBar", "closed")
         main.removeCallbacks(holdStill)
+        reason = null
         // (Dolphin let go first, whatever comes next: back to it, Home, the switcher or Quit; held
         // on only for a screenshot, let go once the picture is taken)
         if (letGo) frozen?.let { freeze(it, false) }
@@ -365,6 +371,10 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     /** A press while the menu is open (on the main thread): what it does, and true, as every press is the menu's. */
     fun key(event: KeyEvent): Boolean {
+        // (a press queued behind the menu's going, posted while it was still open, acts on nothing:
+        // a pad sending L2 as a key and an axis in one report ran a second save on a closed menu;
+        // function critic 10. Create's let-go still takes its screenshot)
+        if (!isOpen && !(event.action == KeyEvent.ACTION_UP && createDown != 0L)) return true
         // Create let go before it was held: a screenshot, the menu out of it first
         if (event.action == KeyEvent.ACTION_UP) {
             if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && createDown != 0L) {
@@ -381,6 +391,9 @@ internal class GameBar(private val context: Context, private val actions: Action
         val along = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
         if (event.repeatCount > 0 && !shoulder && !along) return true
         touched.longValue = SystemClock.uptimeMillis()
+        // (the volume leaves the header with the next other press too: in the CI's still pictures
+        // it has no clock of its own, and visual critic 6 saw it stay over every later card)
+        if (!shoulder && volume.value != null) { main.removeCallbacks(volumeGone); volume.value = null }
         val isClassic = retro.value != null
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> move(-1)
@@ -396,7 +409,7 @@ internal class GameBar(private val context: Context, private val actions: Action
             KeyEvent.KEYCODE_BUTTON_R1 -> nudgeVolume(up = true)
             // R2 saves the game where it is (the quick save), L2 goes back to it
             KeyEvent.KEYCODE_BUTTON_R2 -> if (isClassic) saveInto(0)
-            KeyEvent.KEYCODE_BUTTON_L2 -> if (isClassic) loadFrom(0)
+            KeyEvent.KEYCODE_BUTTON_L2 -> if (isClassic) quickLoadAsked()
             KeyEvent.KEYCODE_BUTTON_X -> leave { actions.switcher() }
             KeyEvent.KEYCODE_BUTTON_Y -> toggleMode()
             // Create (Select): pressed, the game's screen kept as a picture as it is let go; held,
@@ -459,8 +472,13 @@ internal class GameBar(private val context: Context, private val actions: Action
             Act.Restart -> {
                 // (asks once: a second OK starts the game over)
                 if (asked.value != "restart") { asked.value = "restart"; return }
-                retroDo("RESET")
-                close()
+                // (once RetroArch has its focus back and plays: sent while the menu had the focus it
+                // could land on a RetroArch gone idle, as Speed and Save avoid; function critic 10)
+                android.util.Log.i("GameBar", "classic: RESET")
+                close {
+                    playing()
+                    if (!OsGames.demo) com.lumera.app.os.RetroCommand.send("RESET")
+                }
             }
             Act.Speed -> {
                 // (back to the game first: a paused RetroArch doesn't take the toggle)
@@ -681,6 +699,26 @@ internal class GameBar(private val context: Context, private val actions: Action
     }
 
     /** The slots over the cards, read behind (each one's picture), the focus up in them. */
+    /**
+     * L2: the quick save's load, asked first: the first press opens the saves on the quick save,
+     * a second L2 (or OK) loads it (function critic 11: a DualSense's L2, brushed while reaching
+     * for R1's volume, replaced the game with its last save at once).
+     */
+    private fun quickLoadAsked() {
+        val list = menuSlots()
+        if (slotsFor.value == SlotsFor.Load && focus.value.slots && list.getOrNull(focus.value.index)?.slot == 0) {
+            loadFrom(0)
+            return
+        }
+        slotsFor.value = SlotsFor.Load
+        asked.value = null
+        readSlots {
+            val q = menuSlots().indexOfFirst { it.slot == 0 }
+            focus.value = Focus(true, if (q >= 0) q else slotStart())
+        }
+        android.util.Log.i("GameBar", "slots: load, on the quick save (L2 again loads it)")
+    }
+
     private fun openSlots(kind: SlotsFor) {
         slotsFor.value = kind
         asked.value = null
@@ -742,21 +780,26 @@ internal class GameBar(private val context: Context, private val actions: Action
                 // function critic 1; asked every 300 ms for up to 5 s, as RetroArch writes a big
                 // state (N64, PlayStation) on a thread of its own: a fixed 1.2 s said "Couldn't
                 // save" of a save still being written; function critic 8)
-                var saved = kept == null
-                var known = kept == null
-                if (kept != null) {
-                    val until = SystemClock.uptimeMillis() + 5_000L
-                    while (!saved && SystemClock.uptimeMillis() < until) {
-                        Thread.sleep(300L)
-                        val at = runCatching { RetroSaves.savedAt(context, kept, slot) }.getOrNull()
-                        if (at != null) known = true
-                        saved = at != null && com.lumera.app.os.RetroSaveFiles.madeSince(at, since) && at >= before
+                // (watched on a lane of its own: RetroArch's stays free for what comes next, the
+                // remote's Home keeping the game; function critic 11 found Home queued behind
+                // this wait and its own fallback beating the keep)
+                checkLane.execute {
+                    var saved = kept == null
+                    var known = kept == null
+                    if (kept != null) {
+                        val until = SystemClock.uptimeMillis() + 5_000L
+                        while (!saved && SystemClock.uptimeMillis() < until) {
+                            Thread.sleep(300L)
+                            val at = runCatching { RetroSaves.savedAt(context, kept, slot) }.getOrNull()
+                            if (at != null) known = true
+                            saved = at != null && com.lumera.app.os.RetroSaveFiles.madeSince(at, since) && at >= before
+                        }
+                        // (a box that can't read RetroArch's folder can't tell: it says Saved, as before)
+                        if (!known) saved = true
                     }
-                    // (a box that can't read RetroArch's folder can't tell: it says Saved, as before)
-                    if (!known) saved = true
+                    if (!saved) android.util.Log.w("GameBar", "slot $slot: no new save")
+                    main.post { actions.note(game, if (!saved) "Couldn't save" else if (slot == 0) "Saved" else "Saved in slot $slot") }
                 }
-                if (!saved) android.util.Log.w("GameBar", "slot $slot: no new save")
-                main.post { actions.note(game, if (!saved) "Couldn't save" else if (slot == 0) "Saved" else "Saved in slot $slot") }
             }
             return
         }
@@ -873,6 +916,8 @@ internal class GameBar(private val context: Context, private val actions: Action
 
     companion object {
         private const val VOLUME_HOLD_MS = 3_000L
+        /** How long after the menu shows Dolphin is held still: its loss of focus taken in first. */
+        private const val FREEZE_AFTER_MS = 450L
         /** RetroArch's commands one after another on one thread, in the order they were asked (pause, then save, never the other way round). */
         private val retroLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "retro-lane").apply { isDaemon = true } }
         /** Quitting an app game, on a lane of its own (never ahead of RetroArch's commands). */
@@ -880,8 +925,13 @@ internal class GameBar(private val context: Context, private val actions: Action
         /** Whether a game menu is open now (its window up). */
         @Volatile var anyOpen = false
             private set
+        /** What brought the menu down when the player didn't ([open]'s why), or null. */
+        var reason by androidx.compose.runtime.mutableStateOf<String?>(null)
+            private set
         /** Holding Dolphin still under the menu and letting it go, one after the other. */
         private val freezeLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "freeze-lane").apply { isDaemon = true } }
+        /** Where a save is watched for (its file new), off RetroArch's own lane. */
+        private val checkLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "save-check").apply { isDaemon = true } }
         /** The app games being quit, by package, to the quit's token; a start of the same app calls its quit off ([calledOff]). */
         private val quitting = java.util.concurrent.ConcurrentHashMap<String, Long>()
         /** [pkg] came to the front again: its quit, if one waits, is called off. */
@@ -918,15 +968,23 @@ internal class GameBar(private val context: Context, private val actions: Action
         fun keepThen(pkg: String?, then: () -> Unit) {
             if (pkg == null || OsGames.serviceOf(pkg)?.name != "RetroArch" || OsGames.demo) { then(); return }
             val main = android.os.Handler(android.os.Looper.getMainLooper())
+            // (then once, whichever comes first: the keep done, or [KEEP_LONGEST_MS] gone with
+            // RetroArch busy or silent; function critic 11 found a held Guide doing nothing then)
+            val once = java.util.concurrent.atomic.AtomicBoolean(false)
+            val go = Runnable { if (once.compareAndSet(false, true)) then() }
+            main.postDelayed(go, KEEP_LONGEST_MS)
             retroLane.execute {
                 val status = com.lumera.app.os.RetroCommand.status()
-                if (status?.game != null) {
+                if (status?.game != null && !once.get()) {
                     keepWhereItIs()
                     android.util.Log.i("GameBar", "classic: kept where it is, then left (no menu)")
                 }
-                main.post(then)
+                main.post(go)
             }
         }
+
+        /** The longest a keep before leaving may take before the leaving goes on without it. */
+        private const val KEEP_LONGEST_MS = 4_000L
 
         /** How long the menu stays untouched over a game that goes on under it. */
         const val IDLE_MS = 12_000L
@@ -1075,12 +1133,14 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 )
                 // (the save slots open over the middle: it goes deeper with them, so their
                 // pictures stand on night and never on the game's own picture)
+                // (from the very top: begun at the header's foot it left a band at y 155-222
+                // where the header's night had thinned and the slots' had not yet come, read as a
+                // seam; games visual critic 5)
                 if (slotsShown > 0.01f) drawRect(
                     Brush.verticalGradient(
-                        0.22f to Color.Transparent,
                         // (about .96 with the night under it: games critic 4 still read Home's
                         // tiles through the slots at .84)
-                        0.32f to Night.copy(alpha = 0.93f * slotsShown * a),
+                        0f to Night.copy(alpha = 0.93f * slotsShown * a),
                         0.62f to Night.copy(alpha = 0.93f * slotsShown * a),
                         0.68f to Color.Transparent,
                         startY = 0f, endY = size.height
@@ -1113,7 +1173,8 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
             // critic round 2)
             Column(Modifier.widthIn(max = if (m.volume != null) 360.dp else 460.dp)) {
                 BasicText(
-                    if (m.retro?.paused == true) "PAUSED" else "IN GAME",
+                    // (and why, when it came down by itself: "CONTROLLER DISCONNECTED · PAUSED")
+                    (GameBar.reason?.let { "${it.uppercase()} · " } ?: "") + if (m.retro?.paused == true || m.held) "PAUSED" else "IN GAME",
                     style = style(11f, 1f, true, lerp(glow, Color.White, 0.45f)).copy(letterSpacing = 1.8.sp)
                 )
                 Spacer(Modifier.height(2.dp))
@@ -1124,7 +1185,7 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
             // (the volume and the pads share what the name and the clock leave: the clock is
             // measured first and never cut, games critic round 3 read "18:5" as the volume came in)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                m.volume?.let { VolumeChip(it, m.shown.playstation); Spacer(Modifier.width(22.dp)) }
+                m.volume?.let { VolumeChip(it, m.shown.playstation || m.shown.nintendo); Spacer(Modifier.width(22.dp)) }
                 m.pads.take(3).forEach { pad -> PadChip(pad, ::textOf); Spacer(Modifier.width(16.dp)) }
             }
             Spacer(Modifier.width(6.dp))
@@ -1148,9 +1209,17 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                         style = style(11f, 0.62f, true).copy(letterSpacing = 1.6.sp)
                     )
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        m.slots.forEachIndexed { i, slot ->
-                            SlotCard(slot, m.slotsFor, focused = m.focus.slots && m.focus.index == i, saved = m.savedSlot == slot.slot, asked = m.asked == "slot:${slot.slot}", glow = glow, still = still)
+                    // (the slots span the cards' row under them, end to end: visual critic 6 found
+                    // four of 176 dp stopping well short of the cards' right edge)
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val n = m.acts.size.coerceAtLeast(1)
+                        val cardsRow = minOf(maxWidth, 100.dp * n + 10.dp * (n - 1))
+                        val k = m.slots.size.coerceAtLeast(1)
+                        val slotWidth = ((cardsRow - 14.dp * (k - 1)) / k).coerceIn(176.dp, 240.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            m.slots.forEachIndexed { i, slot ->
+                                SlotCard(slot, m.slotsFor, focused = m.focus.slots && m.focus.index == i, saved = m.savedSlot == slot.slot, asked = m.asked == "slot:${slot.slot}", glow = glow, still = still, width = slotWidth)
+                            }
                         }
                     }
                     Spacer(Modifier.height(20.dp))
@@ -1295,7 +1364,7 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
 
 /** One save slot: the picture of its moment (sharp pixels), its name and when; an empty one a dashed frame. */
 @Composable
-private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Boolean, saved: Boolean, asked: Boolean, glow: Color, still: Boolean) {
+private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Boolean, saved: Boolean, asked: Boolean, glow: Color, still: Boolean, width: androidx.compose.ui.unit.Dp = 176.dp) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 160 else 110), label = "slotLit")
     val scale by animateFloatAsState(if (focused && !still) 1.05f else 1f, spring(dampingRatio = 0.75f, stiffness = 520f), label = "slotScale")
     // (a slot just saved into flashes white and settles, as a camera's does)
@@ -1306,11 +1375,12 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
     val shape = RoundedCornerShape(16.dp)
     // (loading from an empty slot does nothing: it stands back)
     val dim = if (kind == GameBar.SlotsFor.Load && slot.empty) 0.45f else 1f
-    Column(Modifier.width(176.dp).graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0.5f, 1f); alpha = dim }) {
+    Column(Modifier.width(width).graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0.5f, 1f); alpha = dim }) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(99.dp)
+                // (a picture's 16:9 at any width)
+                .height(width * 9f / 16f)
                 // (a shadow under the see-through empty slot showed inside it as a dark box: games
                 // critic round 2; only a picture casts one)
                 .shadow(if (slot.picture != null) (16f * lit).dp else 0.dp, shape, ambientColor = glow, spotColor = glow)
@@ -1365,10 +1435,10 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
     }
 }
 
-/** The volume as the shoulder buttons left it, by the clock. */
+/** The volume as the shoulder buttons left it, by the clock ([numbered]: a pad printed L1/R1, a DualSense's or a Nintendo-style 8BitDo's). */
 @Composable
-private fun VolumeChip(volume: String, playstation: Boolean) {
-    VolumeLevel(if (playstation) "L1  R1" else "LB  RB", volume, ::textOf)
+private fun VolumeChip(volume: String, numbered: Boolean) {
+    VolumeLevel(if (numbered) "L1  R1" else "LB  RB", volume, ::textOf)
 }
 
 /** The keys a player uses without looking, under the cards. */
@@ -1379,8 +1449,11 @@ private fun Hints(m: MenuState) {
         val n = m.shown.nintendo
         Hint(if (ps) FaceMark.Cross else if (n) FaceMark.B else FaceMark.A, "Select", ::textOf)
         Hint(if (ps) FaceMark.Circle else if (n) FaceMark.A else FaceMark.B, if (m.slotsFor != null) "Back" else "Back to the game", ::textOf)
-        if (m.retro != null) PillHint(if (ps) "L2  R2" else "LT  RT", "Quick load and save", ::textOf)
-        PillHint(if (ps) "L1  R1" else "LB  RB", "Volume", ::textOf)
+        // (a Nintendo-style 8BitDo, Pro 2 or SN30, is printed L1/R1 and L2/R2 as a DualSense is,
+        // not LB/RB and LT/RT; function critic 10)
+        val numbered = ps || n
+        if (m.retro != null) PillHint(if (numbered) "L2  R2" else "LT  RT", "Quick load and save", ::textOf)
+        PillHint(if (numbered) "L1  R1" else "LB  RB", "Volume", ::textOf)
         PillHint(if (ps) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", ::textOf)
     }
 }

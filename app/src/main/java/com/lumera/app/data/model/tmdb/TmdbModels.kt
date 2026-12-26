@@ -140,6 +140,33 @@ data class TmdbVideoResult(
 
 // ── Age Ratings ──
 
+/** Where a title streams, by country code ("SE"); only the subscription services are read. */
+/** A film's keywords on TMDB (Neon Tokyo OS reads its credits scenes from them). */
+data class TmdbKeywordsResponse(
+    @SerializedName("keywords") val keywords: List<TmdbKeyword>? = null
+)
+
+data class TmdbKeyword(
+    @SerializedName("id") val id: Int? = null,
+    @SerializedName("name") val name: String? = null
+)
+
+data class TmdbWatchProvidersResponse(
+    @SerializedName("results") val results: Map<String, TmdbWatchProviderCountry>? = null
+)
+
+data class TmdbWatchProviderCountry(
+    @SerializedName("flatrate") val flatrate: List<TmdbWatchProvider>? = null,
+    @SerializedName("free") val free: List<TmdbWatchProvider>? = null,
+    @SerializedName("ads") val ads: List<TmdbWatchProvider>? = null
+)
+
+data class TmdbWatchProvider(
+    @SerializedName("provider_id") val providerId: Int? = null,
+    @SerializedName("provider_name") val providerName: String? = null,
+    @SerializedName("display_priority") val displayPriority: Int? = null
+)
+
 data class TmdbMovieReleaseDatesResponse(
     @SerializedName("results") val results: List<TmdbMovieReleaseDateCountry>? = null
 )
@@ -150,7 +177,10 @@ data class TmdbMovieReleaseDateCountry(
 )
 
 data class TmdbMovieReleaseDateItem(
-    @SerializedName("certification") val certification: String? = null
+    @SerializedName("certification") val certification: String? = null,
+    /** 1 premiere, 2 limited cinemas, 3 cinemas, 4 digital, 5 physical, 6 TV. */
+    @SerializedName("type") val type: Int? = null,
+    @SerializedName("release_date") val releaseDate: String? = null
 )
 
 data class TmdbTvContentRatingsResponse(
@@ -273,6 +303,11 @@ data class TmdbPersonCreditCrew(
     @SerializedName("vote_count") val voteCount: Int? = null,
     @SerializedName("genre_ids") val genreIds: List<Int>? = null,
     @SerializedName("original_language") val originalLanguage: String? = null
+)
+
+/** search/multi: films, series and people (the same fields as a person's credits). */
+data class TmdbMultiSearchResponse(
+    @SerializedName("results") val results: List<TmdbPersonCreditCast>? = null
 )
 
 /** search/person: the people whose name fits a search, the best known first. */

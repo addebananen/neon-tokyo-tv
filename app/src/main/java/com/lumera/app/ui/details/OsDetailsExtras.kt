@@ -68,7 +68,7 @@ import com.lumera.app.ui.theme.themed
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, backdrop: String? = null, onPlay: (TmdbVideoInfo) -> Unit) {
+internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, backdrop: String? = null, stills: List<String> = emptyList(), onPlay: (TmdbVideoInfo) -> Unit) {
     val density = LocalDensity.current
     val pivot = remember(density) {
         // (the card in focus grows to the right from the keyline, so its grown edge stands on the
@@ -87,7 +87,10 @@ internal fun OsExtrasRow(videos: List<TmdbVideoInfo>, backdrop: String? = null, 
             itemsIndexed(videos, key = { _, v -> v.key }) { i, v ->
                 // (the ones after the card in focus part for it, round 8: 264 dp grown by .12)
                 Box(Modifier.osMakeRoom(rowFocus, i, 32.dp)) {
-                    ExtraCard(v, first = i == 0, last = i == videos.lastIndex, fallback = backdrop) { onPlay(v) }
+                    // (each card its own picture of the title while its still is on its way, or
+                    // with none: every stand-in showed the one backdrop, critic film round 26)
+                    val own = if (stills.isEmpty()) backdrop else if (i == 0) backdrop ?: stills[0] else stills[(i - 1) % stills.size]
+                    ExtraCard(v, first = i == 0, last = i == videos.lastIndex, fallback = own) { onPlay(v) }
                 }
             }
         }
@@ -114,6 +117,10 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
         coil.request.ImageRequest.Builder(stillContext).data(url).crossfade(220).build()
     }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(180), label = "extraCard")
+    // (the title's picture that never came counts as none: the type stands in, never blank glass,
+    // critic film round 60's "Official Trailer 2")
+    var fallbackGone by remember(fallback) { mutableStateOf(false) }
+    val fallbackShown = !fallback.isNullOrBlank() && !fallbackGone
     val shape = RoundedCornerShape(Glass.CardCorner)
     Column(Modifier.width(264.dp)) {
         Box(
@@ -133,16 +140,34 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
                 .focusable()
         ) {
-            if (!fallback.isNullOrBlank()) AsyncImage(
+            if (!fallback.isNullOrBlank() && !fallbackGone) AsyncImage(
                 model = fallback,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.34f }
+                onError = { fallbackGone = true },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (stillIn) 0f else 0.8f }
             )
+            // (the title's picture standing in reads as a picture, with a small play mark at its
+            // foot that says it is a video: dimmed to half under nothing, it read as an empty grey
+            // slab, critic film round 38)
+            if (standIn && fallbackShown) Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 12.dp)
+                    .graphicsLayer { alpha = 1f - lit }
+                    .size(26.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            }
             // Until its still has come (or with none), the card is set in type as an artless poster
             // is: a short rule over its own name in the display face, so two cards without stills no
             // longer show the same picture side by side (critic film round 21)
-            if (standIn) Column(
+            // (with a picture of its own under it, no word set over it: "TRAILER 2" painted on
+            // repeated the name under the card, critic film round 26; with none at all, the type)
+            if (standIn && !fallbackShown) Column(
                 Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.Bottom
             ) {
@@ -181,12 +206,18 @@ private fun ExtraCard(video: TmdbVideoInfo, first: Boolean, last: Boolean, fallb
                 Modifier
                     .align(Alignment.Center)
                     // (on every card alike, the stand-in too: in focus only, critic film round 21)
-                    .graphicsLayer { val s = 0.8f + 0.2f * lit; scaleX = s; scaleY = s; alpha = lit }
+                    // (in focus only, the episode cards' own dark disc and white mark: a faint one
+                    // on a card still waiting for its still made one card look to be in another
+                    // state, critic film round 27; a card waiting shows the title's own picture)
+                    .graphicsLayer { val s = 0.85f + 0.15f * lit; scaleX = s; scaleY = s; alpha = lit }
                     .size(42.dp)
-                    .background(Color.Black.copy(alpha = 0.35f + 0.15f * lit), CircleShape),
+                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                    // (a hairline rim so the disc reads on a dark still as on a light one: on a dark robe it all
+                    // but vanished, critic film round 28)
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White.copy(alpha = 0.75f + 0.25f * lit), modifier = Modifier.size(26.dp))
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -225,9 +256,13 @@ internal fun OsInformation(
     /** What Play starts, in words ("4K  ·  Dolby Vision  ·  Atmos 7.1  ·  Remux"). */
     bestSource: String? = null,
     /** The languages of the subtitles the title's addons offer, in words. */
-    subtitles: String? = null
+    subtitles: String? = null,
+    /** The sound's languages: as made, and what the sources add ([osAudioLanguages]). */
+    audio: String? = null,
+    /** The streaming services it is on here, by name ("Netflix", "SVT Play"). */
+    streaming: List<String> = emptyList()
 ) {
-    val facts = remember(enrichment, series, bestSource, subtitles) {
+    val facts = remember(enrichment, series, bestSource, subtitles, audio, streaming) {
         buildList {
             enrichment.releaseInfo?.takeIf { it.isNotBlank() }?.let { add((if (series) "First aired" else "Released") to osLongDate(it)) }
             enrichment.runtimeMinutes?.takeIf { it > 0 }?.let { m ->
@@ -236,7 +271,8 @@ internal fun OsInformation(
             enrichment.ageRating?.takeIf { it.isNotBlank() }?.let { add("Rated" to it) }
             if (series) enrichment.status?.takeIf { it.isNotBlank() }?.let { add("Status" to it) }
             enrichment.genres.takeIf { it.isNotEmpty() }?.let { add("Genres" to it.take(3).joinToString(", ")) }
-            enrichment.language?.let { code ->
+            // (with the sound's languages beside it once the sources are in, critic film round 26)
+            if (audio != null) add("Audio" to audio) else enrichment.language?.let { code ->
                 val name = runCatching { java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
                 name?.takeIf { it.isNotBlank() && !it.equals(code, true) }?.let { add("Original language" to it.replaceFirstChar { c -> c.uppercase() }) }
             }
@@ -246,11 +282,18 @@ internal fun OsInformation(
             enrichment.writerMembers.takeIf { it.isNotEmpty() && !series }?.let { add("Written by" to it.take(2).joinToString(", ") { p -> p.name }) }
             val studios = if (series) enrichment.networks else enrichment.productionCompanies
             studios.takeIf { it.isNotEmpty() }?.let { add((if (series) "Network" else "Studio") to it.take(2).joinToString(", ") { c -> c.name }) }
+            // (a series' makers named here in words, the ones whose logo the From row leaves out
+            // first, critic film round 53)
+            if (series) enrichment.productionCompanies.sortedBy { !it.logo.isNullOrBlank() }.takeIf { it.isNotEmpty() }
+                ?.let { add("Production" to it.take(2).joinToString(", ") { c -> c.name }) }
             // (and how it plays here: the best source's picture and sound, and the subtitles there
             // are, as the Apple TV app's Information lists formats and languages, critic film
             // round 21)
             bestSource?.takeIf { it.isNotBlank() }?.let { add("Best source" to it) }
             subtitles?.takeIf { it.isNotBlank() }?.let { add("Subtitles" to it) }
+            // (and where else it streams in Sweden, as the Apple TV and Google TV apps say it,
+            // critic film round 30)
+            streaming.takeIf { it.isNotEmpty() }?.let { add("Also streaming on" to it.take(3).joinToString(", ")) }
         }
     }
     val about = story?.trim()?.takeIf { it.length > 40 }
@@ -354,4 +397,46 @@ internal fun osSubtitleLanguages(codes: List<String?>): String? {
     }
     if (names.isEmpty()) return null
     return names.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(4).joinToString(", ") { it.key }
+}
+
+/**
+ * Neon Tokyo OS: a company's name for a "From" tile in words, its trade words off the end
+ * ("Michael De Luca Productions" is "Michael De Luca", "Warner Bros. Pictures" "Warner Bros."), so
+ * a name stands on one line as a logo does (critic film round 24: two-line names beside one-line
+ * logos read as two kinds of tile). A name that is only such words keeps them.
+ */
+internal fun osStudioShort(name: String): String {
+    val trade = setOf(
+        "productions", "production", "pictures", "picture", "entertainment", "studios", "studio",
+        "films", "film", "company", "inc", "inc.", "llc", "ltd", "ltd.", "media", "co.", "corporation"
+    )
+    val words = name.trim().split(Regex("\\s+")).toMutableList()
+    while (words.size > 1 && words.last().lowercase().trimEnd(',') in trade) words.removeAt(words.lastIndex)
+    // (a comma left before "Inc." goes with it)
+    return words.joinToString(" ").trimEnd(',', ' ').ifBlank { name.trim() }
+}
+
+/**
+ * The sound's languages for Information, as Apple's lists them: the language it was made in, then
+ * what the sources' names say they have beyond it, each with how many sources have it ("English
+ * (original)  ·  Multi-audio in 2 of 9 sources  ·  Audio description in 1"); null with nothing to say
+ * (critic film round 26: Information gave subtitles, not the sound's languages).
+ */
+internal fun osAudioLanguages(original: String?, releases: List<String>): String? {
+    val made = original?.takeIf { it.isNotBlank() }?.let { "$it (original)" }
+    val total = releases.size
+    val counts = linkedMapOf<String, Int>()
+    for (r in releases) {
+        val said = osSourceLanguages(r)?.split(", ").orEmpty()
+        // (subtitles are Information's own line: only what is heard counts here)
+        for (tag in said) if (tag != "Nordic subs" && tag != "SDH") counts[tag] = (counts[tag] ?: 0) + 1
+    }
+    val more = counts.entries.sortedByDescending { it.value }.map { (tag, n) ->
+        when {
+            n == total && total > 1 -> "$tag in every source"
+            n == 1 && total == 1 -> tag
+            else -> "$tag in $n of $total source${if (total == 1) "" else "s"}"
+        }
+    }
+    return (listOfNotNull(made) + more).takeIf { it.isNotEmpty() }?.joinToString("  \u00B7  ")
 }

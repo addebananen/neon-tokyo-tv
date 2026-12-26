@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -165,8 +168,10 @@ internal fun OsEpisodeShelf(
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold).themed(),
                 color = Color.White.copy(alpha = 0.92f)
             )
+            // (the row's 8 dp and the line's own spaces made the gap before the dot twice the
+            // one after it, as "Filmography · 65 titles" is not, critic film round 29)
             Text(
-                text = "  ·  ${episodes.size} episode" + if (episodes.size == 1) "" else "s",
+                text = "·  ${episodes.size} episode" + if (episodes.size == 1) "" else "s",
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp).themed(),
                 color = Color.White.copy(alpha = 0.55f)
             )
@@ -341,14 +346,32 @@ private fun OsEpisodeCard(
             if (picture != null && spoilerFree) {
                 // (a 32 x 18 copy drawn large: only its light and colour are left, on every box,
                 // where a blur needs Android 12)
+                // (a real blur where the box has one, Android 12 on; before it, the tiny copy
+                // smoothed bicubic: drawn plain it showed as blocks, a mosaic that read as a broken
+                // picture, critic film round 29)
                 val context = androidx.compose.ui.platform.LocalContext.current
-                val tiny = remember(picture) { coil.request.ImageRequest.Builder(context).data(picture).size(32, 18).memoryCacheKey("$picture#ahead").build() }
+                val blur = android.os.Build.VERSION.SDK_INT >= 31
+                val tiny = remember(picture, blur) {
+                    if (blur) coil.request.ImageRequest.Builder(context).data(picture).size(240, 135).memoryCacheKey("$picture#ahead-blur").build()
+                    else coil.request.ImageRequest.Builder(context).data(picture).size(24, 14).memoryCacheKey("$picture#ahead").build()
+                }
                 AsyncImage(
                     model = tiny,
                     contentDescription = title,
                     contentScale = ContentScale.Crop,
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (coming != null) 0.45f else 0.8f }
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (blur) Modifier.blur(24.dp) else Modifier)
+                        .graphicsLayer { alpha = if (coming != null) 0.45f else 0.8f }
+                )
+                // (a veil and, off focus, the mark that it is kept back on purpose)
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
+                Icon(
+                    androidx.compose.material.icons.Icons.Outlined.VisibilityOff,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.align(Alignment.Center).size(26.dp).graphicsLayer { alpha = 1f - textLit }
                 )
             } else if (picture != null) {
                 AsyncImage(
@@ -425,7 +448,10 @@ private fun OsEpisodeCard(
                         .graphicsLayer { alpha = textLit; val s = 0.85f + 0.15f * textLit; scaleX = s; scaleY = s }
                         // (one play mark with the trailers' own, disc and glyph, critic film round 9)
                         .size(42.dp)
-                        .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                        // (a hairline rim so the disc reads on a dark still as on a light one: on a dark robe it all
+                        // but vanished, critic film round 28)
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
@@ -453,15 +479,26 @@ private fun OsEpisodeCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        // (one height for every card, whatever its story: a card of three lines coming into the
+        // row on a sideways press made the row taller and lifted the page 11 px, critic film
+        // round 53)
+        Column(Modifier.height(55.dp)) {
         if (story != null && spoilerFree) {
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Story kept back until you get here",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
-                color = Color.White.copy(alpha = 0.4f + 0.12f * textLit),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            // (said on the card in focus only, with the way to the stories: the same line under
+            // every card read as a fault repeated, with no way out, critic film round 24)
+            // (the hold told with the OK keycap, as the Watchlist and the search tell theirs: in
+            // words alone it was a third way of saying it, critic film round 29)
+            Column(Modifier.graphicsLayer { alpha = textLit }) {
+                Text(
+                    text = "Story kept back",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
+                    color = Color.White.copy(alpha = 0.52f),
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(6.dp))
+                com.lumera.app.os.OsHoldHint("Hold to show stories", wordColor = Color.White.copy(alpha = 0.6f))
+            }
         } else if (story != null) {
             Spacer(Modifier.height(4.dp))
             // (cut on a whole word: "naviga…", "s…" read as broken, critic film round 18)
@@ -476,6 +513,7 @@ private fun OsEpisodeCard(
                     if (shown == story && r.hasVisualOverflow) shown = com.lumera.app.os.osWordCut(story, r.getLineEnd(r.lineCount - 1))
                 }
             )
+        }
         }
     }
 }

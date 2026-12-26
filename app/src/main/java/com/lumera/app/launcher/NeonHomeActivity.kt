@@ -187,7 +187,9 @@ class NeonHomeActivity : ComponentActivity() {
     private fun playWakeIntro() {
         val cover = sleepCover ?: return
         sleepCover = null
-        if (com.lumera.app.os.NeonOs.active) {
+        // (the box's own wakes, the neon sign, the tide and the old TV, are drawn frame by frame on
+        // the CPU: on the TCL they stuttered, so the Google TV app wakes on its classic intro)
+        if (com.lumera.app.os.NeonOs.box) {
             // (late at night it may come straight to Home: Settings › Look & feel › Late at night)
             if (!HomeMotion.wakesNow()) { (cover.parent as? ViewGroup)?.removeView(cover); return }
             playOsIntro(shown = { (cover.parent as? ViewGroup)?.removeView(cover) })
@@ -403,7 +405,7 @@ class NeonHomeActivity : ComponentActivity() {
             )
         }}
         // Neon Tokyo OS: the box has just booted to Home, which opens the way the TV wakes
-        if (com.lumera.app.os.NeonOs.active && !preview && savedInstanceState == null &&
+        if (com.lumera.app.os.NeonOs.box && !preview && savedInstanceState == null &&
             SystemClock.elapsedRealtime() < BOOT_INTRO_MS && HomeMotion.let { it.load(this); it.wakesNow() } &&
             NeonIntroView.animationsOn(this)
         ) playOsIntro()

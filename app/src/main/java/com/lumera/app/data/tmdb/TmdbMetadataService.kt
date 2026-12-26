@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import javax.inject.Inject
+import java.util.Optional
 import javax.inject.Singleton
 
 private const val TAG = "TmdbMetadataService"
@@ -205,7 +206,14 @@ class TmdbMetadataService @Inject constructor(
                 language = originalLanguage,
                 collectionId = collectionId,
                 collectionName = collectionName,
-                seasons = details?.numberOfSeasons?.takeIf { tmdbType == "tv" && it > 0 }
+                seasons = details?.numberOfSeasons?.takeIf { tmdbType == "tv" && it > 0 },
+                // (a picture of its own for each trailer card still to come: the stand-ins all
+                // showed the one backdrop, critic film round 26)
+                stills = images?.backdrops.orEmpty()
+                    .sortedBy { if (it.iso6391 == null) 0 else 1 }
+                    .mapNotNull { buildImageUrl(it.filePath, "w780") }
+                    .filter { it != buildImageUrl(details?.backdropPath, "w780") }
+                    .distinct().take(8)
             )
             enrichmentCache[cacheKey] = enrichment
             enrichment
@@ -281,9 +289,13 @@ class TmdbMetadataService @Inject constructor(
             val languageCode = normalizedLanguage.substringBefore("-")
             // Neon Tokyo OS: like this one first, then what was popular with its viewers
             if (com.lumera.app.os.NeonOs.active) {
-                val ranked = osRankedLikeThis(numericId, tmdbType, normalizedLanguage, recommendations?.results.orEmpty())
+                val byMaker = HashMap<Int, String>()
+                val ranked = osRankedLikeThis(numericId, tmdbType, normalizedLanguage, recommendations?.results.orEmpty(), byMaker)
                 if (ranked.isNotEmpty()) {
-                    val items = ranked.take(maxItems).mapNotNull { rec -> rec.toPreview(tmdbType) }
+                    // (the maker's own titles say whose they are under the poster, "Arrival · 2016
+                    // · Denis Villeneuve": first in the row, they read as picked for no reason,
+                    // critic film round 26)
+                    val items = ranked.take(maxItems).mapNotNull { rec -> rec.toPreview(tmdbType)?.let { p -> byMaker[rec.id]?.let { who -> p.copy(role = who) } ?: p } }
                     recommendationsCache[cacheKey] = items
                     return@withContext items
                 }
@@ -322,7 +334,8 @@ class TmdbMetadataService @Inject constructor(
                     backdrop = buildImageUrl(rec.backdropPath, "w1280"),
                     description = rec.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = rec.releaseDate?.take(4) ?: rec.firstAirDate?.take(4),
-                    rating = rec.voteAverage
+                    rating = rec.voteAverage,
+                    releaseDate = rec.releaseDate ?: rec.firstAirDate
                 )
             }
 
@@ -353,7 +366,11 @@ class TmdbMetadataService @Inject constructor(
             backdrop = buildImageUrl(backdropPath, "w1280"),
             description = overview?.takeIf { it.isNotBlank() },
             releaseInfo = releaseDate?.take(4) ?: firstAirDate?.take(4),
-            rating = voteAverage
+            rating = voteAverage,
+            // (its whole first day, so a row knows one not out at home yet: the OS's ranked "More
+            // like this" gave none, and "Dune: Part Three" stood at the film end with no chip,
+            // critic film round 46)
+            releaseDate = releaseDate ?: firstAirDate
         )
     }
 
@@ -367,7 +384,9 @@ class TmdbMetadataService @Inject constructor(
         id: Int,
         tmdbType: String,
         language: String,
-        recommended: List<TmdbRecommendationResult>
+        recommended: List<TmdbRecommendationResult>,
+        /** Filled with the maker's name for each of the maker's titles that lead the row. */
+        byMaker: MutableMap<Int, String> = HashMap()
     ): List<TmdbRecommendationResult> = coroutineScope {
         val tv = tmdbType == "tv"
         val similarD = async { runCatching { (if (tv) tmdbApi.getTvSimilar(id, apiKey, language) else tmdbApi.getMovieSimilar(id, apiKey, language)).body()?.results.orEmpty() }.getOrDefault(emptyList()) }
@@ -376,20 +395,23 @@ class TmdbMetadataService @Inject constructor(
             runCatching {
                 if (tv) emptyList()
                 else tmdbApi.getMovieCredits(id, apiKey, language).body()?.crew.orEmpty()
-                    .filter { it.job == "Director" }.mapNotNull { it.id }.distinct().take(2)
+                    .filter { it.job == "Director" && it.id != null }.map { it.id!! to it.name.orEmpty() }.distinctBy { it.first }.take(2)
             }.getOrDefault(emptyList())
         }
         val details = detailsD.await()
         val genres = details?.genres.orEmpty().map { it.id }.toSet()
-        val makers = (makersD.await() + details?.createdBy.orEmpty().mapNotNull { it.id }).distinct().take(2)
-        val made = makers.map { person ->
+        val makers = (makersD.await() + details?.createdBy.orEmpty().filter { it.id != null }.map { it.id!! to it.name.orEmpty() })
+            .distinctBy { it.first }.take(2)
+        val madeBy = makers.map { (person, who) ->
             async {
                 runCatching {
                     tmdbApi.getPersonCombinedCredits(person, apiKey, language).body()?.crew.orEmpty()
                         .filter { it.id != id && (if (tv) it.job == "Creator" && it.mediaType == "tv" else it.job == "Director" && it.mediaType == "movie") }
+                        .map { it to who }
                 }.getOrDefault(emptyList())
             }
         }.awaitAll().flatten()
+        val made = madeBy.map { it.first }
         val similar = similarD.await()
 
         val score = HashMap<Int, Double>()
@@ -406,6 +428,20 @@ class TmdbMetadataService @Inject constructor(
         }
         recommended.forEachIndexed { i, r -> add(r, 1.0 - i / 40.0) }
         similar.forEachIndexed { i, r -> add(r, 0.6 - i / 60.0) }
+        // The maker's best known other titles lead the row, by votes (critic film round 23: at
+        // +1.1 they sank under TMDB's first picks, X-Men above Arrival and no Sicario at all)
+        val today = java.time.LocalDate.now().toString()
+        val leading = made.distinctBy { it.id }
+            .filter { !it.posterPath.isNullOrBlank() && (it.voteCount ?: 0) >= 500 && (it.releaseDate ?: it.firstAirDate ?: "9999") <= today }
+            .sortedByDescending { it.voteCount ?: 0 }
+            // (six: the page leaves out what its collection's own row shows, so for Dune: Part
+            // Two the first Dune went and four were left, Enemy missing, critic film round 25)
+            .take(6)
+            // (all five ahead of anything ranked by fit: at 3.0 down, Episode III, picked by TMDB
+            // twice over, still came before Arrival, critic film round 24)
+            .mapIndexed { i, c -> c.id to 10.0 - i * 0.1 }
+            .toMap()
+        madeBy.forEach { (c, who) -> if (c.id in leading && who.isNotBlank() && c.id !in byMaker) byMaker[c.id] = who }
         made.distinctBy { it.id }.forEach { c ->
             add(
                 TmdbRecommendationResult(
@@ -414,17 +450,43 @@ class TmdbMetadataService @Inject constructor(
                     overview = c.overview, releaseDate = c.releaseDate, firstAirDate = c.firstAirDate,
                     voteAverage = c.voteAverage, voteCount = c.voteCount, genreIds = c.genreIds
                 ),
-                1.1
+                leading[c.id] ?: 1.1
             )
         }
-        pick.values
+        // (a pick that shares not even the title's first genre sinks: "Science Fiction" for Dune)
+        val primary = details?.genres?.firstOrNull()?.id
+        val firstPass = pick.values
             .filter { !it.posterPath.isNullOrBlank() }
             .map { r ->
                 val votes = r.voteCount ?: 0
-                val known = if (votes < 150) -0.6 else if (votes < 400) -0.2 else 0.0
+                val known = if (votes < 150) -0.6 else if (votes < 500) -0.3 else 0.0
                 val liked = if ((r.voteAverage ?: 0.0) >= 7.2) 0.2 else 0.0
-                r to (score[r.id] ?: 0.0) + 1.2 * shared(r.genreIds) + known + liked
+                val offGenre = if (primary != null && r.id !in leading && r.genreIds != null && primary !in r.genreIds) -0.5 else 0.0
+                r to (score[r.id] ?: 0.0) + 1.2 * shared(r.genreIds) + known + liked + offGenre
             }
+            .sortedByDescending { it.second }
+        // (a chapter of another franchise sinks, not by the title's makers: Star Wars: Episode
+        // III, picked by TMDB twice over for its genres, stood among Villeneuve's films for Dune:
+        // Part Two (critic film round 53), then X-Men: Days of Future Past, ten years old, round
+        // 54; the first picks' own pages asked once, in one go, for the franchise they are in)
+        val ownSaga = details?.belongsToCollection?.id
+        val sunk: Set<Int> = if (tv) emptySet() else firstPass
+            .asSequence()
+            .map { it.first }
+            .filter { it.id !in leading && (it.mediaType == null || it.mediaType == "movie") }
+            .take(12)
+            .toList()
+            .map { r ->
+                async {
+                    val saga = runCatching { tmdbApi.getMovieDetails(r.id, apiKey, language).body()?.belongsToCollection?.id }.getOrNull()
+                    r.id.takeIf { saga != null && saga != ownSaga }
+                }
+            }
+            .awaitAll()
+            .filterNotNull()
+            .toSet()
+        firstPass
+            .map { (r, v) -> r to if (r.id in sunk) v - 0.9 else v }
             .sortedByDescending { it.second }
             .also { list -> Log.i(TAG, "like this $id: " + list.take(6).joinToString { "${it.first.title ?: it.first.name} ${"%.2f".format(it.second)}" }) }
             .map { it.first }
@@ -433,6 +495,44 @@ class TmdbMetadataService @Inject constructor(
     /**
      * Fetch all movies in a collection, ordered by release date.
      */
+    /**
+     * Neon Tokyo OS: the streaming services a title is on in [region] (subscription, then free
+     * ones), by their own names, most watched first; empty when TMDB has none for it there.
+     */
+    suspend fun fetchStreamingOn(
+        tmdbId: String,
+        mediaType: String,
+        region: String = "SE"
+    ): List<String> = withContext(Dispatchers.IO) {
+        val id = tmdbId.toIntOrNull() ?: return@withContext emptyList()
+        runCatching {
+            val body = (if (mediaType == "tv" || mediaType == "series") tmdbApi.getTvWatchProviders(id, apiKey)
+                else tmdbApi.getMovieWatchProviders(id, apiKey)).body()
+            val there = body?.results?.get(region) ?: return@runCatching emptyList<String>()
+            (there.flatrate.orEmpty().sortedBy { it.displayPriority ?: 99 } +
+                there.free.orEmpty().sortedBy { it.displayPriority ?: 99 } +
+                there.ads.orEmpty().sortedBy { it.displayPriority ?: 99 })
+                .mapNotNull { it.providerName?.let(::osServiceName) }
+                .distinct()
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Neon Tokyo OS: the scenes a film keeps in its credits, from its TMDB keywords
+     * ("duringcreditsstinger", "aftercreditsstinger"); null when TMDB could not be asked.
+     */
+    suspend fun fetchCreditsScenes(tmdbId: String): com.lumera.app.os.OsCreditsScenes? = withContext(Dispatchers.IO) {
+        val id = tmdbId.toIntOrNull() ?: return@withContext null
+        creditsScenesCache[id]?.let { return@withContext it }
+        runCatching {
+            val words = tmdbApi.getMovieKeywords(id, apiKey).body()?.keywords.orEmpty()
+            com.lumera.app.os.OsCreditsScenes.of(words.mapNotNull { it.id }, words.mapNotNull { it.name })
+                .also { creditsScenesCache[id] = it }
+        }.getOrNull()
+    }
+
+    private val creditsScenesCache = java.util.concurrent.ConcurrentHashMap<Int, com.lumera.app.os.OsCreditsScenes>()
+
     suspend fun fetchCollection(
         collectionId: Int,
         language: String = "en"
@@ -455,7 +555,8 @@ class TmdbMetadataService @Inject constructor(
                     backdrop = buildImageUrl(part.backdropPath, "w1280"),
                     description = part.overview?.takeIf { it.isNotBlank() },
                     releaseInfo = part.releaseDate?.take(4),
-                    rating = part.voteAverage
+                    rating = part.voteAverage,
+                    releaseDate = part.releaseDate
                 )
             }
 
@@ -465,6 +566,45 @@ class TmdbMetadataService @Inject constructor(
             Log.w(TAG, "Failed to fetch collection $collectionId: ${e.message}")
             emptyList()
         }
+    }
+
+    /** A film's first day to stream (TMDB's digital day: Sweden's, the US', anywhere's), or null. */
+    suspend fun streamDay(tmdbId: Int): java.time.LocalDate? = withContext(Dispatchers.IO) {
+        val releases = runCatching { tmdbApi.getMovieReleaseDates(tmdbId, apiKey).body()?.results }.getOrNull().orEmpty()
+        com.lumera.app.os.OsComingSoon.streamDay(
+            releases.associate { c -> (c.iso31661 ?: "") to c.releaseDates.orEmpty().map { d -> (d.type ?: 0) to d.releaseDate } }
+        )
+    }
+
+    private val titleHitCache = java.util.concurrent.ConcurrentHashMap<String, Optional<TmdbTitleHit>>()
+
+    /**
+     * A guide programme as a film or series, by its name written as both write it ("Dune: Part
+     * Two" and "DUNE - Part Two (2024)"), the best known if several share it; null for a news
+     * show or a match, which no title fits whole, or a title too little known to be the one.
+     */
+    suspend fun findTitle(name: String): TmdbTitleHit? = withContext(Dispatchers.IO) {
+        val key = com.lumera.app.livetv.osTitleKey(name)
+        if (key.length < 3) return@withContext null
+        titleHitCache[key]?.let { return@withContext it.orElse(null) }
+        val hit = runCatching {
+            tmdbApi.searchMulti(apiKey, name.replace(Regex("""\((19|20)\d\d\)"""), " ").trim(), "en-US").body()?.results.orEmpty()
+                .asSequence()
+                .filter { it.mediaType == "movie" || it.mediaType == "tv" }
+                .filter { r -> com.lumera.app.livetv.osTitleKey(r.title ?: r.name ?: "") == key && (r.voteCount ?: 0) >= 50 }
+                .maxByOrNull { it.voteCount ?: 0 }
+                ?.let { r ->
+                    TmdbTitleHit(
+                        tmdbId = r.id,
+                        type = if (r.mediaType == "tv") "series" else "movie",
+                        name = (r.title ?: r.name).orEmpty().trim(),
+                        poster = buildImageUrl(r.posterPath, "w342"),
+                        background = buildImageUrl(r.backdropPath, "w1280")
+                    )
+                }
+        }.getOrElse { e -> Log.w(TAG, "findTitle($name) failed: ${e.message}"); return@withContext null }
+        titleHitCache[key] = Optional.ofNullable(hit)
+        hit
     }
 
     /**
@@ -908,23 +1048,28 @@ class TmdbMetadataService @Inject constructor(
         preferred.forEach { region ->
             val rating = byRegion[region]?.releaseDates.orEmpty()
                 .mapNotNull { it.certification?.trim() }
-                .firstOrNull { it.isNotBlank() }
+                .firstOrNull { it.isNotBlank() && !osUnrated(it) }
             if (!rating.isNullOrBlank()) return rating
         }
         return countries.asSequence()
             .flatMap { it.releaseDates.orEmpty().asSequence() }
             .mapNotNull { it.certification?.trim() }
-            .firstOrNull { it.isNotBlank() }
+            .firstOrNull { it.isNotBlank() && !osUnrated(it) }
     }
+
+    // Neon Tokyo OS: "NR" (not rated yet) is no rating: beside "In cinemas 8 Jan" its box read as
+    // a verdict, critic film round 44; left out as the IMDb badge is
+    private fun osUnrated(rating: String): Boolean =
+        com.lumera.app.os.NeonOs.active && rating.uppercase(Locale.US) in setOf("NR", "UR", "NOT RATED", "UNRATED")
 
     private fun selectTvAgeRating(ratings: List<TmdbTvContentRatingItem>, normalizedLanguage: String): String? {
         val preferred = preferredRegions(normalizedLanguage)
         val byRegion = ratings.associateBy { it.iso31661?.uppercase(Locale.US) }
         preferred.forEach { region ->
             val rating = byRegion[region]?.rating?.trim()
-            if (!rating.isNullOrBlank()) return rating
+            if (!rating.isNullOrBlank() && !osUnrated(rating)) return rating
         }
-        return ratings.mapNotNull { it.rating?.trim() }.firstOrNull { it.isNotBlank() }
+        return ratings.mapNotNull { it.rating?.trim() }.firstOrNull { it.isNotBlank() && !osUnrated(it) }
     }
 
     companion object {

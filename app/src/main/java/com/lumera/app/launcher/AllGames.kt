@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -125,6 +126,17 @@ internal fun favouritesOf(games: List<AnyGame>, keys: Set<String>): List<AnyGame
     if (keys.isEmpty()) emptyList()
     else games.filter { it.key in keys }.map { g -> AnyGame("fav:${g.key}", g.title, g.shelf, FAVOURITES, g.color, g.pc, g.classic, g.app) }
 
+/**
+ * Fewest favourites on a shelf for them to have a row of their own: one or two stood alone beside
+ * a row's worth of nothing (games visual critics 4 and 5); fewer than that are starred where they
+ * stand instead.
+ */
+internal const val FAVOURITES_ROW_MIN = 3
+
+/** [favourites] as a shelf shows them: their own row from [FAVOURITES_ROW_MIN] on, else none. */
+internal fun favouritesRow(favourites: List<AnyGame>): List<AnyGame> =
+    if (favourites.size >= FAVOURITES_ROW_MIN) favourites else emptyList()
+
 /** The one group of the Classic shelf while no console has a row of its own. */
 private const val EVERY_CLASSIC = "Classic games"
 
@@ -212,9 +224,9 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     LaunchedEffect(held, favouritesNow) { if (held == null && favouritesNow != null) favouriteKeys = favouritesNow }
     val favourites = remember(games, favouriteKeys) { favouritesOf(games, favouriteKeys) }
     val shown = remember(games, shelf, lately, favourites) {
-        if (shelf == Shelf.All) lately + favourites + games
+        if (shelf == Shelf.All) lately + favouritesRow(favourites) + games
         // (each shelf its own of the games played last and of the favourites, first; visual critic 3)
-        else lately.filter { it.shelf == shelf } + favourites.filter { it.shelf == shelf } + games.filter { it.shelf == shelf }
+        else lately.filter { it.shelf == shelf } + favouritesRow(favourites.filter { it.shelf == shelf }) + games.filter { it.shelf == shelf }
     }
     // (games only: a PC's desktop and Big Picture are ways in, shown last on its shelf and not
     // counted, so the count is the one the Games tab's tile gives)
@@ -386,14 +398,10 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         by.filterKeys { it == LATELY || it == FAVOURITES } + mapOf(EVERY_CLASSIC to consoles.values.flatten())
                     else by
                 }
-                // Classic games whose box lies wide (Super Nintendo, Nintendo 64): two columns
-                // each, at the row's height, so the box fills its cover instead of standing small
-                // in a tall one (round 49: letterboxed)
-                val wide by produceState(emptySet<String>(), shown, com.lumera.app.os.RetroLibrary.artCame) {
-                    value = withContext(Dispatchers.IO) {
-                        shown.filter { g -> g.classic != null && com.lumera.app.os.RetroLibrary.isWide(context, g.classic) == true }.map { it.key }.toSet()
-                    }
-                }
+                // (a classic game whose box lies wide, Super Nintendo's and Nintendo 64's, stands
+                // in a 2:3 cover like every other, the whole box over a field of its own colours
+                // ([CoverFace]): spanning two columns it broke the grid's rhythm and cut some boxes'
+                // letters at both edges; games visual critics 4 and 5)
                 // (a cover in focus stands where the first row does, its group's name above it, clear
                 // of the foot where the next row's heads melt out: 6 of padding, the name's 28, 12 between)
                 val lead = with(androidx.compose.ui.platform.LocalDensity.current) { 46.dp.toPx() }
@@ -428,15 +436,33 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             var index = 0
                             groups.forEach { (group, list) ->
                                 item(key = "head:$group", span = { GridItemSpan(maxLineSpan) }) {
-                                    GroupHead(group, list.count { !(it.pc?.isFrontEnd ?: false) }, list.first(), list.mapNotNull { g -> g.pc?.takeIf { it.isFrontEnd }?.let { g.title } })
+                                    // (a group's name whole or not at all: visual critic 6 read the next
+                                    // group's name cut through its letters by the foot's melt, so a name
+                                    // reaching into it steps out instead)
+                                    val footTop = with(androidx.compose.ui.platform.LocalDensity.current) { (FootMelt - 4.dp).toPx() }
+                                    val inMelt by remember(group) {
+                                        derivedStateOf {
+                                            val info = grid.layoutInfo
+                                            val me = info.visibleItemsInfo.firstOrNull { it.key == "head:$group" }
+                                            me != null && me.offset.y + me.size.height > info.viewportEndOffset - footTop
+                                        }
+                                    }
+                                    val showHead by animateFloatAsState(if (inMelt) 0f else 1f, tween(if (OsAccess.still) 0 else 160), label = "GroupHeadMelt")
+                                    Box(Modifier.graphicsLayer { alpha = showHead }) {
+                                        GroupHead(group, list.count { !(it.pc?.isFrontEnd ?: false) }, list.first(), list.mapNotNull { g -> g.pc?.takeIf { it.isFrontEnd }?.let { g.title } })
+                                    }
                                 }
                                 list.forEach { g ->
                                     val i = index++
-                                    val twice = g.key in wide
+                                    val twice = false
                                     item(key = g.key, span = { GridItemSpan(if (twice) minOf(2, maxLineSpan) else 1) }) {
                                         Cover(
                                             g,
                                             wide = twice,
+                                            // (a favourite starred where it stands, but not in its own row)
+                                            // (Continue playing's keys carry "lately:" before the game's own: visual
+                                            // critic 6 saw Super Mario World unstarred there)
+                                            starred = g.group != FAVOURITES && g.key.removePrefix("lately:") in favouriteKeys,
                                             modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                                             waiting = i == 0 && !landed,
                                             onFocus = {
@@ -549,7 +575,7 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
             // (whole-OS round 55: the next row's tops and their no-art plates still stood behind
             // "OK Play": the covers end 80 dp over the foot, melted out over 28 dp, so the next
             // group's name still peeks and the hints stand on the sheet alone)
-            val f = 108.dp.toPx()
+            val f = FootMelt.toPx()
             drawRect(
                 // (round 44: the next row's tops still showed faintly at the band's top: gone
                 // within a few pixels of the focused cover's rim)
@@ -559,6 +585,9 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
             )
         }
+
+/** How far over the grid's foot the covers start melting out (gone 28 dp further down). */
+private val FootMelt = 108.dp
 
 private const val TAG = "AllGames"
 
@@ -967,7 +996,9 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
         when {
             g.pc != null -> listOfNotNull(playedWords(PcLibrary.playedAt(context, g.pc)) ?: "Not played from here yet", "In HDR".takeIf { g.pc.hdr })
             g.classic != null -> listOfNotNull(
-                playedWords(if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L),
+                // (its own time this week, kept per game, else when it was last played)
+                (if (OsGames.demo) null else OsGames.playLine(context, OsGames.classicKey(g.classic.path)))
+                    ?: playedWords(if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L),
                 // (RetroArch's moment kept as it is left; Dolphin keeps only the game's own saves)
                 "Picks up where you left it".takeIf { RetroLibrary.ownEngine(g.classic.console.short) == null }
             )
@@ -987,7 +1018,9 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
         // float in a clear field and came out small and uneven, round 42)
         Box(Modifier.height(58.dp).width(340.dp), contentAlignment = Alignment.CenterStart) {
             if (logo != null) {
-                Image(logo, g.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize())
+                // (clear of the eyebrow above and the line under it: a logo cut to its ink ran
+                // the box's full height, 8 px under the eyebrow; games visual critic 5)
+                Image(logo, g.title, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize().padding(vertical = 6.dp))
             } else {
                 BasicText(
                     g.title,
@@ -1047,7 +1080,7 @@ internal val CoverGap = 18.dp
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit, named: Boolean = true) {
+internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit, named: Boolean = true, starred: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "CoverLit")
     val art = rememberCover(g)
@@ -1106,6 +1139,18 @@ internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boole
             frame = if (wide) cellShape else CoverShape,
             modifier = Modifier.fillMaxSize()
         )
+        // A favourite: a small star in the cover's top corner, on a disc of night so it reads
+        // over any box (the Favourites row is kept for three or more)
+        if (starred) Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 7.dp, end = 7.dp)
+                .size(24.dp)
+                .background(Night.copy(alpha = 0.78f), androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            NeonGlyph(Glyph.Star, Color(0xFFFFD36B), Modifier.size(14.dp), plain = true)
+        }
     }
 }
 

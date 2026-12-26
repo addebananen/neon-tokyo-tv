@@ -547,7 +547,7 @@ private fun TimeLine(positionMs: Long, durationMs: Long, playing: Boolean) {
         Row(Modifier.fillMaxWidth()) {
             BasicText(clock(at), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Soft))
             Spacer(Modifier.weight(1f))
-            if (durationMs > 0) BasicText("-" + clock(durationMs - at), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Soft))
+            if (durationMs > 0) BasicText("\u2212" + clock(durationMs - at), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Soft))
         }
     }
 }

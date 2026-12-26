@@ -238,10 +238,12 @@ class GameDropServer(
         private const val MOST_SHOWN = 60
         private val random = SecureRandom()
 
+        /** A new random token for a page's addresses. */
+        fun newToken(): String = String(CharArray(5) { TOKEN_CHARS[random.nextInt(TOKEN_CHARS.length)] })
+
         /** Starts a page on the first free port; its address, or null without a network. Never on the main thread. */
-        fun start(context: Context, listener: Listener): Pair<GameDropServer, String>? {
+        fun start(context: Context, listener: Listener, token: String = newToken()): Pair<GameDropServer, String>? {
             val ip = com.lumera.app.remote_input.NetworkUtils.getLocalIpAddress() ?: return null
-            val token = String(CharArray(5) { TOKEN_CHARS[random.nextInt(TOKEN_CHARS.length)] })
             for (port in PORT_START..PORT_END) {
                 try {
                     val s = GameDropServer(port, context.applicationContext, token, listener)
@@ -259,5 +261,81 @@ class GameDropServer(
             }
             return null
         }
+    }
+}
+
+/**
+ * Neon Tokyo OS: the Add games page kept up between openings of its sheet. It goes on for
+ * [LINGER_MS] after the sheet closes, longer while a file is still arriving, and keeps one token
+ * for the box, so a computer's bookmark and a folder half sent go on when the sheet is closed or
+ * opened again (function critic 10: the page died with its sheet, a new address each time).
+ */
+object GameDropPage {
+    private const val LINGER_MS = 30 * 60_000L
+    /** How long the page must have been quiet before it stops. */
+    private const val QUIET_MS = 2 * 60_000L
+    private const val PREFS = "neon_game_drop"
+    private val main = Handler(Looper.getMainLooper())
+    private var server: GameDropServer? = null
+    private var address: String? = null
+    @Volatile private var sheet: GameDropServer.Listener? = null
+    @Volatile private var receiving = false
+    @Volatile private var last: List<GameDropServer.Arrival> = emptyList()
+
+    /** When the page was last asked for anything, or a file moved (uptime ms). */
+    @Volatile private var lastHeard = 0L
+
+    private fun heard() { lastHeard = android.os.SystemClock.uptimeMillis() }
+
+    private val relay = object : GameDropServer.Listener {
+        override fun onOpened() { heard(); sheet?.onOpened() }
+        override fun onChanged(files: List<GameDropServer.Arrival>) { heard(); last = files; sheet?.onChanged(files) }
+        override fun onReceiving(now: Boolean) { heard(); receiving = now; sheet?.onReceiving(now) }
+    }
+
+    private val stopLater: Runnable = object : Runnable {
+        override fun run() {
+            if (sheet != null) return
+            // (and never between two files of a batch: only once it has been quiet a while;
+            // function critic 11 found a long batch stopped between files)
+            if (receiving || android.os.SystemClock.uptimeMillis() - lastHeard < QUIET_MS) { main.postDelayed(this, 60_000L); return }
+            synchronized(this@GameDropPage) {
+                server?.stop()
+                server = null
+                address = null
+            }
+            last = emptyList()
+            android.util.Log.i("GameDrop", "page stopped (the sheet long closed)")
+        }
+    }
+
+    /** The page for the sheet [listener] (its address, or null with no network); started if it isn't up. Never on the main thread. */
+    @Synchronized
+    fun open(context: Context, listener: GameDropServer.Listener): String? {
+        main.removeCallbacks(stopLater)
+        sheet = listener
+        val ip = com.lumera.app.remote_input.NetworkUtils.getLocalIpAddress() ?: return null
+        val up = server
+        if (up != null && up.isAlive && address?.contains("//$ip:") == true) {
+            // (what came while the sheet was closed, shown again)
+            val shown = last
+            if (shown.isNotEmpty()) main.post { listener.onChanged(shown) }
+            return address
+        }
+        up?.stop()
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val token = prefs.getString("token", null) ?: GameDropServer.newToken().also { prefs.edit().putString("token", it).apply() }
+        val started = GameDropServer.start(context, relay, token) ?: return null
+        server = started.first
+        address = started.second
+        last = emptyList()
+        return address
+    }
+
+    /** The sheet closed: the page stays up a while for what is still on its way. */
+    fun closed() {
+        sheet = null
+        main.removeCallbacks(stopLater)
+        main.postDelayed(stopLater, LINGER_MS)
     }
 }
