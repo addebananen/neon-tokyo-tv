@@ -42,6 +42,40 @@ class PartyTurnsTest {
     }
 
     @Test
+    fun whoeverAddsAsTheirSongPlaysWaitsForOneOnly() {
+        // S's song plays, and M has thirty waiting: S's next is second, not third
+        assertEquals(1, PartyTurns.slot(listOf("M", "M", "M"), "S", playing = "S"))
+        // and all night so: each time S adds as their own plays, M has had one in between
+        assertEquals(1, PartyTurns.slot(listOf("M", "S", "M", "M"), "E", playing = "S"))
+        assertEquals(2, PartyTurns.slot(listOf("M", "E", "M", "E"), "S", playing = "S"))
+    }
+
+    @Test
+    fun aLineIsDealtAnew() {
+        // thirty of M's, E's one behind them, M's playing: E's goes first
+        val q = listOf("M", "M", "M", "E", "S", "E")
+        val order = PartyTurns.deal(q, playing = "M")
+        assertEquals(listOf("E", "S", "M", "E", "M", "M"), order.map { q[it] })
+        // each keeps their own in the order they came
+        assertEquals(listOf(0, 1, 2), order.filter { q[it] == "M" })
+    }
+
+    @Test
+    fun aNameIsFitForTheWall() {
+        assertEquals("Moa", PartyWords.clean("  M\u200Boa\u202E ", 24))
+        assertEquals("", PartyWords.clean("\u200B\u2060\u3164 ", 24))
+        assertEquals("Ola Berg", PartyWords.clean("Ola\n\t  Berg", 24))
+        // (a name with its marks, and no tower of them)
+        assertEquals("A\u0301b", PartyWords.clean("A\u0301b", 24))
+        assertEquals("A\u0301\u0301b", PartyWords.clean("A\u0301\u0301\u0301\u0301\u0301b", 24))
+        // (never half a picture)
+        assertEquals("ab\uD83C\uDF89", PartyWords.clean("ab\uD83C\uDF89\uD83C\uDF89", 3))
+        // (a picture and a thousand joiners is a picture)
+        assertEquals("\uD83C\uDF89", PartyWords.clean("\uD83C\uDF89" + "\u200D".repeat(1_000), 24))
+        assertEquals("\uD83D\uDC69\u200D\uD83D\uDE80", PartyWords.clean("\uD83D\uDC69\u200D\uD83D\uDE80", 24))
+    }
+
+    @Test
     fun aLongSongIsTwoTurns() {
         val quarter = PartyTurns.weight(15 * 60_000L)
         assertEquals(2, quarter)
@@ -64,13 +98,13 @@ class PartyTurnsTest {
         val zone = java.time.ZoneId.of("Europe/Stockholm")
         fun at(h: Int, m: Int, day: Int = 26) = java.time.ZonedDateTime.of(2026, 12, day, h, m, 0, 0, zone).toInstant().toEpochMilli()
         val now = at(21, 30)
-        assertEquals(listOf(at(22, 0), at(23, 0), at(0, 0, 27), at(1, 0, 27), at(2, 0, 27), at(3, 0, 27)), PartyPlan.hours(now, zone))
+        assertEquals(listOf(at(22, 0), at(23, 0), at(0, 0, 27), at(1, 0, 27), at(2, 0, 27), at(3, 0, 27), at(4, 0, 27), at(5, 0, 27)), PartyPlan.hours(now, zone))
         // ten to ten: ten o'clock is too near to plan for
         assertEquals(at(23, 0), PartyPlan.hours(at(21, 50), zone).first())
         // OK steps through them, then none again
         assertEquals(at(22, 0), PartyPlan.next(0L, now, zone))
         assertEquals(at(23, 0), PartyPlan.next(at(22, 0), now, zone))
-        assertEquals(0L, PartyPlan.next(at(3, 0, 27), now, zone))
+        assertEquals(0L, PartyPlan.next(at(5, 0, 27), now, zone))
     }
 
     @Test

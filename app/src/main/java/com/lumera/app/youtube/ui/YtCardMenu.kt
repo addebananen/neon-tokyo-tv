@@ -106,8 +106,13 @@ object YtCardMenu {
     var follows: Boolean? = null
         private set
 
-    internal fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false, later: Boolean = false, account: com.lumera.app.youtube.YtRow? = null) {
+    /** Neon Tokyo OS: what OK on the card itself does (null: asked from no card of a row). */
+    internal var plays: (() -> Unit)? = null
+        private set
+
+    internal fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false, later: Boolean = false, account: com.lumera.app.youtube.YtRow? = null, plays: (() -> Unit)? = null) {
         sharing.value = false
+        this.plays = plays
         this.later = later
         this.account = account
         follows = if (video.kind == YtVideo.Kind.Channel) com.lumera.app.youtube.YtEngine.subscribedTo?.let { (video.channelId ?: video.id) in it } else null
@@ -529,7 +534,7 @@ private fun actionsFor(
             if (com.lumera.app.os.NeonOs.active && !signedIn && com.lumera.app.youtube.LocalResume.inHistory(video.id)) add(CardAction.Forget to "Remove from History on this TV")
             // (one turned down here, found again by a search or in the library's Turned down row,
             // can be let back: function critic round 22 found Not interested with no way back)
-            if (com.lumera.app.os.NeonOs.active && !signedIn && video.id in com.lumera.app.youtube.YtLocalLists.nope())
+            if (com.lumera.app.os.NeonOs.active && (video.id in com.lumera.app.youtube.YtLocalLists.nope() || (signedIn && (com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video.id) || com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.DISLIKED, video.id)))))
                 add(CardAction.Restore to if (com.lumera.app.youtube.YtLocalLists.has(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video.id)) "Undo Not interested" else "Remove dislike")
             // (the TV's own playlist it is in: opened whole, the card taken out, or the list let go;
             // function critic round 20 found those lists rows with nothing more to do)

@@ -2237,6 +2237,12 @@ grep -q "preview: .* moves" "$OUT/yt-preview.txt" || echo "::warning::A card res
 key DPAD_UP; sleep 1
 key DPAD_RIGHT; sleep 1
 yshot yt-home-something
+# (three of the evening on the table first, three others with Deal again: critic, 26 Dec, round 2)
+key DPAD_CENTER; sleep 4
+yshot yt-hand
+key DPAD_DOWN; sleep 0.8; key DPAD_CENTER; sleep 3
+yshot yt-hand-again
+key DPAD_UP; sleep 0.8
 # (the opening's words held for the slow emulator's shot: they carry "Play something, 1 of 15")
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei opening_hold 20 > /dev/null 2>&1; sleep 1
 key DPAD_CENTER
@@ -2246,7 +2252,8 @@ yshot yt-play-something
 sleep 34
 yt_log | grep -E "home leads with|play something: " | tail -n 6 > "$OUT/yt-lead.txt" 2>&1 || true
 grep -qE "home leads with (Resume|Next|Live|New|Pick)" "$OUT/yt-lead.txt" || echo "::warning::Nothing led YouTube's Home"
-grep -qE "play something: [1-9]" "$OUT/yt-lead.txt" || echo "::warning::Play something dealt no videos"
+grep -qE "play something: [0-9]+ videos dealt" "$OUT/yt-lead.txt" || echo "::warning::Play something dealt no videos"
+grep -qE "play something: [^ ]+ picked" "$OUT/yt-lead.txt" || echo "::warning::None of the three videos dealt was played ($(tail -n 2 "$OUT/yt-lead.txt" | tr '\n' ' ' | cut -c1-200))"
 # A card rested on asks for its video's streams; picked, its picture grows into the player (held
 # part of the way for the shot), and the video opens as itself with its name over it, no panel of
 # buttons until a key asks (gap critic, 25 Dec)
@@ -2447,6 +2454,14 @@ if screen_has "See all"; then
 else
   echo "::warning::The library's first row ended in no See all"
 fi
+# (the history searched in by itself: its days, then a word typed; critic, 26 Dec, round 2)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez yt_past true > /dev/null 2>&1; sleep 5
+yshot yt-past
+adb shell input text "the"; sleep 3
+yshot yt-past-word
+yt_log | grep -E "history: .* of .* for" | tail -n 3 > "$OUT/yt-past.txt" 2>&1 || true
+grep -qE 'history: [1-9][0-9]* of [1-9][0-9]* for "the"' "$OUT/yt-past.txt" || echo "::warning::The history's own search showed nothing of what was watched ($(tr '\n' ' ' < "$OUT/yt-past.txt" | cut -c1-200))"
+key BACK; sleep 1; key BACK; sleep 1
 # The account page: what the TV keeps, paused or cleared there (function critic round 21)
 # (the tab opens with the rail in focus, open over the page: Right goes into the page first, as
 # run 628's shots showed the rail moving instead; five Downs reach Clear History, never pressed:
@@ -2853,7 +2868,9 @@ yshot ytm-sleep
 key DPAD_CENTER; sleep 2
 yshot ytm-moon
 yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: 30 min" || echo "::warning::Now Playing's sleep line did not set 30 min"
-key DPAD_CENTER; sleep 1.5
+sla=$(yt_log | grep -c "sleep line: " || true)
+key DPAD_CENTER
+for i in 1 2 3 4 5 6; do sleep 1; [ "$(yt_log | grep -c "sleep line: " || true)" -gt "$sla" ] && break; done; sleep 1
 # (Off is the last of its choices, one further along where the song's album is known; run 783)
 sl=$(yt_log | grep -oE "sleep line: [-0-9,]+" | tail -n 1 | tr ',' '\n' | wc -l || true)
 for i in $(seq 3 "${sl:-6}"); do key DPAD_RIGHT; sleep 0.3; done
@@ -2915,6 +2932,10 @@ yshot ytm-party-library
 key DPAD_CENTER; sleep 1.2; key DPAD_CENTER; sleep 1.2
 yt_log | grep -q "party library hidden" || echo "::warning::The party's library rule did not turn (or the remote never got to it)"
 yt_log | grep "party library" | tail -n 1 | grep -q shared || echo "::warning::The party's library was not shared again"
+# (a playlist shared from Spotify: every song in it found; party critic, 26 Dec, round 3)
+pg '{"op":"link","g":"gsara00001","n":"Sara","asks":true,"url":"https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe"}'
+# (and a second song of Erik's, for the last round to set aside and bring back)
+pg '{"op":"add","g":"gerik00002","n":"Erik","id":"GHdj-vZQXl0","t":"Fly-Day Chinatown","c":"Yasuha"}'
 # The last round planned for an hour, then its hour come (party critic, 26 Dec)
 key DPAD_UP; sleep 0.8; key DPAD_CENTER; sleep 1
 yt_log | grep -q "party last round planned in" || echo "::warning::The party's last round could not be planned for an hour"
@@ -2953,6 +2974,10 @@ pg '{"op":"bye","g":"gnobody009","n":"Nobody"}'; sleep 0.5
 # as one types: the songs alone
 pg '{"op":"search","g":"gerik00002","n":"Erik","q":"hotel cal","r":"t1","typed":true}'; sleep 2.5
 yt_log | grep -qE 'party typed "hotel cal": [1-9]' || echo "::warning::A guest's search as they type found no songs"
+yt_log | grep -E "spotify playlist: |party: one song each|songs back in the line" | tail -n 6 > "$OUT/ytm-party-lists.txt" 2>&1 || true
+grep -qE "spotify playlist: [1-9]" "$OUT/ytm-party-lists.txt" || echo "::warning::A Spotify playlist's songs were not found from its link ($(tr '\n' ' ' < "$OUT/ytm-party-lists.txt" | cut -c1-200))"
+grep -q "party: one song each" "$OUT/ytm-party-lists.txt" || echo "::warning::The last round left the queue as it was, no song set aside"
+grep -q "[1-9] songs back in the line" "$OUT/ytm-party-lists.txt" || echo "::warning::The songs the last round set aside did not come back when it was called off"
 # A whole album from a guest's search, its songs in the queue in the guest's own turns (function
 # critic round 46: a dozen presses on the phone)
 al=$(yt_log | grep 'party search "plastic love"' | grep -oE "MPREb_[A-Za-z0-9_-]+" | tail -n 1 || true)

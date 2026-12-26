@@ -20,14 +20,25 @@ internal object YtAsk {
     private fun rx(s: String) = Regex(s, RegexOption.IGNORE_CASE)
 
     /** A video by any name one asks for it by. Never "film": a short film is a kind of film. */
-    private const val VIDEOS = "(?:videos?|videor|clips?|klipp)"
+    private const val VIDEOS = "(?:videos?|videor|videon|videorna|clips?|klipp|klippet|klippen|something|anything|n\u00E5got|n\u00E5t)"
+    /** "Show me a long video about...", "den senaste videon fr\u00E5n...": said as one says it to someone (critic, 26 Dec, round 2). */
+    private const val ONE = "(?:(?:a|an|the|some|en|ett|den|det|de|n\u00E5gon|n\u00E5got|n\u00E5t|n\u00E5gra) )?"
+    private const val SOME = "(?:something|anything|n\u00E5got|n\u00E5t) "
+    private const val THEN = "(?= (?:about|on|from|with|om|fr\u00E5n|med)\\b)"
+    /** Twenty minutes or more, YouTube's one step for long. */
+    private const val LONG = "(?:(?:[2-9]\\d|1\\d\\d|twenty|thirty|forty|fifty|sixty|ninety|tjugo|trettio|fyrtio|femtio|sextio|nittio)[ -]?(?:minutes?|mins?|minuters?)|(?:an|one|two|half an|en|tv\u00E5|en halv|1|2|3) (?:hours?|timmars?|timmes?|timme))"
 
     // (Only at the front, or only at the end, where they say how or when: "live at the harbour" and
     // "a long way home" are names and stay whole.)
     private val WAYS = listOf(
-        Way(SO.DURATION_OVER_20, rx("^(?:really |riktigt )?(?:long|longer|l\u00E5ng|l\u00E5nga|l\u00E4ngre) $VIDEOS\\b")),
-        Way(SO.DURATION_OVER_20, rx("\\b(?:over|longer than|more than|\u00F6ver|l\u00E4ngre \u00E4n|mer \u00E4n) (?:20|twenty|tjugo) (?:minutes?|mins?|minuter)\\b")),
-        Way(SO.DURATION_UNDER_4, rx("^(?:really |riktigt )?(?:short|shorter|kort|korta|kortare) $VIDEOS\\b")),
+        // ("something long about trains", but never "something new" alone, which names nothing)
+        Way(SO.DURATION_OVER_20, rx("^$SOME(?:really |riktigt )?(?:long|l\u00E5ngt)$THEN")),
+        Way(SO.DURATION_UNDER_4, rx("^$SOME(?:really |riktigt )?(?:short|kort)$THEN")),
+        Way(SO.SORT_BY_UPLOAD_DATE, rx("^$SOME(?:new|nytt)$THEN")),
+        Way(SO.DURATION_OVER_20, rx("^$ONE(?:really |riktigt )?(?:long|longer|l\u00E5ng|l\u00E5ngt|l\u00E5nga|l\u00E4ngre) $VIDEOS\\b")),
+        Way(SO.DURATION_OVER_20, rx("(?:^|(?<= ))(?:over|longer than|more than|at least|\u00F6ver|l\u00E4ngre \u00E4n|mer \u00E4n|minst) $LONG\\b")),
+        Way(SO.DURATION_OVER_20, rx("\\b(?:that(?:'s| is|\u2019s)|som \u00E4r) (?:about |around |ungef\u00E4r |omkring )?$LONG(?: long| l\u00E5ng| l\u00E5nga)?$")),
+        Way(SO.DURATION_UNDER_4, rx("^$ONE(?:really |riktigt )?(?:short|shorter|kort|korta|kortare) $VIDEOS\\b")),
         Way(SO.DURATION_UNDER_4, rx("\\b(?:under|shorter than|less than|kortare \u00E4n|mindre \u00E4n) (?:4|four|fyra) (?:minutes?|mins?|minuter)\\b")),
         Way(SO.FEATURE_LIVE, rx("^(?:live ?streams?|live ?str\u00F6mmar|direkts\u00E4ndningar?)\\b")),
         Way(SO.FEATURE_LIVE, rx("\\b(?:live(?: right| just)? now|live(?: just)? nu|direkt(?: just)? nu|s\u00E4nder(?: just)? nu)$")),
@@ -36,8 +47,8 @@ internal object YtAsk {
         Way(SO.UPLOAD_DATE_TODAY, rx("(?<=\\b(?:videos|video|videor|clips|clip|klipp) )(?:today|idag|i dag)$")),
         Way(SO.UPLOAD_DATE_THIS_WEEK, rx("\\b(?:from |uploaded |fr\u00E5n )?(?:this week|den h\u00E4r veckan|denna vecka|i veckan)$")),
         Way(SO.UPLOAD_DATE_THIS_MONTH, rx("\\b(?:from |uploaded |fr\u00E5n )?(?:this month|den h\u00E4r m\u00E5naden|denna m\u00E5nad)$")),
-        Way(SO.SORT_BY_UPLOAD_DATE, rx("^(?:the |de )?(?:newest|latest|new|senaste|nyaste|nya) $VIDEOS\\b")),
-        Way(SO.SORT_BY_VIEW_COUNT, rx("^(?:the |de )?(?:most (?:viewed|watched|popular)|mest (?:sedda|visade|popul\u00E4ra)) $VIDEOS\\b")),
+        Way(SO.SORT_BY_UPLOAD_DATE, rx("^$ONE(?:newest|latest|new|senaste|nyaste|nya|ny) $VIDEOS\\b")),
+        Way(SO.SORT_BY_VIEW_COUNT, rx("^$ONE(?:most (?:viewed|watched|popular)|mest (?:sedda|visade|popul\u00E4ra)) $VIDEOS\\b")),
         Way(SO.FEATURE_4K, rx("\\b(?:in|i) 4 ?k$")),
         Way(SO.TYPE_CHANNEL, rx("^(?:channels?|kanal|kanaler) (?=(?:about|on|for|with|om|f\u00F6r|med)\\b)")),
         Way(SO.TYPE_PLAYLIST, rx("^(?:playlists?|spellista|spellistor) (?=(?:about|of|for|with|om|f\u00F6r|med|av)\\b)"))
@@ -46,7 +57,7 @@ internal object YtAsk {
     /** How one begins to ask, which is no part of what is asked for. */
     private val PLEASE = rx("^(?:please )?(?:search(?: youtube)? for|look for|s\u00F6k(?: p\u00E5 youtube)? efter|leta efter)\\s+")
     /** ... and this only before a kind of video: "show me" may well begin a song's name. */
-    private val SHOW = rx("^(?:find|show me|show|give me|hitta|visa mig|visa|ge mig)\\s+(?:some |n\u00E5gra |lite )?")
+    private val SHOW = rx("^(?:can you |could you |kan du )?(?:i want to (?:watch|see)|i'd like to (?:watch|see)|jag vill (?:se|titta p\u00E5)|find me|find|show me|show|give me|play|hitta|visa mig|visa|ge mig|spela)\\s+(?:some |n\u00E5gra |lite )?")
     private val JOIN = rx("^(?:about|on|of|with|from|by|for|om|med|av|fr\u00E5n|p\u00E5|f\u00F6r)\\s+")
 
     /** Words that ask, and name nothing: "what's new", "something". */

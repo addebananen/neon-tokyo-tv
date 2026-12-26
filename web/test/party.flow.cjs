@@ -131,6 +131,29 @@ let ok = 0, bad = 0; const check = (n, c, extra = '') => { c ? ok++ : bad++; con
   await p.click('.yoursHead button'); await sleep(200); check('take all back asked', said.some((m) => m.op === 'unqueueall'));
   check('host takes out another\'s', (await p.locator('#queue .rm').count()) === 3, String(await p.locator('#queue .rm').count()));
   await p.locator('#queue li.row').nth(2).locator('.txt').click(); await sleep(150); await p.locator('#menuList button').first().click(); await sleep(150); check('the host puts a song next', said.some((m) => m.op === 'host' && m.do === 'first' && m.id === 'lllllllllll'));
+  // what has played tonight: at the queue's foot, on a hit, asked about before it goes in again
+  const at = Date.now() - 600000; await tell('past', { v: 1, songs: [{ id: 'bbbbbbbbbbb', t: 'Harbour Night', c: 'Ola Berg', by: 'Erik', at }, { id: 'aaaaaaaaaaa', t: 'Paper Lanterns', c: 'Mira Vale', at: Date.now() }] }, true); await sleep(250);
+  check('played tonight stands under the queue', (await p.locator('#queue .past').count()) === 1 && /Harbour Night/.test(await txt('#queue .past')) && (await p.locator('#queue .past a').getAttribute('href')).endsWith('v=bbbbbbbbbbb'));
+  await p.click('button[data-pane="search"]'); await p.fill('#q', ''); await p.fill('#q', 'harbo'); await sleep(900);
+  const hit = p.locator('#results .row', { hasText: 'Harbour Night' }).first(); check('a hit says it has played', /Played \d/.test(await hit.textContent()), await hit.textContent());
+  { const n = said.filter((m) => m.op === 'add').length; await p.evaluate(() => { window.confirm = (t) => { window.asked = t; return false; }; }); await hit.locator('.add').click(); await sleep(250);
+    check('and is asked about first', said.filter((m) => m.op === 'add').length === n && /Harbour Night.*played at/.test(await p.evaluate(() => window.asked))); await p.evaluate(() => { window.confirm = () => true; }); }
+  // the last round takes aside, and gives back
+  const held = () => p.evaluate(() => localStorage.getItem('np_mine'));
+  await tell('out/' + g, { op: 'note', k: 'nottonight', n: 1, ids: ['eeeeeeeeeee'] }); await sleep(200); check('songs past the last round are said', /one of your songs won/.test(await txt('#newsText')) && !(await held()).includes('eeeeeeeeeee'));
+  await tell('out/' + g, { op: 'note', k: 'backin', n: 1, ids: ['eeeeeeeeeee'] }); await sleep(200); check('and come back with it called off', (await held()).includes('eeeeeeeeeee'));
+  await tell('out/' + g, { op: 'note', k: 'other', id: 'eeeeeeeeeee', to: 'ggggggggggg', t: 'Tide' }); await sleep(200); check('another version is still one\'s own', (await held()).includes('ggggggggggg') && !(await held()).includes('eeeeeeeeeee'));
+  // links: an hour's mix is asked about, a list's songs are to put in, a few near ones to pick from
+  { const was = onSaid; let give = null; onSaid = async (m) => { if (m.op === 'link') { give(m); return; } await was(m); };
+    const link = async (u, f) => { give = f; await p.click('button[data-pane="link"]'); await p.fill('#link', u); await p.click('#linkForm button'); await sleep(500); };
+    const n = said.filter((m) => m.op === 'add').length;
+    await link('https://youtu.be/hhhhhhhhhhh', (m) => tell('out/' + m.g, { op: 'note', k: 'long', id: 'hhhhhhhhhhh', t: 'Night Mix', c: 'Ola Berg', d: 4000, a: m.a }));
+    check('the page says it can ask', said.filter((m) => m.op === 'link').at(-1).asks === true); check('a long link is put in once agreed to', said.filter((m) => m.op === 'add' && m.id === 'hhhhhhhhhhh').length === 1 && said.filter((m) => m.op === 'add').length === n + 1);
+    const items = [{ id: 'iiiiiiiiiii', t: 'One', c: 'Mira Vale', d: 200 }, { id: 'jjjjjjjjjjj', t: 'Two', c: 'Mira Vale', d: 200 }];
+    await link('https://open.spotify.com/playlist/37i9dQZF1DX', (m) => tell('out/' + m.g, { op: 'list', id: 'sp:37i9dQZF1DX', t: 'Harbour Days', items, miss: 3, a: m.a }));
+    check('a playlist from Spotify opens as its songs', (await p.locator('#results .row').count()) === 2 && (await p.locator('#results .allRow').count()) === 1 && /3 aren/.test(await txt('#toast')), await txt('#toast'));
+    await link('https://open.spotify.com/track/37i9dQZF1DX', (m) => tell('out/' + m.g, { op: 'list', id: 'sp:t', t: 'Harbour Days', items, pick: true, a: m.a }));
+    check('near ones are to pick from', (await p.locator('#results .allRow').count()) === 0 && /Which one/.test(await txt('#results')), await txt('#results')); onSaid = was; }
   // the phone sleeps, both sockets dropped, the party ended meanwhile
   A.down = B.down = true; A.drop(); B.drop(); await tell('state', { v: 1, ended: true, songs: [{ id: 'aaaaaaaaaaa', t: 'Paper Lanterns', c: 'Mira Vale', by: 'Erik' }, { id: 'lllllllllll', t: 'Harbour Days', c: 'Ola Berg', by: 'Moa' }] }, true); A.down = B.down = false; await sleep(3000);
   check('the end reaches a phone that slept', (await vis('#over')) && (await p.locator('#overList li').count()) === 2 && /one of them yours/.test(await txt('#overLine')), await txt('#overLine'));
@@ -151,6 +174,9 @@ let ok = 0, bad = 0; const check = (n, c, extra = '') => { c ? ok++ : bad++; con
   // a new code for the same party
   await tell('state', S, true); await p.goto('about:blank'); await p.goto(`http://localhost:8765/party/?lang=en#${CODE}.${SECRET}`); await sleep(900); await tell('state', { v: 1, ended: true, moved: true }, true); await sleep(300);
   check('a new code is said as that', (await vis('#join')) && /new code/.test(await txt('#joinNote')) && (await p.inputValue('#code')) === '', await txt('#joinNote') + ' ' + await p.inputValue('#code'));
+  // yesterday's party, its TV gone without ending it: its songs, not "offline" for days
+  onSaid = () => {}; await p.goto('about:blank'); tv(false); await tell('state', { ...S, ts: Date.now() - 20 * 3600000 }, true); await p.goto(`http://localhost:8765/party/?lang=en#${CODE}.${SECRET}`); await sleep(4900);
+  check('last night is shown as over', (await vis('#over')) && (await p.locator('#overList li').count()) === 2, await txt('#npEyebrow'));
   // a TV that never answers
   onSaid = () => {}; A.kept.clear(); B.kept.clear(); await p.goto('about:blank'); await tell('state', S, true); await p.goto(`http://localhost:8765/party/?lang=en#${CODE}.${SECRET}`); await sleep(6800); check('a TV that is off reads as off', (await txt('#npEyebrow')) === 'THE TV IS OFFLINE' && (await p.locator('#now.playing').count()) === 0, await txt('#npEyebrow'));
   check('every ask signed by the phone\'s own key', unsigned.length === 0 && keys.size === 1, unsigned.join(','));

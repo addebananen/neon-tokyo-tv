@@ -22,6 +22,20 @@ class PartyLinksTest {
     }
 
     @Test
+    fun aListsPageGivesItsSongs() {
+        val page = "<html><script id=\"__NEXT_DATA__\" type=\"application/json\">{\"props\":{\"pageProps\":{\"state\":{\"data\":{\"entity\":{\"type\":\"playlist\",\"name\":\"Harbour Days\"," +
+            "\"trackList\":[{\"uri\":\"spotify:track:1\",\"title\":\"Paper Lanterns\",\"subtitle\":\"Mira Vale,\u00A0Ola Berg\",\"duration\":201000}," +
+            "{\"uri\":\"spotify:episode:2\",\"title\":\"A talk\",\"subtitle\":\"Somebody\",\"duration\":1}," +
+            "{\"uri\":\"spotify:track:3\",\"title\":\"Long Way Round\",\"subtitle\":\"Ola Berg\"}]}}}}}}</script></html>"
+        val (name, songs) = PartyLinks.songs(page)!!
+        assertEquals("Harbour Days", name)
+        assertEquals(listOf(PartyLinks.Track("Paper Lanterns", "Mira Vale", 201_000L), PartyLinks.Track("Long Way Round", "Ola Berg", 0L)), songs)
+        assertNull(PartyLinks.songs("<html><title>Something else</title></html>"))
+        assertNull(PartyLinks.songs("<script id=\"__NEXT_DATA__\">{\"props\":[1,2</script>"))
+        assertEquals("https://open.spotify.com/embed/playlist/0123456789abcdefABCDEF", PartyLinks.embed("playlist" to "0123456789abcdefABCDEF").toString())
+    }
+
+    @Test
     fun anAddressSaysWhatItNames() {
         fun named(s: String) = PartyLinks.named(PartyLinks.spotify(s)!!)
         assertEquals("track" to "0123456789abcdefABCDEF", named("https://open.spotify.com/intl-sv/track/0123456789abcdefABCDEF?si=1"))

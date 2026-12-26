@@ -27,7 +27,7 @@ const WORDS = {
   sv: {
     lede: 'Lägg till låtar på TV:n från mobilen. Koden står på TV:n.', lblCode: 'Rumskod', lblName: 'Ditt namn', namePh: 'Så ser andra vem som valde låten',
     joinBtn: 'Gå med', changeRoom: 'Byt rum', skip: 'Hoppa över', pauseBtn: 'Pausa', playBtn: 'Spela', qPh: 'Sök låt, artist eller video', search: 'Sök', queue: 'Kö', back: '‹ Tillbaka',
-    fromTv: 'Från TV:n', linkTitle: 'Från Spotify eller YouTube', linkLede: 'Dela eller kopiera en låt i Spotify, YouTube eller YouTube Music, och lägg in den här. TV:n hittar låten.',
+    fromTv: 'Från TV:n', linkTitle: 'Från Spotify eller YouTube', linkLede: 'Dela eller kopiera en låt i Spotify, YouTube eller YouTube Music, och lägg in den här. TV:n hittar låten.', linkLists: 'Dela eller kopiera en låt, ett album eller en spellista i Spotify, YouTube eller YouTube Music och lägg den här. TV:n hittar låtarna.',
     paste: 'Klistra in länk', addToQueue: 'Lägg i kön', how1: 'Spotify: <b>⋯</b> på låten → <b>Dela</b> → <b>Kopiera länk</b>', how2: 'YouTube: <b>Dela</b> → <b>Kopiera länk</b>',
     how3: 'Spara den här sidan på hemskärmen, så finns Neon Party i dela-menyn på Android.', tabSearch: 'Sök', tabLink: 'Länk', playNextBtn: 'Spela härnäst', cancel: 'Avbryt', turnsHint: 'Alla turas om: din låt spelas när det är din tur.',
     connecting: 'Ansluter…', codeSix: 'Koden har sex tecken, som KX7-42M', noCrypto: 'Den här webbläsaren saknar kryptering. Prova Safari eller Chrome.',
@@ -38,6 +38,8 @@ const WORDS = {
     linkHere: 'Skicka länken till TV:n', noSongs: 'Ingen låt hittades.', searchAll: 'Sök album och videor också', shareFirst: 'Gå med i partyt, så skickas låten du delade.', yoursNext: (t) => `Din låt är näst på tur: ${t}`, longTurns: (n) => ` Den räknas som ${n} av dina turer.`,
     mTitle: 'Partyt', mPlan: 'Sista rundan', mNoPlan: 'Inte planerad', mPlanSub: 'Alla får en sista låt då, sen är partyt slut.', mNow: 'Nu', mClose: 'Inga fler låtar', mCloseSub: 'kön spelas ut', mSleep: 'Musiken stannar', mSleepSub: 'Den tonar ut och pausar.', mMin: (n) => `om ${n} min`, mOff: 'Av',
     mGuests: 'Gästerna', mNext: 'Spela härnäst', mOut: 'Ta bort ur kön', mKick: 'Ta bort från partyt', mKickAsk: (n) => `Ta bort ${n} från partyt? Låtarna som väntar går också.`, mSongs: (n) => (n === 1 ? '1 låt på tur' : n ? `${n} låtar på tur` : ''), mHost: 'styr partyt', mAlone: 'Ingen annan är med än.',
+    pastTitle: 'Spelat i kväll', pastAll: (n) => `Visa alla ${n}`, playedAt: (c) => `Spelades ${c}`, againAsk: (t, c) => `”${t}” spelades ${c}. Lägga till den igen?`, whichOne: 'Vilken menade du?', someMissing: (n, m) => `${n} låtar hittade, ${m} finns inte på YouTube Music`,
+    lastAsk: 'Kalla till sista rundan? Alla får en sista låt, sen är partyt slut.',
     noTake: (t) => `TV:n svarade inte: ${t}`, sendAgain: 'Skickar igen…', lastBanner: 'Sista rundan! En sista låt var, sen är det slut.', lastMine: 'Sista rundan! Din sista låt ligger i kön.',
     yours: 'Dina låtar', wholeQueue: 'Hela kön', takeAll: 'Ta tillbaka alla', takeAllAsk: (n) => `Ta bort dina ${n} låtar ur kön?`, sooner: 'Spela den före min förra', findOther: 'Hitta en annan version', close: 'Stäng',
     onTv: 'På TV:n', longAsk: (t, m) => `”${t}” är ${m} minuter lång. Lägga till den ändå?`, libPrivate: 'Värden delar inte TV:ns låtar i kväll. Sök efter något eget!',
@@ -53,7 +55,8 @@ const WORDS = {
     noLink: 'Ingen länk hittades', onlyLinks: 'Bara Spotify- och YouTube-länkar', linkAway: 'TV:n är inte ansluten. Länken skickas när den är tillbaka',
     linkLater: 'Skickas så fort anslutningen är tillbaka', linkSent: 'Skickad till TV:n…', pasteHere: 'Klistra in länken i rutan', lockBanner: 'Värden har pausat nya låtar en stund',
     notes: { slow: 'Lugn, lugn! Vänta en stund innan du lägger till fler.', paused: 'Värden har pausat nya låtar en stund', looking: 'Letar upp låten…',
-      album: 'Det är ett album eller en spellista på Spotify. Dela en låt, eller sök efter albumet här.', allin: (m) => (m.n === 1 ? '1 låt till i kön' : `${m.n} låtar till i kön`), allthere: 'Alla låtarna ligger redan i kön', listgone: 'Listan finns inte kvar på TV:n', ytaway: 'YouTube svarade inte, försök igen', missing: 'Hittade ingen låt i länken', live: 'Det är en livesändning. Dela en låt.', full: 'Det är fullt på partyt just nu', lastdone: 'Sista rundan: din låt ligger redan i kön', lastone: 'Sista rundan: en låt var', nothost: 'Det styr värden på TV:n',
+      other: (m) => `${tidy(m.t)} gick inte att spela på TV:n, en annan version ligger på samma plats`, nottonight: (m) => (m.n === 1 ? 'Sista rundan: en av dina låtar hinns inte med' : `Sista rundan: ${m.n} av dina låtar hinns inte med`), backin: 'Partyt går vidare: dina låtar är tillbaka i kön', oldpage: 'Ladda om sidan, den är från tidigare',
+      album: 'TV:n kunde inte läsa listan. Dela en låt, eller sök efter albumet här.', allin: (m) => (m.n === 1 ? '1 låt till i kön' : `${m.n} låtar till i kön`), allthere: 'Alla låtarna ligger redan i kön', listgone: 'Listan finns inte kvar på TV:n', ytaway: 'YouTube svarade inte, försök igen', missing: 'Hittade ingen låt i länken', live: 'Det är en livesändning. Dela en låt.', full: 'Det är fullt på partyt just nu', lastdone: 'Sista rundan: din låt ligger redan i kön', lastone: 'Sista rundan: en låt var', nothost: 'Det styr värden på TV:n',
       unqueuedall: (m) => (m.n === 1 ? 'Din låt är borttagen ur kön' : `Dina ${m.n} låtar är borttagna ur kön`), cantplay: (m) => `${tidy(m.t)} går inte att spela på TV:n`, takenout: (m) => `Värden tog bort ${tidy(m.t)} ur kön`, skippedhere: (m) => `TV:n hoppade över ${tidy(m.t)}`, skippedby: (m) => `${m.n} hoppade över ${tidy(m.t)}`,
       held: 'Musiken är pausad från TV:n', closing: 'Inga fler låtar: kön spelas ut, sen är partyt slut',
       tvonly: 'Bara TV:n hoppar över låtar på det här partyt', tvpause: 'Bara TV:n pausar musiken på det här partyt', slowpause: 'Vänta ett ögonblick', behind: 'TV:n visar något annat just nu',
@@ -64,13 +67,15 @@ const WORDS = {
   en: {
     lede: 'Add songs to the TV from your phone. The code is on the TV.', lblCode: 'Room code', lblName: 'Your name', namePh: 'So others see who picked the song',
     joinBtn: 'Join', changeRoom: 'Change room', skip: 'Skip', pauseBtn: 'Pause', playBtn: 'Play', qPh: 'Search songs, artists or videos', search: 'Search', queue: 'Queue', back: '‹ Back',
-    fromTv: 'From the TV', linkTitle: 'From Spotify or YouTube', linkLede: 'Share or copy a song in Spotify, YouTube or YouTube Music and drop it here. The TV finds the song.',
+    fromTv: 'From the TV', linkTitle: 'From Spotify or YouTube', linkLede: 'Share or copy a song in Spotify, YouTube or YouTube Music and drop it here. The TV finds the song.', linkLists: 'Share or copy a song, an album or a playlist in Spotify, YouTube or YouTube Music and drop it here. The TV finds the songs.',
     paste: 'Paste link', addToQueue: 'Add to queue', how1: 'Spotify: <b>⋯</b> on the song → <b>Share</b> → <b>Copy link</b>', how2: 'YouTube: <b>Share</b> → <b>Copy link</b>',
     how3: 'Add this page to your home screen and Neon Party shows up in Android’s share menu.', tabSearch: 'Search', tabLink: 'Link', playNextBtn: 'Play next', cancel: 'Cancel', turnsHint: 'Everyone takes turns: your song plays when your turn comes.',
     connecting: 'Connecting…', codeSix: 'The code has six characters, like KX7-42M', noCrypto: 'This browser can’t encrypt. Try Safari or Chrome.',
     tvAway: 'THE TV IS OFFLINE', tvBack: (n) => (n === 1 ? 'The TV is back, your song is sent' : `The TV is back, ${n} songs sent`),
     moved: 'There’s a new code on the TV. Scan it and you’re back in. Your songs are still in the queue.', overTitle: 'That was the party', overLine: (n, m) => `${n === 1 ? '1 song' : `${n} songs`} played${m ? (m === n && n > 1 ? ', all of them yours' : m === 1 ? ', one of them yours' : `, ${m} of them yours`) : ''}. Tap one to open it in YouTube Music.`,
     shareList: 'Share the list', listCopied: 'The list is copied', newRoom: 'Join another party', overHead: 'Songs from the party',
+    pastTitle: 'Played tonight', pastAll: (n) => `Show all ${n}`, playedAt: (c) => `Played ${c}`, againAsk: (t, c) => `“${t}” played at ${c}. Add it again?`, whichOne: 'Which one did you mean?', someMissing: (n, m) => `${n} songs found, ${m} aren’t on YouTube Music`,
+    lastAsk: 'Call the last round? Everyone gets one last song, then the party is over.',
     more: 'More', endsAbout: (c) => ` Ends about ${c}.`, clBanner: 'No more songs, the queue plays out.', lastPlan: (c) => `Last round at ${c}`, tvPicks: 'The TV picks · your song goes first',
     linkHere: 'Send the link to the TV', noSongs: 'No song found.', searchAll: 'Search albums and videos too', shareFirst: 'Join the party and the song you shared is sent.', yoursNext: (t) => `Your song is next: ${t}`, longTurns: (n) => ` It counts as ${n} of your turns.`,
     mTitle: 'The party', mPlan: 'Last round', mNoPlan: 'Not planned', mPlanSub: 'Everyone gets one last song then, and the party is over.', mNow: 'Now', mClose: 'No more songs', mCloseSub: 'the queue plays out', mSleep: 'The music stops', mSleepSub: 'It fades out and pauses.', mMin: (n) => `in ${n} min`, mOff: 'Off',
@@ -89,8 +94,9 @@ const WORDS = {
     loading: 'Loading…', emptyList: 'Empty playlist', libHint: 'The TV’s liked songs and playlists show here when the host is signed in.', liked: 'Liked songs', again: 'Played on the TV', songs: (n) => `${n} songs`,
     noLink: 'No link found', onlyLinks: 'Only Spotify and YouTube links', linkAway: 'The TV is offline. The link goes out when it’s back',
     linkLater: 'Goes out as soon as the connection is back', linkSent: 'Sent to the TV…', pasteHere: 'Paste the link in the box', lockBanner: 'The host paused adding songs for now',
-    notes: { slow: 'Easy! Wait a little before adding more.', paused: 'The host paused adding songs for now', looking: 'Finding the song…',
-      album: 'That’s an album or a playlist on Spotify. Share a song, or search for the album here.', allin: (m) => (m.n === 1 ? '1 more song in the queue' : `${m.n} more songs in the queue`), allthere: 'All of its songs are already in the queue', listgone: 'That list isn’t on the TV any more', ytaway: 'YouTube didn’t answer, try again', missing: 'No song found in that link', live: 'That’s a live stream. Share a song.', full: 'The party is full right now', lastdone: 'Last round: your song is already in the queue', lastone: 'Last round: one song each', nothost: 'The host at the TV does that',
+    notes: { other: (m) => `${tidy(m.t)} can’t play on this TV, another version is in its place`, nottonight: (m) => (m.n === 1 ? 'Last round: one of your songs won’t fit in' : `Last round: ${m.n} of your songs won’t fit in`), backin: 'The party goes on: your songs are back in the queue', oldpage: 'Reload the page, it’s an older one',
+      slow: 'Easy! Wait a little before adding more.', paused: 'The host paused adding songs for now', looking: 'Finding the song…',
+      album: 'The TV couldn’t read that list. Share a song, or search for the album here.', allin: (m) => (m.n === 1 ? '1 more song in the queue' : `${m.n} more songs in the queue`), allthere: 'All of its songs are already in the queue', listgone: 'That list isn’t on the TV any more', ytaway: 'YouTube didn’t answer, try again', missing: 'No song found in that link', live: 'That’s a live stream. Share a song.', full: 'The party is full right now', lastdone: 'Last round: your song is already in the queue', lastone: 'Last round: one song each', nothost: 'The host at the TV does that',
       unqueuedall: (m) => (m.n === 1 ? 'Your song is out of the queue' : `Your ${m.n} songs are out of the queue`), cantplay: (m) => `${tidy(m.t)} can’t play on this TV`, takenout: (m) => `The host took ${tidy(m.t)} out of the queue`, skippedhere: (m) => `The TV skipped ${tidy(m.t)}`, skippedby: (m) => `${m.n} skipped ${tidy(m.t)}`,
       held: 'The music is paused at the TV', closing: 'No more songs: the queue plays out, then the party is over',
       tvonly: 'Only the TV skips songs at this party', tvpause: 'Only the TV pauses the music at this party', slowpause: 'Wait a moment', behind: 'The TV is showing something else right now',
@@ -237,7 +243,7 @@ class Room {
     // it, or being slow to, is not the TV gone (party critic, 26 Dec)
     r.tv = BROKERS.map(() => null); r.wait = [];
     r.clients = BROKERS.map((u, i) => new Mqtt(u, (t, p, retained) => r.arrived(i, t, p, retained), () => r.changed(i)));
-    for (const c of r.clients) for (const t of ['state', 'lib', 'tv', 'out/' + guestId]) c.subscribe(r.base + '/' + t);
+    for (const c of r.clients) for (const t of ['state', 'lib', 'past', 'tv', 'out/' + guestId]) c.subscribe(r.base + '/' + t);
     return r;
   }
   get online() { return this.clients.some((c) => c.up); }
@@ -271,6 +277,7 @@ class Room {
       if (msg.m) { if (this.seen.has(msg.m)) return; this.seen.add(msg.m); if (this.seen.size > 300) this.seen.delete(this.seen.values().next().value); }
       if (kind === 'state') this.h.roomState(msg, retained);
       else if (kind === 'lib') this.h.lib(msg);
+      else if (kind === 'past') this.h.past(msg);
       else this.h.reply(msg);
     } catch { if (kind === 'state') this.h.wrong(); }
   }
@@ -392,6 +399,7 @@ let lobby = null;
 let state = null;
 let lib = null;
 let tvOnline = null;
+let past = [];
 const pending = new Map();
 // (the songs this phone put in, kept for one room only: a song added in an earlier party read as
 // yours in the next, with your × and your time on it; function critic round 10)
@@ -466,7 +474,7 @@ async function join(code) {
   if (!window.crypto?.subtle) { showJoin(T.noCrypto); return; }
   const turn = ++joins;
   room?.close(); room = null; lobby?.close(); lobby = null;
-  state = null; lib = null; tvOnline = null; tvWasOn = false; shownAs = '';
+  state = null; lib = null; tvOnline = null; tvWasOn = false; shownAs = ''; past = []; allPast = false;
   store.set('np_code', code);
   // (a party gone into: the songs of the one before are let go, however one came in)
   store.del('np_over');
@@ -498,7 +506,7 @@ async function join(code) {
     tv: async (on) => {
       tvOnline = on; $('dot').classList.toggle('on', on && !!room?.online);
       renderNow();
-      if (!on) { tvWasOn = false; return; }
+      if (!on) { tvWasOn = false; lastNight(); return; }
       if (toPass) passOn();
       const sent = await flush();
       if (sent) toast(T.tvBack(sent));
@@ -519,11 +527,13 @@ async function join(code) {
       }
       // (each broker keeps its own last word of the room: the older of two is let go)
       if (retained && s.np && state?.np?.at > s.np.at) return;
+      if (retained && state?.ts > s.ts) return;
       const before = state?.np?.id;
       // Where the song stood, on this phone's clock: a fresh message is "now"; a kept (retained)
       // one may be up to 15 s old, which the TV's own clock tells, trusted only that far
       if (s.np) s.np.t0 = Date.now() - (retained ? Math.max(0, Math.min(16000, Date.now() - s.np.at)) : 0);
       state = s;
+      if (retained && lastNight()) return;
       renderNow(before !== s.np?.id);
       renderQueue();
       refreshResults();
@@ -533,6 +543,8 @@ async function join(code) {
     },
     // (a guest inside one of the lists stays there as the TV's library comes again, on every song
     // heard: Played lately and Liked songs are redrawn in place, scroll kept; function critic round 26)
+    // (what has played tonight, who picked it and when: at the queue's foot, and on a search's hits)
+    past: (m) => { past = (Array.isArray(m?.songs) ? m.songs : []).filter((s) => /^[\w-]{11}$/.test(s?.id || '')).slice(-60); renderQueue(); refreshResults(); },
     lib: (l) => { lib = l; if (!libOpen) renderLib(); else if (libOpen.kind !== 'list') redrawLibOpen(); },
     reply: onReply,
     wrong: () => {},
@@ -542,6 +554,19 @@ async function join(code) {
   room = opened;
   // A code nobody uses: no TV answers within a while
   setTimeout(() => { if (room && !state && tvOnline !== true && room.online) $('npArtist').textContent = T.waitingTv; }, 6000);
+  // (a TV that is there has said so by now)
+  setTimeout(() => { if (room === opened && room.online) lastNight(true); }, 4000);
+}
+
+/** Yesterday's party, which nobody ended and whose TV is gone: its songs, or the way to another; it stood as "the TV is offline" for days (party critic, 26 Dec, round 3). */
+function lastNight(waited = false) {
+  if (!state?.ts || Date.now() - state.ts < 12 * 3600000 || tvOnline || (tvOnline === null && !waited)) return false;
+  const songs = past;
+  if (songs.length) keepOver({ songs });
+  store.del('np_code'); room?.close(); room = null; forgetUnanswered();
+  history.replaceState(null, '', location.pathname);
+  if (songs.length) showOver(songs); else showJoin(T.ended);
+  return true;
 }
 
 let helloAt = 0;
@@ -558,6 +583,8 @@ let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
   if (!room) return;
+  // (left open overnight: the party is over, and nothing new comes to say so)
+  if (tvOnline === false && lastNight()) return;
   if (hiddenAt && Date.now() - hiddenAt > 8000) room.renew(); else room.kick();
   hello();
 });
@@ -648,13 +675,17 @@ function markOf(s) {
   const at = (state?.q || []).filter((q) => q.m).findIndex((q) => q.id === s.id);
   return state?.np?.id === s.id ? T.onNow : at >= 0 ? T.inQueue(at + 1) : '';
 }
+/** When it played tonight, as a row's mark ('': it hasn't). */
+function heardAt(s) { return String(past.find((p) => p.id === s.id)?.at || ''); }
 function songRow(s, i, opts = {}) {
   const li = document.createElement('li');
   li.className = 'row' + (opts.mine ? ' mine' : '');
   // (a result already playing or waiting says so, in place of a + the TV would refuse; only the
   // queue's own songs count: YouTube's next picks after them can still be added, and the TV takes them)
   const there = opts.add ? markOf(s) : '';
-  if (opts.add) li.dataset.mark = there;
+  // (one that has played tonight says when: it can be put in again, once asked)
+  const heard = opts.add && !there && Number(heardAt(s));
+  if (opts.add) li.dataset.mark = there || heardAt(s);
   li.style.setProperty('--i', Math.min(i, 12));
   // (your own song in the queue says when it plays in place of your own name)
   // (its length kept on one's own row too, as every other row has it: looks critic round 16)
@@ -667,7 +698,7 @@ function songRow(s, i, opts = {}) {
     // looks critic round 24)
     // (what the TV is doing with it stands on this line, in place of the length: as a pill beside the
     // name it cut the names short; looks critic round 46, p-party-search)
-    [opts.add && there ? `<span class="inq">${esc(there)}</span>` : !opts.mine && s.d && fmt(s.d), opts.mine ? `<span class="by">♪ ${esc(T.you)}</span>` : s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? '<span class="sep">·</span>' : ''}${x}</span>`).join('');
+    [opts.add && (there || heard) ? `<span class="inq">${esc(there || T.playedAt(clock(heard)))}</span>` : !opts.mine && s.d && fmt(s.d), opts.mine ? `<span class="by">♪ ${esc(T.you)}</span>` : s.by && `<span class="by">♪ ${esc(s.by)}</span>`].filter(Boolean).map((x, i) => `<span class="k">${s.c || i > 0 ? '<span class="sep">·</span>' : ''}${x}</span>`).join('');
   li.innerHTML = `<img loading="lazy" alt="" src="${esc(cover(s))}" data-alt="${esc(thumb(s.id))}" data-name="${esc(tidy(s.t))}" data-key="${esc(s.id || s.t)}"><div class="txt"><div class="t">${esc(tidy(s.t))}</div><div class="s">${sub}</div></div>` +
     (opts.add && !there ? `<button class="add" aria-label="${esc(T.add)}"${shut() ? ' disabled' : ''}>+</button>` : '') +
     (opts.remove ? `<button class="rm" aria-label="${esc(T.takeBack)}">×</button>` : '');
@@ -698,10 +729,16 @@ $('shNext').addEventListener('click', () => { addSong(sheetSong, true, sheetBtn)
 $('shCancel').addEventListener('click', closeSheet);
 $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); });
 
+/** [go] once the page is looked at: a question asked in a pocket is answered no by the phone itself. */
+function inView(go) {
+  if (document.visibilityState === 'visible') go(); else document.addEventListener('visibilitychange', () => go(), { once: true });
+}
 async function addSong(s, next, btn) {
   if (!room) return;
   // (an hour's mix is asked about once: the room waits it out)
   if (s.d > 600 && !confirm(T.longAsk(tidy(s.t), Math.round(s.d / 60)) + (state?.turns && knows(2) ? T.longTurns(Math.min(12, Math.ceil(s.d / 600))) : ''))) return;
+  const heard = past.find((p) => p.id === s.id)?.at;
+  if (heard && !confirm(T.againAsk(tidy(s.t), clock(heard)))) return;
   // (found as one typed, the words are kept among the last searched once a song came of them)
   if (typedFor && $('pane-search').classList.contains('active')) remember(typedFor);
   // (the cover the phone shows goes along, so the TV's queue shows the same square)
@@ -844,7 +881,14 @@ function onReply(m) {
     const k = T.notes[m.k === 'skipped' && m.t ? 'skippedhere' : m.k], words = typeof k === 'function' ? k(m) : k || m.text;
     // (what became of a song of yours stays on the page until it is read, not for two seconds in a
     // pocket; one that can't play comes with a way to find another; party critic, 26 Dec)
-    if (m.t && ['cantplay', 'takenout', 'skipped', 'skippedby'].includes(m.k)) { news(words, m); mine.delete(m.id); saveMine(); renderQueue(); return; }
+    if (m.t && ['cantplay', 'takenout', 'skipped', 'skippedby'].includes(m.k)) { news(words, m); mine.delete(m.id); saveMine(); if (m.k === 'cantplay' || m.k === 'takenout') { lastMine = false; renderRules(); } renderQueue(); return; }
+    // (a link to an hour's mix: asked about as the same one found by a search is, then put in as that)
+    if (m.k === 'long' && m.id) { took({ a: m.a }, true); inView(() => addSong({ id: m.id, t: String(m.t || ''), c: String(m.c || ''), d: Number(m.d) || 0 }, false, null)); return; }
+    // (one that couldn't play had another version put in its place before its turn: still this phone's)
+    if (m.k === 'other' && m.id && m.to) { mine.delete(m.id); mine.add(m.to); saveMine(); news(words, m); renderQueue(); return; }
+    // (the last round is one song each: those further down wait outside, and come back if it is called off)
+    if (m.k === 'nottonight' && Array.isArray(m.ids)) { m.ids.forEach((id) => mine.delete(id)); saveMine(); news(words, m); renderQueue(); return; }
+    if (m.k === 'backin' && Array.isArray(m.ids)) { m.ids.forEach((id) => mine.add(id)); saveMine(); lastMine = false; renderQueue(); renderRules(); }
     toast(words);
     // (already there: in, so ✓; held back by the host or the limit: the + comes back)
     if ((m.k === 'already' || m.k === 'playing') && m.id) {
@@ -876,7 +920,8 @@ function onReply(m) {
     tab('search');
     if (!albumBack) { history.pushState({ album: m.id }, '', location.href); backs.push('album'); }
     albumBack = () => { albumBack = null; if (seq === searchSeq) { shown = []; $('results').innerHTML = ''; } };
-    drawList({ id: m.id, t: String(m.t || '') }, m.items, albumBack);
+    drawList({ id: m.id, t: String(m.t || ''), pick: !!m.pick }, m.items, albumBack);
+    if (m.miss > 0) toast(T.someMissing(m.items.length, m.miss));
     buzz(25);
   }
   else if (m.op === 'removed') {
@@ -1075,12 +1120,13 @@ function partyMenu() {
     { t: T.endBtn, danger: true, go: () => { if (confirm(T.endAsk)) { run('end'); closeMenu(); } } },
   ]);
 }
-// (the next six whole hours, the first at least twenty minutes off, as the TV's own sheet has them)
+// (the next eight whole hours, the first at least twenty minutes off, as the TV's own sheet has them)
 function planMenu() {
   menuAgain = null;
   const first = new Date(Date.now() + 20 * 60000); first.setMinutes(0, 0, 0); first.setHours(first.getHours() + 1);
   openMenu(T.mPlan, T.mPlanSub, [{ t: T.mNow, go: () => { run('last'); closeMenu(); } },
-    ...Array.from({ length: 6 }, (_, i) => first.getTime() + i * 3600000).map((at) => ({ t: clock(at), on: state?.lastAt === at, go: () => { run('lastat', at); closeMenu(); } })),
+    // (a TV from before says nothing to an hour more than eight ahead)
+    ...Array.from({ length: knows(3) ? 8 : 6 }, (_, i) => first.getTime() + i * 3600000).map((at) => ({ t: clock(at), on: state?.lastAt === at, go: () => { run('lastat', at); closeMenu(); } })),
     { t: T.mNoPlan, go: () => { run('lastat', 0); closeMenu(); } }], true);
 }
 function sleepMenu() {
@@ -1101,6 +1147,8 @@ $('menuClose').addEventListener('click', closeMenu);
 $('menu').addEventListener('click', (e) => { if (e.target === $('menu')) closeMenu(); });
 document.querySelectorAll('#host [data-do]').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.do === 'end' && !confirm(T.endAsk)) return;
+  // (it is told to the whole room, one press under Skip)
+  if (b.dataset.do === 'last' && !state?.last && !confirm(T.lastAsk)) return;
   // (an old press landing late would be worse than one lost)
   room?.send('host', { do: b.dataset.do }, 5000); buzz(12);
 }));
@@ -1117,6 +1165,8 @@ function renderRules() {
   pp.hidden = dead || (!state?.gp && !host) || !state?.np;
   if (!pp.hidden) { const on = !!state.np.pl; pp.textContent = on ? '⏸' : '▶'; pp.setAttribute('aria-label', on ? T.pauseBtn : T.playBtn); }
   if (!state?.last) lastMine = false;
+  // (an older TV gives everyone one more, whatever they have waiting)
+  else if (knows(3) && (state.q || []).some((s) => s.m && isMine(s))) lastMine = true;
   const soon = state?.lastAt && state.lastAt - Date.now() < 3600000 ? state.lastAt : 0;
   $('lock').hidden = !state?.lock && !state?.last && !soon;
   $('lock').textContent = state?.last ? (state.cl ? T.clBanner : lastMine ? T.lastMine : T.lastBanner) + (state.ends ? T.endsAbout(about(state.ends)) : '') : state?.lock ? T.lockBanner : T.lastPlan(clock(soon || 0));
@@ -1124,6 +1174,7 @@ function renderRules() {
   // While the guests take turns, "Play next" would only wait its turn: the sheet doesn't offer it
   $('shNext').hidden = !!state?.turns;
   $('shTurns').hidden = !state?.turns;
+  document.querySelector('[data-t="linkLede"]').textContent = knows(3) ? T.linkLists : T.linkLede;
   dressAlls();
   document.querySelectorAll('.add').forEach((b) => { if (!b.classList.contains('done') && !b.classList.contains('sending')) b.disabled = shut(); });
 }
@@ -1321,7 +1372,9 @@ function drawList(a, got, back, again) {
   }
   if (!got.length) { const n = document.createElement('li'); n.className = 'emptyNote'; n.textContent = T.emptyList; $('results').append(n); return; }
   if (allBtn?.id !== a.id) allHow.delete(a.id);
-  addAllBtn($('results'), a.id, got.length);
+  // (the few songs a link may have meant are to pick from, no list to put in whole)
+  if (a.pick) { const n = document.createElement('li'); n.className = 'divider'; n.textContent = T.whichOne; $('results').append(n); }
+  else addAllBtn($('results'), a.id, got.length);
   shown = got;
   got.forEach((s, j) => $('results').append(songRow(s, j, { add: true })));
 }
@@ -1379,10 +1432,10 @@ function refreshRows(list, items) {
   if (!items.length || rows.length !== items.length) return;
   items.forEach((s, i) => {
     const li = rows[i];
-    const now = markOf(s);
+    const there = markOf(s), now = there || heardAt(s);
     if ((li.dataset.mark || '') === now) return;
     // (a + pressed a moment ago keeps its tick until the TV's queue shows the song)
-    if (!now && li.querySelector('.add.done, .add[disabled]')) return;
+    if (!there && li.querySelector('.add.done, .add[disabled]')) return;
     const fresh = songRow(s, i, { add: true });
     fresh.classList.add('still');
     li.replaceWith(fresh);
@@ -1417,12 +1470,12 @@ function renderQueue() {
   // stay keep their place without playing their entrance again; only new songs rise in
   const unq = !!state?.unq;
   const etas = q.map((s, i) => (s.m && isMine(s) ? etaMin(q, i) : null));
-  const sig = JSON.stringify([unq, host, shut(), !!state?.tv, q.map((s) => [s.id, s.by, s.m, isMine(s)]), etas]);
+  const sig = JSON.stringify([past.map((s) => s.id), unq, host, shut(), !!state?.tv, q.map((s) => [s.id, s.by, s.m, isMine(s)]), etas]);
   if (sig === ul.dataset.sig) return;
   ul.dataset.sig = sig;
   const old = new Map([...ul.querySelectorAll('li.row')].map((li) => [li.dataset.k, li]));
   ul.innerHTML = '';
-  if (!q.length) { ul.innerHTML = `<li class="emptyNote">${esc(T.emptyQueue)}</li>`; return; }
+  if (!q.length) { ul.innerHTML = `<li class="emptyNote">${esc(T.emptyQueue)}</li>`; pastRows(ul); return; }
   let divided = false, fresh = 0;
   // (nobody's song waits: whose hands it is in, and that a song put in now goes first)
   if (state?.tv && !shut()) { divided = !q[0].m; const d = document.createElement('li'); d.className = 'divider tv'; d.textContent = T.tvPicks; ul.append(d); }
@@ -1468,6 +1521,29 @@ function renderQueue() {
     }
     ul.append(li);
   });
+  pastRows(ul);
+}
+
+/** Under the queue: what has played tonight, the latest first, each opened in YouTube Music; the last three until asked for more. */
+let allPast = false;
+function pastRows(ul) {
+  const songs = past.filter((s) => s.id !== state?.np?.id).reverse();
+  if (!songs.length) return;
+  const d = document.createElement('li'); d.className = 'divider'; d.textContent = T.pastTitle; ul.append(d);
+  songs.slice(0, allPast ? songs.length : 3).forEach((s, i) => {
+    const li = songRow({ ...s, d: 0 }, i, {}), a = document.createElement('a');
+    li.classList.add('past', 'still');
+    a.href = `https://music.youtube.com/watch?v=${encodeURIComponent(s.id)}`; a.target = '_blank'; a.rel = 'noopener'; a.className = 'overLink';
+    a.setAttribute('aria-label', `${T.openYtmLong}: ${tidy(s.t)}`);
+    a.append(...li.childNodes);
+    if (s.at) { const t = document.createElement('span'); t.className = 'at'; t.textContent = clock(s.at); a.append(t); }
+    li.append(a); ul.append(li);
+  });
+  if (!allPast && songs.length > 3) {
+    const li = document.createElement('li'); li.className = 'allRow'; li.innerHTML = `<button class="more">${esc(T.pastAll(songs.length))}</button>`;
+    li.querySelector('button').onclick = () => { allPast = true; ul.dataset.sig = ''; renderQueue(); };
+    ul.append(li);
+  }
 }
 
 // ---- The host's library ----
@@ -1542,7 +1618,7 @@ async function sendLink(url) {
   if (!m) { toast(T.noLink); return; }
   if (!/^https?:\/\/([\w-]+\.)*(spotify\.com|spotify\.link|spotify\.app\.link|spoti\.fi|youtube\.com|youtu\.be)\//i.test(m[0])) { toast(T.onlyLinks); return; }
   if (!room) return;
-  const how = await ask4('link', m[0], T.tabLink, { url: m[0] });
+  const how = await ask4('link', m[0], T.tabLink, { url: m[0], asks: true });
   buzz();
   toast(how === 'tv-away' ? T.linkAway : how === 'later' ? T.linkLater : T.linkSent);
   $('link').value = '';
@@ -1651,6 +1727,7 @@ function demo(what) {
     np: { id: '9Gj47G2e1Jc', t: 'Plastic Love', c: 'Mariya Takeuchi', by: 'Sara', p: 92000, dur: 474000, pl: true, at: now },
     q: [{ id: 'Q6ttKWKQx5o', t: 'Mayonaka no Door', c: 'Miki Matsubara', by: 'Erik', m: 1, d: 334 }, { id: 'eDdUMyG7tM0', t: 'Sparkle', c: 'Tatsuro Yamashita', by: 'Moa', m: 1, d: 432 },
       { id: 'jIyyPn3j3Bw', t: 'Midnight Pretenders', c: 'Tomoko Aran', by: 'Moa', m: 1, d: 316 }, { id: 'JXu3Z4u0VPs', t: 'Stay With Me', c: 'Miki Matsubara', d: 300 }, { id: 'GHdj-vZQXl0', t: 'Fly-Day Chinatown', c: 'Yasuha', d: 240 }] };
+  past = [['GHdj-vZQXl0', 'Fly-Day Chinatown', 'Yasuha', 'Sara', 62], ['JXu3Z4u0VPs', 'Stay With Me', 'Miki Matsubara', '', 41], ['Q6ttKWKQx5o', 'Mayonaka no Door', 'Miki Matsubara', 'Erik', 22], ['eDdUMyG7tM0', 'Sparkle', 'Tatsuro Yamashita', 'Moa', 9]].map(([id, t, c, by, ago]) => ({ id, t, c, by, at: now - ago * 60000 }));
   mine.add('eDdUMyG7tM0'); mine.add('jIyyPn3j3Bw'); myName = shownAs = 'Moa';
   host = what === 'host'; tvOnline = what !== 'away'; $('dot').classList.toggle('on', tvOnline);
   renderNow(true); renderQueue(); renderRules();

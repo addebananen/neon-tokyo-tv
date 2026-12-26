@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.search.v2
 
+import com.liskovsoft.googlecommon.common.helpers.NeonEdition
 import com.liskovsoft.googlecommon.common.helpers.RetrofitHelper
 import com.liskovsoft.googlecommon.common.locale.LocaleManager
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
@@ -39,7 +40,9 @@ internal open class SearchService2 {
             Log.e(TAG, "Empty search result for text %s", searchText)
         }
 
-        return searchResult?.getSections()?.mapNotNull { it?.let { SearchSectionMediaGroup(it) } }
+        val sections = searchResult?.getSections()?.mapNotNull { it?.let { SearchSectionMediaGroup(it) } }
+        // Neon Tokyo OS: answered, with nothing under it: said as an error it read "YouTube didn't answer"
+        return if (NeonEdition.os && searchResult != null) sections.orEmpty() else sections
     }
 
     /**
