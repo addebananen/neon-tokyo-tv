@@ -1,0 +1,8 @@
+--------- beginning of main
+--------- beginning of system
+12-26 12:22:32.704  2651  2651 I NeonMore: focus Dune: Part Two
+12-26 12:22:36.587  2651  2651 I NeonMore: open Dune: Part Two
+12-26 12:22:32.704  2651  2651 I NeonMore: focus Dune: Part Two
+12-26 12:22:36.587  2651  2651 I NeonMore: open Dune: Part Two
+12-26 12:23:07.674  2651  2651 I NeonMore: focus Timothée Chalamet
+12-26 12:23:10.251  2651  2651 I NeonMore: open Timothée Chalamet

@@ -1,0 +1,7 @@
+--------- beginning of main
+12-26 12:35:18.782  2651  2651 I NeonRecord: set: SHL: Luleå – Frölunda on Hockey Live now
+12-26 12:35:18.783  2651  6746 I NeonRecord: recording: SHL: Luleå – Frölunda on Hockey Live
+12-26 12:35:18.986  2651  6746 I NeonRecord: SHL: Luleå – Frölunda: the whole file is kept
+12-26 12:35:18.987  2651  6746 I NeonRecord: kept: SHL: Luleå – Frölunda, 2 MB
+--------- beginning of system
+ls: /sdcard/Android/data/com.neontokyo.os/files/Movies/recordings/: Permission denied

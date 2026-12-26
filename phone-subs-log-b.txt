@@ -1,0 +1,6 @@
+--------- beginning of main
+--------- beginning of system
+12-26 12:52:12.261  2651  2651 I NeonSubs: phone code shown
+12-26 12:52:12.261  2651  2651 I NeonSubs: phone page :8095/w62fjc
+12-26 12:52:14.881  2651  3191 I NeonSubs: phone subtitle: 70 bytes, srt, en
+12-26 12:52:14.882  2651  2651 I NeonSubs: phone subtitle added: true
