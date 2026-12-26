@@ -160,7 +160,11 @@ internal fun TopShelf(
     // A title with only a standing poster keeps the home picture behind it: a poster blown up to
     // the whole screen would be soft. Its poster stands sharp beside the words instead.
     val wide = !entry.background.isNullOrBlank()
-    val shade by animateFloatAsState(if (wide) 1f else 0f, tween(700), label = "shelfShade")
+    // Neon Tokyo OS: behind such a title its poster's own colours without its shapes, as the foot
+    // of a wide picture gives way to them (h8: the shelf flipped from a film's picture to the bare
+    // wallpaper and back as it turned)
+    val softPoster = com.lumera.app.os.NeonOs.active && !wide && !entry.poster.isNullOrBlank()
+    val shade by animateFloatAsState(if (wide || softPoster) 1f else 0f, tween(700), label = "shelfShade")
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = on * ignite() }) {
         Crossfade(entry, animationSpec = tween(700, easing = FastOutSlowInEasing), label = "shelfArt") { shown ->
             Box(Modifier.fillMaxSize()) {
@@ -207,6 +211,13 @@ internal fun TopShelf(
                             })
                         }
                     } else art(Modifier.fillMaxSize())
+                } else if (com.lumera.app.os.NeonOs.active && !shown.poster.isNullOrBlank()) {
+                    AsyncImage(
+                        model = remember(shown.poster) { shelfSoft(context, shown.poster.orEmpty()) },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
         }
@@ -247,12 +258,15 @@ internal fun TopShelf(
                     // held flat over the clock and date before it feathers out)
                     // (critic h6 / round 55: the date still stood on a thumbnail's lettering:
                     // deeper again, and wider, the flat middle reaching past the date's end)
-                    // (h7: the date still on "SPRING" in a thumbnail's lettering: the flat middle
-                    // held out to about x 620 and y 270 of 1280 x 720, near 0.7 there)
+                    // (h7: the date still on "SPRING" in a thumbnail's lettering; h8: "SINTEL" a
+                    // ghost heading under the date, but the 1.8-wide pool had sunk the whole
+                    // picture, Sintel's face at x 700 in murk: deeper in the middle, the flat part
+                    // over the clock, the date and a title's lettering under them to about x 440,
+                    // and gone by x 690 of 1280, so the picture's subject keeps its light)
                     val c6 = Offset(size.width * 0.15f, size.height * 0.14f)
                     val r6 = size.width * 0.27f
-                    withTransform({ scale(1.8f, 1f, pivot = c6) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.76f), 0.6f to Color.Black.copy(alpha = 0.68f), 0.85f to Color.Black.copy(alpha = 0.28f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
+                    withTransform({ scale(1.45f, 1f, pivot = c6) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.82f), 0.5f to Color.Black.copy(alpha = 0.76f), 0.8f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
                     }
                     drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.4f), startX = size.width * 0.9f, endX = size.width))
                     // and a long soft band along the tabs, so no face or lit figure stands right
@@ -687,7 +701,7 @@ private val shelfTints = androidx.compose.runtime.mutableStateMapOf<String, Colo
 @Composable
 private fun ShelfTitle(name: String, video: Boolean) {
     BasicText(
-        name,
+        if (video && com.lumera.app.os.NeonOs.active) ShelfTitleRules.video(name) else name,
         style = if (com.lumera.app.os.NeonOs.active) TextStyle(
             // (a video's: smaller and in a narrower block, critic h4 found two 700 px lines of it)
             fontFamily = OutfitFamily, fontSize = if (video) 25.sp else 32.sp, lineHeight = if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
@@ -702,6 +716,26 @@ private fun ShelfTitle(name: String, video: Boolean) {
         overflow = TextOverflow.Ellipsis,
         modifier = if (video && com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 440.dp) else Modifier
     )
+}
+
+/** Neon Tokyo OS: how a video's title is set on the shelf. */
+internal object ShelfTitleRules {
+    /** A title that fits one line at the shelf's size (25 sp, 440 dp wide), about. */
+    const val LINE = 32
+
+    /**
+     * A spaced hyphen as the dash it stands for ("Tears of Steel – Blender…"), and a title too long
+     * for one line that is two phrases split at that dash, each on its own line with the dash
+     * dropped, as a title and its subtitle stand (h8: "Tears of Steel - Blender / VFX Open Movie"
+     * broke mid-phrase); otherwise left to the balanced breaks.
+     */
+    fun video(name: String): String {
+        val dashed = name.trim().replace(" - ", " \u2013 ")
+        if (dashed.length <= LINE) return dashed
+        val parts = dashed.split(" \u2013 ")
+        if (parts.size != 2 || parts.any { it.isBlank() || it.length > LINE - 2 }) return dashed
+        return parts[0] + "\n" + parts[1]
+    }
 }
 
 /** Neon Tokyo OS: a title logo as the shelf draws it: read in software (its ink is looked at) and cut to its ink. */

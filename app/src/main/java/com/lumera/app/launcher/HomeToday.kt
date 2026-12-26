@@ -1298,7 +1298,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
             val live = current?.mode == HockeyNow.Mode.Live
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PanelNote(
-                    (if (live) "ON NOW  ·  " else "NEXT  ·  ") + game.home.short + " – " + game.away.short + "  ·  " +
+                    (if (live) "ON NOW  ·  " else "NEXT  ·  ") + game.home.short + (if (com.lumera.app.os.NeonOs.active) " vs " else " – ") + game.away.short + "  ·  " +
                         listOfNotNull(if (live) null else HomeHockey.whenText(game.start, now), game.venue).joinToString("  ·  "),
                     look
                 )

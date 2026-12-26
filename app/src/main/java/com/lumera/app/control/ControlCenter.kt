@@ -221,6 +221,9 @@ class CcModel {
         if (all.isEmpty()) {
             undoRow?.let { add(it) }
             add(CcRow("notices-none", "Nothing new", "Apps, devices and captures show up here", CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Bell))
+            // (the apps' banner switches stay in reach under it: those just cleared while their
+            // Undo shows, and those quietened; h8 found them gone after Clear all)
+            bannerRows(undoAll.orEmpty() + listOfNotNull(undone?.first))
             return@buildList
         }
         val now = System.currentTimeMillis()
@@ -248,8 +251,10 @@ class CcModel {
                     // buttons took that place: h6 found a focused notice with no way to open it in
                     // sight; then its app's button a TV can press, then a way to clear just this one)
                     chips = noticeButtons(n, os),
-                    // OK takes it somewhere: the app, or the page about what it tells
-                    opens = NoticeRules.goesTo(n.pkg, n.glyph, n.key) != NoticeRules.To.Nowhere
+                    // OK takes it somewhere: the app, or the page about what it tells; the arrow
+                    // only where that is a page of the Control Center's own (the Sound page), as
+                    // its other arrows promise (h8: arrows on notices that open their app)
+                    opens = NoticeRules.goesTo(n.pkg, n.glyph, n.key) == NoticeRules.To.Sound
                 )
             )
         }

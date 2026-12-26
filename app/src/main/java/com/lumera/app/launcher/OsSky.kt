@@ -174,7 +174,8 @@ internal fun SkyArc(sky: SkyDay, modifier: Modifier, marks: Boolean = false) {
             // (high in the corner, clear of the day's arc, and cool: h7 took a full moon sat on the
             // arc's line for the sun still up after sunset)
             val r = 7f * density
-            val c = Offset(w * if (marks) 0.8f else 0.82f, h * 0.2f)
+            // (h8: still only ~5 px clear of the arc's shoulder on the card: further up and out)
+            val c = Offset(w * if (marks) 0.84f else 0.88f, h * if (marks) 0.17f else 0.15f)
             drawCircle(Brush.radialGradient(listOf(Color(0xFFC9D8FF).copy(alpha = 0.3f), Color.Transparent), center = c, radius = r * 2.6f), radius = r * 2.6f, center = c)
             // The dark of the moon, faint, then the lit part: the disc less a disc moved aside by how much is lit
             drawCircle(Color.White.copy(alpha = 0.1f), radius = r, center = c)
