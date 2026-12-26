@@ -46,7 +46,10 @@ import kotlinx.coroutines.delay
  * the box is back on one.
  */
 @Composable
-internal fun OsPageFailed(onRetry: () -> Unit) {
+internal fun OsPageFailed(
+    why: String = "None of your add-ons answered. It may work in a moment.",
+    onRetry: () -> Unit
+) {
     val context = LocalContext.current
     val retry by rememberUpdatedState(onRetry)
     val offline = remember { !Online.connected(context) }
@@ -81,7 +84,7 @@ internal fun OsPageFailed(onRetry: () -> Unit) {
             )
             Text(
                 text = if (offline) "It opens by itself when the box is online again."
-                else "None of your add-ons answered. It may work in a moment.",
+                else why,
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.72f)
             )

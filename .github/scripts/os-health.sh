@@ -656,6 +656,14 @@ if [ -z "$LITE" ]; then
     for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonStart:I 2>/dev/null | grep -c "done")" -gt "$n0" ] && break; sleep 1; done
     if [ "$(adb logcat -d -s NeonStart:I 2>/dev/null | grep -c "done")" -le "$n0" ]; then warn "no film to put away: the old film was not tried"
     else
+      # (Play for a film left behind Home, from the Control Center, a phone or the remote: its screen
+      # comes back with it. It was heard with no picture until the speed critic's round 20)
+      sleep 4; start_home > /dev/null; sleep 4
+      adb logcat -c 2>/dev/null || true
+      adb shell cmd media_session dispatch play > /dev/null 2>&1; sleep 7
+      if resumed | grep -q MainActivity; then echo "Play behind Home brought the film's screen back ($(adb logcat -d -s FilmSession:I 2>/dev/null | grep -c 'play asked behind Home') ask)"
+      elif adb shell dumpsys media_session 2>/dev/null | grep -A12 'neon-film' | grep -q 'state=3\|PLAYING(3)'; then fail "Play behind Home: the film was heard with no picture"
+      else warn "Play behind Home did nothing: no session took it ($(resumed))"; fi
       put_away; adb logcat -c 2>/dev/null || true
       adb shell am start -W -n "$FILMS_ACT" > /dev/null 2>&1; sleep 14
       if adb logcat -d -s NeonStart:I NeonSignal:I 2>/dev/null | grep -q "done\|format"; then fail "the film app opened again after its process was put away played the old film by itself"

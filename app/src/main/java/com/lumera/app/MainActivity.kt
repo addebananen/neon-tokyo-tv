@@ -1055,6 +1055,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // What a player leaves behind, put away when it closes and when something asked for from
+            // outside (Home, a phone, a search) takes its place: a next episode still being looked up
+            // started over the new page, and the old series' source list stood over the next film
+            // (the speed critic, round 20)
+            val leavePlayer = {
+                playerState.episodeSwitchJob?.cancel()
+                playerState.episodeSwitchJob = null
+                playerState.isEpisodeSwitchLoading = false
+                playerState.pendingEpisodeSwitch = null
+                playerState.pendingSourceSelection = null
+                playerState.showPlayerChoiceDialog = false
+                if (activeView == "player" || torrentProgress != null) stopService(Intent(this@MainActivity, TorrentService::class.java))
+                torrentProgress = null
+            }
+
             // Continue watching on Neon Home: log in as the profile whose row it was, then open the title
             val openRequest by pendingOpen
             LaunchedEffect(openRequest, currentProfile?.id) {
@@ -1077,10 +1092,12 @@ class MainActivity : ComponentActivity() {
                 if (open.type == com.lumera.app.livetv.LiveTv.OPEN_TYPE) {
                     // A channel from Neon Home's Live TV row: the Live TV tab plays it
                     com.lumera.app.livetv.LiveTv.want(open.id)
+                    leavePlayer()
                     activeView = "menu"
                     pendingOpen.value = null
                     return@LaunchedEffect
                 }
+                leavePlayer()
                 val wasOnDetails = activeView == "details"
                 // (the art the opener already knows stands in on the page while it loads, as when a
                 // poster in the app opens it: from "What should we watch?" the page came up as a dark
@@ -1175,6 +1192,12 @@ class MainActivity : ComponentActivity() {
                 }
                 ntPlay.value = null
                 android.util.Log.i("NeonSignal", "play $url")
+                leavePlayer()
+                // (its sources, subtitles and episodes are the last film's)
+                playerState.selectedPlayerSources = emptyList()
+                playerState.selectedPlayerSubtitles = emptyList()
+                playerState.currentEpisodeList = emptyList()
+                playerState.currentStream = null
                 selectedPlaybackId = ""
                 // (a video sent from the phone goes by its own name; a test file by the file's)
                 val fileName = ntPlayTitle?.takeIf { it.isNotBlank() }
@@ -1239,11 +1262,22 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(Unit) { onSplashAppReady() }
                         var currentNav by remember { mutableStateOf(NavDestination.Home) }
                         val wantedChannel by com.lumera.app.livetv.LiveTv.wanted.collectAsState()
-                        LaunchedEffect(wantedChannel) { if (wantedChannel != null) currentNav = NavDestination.LiveTv }
+                        LaunchedEffect(wantedChannel) {
+                            if (wantedChannel != null) {
+                                // (asked for with a film or a title's page still up here: "Watch now" on a
+                                // match opened that page, and the channel came once it was backed out of)
+                                if (activeView != "menu") {
+                                    leavePlayer()
+                                    activeView = "menu"
+                                }
+                                currentNav = NavDestination.LiveTv
+                            }
+                        }
                         // A search typed or said on the phone remote: the Search tab takes it
                         val remoteSearch by com.lumera.app.remote_input.phone.RemoteSearch.wanted.collectAsState()
                         LaunchedEffect(remoteSearch) {
                             if (remoteSearch != null) {
+                                leavePlayer()
                                 activeView = "menu"
                                 currentNav = NavDestination.Search
                             }
@@ -1962,6 +1996,14 @@ class MainActivity : ComponentActivity() {
                                     val detailId = java.net.URLDecoder.decode(backStackEntry.arguments?.getString("id") ?: "", "UTF-8")
                                     val detailAddon = backStackEntry.arguments?.getString("addon")?.takeIf { it.isNotEmpty() }
                                     val detailResume = backStackEntry.arguments?.getString("resume")?.takeIf { it.isNotEmpty() }
+                                    // (a Play that was asked for and never came, the page left before it had
+                                    // loaded, is forgotten: the title started by itself the next time)
+                                    androidx.compose.runtime.DisposableEffect(detailId) {
+                                        onDispose {
+                                            if (com.lumera.app.ui.home.OsTitleMenu.playNow == detailId) com.lumera.app.ui.home.OsTitleMenu.playNow = null
+                                            if (handoffAutoPlayId == detailId && openedFor(detailResume, detailsResumePlaybackHint)) handoffAutoPlayId = null
+                                        }
+                                    }
 
                                     DetailsScreen(
                                         type = detailType,
@@ -2660,12 +2702,6 @@ class MainActivity : ComponentActivity() {
                                     android.util.Log.i("NeonMoments", "film end: page of $type $id")
                                 },
                                 onBack = { sessionResult ->
-                                    torrentProgress = null
-                                    // A next episode still being looked up must not start after the player is gone
-                                    playerState.episodeSwitchJob?.cancel()
-                                    playerState.episodeSwitchJob = null
-                                    playerState.isEpisodeSwitchLoading = false
-                                    playerState.pendingEpisodeSwitch = null
                                     handlePlayerSessionEnd(
                                         sessionResult = sessionResult,
                                         selectedPlaybackId = selectedPlaybackId,
@@ -2676,11 +2712,12 @@ class MainActivity : ComponentActivity() {
                                         onResumeHintResolved = { detailsResumePlaybackHint = it },
                                         rememberSourceSelection = currentProfile?.rememberSourceSelection ?: true
                                     )
-                                    stopService(Intent(this@MainActivity, TorrentService::class.java))
+                                    leavePlayer()
                                     if (selectedPlaybackId.startsWith("trailer_")) {
                                         trailerReturnToken++
                                     }
-                                    activeView = "details"
+                                    // (a video sent from a phone has no page: Back showed the last film's)
+                                    activeView = if (selectedPlaybackId.isBlank()) "menu" else "details"
                                 }
                             )
                             }

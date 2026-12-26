@@ -98,7 +98,8 @@ fun StudioDetailScreen(
                 )
             }
             is StudioDetailState.Error -> {
-                Text(
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.details.OsPageFailed("The film database didn't answer. It may work in a moment.") { viewModel.retry() }
+                else Text(
                     text = state.message,
                     color = textColor.copy(alpha = 0.7f),
                     modifier = Modifier.align(Alignment.Center)
@@ -314,9 +315,12 @@ private fun DiscoverRailSection(
     }
 
     // Auto-load more when near end
-    val lastVisible = rowState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-    if (lastVisible >= rail.items.size - 4 && rail.hasMore) {
-        androidx.compose.runtime.LaunchedEffect(lastVisible) { onLoadMore() }
+    // (told apart from the row's every scrolled pixel, which composed the whole rail again)
+    val nearEnd by remember(rowState, rail.items.size) {
+        androidx.compose.runtime.derivedStateOf { (rowState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= rail.items.size - 4 }
+    }
+    androidx.compose.runtime.LaunchedEffect(nearEnd, rail.items.size, rail.hasMore) {
+        if (nearEnd && rail.hasMore) onLoadMore()
     }
 
     Column {

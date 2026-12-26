@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -302,7 +304,9 @@ private fun OptionsSheet(
                     val rows = rowsOf(tick) { tick++ }
                     val first = remember { FocusRequester() }
                     FocusOnceShown(first) { rows.any { it.key == focusedKey } }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // (moves with the focus: a sent game's eight rows are taller than the sheet, and the
+                    // last, Remove from Games, was squashed to a line)
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         rows.forEachIndexed { i, r ->
                             SetRowView(
                                 r,

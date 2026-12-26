@@ -96,7 +96,9 @@ object PcLibrary {
             return now
         }
         val into = File(context.cacheDir, "pc-library")
-        val copied = copyAsRoot(context, pkgs, into)
+        // (a copy that failed this once, root slow to answer on a busy box, leaves the last one: the
+        // PCs' games were gone for ten minutes)
+        val copied = copyAsRoot(context, pkgs, into) || pkgs.any { File(into, it).isDirectory }
         rootless = !copied
         val l = build(context, pkgs, into, copied, t)
         now = l
@@ -165,7 +167,8 @@ object PcLibrary {
         val cache = context.cacheDir.absolutePath
         val d = RootShell.quote(into.absolutePath)
         val script = buildString {
-            append("d=$d; rm -rf \"\$d\"; mkdir -p \"\$d\"; ")
+            // (made beside the last copy and then put in its place: the covers on screen are read from it)
+            append("to=$d; d=\"\$to.new\"; rm -rf \"\$d\"; mkdir -p \"\$d\"; ")
             for (p in pkgs) {
                 val s = RootShell.quote("/data/data/$p")
                 append("s=$s; if [ -d \"\$s\" ]; then mkdir -p \"\$d/$p\"; ")
@@ -174,7 +177,7 @@ object PcLibrary {
             }
             append("u=\$(stat -c %u ${RootShell.quote(cache)}); chown -R \$u:\$u \"\$d\"; chmod -R u+rwX \"\$d\"; ")
             append("c=\$(ls -Zd ${RootShell.quote(cache)} | awk '{print \$1}'); chcon -R \"\$c\" \"\$d\" 2>/dev/null || restorecon -R \"\$d\" 2>/dev/null; ")
-            append("echo copied")
+            append("rm -rf \"\$to.old\"; mv \"\$to\" \"\$to.old\" 2>/dev/null; mv \"\$d\" \"\$to\" && echo copied; rm -rf \"\$to.old\"")
         }
         val out = RootShell.run(script, 20_000) ?: return false
         return out.contains("copied") && into.canRead()

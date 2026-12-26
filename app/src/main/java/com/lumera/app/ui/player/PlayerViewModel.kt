@@ -51,7 +51,9 @@ class PlayerViewModel @Inject constructor(
         duration: Long?
     ) {
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
-            if (id.startsWith("trailer_")) return@launch
+            // (a video sent from a phone has no id: kept, every one of them was the same one, and the
+            // next began where the last was left; the speed critic, round 20)
+            if (id.isBlank() || id.startsWith("trailer_")) return@launch
             val safePosition = position.coerceAtLeast(0L)
             if (safePosition < 5_000L) return@launch
 
@@ -120,6 +122,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     suspend fun getResumePosition(id: String): Long {
+        if (id.isBlank()) return 0L
         return withContext(Dispatchers.IO) {
             val item = dao.getHistoryItem(id)
             // Watched to the end: it starts over, as the details page's Play promises,
@@ -133,6 +136,7 @@ class PlayerViewModel @Inject constructor(
      * it does after more than a day away.
      */
     suspend fun getResumePoint(id: String): Pair<Long, Boolean> {
+        if (id.isBlank()) return 0L to false
         return withContext(Dispatchers.IO) {
             val item = dao.getHistoryItem(id)
             if (item == null || item.watched || item.isShare) return@withContext 0L to false

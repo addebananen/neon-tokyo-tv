@@ -67,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
@@ -192,6 +193,9 @@ fun LiveTvScreen(
     var showHidden by remember { mutableStateOf(false) }
     var group by remember(profileId) { mutableStateOf<String?>(null) }
     var playing by remember { mutableStateOf<Pair<List<IptvChannel>, Int>?>(null) }
+    // Counts the channels asked for from outside (Home, a phone): a player already up keeps to the
+    // channel it was opened on, so another one asked for gets a player of its own
+    var ask by remember { mutableIntStateOf(0) }
     var setup by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var lastPlayed by remember(profileId) { mutableStateOf(LiveTv.lastChannel(context, profileId)) }
@@ -210,6 +214,19 @@ fun LiveTvScreen(
     var inGrid by remember { mutableStateOf(false) }
     val shownGroup = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    /** What stands over the page is put away for something asked for from outside. */
+    fun clearPanels() {
+        searching = false; menu = false; setup = false; multiOpen = false; startOverNext = false
+        channelMenu = null; earlierMenu = null; listMenu = null; naming = null
+        replayNext = 0L
+    }
+    /** Plays the channel at [at] in [among], asked for from outside; one that is on already stays on. */
+    fun playAsked(among: List<IptvChannel>, at: Int) {
+        clearPanels()
+        if (playing != null && lastPlayed == among.getOrNull(at)?.id) return
+        ask++
+        playing = among to at
+    }
     fun toGroups() {
         folded = false
         // Back on the group shown; were it scrolled out of the list, the one beside the row
@@ -411,6 +428,8 @@ fun LiveTvScreen(
                 // The guide itself, its first channel in focus (the CI's OS pass opens it so)
                 if (asked == LiveTv.GUIDE) {
                     LiveTv.want(null)
+                    clearPanels()
+                    playing = null
                     group = ALL
                     guideEnter = true
                     return@LaunchedEffect
@@ -428,17 +447,25 @@ fun LiveTvScreen(
                             Triple(channel, game.start, names.count { it in game.title.lowercase() })
                         }.sortedWith(compareByDescending<Triple<IptvChannel, Long, Int>> { it.third }.thenBy { it.second }).firstOrNull()?.first
                     }
-                    if (found != null) playing = listOf(found) to 0
+                    if (found != null) playAsked(listOf(found), 0)
                     else {
+                        // (to pick from: not behind the channel that was on)
+                        clearPanels()
+                        playing = null
                         group = SPORT + SportChannels.hockey.key
                         focusList = true
                     }
                     LiveTv.want(null)
                     return@LaunchedEffect
                 }
-                val channel = byId[asked] ?: return@LaunchedEffect
+                val channel = byId[asked]
+                if (channel == null) {
+                    // (gone from the service: left waiting, asking for it again did nothing at all)
+                    if (byId.isNotEmpty()) LiveTv.want(null)
+                    return@LaunchedEffect
+                }
                 val among = favouriteChannels.takeIf { channel in it } ?: listOf(channel)
-                playing = among to among.indexOf(channel)
+                playAsked(among, among.indexOf(channel))
                 LiveTv.want(null)
             }
             LaunchedEffect(focusList) {
@@ -856,7 +883,7 @@ fun LiveTvScreen(
         if (!guideHeroShown) due?.let { OsLiveReminder(it, clock, canWatch = true, Modifier.align(Alignment.TopEnd).padding(top = 36.dp, end = 48.dp)) }
     }
 
-    playing?.let { (list, index) ->
+    playing?.let { (list, index) -> androidx.compose.runtime.key(ask) {
         LiveTvPlayer(
             channels = list,
             startIndex = index,
@@ -881,7 +908,7 @@ fun LiveTvScreen(
             startOver = startOverNext,
             replayFrom = replayNext
         )
-    }
+    } }
 
     if (multiOpen && multiPicks.size >= 2 && playing == null) {
         OsMultiview(
