@@ -660,12 +660,14 @@ if [ -z "$LITE" ]; then
       # comes back with it. It was heard with no picture until the speed critic's round 20)
       sleep 4; start_home > /dev/null; sleep 4
       adb logcat -c 2>/dev/null || true
-      adb shell cmd media_session dispatch play > /dev/null 2>&1; sleep 7
+      # (sent by the app itself, as the phone's remote sends it: `cmd media_session dispatch` got as
+      # far as Android's session service and never to the film, run 796)
+      adb shell am broadcast -a com.neontokyo.os.HEALTH --es do play > /dev/null 2>&1; sleep 7
       if resumed | grep -q MainActivity; then echo "Play behind Home brought the film's screen back ($(adb logcat -d -s FilmSession:I 2>/dev/null | grep -c 'play asked behind Home') ask)"
       elif adb shell dumpsys media_session 2>/dev/null | grep -A12 'neon-film' | grep -q 'state=3\|PLAYING(3)'; then fail "Play behind Home: the film was heard with no picture"
       else
         warn "Play behind Home did nothing: no session took it ($(resumed))"
-        { adb logcat -d -s FilmSession:V MediaSessionService:V 2>/dev/null; adb shell dumpsys media_session 2>/dev/null; } | tr -d '\r' > "$OUT/health-film-session.txt"
+        { adb logcat -d -t 1500 2>/dev/null | grep -i "session\|HomeApps\|ActivityTaskManager\|MediaKey\|AndroidRuntime"; adb shell dumpsys media_session 2>/dev/null; adb shell cmd media_session dispatch play 2>&1; } | tr -d '\r' > "$OUT/health-film-session.txt"
       fi
       put_away; adb logcat -c 2>/dev/null || true
       adb shell am start -W -n "$FILMS_ACT" > /dev/null 2>&1; sleep 14

@@ -572,6 +572,12 @@ object OsHealth {
                     // (a light hub that doesn't answer: Home asks it every 15 s)
                     "hubaway" -> io.execute { com.lumera.app.launcher.HomeLights.linkForTest(app) }
                     "hubgone" -> io.execute { com.lumera.app.launcher.HomeLights.forget(app, com.lumera.app.launcher.LightHub.HomeAssistant) }
+                    // (the Play key sent on to whatever holds the media session, as the phone's remote does)
+                    "play" -> app.getSystemService(android.media.AudioManager::class.java)?.let { audio ->
+                        for (press in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+                            audio.dispatchMediaKeyEvent(android.view.KeyEvent(press, android.view.KeyEvent.KEYCODE_MEDIA_PLAY))
+                        }
+                    }
                     // (what nobody caught, on a thread and in coroutines: the process lives on)
                     "throw" -> {
                         kotlin.concurrent.thread(name = "neon-health-test") { error(OsSurvive.TEST) }
