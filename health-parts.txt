@@ -1,0 +1,8 @@
+parts base: code=73028 stack=6008 graphics=0 java-heap=27308 native-heap=141328 system=21693 total-pss=291713 private-other=22348 total-swap=0 shared=165480
+parts round1: code=73212 stack=3480 graphics=0 java-heap=32752 native-heap=130764 system=23919 total-pss=288091 private-other=23964 total-swap=0 shared=170072
+parts round2: code=73280 stack=3700 graphics=0 java-heap=32636 native-heap=138720 system=24637 total-pss=296957 private-other=23984 total-swap=0 shared=171668
+parts rebuilt: code=73304 stack=3568 graphics=0 java-heap=33644 native-heap=139588 system=24536 total-pss=298616 private-other=23976 total-swap=0 shared=171600
+parts round3: code=73308 stack=3724 graphics=0 java-heap=34164 native-heap=134344 system=25440 total-pss=295104 private-other=24124 total-swap=0 shared=173496
+parts round4: code=73220 stack=3360 graphics=0 java-heap=34292 native-heap=134516 system=25846 total-pss=294894 private-other=23660 total-swap=0 shared=174300
+parts round5: code=73228 stack=3776 graphics=0 java-heap=34680 native-heap=151380 system=26233 total-pss=313025 private-other=23728 total-swap=0 shared=175068
+parts round6: code=73212 stack=3220 graphics=0 java-heap=34584 native-heap=139088 system=26595 total-pss=300895 private-other=24196 total-swap=0 shared=175836

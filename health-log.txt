@@ -1,0 +1,114 @@
+--------- beginning of main
+12-26 09:15:55.314  2245  2264 I NeonHealth: health pass: StrictMode and the probe are on
+12-26 09:16:03.547  2245  2312 W NeonHealth: freeze: full thread dump asked of Android (SIGQUIT)
+12-26 09:16:07.592  2245  2312 W NeonHealth: STALL 9083 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:457)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:634)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.view.ViewRootImpl.draw(ViewRootImpl.java:4421)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:4149)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3309)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:2126)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8658)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1037)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:780)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.os.Looper.loopOnce(Looper.java:201)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.os.Looper.loop(Looper.java:288)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7839)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:548)
+12-26 09:16:07.592  2245  2312 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1003)
+12-26 09:16:07.596  2245  2312 W NeonHealth: beside it: thread NeonGlass (RUNNABLE)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at android.graphics.SurfaceTexture.nativeUpdateTexImage(Native Method)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at android.graphics.SurfaceTexture.updateTexImage(SurfaceTexture.java:249)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer.tick(Unknown Source:28)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer.access$tick(Unknown Source:0)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at com.lumera.app.launcher.glass.NeonGlassRenderer$frameCallback$1.doFrame(Unknown Source:34)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1035)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:845)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:775)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1022)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+12-26 09:16:07.596  2245  2312 W NeonHealth:     at android.os.Looper.loopOnce(Looper.java:201)
+12-26 09:16:22.813  2617  2636 I NeonHealth: health pass: StrictMode and the probe are on
+12-26 09:16:49.899  2965  2983 I NeonHealth: health pass: StrictMode and the probe are on
+12-26 09:17:13.427  3271  3292 I NeonHealth: health pass: StrictMode and the probe are on
+12-26 09:19:00.191  3271  3271 I NeonHealth: finishing com.lumera.app.MainActivity for the test
+12-26 09:19:25.338  3271  3292 I NeonHealth: sample base pss=291713 java=26630 native=141010 graphics=0 threads=174 fds=538 activities=3 leaked=0 strict=28/30 stalls=0
+12-26 09:19:25.338  3271  3292 I NeonHealth: parts base: code=73028 stack=6008 graphics=0 java-heap=27308 native-heap=141328 system=21693 total-pss=291713 private-other=22348 total-swap=0 shared=165480
+12-26 09:19:25.352  3271  3292 I NeonHealth: threads base: DefaultDispatch=50, OkHttp Dispatch=13, OkHttp TaskRunn=11, Binder:3271=10, ThreadPoolForeg=6, arch_disk_io=4, RxCachedThreadS=3, pool-5-thread=3, NDK MediaCodec_=2, hwuiTask=2, Okio Watchdog=2, airplay-server=2
+12-26 09:19:25.374  3271  3292 I NeonHealth: files base: dev/goldfish_pipe=129, dev/goldfish_address_space=103, dev/ashmemfced-dc-cc-b-dfdfc=77, socket=46, pipe=30, sync_file=22, eventfd=21, eventpoll=21, data/data=12, product/app=11, dev/null=10, system/framework=7, apex/com.android.art=5, databases/lumera_db=4
+12-26 09:22:14.702  3271  3292 I NeonHealth: sample round1 pss=288091 java=31835 native=120133 graphics=0 threads=115 fds=591 activities=2 leaked=0 strict=34/36 stalls=0
+12-26 09:22:14.702  3271  3292 I NeonHealth: parts round1: code=73212 stack=3480 graphics=0 java-heap=32752 native-heap=130764 system=23919 total-pss=288091 private-other=23964 total-swap=0 shared=170072
+12-26 09:22:14.744  3271  3292 I NeonHealth: threads round1: DefaultDispatch=11, Binder:3271=10, ThreadPoolForeg=6, arch_disk_io=4, OkHttp TaskRunn=3, NDK MediaCodec_=2, hwuiTask=2, ExoPlayer:Playb=2, Okio Watchdog=2, airplay-server=2, www.youtube.com=2, RxComputationTh=2
+12-26 09:22:14.801  3271  3292 I NeonHealth: files round1: dev/goldfish_pipe=160, dev/goldfish_address_space=142, dev/ashmemfced-dc-cc-b-dfdfc=48, socket=45, sync_file=33, pipe=30, eventfd=22, eventpoll=22, data/data=12, product/app=11, dev/null=10, system/framework=7, apex/com.android.art=5, databases/lumera_db=4
+12-26 09:24:59.563  3271  3292 I NeonHealth: sample round2 pss=296957 java=31883 native=123751 graphics=0 threads=114 fds=644 activities=2 leaked=0 strict=36/41 stalls=0
+12-26 09:24:59.564  3271  3292 I NeonHealth: parts round2: code=73280 stack=3700 graphics=0 java-heap=32636 native-heap=138720 system=24637 total-pss=296957 private-other=23984 total-swap=0 shared=171668
+12-26 09:24:59.577  3271  3292 I NeonHealth: threads round2: Binder:3271=10, DefaultDispatch=10, arch_disk_io=4, OkHttp TaskRunn=4, www.youtube.com=3, ThreadPoolForeg=3, NDK MediaCodec_=2, hwuiTask=2, ExoPlayer:Playb=2, Okio Watchdog=2, airplay-server=2, RxComputationTh=2
+12-26 09:24:59.617  3271  3292 I NeonHealth: files round2: dev/goldfish_pipe=185, dev/goldfish_address_space=166, dev/ashmemfced-dc-cc-b-dfdfc=54, socket=45, sync_file=33, pipe=28, eventfd=22, eventpoll=22, data/data=12, product/app=11, dev/null=10, system/framework=7, apex/com.android.art=5, databases/lumera_db=4
+12-26 09:25:44.344  3271  3292 I NeonHealth: sample rebuilt pss=298616 java=32697 native=122653 graphics=0 threads=115 fds=637 activities=3 leaked=0 strict=36/44 stalls=0
+12-26 09:25:44.344  3271  3292 I NeonHealth: parts rebuilt: code=73304 stack=3568 graphics=0 java-heap=33644 native-heap=139588 system=24536 total-pss=298616 private-other=23976 total-swap=0 shared=171600
+12-26 09:25:44.488  3271  3292 I NeonHealth: threads rebuilt: Binder:3271=10, DefaultDispatch=10, OkHttp TaskRunn=6, arch_disk_io=4, www.youtube.com=3, ThreadPoolForeg=3, NDK MediaCodec_=2, hwuiTask=2, Okio Watchdog=2, airplay-server=2, RxComputationTh=2, ThreadPoolSingl=2
+12-26 09:25:44.766  3271  3292 I NeonHealth: files rebuilt: dev/goldfish_pipe=191, dev/goldfish_address_space=172, socket=43, dev/ashmemfced-dc-cc-b-dfdfc=42, sync_file=34, eventfd=22, pipe=22, eventpoll=22, data/data=12, product/app=11, dev/null=10, system/framework=7, apex/com.android.art=5, databases/lumera_db=4
+12-26 09:28:23.982  3271  3292 I NeonHealth: sample round3 pss=295104 java=33209 native=112810 graphics=0 threads=115 fds=669 activities=2 leaked=0 strict=36/44 stalls=0
+12-26 09:28:23.983  3271  3292 I NeonHealth: parts round3: code=73308 stack=3724 graphics=0 java-heap=34164 native-heap=134344 system=25440 total-pss=295104 private-other=24124 total-swap=0 shared=173496
+12-26 09:28:24.004  3271  3292 I NeonHealth: threads round3: Binder:3271=10, DefaultDispatch=10, arch_disk_io=4, OkHttp TaskRunn=4, www.youtube.com=3, ThreadPoolForeg=3, NDK MediaCodec_=2, hwuiTask=2, Okio Watchdog=2, airplay-server=2, RxComputationTh=2, ThreadPoolSingl=2
+12-26 09:28:24.265  3271  3292 I NeonHealth: files round3: dev/goldfish_pipe=195, dev/goldfish_address_space=178, dev/ashmemfced-dc-cc-b-dfdfc=54, socket=46, sync_file=35, pipe=28, eventfd=22, eventpoll=22, data/data=12, product/app=11, dev/null=10, system/framework=7, apex/com.android.art=5, databases/lumera_db=4
+12-26 09:31:03.613  3271  3292 I NeonHealth: sample round4 pss=294894 java=33310 native=108603 graphics=0 threads=112 fds=677 activities=2 leaked=0 strict=36/47 stalls=0
+12-26 09:31:03.614  3271  3292 I NeonHealth: parts round4: code=73220 stack=3360 graphics=0 java-heap=34292 native-heap=134516 system=25846 total-pss=294894 private-other=23660 total-swap=0 shared=174300
+12-26 09:31:03.623  3271  3292 I NeonHealth: threads round4: Binder:3271=10, DefaultDispatch=10, arch_disk_io=4, www.youtube.com=3, NDK MediaCodec_=2, hwuiTask=2, Okio Watchdog=2, airplay-server=2, OkHttp TaskRunn=2, RxComputationTh=2, ThreadPoolForeg=2, ThreadPoolSingl=2
+12-26 09:31:03.649  3271  3292 I NeonHealth: files round4: dev/goldfish_pipe=199, dev/goldfish_address_space=182, dev/ashmemfced-dc-cc-b-dfdfc=54, socket=46, sync_file=35, pipe=28, eventfd=22, eventpoll=22, data/data=12, product/app=11, dev/null=10, system/framework=7, apex/com.android.art=5, databases/lumera_db=4
+12-26 09:33:46.097  3271  3292 I NeonHealth: sample round5 pss=313025 java=33696 native=124728 graphics=0 threads=118 fds=675 activities=2 leaked=0 strict=39/53 stalls=0
+12-26 09:33:46.098  3271  3292 I NeonHealth: parts round5: code=73228 stack=3776 graphics=0 java-heap=34680 native-heap=151380 system=26233 total-pss=313025 private-other=23728 total-swap=0 shared=175068
+12-26 09:33:46.108  3271  3292 I NeonHealth: threads round5: DefaultDispatch=14, Binder:3271=10, arch_disk_io=4, OkHttp TaskRunn=4, OkHttp Dispatch=3, NDK MediaCodec_=2, hwuiTask=2, Okio Watchdog=2, airplay-server=2, www.youtube.com=2, RxComputationTh=2, ThreadPoolForeg=2
+12-26 09:33:46.132  3271  3292 I NeonHealth: files round5: dev/goldfish_pipe=201, dev/goldfish_address_space=180, dev/ashmemfced-dc-cc-b-dfdfc=54, socket=46, sync_file=35, pipe=28, eventfd=21, eventpoll=21, data/data=12, product/app=11, dev/null=10, system/framework=7, apex/com.android.art=5, databases/lumera_db=4
+12-26 09:36:23.130  3271  3292 I NeonHealth: sample round6 pss=300895 java=33570 native=106279 graphics=0 threads=109 fds=673 activities=2 leaked=0 strict=39/56 stalls=0
+12-26 09:36:23.130  3271  3292 I NeonHealth: parts round6: code=73212 stack=3220 graphics=0 java-heap=34584 native-heap=139088 system=26595 total-pss=300895 private-other=24196 total-swap=0 shared=175836
+12-26 09:36:23.140  3271  3292 I NeonHealth: threads round6: Binder:3271=10, DefaultDispatch=10, arch_disk_io=4, OkHttp TaskRunn=4, OkHttp Dispatch=3, NDK MediaCodec_=2, hwuiTask=2, Okio Watchdog=2, airplay-server=2, RxComputationTh=2, ThreadPoolForeg=2, ThreadPoolSingl=2
+12-26 09:36:23.166  3271  3292 I NeonHealth: files round6: dev/goldfish_pipe=202, dev/goldfish_address_space=184, dev/ashmemfced-dc-cc-b-dfdfc=54, socket=43, sync_file=35, pipe=24, eventfd=21, eventpoll=21, data/data=12, product/app=11, dev/null=10, system/framework=7, apex/com.android.art=5, databases/lumera_db=4
+12-26 09:36:26.204  3271  3292 I NeonHealth: heap written /storage/emulated/0/Android/data/com.neontokyo.os/files/health/heap.hprof 75059976
+12-26 09:39:31.914  3271  3292 I NeonHealth: strict 39 kinds, 56 in all
+12-26 09:39:31.954  3271  3292 I NeonHealth: strict 12x main DiskReadViolation YtParty.overBefore:62 < YouTubeActivity$onCreate$13$1$4$1$16$1.invokeSuspend:28
+12-26 09:39:32.061  3271  3292 I NeonHealth: strict 6x main DiskReadViolation YtParty.overBefore:150 < YouTubeActivity$onCreate$13$1$4$1$16$1.invokeSuspend:28
+12-26 09:39:32.061  3271  3292 I NeonHealth: strict 2x main DiskReadViolation MainActivity.splashEnabled:42 < MainActivity.splashEnabledAtLaunch:21 < MainActivity.onCreate:113
+12-26 09:39:32.061  3271  3292 I NeonHealth: strict 1x main DiskReadViolation ChannelPictures.init:30 < YouTubeActivity.onCreate:77
+12-26 09:39:32.061  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtEngine.init:32 < YtCast.start:35 < NeonHomeActivity.onResume$lambda$5:23 < NeonHomeActivity.$r8$lambda$aB-iNNSUT3prJHbnF_we9ieXKlg:0
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation MusicDiary.init:18 < YouTubeActivity.onCreate:22
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation ProfileConfigurationManager.prefs_delegate$lambda$0:6 < ProfileConfigurationManager.$r8$lambda$B3ZU5zhYIV-Se_Dmnjsia3Y3xkw:0 < ProfileConfigurationManager.getPrefs:2 < ProfileConfigurationManager.getLastActiveProfileId:0
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtSeries.all:29 < YtSeries.upNextAt:12 < HomeRows.withNext:62 < YtModel.localResume:117
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation ProfileConfigurationManager.getLastActiveProfileId:8 < MainActivity.splashEnabled:4 < MainActivity.splashEnabledAtLaunch:21 < MainActivity.onCreate:113
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtGuest.prefs:15 < YtSeries.all:23 < YtSeries.upNextAt:12 < HomeRows.withNext:62
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtFollows.all:26 < YtModel$loadHomeExtras$1.invokeSuspend:464 < YtModel.loadHomeExtras:16 < YtModel.ensure:125
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtGuest.prefs:15 < YtDropped.read:17 < YtDropped.init:20 < YouTubeActivity.onCreate:27
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation LocalResume.load:30 < LocalResume.watching:1 < YtModel.localResume:11 < YtModel.access$localResume:0
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtParty.overBefore:156 < YouTubeActivity$onCreate$13$1$4$1$16$1.invokeSuspend:28
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtParty.overBefore:70 < YouTubeActivity$onCreate$13$1$4$1$16$1.invokeSuspend:28
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtGuest.prefs:15 < YtLocalLists.items:34 < YtLocalLists.nope:22 < YtLocalLists.without:10
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtPassed.read:37 < YtPassed.last:11 < YtModel.load$lambda$174:25 < YtModel.$r8$lambda$3CfWCG5KMnGZtBqAY5pQODwbiEE:0
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation OsSeriesTracks.describedFirst:15 < BasePlayerScaffoldKt.BasePlayerScaffold-jXdEk9A:2277 < PlayerScreenKt.PlayerScreen:5601 < MainActivity$onCreate$2$1$13$1$1.invoke:450
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation BrowsePrefs.profile:4 < BrowsePrefs.sort:18 < GridViewScreenKt.GridViewScreen:591 < MainActivity$onCreate$2$1$13$1$1.invoke:217
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation OsSpoilers.load:49 < DetailsViewModel.loadSpoilers:15 < DetailsScreenKt$DetailsScreenBody$22$6$9$1.invokeSuspend:11
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation LyricsFinder.init:20 < YouTubeActivity.onCreate:190
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtGuest.prefs:15 < LocalResume.load:21 < LocalResume.watching:1 < YtModel.localResume:11
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtEngine.init:43 < YtCast.start:35 < NeonHomeActivity.onResume$lambda$5:23 < NeonHomeActivity.$r8$lambda$aB-iNNSUT3prJHbnF_we9ieXKlg:0
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtGuest.prefs:15 < YtPassed.read:29 < YtPassed.last:11 < YtModel.load$lambda$174:25
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtGuest.prefs:15 < YtFollows.all:20 < YtModel$loadHomeExtras$1.invokeSuspend:464 < YtModel.loadHomeExtras:16
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation OsComingSoon.load:21 < DetailsScreenKt$DetailsScreenBody$22$6$11$4$1$1$2$13$1.invokeSuspend:17
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation OsSeriesTracks.describedFirst:9 < BasePlayerScaffoldKt.BasePlayerScaffold-jXdEk9A:2277 < PlayerScreenKt.PlayerScreen:5601 < MainActivity$onCreate$2$1$13$1$1.invoke:450
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation ChannelPictures.init:21 < YouTubeActivity.onCreate:77
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtGuest.wake:23 < YtEngine.init:98 < YtCast.start:35 < NeonHomeActivity.onResume$lambda$5:23
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation OsComingSoon.load:29 < DetailsScreenKt$DetailsScreenBody$22$6$11$4$1$1$2$13$1.invokeSuspend:17
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtGuest.wake:29 < YtEngine.init:98 < YtCast.start:35 < NeonHomeActivity.onResume$lambda$5:23
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtDropped.read:25 < YtDropped.init:20 < YouTubeActivity.onCreate:27
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation YtLocalLists.items:40 < YtLocalLists.nope:22 < YtLocalLists.without:10 < YtLocalLists.without:9
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation OsSpoilers.load:22 < DetailsViewModel.loadSpoilers:15 < DetailsScreenKt$DetailsScreenBody$22$6$9$1.invokeSuspend:11
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation BrowsePrefs.sort:46 < GridViewScreenKt.GridViewScreen:591 < MainActivity$onCreate$2$1$13$1$1.invoke:217 < MainActivity$onCreate$2$1$13$1$1.invoke:1
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation SmartHomeRepository.<init>:52 < DaggerLumeraApplication_HiltComponents_SingletonC$SingletonCImpl$SwitchingProvider.get:146 < DaggerLumeraApplication_HiltComponents_SingletonC$ViewModelCImpl$SwitchingProvider.get:473 < MainActivity$onCreate$2$1$13$1$1$10$2$1$5.invoke:181
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation BrowsePrefs.sort:14 < GridViewScreenKt.GridViewScreen:591 < MainActivity$onCreate$2$1$13$1$1.invoke:217 < MainActivity$onCreate$2$1$13$1$1.invoke:1
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation PlayerPrefs.statsOn:20 < BasePlayerScaffoldKt.BasePlayerScaffold-jXdEk9A:3093 < PlayerScreenKt.PlayerScreen:5601 < MainActivity$onCreate$2$1$13$1$1.invoke:450
+12-26 09:39:32.062  3271  3292 I NeonHealth: strict 1x main DiskReadViolation PlayerPrefs.statsOn:13 < BasePlayerScaffoldKt.BasePlayerScaffold-jXdEk9A:3093 < PlayerScreenKt.PlayerScreen:5601 < MainActivity$onCreate$2$1$13$1$1.invoke:450

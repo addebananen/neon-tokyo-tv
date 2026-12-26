@@ -1,0 +1,16 @@
+{"name":"Neon Tokyo","paired":true,"pairing":true,"version":"0.2.0-nt.820","links":true,"watch":true,"share":true,"os":true,"find":true,"invite":true,"local":"neontokyo.local:8765"}
+send: {"result":"ok","did":"Playing it on the TV"}
+12-26 09:26:52.003  2968  2968 I OsBanner: shown From your phone · Playing it on the TV
+12-26 09:26:54.116  2968  2968 I OsBanner: drawn From your phone
+send a channel: {"result":"ok","did":"Opening the channel on YouTube"}
+send text: {"did":"Searching Neon Tokyo for “not a link at all”","result":"ok"}
+find: {"q":"interstellar","apps":[],"games":[],"channels":[],"shows":[],"titles":[{"id":"tt0816692","type":"movie","name":"Interstellar","year":"2014","poster":"https://wsrv.nl/?url=images.metahub.space%2Fposter%2Fsmall%2Ftt0816692%2Fimg&w=200&output=jpg","link":"stremio:///detail/movie/tt0816692"},{"id":"tt26699362","type":"series","name":"Interstellar Ella","year":"2022","poster":"https://wsrv.nl/?url=images.metahub.space%2Fposter%2Fsmall%2Ftt26699362%2Fimg&w=200&output=jpg","link":"stremio:///detail/series/tt26699362"},{"id":"tt5083736","type":"movie","name":"Interstellar Wars","year":"2016","pos
+find quick: 228 ms {"q":"interstellar","local":true,"apps":[],"games":[],"channels":[],"shows":[]}
+remind (no such programme): {"result":"none"}
+--------- beginning of main
+12-26 09:15:35.175  2968  3009 I PhoneRemote: Phone remote on port 8765
+12-26 09:26:49.223  2968  7203 I PhoneRemote: sent from the share menu
+12-26 09:26:49.854  2968  7204 I PhoneRemote: link opened: Playing it on the TV
+12-26 09:27:16.930  2968  7421 I PhoneRemote: sent from the share menu
+12-26 09:27:16.931  2968  7204 I PhoneRemote: link opened: Opening the channel on YouTube
+12-26 09:27:28.792  2968  7491 I PhoneRemote: sent from the share menu

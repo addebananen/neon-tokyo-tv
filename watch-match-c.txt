@@ -1,0 +1,31 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/ufhjh"}
+12-26 09:32:23.663  2968  2968 I WatchMatch: sheet: open http://10.0.2.15:8111/ufhjh
+12-26 09:32:39.507  2968  2968 I WatchMatch: mood Comedy
+12-26 09:32:40.336  2968 10299 I WatchMatch: from the film app's Home rows: 25
+12-26 09:32:40.336  2968 10299 I WatchMatch: pile: 109 (movie, Comedy)
+pile starts: tt37969426 tt37593192 tt11995650 tt6611324
+  The Muppet Show 2026 ['Comedy', 'Family', 'Music'] 8.0
+  Bad Day 2026 ['Action', 'Comedy'] 
+  I Play Rocky 2026 ['Biography', 'Drama'] 
+  The Bodyguard 2026 ['Comedy', 'Drama', 'Romance'] 
+poster through the box: 200 222782
+undo gave back: tt11995650
+match for the phones: I Play Rocky
+{"ok":true}
+--------- beginning of main
+12-26 09:33:06.173  2968  2968 I HandoffOpen: page of tt11995650 (movie) opened
+12-26 09:33:07.240  2968  2968 I HandoffOpen: page of tt11995650 shown (was menu)
+12-26 09:32:40.336  2968 10299 I WatchMatch: from the film app's Home rows: 25
+12-26 09:32:40.336  2968 10299 I WatchMatch: pile: 109 (movie, Comedy)
+12-26 09:32:46.571  2968 10593 I WatchMatch: page opened
+12-26 09:32:46.578  2968 10594 I WatchMatch: Adrian joined (1 in the room)
+12-26 09:32:46.584  2968 10595 I WatchMatch: Sara joined (2 in the room)
+12-26 09:32:46.590  2968 10596 I WatchMatch: Mia joined (3 in the room)
+12-26 09:32:48.765  2968  2968 I WatchMatch: sheet: 3 phones, 6 swiped, 2 close
+12-26 09:32:53.700  2968  2968 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+12-26 09:32:58.361  2968 10689 I WatchMatch: a swipe taken back
+12-26 09:32:58.376  2968 10690 I WatchMatch: match: I Play Rocky (tt11995650)
+12-26 09:32:58.748  2968  2968 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+12-26 09:32:58.748  2968  2968 I WatchMatch: match drawn I Play Rocky
+12-26 09:33:06.163  2968  2968 I WatchMatch: open I Play Rocky on the TV
+12-26 09:33:06.368  2968  2968 I WatchMatch: sheet: closed

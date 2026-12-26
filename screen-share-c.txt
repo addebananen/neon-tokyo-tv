@@ -1,0 +1,108 @@
+--------- beginning of main
+12-26 09:15:50.776  2968  2968 I ScreenShare: off
+12-26 09:15:55.487  2968  3274 I AirPlayService: Server started on port 7000
+12-26 09:15:55.487  2968  3274 I AirPlayService: start took 3766 ms off the main thread
+12-26 09:15:55.488  2968  2968 I ScreenShare: ready as Neon Tokyo
+12-26 09:15:56.626  2968  3139 I NsdServiceManager: _airplay._tcp registered: Neon Tokyo
+12-26 09:15:56.627  2968  3139 I NsdServiceManager: _raop._tcp registered: 7A2F260042D6@Neon Tokyo
+12-26 09:27:37.272  2968  2968 I ScreenShare: screen opened
+12-26 09:27:38.295  2968  2968 I ScreenShare: drawn ready
+RTSP/1.0 200 OK
+Audio-Jack-Status: connected; type=digital
+Content-Type: application/x-apple-binary-plist
+Server: AirTunes/220.68
+--- receiver log
+12-26 09:15:55.474  2968  3274 I AirPlayNative: Initialized server socket(s)
+12-26 09:15:55.474  2968  3274 I AirPlayNative: AirPlay server started on port 7000
+12-26 09:15:55.487  2968  3274 I AirPlayService: Server started on port 7000
+12-26 09:15:55.487  2968  3274 I AirPlayService: start took 3766 ms off the main thread
+12-26 09:27:47.233  2968  3301 I AirPlayNative: Accepted IPv4 client on socket 362, port 7000
+12-26 09:27:47.234  2968  3301 I AirPlayNative: Local : 127.0.0.1
+12-26 09:27:47.234  2968  3301 I AirPlayNative: Remote: 127.0.0.1
+12-26 09:27:47.234  2968  3301 I AirPlayService: Sender connected (1)
+12-26 09:27:47.235  2968  3301 D AirPlayNative: new request, connection 0, socket 362 type Unknown
+12-26 09:27:47.235  2968  3301 D AirPlayNative: httpd receiving on socket 362, connection 0
+12-26 09:27:47.235  2968  3301 D AirPlayNative: httpd: current connections:
+12-26 09:27:47.235  2968  3301 D AirPlayNative: connection 0 type 0 socket 362  conn 0x7550008c8dc0 Unknown ACTIVE CONNECTION
+12-26 09:27:47.235  2968  3301 D AirPlayNative:  
+12-26 09:27:47.236  2968  3301 I AirPlayNative: httpd request received on socket 362, connection 0, method = GET, url = /info, protocol = RTSP/1.0
+12-26 09:27:47.236  2968  3301 D AirPlayNative: conn_request
+12-26 09:27:47.236  2968  3301 D AirPlayNative: New connection 0x7550008c8dc0 identified as Connection type RAOP
+12-26 09:27:47.237  2968  3301 D AirPlayNative: GET /info RTSP/1.0
+12-26 09:27:47.237  2968  3301 D AirPlayNative: CSeq: 1
+12-26 09:27:47.237  2968  3301 D AirPlayNative: X-Apple-ProtocolVersion: 1
+12-26 09:27:47.237  2968  3301 D AirPlayNative: User-Agent: AirPlay/690.7.1
+12-26 09:27:47.237  2968  3301 D AirPlayNative: Handling request GET with URL /info
+12-26 09:27:47.238  2968  3301 D AirPlayService: sender volume query -> -18.0dB
+12-26 09:27:47.238  2968  3301 D AirPlayNative: RTSP/1.0 200 OK 
+12-26 09:27:47.238  2968  3301 D AirPlayNative: Audio-Jack-Status: connected; type=digital 
+12-26 09:27:47.238  2968  3301 D AirPlayNative: Content-Type: application/x-apple-binary-plist 
+12-26 09:27:47.238  2968  3301 D AirPlayNative: Server: AirTunes/220.68 
+12-26 09:27:47.238  2968  3301 D AirPlayNative: CSeq: 1 
+12-26 09:27:47.238  2968  3301 D AirPlayNative: Content-Length: 874 
+12-26 09:27:47.238  2968  3301 D AirPlayNative:  
+12-26 09:27:47.239  2968  3301 D AirPlayNative: <?xml version="1.0" encoding="UTF-8"?>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+12-26 09:27:47.239  2968  3301 D AirPlayNative: <plist version="1.0">
+12-26 09:27:47.239  2968  3301 D AirPlayNative: <dict>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>deviceID</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<string>7a:2f:26:00:42:d6</string>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>macAddress</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<string>7a:2f:26:00:42:d6</string>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>pk</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<data>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	0J3LN/FFHNZjYBhV1lqs+tnAO0n4c0jrZ8TnDkt3pxk=
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	</data>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>features</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<integer>1518337783</integer>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>name</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<string>Neon Tokyo</string>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>pi</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<string>2e388006-13ba-4041-9a67-25dd4a43d536</string>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>vv</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<integer>2</integer>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>statusFlags</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<integer>68</integer>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>keepAliveLowPower</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<integer>1</integer>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>sourceVersion</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<string>220.68</string>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>keepAliveSendStatsAsBody</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<true/>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>model</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<string>AppleTV3,2</string>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>initialVolume</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<real>-18</real>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<key>audioLatencies</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 	<array>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 		<dict>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 			<key>type</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 			<integer>100</integer>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 			<key>inputLatencyMicros</key>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 			<integer>0</integer>
+12-26 09:27:47.239  2968  3301 D AirPlayNative: 			<key>audioType</
+12-26 09:27:48.240  2968  3301 D AirPlayNative: new request, connection 0, socket 362 type RAOP
+12-26 09:27:48.240  2968  3301 D AirPlayNative: httpd receiving on socket 362, connection 0
+12-26 09:27:48.240  2968  3301 D AirPlayNative: httpd: current connections:
+12-26 09:27:48.240  2968  3301 D AirPlayNative: connection 0 type 1 socket 362  conn 0x7550008c8dc0 RAOP ACTIVE CONNECTION
+12-26 09:27:48.240  2968  3301 D AirPlayNative:  
+12-26 09:27:48.241  2968  3301 D AirPlayNative: client closed connection on socket 362
+12-26 09:27:48.241  2968  3301 D AirPlayNative: removing connection type RAOP socket 362 conn 0x7550008c8dc0
+12-26 09:27:48.241  2968  3301 D AirPlayNative: Destroying connection
+12-26 09:27:48.245  2968  3301 I AirPlayService: Sender disconnected (0)
+12-26 09:27:48.245  2968  3301 I AirPlayNative: video_flush
+12-26 09:27:48.247  2968  3301 I AirPlayNative: Connection closed on socket 362
+phone's state while mirroring: "share":{"state":"mirroring","on":true}
+12-26 09:27:47.266  2968  2968 I ScreenShare: drawn connecting
+12-26 09:27:48.241  2968  2968 I ScreenShare: ready as Neon Tokyo
+12-26 09:27:48.267  2968  2968 I ScreenShare: drawn ready
+12-26 09:27:51.752  2968  2968 I ScreenShare: showing music
+12-26 09:27:53.288  2968  2968 I ScreenShare: drawn music
+12-26 09:28:00.948  2968  2968 I ScreenShare: showing mirror
+12-26 09:28:02.730  2968  2968 I ScreenShare: drawn mirroring
+12-26 09:28:11.272  2968  2968 I ScreenShare: showing video
+12-26 09:28:12.743  2968  2968 I ScreenShare: drawn video
+12-26 09:28:19.741  2968  2968 I ScreenShare: showing off
+12-26 09:28:21.451  2968  2968 I ScreenShare: drawn ready
+12-26 09:28:21.775  2968  2968 I ScreenShare: phone stopped, closing
+receiver stop on the main thread: 874 ms

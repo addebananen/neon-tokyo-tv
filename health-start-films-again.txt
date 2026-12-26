@@ -1,0 +1,7 @@
+Starting: Intent { cmp=com.neontokyo.os/com.lumera.app.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.neontokyo.os/com.lumera.app.MainActivity
+TotalTime: 334
+WaitTime: 341
+Complete

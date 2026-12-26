@@ -1,0 +1,58 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 1454949 Realtime: 1454949
+
+** MEMINFO in pid 3271 [com.neontokyo.os] **
+                   Pss  Private  Private     Swap      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap   144464   144388        0        0   147092   164624    73736    54111
+  Dalvik Heap    37827    37584        0        0    45340    57274    32698    24576
+ Dalvik Other    16888     9564        0        0    25816                           
+        Stack     2496     2496        0        0     2504                           
+       Ashmem      724      512        0        0     1604                           
+    Other dev      116       68       48        0      400                           
+     .so mmap     8664      912     3128        0    59080                           
+    .jar mmap     3970        0      412        0    34628                           
+    .apk mmap    47948      272    39436        0    60104                           
+    .ttf mmap      546        0      260        0     1120                           
+    .dex mmap    28868    28784       16        0    29428                           
+    .oat mmap     1123        0        0        0    15924                           
+    .art mmap     2401     1780       24        0    19860                           
+   Other mmap     3797        8     2976        0     6812                           
+      Unknown    10489    10476        0        0    10956                           
+        TOTAL   310321   236844    46300        0   460668   221898   106434    78687
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    39388                          65200
+         Native Heap:   144388                         147092
+                Code:    73228                         214932
+               Stack:     2496                           2504
+            Graphics:        0                              0
+       Private Other:    23644
+              System:    27177
+             Unknown:                                   30940
+ 
+           TOTAL PSS:   310321            TOTAL RSS:   460668      TOTAL SWAP (KB):        0
+ 
+ Objects
+               Views:       17         ViewRootImpl:        2
+         AppContexts:        9           Activities:        2
+              Assets:        6        AssetManagers:        0
+       Local Binders:      131        Proxy Binders:       58
+       Parcel memory:       24         Parcel count:       98
+    Death Recipients:        4      OpenSSL Sockets:        9
+            WebViews:        0
+ 
+ SQL
+         MEMORY_USED:      897
+  PAGECACHE_OVERFLOW:      394          MALLOC_SIZE:       46
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b)          cache  Dbname
+         4      160             77     289/695/25  /data/user/0/com.neontokyo.os/databases/lumera_db
+         4       16                         0/0/0    (attached) temp
+         4      160            123      149/214/5  /data/user/0/com.neontokyo.os/databases/lumera_db (3)
+         4      160            123      150/260/8  /data/user/0/com.neontokyo.os/databases/lumera_db (2)
+         4      160            123      588/68/25  /data/user/0/com.neontokyo.os/databases/lumera_db (1)
