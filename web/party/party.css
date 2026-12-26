@@ -28,6 +28,14 @@ input { font: inherit; color: inherit; }
 
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; }
 
+/* Before the page's own code runs */
+.boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--muted); }
+.boot .jp { font-family: NeonJP, sans-serif; color: var(--cyan); letter-spacing: .3em; font-size: 14px; }
+.boot b { font: italic 600 40px/1 Kanit, sans-serif; color: var(--pink); text-shadow: 0 0 18px rgba(255,61,154,.7), 0 0 2px #fff; }
+.boot p { margin: 8px 0 0; }
+.boot .old { visibility: hidden; color: var(--sun); font-size: 15px; }
+.boot.slow .old { visibility: visible; }
+
 /* ---- Join ---- */
 #join { padding: max(48px, env(safe-area-inset-top)) 24px calc(24px + var(--safe-b)); overflow-y: auto; }
 .brand { text-align: center; margin: 4vh 0 10px; animation: pop .7s var(--spring) both; }
@@ -102,6 +110,12 @@ input { font: inherit; color: inherit; }
 .pane { position: absolute; inset: 0; overflow-y: auto; padding: 4px 16px calc(116px + var(--safe-b)); opacity: 0; pointer-events: none;
   transform: translateY(14px) scale(.985); transition: opacity .22s, transform .45s var(--spring); -webkit-overflow-scrolling: touch; }
 .pane.active { opacity: 1; pointer-events: auto; transform: none; }
+/* While one types: what is found stands between the box and the keyboard. The song playing, the host's
+   row and the tabs stood there, and the hits came under the keys (party critic, 26 Dec) */
+#party.typing { bottom: auto; height: var(--seen, 100%); transform: translateY(var(--seenTop, 0px)); background: var(--night); }
+#party.typing .now, #party.typing .host, #party.typing .lock, #party.typing .news, #party.typing .tabs, #party.typing .chips, #party.typing .top, #party.typing::after { display: none; }
+#party.typing .panes { margin-top: 0; }
+#party.typing .pane { padding-bottom: 12px; }
 h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex; align-items: center; gap: 10px; }
 
 .searchBox { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; padding: 2px 0 10px; background: linear-gradient(var(--night) 70%, transparent); }
@@ -142,6 +156,8 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .allRow { padding: 0 4px 10px; }
 .addAll { width: 100%; padding: 12px 18px; border: 0; border-radius: 999px; background: var(--pink); color: #fff; font: inherit; font-weight: 600; font-size: 15px; }
 .addAll:disabled { background: rgba(255,255,255,.1); color: var(--muted); }
+.emptyNote .go { display: block; margin: 14px auto 0; padding: 12px 22px; border-radius: 999px; background: var(--pink); color: #fff; font-weight: 600; }
+.divider.tv { color: var(--sun); }
 .divider { font-size: 11px; letter-spacing: .16em; color: var(--muted); margin: 14px 8px 4px; text-transform: uppercase; }
 .emptyNote { color: var(--muted); text-align: center; padding: 30px 10px; }
 .emptyNote .again { display: block; margin: 14px auto 0; padding: 10px 22px; border-radius: 999px; border: 0; background: rgba(255,255,255,.12); color: inherit; font: inherit; font-weight: 600; }
@@ -201,6 +217,7 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .host { margin: 10px 16px 0; display: flex; align-items: center; gap: 8px; }
 .host button { transition: transform .25s var(--spring), background .2s, color .2s; }
 .host button:active { transform: scale(.94); }
+.vol[hidden] { display: none; }
 .vol { display: flex; align-items: center; flex: none; height: 44px; border-radius: 99px; background: rgba(255,255,255,.08); }
 .vol button { width: 40px; height: 44px; font-size: 22px; line-height: 1; color: var(--text); }
 .volNow { min-width: 24px; text-align: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
@@ -209,6 +226,20 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .seg button { flex: 1 1 auto; min-width: 0; padding: 0 6px; border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .seg button.active { background: var(--sun); color: var(--night); font-weight: 600; }
 .endBtn { flex: none; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,61,154,.16); color: var(--pink); }
+.endBtn.more { background: rgba(255,255,255,.08); color: var(--text); }
+.endBtn.more svg { stroke-width: 3.4; }
+.menuList { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow-y: auto; }
+.menuList button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 14px; border-radius: 14px; background: rgba(255,255,255,.06); text-align: left; font-weight: 500; }
+.menuList button:active { background: rgba(255,255,255,.12); }
+.menuList button span { flex: none; color: var(--muted); font-size: 14px; font-weight: 400; }
+.menuList button.on span { color: var(--sun); }
+/* the hours, three beside three between "now" and "not planned" */
+.menuList.tight { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.menuList.tight button { justify-content: center; }
+.menuList.tight button:first-child, .menuList.tight button:last-child { grid-column: 1 / -1; }
+.menuList.tight button.on { background: var(--sun); color: var(--night); }
+.menuList button.danger { color: var(--pink); }
+#menuTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* What became of a song of one's own */
 .news { margin: 10px 16px 0; padding: 10px 6px 10px 14px; border-radius: 16px; background: rgba(62,240,255,.10); border: 1px solid rgba(62,240,255,.3); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; animation: rise .4s var(--spring) both; }
 .news span { flex: 1; min-width: 0; }

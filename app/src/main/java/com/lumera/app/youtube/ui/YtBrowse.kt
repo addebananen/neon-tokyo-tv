@@ -698,6 +698,8 @@ fun FeedScreen(
     LaunchedEffect(isHome, raw.rows.isNotEmpty()) { if (raw.rows.isNotEmpty()) { delay(1_500); waited = true } }
     val holding = isHome && !extras.ready && !waited
     val list = rememberLazyListState()
+    // (the doors' own place in their row: the first of them is only there to ask with the row at its start)
+    val doorsAt = rememberLazyListState()
     // Neon Tokyo OS: the row in focus never ends in the screen's bottom edge, where a TV may crop
     // (critic round 18: the Shorts titles sat at 682-700 of 720). A safety net after the glide.
     // Kept by the row's key, not its place: rows that arrive above it (Continue watching, a row
@@ -789,6 +791,7 @@ fun FeedScreen(
     androidx.activity.compose.BackHandler(enabled = deep && uncovered) {
         scope.launch {
             list.animateScrollToItem(0)
+            if (doors) { runCatching { doorsAt.scrollToItem(0) }; delay(40) }
             runCatching { first.requestFocus() }
         }
     }
@@ -820,7 +823,8 @@ fun FeedScreen(
         }
     }
     // The first visit lands on the first card, as YouTube does; coming back keeps where you were
-    val showing = state.rows.isNotEmpty() && !holding
+    // (with the doors over them, Explore's rows are waited for under what can already be opened)
+    val showing = (state.rows.isNotEmpty() || doors) && !holding
     LaunchedEffect(showing) {
         // (Neon Tokyo OS: unless a key took the focus elsewhere meanwhile, to the menu above all: the
         // rows arriving pulled it back out of there; function critic round 45)
@@ -848,7 +852,7 @@ fun FeedScreen(
         // (scrolled down, the first card isn't there to ask: the list gives it to one that is)
         if (runCatching { first.requestFocus() }.isFailure) runCatching { whole.requestFocus() }
     } }
-    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.toTop.collect { list.scrollToItem(0); delay(60); runCatching { first.requestFocus() } } }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) { model.toTop.collect { list.scrollToItem(0); if (doors) runCatching { doorsAt.scrollToItem(0) }; delay(60); runCatching { first.requestFocus() } } }
     // (Neon Tokyo OS: before the first key, a fresh answer that brings another first card takes the
     // focus to it: nothing was chosen yet)
     val firstCard = if (lead != null || doors) "lead" else state.rows.firstOrNull()?.items?.firstOrNull()?.key
@@ -893,12 +897,12 @@ fun FeedScreen(
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         when {
-            (state.rows.isEmpty() && state.loading && !(timed && raw.rows.isNotEmpty())) || (holding && state.rows.isNotEmpty()) -> {
+            (state.rows.isEmpty() && state.loading && !doors && !(timed && raw.rows.isNotEmpty())) || (holding && state.rows.isNotEmpty()) -> {
                 if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note ?: if (offline) "Offline" else null, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null, onSignIn = { model.push(com.lumera.app.youtube.YtScreen.SignIn) })
                 if (moodsShown) MoodChips(model)
                 YtSkeletonRows(square = music)
             }
-            state.rows.isEmpty() && !(timed && raw.rows.isNotEmpty()) -> {
+            state.rows.isEmpty() && !doors && !(timed && raw.rows.isNotEmpty()) -> {
                 if (hero) Header(title, onSearch = { model.openSearch() }, onParty = if (music) ({ model.partySheet.value = true }) else null, onNowPlaying = { model.push(com.lumera.app.youtube.YtScreen.NowPlaying) }, note = raw.note ?: if (offline) "Offline" else null, onGoOn = if (com.lumera.app.os.NeonOs.active) ({ v -> open(v, null, true) }) else null, onSignIn = { model.push(com.lumera.app.youtube.YtScreen.SignIn) })
                 if (moodsShown) MoodChips(model)
                 // (signed out, the way in comes first: the empty account tab's own note is an error
@@ -925,7 +929,7 @@ fun FeedScreen(
                 // (OS: once scrolled, the rows melt into the top of the screen)
                 // (in from the menu for the first time: the page's first card, not the one nearest the
                 // menu's own row; run 751's Right from Library landed on its second row, m-133)
-                modifier = Modifier.focusRequester(whole).onFocusChanged { feedFocused = it.hasFocus }.focusRestorer { if (com.lumera.app.os.NeonOs.active && list.firstVisibleItemIndex == 0) first else FocusRequester.Default }.osTopFade(76.dp, clear = 0.82f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
+                modifier = Modifier.focusRequester(whole).onFocusChanged { feedFocused = it.hasFocus }.focusRestorer { if (com.lumera.app.os.NeonOs.active && list.firstVisibleItemIndex == 0 && !(doors && doorsAt.firstVisibleItemIndex > 0)) first else FocusRequester.Default }.osTopFade(76.dp, clear = 0.82f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {
@@ -967,11 +971,17 @@ fun FeedScreen(
                     )
                 }
                 if (doors) item(key = "doors") {
-                    SubjectDoors(first, onFocused = {
+                    SubjectDoors(doorsAt, first, onFocused = {
                         model.focused.value = null; focusedKey = null; model.focusedRow = "lead"
                         rowZero[0] = true
                         if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) scope.launch { list.animateScrollToItem(0) }
                     }) { s -> model.push(subjectPage(s)) }
+                }
+                // (YouTube's own rows still on their way, or not coming: said under the doors, which open all the same)
+                if (doors && state.rows.isEmpty()) item(key = "under-doors") {
+                    if (state.loading) YtSkeletonRows()
+                    else if (state.error != null) RetryNote(state.error!!, take = !feedFocused) { model.refresh(model.tab.value) }
+                    else EmptyNote(empty)
                 }
                 if (timed && state.rows.isEmpty() && lead == null) item(key = "no-time") {
                     Text(
@@ -1349,6 +1359,10 @@ fun YtGridScreen(
     // (Neon Tokyo OS: a page that didn't come offers Try again, and loads by itself when the
     // network comes back, as the tabs do: function critic round 11 found it a dead end)
     var attempt by remember(screen) { mutableStateOf(0) }
+    // (Neon Tokyo OS: a subject's page narrowed: the list before it stands dimmed until the other is there)
+    var kind by remember(screen) { mutableStateOf(screen.kind) }
+    var turning by remember(screen) { mutableStateOf(false) }
+    var turned by remember(screen) { mutableStateOf(0) }
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen) {
         model.networkBack.collect { if (row == null && !loading) attempt++ }
     }
@@ -1357,16 +1371,15 @@ fun YtGridScreen(
         val own = row?.let { it.raw == null && (screen.library || screen.grows != null || com.lumera.app.youtube.YtLocalLists.keyOfType(it.type) != null) } == true
         if (attempt == 0 && kept != null && !own && com.lumera.app.youtube.YtPagesKept.fresh(kept, place?.back == true, list = true)) return@LaunchedEffect
         if (row == null) loading = true
-        val got = runCatching { (screen.kinds.getOrNull(screen.kind)?.second ?: screen.load)() }.getOrNull()
+        val asked = screen.kind
+        val got = runCatching { (screen.kinds.getOrNull(asked)?.second ?: screen.load)() }.getOrNull()
         if (!isActive) return@LaunchedEffect
+        // (another kind chosen before this one came: its answer is the page's, not this)
+        if (kind != asked) { if (!turning) loading = false; return@LaunchedEffect }
         if (got != null || row == null) row = got
         if (got != null) readAt[0] = System.currentTimeMillis()
         loading = false
     }
-    // (Neon Tokyo OS: a subject's page narrowed: the list before it stands dimmed until the other is there)
-    var kind by remember(screen) { mutableStateOf(screen.kind) }
-    var turning by remember(screen) { mutableStateOf(false) }
-    var turned by remember(screen) { mutableStateOf(0) }
     if (screen.kinds.isNotEmpty()) LaunchedEffect(screen, kind) {
         if (kind == screen.kind) { turning = false; return@LaunchedEffect }
         val to = kind
@@ -1375,12 +1388,22 @@ fun YtGridScreen(
         delay(260)
         val got = runCatching { screen.kinds[to].second() }.getOrNull()
         if (!isActive) return@LaunchedEffect
+        // (no answer is not an empty one: the list and its chip stay as they were)
+        if (got == null) {
+            android.util.Log.i("NeonYouTube", "${screen.title}, ${screen.kinds[to].first}: no answer")
+            if (row != null) model.toast("YouTube didn\u2019t answer. Try \u201C${screen.kinds[to].first}\u201D again in a moment")
+            turning = false
+            loading = false
+            kind = screen.kind
+            return@LaunchedEffect
+        }
         screen.kind = to
-        row = got ?: YtRow(screen.title, emptyList(), null, 0)
+        loading = false
+        row = got
         readAt[0] = System.currentTimeMillis()
         turning = false
         turned++
-        android.util.Log.i("NeonYouTube", "${screen.title}, ${screen.kinds[to].first}: ${got?.items?.size ?: "no answer"}")
+        android.util.Log.i("NeonYouTube", "${screen.title}, ${screen.kinds[to].first}: ${got.items.size}")
     }
     // (Neon Tokyo OS: one of the TV's own playlists: read again as it changes, and the page let go
     // once the list is deleted; function critic round 21 found a removed card still there and Play
@@ -1471,6 +1494,7 @@ fun YtGridScreen(
             for (wait in longArrayOf(5_000L, 10_000L, 30_000L, 60_000L)) {
                 val asked = row ?: return@collectLatest
                 val more = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { com.lumera.app.youtube.YtEngine.more(asked) }.getOrNull() }
+                    ?.let { if (screen.kinds.isEmpty()) it else onSubject(it) }
                 // (added to the list as it is by now)
                 if (more != null) { row = row?.takeIf { it.raw?.nextPageKey == key }?.grownBy(more) ?: row; return@collectLatest }
                 delay(wait)
@@ -1478,8 +1502,6 @@ fun YtGridScreen(
         }
     }
     LaunchedEffect(row != null) { if (row != null) place.settle(first, 60) { gridState.scrollToItem(0) } }
-    // (another kind of the subject from its first)
-    LaunchedEffect(turned) { if (turned > 0) gridState.scrollToItem(0) }
     // (Neon Tokyo OS: a card taken out of the TV's own list hands the focus to the one that came
     // into its place, or to Delete playlist once none is left: function critic round 22 found the
     // focus lost with the last card)
@@ -1490,6 +1512,15 @@ fun YtGridScreen(
     var sizeWas by remember(screen) { mutableStateOf(-1) }
     val headHeld = remember(screen) { booleanArrayOf(false) }
     val again = remember { FocusRequester() }
+    // (another kind of the subject from its first; gone down among the old ones meanwhile, their card
+    // left with them and the focus with it)
+    LaunchedEffect(turned) {
+        if (turned == 0) return@LaunchedEffect
+        gridState.scrollToItem(0)
+        if (headHeld[0] || model.stack.value.lastOrNull() != screen) return@LaunchedEffect
+        delay(60)
+        if (!headHeld[0]) runCatching { first.requestFocus() }
+    }
     if (com.lumera.app.os.NeonOs.active && (listKey != null || screen.library || accountList != null || channelPage)) LaunchedEffect(row) {
         val items = row?.items ?: return@LaunchedEffect
         val n = items.size
@@ -1996,9 +2027,9 @@ internal val WIDE_MUSIC = Regex("video|\\blive\\b|framträdande", RegexOption.IG
 
 /** Neon Tokyo OS: why a page shows nothing, and Try again under it (the focus starts there). */
 @Composable
-internal fun RetryNote(why: String, onRetry: () -> Unit) {
+internal fun RetryNote(why: String, take: Boolean = true, onRetry: () -> Unit) {
     val again = remember { FocusRequester() }
-    LaunchedEffect(why) { delay(120); runCatching { again.requestFocus() } }
+    LaunchedEffect(why) { if (take) { delay(120); runCatching { again.requestFocus() } } }
     Column(Modifier.padding(horizontal = LocalYtGutter.current, vertical = 40.dp)) {
         Text(why, style = Yt.body(16.sp, Yt.Muted))
         Spacer(Modifier.height(16.dp))

@@ -2051,7 +2051,10 @@ key DPAD_CENTER; sleep 2
 yshot ytm-moon
 yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: 30 min" || echo "::warning::Now Playing's sleep line did not set 30 min"
 key DPAD_CENTER; sleep 1.5
-key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 1
+# (Off is the last of its choices, one further along where the song's album is known; run 783)
+sl=$(yt_log | grep -oE "sleep line: [-0-9,]+" | tail -n 1 | tr ',' '\n' | wc -l || true)
+for i in $(seq 3 "${sl:-6}"); do key DPAD_RIGHT; sleep 0.3; done
+key DPAD_CENTER; sleep 1
 yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer was not put off from its line"
 yts --ez bedtime false; sleep 1
 yt_log | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
@@ -2059,9 +2062,17 @@ yt_log | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | 
 # came over the brokers): the host's sheet with the night's rules and the guests, then a guest's
 # skip taking the song away at once (no votes, no reactions: Adrian 2026-12-22)
 pg() { adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es party_guest "'$1'" > /dev/null 2>&1; }
+# (the party lit from the sofa: the way in large while nobody has come, then the first one in, asked
+# whose phone it is; party critic, 26 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1; sleep 4
+yshot ytm-party-empty
+screen_has "Or type" || echo "::warning::A party nobody has joined did not show its code large"
 # (real songs, as a phone's search finds them: invented ids had no pictures, and the queue's guest
 # rows were empty squares in every run's shot)
-pg '{"op":"hello","g":"gsara00001","n":"Sara","l":"en"}'; sleep 1
+pg '{"op":"hello","g":"gsara00001","n":"Sara","l":"en"}'; sleep 2.5
+yshot ytm-party-first
+screen_has "phone yours?" || echo "::warning::The first guest's phone was not offered to run the party"
+key BACK; sleep 1
 pg '{"op":"hello","g":"gerik00002","n":"Erik","l":"en"}'
 pg '{"op":"hello","g":"gmoa000003","n":"Moa","l":"sv"}'
 # a phone that typed the code knocks in the lobby and is handed the room's secret (the QR carries it)
@@ -2101,6 +2112,16 @@ yshot ytm-party-library
 key DPAD_CENTER; sleep 1.2; key DPAD_CENTER; sleep 1.2
 yt_log | grep -q "party library hidden" || echo "::warning::The party's library rule did not turn (or the remote never got to it)"
 yt_log | grep "party library" | tail -n 1 | grep -q shared || echo "::warning::The party's library was not shared again"
+# The last round planned for an hour, then its hour come (party critic, 26 Dec)
+key DPAD_UP; sleep 0.8; key DPAD_CENTER; sleep 1
+yt_log | grep -q "party last round planned in" || echo "::warning::The party's last round could not be planned for an hour"
+yshot ytm-party-planned
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party_due true > /dev/null 2>&1; sleep 2
+yshot ytm-party-last
+yt_log | grep -q "the hour planned for the last round has come" || echo "::warning::The last round did not come at its hour"
+# (OK on the same line opens the party again: the host's phone has a last round of its own to call below)
+key DPAD_CENTER; sleep 1
+yt_log | grep "party adding" | tail -n 1 | grep -q "adding open" || echo "::warning::OK on the last round did not open the party again"
 # Back puts the host's sheet away (counted from here: run 387's Back was taken by the music tab's
 # rows under Now Playing, and the sheet stayed over the skip and the words)
 psb=$(yt_log | grep -c "party sheet: closed by Back" || true)
@@ -2112,10 +2133,12 @@ yshot ytm-party-skipped
 # The host's phone calls the last round: one song more each, the second turned away; then open again
 case "$host" in Sara) hg=gsara00001 ;; Erik) hg=gerik00002 ;; Moa) hg=gmoa000003 ;; Lea) hg=glea000004 ;; *) hg="" ;; esac
 if [ -n "$hg" ]; then
+  lrb=$(yt_log | grep -c "party adding last round" || true)
   pg "{\"op\":\"host\",\"g\":\"$hg\",\"n\":\"$host\",\"do\":\"last\"}"; sleep 0.5
   pg '{"op":"add","g":"gmoa000003","n":"Moa","id":"fJ9rUzIMcZQ","t":"Bohemian Rhapsody","c":"Queen"}'; sleep 0.5
   pg '{"op":"add","g":"gmoa000003","n":"Moa","id":"BciS5krYL80","t":"Hotel California","c":"Eagles"}'; sleep 1.5
-  yt_log | grep -q "party adding last round" || echo "::warning::The host's phone could not call the last round"
+  lra=$(yt_log | grep -c "party adding last round" || true)
+  [ "${lra:-0}" -gt "${lrb:-0}" ] || echo "::warning::The host's phone could not call the last round"
   yt_log | grep -q "the last round, Moa has had theirs" || echo "::warning::In the last round a guest's second song was not turned away"
   pg "{\"op\":\"host\",\"g\":\"$hg\",\"n\":\"$host\",\"do\":\"open\"}"; sleep 0.5
 else
@@ -2213,6 +2236,15 @@ adb shell settings put global animator_duration_scale 12; sleep 0.5
 key MEDIA_NEXT; sleep 2.6
 yshot ytm-turn
 adb shell settings put global animator_duration_scale 1; sleep 3
+# The party's sheet left up with the music on and the remote put down: the room's wall comes by itself
+# (party critic, 26 Dec: begun from the music's tab it never came)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez party true > /dev/null 2>&1; sleep 2
+key DPAD_LEFT
+for i in $(seq 1 40); do yt_log | grep -q "party: the wall comes by itself" && break; sleep 2; done
+sleep 9
+yshot ytm-party-wall
+yt_log | grep -q "party: the wall comes by itself, from the party's sheet" || echo "::warning::The party's wall did not come by itself from its sheet"
+key DPAD_UP; sleep 1.5
 # The party ended from its sheet: the songs it heard are offered as a playlist, one OK keeps them
 # (gap critic, 25 Dec: a night's songs were gone with the party)
 for w in gsara00001:Sara gerik00002:Erik gmoa000003:Moa; do pg "{\"op\":\"unqueueall\",\"g\":\"${w%%:*}\",\"n\":\"${w##*:}\"}"; sleep 0.4; done
@@ -2426,7 +2458,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   yshot yt-in-channels
   if screen_has "All channels"; then key BACK; sleep 1; else
     echo "::warning::The row of the account's channels did not end in all of them"
-    screen_has "Latest from your channels" || { key BACK; sleep 1; }
+    screen_has "Your channels" || { key BACK; sleep 1; }
   fi
   yta --es tab library; sleep 7
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 2

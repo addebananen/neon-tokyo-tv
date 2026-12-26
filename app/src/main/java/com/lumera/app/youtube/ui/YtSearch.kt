@@ -136,10 +136,21 @@ fun YtSearch(
 
     fun setQuery(q: String) {
         query = q
-        landOnResults = false
+        if (com.lumera.app.os.NeonOs.active) landOnResults = false
         if (channel != null) { if (q.isBlank()) model.clearChannelSearch(); return }
         model.searchQuery.value = q
         if (q.isBlank()) model.clearSearch()
+    }
+    // Neon Tokyo OS: a link in the field opens what it is, and is no word to look for. One still being
+    // typed ([typing]) opens by itself only where its end is sure: a video's and a channel's id have
+    // their length; a name or a list goes on until Search is pressed (or it was pasted whole).
+    fun follow(q: String, typing: Boolean): Boolean {
+        val link = (if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtAsk.link(q) else null) ?: return false
+        if (typing && (link is com.lumera.app.youtube.YtAsk.Link.Handle || link is com.lumera.app.youtube.YtAsk.Link.Playlist)) return true
+        setQuery("")
+        android.util.Log.i("NeonYouTube", "search: a link, $link")
+        if (link is com.lumera.app.youtube.YtAsk.Link.Video) open(YtVideo.bare(link.id).let { if (link.music) it.copy(kind = YtVideo.Kind.Music) else it }, null, link.music) else model.openLink(link)
+        return true
     }
     // Neon Tokyo OS: words searched from outside the keys (a link, the CI's hook) show in the field
     if (com.lumera.app.os.NeonOs.active && channel == null) LaunchedEffect(Unit) { model.searchQuery.collect { if (it != query) query = it } }
@@ -180,20 +191,18 @@ fun YtSearch(
             model.channelTitles[channel.channelId].orEmpty().filter { t -> val l = com.lumera.app.youtube.OwnSearch.plain(t); words.all { it in l } }
                 .map { t -> withoutOwnName(t, channel.title).take(60) }.distinct().take(6)
         } else emptyList()
-        suggestions = if (own.size >= 6 || (com.lumera.app.os.NeonOs.active && channel != null)) own else (own + YtEngine.suggestions(query)).let { l -> (other + l).distinctBy { it.lowercase() } }.take(6)
+        suggestions = if (own.size >= 6 || (com.lumera.app.os.NeonOs.active && channel != null)) own else (own + YtEngine.suggestions(query)).let { l -> if (com.lumera.app.os.NeonOs.active) (other + l).distinctBy { it.lowercase() } else l }.take(6)
     }
     // ...and so do the results, once you stop typing for a moment
+    val lengthWas = remember { intArrayOf(0) }
     LaunchedEffect(query) {
         val q = query.trim()
+        // (many letters at once were pasted, or sent whole from a phone)
+        val typing = q.length - lengthWas[0] < 5
+        lengthWas[0] = q.length
         if (q.length < 2) return@LaunchedEffect
         delay(650)
-        // (Neon Tokyo OS: a link typed, or pasted from a phone, opens what it is, and is no word to look for)
-        if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtAsk.link(q)?.let { link ->
-            setQuery("")
-            android.util.Log.i("NeonYouTube", "search: a link, $link")
-            if (link is com.lumera.app.youtube.YtAsk.Link.Video) open(YtVideo.bare(link.id).let { if (link.music) it.copy(kind = YtVideo.Kind.Music) else it }, null, link.music) else model.openLink(link)
-            return@LaunchedEffect
-        }
+        if (follow(q, typing)) return@LaunchedEffect
         runSearch(q)
     }
 
@@ -229,10 +238,8 @@ fun YtSearch(
     val firstResult = remember { FocusRequester() }
     fun go(q: String) {
         val t = q.trim()
-        if (t.isEmpty()) return
+        if (t.isEmpty() || follow(t, typing = false)) return
         setQuery(t)
-        // (a link's own way: opened as it is read, above)
-        if (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YtAsk.link(t) != null) return
         if (channel == null) { settings.rememberSearch(t); history = settings.searchHistory }
         landOnResults = true
         runSearch(t)
@@ -265,9 +272,12 @@ fun YtSearch(
     val arrived = if (!com.lumera.app.os.NeonOs.active) haveResults else query.isNotBlank() && ((ownFor == query.trim() && own.isNotEmpty()) || (!results.loading && (haveResults || (channel == null && model.searchedFor == query.trim()))))
     LaunchedEffect(arrived, landOnResults) {
         if (!arrived || !landOnResults) return@LaunchedEffect
-        repeat(if (com.lumera.app.os.NeonOs.active) 14 else 1) {
+        // (held for two rounds it is there to stay, and whoever goes up from it now is left in peace)
+        var held = 0
+        for (n in 1..(if (com.lumera.app.os.NeonOs.active) 14 else 1)) {
             delay(90)
-            if (resultsFocused) return@repeat
+            if (resultsFocused) { if (++held >= 2) break; continue }
+            held = 0
             runCatching { firstResult.requestFocus() }
         }
         landOnResults = false

@@ -64,7 +64,9 @@ import kotlinx.coroutines.delay
 internal fun PartyWall(
     party: YtParty.Info, now: YtNowPlaying, words: YtLyrics?, night: () -> Float, pos: () -> Long, dur: () -> Long,
     /** The song's sleeve: a square one's side, a video's own picture's width. */
-    sleeve: @Composable (Dp, Dp) -> Unit
+    sleeve: @Composable (Dp, Dp) -> Unit,
+    /** Where the rest's slow wander is: the wall's code and its words stood in one place all night, the sleeve alone moved (party critic, 26 Dec). */
+    wander: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit
 ) {
     val video = now.video
     val step = songStep(48.dp)
@@ -79,7 +81,7 @@ internal fun PartyWall(
             Row(Modifier.fillMaxWidth().height(WALL_SONG), verticalAlignment = Alignment.CenterVertically) {
                 sleeve(WALL_SONG, 352.dp)
                 Spacer(Modifier.width(40.dp))
-                Column(Modifier.weight(1f).height(WALL_SONG).graphicsLayer { alpha = wordsIn(night()) }) {
+                Column(Modifier.weight(1f).height(WALL_SONG).graphicsLayer { alpha = wordsIn(night()); wander() }) {
                     Text("NOW PLAYING" + (restSleepWords()?.let { "  \u00B7  \u263E $it" } ?: ""), style = YtType.eyebrow(13.sp), maxLines = 1)
                     Spacer(Modifier.height(6.dp))
                     AnimatedContent(
@@ -109,8 +111,8 @@ internal fun PartyWall(
                 }
             }
             Spacer(Modifier.height(26.dp))
-            Row(Modifier.fillMaxWidth().height(WALL_FOOT).graphicsLayer { alpha = wordsIn(night()) }) {
-                WallNext(party, now, Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().height(WALL_FOOT).graphicsLayer { alpha = wordsIn(night()); wander() }) {
+                WallNext(party, now, Modifier.weight(1f)) { dur().let { d -> d > 0 && d - pos() < NEXT_SOON_MS } }
                 Spacer(Modifier.width(40.dp))
                 WallJoin(party)
             }
@@ -121,6 +123,8 @@ internal fun PartyWall(
 /** The wall's song and its foot, high enough for the room, both together inside the screen's safe edges. */
 private val WALL_SONG = 264.dp
 private val WALL_FOOT = 168.dp
+/** This near the song's end the guest whose turn is next is told so by name. */
+private const val NEXT_SOON_MS = 40_000L
 
 /** The words come once the night under them is dark, as the resting screen's own do. */
 private fun wordsIn(night: Float) = ((night - 0.5f) * 2f).coerceIn(0f, 1f)
@@ -144,7 +148,7 @@ private fun WallLine(l: YtLyrics, pos: () -> Long) {
 
 /** What comes next, each with the guest who picked it; what just happened stands in its heading's place for a moment. */
 @Composable
-private fun WallNext(party: YtParty.Info, now: YtNowPlaying, modifier: Modifier) {
+private fun WallNext(party: YtParty.Info, now: YtNowPlaying, modifier: Modifier, soon: () -> Boolean) {
     val newsAt = party.lastEventAt
     val newsOn by produceState(false, newsAt) {
         val left = PARTY_NEWS_MS - (android.os.SystemClock.uptimeMillis() - newsAt)
@@ -155,16 +159,21 @@ private fun WallNext(party: YtParty.Info, now: YtNowPlaying, modifier: Modifier)
     val next = remember(now.upNext, now.queued, now.repeat, party.last) {
         if (now.repeat == com.lumera.app.youtube.YtRepeat.One) emptyList() else (if (party.last) com.lumera.app.youtube.YtPlayback.roundQueue() else now.upNext).take(3)
     }
+    val nearly by remember { derivedStateOf { soon() } }
+    // (nobody's song waits: the room is told whose hands it is in, and that theirs goes first)
+    val tvPicks = remember(now.upNext, now.queued, now.addedBy) { com.lumera.app.youtube.YtPlayback.queuedByHand().isEmpty() }
+    val turn = next.firstOrNull()?.let { now.addedBy[it.id] }?.takeIf { it.isNotBlank() && nearly }
     Column(modifier) {
         AnimatedContent(
-            party.lastEvent?.takeIf { newsOn }, modifier = Modifier.height(26.dp),
+            party.lastEvent?.takeIf { newsOn } ?: turn?.let { TURN + it }, modifier = Modifier.height(26.dp),
             transitionSpec = {
                 if (com.lumera.app.os.OsAccess.still) fadeIn(tween(240)) togetherWith fadeOut(tween(160))
                 else (fadeIn(tween(240)) + slideInVertically(tween(320)) { it / 2 }) togetherWith fadeOut(tween(160))
             }, label = "wallNews"
         ) { news ->
-            if (news != null) CutText(partyNews(news), style = Yt.body(18.sp, if (partyAdds(news)) Yt.Sun else Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            else Text(if (next.isEmpty()) "" else "UP NEXT", style = YtType.eyebrow(13.sp), maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+            if (news?.startsWith(TURN) == true) CutText("${news.removePrefix(TURN)}, you\u2019re next", style = Yt.body(18.sp, Yt.Sun, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else if (news != null) CutText(partyNews(news), style = Yt.body(18.sp, if (partyAdds(news)) Yt.Sun else Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Text(if (next.isEmpty()) "" else if (tvPicks && !party.last) (if (party.paused) "THE TV PICKS NEXT" else "THE TV PICKS  \u00B7  YOUR SONG GOES FIRST") else "UP NEXT", style = YtType.eyebrow(13.sp), maxLines = 1, modifier = Modifier.padding(top = 3.dp))
         }
         if (next.isEmpty()) {
             Text(
@@ -179,6 +188,9 @@ private fun WallNext(party: YtParty.Info, now: YtNowPlaying, modifier: Modifier)
         }
     }
 }
+
+/** Marks the line above the queue as someone's turn, not as news. */
+private const val TURN = "\u0001"
 
 /** One song to come: its cover, its name and who sings it, and the guest whose it is at the right. */
 @Composable
@@ -218,15 +230,21 @@ private fun WallJoin(p: YtParty.Info) {
             // (a party only the QR lets in names no code to type)
             if (!p.scanOnly) Text(p.pretty, style = YtType.display(29.sp), maxLines = 1, softWrap = false)
             val here = p.people.count { !it.away }
+            val ends = partyEnds(p)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            // (looked at again as the hour comes near)
+            val planned by produceState(false, p.lastAt) { while (true) { value = p.lastAt > 0L && p.lastAt - System.currentTimeMillis() < 60 * 60_000L; delay(30_000) } }
             Text(
                 when {
+                    p.closing -> "No more songs" + (ends?.let { ": it ends about $it" } ?: ", the queue plays out")
+                    p.last -> "Last round: one more song each" + (ends?.let { ". Ends about $it" } ?: "")
                     p.paused -> "Adding songs is paused"
-                    p.last -> "Last round: one more song each"
+                    planned -> "Last round at ${clock(context, p.lastAt)}"
                     here == 0 -> "Scan it and pick a song"
                     here == 1 -> "1 guest here"
                     else -> "$here guests here"
                 },
-                style = Yt.body(15.sp, Color.White.copy(alpha = 0.8f), FontWeight.Medium).copy(lineHeight = 19.sp), maxLines = 2, modifier = Modifier.padding(top = 6.dp)
+                style = Yt.body(15.sp, Color.White.copy(alpha = 0.8f), FontWeight.Medium).copy(lineHeight = 19.sp), maxLines = 3, modifier = Modifier.padding(top = 6.dp)
             )
         }
         if (qr != null) {

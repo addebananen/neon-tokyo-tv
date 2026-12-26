@@ -212,7 +212,9 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
     var wakingKey by remember { mutableStateOf(false) }
     LaunchedEffect(keyAt, playing, active) {
         if (!NeonOs.active || !playing || !active || resting) return@LaunchedEffect
-        delay(REST_AFTER_MS)
+        // (at a party it comes by itself once the room has let the remote be: the wall then, not
+        // another 45 seconds of buttons; party critic, 26 Dec)
+        delay(if (YtParty.info.value?.people?.isNotEmpty() == true) (REST_AFTER_MS - com.lumera.app.youtube.YtNight.handsOff()).coerceIn(2_500L, REST_AFTER_MS) else REST_AFTER_MS)
         resting = true
         android.util.Log.i("NeonYouTube", "now playing at rest")
     }

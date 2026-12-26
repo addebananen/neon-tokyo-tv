@@ -84,6 +84,12 @@ class YtWhenTest {
         assertEquals(listOf("Live now" to listOf("n", "s")), YtWhen.fitting(air, YtWhen.Time.Live).map { r -> r.title to r.items.map { it.id } })
     }
 
+    @Test fun `what may have been there at the last look is not new`() {
+        // (looked last at 20:00 yesterday: "1 day ago" may be older than that)
+        val paper = YtWhen.paper(listOf(v("a", "1 day ago"), v("b", "22 hours ago"), v("s", "1 hour ago", short = true)), since = now - 24 * hour, now = now, seen = { false }, zone = zone)
+        assertEquals(listOf("New since yesterday" to listOf("s", "b"), "Earlier" to listOf("a")), paper.map { r -> r.first to r.second.map { it.id } })
+    }
+
     @Test fun `with nothing new the rest is not called earlier`() {
         val paper = YtWhen.paper(listOf(v("a", "2 weeks ago"), v("b", "3 weeks ago")), since = now - 24 * hour, now = now, seen = { false }, zone = zone)
         assertEquals(listOf(YtWhen.LATEST), paper.map { it.first })

@@ -3026,6 +3026,8 @@ object YtPlayback {
      * blend; let go when the party ends (function critic round 40).
      */
     private val partyLatest = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+    /** When each guest's song last seeded that blend: with six at the party the two latest did it all night. */
+    private val partySeeded = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** A song this playback knows by its id: playing, to come, played, or heard on this TV. */
     private fun songById(id: String): YtVideo? {
@@ -3041,7 +3043,7 @@ object YtPlayback {
     }
 
     /** Neon Tokyo OS: a party started or ended: the guests' latest songs let go, so one party's never seeds the next's blend. */
-    fun partyChanged() { partyLatest.clear() }
+    fun partyChanged() { partyLatest.clear(); partySeeded.clear() }
 
     /**
      * Neon Tokyo OS: a guest out of the party ([key], their phone): their latest song seeds the
@@ -3078,15 +3080,17 @@ object YtPlayback {
     }
 
     /**
-     * Neon Tokyo OS, a party: the latest song of each guest other than the one whose song [video]
-     * is, the two newest, when two or more guests have added songs; none otherwise.
+     * Neon Tokyo OS, a party: the latest songs of two guests other than the one whose song [video]
+     * is, those the radio has gone longest without, so it goes round the whole room (party critic,
+     * 26 Dec); none before two guests have added songs.
      */
     private fun partyBlendSeeds(video: YtVideo): List<String> {
         if (YtParty.info.value == null) { partyLatest.clear(); return emptyList() }
         if (partyLatest.size < 2) return emptyList()
         val mine = YtParty.guestKeyOf(video.id) ?: _state.value.addedBy[video.id]?.let { "n:$it" } ?: partyLatest.entries.firstOrNull { it.value.first == video.id }?.key
         return partyLatest.entries.filter { it.key != mine && it.value.first != video.id }
-            .sortedByDescending { it.value.second }.take(2).map { it.value.first }
+            .sortedWith(compareBy<Map.Entry<String, Pair<String, Long>>> { partySeeded[it.key] ?: 0L }.thenByDescending { it.value.second }).take(2)
+            .onEach { partySeeded[it.key] = android.os.SystemClock.uptimeMillis() }.map { it.value.first }
     }
 
     /**
@@ -3448,6 +3452,24 @@ object YtPlayback {
         val last = queuedByHand().lastOrNull() ?: return emptyList()
         return s.upNext.take(s.upNext.indexOfLast { it.id == last.id } + 1)
     }
+
+    /**
+     * About when a party's last round has played: what is left of this song and those after it, three
+     * and a half minutes where a song's length isn't known. Null while nobody's song is in yet, or the
+     * music stands still. Main thread.
+     */
+    fun roundEnds(): Long? {
+        val s = _state.value
+        val p = exo ?: return null
+        val left = roundQueue()
+        if (s.video == null || pausedByHand() || (left.isEmpty() && YtParty.roundJustCalled(s.video.id))) return null
+        val now = (p.duration.takeIf { it > 0 } ?: s.video.durationMs.takeIf { it > 0 } ?: SONG_GUESS_MS) - p.currentPosition
+        return System.currentTimeMillis() + now.coerceAtLeast(0L) + left.sumOf { v -> v.durationMs.takeIf { it > 0 } ?: SONG_GUESS_MS }
+    }
+    private const val SONG_GUESS_MS = 210_000L
+
+    /** What plays was paused by someone, not on its way or at its end. */
+    fun pausedByHand(): Boolean = exo?.let { !it.playWhenReady && it.playbackState != Player.STATE_ENDED && _state.value.problem == null && _state.value.video != null } == true
 
     /** One song on repeat goes on to the next after it (a party's last round). */
     fun repeatOneOff() {

@@ -14,7 +14,8 @@ class YtAskTest {
         read("l\u00E5nga videor om t\u00E5g", "t\u00E5g", SO.DURATION_OVER_20)
         read("Show me short clips of otters", "otters", SO.DURATION_UNDER_4)
         read("jazz live nu", "jazz", SO.FEATURE_LIVE)
-        read("ishockey idag", "ishockey", SO.UPLOAD_DATE_TODAY)
+        read("ishockey fr\u00E5n idag", "ishockey", SO.UPLOAD_DATE_TODAY)
+        read("otter videos today", "otter videos", SO.UPLOAD_DATE_TODAY)
         read("tech news this week.", "tech news", SO.UPLOAD_DATE_THIS_WEEK)
         read("senaste videorna", "senaste videorna")
         read("senaste videor om segling", "segling", SO.SORT_BY_UPLOAD_DATE)
@@ -34,16 +35,26 @@ class YtAskTest {
         read("a long way home", "a long way home")
         read("short film about paper lanterns", "short film about paper lanterns")
         read("show me Harbour Days", "show me Harbour Days")
-        read("live now", "live now")
+        read("a good day today", "a good day today")
+        read("today", "today")
         read("search for Harbour Days", "Harbour Days")
         assertEquals(YtAsk.Asked("songs from today", emptyList()), YtAsk.read("songs from today", music = true))
+    }
+
+    @Test fun `only how or when is still narrowed by it`() {
+        read("live now", "live", SO.FEATURE_LIVE)
+        read("what's live now", "live", SO.FEATURE_LIVE)
+        read("vad \u00E4r nytt den h\u00E4r veckan", "vad \u00E4r nytt den h\u00E4r veckan", SO.UPLOAD_DATE_THIS_WEEK)
+        read("long videos", "long videos", SO.DURATION_OVER_20)
+        read("something new", "something new")
     }
 
     @Test fun `links open what they are`() {
         assertEquals(YtAsk.Link.Video("abcdefghijk", false), YtAsk.link("https://youtu.be/abcdefghijk?si=x"))
         assertEquals(YtAsk.Link.Video("abcdefghijk", false), YtAsk.link("Look: www.youtube.com/watch?v=abcdefghijk&list=PL123"))
         assertEquals(YtAsk.Link.Video("abcdefghijk", true), YtAsk.link("https://music.youtube.com/watch?v=abcdefghijk"))
-        assertEquals(YtAsk.Link.Playlist("PLabc_def-123", false), YtAsk.link("https://www.youtube.com/playlist?list=PLabc_def-123"))
+        assertEquals(YtAsk.Link.Playlist("PLabc_def-12345", false), YtAsk.link("https://www.youtube.com/playlist?list=PLabc_def-12345"))
+        assertNull(YtAsk.link("youtube.com/playlist?list=PLabc"))
         assertEquals(YtAsk.Link.Channel("UC1234567890123456789012"), YtAsk.link("youtube.com/channel/UC1234567890123456789012"))
         assertEquals(YtAsk.Link.Handle("@olaberg"), YtAsk.link("https://www.youtube.com/@olaberg/videos"))
         assertNull(YtAsk.link("youtube music"))

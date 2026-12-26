@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.TheaterComedy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +60,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions
 import com.lumera.app.ui.motion.osLeadingFade
 import com.lumera.app.ui.motion.osTrailingFade
 import com.lumera.app.youtube.YtEngine
+import com.lumera.app.youtube.YtPlayback
 import com.lumera.app.youtube.YtRow
 import com.lumera.app.youtube.YtScreen
 import kotlinx.coroutines.flow.catch
@@ -90,9 +93,17 @@ private val KINDS = listOf(
     "New this week" to SearchOptions.UPLOAD_DATE_THIS_WEEK, "Live now" to SearchOptions.FEATURE_LIVE
 )
 
-private suspend fun found(s: Subject, options: Int): YtRow? =
-    YtEngine.search(s.query, options or SearchOptions.TYPE_VIDEO).catch { }.firstOrNull()?.firstOrNull()
-        ?.let { r -> r.copy(title = s.name, items = r.items.filter { it.playable && !it.isShorts }) }
+/** What of an answer stands on a subject's page, its later pages too. */
+internal fun onSubject(r: YtRow): YtRow = r.copy(items = r.items.filter { it.playable && !it.isShorts })
+
+/** What YouTube has on [s]; an empty row when it has none, null when it didn't answer. */
+private suspend fun found(s: Subject, options: Int): YtRow? {
+    val asked = System.currentTimeMillis()
+    var failed = false
+    val r = YtEngine.search(s.query, options or SearchOptions.TYPE_VIDEO).catch { failed = true }.firstOrNull()?.firstOrNull()
+    if (r != null) return onSubject(r).copy(title = s.name)
+    return if (failed || YtEngine.noAnswerAt >= asked || !YtPlayback.onlineNow()) null else YtRow(s.name, emptyList(), null, 0)
+}
 
 /** [s]'s own page. */
 internal fun subjectPage(s: Subject): YtScreen.Grid =
@@ -103,14 +114,16 @@ internal fun subjectPage(s: Subject): YtScreen.Grid =
  * pages, music first, and nothing else could be explored in it (critic of finding something to
  * watch, 26 Dec).
  */
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun SubjectDoors(first: FocusRequester, onFocused: () -> Unit, onOpen: (Subject) -> Unit) {
-    val state = rememberLazyListState()
+internal fun SubjectDoors(state: LazyListState, first: FocusRequester, onFocused: () -> Unit, onOpen: (Subject) -> Unit) {
     val gutter = LocalYtGutter.current
-    LazyRow(
+    val density = LocalDensity.current
+    // (a row inside the page's own pivot scrolls by its own: the last doors were never brought in)
+    val pivot = remember(density, gutter) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { gutter.toPx() }) }
+    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) { LazyRow(
         state = state,
-        modifier = Modifier.fillMaxWidth().focusRestorer { first }
+        modifier = Modifier.fillMaxWidth().focusRestorer { if (state.firstVisibleItemIndex == 0) first else FocusRequester.Default }
             .osLeadingFade(clearUntil = gutter - Yt.CardGap, opaqueAt = gutter - 5.dp)
             .osTrailingFade(gutter + 72.dp, clear = 14.dp) { state.canScrollForward },
         contentPadding = PaddingValues(start = gutter, end = gutter, top = 10.dp, bottom = 8.dp),
@@ -119,7 +132,7 @@ internal fun SubjectDoors(first: FocusRequester, onFocused: () -> Unit, onOpen: 
         itemsIndexed(SUBJECTS, key = { _, s -> s.name }) { i, s ->
             Door(s, if (i == 0) Modifier.focusRequester(first) else Modifier, onFocused) { onOpen(s) }
         }
-    }
+    } }
 }
 
 @Composable

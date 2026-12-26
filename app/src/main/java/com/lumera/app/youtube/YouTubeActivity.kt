@@ -1750,6 +1750,7 @@ class YouTubeActivity : ComponentActivity() {
         // Neon Tokyo OS, for CI: the party's sheet, and phones' messages as if they came over the brokers
         if (intent?.getBooleanExtra("party", false) == true && ciBox) { model.partySheet.value = true; intent.removeExtra("party") }
         if (intent?.getBooleanExtra("party_last", false) == true && ciBox) { YtParty.setAdding(YtParty.Adding.LastRound); intent.removeExtra("party_last") }
+        if (intent?.getBooleanExtra("party_due", false) == true && ciBox) { YtParty.roundDueForTest(); intent.removeExtra("party_due") }
         if (intent?.hasExtra("party_guest") == true && ciBox) intent.getStringExtra("party_guest")?.let { said ->
             if (YtParty.info.value == null) YtParty.start(this)
             said.split('\n').filter { it.isNotBlank() }.forEach { YtParty.asIfFromPhone(it) }
@@ -2122,11 +2123,29 @@ class YouTubeActivity : ComponentActivity() {
     /** Music playing and a tab left alone for a minute and a half: Now Playing comes by itself, as on Apple TV; Back is the tab again. */
     private fun idleToMusic(after: Long = 90_000L) {
         val s = YtPlayback.state.value
+        // (a party with guests in: its wall comes from wherever the remote was put down, its own sheet
+        // too: begun from the music's tab, the room had the sheet's buttons to look at all evening;
+        // party critic, 26 Dec)
+        if (after > 0L && YtParty.info.value?.people?.isNotEmpty() == true) {
+            val top = model.stack.value.lastOrNull()
+            val sheet = model.partySheet.value
+            if (!s.music || s.video == null || YtPlayback.playerOrNull?.isPlaying != true || YtNight.handsOff() < PARTY_WALL_MS) return
+            if (top == YtScreen.Player || top == YtScreen.SignIn || (top == YtScreen.NowPlaying && !sheet) || model.pendingAdd.value != null || model.renaming.value != null) return
+            if (YtNight.card.value != null || YtNight.dark.value || com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) return
+            // (someone just came in or put a song in: the sheet says so first, and asks whose phone it is)
+            if (sheet && android.os.SystemClock.uptimeMillis() - (YtParty.info.value?.lastEventAt ?: 0L) < 20_000L) return
+            android.util.Log.i("NeonYouTube", "party: the wall comes by itself${if (sheet) ", from the party's sheet" else ""}")
+            toPlaying("the party's wall")
+            return
+        }
         if (!s.music || s.video == null || YtPlayback.playerOrNull?.isPlaying != true || YtNight.quiet() < after) return
         if (model.stack.value.isNotEmpty() || model.tab.value == YtTab.Search || model.partySheet.value || model.pendingAdd.value != null || model.renaming.value != null) return
         if (YtNight.card.value != null || YtNight.dark.value || com.lumera.app.youtube.ui.YtCardMenu.shown.value != null) return
         toPlaying("left alone")
     }
+
+    /** A party's wall comes after this long with no key. */
+    private val PARTY_WALL_MS = 45_000L
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

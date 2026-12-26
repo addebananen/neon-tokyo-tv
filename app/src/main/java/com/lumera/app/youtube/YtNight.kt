@@ -94,6 +94,12 @@ internal object YtNight {
     /** A key of the remote's, on Home or in another app ([com.lumera.app.overlay.NeonOverlayService]; not on the main thread). */
     fun boxKey() { boxAt = SystemClock.elapsedRealtime() }
 
+    /** The remote's own last key with YouTube in front: a phone's word says someone is awake ([someone]), not that the remote is in a hand. */
+    private var remoteAt = SystemClock.elapsedRealtime()
+
+    /** How long the remote has been let be, whatever the phones do: a party's wall comes by it. */
+    fun handsOff(): Long = SystemClock.elapsedRealtime() - maxOf(remoteAt, boxAt)
+
     private var awayJob: Job? = null
 
     /**
@@ -113,6 +119,7 @@ internal object YtNight {
                 if (boxAt > musicAt) keepMusic()
                 musicCame()
                 val alone = if (YtParty.info.value == null) idle() else minOf(idle(), YtParty.quietFor())
+                if (YtParty.songsWait()) continue
                 if (!nightDue(alone, p.currentPosition, soon || nightNow(), song = true, live = false)) continue
                 // (with nothing to ask with, no key pressed elsewhere on the box was seen either: the
                 // music has the night's twice three hours, then it fades unasked; critics, round 47)
@@ -267,6 +274,7 @@ internal object YtNight {
         // (a party is asked too, once no phone has been heard of for as long: a room forgotten played
         // its radio on till morning; function critic round 45)
         val alone = if (YtParty.info.value == null) idle() else minOf(idle(), YtParty.quietFor())
+        if (YtParty.songsWait()) return
         if (!nightDue(alone, p.currentPosition, nightNow(), s.songMode, v.isLive)) return
         Log.i("NeonYouTube", "night: asked after ${alone / 60_000} min with no key, ${began.size} begun by themselves")
         show(Card(Kind.Still, if (s.songMode) "Still listening?" else "Still watching?", "It stops and the screen goes dark", listOf(if (s.songMode) "Keep playing" else "Keep watching", "Stop"), until = SystemClock.uptimeMillis() + answerMs))
@@ -321,7 +329,7 @@ internal object YtNight {
         set(on) {
             if (field == on) return
             field = on
-            if (on) { awayJob?.cancel(); keyAt = SystemClock.elapsedRealtime(); if (_dark.value) wake() }
+            if (on) { awayJob?.cancel(); keyAt = SystemClock.elapsedRealtime(); remoteAt = keyAt; if (_dark.value) wake() }
             else {
                 if (_card.value != null) { job?.cancel(); _card.value = null }
                 awayWatch()
@@ -399,6 +407,7 @@ internal object YtNight {
         val code = e.keyCode
         val down = e.action == KeyEvent.ACTION_DOWN
         if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE) { if (down) volume(); return false }
+        if (down) remoteAt = SystemClock.elapsedRealtime()
         if (!down) return (code == taken).also { if (it) taken = 0 }
         if (e.repeatCount > 0 && code == taken) return true
         if (_dark.value) { taken = code; wake(); touched(); return true }

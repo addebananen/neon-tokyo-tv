@@ -31,7 +31,9 @@ internal object YtAsk {
         Way(SO.DURATION_UNDER_4, rx("\\b(?:under|shorter than|less than|kortare \u00E4n|mindre \u00E4n) (?:4|four|fyra) (?:minutes?|mins?|minuter)\\b")),
         Way(SO.FEATURE_LIVE, rx("^(?:live ?streams?|live ?str\u00F6mmar|direkts\u00E4ndningar?)\\b")),
         Way(SO.FEATURE_LIVE, rx("\\b(?:live(?: right| just)? now|live(?: just)? nu|direkt(?: just)? nu|s\u00E4nder(?: just)? nu)$")),
-        Way(SO.UPLOAD_DATE_TODAY, rx("\\b(?:from |uploaded |fr\u00E5n |uppladdat )?(?:today|idag|i dag)$")),
+        // ("today" alone is a word like any other, "a good day today")
+        Way(SO.UPLOAD_DATE_TODAY, rx("\\b(?:from|uploaded|posted|fr\u00E5n|uppladdat|uppladdade) (?:today|idag|i dag)$")),
+        Way(SO.UPLOAD_DATE_TODAY, rx("(?<=\\b(?:videos|video|videor|clips|clip|klipp) )(?:today|idag|i dag)$")),
         Way(SO.UPLOAD_DATE_THIS_WEEK, rx("\\b(?:from |uploaded |fr\u00E5n )?(?:this week|den h\u00E4r veckan|denna vecka|i veckan)$")),
         Way(SO.UPLOAD_DATE_THIS_MONTH, rx("\\b(?:from |uploaded |fr\u00E5n )?(?:this month|den h\u00E4r m\u00E5naden|denna m\u00E5nad)$")),
         Way(SO.SORT_BY_UPLOAD_DATE, rx("^(?:the |de )?(?:newest|latest|new|senaste|nyaste|nya) $VIDEOS\\b")),
@@ -46,6 +48,9 @@ internal object YtAsk {
     /** ... and this only before a kind of video: "show me" may well begin a song's name. */
     private val SHOW = rx("^(?:find|show me|show|give me|hitta|visa mig|visa|ge mig)\\s+(?:some |n\u00E5gra |lite )?")
     private val JOIN = rx("^(?:about|on|of|with|from|by|for|om|med|av|fr\u00E5n|p\u00E5|f\u00F6r)\\s+")
+
+    /** Words that ask, and name nothing: "what's new", "something". */
+    private val NOTHING = rx("^(?:(?:what'?s|what\u2019s|what is|what|vad \u00E4r|vad|is|\u00E4r|det|on|p\u00E5|there|that|som|new|nytt|nya|something|anything|n\u00E5got|n\u00E5t|n\u00E5gonting|some|n\u00E5gra|the|me|to watch|att se)(?:\\s+|$))+$")
 
     /** What [said] asks for; in a search of [music] every word is a word. */
     fun read(said: String, music: Boolean = false): Asked {
@@ -67,8 +72,10 @@ internal object YtAsk {
         var words = (if (plain != bare) take(plain) else null) ?: bare
         while (found.size < 4) words = take(words) ?: break
         words = words.trim(' ', ',')
-        // (nothing left to search for: they were the words themselves)
-        return if (words.length < 2) Asked(bare, emptyList()) else Asked(words, found.distinct())
+        if (found.isEmpty()) return Asked(bare, emptyList())
+        // (nothing left to search for but how or when: that is what is searched for, still narrowed so)
+        if (words.length < 2 || NOTHING.matches(words)) return Asked(if (SO.FEATURE_LIVE in found) "live" else bare, found.distinct())
+        return Asked(words, found.distinct())
     }
 
     /** A YouTube link typed, pasted or sent into the search: what to open instead of searching for it. */
@@ -92,7 +99,7 @@ internal object YtAsk {
         fun video(s: String?) = s?.takeIf { Regex("[A-Za-z0-9_-]{11}").matches(it) }?.let { Link.Video(it, music) }
         val first = path.firstOrNull().orEmpty()
         // (a list whole, but a video opened in one is that video)
-        val list = query["list"]?.takeIf { it.length in 2..64 && it.all { c -> c.isLetterOrDigit() || c == '_' || c == '-' } }
+        val list = query["list"]?.takeIf { it.length in 13..64 && it.all { c -> c.isLetterOrDigit() || c == '_' || c == '-' } }
         return when {
             m.groupValues[1].equals("youtu.be", ignoreCase = true) -> video(first)
             first == "watch" -> video(query["v"])

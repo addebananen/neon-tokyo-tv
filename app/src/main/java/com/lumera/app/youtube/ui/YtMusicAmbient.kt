@@ -184,7 +184,7 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             // (Neon Tokyo OS: a party's night at rest is the room's jukebox: who picked this one, what
             // comes next and the way in, all to be read from across the room; party critic, 26 Dec)
             val party = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtParty.info.collectAsState().value else null
-            if (party != null) PartyWall(party, now, words, { night.value }, pos, dur, sleeve)
+            if (party != null) PartyWall(party, now, words, { night.value }, pos, dur, sleeve) { translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }
             else Box(Modifier.fillMaxSize().padding(horizontal = 96.dp), contentAlignment = Alignment.CenterStart) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // (beside a square cover closer, so two rows of a name and two of each line stand within it)

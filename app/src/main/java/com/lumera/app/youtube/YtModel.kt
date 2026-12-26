@@ -565,6 +565,9 @@ class YtModel(private val scope: CoroutineScope) {
         timeJob = scope.launch {
             // (passed by on the way to another: nothing asked for)
             delay(700)
+            // (Home still on its way: what it brings is counted too, not only what came first)
+            kotlinx.coroutines.withTimeoutOrNull(8_000) { home.first { !it.loading } }
+            val named = home.value.rows.mapTo(HashSet()) { it.title }
             val have = homeFits().let { (rows, x) -> rows + listOfNotNull(x.subs, x.resume, x.live) + x.because }.flatMap { it.items }.filter { YtWhen.fits(it, to) }.map { it.id }.toHashSet()
             val found = ArrayList<YtRow>()
             fun add(r: YtRow?) {
@@ -575,13 +578,14 @@ class YtModel(private val scope: CoroutineScope) {
             }
             if (to == YtWhen.Time.Live) {
                 if (have.size < 8) add(runCatching { YtEngine.liveNow() }.getOrNull()?.let { r -> r.copy(items = r.items.filter { it.id !in have }) }?.takeIf { it.items.isNotEmpty() })
-            } else if (have.size < TIME_ENOUGH) for ((query, name) in YtPassed.tonight(SHELVES.filterNot { it.second == "Music videos" || it.second == "Trailers" }, 3)) {
+            } else if (have.size < TIME_ENOUGH) for ((query, name) in YtPassed.tonight(SHELVES.filterNot { it.second == "Music videos" || it.second == "Trailers" || it.second in named }, 3)) {
                 val r = runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtEngine.search(query, to.options).catch { }.firstOrNull() } }
                     .onFailure { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it }.getOrNull()?.firstOrNull()
                 add(r?.copy(title = name, items = r.items.filter { YtWhen.fits(it, to) && it.id !in have && !LocalResume.seen(it.id) }, raw = null)?.takeIf { it.items.size >= 3 })
                 if (have.size >= TIME_ENOUGH) break
             }
-            forTime.update { it.copy(busy = false) }
+            // (another time chosen meanwhile is still being looked for)
+            forTime.update { if (it.time == to) it.copy(busy = false) else it }
             Log.i("NeonYouTube", "home time: ${to.word}, ${have.size} that fit, ${found.size} rows found for it")
         }
     }
@@ -955,7 +959,9 @@ class YtModel(private val scope: CoroutineScope) {
     fun find(said: String, music: Boolean) {
         openSearch(music = music, focus = false)
         val link = YtAsk.link(said)
-        if (link != null && link !is YtAsk.Link.Video) { openLink(link); return }
+        // (a video's link is opened by the search page itself, from its field, and is no word to look for)
+        if (link is YtAsk.Link.Video) { searchFilter.value = 0; searchQuery.value = said.trim(); return }
+        if (link != null) { openLink(link); return }
         val asked = YtAsk.read(said, music)
         searchFilter.value = asked.filters.fold(0) { all, one -> com.lumera.app.youtube.ui.mixFilter(all, one) }
         searchQuery.value = asked.words
@@ -965,7 +971,7 @@ class YtModel(private val scope: CoroutineScope) {
     }
 
     /** Neon Tokyo OS: a playlist's or a channel's link typed, pasted or sent into the search opens what it is. */
-    fun openLink(link: YtAsk.Link) {
+    internal fun openLink(link: YtAsk.Link) {
         scope.launch {
             when (link) {
                 is YtAsk.Link.Video -> Unit
@@ -973,7 +979,7 @@ class YtModel(private val scope: CoroutineScope) {
                     toast("Opening the playlist\u2026")
                     val id = link.id.removePrefix("VL")
                     suspend fun read() = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { YtMusicApi.page("VL$id") }.getOrNull() }
-                    fun row(page: MusicPage) = YtRow(page.title.ifBlank { "Playlist" }, page.songs.mapIndexed { i, v -> v.copy(kind = YtVideo.Kind.Video, playlistId = id, playlistIndex = i) }, null, 0)
+                    fun row(page: YtMusicApi.MusicPage) = YtRow(page.title.ifBlank { "Playlist" }, page.songs.mapIndexed { i, v -> v.copy(kind = YtVideo.Kind.Video, playlistId = id, playlistIndex = i) }, null, 0)
                     val first = read()?.let { row(it) }
                     if (first == null || first.items.isEmpty()) toast("YouTube didn\u2019t open that playlist")
                     else { var had: YtRow? = first; push(YtScreen.Grid(first.title, "PLAYLIST") { had?.also { had = null } ?: read()?.let { row(it) } }) }
@@ -1469,6 +1475,7 @@ class YtModel(private val scope: CoroutineScope) {
             // (a page YouTube left empty is filled from a search on its subject, so Explore is
             // never one thin row: function critic round 15)
             val stand = mapOf("Music" to "official music video", "Gaming" to "gaming highlights", "News" to "news today", "Sports" to "sports highlights")
+            var liveDone = false
             for ((name, job) in pages) {
                 val rows = job.await()
                 // (up to three rows a page, as the pages have them: function critic round 14)
@@ -1490,8 +1497,9 @@ class YtModel(private val scope: CoroutineScope) {
                 // (a page's later rows under their own names, not "Music · ..." again: the dot read
                 // as a sort as on a channel's rows, looks critic round 16, m-113)
                 emit(kept.mapIndexed { i, r -> if (i == 0) r.copy(title = name) else r.copy(title = if (r.title.isBlank() || r.title == "More") "More ${name.lowercase()}" else r.title) })
-                // (what streams live now right after the news, less what a page above already showed)
-                if (name == "News") live.await()?.let { l -> l.copy(items = l.items.filter { it.id !in seen }) }?.takeIf { it.items.size >= 3 }?.let { l ->
+                // (what streams live now right after the news, less what a page above already showed; after
+                // the next page, or last, when its answer is slow: no page waits for it)
+                if (!liveDone && (live.isCompleted || name == pages.last().first)) live.await().also { liveDone = true }?.let { l -> l.copy(items = l.items.filter { it.id !in seen }) }?.takeIf { it.items.size >= 3 }?.let { l ->
                     seen += l.items.map { it.id }
                     emit(listOf(l))
                 }
@@ -2263,7 +2271,8 @@ class YtModel(private val scope: CoroutineScope) {
         val now = System.currentTimeMillis()
         val parts = YtWhen.paper(items, YtLooked.since(whoLooks(), now), now,
             seen = { v -> v.watchedPercent > 0 && YtLists.over(v.watchedPercent, v.durationMs) || LocalResume.done(v.id) },
-            came = { v -> YtEngine.publishedAt[v.id] ?: YtWhen.ago(v)?.let { now - it } })
+            came = { v -> YtEngine.publishedAt[v.id] ?: YtWhen.ago(v)?.let { now - it } },
+            earliest = { v -> YtEngine.publishedAt[v.id] ?: YtWhen.atMost(v)?.let { now - it } })
         val on = parts.indexOfLast { it.first != YtWhen.SHORTS && it.first != YtWhen.LIVE }.takeIf { it >= 0 } ?: parts.lastIndex
         Log.i("NeonYouTube", "subscriptions: ${parts.joinToString { "${it.first} ${it.second.size}" }}")
         return parts.flatMapIndexed { p, (name, list) ->
