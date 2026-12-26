@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -435,7 +436,21 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                             var index = 0
                             groups.forEach { (group, list) ->
                                 item(key = "head:$group", span = { GridItemSpan(maxLineSpan) }) {
-                                    GroupHead(group, list.count { !(it.pc?.isFrontEnd ?: false) }, list.first(), list.mapNotNull { g -> g.pc?.takeIf { it.isFrontEnd }?.let { g.title } })
+                                    // (a group's name whole or not at all: visual critic 6 read the next
+                                    // group's name cut through its letters by the foot's melt, so a name
+                                    // reaching into it steps out instead)
+                                    val footTop = with(androidx.compose.ui.platform.LocalDensity.current) { (FootMelt - 4.dp).toPx() }
+                                    val inMelt by remember(group) {
+                                        derivedStateOf {
+                                            val info = grid.layoutInfo
+                                            val me = info.visibleItemsInfo.firstOrNull { it.key == "head:$group" }
+                                            me != null && me.offset.y + me.size.height > info.viewportEndOffset - footTop
+                                        }
+                                    }
+                                    val showHead by animateFloatAsState(if (inMelt) 0f else 1f, tween(if (OsAccess.still) 0 else 160), label = "GroupHeadMelt")
+                                    Box(Modifier.graphicsLayer { alpha = showHead }) {
+                                        GroupHead(group, list.count { !(it.pc?.isFrontEnd ?: false) }, list.first(), list.mapNotNull { g -> g.pc?.takeIf { it.isFrontEnd }?.let { g.title } })
+                                    }
                                 }
                                 list.forEach { g ->
                                     val i = index++
@@ -445,7 +460,9 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                             g,
                                             wide = twice,
                                             // (a favourite starred where it stands, but not in its own row)
-                                            starred = g.group != FAVOURITES && g.key in favouriteKeys,
+                                            // (Continue playing's keys carry "lately:" before the game's own: visual
+                                            // critic 6 saw Super Mario World unstarred there)
+                                            starred = g.group != FAVOURITES && g.key.removePrefix("lately:") in favouriteKeys,
                                             modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                                             waiting = i == 0 && !landed,
                                             onFocus = {
@@ -558,7 +575,7 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
             // (whole-OS round 55: the next row's tops and their no-art plates still stood behind
             // "OK Play": the covers end 80 dp over the foot, melted out over 28 dp, so the next
             // group's name still peeks and the hints stand on the sheet alone)
-            val f = 108.dp.toPx()
+            val f = FootMelt.toPx()
             drawRect(
                 // (round 44: the next row's tops still showed faintly at the band's top: gone
                 // within a few pixels of the focused cover's rim)
@@ -568,6 +585,9 @@ private fun Modifier.coversFade(topOn: () -> Boolean): Modifier =
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
             )
         }
+
+/** How far over the grid's foot the covers start melting out (gone 28 dp further down). */
+private val FootMelt = 108.dp
 
 private const val TAG = "AllGames"
 

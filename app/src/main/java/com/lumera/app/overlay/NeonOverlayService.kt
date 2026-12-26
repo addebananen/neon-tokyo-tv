@@ -884,7 +884,7 @@ class NeonOverlayService : AccessibilityService() {
     private val guideHeld = Runnable {
         guideFired = true
         // (a classic game kept where it is first, its own save written: function critic 9)
-        GameBar.keepThen(foreground) { goHomeFromPad(SystemClock.uptimeMillis()) }
+        GameBar.keepThen(com.lumera.app.os.OsGames.inFront ?: foreground) { goHomeFromPad(SystemClock.uptimeMillis()) }
     }
     /** A short press of the Guide button in a game is under way: let go, it opens the game bar. */
     @Volatile private var guideBar = false
@@ -981,7 +981,7 @@ class NeonOverlayService : AccessibilityService() {
             taken()
             if (uri == null) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself"), holdMs = holdMs)
             else withThumb(uri) { thumb ->
-                showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "Capture kept", "Games › Captures", thumb = thumb), holdMs = holdMs)
+                showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "Screenshot kept", "Games › Captures", thumb = thumb), holdMs = holdMs)
             }
         }
     }

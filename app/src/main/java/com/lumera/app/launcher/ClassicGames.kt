@@ -203,9 +203,10 @@ internal fun ClassicCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                // The console under a box of art; a plain cover already names it, so there the
-                // dump's region instead, or nothing (round 37: "SNES" under an SNES cover)
-                val line = if (art != null) game.console.short else RetroLibrary.region(game.label)
+                // The console under every card: its short name under a box of art, its whole name
+                // under a plain cover that already wears the short one (round 37: "SNES" under an
+                // SNES cover; visual critic 6: the dump's region, "World", read as the console)
+                val line = if (art != null) game.console.short else game.console.name
                 if (line != null) {
                     Spacer(Modifier.height(3.dp))
                     BasicText(
@@ -277,7 +278,10 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     )
                     Spacer(Modifier.height(4.dp))
                     BasicText(
-                        "${library.games.size} games · ${library.consoles.size} consoles",
+                        // (what is shown: one console's count once it is chosen; visual critic 6
+                        // read "12 games · 6 consoles" over Mega Drive's one game)
+                        if (chosen == null) "${library.games.size} games · ${library.consoles.size} consoles"
+                        else (if (shown.size == 1) "1 game" else "${shown.size} games") + " · " + (shown.firstOrNull()?.console?.name ?: chosen),
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
                         maxLines = 1,
                         modifier = Modifier.padding(start = 16.dp)
