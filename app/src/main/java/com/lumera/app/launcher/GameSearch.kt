@@ -66,6 +66,9 @@ import com.lumera.app.os.OsAccess
 internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -> Unit, onHold: (AnyGame) -> Unit, onDone: () -> Unit) {
     val query = remember { mutableStateOf(typed) }
     val found = remember(games, query.value) { GameFind.find(games, query.value) { it.title } }
+    // (a box that lies wide, a Super Nintendo's, in a 2:3 cover as in the game view, whole over a
+    // field of its own colours; games visual critics 4 and 5)
+    val wide = emptySet<String>()
     LaunchedEffect(Unit) { Log.i(TAG, "open") }
     LaunchedEffect(query.value, found.size) { if (query.value.isNotBlank()) Log.i(TAG, "\"${query.value}\": ${found.size} found") }
     DisposableEffect(Unit) { onDispose { Log.i(TAG, "closed") } }
@@ -184,23 +187,25 @@ internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -
                             .focusProperties { enter = { results } }
                             .focusGroup()
                     ) {
-                        itemsIndexed(found, key = { _, g -> g.key }) { i, g ->
+                        itemsIndexed(found, key = { _, g -> g.key }, span = { _, g -> androidx.compose.foundation.lazy.grid.GridItemSpan(if (g.key in wide) minOf(2, maxLineSpan) else 1) }) { i, g ->
                             // (each answer named under its cover, and where it plays: a box's own
                             // art often has no title to read at this size; visual critic 3)
                             Column {
                                 Cover(
                                     g,
-                                    wide = false,
+                                    wide = g.key in wide,
                                     modifier = if (i == 0) Modifier.focusRequester(results) else Modifier,
                                     waiting = false,
                                     onFocus = { },
                                     onPlay = { Log.i(TAG, "play ${g.title}"); onPlay(g) },
-                                    onHold = { onHold(g) }
+                                    onHold = { onHold(g) },
+                                    named = false
                                 )
                                 BasicText(
                                     g.title,
-                                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, color = Color.White.copy(alpha = 0.92f)),
-                                    maxLines = 1,
+                                    style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 17.sp, color = Color.White.copy(alpha = 0.92f)),
+                                    // (two lines, so "Super Mario World" is read whole; games critic 4)
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(start = 2.dp, top = 8.dp)
                                 )

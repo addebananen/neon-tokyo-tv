@@ -62,7 +62,7 @@ sealed class StremioAuthError : Exception() {
 @Singleton
 class StremioAuthService @Inject constructor() {
 
-    private val client = OkHttpClient.Builder().build()
+    private val client = com.lumera.app.os.OsNet.builder().build()
     private val gson = Gson()
     private val jsonMediaType = "application/json".toMediaType()
     

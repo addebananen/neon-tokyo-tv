@@ -21,7 +21,7 @@ class StremioDatastore @Inject constructor() {
     /** The account signed out elsewhere or the key is no longer good. */
     class AuthException(message: String) : IOException(message)
 
-    private val client = OkHttpClient.Builder()
+    private val client = com.lumera.app.os.OsNet.builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
@@ -58,7 +58,9 @@ class StremioDatastore @Inject constructor() {
             addProperty("all", ids.isEmpty())
         }
         val result = call("datastoreGet", body)
-        if (result == null || !result.isJsonArray) return emptyList()
+        // (an answer that isn't the library, a hotel's sign-in page say, is no answer: read as an
+        // empty library, what was watched here was written over the account's own items)
+        if (result == null || !result.isJsonArray) throw IOException("Stremio did not answer with the library")
         return result.asJsonArray.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
     }
 

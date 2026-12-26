@@ -33,10 +33,15 @@ on:
       - .github/scripts/os-4k-*.sh
       - .github/scripts/os-motion-*.sh
       - .github/scripts/os-health.sh
+      - .github/scripts/os-faults.sh
+      - .github/scripts/os-privboot.sh
       - app/**
       - third_party/airplay/**
       - tools/sk3/magisk/**
       - tools/sk3/bootanim/**
+      # (the phone remote's page ships in the app, and its test runs here)
+      - web/remote/**
+      - web/test/remote-*
 
 permissions:
   contents: write
@@ -143,6 +148,9 @@ jobs:
           cd native/siri-remote
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
             -o ../../app/src/main/jniLibs build --release
+          # (and Neon Tokyo's hot data paths in Rust, native/neon-jni: the IPTV guide and playlists)
+          ( cd ../neon-jni && ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
+            -o ../../app/src/main/jniLibs build --release )
           # the emulator's own build, kept out of the box's APK: the 4K pass's bridge loads it (run
           # 51065759676: the phone's arrows found no engine for the bridge to start with)
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t x86_64 --platform 26 \
@@ -231,6 +239,23 @@ jobs:
           path: airplay-x86_64/*.so
           retention-days: 3
 
+  # Android 12 keeps the last ConnectivityManager made in a static, and an NsdManager's thread for
+  # good: one made from a screen or a service keeps that screen alive (a kept Home in the first
+  # health pass, a kept YouTubeActivity in run 507). Each is asked of the app's context. A job of
+  # its own, which fails the run but holds nothing up (in the tests job it stopped the unit tests
+  # and, that job being allowed to fail, could not fail the run: run 51414984524, PcFinder:158
+  # from the merge; the speed critic, round 11). The app's code and the AirPlay library's.
+  context-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: System services that keep a screen alive
+        run: |
+          bad=$(grep -rnE "getSystemService\((android\.net\.(nsd\.)?)?(ConnectivityManager|NsdManager)::class|getSystemService\(Context\.(CONNECTIVITY|NSD)_SERVICE\)" app/src/main/java third_party/airplay/src --include=*.kt --include=*.java | grep -vE "applicationContext|owner\.getSystemService" || true)
+          if [ -n "$bad" ]; then echo "::error::asked of a screen's or a service's context, not the app's: $bad"; exit 1; fi
+          echo "every ConnectivityManager and NsdManager is the app's own"
+
   # Every unit test the app has, run beside the build (the build itself runs only the OS's own
   # few first, so it isn't held up), with the Siri Remote engine's: a test that fails is listed by
   # name, and does not stop the screens
@@ -281,6 +306,24 @@ jobs:
           PY
           [ -z "$UNIT_FAILED" ]
 
+  # The phone remote's page in a phone's browser, an iPhone's and an Android phone's, as the OS
+  # box serves it and as the Google TV app does: it must draw, with no script error (2026-12-23:
+  # an element missing on Android stopped the page before it drew, "Can't reach the TV")
+  phone-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright's Chromium
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm install --silent playwright@1.49.1
+          npx playwright install --with-deps chromium > /dev/null
+      - name: The phone page on an iPhone and an Android phone
+        run: NODE_PATH=/tmp/pw/node_modules node web/test/remote-page.test.cjs
+
   module:
     needs: [plan, apk]
     if: needs.plan.outputs.module == 'true'
@@ -314,6 +357,65 @@ jobs:
           path: out/neon-tokyo-os-magisk.zip
           retention-days: 14
 
+
+  # The module's app and permission list on a real Android 12, enforced, and a boot: a missing
+  # privileged permission would loop the box's boot
+  priv-boot:
+    needs: [plan, module]
+    if: needs.plan.outputs.module == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-magisk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # (without its arm64 libraries: the emulator is x86_64)
+      - name: Prepare test APK
+        run: |
+          APK=$(ls neon-tokyo-os-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          "$BT/zipalign" -f 4 stripped.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      - name: Boot as a privileged app
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 35
+        with:
+          api-level: 31
+          target: default
+          arch: x86_64
+          profile: tv_1080p
+          ram-size: 3072M
+          disk-size: 4096M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none -writable-system -no-snapshot
+          disable-animations: true
+          script: bash .github/scripts/os-privboot.sh neon-os-test.apk neon-tokyo-os-magisk.zip priv-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: os-privboot
+          path: priv-out
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: What failed
+        if: failure()
+        run: |
+          while IFS= read -r l; do echo "::error::$l"; done < priv-out/FAILURES.txt || true
+          tail -n 40 priv-out/privboot.txt || true
+
   # The OS app in the SK3's 4K UI on an emulator: screenshots to the os-4k-screens branch.
   # In two parts side by side (Home, Today, the sea and the themes; then the quiet Home, waking,
   # the Control Center and YouTube), each on an emulator of its own
@@ -321,8 +423,10 @@ jobs:
     needs: [plan, apk]
     if: needs.plan.outputs.four_k != '[]'
     runs-on: ubuntu-latest
-    # (part b, with Games' new sheets, ran past 40 minutes on 2026-12-19 and lost its last logs)
-    timeout-minutes: 52
+    # (part b, with Games' new sheets, ran past 40 minutes on 2026-12-19 and lost its last logs;
+    # part t, with the welcome and Settings after the picker, was cut at 52 in run 502; run 745's
+    # machines took twice their usual time and cut part c at 47)
+    timeout-minutes: 78
     strategy:
       fail-fast: false
       matrix:
@@ -359,6 +463,9 @@ jobs:
           "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
       - name: 4K pass
         uses: reactivecircus/android-emulator-runner@v2
+        # (the step stops short of the job's own limit, so a part that runs long still keeps and
+        # uploads the shots it took: two runs of part t on 2026-12-23 lost all theirs at 52 minutes)
+        timeout-minutes: 60
         with:
           # Android 12 (API 31) as on the SK3: the Control Center's blurred glass (LiquidLens)
           # only runs from 31, so the pass shows what the box will
@@ -371,6 +478,8 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           force-avd-creation: true
+          # (os-4k.sh sets Android's own timeouts for slow hardware first, ro.hw_timeout_multiplier;
+          # the health pass keeps the plain ones, as it judges the app's ANRs)
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/scripts/os-4k.sh neon-os-test.apk os-shots ${{ matrix.part }}
@@ -396,7 +505,9 @@ jobs:
     needs: [plan, apk]
     if: needs.plan.outputs.motion != '[]'
     runs-on: ubuntu-latest
-    # (run 766's YouTube part met forty with a third of it left: split in two, and room for a slow box)
+    # (part b's walk runs some 38 min on a good day, and a slow emulator took it past 40 with the
+    # film end and the Watchlist still to shoot, run 678; run 766's YouTube part met forty with a
+    # third of it left: split in two, and room for a slow box)
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -429,9 +540,14 @@ jobs:
       - name: Test film for the player
         if: matrix.part == 'b'
         continue-on-error: true
+        # (the apt mirror once hung this step 40 minutes and the job ran out of time before a
+        # single shot: it gets 8, and the pass runs on without the film if it must)
+        timeout-minutes: 8
         run: |
           # Six minutes of slow dusk colours with a soft tone, so the player has a picture to sit on
-          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
+          # (the runner's own ffmpeg when it has one; the package list only if the install needs it)
+          command -v ffmpeg > /dev/null || timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null \
+            || { timeout 150 sudo apt-get update -qq > /dev/null; timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null; }
           mkdir -p film
           ffmpeg -hide_banner -loglevel error -f lavfi \
             -i "gradients=s=960x540:c0=0x0b1d4d:c1=0xd6336c:c2=0xf6a35b:c3=0x1b6ca8:nb_colors=4:speed=0.012:rate=24:d=360" \
@@ -542,6 +658,15 @@ jobs:
         with:
           name: neon-tokyo-os-mapping
           path: mapping
+      # (a minute of moving test picture with a tone, for the soak to play)
+      - name: A film for the soak
+        continue-on-error: true
+        run: |
+          command -v ffmpeg > /dev/null || timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null \
+            || { timeout 150 sudo apt-get update -qq > /dev/null; timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null; }
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=s=960x540:r=24:d=60" -f lavfi -i "sine=d=60" \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -movflags +faststart health-film.mp4
+          ls -la health-film.mp4
       - name: Health pass
         uses: reactivecircus/android-emulator-runner@v2
         with:

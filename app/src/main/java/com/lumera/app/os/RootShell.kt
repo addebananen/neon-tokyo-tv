@@ -33,7 +33,7 @@ object RootShell {
     @Volatile var granted = false
         private set
 
-    val possible: Boolean get() = NeonOs.active && !refused
+    val possible: Boolean get() = NeonOs.box && !refused
 
     private val idle = ArrayDeque<RootPipe>()
     private val firstAsk = Any()
@@ -54,7 +54,7 @@ object RootShell {
      * the TV again. One caller at a time, as for the first ask.
      */
     fun askAgain() {
-        if (!NeonOs.active || !refused) return
+        if (!NeonOs.box || !refused) return
         synchronized(firstAsk) {
             if (!refused) return
             refused = false
@@ -108,7 +108,10 @@ object RootShell {
         return try {
             RootPipe(ProcessBuilder("su").start())
         } catch (e: Exception) {
-            refused = true
+            // (no su on the box says no for good; a start that failed just then, for want of memory
+            // or open files, is only that one: the speed critic, round 15)
+            val none = e.message.orEmpty().let { "error=2," in it || "error=13," in it || "No such file" in it || "Permission denied" in it }
+            if (!granted && none) refused = true
             Log.i(TAG, "no su: ${e.message}")
             null
         }

@@ -72,6 +72,8 @@ internal fun OsNameSheet(
     maxLength: Int = 20,
     /** Keys after the letters (the box's name takes digits and an apostrophe too). */
     extra: String = "",
+    /** The sign on the left where there is no face (Find a setting: a magnifier). */
+    mark: Glyph = Glyph.Tag,
     onDone: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -121,7 +123,7 @@ internal fun OsNameSheet(
             Box(Modifier.weight(0.4f).fillMaxHeight()) {
                 Column(Modifier.fillMaxSize().padding(bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     if (face != null) Showcase(Glyph.Person to " ", face = face.copy(name = name.ifBlank { " " }))
-                    else Showcase(Glyph.Tag to " ")
+                    else Showcase(mark to " ")
                 }
                 Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                     SheetHint("OK", "Type")
@@ -267,10 +269,16 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
             .focusable()
             .clip(RoundedCornerShape(10.dp))
             .drawBehind {
-                // (Done stands out at rest as the way out, in the OS's light blue: round t2 found it
-                // the same as Space and Delete)
-                val rest = if (strong) Color(0xFF39C6FF).copy(alpha = 0.34f) else Color.White.copy(alpha = if (OsAccess.contrast) 0.14f else 0.08f)
+                // (Done stands out at rest as the way out: round t2 found it the same as Space and
+                // Delete; round t4 its blue plate a third accent, so it is a key as the others with
+                // its word and a fine rim in the OS's cyan)
+                val rest = Color.White.copy(alpha = if (OsAccess.contrast) 0.14f else 0.08f)
                 drawRect(lerp(rest, Color.White.copy(alpha = 0.95f), lit))
+                if (strong && lit < 0.99f) drawRoundRect(
+                    OsChosen.copy(alpha = 0.7f * (1f - lit)),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())
+                )
             },
         contentAlignment = Alignment.Center
     ) {
@@ -278,7 +286,7 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
             label,
             style = TextStyle(
                 fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = if (label.length > 1) 14.sp else 17.sp,
-                color = lerp(Color.White, Color(0xFF0A1222), lit)
+                color = lerp(if (strong) OsChosen else Color.White, Color(0xFF0A1222), lit)
             )
         )
     }

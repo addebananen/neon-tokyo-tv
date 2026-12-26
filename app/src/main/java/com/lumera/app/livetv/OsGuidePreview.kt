@@ -5,6 +5,8 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.withStarted
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -65,12 +68,40 @@ internal val GUIDE_PREVIEW_HEIGHT: Dp = 100.dp
  * the guide left), so there is never a second picture decoding behind the one you watch.
  * Until its first frame, and for a channel that doesn't play, the window shows the channel's logo.
  */
+// [big]: a window larger than the guide's (the film home's On TV window), its no-picture card in
+// larger type
+// [warm]: the channel just watched on the whole screen, back in the guide: it plays on in the
+// window at once and with its sound, as a small picture of what you were watching, until the
+// focus moves to another channel (which plays silent, as ever) or the guide is left
 @OptIn(UnstableApi::class)
 @Composable
-internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Modifier = Modifier) {
+internal fun OsGuidePreview(
+    channel: IptvChannel?,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    warm: Boolean = false,
+    big: Boolean = false,
+    /** Edge to edge as a backdrop (the film home's On TV hero): no frame, no corners, no LIVE chip. */
+    bleed: Boolean = false
+) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    // Away from the app (Home pressed), the window lets its stream and its decoder go, and never
+    // plays its sound behind another app; back, it starts again
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var inFront by remember { mutableStateOf(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> inFront = false
+                androidx.lifecycle.Lifecycle.Event.ON_START -> inFront = true
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -113,51 +144,68 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
             player.release()
         }
     }
-    LaunchedEffect(channel?.id, active) {
+    PlayerRests(player, live = true)
+    LaunchedEffect(channel?.id, active, inFront) {
         shown = false
         failed = false
         player.stop()
         player.clearMediaItems()
         val target = channel ?: return@LaunchedEffect
-        if (!active || target.url.isBlank()) return@LaunchedEffect
-        delay(PREVIEW_AFTER_MS)
-        player.setMediaItem(MediaItem.Builder().setUri(target.url).setMediaId(target.name).build())
-        player.prepare()
-        player.play()
+        if (!active || !inFront || target.url.isBlank()) return@LaunchedEffect
+        // (warm: no wait, the viewer has just been watching it)
+        if (!warm) delay(PREVIEW_AFTER_MS)
+        // (Home pressed within that moment: it starts once the guide is back on the screen)
+        lifecycle.withStarted {
+            player.volume = if (warm) 1f else 0f
+            player.setMediaItem(MediaItem.Builder().setUri(target.url).setMediaId(if (warm) "${target.name} with sound" else target.name).build())
+            player.prepare()
+            player.play()
+        }
     }
+    // the focus moved on (or the warm channel's sound was let go): silent from here on
+    LaunchedEffect(warm) { if (!warm) player.volume = 0f }
     val picture by animateFloatAsState(if (shown && active) 1f else 0f, tween(if (shown) 420 else 160), label = "guidePreview")
-    val shape = RoundedCornerShape(12.dp)
+    val shape = if (bleed) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(12.dp)
     Box(
         modifier
             .size(width = GUIDE_PREVIEW_HEIGHT * 16f / 9f, height = GUIDE_PREVIEW_HEIGHT)
             .clip(shape)
-            .background(Color(0xFF050B1E))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .then(if (bleed) Modifier else Modifier.background(Color(0xFF050B1E)).border(1.dp, Color.White.copy(alpha = 0.14f), shape))
     ) {
+        // A channel that doesn't play: its letters over its name, said in words, centred (a dash
+        // and the name in the top half over an empty foot read as a slab, critic film round 39)
+        if (channel != null && failed) OsNoPicture(
+            letters = osChannelLetters(channel.name),
+            name = channel.name,
+            big = big,
+            modifier = Modifier.fillMaxSize()
+        )
         // The channel's logo (or its name) while nothing plays
-        if (channel != null) Box(Modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.Center) {
-            if (channel.logo.isNotBlank()) AsyncImage(
+        else if (channel != null && channel.logo.isNotBlank()) Box(Modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.Center) {
+            AsyncImage(
                 model = channel.logo,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.8f * (1f - picture) }
-            ) else Text(
-                channel.name,
-                color = Color.White.copy(alpha = 0.6f * (1f - picture)),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
             )
         }
+        // (no logo: the same card, its letters over its name, until the picture comes; a cyan
+        // dash over a left-set name was a second card for one window, critic film round 40)
+        else if (channel != null) OsNoPicture(
+            letters = osChannelLetters(channel.name),
+            name = channel.name,
+            big = big,
+            sub = null,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - picture }
+        )
         // a TextureView, so the window's rounded corners clip the picture
         AndroidView(
             factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
             onRelease = { player.clearVideoTextureView(it) },
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = picture }
         )
-        // LIVE, once the picture is in (and "No picture" for a channel that doesn't play)
-        if (picture > 0.01f || failed) Row(
+        // LIVE, once the picture is in (a channel that doesn't play says so in its card)
+        if (picture > 0.01f && !failed && !bleed) Row(
             Modifier
                 .align(Alignment.TopStart)
                 .padding(8.dp)
@@ -177,6 +225,60 @@ internal fun OsGuidePreview(channel: IptvChannel?, active: Boolean, modifier: Mo
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.8.sp
             )
+            // (playing on with its sound: a small speaker says so)
+            if (!failed && warm) {
+                Spacer(Modifier.width(5.dp))
+                androidx.compose.material3.Icon(
+                    Icons.AutoMirrored.Rounded.VolumeUp,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.size(11.dp)
+                )
+            }
         }
+    }
+}
+
+/**
+ * A live picture that doesn't come: the channel's letters in a small tile, as the guide's rows
+ * wear them, over its [name] and "No picture right now", centred in the window or tile. The one
+ * card for it, in the guide's window, the film home's On TV window and the multiview.
+ */
+@Composable
+internal fun OsNoPicture(letters: String, name: String, modifier: Modifier = Modifier, big: Boolean = false, sub: String? = "No picture right now") {
+    androidx.compose.foundation.layout.Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+    ) {
+        val tile = RoundedCornerShape(8.dp)
+        Box(
+            Modifier
+                .size(width = if (big) 60.dp else 46.dp, height = if (big) 36.dp else 28.dp)
+                .background(Color.White.copy(alpha = 0.08f), tile)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), tile),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(letters, color = Color.White.copy(alpha = 0.86f), fontSize = if (big) 14.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Spacer(Modifier.size(if (big) 10.dp else 7.dp))
+        Text(
+            name,
+            color = Color.White.copy(alpha = 0.9f),
+            fontFamily = com.lumera.app.ui.theme.GlassFamily,
+            fontSize = if (big) 18.sp else 14.sp,
+            lineHeight = if (big) 22.sp else 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        if (sub != null) Text(
+            sub,
+            color = Color.White.copy(alpha = 0.55f),
+            fontSize = if (big) 13.sp else 11.sp,
+            lineHeight = if (big) 16.sp else 14.sp,
+            maxLines = 1
+        )
     }
 }

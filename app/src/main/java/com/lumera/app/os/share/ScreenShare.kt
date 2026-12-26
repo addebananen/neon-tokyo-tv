@@ -6,6 +6,7 @@ import android.view.Surface
 import com.lumera.app.os.NeonOs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.lumera.app.os.prefsOf
 
 /**
  * Neon Tokyo OS: screen sharing built into the box. A phone shares its screen the way it always
@@ -71,7 +72,7 @@ object ScreenShare {
     val demo = MutableStateFlow<State?>(null)
 
     fun isOn(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, true)
+        context.prefsOf(PREFS).getBoolean(KEY_ON, true)
 
     fun setOn(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply()

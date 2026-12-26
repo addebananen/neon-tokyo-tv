@@ -10,6 +10,7 @@ import java.net.URLEncoder
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
+import com.lumera.app.os.prefsOf
 /** The sky outside, as the home screen shows it. */
 enum class WeatherKind { Clear, Clouds, Fog, Drizzle, Rain, Snow, Storm }
 
@@ -54,7 +55,7 @@ internal object HomeWeather {
     /** How fresh the weather has to be before it is fetched again. */
     const val FRESH_MS = 30 * 60_000L
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.prefsOf(PREFS)
 
     /** The place picked in Settings, or null to go by the TV's time zone. */
     fun place(context: Context): WeatherPlace? =
@@ -141,10 +142,17 @@ internal object HomeWeather {
     @Volatile
     private var parsedKept: Pair<String, Forecast?>? = null
 
+    /**
+     * Whether [f] can be shown without asking for a new one. One made "later" than now is not: a
+     * box without a battery for its clock boots years back until the network tells the time, and
+     * yesterday's weather then stood for another half an hour.
+     */
+    fun fresh(f: Forecast, now: Long = System.currentTimeMillis()): Boolean = now - f.now.at in 0 until FRESH_MS
+
     /** The forecast: kept if fresh, else fetched. Null when there is no place or no network. */
     suspend fun forecast(context: Context): Forecast? {
         val kept = keptForecast(context)
-        if (kept != null && System.currentTimeMillis() - kept.now.at < FRESH_MS) return kept
+        if (kept != null && fresh(kept)) return kept
         val place = place(context) ?: zoneCity()?.let { find(it, 1).firstOrNull() } ?: return kept
         val fetched = fetch(context, place) ?: return kept
         keep(context, fetched.now)

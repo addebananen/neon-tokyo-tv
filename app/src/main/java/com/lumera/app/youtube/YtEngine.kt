@@ -476,7 +476,7 @@ object YtEngine {
 
     suspend fun suggestions(text: String): List<String> = io {
         // Cancellable: each new letter typed drops the request for the one before
-        runCatching { content.getSearchTagsObserve(text).off().awaitFirstOrNull().orEmpty() }
+        runCatching { content.getSearchTagsObserve(text).off().awaitFirstOrNull().orEmpty().distinct() }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(emptyList())
     }
 

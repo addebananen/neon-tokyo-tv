@@ -16,6 +16,9 @@ import com.lumera.app.domain.HubGroupRow
 import com.lumera.app.ui.utils.ImagePrefetcher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -167,7 +170,7 @@ class HomeViewModel @Inject constructor(
             if (current.loadedScreen != "home" || current.loadedProfileId != profileId) return@update current
             // Keep what the shown rows picked up since (more pages, filled-in posters)
             val shown = current.mixedRows.filterNot { it.id.startsWith(SmartHome.ROW_PREFIX) }.associateBy { it.id }
-            current.copy(mixedRows = withSmart(baseMixedRows.map { shown[it.id] ?: it }))
+            current.copy(mixedRows = keepToFocus(current.mixedRows, withSmart(baseMixedRows.map { shown[it.id] ?: it }), lastFocusedKeyMemory))
         }
     }
 
@@ -175,6 +178,15 @@ class HomeViewModel @Inject constructor(
     private fun refreshSmartRows(profileId: Int) {
         smartJob?.cancel()
         smartJob = viewModelScope.launch {
+            // (Neon Tokyo OS: a film asked about that came out leaves its notice now)
+            // (and one asked about for its day at home asks TMDB whether that day is known now)
+            if (com.lumera.app.os.NeonOs.active) launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    com.lumera.app.os.OsComingSoon.checkHome(context, { id ->
+                        tmdbService.ensureTmdbId(id, "movie")?.toIntOrNull()?.let { tmdbMetadataService.streamDay(it) }
+                    })
+                }
+            }
             val rows = runCatching { smartHome.build(profileId) }.getOrNull() ?: return@launch
             if (rows != smartRows) applySmartRows(profileId, rows)
         }
@@ -191,6 +203,7 @@ class HomeViewModel @Inject constructor(
         val mixedRows: List<HomeRowItem> = emptyList(),
         val rows: List<HomeRow> = emptyList(),
         val hubRows: List<HubGroupRow> = emptyList(),
+        /** What was left part way (the finished ones stay in the database). */
         val history: List<WatchHistoryEntity> = emptyList(),
         val seriesNextUp: List<com.lumera.app.data.model.SeriesNextUpEntity> = emptyList(),
         val isLoading: Boolean = true,
@@ -218,7 +231,7 @@ class HomeViewModel @Inject constructor(
     fun setLastFocusedKey(key: String?) {
         if (lastFocusedKeyMemory == key) return
         lastFocusedKeyMemory = key
-        _state.value = _state.value.copy(lastFocusedKey = key)
+        _state.update { now -> now.copy(lastFocusedKey = key) }
     }
     
     fun setRowScrollPosition(rowKey: String, position: Pair<Int, Int>) {
@@ -238,7 +251,10 @@ class HomeViewModel @Inject constructor(
 
     // Track which rows are currently loading more items to prevent duplicate fetches
     private val loadingMoreRows = mutableSetOf<String>()
-    private val metadataFallbackCache = mutableMapOf<String, MetadataFallback?>()
+    /** When a row's next page last brought nothing (elapsed realtime). */
+    private val rowEndAt = mutableMapOf<String, Long>()
+    private val metadataFallbackCache = mutableMapOf<String, MetadataFallback>()
+    private val metadataFailedAt = mutableMapOf<String, Long>()
     private val metadataRequestsInFlight = mutableSetOf<String>()
     private val hubInitialLoadCount = 100
     private val initialDashboardBatchSize = 6
@@ -247,6 +263,23 @@ class HomeViewModel @Inject constructor(
     // UI batching: per-row pending buffers and dedup tracking
     companion object {
         private const val ROW_BATCH_SIZE = 50
+        /** A title's art that could not be fetched is asked for again after this. */
+        private const val ASK_AGAIN_MS = 60_000L
+        /** A row whose next page brought nothing is asked again after this. */
+        private const val ROW_END_MS = 15_000L
+        /** A title with no trailer, or whose seasons did not come, is looked up again after this. */
+        private const val LOOK_AGAIN_MS = 15 * 60_000L
+        /** Rows older than this are fetched anew when the app comes back after a while away. */
+        private const val ROWS_FRESH_MS = 3 * 60 * 60_000L
+        /** Old rows that could not be fetched anew are asked for again at a return this much later. */
+        private const val RENEW_AGAIN_MS = 10 * 60_000L
+        /** With the old rows still on the screen, the new ones get longer to come. */
+        private const val RENEW_TIMEOUT_MS = 10_000L
+        /** Rows that didn't come are asked for again after this, then after twice as long each time. */
+        private const val LATE_FIRST_MS = 3_000L
+        private const val LATE_TRIES = 6
+        /** Without a network, how often it is looked for at the most. */
+        private const val LATE_OFFLINE_MS = 15_000L
     }
     private val pendingRowItems = mutableMapOf<String, MutableList<MetaItem>>()
     private val allFetchedRowIds = mutableMapOf<String, MutableSet<String>>()
@@ -270,6 +303,9 @@ class HomeViewModel @Inject constructor(
      */
     fun loadMoreItems(configId: String) {
         if (configId in loadingMoreRows) return // Already loading
+        // (its end reached a moment ago, or its add-on didn't answer: not asked at every step right)
+        val now = android.os.SystemClock.elapsedRealtime()
+        rowEndAt[configId]?.let { if (now - it < ROW_END_MS) return }
 
         // Find the row in the current state
         val currentRows = _state.value.rows
@@ -316,7 +352,8 @@ class HomeViewModel @Inject constructor(
                             .addAll(newUniqueItems.drop(ROW_BATCH_SIZE))
                     }
                     appendItemsToRow(configId, batch)
-                }
+                    rowEndAt.remove(configId)
+                } else rowEndAt[configId] = android.os.SystemClock.elapsedRealtime()
             } catch (_: Exception) {
                 // Silently fail - user can try scrolling again
             } finally {
@@ -353,10 +390,10 @@ class HomeViewModel @Inject constructor(
     fun invalidate() {
         pendingRowItems.clear()
         allFetchedRowIds.clear()
-        _state.value = _state.value.copy(
+        _state.update { now -> now.copy(
             loadedScreen = null,
             loadedProfileId = null
-        )
+        ) }
     }
     
     /**
@@ -406,14 +443,12 @@ class HomeViewModel @Inject constructor(
         if (item == null || !needsMetadataFallback(item)) return
         val key = "${item.type}:${item.id}"
 
-        if (metadataFallbackCache.containsKey(key)) {
-            val cachedFallback = metadataFallbackCache[key]
-            if (cachedFallback != null) {
-                applyMetadataFallbackToState(type = item.type, id = item.id, fallback = cachedFallback, sourceItem = item)
-            }
+        metadataFallbackCache[key]?.let { cached ->
+            applyMetadataFallbackToState(type = item.type, id = item.id, fallback = cached, sourceItem = item)
             return
         }
 
+        metadataFailedAt[key]?.let { if (android.os.SystemClock.elapsedRealtime() - it < ASK_AGAIN_MS) return }
         if (!metadataRequestsInFlight.add(key)) return
 
         viewModelScope.launch {
@@ -464,8 +499,12 @@ class HomeViewModel @Inject constructor(
                         }
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
-                metadataFallbackCache[key] = null
+                // (asked again after a while: one moment without the network left the title without
+                // its art for as long as the app stood behind Home, which is days)
+                metadataFailedAt[key] = android.os.SystemClock.elapsedRealtime()
             } finally {
                 metadataRequestsInFlight.remove(key)
             }
@@ -571,7 +610,8 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private val tmdbEnrichmentInFlight = mutableSetOf<String>()
+    // (added to on main, taken from by each lookup's own IO thread)
+    private val tmdbEnrichmentInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private var tmdbProfileCache: com.lumera.app.data.model.ProfileEntity? = null
 
     /**
@@ -609,7 +649,7 @@ class HomeViewModel @Inject constructor(
                     logo = enrichment.logo,
                     description = enrichment.description,
                     releaseInfo = enrichment.releaseInfo,
-                    imdbRating = enrichment.rating?.let { String.format("%.1f", it) },
+                    imdbRating = enrichment.rating?.let { String.format(java.util.Locale.US, "%.1f", it) },
                     runtime = enrichment.runtimeMinutes?.let { "${it}m" },
                     genres = enrichment.genres.ifEmpty { null }
                 )
@@ -621,6 +661,67 @@ class HomeViewModel @Inject constructor(
             } finally {
                 tmdbEnrichmentInFlight.remove(key)
             }
+        }
+    }
+
+    // Neon Tokyo OS on the box: the hero's trailer per title ("type:id" to its YouTube key), for
+    // Home's motion hero (critic film round 21: the Apple TV app's and Netflix's Home heroes move)
+    private val heroTrailerKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val heroTrailerAsked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val _heroTrailer = MutableStateFlow<Pair<String, String>?>(null)
+    val heroTrailer: StateFlow<Pair<String, String>?> = _heroTrailer
+
+    /**
+     * Whether [id] is asked for now: not when it was within the last [LOOK_AGAIN_MS]. (Asked once
+     * and never again, a title looked up while the network was away had no trailer for days.)
+     */
+    private fun askNow(asked: java.util.concurrent.ConcurrentHashMap<String, Long>, id: String): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val before = asked[id]
+        if (before != null && now - before < LOOK_AGAIN_MS) return false
+        asked[id] = now
+        return true
+    }
+
+    fun requestHeroTrailer(item: MetaItem?) {
+        if (!com.lumera.app.BuildConfig.NEON_OS || item == null) return
+        val id = "${item.type}:${item.id}"
+        heroTrailerKeys[id]?.let { _heroTrailer.value = id to it; return }
+        if (!askNow(heroTrailerAsked, id)) return
+        val language = tmdbProfileCache?.tmdbLanguage?.ifBlank { null } ?: "en"
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val mediaType = tmdbService.normalizeMediaType(item.type)
+                val tmdbId = tmdbService.ensureTmdbId(item.id, mediaType) ?: return@launch
+                val key = tmdbMetadataService.fetchBestTrailerKey(tmdbId, mediaType, language)?.key?.takeIf { it.isNotBlank() } ?: return@launch
+                heroTrailerKeys[id] = key
+                _heroTrailer.value = id to key
+            }.onFailure { Log.w("HomeViewModel", "hero trailer for ${item.id}: ${it.message}") }
+        }
+    }
+
+    // Neon Tokyo OS: a series' seasons for Home's facts line, for a catalog's series that comes
+    // without its episodes ("Series · Drama · 2026" said nothing of its size, critic film round 22)
+    private val osSeasonsAsked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    // (and a title's age rating, the box the title page shows: the hero left it out, critic film
+    // round 24; TMDB's enrichment is cached, so the page asks no second time)
+    fun ensureOsSeasons(item: MetaItem?) {
+        if (!com.lumera.app.os.NeonOs.active || item == null || (item.type != "series" && item.type != "movie")) return
+        val needSeasons = item.type == "series" && item.videos.isNullOrEmpty() && !OsHomeSeasons.known.containsKey(item.id)
+        if (!needSeasons && OsHomeSeasons.ages.containsKey(item.id)) return
+        if (!askNow(osSeasonsAsked, item.id)) return
+        val language = tmdbProfileCache?.tmdbLanguage?.ifBlank { null } ?: "en"
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val mediaType = tmdbService.normalizeMediaType(item.type)
+                val tmdbId = tmdbService.ensureTmdbId(item.id, mediaType) ?: return@launch
+                val enrichment = tmdbMetadataService.fetchEnrichment(tmdbId, mediaType, language) ?: return@launch
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    if (needSeasons) enrichment.seasons?.let { OsHomeSeasons.known[item.id] = it }
+                    OsHomeSeasons.ages[item.id] = enrichment.ageRating?.trim().orEmpty()
+                }
+            }.onFailure { Log.w("HomeViewModel", "seasons for ${item.id}: ${it.message}") }
         }
     }
 
@@ -647,25 +748,28 @@ class HomeViewModel @Inject constructor(
                     runtime = fallback.runtime ?: meta.runtime,
                     genres = fallback.genres ?: meta.genres
                 )
-                if (updated != meta) rowsChanged = true
-                return updated
+                return if (updated != meta) updated.also { rowsChanged = true } else meta
+            }
+
+            // (null where no title of the list changed: that row stays the very row it was. One title
+            // found used to copy every row after its own too, and all of them composed again)
+            fun patchedOrNull(items: List<MetaItem>): List<MetaItem>? {
+                if (items.none { it.id == id && it.type == type }) return null
+                val patched = items.map { overwriteMeta(it) }
+                return patched.takeIf { it.indices.any { i -> it[i] !== items[i] } }
             }
 
             val updatedRows = current.rows.map { row ->
-                val patched = row.items.map { overwriteMeta(it) }
-                if (rowsChanged) row.copy(items = patched) else row
+                patchedOrNull(row.items)?.let { row.copy(items = it) } ?: row
             }
 
             val updatedMixedRows = current.mixedRows.map { rowItem ->
-                if (rowItem is CategoryRow) {
-                    val patched = rowItem.items.map { overwriteMeta(it) }
-                    if (rowsChanged) rowItem.copy(items = patched) else rowItem
-                } else rowItem
+                if (rowItem is CategoryRow) patchedOrNull(rowItem.items)?.let { rowItem.copy(items = it) } ?: rowItem
+                else rowItem
             }
 
             val updatedHeroRow = current.heroRow?.let { hero ->
-                val patched = hero.items.map { overwriteMeta(it) }
-                if (rowsChanged) hero.copy(items = patched) else hero
+                patchedOrNull(hero.items)?.let { hero.copy(items = it) } ?: hero
             }
 
             // Always store enriched preview in enrichedMeta so continue watching
@@ -695,20 +799,84 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun loadScreen(screenName: String, currentProfile: com.lumera.app.data.model.ProfileEntity?) {
+    /** When the profile last watched anything, finished ones too (the smart rows are as old as this). */
+    private var lastWatchedAt = 0L
+
+    /** When the rows on the screen were asked for (elapsed realtime). */
+    private var rowsAt = 0L
+    /** When rows grown old were last asked for anew without all of them coming. */
+    private var renewFailedAt = 0L
+
+    /**
+     * The app came back from a while behind Home or asleep, and its rows are hours old: the box
+     * keeps the app for days, and its catalogs were those of the day it was first opened. Only
+     * then, so a long film watched here still comes back to its row; and only with the internet
+     * there (a box just woken may still be finding it): old rows are better than none.
+     */
+    private fun rowsOld(): Boolean =
+        com.lumera.app.ui.AppAway.backAt > rowsAt && android.os.SystemClock.elapsedRealtime() - rowsAt > ROWS_FRESH_MS &&
+            (renewFailedAt == 0L || android.os.SystemClock.elapsedRealtime() - renewFailedAt > RENEW_AGAIN_MS) && com.lumera.app.data.Online.answered(context)
+
+    /**
+     * The app is back after a while away, on a page of rows: [loadScreen] looks at their age and at
+     * tonight's episodes. The page itself is not made again (it was, at every such return, however
+     * fresh its rows, with the focus back at its top).
+     */
+    fun cameBack(screenName: String, currentProfile: com.lumera.app.data.model.ProfileEntity?) {
+        val now = _state.value
+        if (now.loadedScreen == screenName && now.loadedProfileId == currentProfile?.id && now.rows.isNotEmpty()) loadScreen(screenName, currentProfile, returned = true)
+    }
+
+    /**
+     * The rows whose catalogs didn't answer in time are asked for again and slot in where they
+     * belong. The first ones get two seconds and a half, so the page opens quickly, and a box just
+     * switched on may have no network yet: such rows were missing until another tab was opened.
+     * Runs within the page's own loading, so another tab or profile ends it.
+     */
+    private suspend fun bringLateRows(screenName: String, profileId: Int?, append: (List<HomeRow>) -> Unit) {
+        var wait = LATE_FIRST_MS
+        var asked = 0
+        var away = !connected()
+        while (asked < LATE_TRIES) {
+            kotlinx.coroutines.delay(wait)
+            if (!connected()) {
+                away = true
+                wait = (wait * 2).coerceAtMost(LATE_OFFLINE_MS)
+                continue
+            }
+            if (away) {
+                away = false
+                asked = 0
+                wait = LATE_FIRST_MS
+                // (the rows made from what the profile watches were made without the network too)
+                if (screenName == "home" && profileId != null) refreshSmartRows(profileId)
+            } else wait *= 2
+            val missing = repository.dashboardRowIds(screenName) - _state.value.rows.mapTo(HashSet()) { it.configId }
+            if (missing.isEmpty()) return
+            asked++
+            val late = repository.getDashboardRows(screen = screenName, only = missing)
+            Log.i("HomeRows", "$screenName: ${late.size} of ${missing.size} rows came late (try $asked)")
+            append(late)
+        }
+    }
+
+    private fun connected(): Boolean = com.lumera.app.data.Online.connected(context)
+
+    fun loadScreen(screenName: String, currentProfile: com.lumera.app.data.model.ProfileEntity?, returned: Boolean = false) {
         val currentProfileId = currentProfile?.id
         // ... (existing code)
         // Skip reload if this screen is already loaded with data
+        val old = rowsOld()
         if (
             _state.value.loadedScreen == screenName &&
             _state.value.loadedProfileId == currentProfileId &&
             _state.value.rows.isNotEmpty() &&
+            !old &&
             (screenName != "home" || loadedSmartVersion == smartHome.version.value)
         ) {
-            isRestoringPosition = true
+            if (!returned) isRestoringPosition = true
             // Tonight's episodes move on with the clock: rebuild stale smart rows quietly
-            val historyStamp = _state.value.history.maxOfOrNull { it.lastWatched } ?: 0L
-            if (screenName == "home" && currentProfileId != null && smartHome.cached(currentProfileId, historyStamp) == null) {
+            if (screenName == "home" && currentProfileId != null && smartHome.cached(currentProfileId, lastWatchedAt) == null) {
                 refreshSmartRows(currentProfileId)
             }
             return
@@ -716,7 +884,17 @@ class HomeViewModel @Inject constructor(
 
         loadJob?.cancel()
         smartJob?.cancel()
-        baseMixedRows = emptyList()
+        // Rows of this very page, grown old: they stay until the new ones are here (with its add-ons
+        // out of reach the page stood empty, where it had yesterday's rows)
+        val shown = _state.value
+        val renew = old && shown.loadedScreen == screenName && shown.loadedProfileId == currentProfileId && shown.rows.isNotEmpty() &&
+            (screenName != "home" || loadedSmartVersion == smartHome.version.value)
+        val keptSmart = smartRows
+        val renewFrom = lastFocusedKeyMemory
+        if (!renew) {
+            rowsAt = android.os.SystemClock.elapsedRealtime()
+            baseMixedRows = emptyList()
+        }
         val smartProfileId: Int? = if (screenName == "home") currentProfileId else null
         loadedSmartVersion = smartHome.version.value
         val cachedSmart = smartProfileId?.let { smartHome.cached(it) }
@@ -727,52 +905,60 @@ class HomeViewModel @Inject constructor(
                 async { runCatching { smartHome.build(smartProfileId) }.getOrNull() }
             } else null
             // Clear 'rows' immediately so the UI doesn't show "Ghost Data" from the previous tab
-            pendingRowItems.clear()
-            allFetchedRowIds.clear()
-            _state.value = _state.value.copy(
-                isLoading = true,
-                mixedRows = emptyList(),
-                rows = emptyList(),
-                hubRows = emptyList(),
-                lastFocusedKey = null,  // Reset focus when loading new screen
-                rowScrollPositions = emptyMap(),  // Reset scroll positions for new screen
-                verticalScrollPosition = Pair(0, 0),  // Reset vertical scroll for new screen
-                loadedProfileId = null,
-                enrichedMeta = emptyMap(),
-                tmdbEnrichedIds = emptySet(),
-                tmdbEnabled = currentProfile?.tmdbEnabled == true
-            )
-            tmdbEnrichmentInFlight.clear()
-            lastFocusedKeyMemory = null
-            rowScrollPositionsMemory.clear()
-            verticalScrollPositionMemory = Pair(0, 0)
-            hadHistoryWhenPositionSaved = false
-            isRestoringPosition = false
+            fun clear() {
+                pendingRowItems.clear()
+                allFetchedRowIds.clear()
+                rowEndAt.clear()
+                _state.update { now -> now.copy(
+                    isLoading = true,
+                    mixedRows = emptyList(),
+                    rows = emptyList(),
+                    hubRows = emptyList(),
+                    lastFocusedKey = null,  // Reset focus when loading new screen
+                    rowScrollPositions = emptyMap(),  // Reset scroll positions for new screen
+                    verticalScrollPosition = Pair(0, 0),  // Reset vertical scroll for new screen
+                    loadedProfileId = null,
+                    enrichedMeta = emptyMap(),
+                    tmdbEnrichedIds = emptySet(),
+                    tmdbEnabled = currentProfile?.tmdbEnabled == true
+                ) }
+                tmdbEnrichmentInFlight.clear()
+                lastFocusedKeyMemory = null
+                rowScrollPositionsMemory.clear()
+                verticalScrollPositionMemory = Pair(0, 0)
+                hadHistoryWhenPositionSaved = false
+                isRestoringPosition = false
+            }
+            if (!renew) clear()
 
             // Load History + Series Next Up only for Home
             if (screenName == "home") {
                 launch {
-                    dao.getWatchHistory().collect { history ->
+                    dao.getUnfinishedHistory().distinctUntilChanged().collect { history ->
                         _state.update { it.copy(history = history) }
                     }
                 }
+                launch { dao.getLastWatchedAt().collect { lastWatchedAt = it ?: 0L } }
                 launch {
-                    dao.getActiveSeriesNextUp().collect { nextUp ->
+                    dao.getActiveSeriesNextUp().distinctUntilChanged().collect { nextUp ->
                         _state.update { it.copy(seriesNextUp = nextUp) }
                     }
                 }
             } else {
-                _state.value = _state.value.copy(history = emptyList(), seriesNextUp = emptyList())
+                lastWatchedAt = 0L
+                _state.update { now -> now.copy(history = emptyList(), seriesNextUp = emptyList()) }
             }
 
             // Load watched IDs for all tabs (watched indicator on posters)
             launch {
-                dao.getWatchedIds().collect { ids ->
-                    // Extract canonical series ID from episode IDs (tt123:1:3 → tt123)
-                    val canonicalIds = ids.map { id ->
+                // Extract canonical series ID from episode IDs (tt123:1:3 → tt123). Off main: the whole
+                // history comes again with every place saved, each ten seconds of a film
+                dao.getWatchedIds().distinctUntilChanged().map { ids ->
+                    ids.mapTo(HashSet<String>()) { id ->
                         val parts = id.split(":")
                         if (parts.size >= 3) parts.first() else id
-                    }.toSet()
+                    }
+                }.distinctUntilChanged().flowOn(Dispatchers.Default).collect { canonicalIds ->
                     _state.update { it.copy(watchedIds = canonicalIds) }
                 }
             }
@@ -784,13 +970,24 @@ class HomeViewModel @Inject constructor(
                         screen = screenName,
                         skipConfigs = 0,
                         maxConfigs = initialDashboardBatchSize,
-                        catalogTimeoutMs = initialDashboardTimeoutMs
+                        catalogTimeoutMs = if (renew) RENEW_TIMEOUT_MS else initialDashboardTimeoutMs
                     )
                 }
                 val hubRowsDeferred = async { repository.getHubRows(screenName) }
 
                 val initialRows = initialRowsDeferred.await()
                 val hubRows = hubRowsDeferred.await()
+
+                if (renew) {
+                    // (half of them gone: the page stays as it is)
+                    if (initialRows.size * 2 <= minOf(shown.rows.size, initialDashboardBatchSize)) {
+                        Log.i("HomeRows", "$screenName: the old rows stay (${initialRows.size} new came)")
+                        renewFailedAt = android.os.SystemClock.elapsedRealtime()
+                        val smart = smartDeferred?.await()
+                        if (smart != null) applySmartRows(currentProfileId, smart) else if (cachedSmart == null) smartRows = keptSmart
+                        return@launch
+                    }
+                }
 
                 // Fetch HERO row separately (even if hidden in dashboard).
                 val tabEnum = DashboardTab.fromString(screenName)
@@ -807,14 +1004,31 @@ class HomeViewModel @Inject constructor(
                 // Prefetch first visible images BEFORE updating state.
                 prefetchFirstVisibleImages(initialRows)
 
-                val initialMixedList = (hubRows + initialRows.map { CategoryRow.fromHomeRow(it) })
-                    .sortedBy { it.order }
-                baseMixedRows = initialMixedList
-
                 // Give the smart rows a moment so the page doesn't shift right after it opens
                 if (smartDeferred != null) {
                     kotlinx.coroutines.withTimeoutOrNull(1_200) { smartDeferred.await() }?.let { smartRows = it }
                 }
+
+                if (renew) {
+                    // (the viewer is among the old rows by now: they stay until the next return)
+                    if (lastFocusedKeyMemory != renewFrom) {
+                        Log.i("HomeRows", "$screenName: the old rows stay, somebody is choosing among them")
+                        renewFailedAt = android.os.SystemClock.elapsedRealtime()
+                        smartDeferred?.await()?.let { smartRows = it }
+                        applySmartRows(currentProfileId, smartRows.takeUnless { it.isEmpty } ?: keptSmart)
+                        return@launch
+                    }
+                    Log.i("HomeRows", "$screenName: new rows in the old ones' place")
+                    renewFailedAt = 0L
+                    rowsAt = android.os.SystemClock.elapsedRealtime()
+                    clear()
+                    // (a few frames with nothing: the page lets its focus go and takes it anew)
+                    kotlinx.coroutines.delay(48)
+                }
+
+                val initialMixedList = (hubRows + initialRows.map { CategoryRow.fromHomeRow(it) })
+                    .sortedBy { it.order }
+                baseMixedRows = initialMixedList
 
                 // Cache profile for TMDB enrichment (called per-item as they become visible)
                 tmdbProfileCache = currentProfile
@@ -843,19 +1057,14 @@ class HomeViewModel @Inject constructor(
                 }
 
                 // Stage 2: Load remaining categories in the background and append.
-                launch {
-                    val remainingRows = repository.getDashboardRows(
-                        screen = screenName,
-                        skipConfigs = initialDashboardBatchSize
-                    )
-                    if (remainingRows.isEmpty()) return@launch
-
+                fun append(more: List<HomeRow>) {
+                    if (more.isEmpty()) return
                     _state.update { currentState ->
                         if (currentState.loadedScreen != screenName || currentState.loadedProfileId != currentProfileId) {
                             return@update currentState
                         }
 
-                        val allRows = (currentState.rows + remainingRows)
+                        val allRows = (currentState.rows + more)
                             .distinctBy { it.configId }
                             .sortedBy { it.order }
 
@@ -869,14 +1078,24 @@ class HomeViewModel @Inject constructor(
                             .sortedBy { it.order }
                         baseMixedRows = mixedList
 
+                        // (what the shown rows picked up since is kept: more pages, filled-in posters)
+                        val shown = currentState.mixedRows.filterNot { it.id.startsWith(SmartHome.ROW_PREFIX) }.associateBy { it.id }
                         currentState.copy(
-                            mixedRows = withSmart(mixedList),
+                            mixedRows = keepToFocus(currentState.mixedRows, withSmart(mixedList.map { shown[it.id] ?: it }), lastFocusedKeyMemory),
                             rows = allRows,
                             heroRow = resolvedHeroRow
                         )
                     }
                 }
+                launch {
+                    append(repository.getDashboardRows(screen = screenName, skipConfigs = initialDashboardBatchSize))
+                    bringLateRows(screenName, currentProfileId, ::append)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // (another tab or profile is loading by now: its "loading" is not this one's to end)
+                throw e
             } catch (e: Exception) {
+                if (renew) { renewFailedAt = android.os.SystemClock.elapsedRealtime(); smartRows = keptSmart }
                 _state.update { it.copy(isLoading = false) }
             }
         }
@@ -925,4 +1144,40 @@ class HomeViewModel @Inject constructor(
             }
         }
     }
+}
+
+/** Neon Tokyo OS: series' season counts from TMDB, by id, for Home's facts line. */
+internal object OsHomeSeasons {
+    val known = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+
+    /** Titles' age ratings by id ("PG-13"; blank when TMDB has none for the title). */
+    val ages = androidx.compose.runtime.mutableStateMapOf<String, String>()
+}
+
+/**
+ * [next], the page with rows that came later slotted in, but with everything down to the row in
+ * focus as it is [shown]: a row that belongs higher up goes in right under it. A card's key holds
+ * its row's place, so a row put in above it took the card in focus away with its focus.
+ */
+internal fun keepToFocus(shown: List<HomeRowItem>, next: List<HomeRowItem>, focusKey: String?): List<HomeRowItem> {
+    val at = when {
+        focusKey == null -> -1
+        focusKey.startsWith("hub_") -> shown.indexOfFirst { it is HubGroupRow && focusKey.startsWith("hub_${it.id}_") }
+        // ("3_tt123_7": the fourth row; Continue watching is "-1_", the big picture "hero_", both above every row)
+        else -> focusKey.substringBefore('_').toIntOrNull() ?: -1
+    }
+    if (at !in shown.indices) return next
+    val fresh = next.associateBy { it.id }
+    val head = shown.take(at + 1).mapIndexed { i, row ->
+        val new = fresh[row.id] ?: return@mapIndexed row
+        // (the row in focus takes its new titles only if the card in focus stays where it is)
+        if (i == at && row is CategoryRow && new is CategoryRow) {
+            val card = focusKey.orEmpty().substringAfter('_')
+            val place = card.substringAfterLast('_').toIntOrNull() ?: -1
+            if (new.items.getOrNull(place)?.id != card.substringBeforeLast('_')) return@mapIndexed row
+        }
+        new
+    }
+    val there = head.mapTo(HashSet()) { it.id }
+    return head + next.filterNot { it.id in there }
 }

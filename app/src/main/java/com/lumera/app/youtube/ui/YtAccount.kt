@@ -254,8 +254,9 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
             else SettingRow(osEn("Logga ut", "Sign out"), account.email, onClick = out)
         }
 
-        // Neon Tokyo OS: the YouTube app on a phone plays here (Cast, or linked with the TV code)
-        if (com.lumera.app.os.NeonOs.active && !guest && on(AccountPart.Phone)) {
+        // Neon Tokyo OS: the YouTube app on a phone plays here (Cast, or linked with the TV code).
+        // The box's own DIAL/Cast receiver: the TCL has Google's own Cast built in.
+        if (com.lumera.app.os.NeonOs.box && !guest && on(AccountPart.Phone)) {
             item {
                 val on = com.lumera.app.youtube.YtCast.isOn(context).also { rev }
                 ToggleRow(osEn("Syns under Casta i YouTube-appen", "Show up under Cast in the YouTube app"), osEn("Mobiler på samma wifi väljer boxen som en TV", "Phones on the same Wi-Fi pick the box like a TV"), on) {

@@ -23,7 +23,11 @@ data class TmdbEnrichment(
     val countries: List<String>?,
     val language: String?,
     val collectionId: Int?,
-    val collectionName: String?
+    val collectionName: String?,
+    /** A series' seasons as TMDB counts them; null for a film. */
+    val seasons: Int? = null,
+    /** Neon Tokyo OS: more of the title's wide pictures, the ones with no words on them first. */
+    val stills: List<String> = emptyList()
 )
 
 /**
@@ -71,7 +75,9 @@ data class TmdbMetaPreview(
     /** How many have rated it (a person's best-known work first on their page); 0 when unknown. */
     val votes: Int = 0,
     /** On a person's page: who they played in it, or their job on it ("Paul Atreides", "Director"). */
-    val role: String? = null
+    val role: String? = null,
+    /** Its whole first day ("2026-12-18"), where the row needs to know if it is out yet. */
+    val releaseDate: String? = null
 )
 
 /**
@@ -134,4 +140,14 @@ data class TmdbVideoInfo(
     val publishedAt: String? = null,
     /** Put out by the studio itself. */
     val official: Boolean = false
+)
+
+/** A guide programme found as a film or series: what its page opens with. */
+data class TmdbTitleHit(
+    val tmdbId: Int,
+    /** "movie" or "series", as the app's pages take it. */
+    val type: String,
+    val name: String,
+    val poster: String?,
+    val background: String?
 )

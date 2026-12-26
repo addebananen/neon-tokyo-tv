@@ -31,7 +31,7 @@ object LyricsFinder {
     }
 
     private val http: OkHttpClient by lazy {
-        OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+        com.lumera.app.os.OsNet.builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
     }
 
     /** The words for [video] (with the title and artist the player shows), or null when none are found. */

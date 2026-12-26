@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -239,8 +240,11 @@ fun HomeScreen(
                     onFocusChange = { viewModel.setLastFocusedKey(it) },
                     onScrollPositionChange = { key, pos -> viewModel.setRowScrollPosition(key, pos) },
                     onVerticalScrollChange = { viewModel.setVerticalScrollPosition(it, hasInProgressHistory) },
-                    onPreviewItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it) },
-                    isLandscapeContinueWatching = isLandscapeContinueWatching
+                    onPreviewItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it); viewModel.ensureOsSeasons(it) },
+                    isLandscapeContinueWatching = isLandscapeContinueWatching,
+                    heroTrailer = viewModel.heroTrailer.collectAsState().value,
+                    onHeroRest = { viewModel.requestHeroTrailer(it) },
+                    showOnTvNow = com.lumera.app.os.NeonOs.active && tab == DashboardTab.HOME
                 )
             } else {
                 val heroConfig = currentProfile?.heroFor(tab) ?: HeroConfig(null, 10, 0)
@@ -274,7 +278,7 @@ fun HomeScreen(
                     onFocusChange = { viewModel.setLastFocusedKey(it) },
                     onScrollPositionChange = { key, pos -> viewModel.setRowScrollPosition(key, pos) },
                     onVerticalScrollChange = { viewModel.setVerticalScrollPosition(it, hasInProgressHistory) },
-                    onHeroItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it) },
+                    onHeroItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it); viewModel.ensureOsSeasons(it) },
                     isLandscapeContinueWatching = isLandscapeContinueWatching
                 )
             }
@@ -318,9 +322,48 @@ fun CinematicLayout(
     onScrollPositionChange: (String, Pair<Int, Int>) -> Unit,
     onVerticalScrollChange: (Pair<Int, Int>) -> Unit,
     onPreviewItemVisible: (MetaItem) -> Unit,
-    isLandscapeContinueWatching: Boolean = false
+    isLandscapeContinueWatching: Boolean = false,
+    /** Neon Tokyo OS on the box: the hero's trailer ("type:id" to its YouTube key), once fetched. */
+    heroTrailer: Pair<String, String>? = null,
+    /** The hero has settled on a title: fetch its trailer. */
+    onHeroRest: (MetaItem) -> Unit = {},
+    /** Neon Tokyo OS, the film home: the "On TV now" row after the first row. */
+    showOnTvNow: Boolean = false
 ) {
     var instantFocusItem by remember { mutableStateOf<MetaItem?>(null) }
+    // Neon Tokyo OS: what is on now across the household's channels, read from the box as the
+    // title pages read it; loaded a moment after Home has settled, never before its first rows
+    val liveState by com.lumera.app.livetv.LiveTv.state.collectAsState()
+    val liveGuide by com.lumera.app.livetv.LiveTv.guide.collectAsState()
+    var liveNow by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    if (showOnTvNow) {
+        val liveContext = LocalContext.current
+        LaunchedEffect(Unit) {
+            delay(2_500)
+            if (com.lumera.app.livetv.LiveTv.state.value !is com.lumera.app.livetv.LiveTv.State.Ready && com.lumera.app.livetv.LiveTv.source(liveContext) != null) {
+                runCatching { com.lumera.app.livetv.LiveTv.load(liveContext) }
+            }
+        }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(30_000)
+                liveNow = System.currentTimeMillis()
+            }
+        }
+    }
+    val onTvNow = remember(showOnTvNow, liveState, liveGuide, liveNow / 60_000L) {
+        if (!showOnTvNow) emptyList() else {
+            val channels = when (val l = liveState) {
+                is com.lumera.app.livetv.LiveTv.State.Ready -> l.channels
+                is com.lumera.app.livetv.LiveTv.State.Failed -> l.channels
+                else -> emptyList()
+            }
+            if (channels.isEmpty() || liveGuide.isEmpty()) emptyList()
+            else osOnTvNow(channels, liveGuide, System.currentTimeMillis())
+        }
+    }
+    // (every key pressed on Home: the motion hero waits for a rest after the last one)
+    val osHomeKeys = remember { mutableIntStateOf(0) }
     var displayedItem by remember { mutableStateOf<MetaItem?>(null) }
     // Folder card in focus: the hero shows the folder instead of a title
     var focusedHub by remember { mutableStateOf<FocusedHub?>(null) }
@@ -449,7 +492,12 @@ fun CinematicLayout(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().then(
+        if (com.lumera.app.BuildConfig.NEON_OS) Modifier.onPreviewKeyEvent { e ->
+            if (e.type == KeyEventType.KeyDown) osHomeKeys.intValue++
+            false
+        } else Modifier
+    )) {
         // Only show background when TMDB enrichment is done (or disabled) to prevent flash
         val bgItem = if (!state.tmdbEnabled || renderedPreviewItem == null ||
             state.tmdbEnrichedIds.contains("${renderedPreviewItem.type}:${renderedPreviewItem.id}")) {
@@ -469,11 +517,28 @@ fun CinematicLayout(
                 focusedHub = null
             }
         }
-        CinematicBackground(backdropShown)
-        Crossfade(targetState = focusedHub?.let { it.title to it.serviceCode }, animationSpec = tween(400), label = "HubGlow") { hub ->
+        // Neon Tokyo OS on the box: a few seconds' rest on a title and its trailer plays silent where
+        // its backdrop is, as the Apple TV app's and Netflix's heroes do (critic film round 21);
+        // any key takes it away, a folder in focus never has one
+        val shownId = backdropShown?.let { "${it.type}:${it.id}" }
+        if (com.lumera.app.BuildConfig.NEON_OS) LaunchedEffect(shownId) {
+            val item = backdropShown ?: return@LaunchedEffect
+            delay(1_500)
+            onHeroRest(item)
+        }
+        val heroKey = heroTrailer?.takeIf { com.lumera.app.BuildConfig.NEON_OS && it.first == shownId && focusedHub == null }?.second
+        // (On TV now in focus: no film's picture behind a live programme, the last poster held
+        // under it showed through the channel's night, CI run 668)
+        CinematicBackground(if (focusedHub?.rowId == OsOnTvFocus.ROW_ID) null else backdropShown, motion = if (heroKey == null) null else { m ->
+            com.lumera.app.ui.details.OsHeroMotion(heroKey, active = true, keys = osHomeKeys, modifier = m)
+        })
+        Crossfade(targetState = focusedHub?.let { Triple(it.title, it.serviceCode, it.rowId) }, animationSpec = tween(400), label = "HubGlow") { hub ->
             val serviceCode = hub?.second
+            val live = OsOnTvFocus.live
             when {
                 hub == null -> Unit
+                // ("On TV now": the channel's logo on the night, not the last film's still)
+                hub.third == OsOnTvFocus.ROW_ID && live != null -> OsOnTvBackdrop(live)
                 // A streaming service or genre shows its own scene, other folders a glow in their colour
                 serviceCode != null -> ServiceHeroArt(serviceCode)
                 else -> HubHeroGlow(hub.first)
@@ -520,6 +585,8 @@ fun CinematicLayout(
                                         modifier = Modifier
                                             .widthIn(max = 500.dp)
                                             .heightIn(max = 90.dp),
+                                        // (OS: every logo as large to the eye, critic film round 22)
+                                        fit = if (com.lumera.app.os.NeonOs.active) HeroLogoFit else null,
                                         fallback = {
                                             NeonText(
                                                 text = item.name,
@@ -579,7 +646,7 @@ fun CinematicLayout(
                     label = "HubInfo",
                     modifier = Modifier.offset(x = -NeonGlowRoom)
                 ) { hub ->
-                    if (hub != null) {
+                    if (hub != null && hub.rowId != OsOnTvFocus.ROW_ID) {
                         HubHero(
                             title = hub.title,
                             rowTitle = hub.rowTitle,
@@ -587,6 +654,19 @@ fun CinematicLayout(
                             modifier = Modifier.padding(horizontal = NeonGlowRoom)
                         )
                     }
+                }
+                // Neon Tokyo OS: "On TV now" in focus, the programme it shows (its own layer, on
+                // the focus alone: inside the folder words' AnimatedContent it never showed, CI
+                // run 663)
+                val liveHero = OsOnTvFocus.live?.takeIf { focusedHub?.rowId == OsOnTvFocus.ROW_ID }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = liveHero != null,
+                    enter = fadeIn(tween(320, delayMillis = 120)),
+                    exit = fadeOut(tween(150)),
+                    modifier = Modifier.offset(x = -NeonGlowRoom)
+                ) {
+                    val shownLive = liveHero ?: OsOnTvFocus.live
+                    if (shownLive != null) OsOnTvHero(shownLive, liveNow, modifier = Modifier.padding(horizontal = NeonGlowRoom))
                 }
             }
 
@@ -626,93 +706,7 @@ fun CinematicLayout(
                         verticalListState.scrollToItem(idx, off)
                     }
 
-                    LazyColumn(
-                        state = verticalListState,
-                        modifier = Modifier
-                            .fillMaxSize() // Focus managed by items
-                            // Neon Tokyo OS: the foot of a row scrolled up under the hero melts away
-                            // rather than showing as a strip of poster edges under the words. Only the
-                            // list's top edge: the row in focus sits just under it, and its heading
-                            // (some 17 dp down) stays whole
-                            // (8 dp, the list's own top room and a little: over 15 dp it caught the
-                            // tops of the focused row's heading, critic film round 12)
-                            .osTopFade(8.dp, clear = 0f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 }
-                            // ...and the next row's heading at the frame's foot melts into it, a hint of
-                            // more below rather than a bare heading under the title-safe line (critic
-                            // film round 18)
-                            .osBottomFade(40.dp) { verticalListState.canScrollForward },
-                        contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
-                        // (Neon Tokyo OS: some 28 dp between the poster in focus and the next row's
-                        // heading; at -12 the heading sat 4 dp under the lifted poster, critic round 2)
-                        verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 6.dp else (-12).dp)
-                    ) {
-                        if (historyItems.isNotEmpty()) {
-                            item(key = "history_header", contentType = "row") {
-                                // Reset scroll position when focus was redirected (cleared item removed)
-                                val savedPosition = if (historyFocusRedirected) Pair(0, 0)
-                                    else rowScrollPositions["history"] ?: Pair(0, 0)
-                                val historyRowState = com.lumera.app.ui.motion.rememberRowState(
-                                    initialFirstVisibleItemIndex = savedPosition.first,
-                                    initialFirstVisibleItemScrollOffset = savedPosition.second
-                                )
-
-                                PersistLazyListPosition(
-                                    listState = historyRowState,
-                                    key = "cinematic_history",
-                                    minOffsetDeltaPx = 36,
-                                    onPositionChanged = { onScrollPositionChange("history", it) }
-                                )
-
-                                InfiniteLoopRow(
-                                    startPadding = startPadding,
-                                    isTopNav = isTopNav,
-                                    rowIndex = -1,
-                                    title = "Continue Watching",
-                                    items = historyItems,
-                                    onMovieClick = onMovieClick,
-                                    onViewMore = { onViewMore("Continue Watching", historyItems, "") },
-                                    onFocused = remember(wrappedOnFocusChange) {
-                                        { item: MetaItem?, key: String ->
-                                            updatePreviewItem(item)
-                                            OsTitleMenu.focusedContinues = true
-                                            wrappedOnFocusChange(key)
-                                        }
-                                    },
-                                    entryRequester = entryRequester,
-                                    drawerRequester = drawerRequester,
-                                    locallyFocusedItemId = if (effectiveLastFocusedKey?.startsWith("-1_") == true) effectiveLastFocusedKey else null,
-                                    isGlobalFocusPresent = effectiveLastFocusedKey != null,
-                                    isFirstRow = true,
-                                    isInfiniteLoopEnabled = false,
-                                    visibleItemCount = 15,
-                                    isInfiniteScrollingEnabled = true,
-                                    externalListState = historyRowState,
-                                    upKeyDebouncer = upKeyDebouncer,
-                                    repeatGate = dpadRepeatGate,
-                                    isLandscapeCards = isLandscapeContinueWatching,
-                                    enrichedItems = state.enrichedMeta,
-                                    rowHeight = if (isLandscapeContinueWatching) 140.dp else 210.dp
-                                )
-                            }
-                        }
-
-                        itemsIndexed(
-                            items = state.mixedRows,
-                            key = { _, item -> 
-                                when(item) {
-                                    is HubGroupRow -> "hub_row_${item.id}"
-                                    is CategoryRow -> "row_${item.id}"
-                                    else -> "unknown_${item.id}"
-                                }
-                            },
-                            contentType = { _, item -> 
-                                when(item) {
-                                    is HubGroupRow -> "hub_row"
-                                    is CategoryRow -> "row"
-                                    else -> "unknown"
-                                }
-                            }
-                        ) { index, item ->
+                    val mixedRow: @Composable (Int, HomeRowItem) -> Unit = { index, item ->
                             when (item) {
                                 is HubGroupRow -> {
 
@@ -787,7 +781,9 @@ fun CinematicLayout(
                                     // Lazy pagination: load more items when scrolling near the end
                                     // Use snapshotFlow to avoid reading layoutInfo during composition
                                     val itemId = item.id
-                                    val itemSize = item.items.size
+                                    // (the size as it is now: the first page's, kept, asked for another page
+                                    // at every step right once one had come)
+                                    val itemSize by rememberUpdatedState(item.items.size)
                                     LaunchedEffect(rowListState, itemId) {
                                         snapshotFlow {
                                             rowListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -829,6 +825,131 @@ fun CinematicLayout(
                                     )
                                 }
                             }
+                        }
+
+                    LazyColumn(
+                        state = verticalListState,
+                        modifier = Modifier
+                            .fillMaxSize() // Focus managed by items
+                            // Neon Tokyo OS: the foot of a row scrolled up under the hero melts away
+                            // rather than showing as a strip of poster edges under the words. Only the
+                            // list's top edge: the row in focus sits just under it, and its heading
+                            // (some 17 dp down) stays whole
+                            // (8 dp, the list's own top room and a little: over 15 dp it caught the
+                            // tops of the focused row's heading, critic film round 12)
+                            .osTopFade(8.dp, clear = 0f) { verticalListState.firstVisibleItemIndex > 0 || verticalListState.firstVisibleItemScrollOffset > 0 }
+                            // ...and the next row's heading at the frame's foot melts into it, a hint of
+                            // more below rather than a bare heading under the title-safe line (critic
+                            // film round 18)
+                            .osBottomFade(40.dp) { verticalListState.canScrollForward },
+                        contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
+                        // (Neon Tokyo OS: some 28 dp between the poster in focus and the next row's
+                        // heading; at -12 the heading sat 4 dp under the lifted poster, critic round 2)
+                        verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 6.dp else (-12).dp)
+                    ) {
+                        if (historyItems.isNotEmpty()) {
+                            item(key = "history_header", contentType = "row") {
+                                // Reset scroll position when focus was redirected (cleared item removed)
+                                val savedPosition = if (historyFocusRedirected) Pair(0, 0)
+                                    else rowScrollPositions["history"] ?: Pair(0, 0)
+                                val historyRowState = com.lumera.app.ui.motion.rememberRowState(
+                                    initialFirstVisibleItemIndex = savedPosition.first,
+                                    initialFirstVisibleItemScrollOffset = savedPosition.second
+                                )
+
+                                PersistLazyListPosition(
+                                    listState = historyRowState,
+                                    key = "cinematic_history",
+                                    minOffsetDeltaPx = 36,
+                                    onPositionChanged = { onScrollPositionChange("history", it) }
+                                )
+
+                                InfiniteLoopRow(
+                                    startPadding = startPadding,
+                                    isTopNav = isTopNav,
+                                    rowIndex = -1,
+                                    title = "Continue Watching",
+                                    items = historyItems,
+                                    onMovieClick = onMovieClick,
+                                    onViewMore = { onViewMore("Continue Watching", historyItems, "") },
+                                    onFocused = remember(wrappedOnFocusChange) {
+                                        { item: MetaItem?, key: String ->
+                                            updatePreviewItem(item)
+                                            OsTitleMenu.focusedContinues = true
+                                            wrappedOnFocusChange(key)
+                                        }
+                                    },
+                                    entryRequester = entryRequester,
+                                    drawerRequester = drawerRequester,
+                                    locallyFocusedItemId = if (effectiveLastFocusedKey?.startsWith("-1_") == true) effectiveLastFocusedKey else null,
+                                    isGlobalFocusPresent = effectiveLastFocusedKey != null,
+                                    isFirstRow = true,
+                                    isInfiniteLoopEnabled = false,
+                                    visibleItemCount = 15,
+                                    isInfiniteScrollingEnabled = true,
+                                    externalListState = historyRowState,
+                                    upKeyDebouncer = upKeyDebouncer,
+                                    repeatGate = dpadRepeatGate,
+                                    isLandscapeCards = isLandscapeContinueWatching,
+                                    enrichedItems = state.enrichedMeta,
+                                    rowHeight = if (isLandscapeContinueWatching) 140.dp else 210.dp
+                                )
+                            }
+                        }
+
+                        itemsIndexed(
+                            items = if (onTvNow.isEmpty()) state.mixedRows else state.mixedRows.take(1),
+                            key = { _, item -> 
+                                when(item) {
+                                    is HubGroupRow -> "hub_row_${item.id}"
+                                    is CategoryRow -> "row_${item.id}"
+                                    else -> "unknown_${item.id}"
+                                }
+                            },
+                            contentType = { _, item -> 
+                                when(item) {
+                                    is HubGroupRow -> "hub_row"
+                                    is CategoryRow -> "row"
+                                    else -> "unknown"
+                                }
+                            }
+                        ) { index, item -> mixedRow(index, item) }
+                        // Neon Tokyo OS: "On TV now" after the first row, what is on across the
+                        // household's channels (critic film round 36)
+                        if (onTvNow.isNotEmpty()) {
+                            item(key = OsOnTvFocus.ROW_ID, contentType = "os_on_tv") {
+                                OsOnTvNowRow(
+                                    list = onTvNow,
+                                    startPadding = startPadding,
+                                    drawerRequester = drawerRequester,
+                                    now = liveNow,
+                                    onFocused = { l ->
+                                        OsTitleMenu.focused = null
+                                        instantFocusItem = null
+                                        displayedItem = null
+                                        OsOnTvFocus.live = l
+                                        focusedHub = FocusedHub(title = l.show.title, rowTitle = "On TV now", rowId = OsOnTvFocus.ROW_ID, serviceCode = null)
+                                    },
+                                    onTune = { l -> com.lumera.app.livetv.LiveTv.want(l.channel.id) }
+                                )
+                            }
+                            itemsIndexed(
+                                items = state.mixedRows.drop(1),
+                                key = { _, item -> 
+                                when(item) {
+                                    is HubGroupRow -> "hub_row_${item.id}"
+                                    is CategoryRow -> "row_${item.id}"
+                                    else -> "unknown_${item.id}"
+                                }
+                            },
+                            contentType = { _, item -> 
+                                when(item) {
+                                    is HubGroupRow -> "hub_row"
+                                    is CategoryRow -> "row"
+                                    else -> "unknown"
+                                }
+                            }
+                            ) { index, item -> mixedRow(index + 1, item) }
                         }
                     }
                 }
@@ -1249,7 +1370,7 @@ fun SimpleLayout(
                         // Lazy pagination: load more items when scrolling near the end
                         // Use snapshotFlow to avoid reading layoutInfo during composition
                         val itemId = item.id
-                        val itemSize = item.items.size
+                        val itemSize by rememberUpdatedState(item.items.size)
                         LaunchedEffect(rowListState, itemId) {
                             snapshotFlow {
                                 rowListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -1392,7 +1513,7 @@ internal fun rememberBackdropReady(item: MetaItem?, hold: Boolean = false): Meta
 }
 
 @Composable
-fun CinematicBackground(item: MetaItem?) {
+fun CinematicBackground(item: MetaItem?, motion: (@Composable (Modifier) -> Unit)? = null) {
     // Use the theme's actual background color
     val backgroundColor = androidx.compose.material3.MaterialTheme.colorScheme.background
     // Glass themes paint a picture behind the page, so the backdrop fades out instead of into a colour
@@ -1424,6 +1545,8 @@ fun CinematicBackground(item: MetaItem?) {
                         .fadeLayer { alpha() * wash }
                 )
             }
+            // (the title's trailer over its picture, under the same fades, OS on the box only)
+            motion?.invoke(Modifier.fillMaxSize().then(if (glass) Modifier.backdropFades(backgroundColor, mask = true) else Modifier))
             val presence = com.lumera.app.ui.motion.rememberFadePresence(ready)
             Box(Modifier.fillMaxSize().fadeLayer(presence)) {
                 if (!glass) Spacer(modifier = Modifier.fillMaxSize().backdropFades(backgroundColor))
@@ -1547,11 +1670,51 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             HomeMetaDot()
             Text(text = it, style = textStyle, color = valueColor)
         }
-        yearLabel?.let {
+        // (Neon Tokyo OS: a film not out yet says its day in the year's place, in cyan: "Out 13
+        // Feb"; after the age box and the year it could be squeezed off the line's end)
+        val coming = if (os && item.type == "movie") remember(item.id) { com.lumera.app.os.OsComingSoon.dayFor(item.id, null) } else null
+        if (coming != null) {
+            HomeMetaDot()
+            // ("In cinemas tomorrow" for a cinema day, critic film round 27)
+            Text(text = com.lumera.app.os.OsComingSoon.outLine(coming.first, cinema = coming.second), style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
+        } else yearLabel?.let {
             HomeMetaDot()
             Text(text = it, style = textStyle, color = valueColor)
         }
+        // (Neon Tokyo OS: the age rating in its box, where and as the title page has it: the hero
+        // left it out, critic film round 24)
+        if (os) OsHomeSeasons.ages[item.id]?.takeIf { it.isNotBlank() }?.let {
+            HomeMetaDot()
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                // (in the line's own ink, as the title page: grey on a white line, round 28)
+                color = valueColor,
+                maxLines = 1,
+                modifier = Modifier
+                    .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            )
+        }
 
+        // (Neon Tokyo OS: a series says how many seasons it has where the title page does, when
+        // its episodes are known: "Series · Drama · 2026" alone was thin, critic film round 20)
+        if (os && item.type == "series") {
+            val counted = remember(item.videos) { item.videos.orEmpty().map { it.season }.filter { it > 0 }.distinct().size }
+            // (a catalog's series comes without its episodes: TMDB's count then, critic film round 22)
+            val seasons = if (counted > 0) counted else OsHomeSeasons.known[item.id] ?: 0
+            if (seasons > 0) {
+                HomeMetaDot()
+                Text(text = if (seasons == 1) "1 season" else "$seasons seasons", style = textStyle, color = valueColor)
+            }
+            // (and when it goes on: "S2 E5 on Friday", or "New episode" in its first week, in the
+            // OS's cyan, critic film round 21)
+            val airing = remember(item.videos) { com.lumera.app.ui.details.osNextAiring(item.videos) }
+            airing?.let {
+                HomeMetaDot()
+                Text(text = it.line, style = textStyle, color = com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.95f), maxLines = 1)
+            }
+        }
         // (Neon Tokyo OS: a series' runtime is one episode's, which read as the length of the show)
         item.runtime?.filter { it.isDigit() }?.toIntOrNull()?.takeIf { !(os && item.type == "series") }?.let { mins ->
             HomeMetaDot()
@@ -1563,7 +1726,7 @@ private fun HomeMetaStrip(item: MetaItem, leftMs: Long? = null, done: Float? = n
             Text(text = display, style = textStyle, color = valueColor)
         }
 
-        item.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
+        item.imdbRating?.takeIf { it.isNotBlank() && (it.toFloatOrNull() ?: 1f) > 0f }?.let { rating ->
             HomeMetaDot()
             HomeImdbBadge()
             Text(text = rating, style = textStyle, color = valueColor)
@@ -1614,3 +1777,5 @@ private fun extractHomePrimaryYear(releaseInfo: String?): String {
     if (releaseInfo.isNullOrBlank()) return "----"
     return Regex("\\d{4}").find(releaseInfo)?.value ?: releaseInfo.take(4)
 }
+
+private val HeroLogoFit = com.lumera.app.ui.components.OsHeroLogoFit

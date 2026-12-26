@@ -15,6 +15,10 @@ class DolphinPadsTest {
         assertTrue("Main Stick/Up = `Axis 1-`" in ini)
         assertTrue("C-Stick/Right = `Axis 11+`" in ini)
         assertTrue("Triggers/R-Analog = `Axis 18+` | `Axis 22+`" in ini)
+        assertTrue("Triggers/L = `Axis 17+` | `Axis 23+`" in ini)
+        // (a pad whose triggers are only buttons clicks from them)
+        val digital = DolphinPads.files("GameCube", listOf("Android/1/SN30"), buttonTriggers = setOf("Android/1/SN30")).getValue("GCPadNew.ini").lines()
+        assertTrue("Triggers/R = `Button R2`" in digital)
         assertTrue("D-Pad/Left = `Axis 15-` | `Left`" in ini)
     }
 
@@ -66,5 +70,23 @@ class DolphinPadsTest {
         val ini = DolphinPads.files("GameCube", listOf(d), setOf(d)).getValue("GCPadNew.ini")
         assertTrue(ini.contains("C-Stick/Left = `Axis 12-`"))
         assertTrue(DolphinPads.files("GameCube", listOf(d)).getValue("GCPadNew.ini").contains("C-Stick/Left = `Axis 11-`"))
+    }
+
+    @Test
+    fun dolphinIsStoppedOnlyOnceItsSavesHaveSettled() {
+        val script = DolphinPads.quitScript("org.dolphinemu.dolphinemu")
+        assertTrue("/data/media/0/Android/data/org.dolphinemu.dolphinemu/files" in script)
+        assertTrue("\"\$f/GC\"" in script)
+        assertTrue(script.indexOf("settled") < script.indexOf("am force-stop 'org.dolphinemu.dolphinemu'"))
+        assertTrue(script.endsWith("&& echo stopped"))
+    }
+
+    @Test
+    fun dolphinsPictureStartsSmoothOnlyWhereNothingIsSetYet() {
+        val script = DolphinPads.gfxScript("org.dolphinemu.dolphinemu")
+        assertTrue("/files/Config/GFX.ini" in script)
+        assertTrue("grep -q '^\\[Settings\\]'" in script)
+        assertTrue("'ShaderCompilationMode = 3'" in script)
+        assertTrue("'InternalResolution = 1'" in script)
     }
 }

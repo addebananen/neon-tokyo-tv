@@ -26,6 +26,9 @@ class LumeraApplication : Application(), ImageLoaderFactory {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        // Which edition this process is (the Google TV app with the OS look on or off), before
+        // anything, Hilt's graph and the content providers included, asks
+        com.lumera.app.os.NeonOs.load(base)
         // Neon Tokyo OS: newer emoji from the app's own font (a stand-in that does nothing in the
         // Google TV app); set before the content providers start, so androidx.startup keeps it
         com.lumera.app.os.emoji.OsEmoji.init(base)
@@ -56,6 +59,7 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         if (com.lumera.app.os.NeonOs.active && org.acra.ACRA.isACRASenderServiceProcess()) return
         // Neon Tokyo OS: settings read in off the main thread before Home asks for them
         com.lumera.app.os.OsWarm.start(this)
+        com.lumera.app.os.OsScreen.init(this)
         startupOptimizer.warmup()
         // The phone remote's page on the home network (Settings › Phone remote)
         com.lumera.app.remote_input.phone.PhoneRemote.init(this)
@@ -64,6 +68,9 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // Neon Tokyo OS: a premiere asked to be reminded of is looked for from the box's start, not
         // only once YouTube has been opened (it ends by itself when no reminder is left)
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtReminders.watch(this)
+        // Neon Tokyo OS on the box: Live TV recordings set for later go again as the app starts,
+        // not only once Live TV is opened (speed round 12), off the main thread
+        if (BuildConfig.NEON_OS) Thread { runCatching { com.lumera.app.livetv.LiveRecordings.init(this) } }.start()
     }
 
     override fun newImageLoader(): ImageLoader = imageLoader

@@ -205,6 +205,8 @@ object SmartHome {
     // ── Tonight's mood ──────────────────────────────────────────────────────────
 
     const val MOOD_ID = "${ROW_PREFIX}mood"
+    /** Neon Tokyo OS: films not out yet ("Coming soon"). */
+    const val COMING_ID = "${ROW_PREFIX}coming"
 
     /** What kind of evening it is: which genres fill the row, and how long a film may run. */
     data class Mood(

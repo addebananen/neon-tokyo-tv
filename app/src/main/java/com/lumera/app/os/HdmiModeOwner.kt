@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import kotlin.math.abs
@@ -28,6 +29,12 @@ object HdmiModeOwner {
     const val UGOOS_AFR = "com.ugoos.afr"
 
     private var holder: String? = null
+
+    /** When the box last asked for another mode (elapsedRealtime). */
+    @Volatile private var switchedAt = 0L
+
+    /** A mode was asked for in the last few seconds: the TV may still be taking it in. */
+    fun justSwitched(): Boolean = switchedAt != 0L && SystemClock.elapsedRealtime() - switchedAt < 8_000L
 
     /** A display mode, without Android types so the choice is testable. */
     data class Mode(val id: Int, val width: Int, val height: Int, val hz: Float)
@@ -106,6 +113,7 @@ object HdmiModeOwner {
         if (params.preferredDisplayModeId == modeId) return
         params.preferredDisplayModeId = modeId
         window.attributes = params
+        switchedAt = SystemClock.elapsedRealtime()
     }
 
     private fun displayOf(activity: Activity): Display? =

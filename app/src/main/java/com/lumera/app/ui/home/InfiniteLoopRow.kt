@@ -53,6 +53,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.ui.components.LumeraCard
+import com.lumera.app.ui.components.osArtCaption
 import com.lumera.app.ui.components.LocalWatchedIds
 import com.lumera.app.ui.components.LumeraLandscapeCard
 import com.lumera.app.ui.utils.ImagePrefetcher
@@ -95,7 +96,10 @@ private val ITEM_WIDTH: androidx.compose.ui.unit.Dp get() = if (com.lumera.app.o
 private val ITEM_SPACING: androidx.compose.ui.unit.Dp get() = if (com.lumera.app.os.NeonOs.active) 26.dp else 20.dp
 
 /** Neon Tokyo OS: the room left of a top list's poster where its place stands, large. */
-private val RANK_GUTTER = 50.dp
+// (62 dp: at 50 the poster, grown in focus, covered the stem of a "1", which read as "I",
+// critic film round 21; 74 dp with every numeral fitted to end 10 dp before its poster: at 62 the
+// resting posters still cut 6 px off the 2, 3 and 4, round 22)
+private val RANK_GUTTER = 74.dp
 
 /** A top list's place in the OS ("#3" gives "3"), or null. */
 private fun osRankOf(badge: String?): String? =
@@ -110,7 +114,9 @@ private fun osRankOf(badge: String?): String? =
 @Composable
 private fun OsRankSlot(rank: String?, card: @Composable () -> Unit) {
     Box(Modifier.width(ITEM_WIDTH + RANK_GUTTER)) {
-        if (rank != null) OsRankNumeral(rank, Modifier.align(androidx.compose.ui.Alignment.BottomStart))
+        // (each numeral set right in its gutter, 12 dp before its poster: set left, a narrow "1"
+        // stood 36 px off its poster and a "2" 20, critic film round 23)
+        if (rank != null) OsRankNumeral(rank, Modifier.align(androidx.compose.ui.Alignment.BottomStart).width(RANK_GUTTER - 12.dp))
         Box(Modifier.align(androidx.compose.ui.Alignment.BottomEnd).width(ITEM_WIDTH)) {
             androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides true) { card() }
         }
@@ -129,18 +135,52 @@ private fun OsRankNumeral(rank: String, modifier: Modifier) {
     val size = if (two) 92f else 124f
     // (a firmer, brighter edge: at 2 dp and 62 % the numerals read as dark ghosts on the wash,
     // critic film round 4)
-    val stroke = with(LocalDensity.current) { 2.75.dp.toPx() }
+    // (and firmer again over a light fill: a dark fill with a 2.75 dp edge sank into the backdrop,
+    // critic film round 21)
+    val density = LocalDensity.current
+    val stroke = with(density) { 3.5.dp.toPx() }
+    val spacing = if (two) (-12).sp else 0.sp
+    // One size for every place of the list, the widest figure's ending 10 dp clear of its poster
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val fitted = remember(two, measurer, density) {
+        val probe = androidx.compose.ui.text.TextStyle(
+            fontSize = size.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = spacing,
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        )
+        val widest = (if (two) listOf("10") else (1..9).map { "$it" }).maxOf { measurer.measure(it, probe).size.width }
+        val room = with(density) { (RANK_GUTTER - 12.dp).toPx() } - stroke
+        if (widest <= room) size else size * room / widest
+    }
     val style = androidx.compose.ui.text.TextStyle(
-        fontSize = size.sp,
+        fontSize = fitted.sp,
         fontWeight = FontWeight.Black,
-        letterSpacing = if (two) (-9).sp else 0.sp,
+        letterSpacing = spacing,
         platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
     )
+    // (each figure's ink, not its advance, ends 12 dp from its poster: the figures are all one
+    // width, so a "1" stood 33 px off where "2" to "4" stood 18 to 22, critic film round 24)
+    val bearing = remember(rank, fitted, density) {
+        if (two) 0f else runCatching {
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = with(density) { fitted.sp.toPx() }
+                typeface = if (android.os.Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 900, false)
+                else android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL)
+            }
+            val ink = android.graphics.Rect()
+            paint.getTextBounds(rank, 0, rank.length, ink)
+            val eight = android.graphics.Rect()
+            paint.getTextBounds("8", 0, 1, eight)
+            // (measured against the "8", which fills its advance)
+            ((paint.measureText(rank) - ink.right) - (paint.measureText("8") - eight.right)).coerceIn(0f, with(density) { 24.dp.toPx() })
+        }.getOrDefault(0f)
+    }
     // (the line box ends some 0.22 em under the figures' foot: moved down by that, they stand on
     // the poster's foot line)
-    Box(modifier.offset(y = (size * 0.22f).dp)) {
-        Text(rank, style = style.copy(color = Color(0xE6050B1E)), maxLines = 1, softWrap = false)
-        Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.82f), drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(stroke)), maxLines = 1, softWrap = false)
+    Box(modifier.offset(x = with(density) { bearing.toDp() }, y = (fitted * 0.22f).dp), contentAlignment = androidx.compose.ui.Alignment.BottomEnd) {
+        Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.14f)), maxLines = 1, softWrap = false)
+        Text(rank, style = style.copy(color = Color.White.copy(alpha = 0.88f), drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(stroke)), maxLines = 1, softWrap = false)
     }
 }
 
@@ -493,6 +533,10 @@ private fun LinearContent(
                         } else false
                     }
             ) {
+                // (the first poster grows to the right only, its rim on the row head's line: grown
+                // from its middle it stood 6 dp past the line when the row came in from above,
+                // critic film round 34)
+                androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides (isFirstItem || com.lumera.app.ui.components.LocalCardPinLeft.current)) {
                 if (isLandscapeCards) {
                     val enriched = enrichedItems["${item.type}:${item.id}"]
                     LumeraLandscapeCard(
@@ -524,6 +568,7 @@ private fun LinearContent(
                             isWatched = rowIndex != -1 && item.id in watchedIds,
                             hasNewEpisode = item.hasNewEpisode,
                             badge = shownBadge,
+                            artCaption = osArtCaption(item.type, item.releaseInfo),
                             onFocused = {
                                 ImagePrefetcher.prefetchAround(context, imageUrls, index)
                                 onFocused(item, uniqueKey)
@@ -536,7 +581,7 @@ private fun LinearContent(
                         )
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -658,7 +703,9 @@ private fun InfiniteGridContent(
                 val generation = scrollIndex / sectionSize
                 val item = baseDataList[logicalIndex]
                 when (item) {
-                    is GridRowItem.MovieItem -> "${rowIndex}_${item.movie.id}_g$generation"
+                    // (its place too: an add-on may list a title twice, and TMDB numbers films and
+                    // series apart, so an id alone can come twice; the same key twice ends the app)
+                    is GridRowItem.MovieItem -> "${rowIndex}_${item.movie.id}_${logicalIndex}_g$generation"
                     is GridRowItem.ViewMoreItem -> "${rowIndex}_viewmore_g$generation"
                 }
             },
@@ -752,6 +799,7 @@ private fun InfiniteGridContent(
                                 progress = item.movie.progress,
                                 isWatched = rowIndex != -1 && item.movie.id in watchedIds,
                                 badge = shownBadge,
+                                artCaption = osArtCaption(item.movie.type, item.movie.releaseInfo),
                                 onFocused = {
                                     currentFocusedIndex = scrollIndex
                                     val logicalIndex = scrollIndex % sectionSize
@@ -967,6 +1015,7 @@ private fun FiniteGridContent(
                                 progress = item.movie.progress,
                                 isWatched = rowIndex != -1 && item.movie.id in watchedIds,
                                 badge = shownBadge,
+                                artCaption = osArtCaption(item.movie.type, item.movie.releaseInfo),
                                 onFocused = {
                                     ImagePrefetcher.prefetchAround(context, imageUrls, index)
                                     onFocused(item.movie, uniqueKey)

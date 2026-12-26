@@ -4,8 +4,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 
 /**
@@ -16,6 +20,8 @@ import androidx.media3.session.MediaSession
  */
 object FilmSession {
     private var session: MediaSession? = null
+    /** The player [session] speaks for. */
+    private var of: Player? = null
 
     /** What the player shows next: its name, the show it is part of, a picture of it. */
     private data class Described(val title: String, val show: String?, val art: String?)
@@ -45,16 +51,56 @@ object FilmSession {
             .build()
     }
 
+    /**
+     * Whether the film stands behind Home with its decoders let go. Play from the Control Center, a
+     * phone or the remote then brings its screen back and starts it there: the session started the
+     * bare player, and the film was heard with no picture (the speed critic, round 20).
+     */
+    @Volatile private var behind = false
+    /** When Play was asked for behind Home; it starts as the screen is back. */
+    private var askedAt = 0L
+
+    /** [player] let go of its decoders behind Home. (Not one whose screen is on its way out as the next film plays.) */
+    fun left(player: Player) { if (of === player) behind = true }
+
+    /** [player]'s screen is back: whether it was brought by a Play, which it answers now. */
+    fun back(player: Player?): Boolean {
+        if (of !== player) return false
+        behind = false
+        val asked = askedAt != 0L && SystemClock.uptimeMillis() - askedAt < BACK_WITHIN_MS
+        askedAt = 0L
+        return asked
+    }
+
+    @OptIn(UnstableApi::class)
+    private class InFront(private val context: Context, player: Player) : ForwardingPlayer(player) {
+        private fun bring() {
+            val now = SystemClock.uptimeMillis()
+            // (the session asks to prepare and to play, a moment apart)
+            if (now - askedAt < 1_000L) return
+            askedAt = now
+            android.util.Log.i("FilmSession", "play asked behind Home: its screen comes back")
+            com.lumera.app.launcher.HomeApps.start(context, Intent(context, com.lumera.app.MainActivity::class.java))
+        }
+
+        override fun prepare() { if (behind) Unit else super.prepare() }
+        override fun play() { if (behind) bring() else super.play() }
+        override fun setPlayWhenReady(playWhenReady: Boolean) {
+            if (playWhenReady && behind) bring() else super.setPlayWhenReady(playWhenReady)
+        }
+    }
+
     fun open(context: Context, player: Player) {
         if (!com.lumera.app.os.NeonOs.active) return
-        close()
+        of?.let { close(it) }
+        of = player
         session = runCatching {
             val back = Intent(context, com.lumera.app.MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             val activity = PendingIntent.getActivity(
                 context, 7311, back, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
-            MediaSession.Builder(context, player)
+            MediaSession.Builder(context, InFront(context.applicationContext, player))
                 .setId(ID)
                 .setSessionActivity(activity)
                 .build()
@@ -62,11 +108,21 @@ object FilmSession {
         if (session != null) android.util.Log.i("FilmSession", "open")
     }
 
-    fun close() {
+    /**
+     * [player] is let go, and its session with it. A film app begun anew has the next film open
+     * before Android puts its old screen away: that one's goodbye closed the new film's session,
+     * and the Control Center and the remote's Play had nothing to hold (health run 789).
+     */
+    fun close(player: Player) {
+        if (of !== player) return
+        of = null
         session?.let { runCatching { it.release() } }
         if (session != null) android.util.Log.i("FilmSession", "closed")
         session = null
+        behind = false
+        askedAt = 0L
     }
 
+    private const val BACK_WITHIN_MS = 15_000L
     const val ID = "neon-film"
 }

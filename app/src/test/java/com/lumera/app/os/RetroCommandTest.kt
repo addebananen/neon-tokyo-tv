@@ -41,11 +41,11 @@ class RetroCommandTest {
     @Test
     fun theLightConsolesRunAFrameAheadAndTheHeavyOnesDont() {
         val snes = RetroCommand.settingsText(null, "SNES").lines()
-        assertTrue("run_ahead_enabled = \"true\"" in snes)
-        assertTrue("run_ahead_secondary_instance = \"true\"" in snes)
+        assertTrue("preemptive_frames_enable = \"true\"" in snes)
+        assertTrue("run_ahead_enabled = \"false\"" in snes)
         assertTrue("video_frame_delay_auto = \"true\"" in snes)
         val n64 = RetroCommand.settingsText(null, "N64").lines()
-        assertTrue("run_ahead_enabled = \"false\"" in n64)
+        assertTrue("preemptive_frames_enable = \"false\"" in n64)
         // (no console known: nothing run ahead)
         assertTrue("run_ahead_enabled = \"false\"" in RetroCommand.settingsText(null).lines())
     }
@@ -53,7 +53,9 @@ class RetroCommandTest {
     @Test
     fun handheldsScaleByWholeStepsAndSavesSitBesideTheGames() {
         assertTrue("video_scale_integer = \"true\"" in RetroCommand.settingsText(null, "GBA").lines())
-        assertTrue("audio_latency = \"64\"" in RetroCommand.settingsText(null, "GBA").lines())
+        assertTrue("audio_latency = \"48\"" in RetroCommand.settingsText(null, "GBA").lines())
+        assertTrue("audio_latency = \"48\"" in RetroCommand.settingsText(null).lines())
+        assertTrue("audio_latency = \"64\"" in RetroCommand.settingsText(null, "N64").lines())
         assertTrue("video_max_swapchain_images = \"2\"" in RetroCommand.settingsText(null, "SNES").lines())
         assertTrue("video_max_swapchain_images = \"3\"" in RetroCommand.settingsText(null, "N64").lines())
         assertTrue("video_font_enable = \"false\"" in RetroCommand.settingsText(null).lines())
@@ -75,5 +77,30 @@ class RetroCommandTest {
         assertTrue(lines.any { it.startsWith("savestate_directory") && it.contains("Neon Tokyo Games/Saves") })
         assertTrue("sort_savestates_enable = \"false\"" in lines)
         assertTrue("video_smooth = \"false\"" in lines)
+    }
+
+    @Test
+    fun theLightConsolesKeepSecondsToRewind() {
+        assertTrue("rewind_enable = \"true\"" in RetroCommand.settingsText(null, "SNES").lines())
+        assertTrue("rewind_enable = \"false\"" in RetroCommand.settingsText(null, "N64").lines())
+        assertTrue(RetroCommand.rewinds("NES"))
+        assertTrue(!RetroCommand.rewinds("PS1"))
+    }
+
+    @Test
+    fun theSlotIsFoundFromRetroArchsFloor() {
+        val keys = RetroCommand.slotKeys(2)
+        assertEquals(12, keys.count { it == "STATE_SLOT_MINUS" })
+        assertEquals(3, keys.count { it == "STATE_SLOT_PLUS" })
+        // (all the way down first, then up: never up before down)
+        assertEquals(List(12) { "STATE_SLOT_MINUS" }, keys.take(12))
+        assertEquals(List(1) { "STATE_SLOT_PLUS" }, RetroCommand.slotKeys(0).drop(12))
+    }
+
+    @Test
+    fun retroArchsOwnSettingsNeverMoveTheSlots() {
+        val lines = RetroCommand.settingsText(null, "SNES").lines()
+        assertTrue("savestate_auto_index = \"false\"" in lines)
+        assertTrue("savestate_max_keep = \"0\"" in lines)
     }
 }

@@ -261,11 +261,24 @@ object SleepRules {
 
 /** Neon Tokyo OS: where OK on a notice in the Control Center goes. */
 object NoticeRules {
-    enum class To { App, Sound, Controllers, Captures, Phone, Nowhere }
+    /** Neon Tokyo OS: the button a notice that goes somewhere shows first in focus. */
+    const val OPEN = "Open"
 
-    /** Another app's notice opens that app; the box's own open the page about what they tell. */
-    fun goesTo(pkg: String?, glyph: com.lumera.app.launcher.Glyph): To {
+    enum class To { App, Sound, Controllers, Captures, Phone, YouTube, Nowhere }
+
+    /** The key of the box's own notice that a channel with a bell went live: the stream it tells of. */
+    const val LIVE = "yt-live:"
+
+    /** The stream a "… is live on YouTube" notice tells of, from its [key]; else null. */
+    fun liveVideo(key: String?): String? = key?.takeIf { it.startsWith(LIVE) }?.removePrefix(LIVE)?.takeIf { it.isNotBlank() }
+
+    /**
+     * Another app's notice opens that app; the box's own open the page about what they tell (and a
+     * channel gone live, that stream in YouTube: the YouTube thread's critic found it opened nothing).
+     */
+    fun goesTo(pkg: String?, glyph: com.lumera.app.launcher.Glyph, key: String? = null): To {
         if (pkg != null) return To.App
+        if (liveVideo(key) != null) return To.YouTube
         return when (glyph) {
             com.lumera.app.launcher.Glyph.Earbuds, com.lumera.app.launcher.Glyph.Headphones,
             com.lumera.app.launcher.Glyph.Speaker, com.lumera.app.launcher.Glyph.Bluetooth -> To.Sound
@@ -273,6 +286,37 @@ object NoticeRules {
             com.lumera.app.launcher.Glyph.Picture, com.lumera.app.launcher.Glyph.Replay -> To.Captures
             com.lumera.app.launcher.Glyph.Phone, com.lumera.app.launcher.Glyph.YouTube -> To.Phone
             else -> To.Nowhere
+        }
+    }
+
+    /**
+     * Neon Tokyo OS: whose a notice of the box's own is, for the small line over its title, as an
+     * app's notice names its app ("Sound · 1 min ago" over "AirPods Pro"): one layout for both
+     * (critic h5 found the headphones' notice laid out apart from the apps').
+     */
+    fun source(glyph: com.lumera.app.launcher.Glyph, key: String? = null): String = when (goesTo(null, glyph, key)) {
+        To.Sound -> "Sound"
+        To.Controllers -> "Controllers"
+        To.Captures -> "Captures"
+        To.Phone -> "Phone"
+        To.YouTube -> "YouTube"
+        else -> "Neon Tokyo"
+    }
+
+    /** Neon Tokyo OS: what Clear all's Undo row says it took. */
+    fun clearedAll(count: Int): String = if (count == 1) "Notification cleared" else "$count notifications cleared"
+
+    /**
+     * The titles it took, as a phone names a stack: "New episode and AirPods Pro", or from three on
+     * "New episode and 2 more", which fits the Undo row's one line (critic h6: "A, B and 2 m…").
+     */
+    fun names(titles: List<String>): String {
+        val seen = titles.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        return when (seen.size) {
+            0 -> ""
+            1 -> seen[0]
+            2 -> "${seen[0]} and ${seen[1]}"
+            else -> "${seen[0]} and ${seen.size - 1} more"
         }
     }
 }

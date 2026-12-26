@@ -3,7 +3,9 @@ package com.lumera.app.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -45,10 +47,15 @@ fun NeonCardArt(
     modifier: Modifier = Modifier,
     glow: Boolean = true,
     fontSize: Int = 19,
-    maxLines: Int = 2
+    maxLines: Int = 2,
+    /** The title has no art at all (not merely loading): the OS sets it as a poster in type. */
+    artless: Boolean = false,
+    /** What it is under the name on such a poster, "Series  ·  2026". */
+    caption: String? = null
 ) {
     if (com.lumera.app.ui.theme.isGlass) {
-        GlassCardArt(title, fontSize, maxLines, modifier)
+        if (artless && com.lumera.app.os.NeonOs.active) OsTypePoster(title, caption, modifier)
+        else GlassCardArt(title, fontSize, maxLines, modifier)
         return
     }
     val accent = remember(title) { NeonAccents.forTitle(title) }
@@ -192,6 +199,89 @@ object NeonAccents {
  * The glass themes' card for a title without a picture: deep water lit faintly in the title's
  * colour from above, and the title set plainly in white.
  */
+/**
+ * Neon Tokyo OS: a title with no art is set as a poster in type, as a printed one-sheet would
+ * be: the name large in the display face low on the card, over the look's own light, what it is
+ * and its year under it, and a short rule above in the title's colour (the plain grey-violet tile
+ * with the name in body type read as a card that had failed to load, critic film round 19).
+ */
+@Composable
+private fun OsTypePoster(title: String, caption: String?, modifier: Modifier) {
+    val accent = remember(title) { NeonAccents.forTitle(title) }
+    val look = androidx.tv.material3.MaterialTheme.colorScheme.primary
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val ground = Brush.verticalGradient(
+                    0f to lerp(Color(0xFF12304A), look, 0.34f),
+                    0.55f to lerp(Color(0xFF0B1E33), accent, 0.12f),
+                    1f to Color(0xFF060F1C)
+                )
+                val light = Brush.radialGradient(
+                    colors = listOf(lerp(look, Color.White, 0.4f).copy(alpha = 0.22f), Color.Transparent),
+                    center = Offset(size.width * 0.82f, size.height * 0.08f),
+                    radius = size.width * 1.1f
+                )
+                onDrawBehind {
+                    drawRect(ground)
+                    drawRect(light)
+                }
+            }
+            .padding(start = 12.dp, end = 10.dp, bottom = 14.dp),
+        contentAlignment = Alignment.BottomStart
+    ) {
+        androidx.compose.foundation.layout.Column {
+            Box(
+                Modifier
+                    .padding(bottom = 8.dp)
+                    .size(width = 22.dp, height = 2.dp)
+                    // (OS: the one cyan dash every no-picture card has, Up next's and the windows':
+                    // lavender here beside pale cyan there, critic film round 41)
+                    .background(
+                        if (com.lumera.app.os.NeonOs.active) NeonPalette.Cyan.copy(alpha = 0.9f) else lerp(accent, Color.White, 0.25f),
+                        androidx.compose.foundation.shape.RoundedCornerShape(1.dp)
+                    )
+            )
+            // (a word too long for the card steps the name down rather than breaking inside it)
+            var size by remember(title) { androidx.compose.runtime.mutableFloatStateOf(21f) }
+            Text(
+                text = title,
+                style = TextStyle(
+                    fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = size.sp,
+                    lineHeight = (size * 1.12f).sp,
+                    letterSpacing = (-0.2).sp,
+                    color = Color(0xFFF4F9FF)
+                ),
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { r ->
+                    if (size > 14f && (r.hasVisualOverflow || (0 until r.lineCount - 1).any { line ->
+                            val end = r.getLineEnd(line)
+                            end in 1 until title.length && !title[end - 1].isWhitespace() && !title[end].isWhitespace() && title[end - 1] != '-'
+                        })) size -= 1f
+                }
+            )
+            if (!caption.isNullOrBlank()) {
+                Text(
+                    caption,
+                    modifier = Modifier.padding(top = 5.dp),
+                    style = TextStyle(
+                        fontFamily = com.lumera.app.ui.theme.GlassFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.66f)
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun GlassCardArt(title: String, fontSize: Int, maxLines: Int, modifier: Modifier) {
     val accent = remember(title) { NeonAccents.forTitle(title) }

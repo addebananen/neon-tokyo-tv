@@ -1,0 +1,22 @@
+[package]
+name = "neon-fast"
+version = "0.1.0"
+edition = "2021"
+description = "Neon Tokyo's hot data paths in Rust for the TCL Google TVs (32-bit ARM): the IPTV guide (XMLTV) and playlists (M3U), read as they stream in with next to no garbage for the JVM"
+license = "MIT"
+publish = false
+
+[lib]
+name = "neon_fast"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+memchr = "2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

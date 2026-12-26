@@ -66,6 +66,10 @@ class NeonOverlayService : AccessibilityService() {
 
     @Volatile
     private var foreground: String? = null
+    /** The class of what is in front (Home among the app's own screens). */
+    private var foregroundClass: String? = null
+    /** Neon Tokyo OS: a USB stick with games noticed wherever the player is. */
+    private var usbGames: UsbGames? = null
     @Volatile
     private var keyLagMs: Int? = null
     @Volatile
@@ -86,7 +90,7 @@ class NeonOverlayService : AccessibilityService() {
     private var bindFound = false
 
     private fun keyLooper(): Looper =
-        keyThread?.looper ?: HandlerThread("NeonKeys", Process.THREAD_PRIORITY_URGENT_DISPLAY).also {
+        keyThread?.looper ?: com.lumera.app.os.OsLane("NeonKeys", Process.THREAD_PRIORITY_URGENT_DISPLAY).also {
             it.start()
             keyThread = it
         }.looper
@@ -272,6 +276,35 @@ class NeonOverlayService : AccessibilityService() {
 
     override fun onServiceConnected() = onMain { connected() }
 
+    /** Reminders the banner has said, so each comes up once. */
+    private val remindersSaid = HashSet<String>()
+
+    /**
+     * Neon Tokyo OS: a reminder's programme about to start, said by the banner over whatever is on
+     * (a reminder set from a phone, or in the guide before leaving Live TV); while a Live TV screen
+     * shows, its own notice stands there instead. It also stays in the Control Center's notices.
+     */
+    private val reminderTick = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            val live = com.lumera.app.livetv.LiveReminders
+            live.sweep(now)
+            val r = live.dueQuietly(now)
+            if (r != null && now - live.askedAt > 8_000) {
+                val key = "${r.channelId}@${r.start}"
+                if (remindersSaid.add(key)) {
+                    val mins = ((r.start - now + 59_999) / 60_000).toInt()
+                    val title = if (r.start <= now) "Starting now" else if (mins <= 1) "Starting in a minute" else "Starting in $mins min"
+                    Log.i(TAG, "reminder banner: ${r.title} on ${r.channelName}")
+                    showBanner(BannerNote(com.lumera.app.launcher.Glyph.LiveTv, title, "${r.title} · ${r.channelName} · in Live TV"), REMINDER_BANNER_MS)
+                }
+            }
+            // (none left: the tick rests until one is set, rather than wake the box every 15 s
+            // all day and all night for nothing: the speed critic, round 11)
+            if (live.all.isNotEmpty()) handler.postDelayed(this, REMINDER_TICK_MS)
+        }
+    }
+
     private fun connected() {
         probe = SignalProbe(this)
         gestures = OverlayPrefs.gestures(this)
@@ -288,11 +321,42 @@ class NeonOverlayService : AccessibilityService() {
         runCatching { unregisterReceiver(fromAdb) }
         ContextCompat.registerReceiver(this, fromAdb, IntentFilter(ACTION_ADB), "android.permission.DUMP", handler, ContextCompat.RECEIVER_EXPORTED)
         listenBluetooth()
-        if (com.lumera.app.os.NeonOs.active) {
+        // (games and their controllers: the SK3 box only; the TCL's Google TV app has no Games)
+        if (com.lumera.app.os.NeonOs.box) {
             gameMode?.release()
             gameMode = GameMode(this) { showBanner(it) }
             com.lumera.app.os.OsGames.modeNow = com.lumera.app.os.OsGames.mode(this)
             listenControllers()
+            usbGames?.stop()
+            usbGames = UsbGames(this, { foreground == packageName && foregroundClass?.endsWith("NeonHomeActivity") == true }) { showBanner(it) }
+                .also { it.start() }
+        }
+        // Neon Tokyo OS: started again behind a game (the box short of memory), it heard of no window
+        // and took the game for Home: no low latency, no replay, no play time, and a pad's Guide
+        // button left the game (the speed critic, round 17). Asked off the main thread: the app in
+        // front answers, in its own time
+        if (com.lumera.app.os.NeonOs.active && foreground == null) handler.postDelayed({
+            if (foreground == null) Thread({
+                val pkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return@Thread
+                handler.post {
+                    if (foreground == null) {
+                        Log.i(TAG, "in front as the service came up: $pkg")
+                        windowChanged(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, pkg, null)
+                    }
+                }
+            }, "neon-front").start()
+        }, 1_000L)
+        // Neon Tokyo OS: reminders for programmes kept across restarts, and said over any app
+        if (com.lumera.app.os.NeonOs.active) {
+            com.lumera.app.livetv.LiveReminders.attach(this)
+            com.lumera.app.livetv.LiveReminders.onSet = {
+                handler.post {
+                    handler.removeCallbacks(reminderTick)
+                    handler.postDelayed(reminderTick, REMINDER_TICK_MS)
+                }
+            }
+            handler.removeCallbacks(reminderTick)
+            handler.postDelayed(reminderTick, REMINDER_TICK_MS)
         }
         // The phone remote's page runs as long as this does, and steers the TV through it
         PhoneRemote.ensureRunning()
@@ -300,7 +364,24 @@ class NeonOverlayService : AccessibilityService() {
         Log.i(TAG, "Connected, chords ${if (gestures) "on" else "off"}, keys on ${if (keysOwnThread) "their own thread" else "the main thread"}")
     }
 
-    override fun onKeyEvent(event: KeyEvent): Boolean {
+    /**
+     * Neon Tokyo OS: a controller whose Guide button comes as Home (8BitDo pads in their X-input
+     * or Switch modes) is read as the Guide button while a game is in front, so it brings the game
+     * bar down as a DualSense's PS button does (held, it still goes Home); function critic 6.
+     */
+    private fun padGuide(e: KeyEvent): KeyEvent {
+        if (e.keyCode != KeyEvent.KEYCODE_HOME || !com.lumera.app.os.NeonOs.active) return e
+        // (by the device it came from, not the event's source: many pads, 8BitDo's among them,
+        // send Home from their consumer-control part as a keyboard's key; function critic 7)
+        val fromPad = (e.source and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+            com.lumera.app.os.OsGames.isPad(android.view.InputDevice.getDevice(e.deviceId))
+        if (!fromPad) return e
+        if (com.lumera.app.os.OsGames.inFront == null && gameBar?.isOpen != true) return e
+        return KeyEvent(e.downTime, e.eventTime, e.action, KeyEvent.KEYCODE_BUTTON_MODE, e.repeatCount, e.metaState, e.deviceId, e.scanCode, e.flags, e.source)
+    }
+
+    override fun onKeyEvent(raw: KeyEvent): Boolean {
+        val event = padGuide(raw)
         val began = SystemClock.uptimeMillis()
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             keyLagMs = (SystemClock.uptimeMillis() - event.eventTime).toInt().takeIf { it in 0..2_000 }
@@ -320,6 +401,29 @@ class NeonOverlayService : AccessibilityService() {
             val cec = (event.source and android.view.InputDevice.SOURCE_HDMI) == android.view.InputDevice.SOURCE_HDMI
             if (event.deviceId != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD || cec) com.lumera.app.launcher.HomePress.pressed(event.eventTime)
         }
+        // Neon Tokyo OS (games): the remote's Home over a classic game with no menu up keeps the
+        // game where it is first (its auto slot written while RetroArch still has the focus), then
+        // goes Home, as the menu's Home does; a second press while it is kept is owed and made
+        // after, so twice still opens the app switcher (function critic 10: the usual way out
+        // skipped the save). Never the Home presses this service makes itself (a keyboard of no device).
+        if (code == KeyEvent.KEYCODE_HOME && com.lumera.app.os.NeonOs.box && gameBar?.isOpen != true && control?.engaged != true && !fromPad(event) &&
+            (event.deviceId != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD || (event.source and android.view.InputDevice.SOURCE_HDMI) == android.view.InputDevice.SOURCE_HDMI)
+        ) {
+            val game = com.lumera.app.os.OsGames.inFront
+            if (homesOwed.get() > 0 || (game != null && com.lumera.app.os.OsGames.serviceOf(game)?.name == "RetroArch")) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && homesOwed.getAndIncrement() == 0) {
+                    // (Home either way within 4 s, kept or not: a keep that never answered must
+                    // never leave the remote's Home swallowed)
+                    val go = {
+                        val n = homesOwed.getAndSet(0)
+                        repeat(n.coerceAtMost(2)) { i -> handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 40L + i * 260L) }
+                    }
+                    GameBar.keepThen(game) { go() }
+                    handler.postDelayed({ go() }, 4_000L)
+                }
+                return true
+            }
+        }
         // Neon Tokyo OS: an open panel of another part of the OS takes the remote first (the bass &
         // guitar mode's, see keyFirst)
         if (com.lumera.app.os.NeonOs.active) keyFirst?.invoke(event)?.let { return it }
@@ -331,10 +435,29 @@ class NeonOverlayService : AccessibilityService() {
         // Home as ever, and takes the bar with it)
         val bar = gameBar
         if (bar != null && bar.isOpen && com.lumera.app.os.NeonOs.active) {
+            // (the volume stays the TV's own, as in the Control Center: the remote's volume and mute
+            // did nothing for as long as the menu was up; the speed critic, round 18)
+            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE) return false
+            // (over a classic game, the remote's Home keeps the game where it is first, as the
+            // menu's own Home does: function critic 9)
+            if (code == KeyEvent.KEYCODE_HOME && bar.overClassic) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    barKeyUp = code
+                    handler.post { bar.homeAsked() }
+                }
+                return true
+            }
             if (code == KeyEvent.KEYCODE_HOME) handler.post { bar.close() }
             else {
                 if (event.action == KeyEvent.ACTION_DOWN) {
                     barKeyUp = code
+                    val copy = KeyEvent(event)
+                    handler.post { bar.key(copy) }
+                } else if (event.action == KeyEvent.ACTION_UP) {
+                    // (the let-go too: Create pressed and let go is a screenshot, held a clip, and
+                    // the menu tells them apart only by the let-go; function critic 9 found every
+                    // short press from a pad taken as held, the CI's keys reaching the window instead)
+                    if (code == barKeyUp) barKeyUp = -1
                     val copy = KeyEvent(event)
                     handler.post { bar.key(copy) }
                 }
@@ -345,7 +468,7 @@ class NeonOverlayService : AccessibilityService() {
             barKeyUp = -1
             return true
         }
-        if (code == KeyEvent.KEYCODE_BUTTON_MODE && com.lumera.app.os.NeonOs.active) {
+        if (code == KeyEvent.KEYCODE_BUTTON_MODE && com.lumera.app.os.NeonOs.box) {
             val game = com.lumera.app.os.OsGames.inFront
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 guideFired = false
@@ -412,15 +535,25 @@ class NeonOverlayService : AccessibilityService() {
         if (theirs) {
             val wait: Long
             val taken: Long
+            var late = false
             if (com.lumera.app.os.NeonOs.active) {
-                val left = KEY_BUDGET_MS - (SystemClock.uptimeMillis() - began)
-                wait = minOf(MAIN_WAIT_MS, left).coerceAtLeast(KEY_MIN_WAIT_MS)
+                // (counted from the press itself, not from when this thread got to it: a repeat
+                // queued behind a slow press had its 500 ms running already, the speed critic,
+                // round 8; a clock that makes no sense falls back to the arrival here)
+                val now = SystemClock.uptimeMillis()
+                val since = (now - event.eventTime).takeIf { it in 0..2_000 } ?: (now - began)
+                val left = KEY_BUDGET_MS - since
+                late = left < KEY_LATE_MS
+                wait = minOf(MAIN_WAIT_MS, left - KEY_MIN_WAIT_MS).coerceAtLeast(KEY_MIN_WAIT_MS)
                 taken = (left - wait).coerceIn(KEY_MIN_WAIT_MS, TAKEN_WAIT_MS)
             } else {
                 wait = MAIN_WAIT_MS
                 taken = TAKEN_WAIT_MS
             }
-            onMainNow<Boolean?>(wait, null, taken) { panelKey(event) }?.let { return it }
+            // (too late to weigh: Android sends it on by itself in a moment, so it is not also
+            // acted on here)
+            if (late) Log.i(TAG, "key filter: ${KeyEvent.keyCodeToString(code)} came too late to weigh, it goes on")
+            else onMainNow<Boolean?>(wait, null, taken) { panelKey(event) }?.let { return it }
         }
         if (!gestures) return false
         val consume = chords.onKey(code, event.action, event.repeatCount, event.eventTime)
@@ -519,6 +652,10 @@ class NeonOverlayService : AccessibilityService() {
         // The overlays' own windows and toasts don't change what is in front
         if (pkg == packageName && (diagnostics != null || hud != null || className?.contains("Toast") == true)) return
         foreground = pkg
+        foregroundClass = className
+        inFront = pkg
+        if (pkg != packageName) screenInFront = null
+        else if (className?.endsWith("Activity") == true) screenInFront = className
         PhoneRemote.appChanged(pkg)
         // Game mode follows what is in front: a game takes it, Home or any other app lets it go
         // (our own screens count only as whole screens, not the overlay's panels over a game)
@@ -649,7 +786,14 @@ class NeonOverlayService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        if (instance === this) instance = null
+        // (the reminders' object would keep this service, gone, through its tick)
+        com.lumera.app.livetv.LiveReminders.onSet = null
+        if (instance === this) {
+            instance = null
+            // (nobody hears what comes to the front any more)
+            inFront = null
+            screenInFront = null
+        }
         OsBanners.over = false
         PhoneRemote.worker.removeCallbacks(checkField)
         runCatching { unregisterReceiver(fromAdb) }
@@ -659,6 +803,8 @@ class NeonOverlayService : AccessibilityService() {
         banner?.close()
         btReceiver?.let { runCatching { unregisterReceiver(it) } }
         btReceiver = null
+        usbGames?.stop()
+        usbGames = null
         gameMode?.release()
         gameMode = null
         gameBar?.close()
@@ -729,13 +875,16 @@ class NeonOverlayService : AccessibilityService() {
     /** Neon Tokyo OS: the TV's low-latency mode while a game is in front. */
     private var gameMode: GameMode? = null
     private var padListener: android.hardware.input.InputManager.InputDeviceListener? = null
+    /** The remote's Home presses over a classic game, waiting for it to be kept first. */
+    private val homesOwed = java.util.concurrent.atomic.AtomicInteger(0)
     /** The Guide button (Xbox, PS, Home on a pad) went down here: its release is ours too. */
     @Volatile private var guideDown = false
     /** Held in a game long enough to leave it: the rest of the press is ours. */
     @Volatile private var guideFired = false
     private val guideHeld = Runnable {
         guideFired = true
-        goHomeFromPad(SystemClock.uptimeMillis())
+        // (a classic game kept where it is first, its own save written: function critic 9)
+        GameBar.keepThen(com.lumera.app.os.OsGames.inFront ?: foreground) { goHomeFromPad(SystemClock.uptimeMillis()) }
     }
     /** A short press of the Guide button in a game is under way: let go, it opens the game bar. */
     @Volatile private var guideBar = false
@@ -754,8 +903,26 @@ class NeonOverlayService : AccessibilityService() {
             (s and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK
     }
 
+    /**
+     * Neon Tokyo OS (games): a controller dropping mid-game (its battery flat, out of reach) brings
+     * the game menu down, the game paused under it, as a console does, rather than the game playing
+     * on with nobody at the pad (function critic 9's flagship ask). A pad that only blinked off and
+     * is back within a moment changes nothing; a game streamed from the PC, whose guide is the
+     * PC's own, is left to it.
+     */
+    private fun padDropped(before: Int, padsNow: () -> Int) {
+        if (!com.lumera.app.os.NeonOs.box) return
+        val game = com.lumera.app.os.OsGames.inFront ?: return
+        if (!com.lumera.app.os.OsGames.barFor(this, game) || gameBar?.isOpen == true) return
+        handler.postDelayed({
+            if (com.lumera.app.os.OsGames.inFront != game || gameBar?.isOpen == true || padsNow() >= before) return@postDelayed
+            android.util.Log.i(TAG, "a controller dropped over $game: the game menu, paused")
+            openGameBar(game, -1, idleMs = GameBar.HELD_MAX_MS, why = "Controller disconnected")
+        }, 1_500L)
+    }
+
     /** Brings the game bar down over [pkg], in the marks of the controller [deviceId] pressed with. */
-    private fun openGameBar(pkg: String, deviceId: Int, idleMs: Long = GameBar.IDLE_MS) {
+    private fun openGameBar(pkg: String, deviceId: Int, idleMs: Long = GameBar.IDLE_MS, why: String? = null) {
         val bar = gameBar ?: GameBar(this, object : GameBar.Actions {
             override fun home() = goHomeFromPad(SystemClock.uptimeMillis())
             // The app switcher, as two presses of the remote's Home make it
@@ -767,11 +934,23 @@ class NeonOverlayService : AccessibilityService() {
             }
             override fun modeChanged() { gameMode?.modeChanged() }
             // (once the bar is out of the way: it leaves in 240 ms)
-            override fun capture(game: String) { handler.postDelayed({ captureGame(game) }, 420L) }
+            override fun capture(game: String, taken: () -> Unit) { handler.postDelayed({ captureGame(game, taken = taken) }, 420L) }
             // (up to the moment the bar came down, so it is never in the clip)
             override fun clip(game: String) = clipGame(game, (gameBar?.openedAt ?: SystemClock.uptimeMillis()) * 1_000L)
             override fun note(title: String, detail: String) {
-                showBanner(BannerNote(if (detail == "Couldn't save") com.lumera.app.launcher.Glyph.Cross else com.lumera.app.launcher.Glyph.Download, title, detail), holdMs = 3_000L)
+                // (a word of what didn't happen wears the cross: "Couldn't save", "No quick save yet")
+                val no = detail == "Couldn't save" || detail.startsWith("No ") || detail.startsWith("Nothing ")
+                val n = BannerNote(if (no) com.lumera.app.launcher.Glyph.Cross else com.lumera.app.launcher.Glyph.Download, title, detail)
+                // (a word on its way, "Saving…", leaves no notice behind)
+                val passing = detail.endsWith("…")
+                // (the word that follows it takes its place at once, never waits its turn behind
+                // it: function critic 9 read "Saved" seconds after the save)
+                if (com.lumera.app.os.NeonOs.active && banner?.isShowing == true && bannerNote.value?.title == title) {
+                    if (!passing) com.lumera.app.os.OsNotices.add(this@NeonOverlayService, n.glyph, n.title, n.detail.takeIf { it.isNotEmpty() })
+                    present(n, 3_000L)
+                    return
+                }
+                showBanner(n, holdMs = 3_000L, notice = !passing)
             }
         }).also { gameBar = it }
         // (a controller's own marks; not the virtual keyboard's, whose id is -1 like "none")
@@ -781,26 +960,28 @@ class NeonOverlayService : AccessibilityService() {
         bannerJob?.cancel()
         bannerQueue.clear()
         hideBanner()
-        bar.open(pkg, kind, idleMs)
+        bar.open(pkg, kind, idleMs, why)
     }
 
     /** The screen kept as a picture of [game], and a banner that says where it went (or that it couldn't be). */
-    private fun captureGame(game: String, holdMs: Long = OsBanners.SHOW_MS, waited: Long = 0L) {
+    private fun captureGame(game: String, holdMs: Long = OsBanners.SHOW_MS, waited: Long = 0L, taken: () -> Unit = {}) {
         // Never with the bar itself in the picture: taken once its window has gone and a frame
         // without it is on the screen (round 30: the CI's capture showed the bar over Home)
         if (gameBar?.gone == false && waited < 2_000L) {
             gameBar?.close()
-            handler.postDelayed({ captureGame(game, holdMs, waited + 100L) }, 100L)
+            handler.postDelayed({ captureGame(game, holdMs, waited + 100L, taken) }, 100L)
             return
         }
         if (waited > 0L && waited < 10_000L) {
-            handler.postDelayed({ captureGame(game, holdMs, 10_000L) }, 120L)
+            handler.postDelayed({ captureGame(game, holdMs, 10_000L, taken) }, 120L)
             return
         }
         GameCapture.take(this, game) { uri ->
+            // (the game held still for the picture is let go now: GameBar)
+            taken()
             if (uri == null) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "No screenshot", "This app keeps its picture to itself"), holdMs = holdMs)
             else withThumb(uri) { thumb ->
-                showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "Capture kept", "Games › Captures", thumb = thumb), holdMs = holdMs)
+                showBanner(BannerNote(com.lumera.app.launcher.Glyph.Picture, "Screenshot kept", "Games › Captures", thumb = thumb), holdMs = holdMs)
             }
         }
     }
@@ -820,7 +1001,7 @@ class NeonOverlayService : AccessibilityService() {
             if (uri == null) showBanner(BannerNote(com.lumera.app.launcher.Glyph.Replay, "No clip", "Couldn\u2019t keep this one"), holdMs = holdMs)
             else withThumb(uri) { thumb ->
                 showBanner(
-                    BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "${((secs * 1000f).toLong() + 500L) / 1000L} seconds · Games › Captures", thumb = thumb),
+                    BannerNote(com.lumera.app.launcher.Glyph.Replay, "Clip kept", "${com.lumera.app.launcher.clipLength((secs * 1000f).toLong())} long · Games › Captures", thumb = thumb),
                     holdMs = holdMs
                 )
             }
@@ -960,8 +1141,10 @@ class NeonOverlayService : AccessibilityService() {
             override fun onInputDeviceRemoved(deviceId: Int) {
                 com.lumera.app.os.OsGames.unlight(deviceId)
                 // (the descriptor is gone with the device: the set is rebuilt from what is left)
+                val before = known.size
                 known.clear()
                 input.inputDeviceIds.forEach { id -> input.getInputDevice(id)?.takeIf { com.lumera.app.os.OsGames.isPad(it) }?.let { known += it.descriptor } }
+                if (known.size < before) padDropped(before) { known.size }
             }
 
             override fun onInputDeviceChanged(deviceId: Int) = Unit
@@ -969,23 +1152,32 @@ class NeonOverlayService : AccessibilityService() {
         padListener = listener
         input.registerInputDeviceListener(listener, handler)
         com.lumera.app.os.OsGames.lightAll(this)
-        // A pad running low says so once, as AirPods do (looked at every few minutes)
+        // A pad running low says so once, as AirPods do (looked at every few minutes). A round that
+        // fails (a pad going away as it is asked) is that round alone, not the end of them all
         scope.launch {
             val warned = HashSet<String>()
             while (true) {
                 delay(4 * 60_000L)
-                // The light bars follow the hour's light as it turns
-                com.lumera.app.os.OsGames.lightAll(this@NeonOverlayService)
-                input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> com.lumera.app.os.OsGames.isPad(d) } }
-                    .distinctBy { it.descriptor }
-                    .forEach { d ->
-                        val pad = com.lumera.app.os.OsGames.pad(d)
+                try {
+                    // The light bars follow the hour's light as it turns
+                    com.lumera.app.os.OsGames.lightAll(this@NeonOverlayService)
+                    val pads = withContext(Dispatchers.Default) {
+                        input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it)?.takeIf { d -> com.lumera.app.os.OsGames.isPad(d) } }
+                            .distinctBy { it.descriptor }
+                            .map { d -> d.descriptor to com.lumera.app.os.OsGames.pad(d) }
+                    }
+                    pads.forEach { (id, pad) ->
                         val low = pad.battery != null && pad.battery <= 15 && !pad.charging
-                        if (low && warned.add(d.descriptor) && !com.lumera.app.control.Quiet.on(this@NeonOverlayService)) {
+                        if (low && warned.add(id) && !com.lumera.app.control.Quiet.on(this@NeonOverlayService)) {
                             showBanner(BannerNote(com.lumera.app.os.OsGames.glyphOf(pad.kind), com.lumera.app.os.OsGames.shortName(pad), "Battery low", pad.battery))
                         }
-                        if (!low) warned.remove(d.descriptor)
+                        if (!low) warned.remove(id)
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("NeonOverlay", "pads could not be looked at: ${e.message}")
+                }
             }
         }
     }
@@ -1108,6 +1300,13 @@ class NeonOverlayService : AccessibilityService() {
          */
         @Volatile var keyFirst: ((KeyEvent) -> Boolean?)? = null
 
+        /** The app in front, as the service last heard; null until it has, or with the service off. */
+        @Volatile var inFront: String? = null
+            private set
+        /** Which of our own screens is in front (its class), null with another app there. */
+        @Volatile var screenInFront: String? = null
+            private set
+
         private const val TAG = "NeonOverlay"
         /**
          * How long a press the main thread has taken may still take to answer (OS): with
@@ -1120,6 +1319,8 @@ class NeonOverlayService : AccessibilityService() {
         private const val KEY_BUDGET_MS = 450L
         /** The least a press the Control Center wants still waits for the main thread (OS). */
         private const val KEY_MIN_WAIT_MS = 30L
+        /** Less left of the press's 450 ms than this and it is not weighed at all. */
+        private const val KEY_LATE_MS = 70L
         /** How long a digit waits to hear whether the app in front has a text field in focus. */
         private const val FIELD_ASK_MS = 250L
         /** The CI's stand-in game, by the name the game menu gives it, for a capture or clip it asks for. */
@@ -1138,6 +1339,12 @@ class NeonOverlayService : AccessibilityService() {
 
         val running: Boolean get() = instance != null
 
+        /** The picture diagnostics over whatever plays (Settings › Video & audio › Signal check). */
+        fun diagnosticsNow() {
+            val service = instance ?: return
+            service.handler.post { service.showDiagnostics() }
+        }
+
         /** For the phone remote: the service, while it runs. */
         val current: NeonOverlayService? get() = instance
 
@@ -1146,6 +1353,8 @@ class NeonOverlayService : AccessibilityService() {
          * came from the phone, so a TV that changes by itself is never a mystery.
          */
         private const val PHONE_BANNER_MS = 5_000L
+        private const val REMINDER_BANNER_MS = 8_000L
+        private const val REMINDER_TICK_MS = 15_000L
 
         fun sentFromPhone(what: String) {
             if (!com.lumera.app.os.NeonOs.active) return

@@ -3,7 +3,6 @@ package com.lumera.app.launcher
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -120,12 +119,24 @@ internal fun ConsoleWakeCard(
     }
     LaunchedEffect(console) {
         // The card is only laid out after a frame or two
+        var took = false
         for (attempt in 0 until 10) {
             withFrameNanos { }
-            if (focused || runCatching { play.requestFocus() }.isSuccess) break
+            if (focused || runCatching { play.requestFocus() }.isSuccess) { took = true; break }
         }
-        left.snapTo(1f)
-        left.animateTo(0f, tween(ConsoleWake.SHOW_MS, easing = LinearEasing))
+        android.util.Log.i("ConsoleWake", "card up: ${console.name} is on${if (took) ", Play has the focus" else ", Play never took the focus"}")
+        // The time it stays, counted on the clock: as a tween it ran at the system's animation
+        // scale, so with animations off (Remove animations, or the scale at 0) the card went in
+        // its first frame
+        val from = System.nanoTime()
+        while (true) {
+            val gone = (System.nanoTime() - from) / 1_000_000f / ConsoleWake.SHOW_MS
+            if (gone >= 1f) break
+            left.snapTo(1f - gone)
+            withFrameNanos { }
+        }
+        left.snapTo(0f)
+        android.util.Log.i("ConsoleWake", "card went by itself: ${console.name}")
         dismiss(focused)
     }
     // Once booted the ring breathes, as a console's lit tile on Källor does

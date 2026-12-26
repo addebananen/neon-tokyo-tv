@@ -329,6 +329,18 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     LaunchedEffect(Unit) {
         delay(if (com.lumera.app.os.NeonOs.active) 30_000 else 4000)
         if (updates.state.value is UpdateState.Idle) updates.checkForUpdate()
+        // (and once a day after that: a box that is never switched off looked once, and one that
+        // had no network just then not at all)
+        var looked = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            delay(30 * 60_000L)
+            val failed = updates.state.value is UpdateState.Error
+            if (!failed && updates.state.value !is UpdateState.UpToDate) continue
+            if (failed || android.os.SystemClock.elapsedRealtime() - looked > 24 * 60 * 60_000L) {
+                looked = android.os.SystemClock.elapsedRealtime()
+                updates.checkForUpdate()
+            }
+        }
     }
     // Only a move the remote made ticks: not the focus the screen sets itself as it opens
     val lastArrow = remember { longArrayOf(0L) }
@@ -338,6 +350,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var musicShelf by remember { mutableStateOf<List<String>?>(null) }
     // ...and YouTube's while the remote brought the focus onto the YouTube tile (YtShelf.kt)
     var ytShelf by remember { mutableStateOf(false) }
+    // (the video its shelf shows now, for the remote's play key)
+    val ytNow = remember { mutableStateOf<ContinueEntry?>(null) }
+    // (and the film shelf's, so the play key plays it too: h6 found the play key on the YouTube
+    // shelf alone)
+    val filmNow = remember { mutableStateOf<ContinueEntry?>(null) }
     fun focusMoved() {
         if (SystemClock.uptimeMillis() - lastArrow[0] < 400) sounds.move()
         shelfOn = false
@@ -762,7 +779,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var focusBack by remember { mutableStateOf<String?>(null) }
     // The CI opens Home on the Games tab (Neon Tokyo OS)
     LaunchedEffect(HomeGamesHook.open) {
-        if (!HomeGamesHook.open || !com.lumera.app.os.NeonOs.active) return@LaunchedEffect
+        if (!HomeGamesHook.open || !com.lumera.app.os.NeonOs.box) return@LaunchedEffect
         delay(1_500L)
         tab = HomeTab.Games
         focusFirst++
@@ -968,7 +985,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         if (code in SelectKeys && event.nativeKeyEvent.repeatCount == 0 && lifted == null) sounds.select()
                         // Neon Tokyo OS: chosen with a controller, a faint tick in the hands
                         if ((code in SelectKeys || code == KeyEvent.KEYCODE_BUTTON_A) && event.nativeKeyEvent.repeatCount == 0 &&
-                            com.lumera.app.os.NeonOs.active && com.lumera.app.os.OsGames.ticks(appContext)
+                            com.lumera.app.os.NeonOs.box && com.lumera.app.os.OsGames.ticks(appContext)
                         ) event.nativeKeyEvent.device?.takeIf { com.lumera.app.os.OsGames.isPad(it) }?.let { com.lumera.app.os.OsGames.tick(it) }
                     }
                     false
@@ -991,6 +1008,26 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             spotOn = false
                             focusFirst++
                         }
+                    }
+                    true
+                }
+                // Neon Tokyo OS: the remote's play key on the YouTube tile plays the video its Top
+                // Shelf shows, as tvOS's Top Shelf lets it (OK still opens the app); on Neon
+                // Tokyo's tile it plays the film or episode shown from where it was left
+                .onPreviewKeyEvent { event ->
+                    if (!com.lumera.app.os.NeonOs.active || lifted != null || switcher || tab != HomeTab.Home || !(ytShelf || shelfOn)) return@onPreviewKeyEvent false
+                    val code = event.nativeKeyEvent.keyCode
+                    if (code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && code != KeyEvent.KEYCODE_MEDIA_PLAY) return@onPreviewKeyEvent false
+                    val film = !ytShelf
+                    val entry = (if (film) filmNow.value else ytNow.value) ?: return@onPreviewKeyEvent false
+                    // (a film needs the profile it was watched in: the CI's stand-in titles have none)
+                    val profileId = if (film) {
+                        watching?.profileId?.takeIf { !TopShelfDemo.on } ?: return@onPreviewKeyEvent false
+                    } else -1
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                        sounds.select()
+                        android.util.Log.i("TopShelf", "play ${entry.name}")
+                        if (film) HomeWatchingSource.play(context, profileId, entry) else YtShelf.play(context, entry)
                     }
                     true
                 }
@@ -1037,8 +1074,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             val leanX = with(LocalDensity.current) { HomeMotion.leanNow.across.dp.toPx() }
             val leanY = with(LocalDensity.current) { HomeMotion.leanNow.down.dp.toPx() }
             // Neon Tokyo OS: the tabs a little higher, so Watch & listen has air under them
-            val tabsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.4f else 0.415f)
-            val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.47f else 0.485f)
+            // (and a little higher again, so Today's cards end inside the screen's title-safe
+            // edge: round 54 found the sky card's foot at y694 of 720)
+            val tabsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.39f else 0.415f)
+            val rowsTop = maxHeight * (if (com.lumera.app.os.NeonOs.active) 0.455f else 0.485f)
             // With Watch & listen down at the foot, the tabs and the rows of Home sit low under the
             // picture, and rise to their usual place for the other tabs, which need the room
             val density = LocalDensity.current
@@ -1091,11 +1130,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             drawRect(breath)
                         }
                     })
-                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
+                    TopShelf(if (TopShelfDemo.on) TopShelfDemo.entries else watching?.entries, shelfOn && tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() }, now = filmNow)
                     MusicShelf(musicShelf, tab == HomeTab.Home, tabsTop, look.accent, ignite = { shown() })
                     val ytEntries by YtShelf.entries.collectAsState()
                     LaunchedEffect(ytShelf) { if (ytShelf) YtShelf.refresh(appContext) }
-                    TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf)
+                    TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf, now = ytNow)
                 }
 
                 Row(
@@ -1167,7 +1206,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             ButtonGlyph(Glyph.Bluetooth, ink)
                         }
                         // A newer version says so in words, whatever the profile's buttons show
-                        val newer = updateState is UpdateState.UpdateAvailable
+                        val newer = updateState is UpdateState.UpdateAvailable || (updateState as? UpdateState.ReadyToInstall)?.waits == true
                         RoundButton(
                             if (newer) "Update" else if (com.lumera.app.os.NeonOs.active) "Updates" else shortVersion(),
                             namesAlways || newer,
@@ -1200,6 +1239,18 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack))
                             translationY = (1f - shown()) * 14.dp.toPx()
                         }
+                        // Neon Tokyo OS: a soft pool of night right behind the tabs' words, wide and
+                        // low, so they hold on the brightest of the sea's lights (h8: "Games" and
+                        // "Inputs" on the dawn look's pink glow)
+                        .drawBehind {
+                            if (com.lumera.app.os.NeonOs.active) {
+                                val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                                val r = size.height * 1.5f
+                                withTransform({ scale((size.width / r * 0.62f).coerceAtLeast(1f), 1f, pivot = c) }) {
+                                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.24f), 0.6f to Color.Black.copy(alpha = 0.12f), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
+                                }
+                            }
+                        }
                         .onFocusChanged { onTabs = it.hasFocus }
                         // Up from the tiles lands on the open tab, never on the other one, which would open it
                         .focusProperties {
@@ -1231,7 +1282,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             spotOn = false
                         }, onClick = { focusFirst++ })
                         // Neon Tokyo OS: games on the box, its controllers and game mode
-                        if (com.lumera.app.os.NeonOs.active) TabPill("Games", tab == HomeTab.Games, gamesTab, placed(HomeTab.Games), onFocus = {
+                        if (com.lumera.app.os.NeonOs.box) TabPill("Games", tab == HomeTab.Games, gamesTab, placed(HomeTab.Games), onFocus = {
                             focusMoved()
                             tab = HomeTab.Games
                             spotOn = false
@@ -2278,6 +2329,10 @@ internal fun NeonTile(
     front: @Composable BoxScope.(focused: Boolean) -> Unit = {},
     // Drawn on the card itself, under what lifts off it in focus (a picture filling the card)
     onGlass: (@Composable BoxScope.(focused: Boolean) -> Unit)? = null,
+    // Where across the card it grows from in focus (0.5 its middle): the Games tab's wide Continue
+    // card grows from its right edge, into the margin, so it never closes the gap to the card
+    // beside it (whole-OS round 56: 4 px left of "All your games")
+    growFrom: Float = 0.5f,
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     val look = LocalHomeLook.current
@@ -2502,7 +2557,8 @@ internal fun NeonTile(
                     translationY = bumpWay[1] * b * 5.dp.toPx()
                 }
                 // Glass grows round its own middle rather than that of it and its name
-                if (captionRoom > 0.dp) transformOrigin = TransformOrigin(0.5f, height / (height + captionRoom) / 2f)
+                if (captionRoom > 0.dp) transformOrigin = TransformOrigin(growFrom, height / (height + captionRoom) / 2f)
+                else if (growFrom != 0.5f) transformOrigin = TransformOrigin(growFrom, 0.5f)
             }
     ) {
         if (glass) {
@@ -3364,6 +3420,8 @@ internal fun rememberFocusClock(focused: Boolean): State<Float> {
         if (!focused) return@LaunchedEffect
         // (Neon Tokyo OS: slows to a rest when the remote is left alone, see FocusRest)
         val rest = FocusRest()
+        // (counted as a Double, as Home's scenes are: see SCENE_TURN_S)
+        var at = seconds.floatValue.toDouble()
         var last = withFrameNanos { it }
         while (true) {
             // On the beat the little lights keep, so the two never take turns redrawing the screen
@@ -3375,7 +3433,8 @@ internal fun rememberFocusClock(focused: Boolean): State<Float> {
                 last = withFrameNanos { it }
                 continue
             }
-            seconds.floatValue += dt * pace
+            at = (at + dt * pace) % SCENE_TURN_S
+            seconds.floatValue = at.toFloat()
         }
     }
     return seconds
@@ -4143,6 +4202,8 @@ private fun TideStill(alpha: () -> Float) {
 /** How bright Deep Blue's light is now, 0 (night) .. 1 (golden hour), for the night under the rows. */
 @Composable
 private fun rememberTideBrightness(on: Boolean): () -> Float {
+    // The TCL edition plays Deep Blue as filmed (no relight): the day's own light, always
+    if (com.lumera.app.os.NeonOs.lite) return if (on) LiteDayBright else NoBright
     val chosen = com.lumera.app.launcher.glass.DeepBlueTide.changes.intValue
     val k by produceState(0f, on, chosen) {
         if (!on) { value = 0f; return@produceState }
@@ -4221,11 +4282,14 @@ private fun ambientLine(context: android.content.Context, now: Long, music: Stri
     val team = HomeHockey.team(context)
     if (music == null) HomeHockey.kept(context)?.first?.let { HomeHockey.pick(it, team, now) }?.let { h ->
         val g = h.game
-        val us = g.side(team).short
-        val them = g.other(team).short
+        // (Neon Tokyo OS: the home side first, as the Today card and its panel write a game: h8
+        // read "Luleå vs Skellefteå" here and "Skellefteå vs Luleå" on the card)
+        val os = com.lumera.app.os.NeonOs.active
+        val us = if (os) g.home.short else g.side(team).short
+        val them = if (os) g.away.short else g.other(team).short
         when (h.mode) {
             HockeyNow.Mode.Live -> {
-                val home = g.home.code.equals(team, true)
+                val home = os || g.home.code.equals(team, true)
                 val ours = if (home) g.homeScore else g.awayScore
                 val theirs = if (home) g.awayScore else g.homeScore
                 parts += if (ours != null && theirs != null) "$us $ours\u2013$theirs $them · Live" else "$us vs $them · Live now"
@@ -4242,6 +4306,9 @@ private val TideBright = mapOf(
     "night" to 0f, "predawn" to 0.15f, "dawn" to 0.55f, "day" to 0.6f, "golden" to 1f,
     "dusk" to 0.45f, "winter" to 0.6f, "sakura" to 0.8f, "holiday" to 0.1f, "newyear" to 0.1f, "aurora" to 0.1f
 )
+
+private val LiteDayBright: () -> Float = { TideBright.getValue("day") }
+private val NoBright: () -> Float = { 0f }
 
 private fun smoothTide(a: Double, b: Double, x: Double): Float {
     val t = ((x - a) / (b - a)).coerceIn(0.0, 1.0)

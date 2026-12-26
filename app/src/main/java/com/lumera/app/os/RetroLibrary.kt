@@ -234,6 +234,7 @@ object RetroLibrary {
             val demo = demoLibrary()
             now = if (sent.isEmpty()) demo else withSent(demo, sent)
             Log.i(TAG, "demo ${now.games.size} games, ${now.consoles.size} consoles, ${sent.size} sent")
+            warm(context, lastGame(context) ?: demoPlaying())
             return now
         }
         val found = ArrayList<Where>()
@@ -285,7 +286,26 @@ object RetroLibrary {
         // critic 4)
         if (found.isNotEmpty() && found.all { it.config == null }) readAt = 0L
         Log.i(TAG, "read ${all.size} games, ${consoles.size} consoles, ${last.size} played last (${found.joinToString { it.pkg }})")
+        warm(context, lastGame(context) ?: last.firstOrNull())
         return now
+    }
+
+    /**
+     * The game played last: its box and scene into memory (and fetched, the first time) as the
+     * library is read, so the Games tab's Continue card has them from its first frame (visual
+     * critic 6: the card stood on its console plate first, its art kept all along).
+     */
+    private fun warm(context: Context, game: Game?) {
+        game ?: return
+        if (cachedArt(game) != null && cachedScene(game) != null) return
+        Thread {
+            runCatching {
+                if (art(context, game) == null || scene(context, game) == null) {
+                    fetchArt(context, listOf(game))
+                    art(context, game); scene(context, game)
+                }
+            }
+        }.apply { isDaemon = true; name = "RetroLibrary.warm" }.start()
     }
 
     /** The games sent to the box ([GameDrop]), as games of the library (their RetroArch filled in by [load]). */
@@ -382,10 +402,17 @@ object RetroLibrary {
         "DOS" to listOf("dosbox_pure")
     )
 
-    private fun coreFor(game: Game, w: Where): String? {
+    private fun coreFor(context: Context, game: Game, w: Where): String? {
+        // (a player fetched again from the game's options comes first, over RetroArch's own and
+        // its playlist's: the mend asked for is the one that plays; function critic 9)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(againKey(w.pkg, game.console.short), null)?.let { again ->
+            if (again.substringAfterLast('/') in cores(w, again.substringBeforeLast('/'))) return again
+        }
         game.core?.let { return it }
         return coreOf(game.console.short, w)
     }
+
+    private fun againKey(pkg: String, console: String) = "core_again_${pkg}_$console"
 
     /**
      * The player RetroArch [w] has for [console]: in its own cores folder (what its menu fetched),
@@ -426,6 +453,21 @@ object RetroLibrary {
     /** The emulator of its own that [console] plays in, if it has one. */
     internal fun ownEngine(console: String): String? = OWN_ENGINE[console]
 
+    /**
+     * [game]'s player (its console's libretro core) fetched again over the one RetroArch has, as
+     * the game's options ask: a nightly build that broke a console is mended in one press
+     * (function critic 8). Whether it was. Never on the main thread.
+     */
+    fun playerAgain(context: Context, game: Game): Boolean {
+        if (ownEngine(game.console.short) != null) return false
+        val path = RetroCores.fetch(context, game.console.short, game.pkg, force = true)
+        val ok = path != null
+        if (path != null) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(againKey(game.pkg, game.console.short), path).apply()
+        forgetCores(game.pkg)
+        Log.i(TAG, "player for ${game.console.short} fetched again: $ok")
+        return ok
+    }
+
     private fun has(context: Context, pkg: String): Boolean =
         runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
@@ -448,6 +490,9 @@ object RetroLibrary {
             remember(app, game)
             return
         }
+        // (Play pressed: a no to root given before is asked once more, since the owner may have
+        // allowed the OS in Magisk since; never on a timer, so the prompt only comes with a press)
+        if (!RootShell.possible) RootShell.askAgain()
         val own = ownEngine(game.console.short)
         if (own != null && has(app, own)) {
             kotlin.concurrent.thread(name = "retro-play") { startOwn(app, game, own) }
@@ -556,9 +601,12 @@ object RetroLibrary {
             Thread.sleep(5_000L)
             repeat(10) {
                 if (DolphinTune.hasRun(engine)) {
-                    // (its own files written first)
-                    Thread.sleep(2_500L)
-                    Log.i(TAG, "Dolphin ran for the first time: the controller set up, ${game.name} again")
+                    // (its own files written first: its Dolphin.ini there and nothing in its folder
+                    // changed for 3 s, looked at every second for at most 20 s; function critic 9:
+                    // a fixed 2.5 s could stop it mid copy of its Sys files)
+                    var waited = 0
+                    while (waited < 20 && !DolphinTune.settled(engine)) { Thread.sleep(1_000L); waited++ }
+                    Log.i(TAG, "Dolphin ran for the first time (its files settled after ${waited} s): the controller set up, ${game.name} again")
                     gettingReady(
                         context, game,
                         title = "Setting up your controller in Dolphin",
@@ -582,7 +630,7 @@ object RetroLibrary {
         val own = ownEngine(game.console.short)
         // (no player for the console yet: the box fetches it, once, and the game starts after;
         // RetroArch's menu only where it can't)
-        val core = w?.let { coreFor(game, it) } ?: game.core
+        val core = w?.let { coreFor(context, game, it) } ?: game.core
             ?: if (own == null && w != null) RetroCores.fetch(context, game.console.short, w.pkg) { fetching ->
                 Log.i(TAG, "play ${game.name}: fetching $fetching first")
                 gettingReady(context, game)
@@ -614,7 +662,10 @@ object RetroLibrary {
         // where it can't read the Download folder, so the game menu's commands and the box's keys
         // hold for it too; function critic 5)
         val ownData = core != null && staged == null && RootShell.possible && !readsSharedStorage(context, game.pkg) &&
-            RootShell.run(RetroStage.settingsScript(game.pkg, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg))), 10_000)?.contains("set") == true
+            RootShell.run(RetroStage.settingsScript(game.pkg, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), picture(context, game)), picture(context, game)), 10_000)?.contains("set") == true
+        // (its saves then go into RetroArch's own data too: the game menu reads its slots there;
+        // function critic 9 found them looked for beside the games until a staged game had run)
+        if (ownData) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("saves_in_${game.pkg}", RetroStage.saves(game.pkg)).apply()
         val intent = Intent(Intent.ACTION_MAIN).apply {
             component = ComponentName(game.pkg, ACTIVITY)
             putExtra("ROM", staged ?: game.path)
@@ -679,10 +730,16 @@ object RetroLibrary {
         val key = "staged_${game.pkg}_${game.path.hashCode().toUInt()}"
         // (a big disc copied for the first time takes a few seconds: said on the screen)
         if (size > 48L * 1024 * 1024 && prefs.getLong(key, -1L) != size) gettingReady(context, game, "Getting ${game.name} ready", "Once · then it starts")
-        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg))
+        val look = picture(context, game)
+        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), look)
         // (the saves' copy beside the games: made by the box itself, so it is the box's to fill)
         RetroCommand.savesFolder(context)
-        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text, backup = SAVES_COPY)
+        // (a disc sheet's own named files, whatever they are called: a .cue's "track01.bin")
+        val named = if (!RetroStage.isSheet(game.path)) emptySet() else GameDrop.sheetNames(
+            game.path.substringAfterLast('/'),
+            runCatching { File(game.path).readText() }.getOrNull() ?: RootShell.run("head -c 65536 ${RootShell.quote(RetroStage.lower(game.path))}; echo", 4_000)
+        )
+        val script = RetroStage.script(game.pkg, game.console.short, game.path, "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}", text, backup = SAVES_COPY, named = named, picture = look)
         val ok = RootShell.run(script, 180_000)?.contains("staged") == true
         Log.i(TAG, "staged ${game.name} for ${game.pkg}: $ok")
         if (!ok) return null
@@ -755,6 +812,17 @@ object RetroLibrary {
     /** [inPkg]: the app it plays in, where that is not RetroArch (a console's own emulator). */
     /** The classic game last started from Home itself (see [playing]). */
     @Volatile private var startedGame: Game? = null
+
+    /** The picture look chosen for [game] in its options ([RetroPicture]), Sharp until one is. */
+    fun picture(context: Context, game: Game): RetroPicture.Look =
+        if (!RetroPicture.offered(game.console.short)) RetroPicture.Look.Sharp
+        else RetroPicture.of(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("picture_${game.path.hashCode().toUInt()}", null))
+
+    /** Keeps [look] as [game]'s picture, from its next start. */
+    fun setPicture(context: Context, game: Game, look: RetroPicture.Look) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("picture_${game.path.hashCode().toUInt()}", look.key).apply()
+        Log.i(TAG, "picture for ${game.name}: ${look.key}")
+    }
 
     /** The classic game playing in [pkg] (started from Home, nothing else started there since), or null. */
     fun playing(pkg: String): Game? = startedGame?.takeIf { started?.first == pkg }
@@ -876,9 +944,7 @@ object RetroLibrary {
     private fun keepScene(context: Context, game: Game, raw: ByteArray) {
         val small = scaled(raw, 720) ?: return
         runCatching {
-            val f = sceneFile(context, game)
-            f.parentFile?.mkdirs()
-            f.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            com.lumera.app.data.WholeFile.picture(sceneFile(context, game), small, android.graphics.Bitmap.CompressFormat.PNG)
         }
         scenes.put(game.path, small.asImageBitmap())
         Log.i(TAG, "scene for ${game.name} (${small.width}x${small.height})")
@@ -924,7 +990,8 @@ object RetroLibrary {
         scenes.get(game.path)?.let { return it }
         val f = sceneFile(context, game)
         if (!f.exists()) return null
-        val image = runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull()?.asImageBitmap() ?: return null
+        // (a file no picture comes out of, cut by a power cut: fetched again)
+        val image = runCatching { BitmapFactory.decodeFile(f.path) }.onSuccess { if (it == null) f.delete() }.getOrNull()?.asImageBitmap() ?: return null
         scenes.put(game.path, image)
         return image
     }
@@ -937,7 +1004,7 @@ object RetroLibrary {
         arts.get(game.path)?.let { return it }
         val own = artFile(context, game)
         if (!own.exists()) return null
-        val image = runCatching { BitmapFactory.decodeFile(own.path) }.getOrNull()?.asImageBitmap() ?: return null
+        val image = runCatching { BitmapFactory.decodeFile(own.path) }.onSuccess { if (it == null) own.delete() }.getOrNull()?.asImageBitmap() ?: return null
         arts.put(game.path, image)
         return image
     }
@@ -976,11 +1043,7 @@ object RetroLibrary {
         fun keep(game: Game, raw: ByteArray?) {
             val small = raw?.let { scaled(it, ART_PX) }
             if (small == null) { missing += game.path; return }
-            val own = artFile(context, game)
-            runCatching {
-                own.parentFile?.mkdirs()
-                own.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            }
+            runCatching { com.lumera.app.data.WholeFile.picture(artFile(context, game), small, android.graphics.Bitmap.CompressFormat.PNG) }
             arts.put(game.path, small.asImageBitmap())
             came++
         }
@@ -1016,7 +1079,10 @@ object RetroLibrary {
         // Not on the box: libretro's own boxes, by the game's name or the game it is in libretro's
         // list of its console (a file sent to the box is called what its owner called it), see
         // [RetroCovers]. Each shows as it comes
-        val online = wanted.filter { g -> g.path in missing && g.db.isNotBlank() }.take(24)
+        val absent = wanted.filter { g -> g.path in missing && g.db.isNotBlank() }
+        val online = absent.take(48)
+        // (those past them haven't been asked for: at the next look, not after a restart)
+        absent.drop(online.size).forEach { missing -= it.path }
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var named = false
         for (g in online) {
@@ -1065,7 +1131,7 @@ object RetroLibrary {
     private fun nameAs(context: Context, path: String, name: String) {
         val all = namedAs(context) + (path to name)
         namedAs = all
-        runCatching { namesFile(context).writeText(all.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
+        runCatching { com.lumera.app.data.WholeFile.text(namesFile(context), all.entries.joinToString("\n") { "${it.key}\t${it.value}" }) }
         Log.i(TAG, "${path.substringAfterLast('/')} is called $name")
     }
 
@@ -1086,7 +1152,8 @@ object RetroLibrary {
      * them, else libretro's by name. Twelve to a call. Never on the main thread.
      */
     private fun fetchScenes(context: Context, games: List<Game>) {
-        val due = games.filter { g -> g.db.isNotBlank() && artFile(context, g).exists() && !sceneFile(context, g).exists() && sceneAsked.add(g.path) }.take(12)
+        val due = games.filter { g -> g.db.isNotBlank() && artFile(context, g).exists() && !sceneFile(context, g).exists() && g.path !in sceneAsked }.take(12)
+            .filter { sceneAsked.add(it.path) }
         if (due.isEmpty()) return
         var kept = 0
         for (g in due) {

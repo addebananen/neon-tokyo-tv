@@ -36,7 +36,9 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(@dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context): OkHttpClient {
-        return OkHttpClient.Builder()
+        // (in the OS on the app's one shared client underneath, OsNet: its threads and connections
+        // shared with the rest, the speed critic, round 10)
+        return com.lumera.app.os.OsNet.builder()
             // Addon catalogs, metadata and TMDB say how long their answers keep; kept on the TV,
             // the rows of the film app come back at once on the next start instead of all asking
             // the network again. Answers that say not to keep (Trakt) are not kept.
@@ -92,7 +94,15 @@ object NetworkModule {
     fun provideTraktRetrofit(okHttpClient: OkHttpClient): Retrofit {
         return Retrofit.Builder()
             .baseUrl("https://api.trakt.tv/")
-            .client(okHttpClient)
+            // (a queue of its own: a new access token is fetched here while the requests that need
+            // it hold their places in the shared one. Five to Trakt is all it lets through at a
+            // time, and with an old token met by five, the new one waited behind them for good.)
+            .client(
+                okHttpClient.newBuilder()
+                    .dispatcher(okhttp3.Dispatcher())
+                    .callTimeout(30, TimeUnit.SECONDS)
+                    .build()
+            )
             .addConverterFactory(GsonConverterFactory.create())
             .build()
     }

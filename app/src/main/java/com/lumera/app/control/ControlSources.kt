@@ -18,6 +18,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import java.net.Inet4Address
 import java.util.concurrent.ConcurrentHashMap
+import com.lumera.app.os.prefsOf
 
 /** How the TV reaches the internet right now. */
 data class NetInfo(
@@ -40,7 +41,9 @@ data class NetInfo(
  * allowed to see the TV's location (the names give a home away), which neon-tv.ps1 grants.
  */
 internal class NetReader(private val context: Context) {
-    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    // (the app's context: Android 12 keeps the last ConnectivityManager made in a static, and one
+    // made from the overlay service held that service after each rebind, the speed critic, round 10)
+    private val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java)
     private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
 
     val canName: Boolean
@@ -186,7 +189,7 @@ object Quiet {
     private const val PREFS = "neon_control"
     private const val KEY = "quiet"
 
-    fun on(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+    fun on(context: Context): Boolean = context.prefsOf(PREFS).getBoolean(KEY, false)
 
     fun set(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()

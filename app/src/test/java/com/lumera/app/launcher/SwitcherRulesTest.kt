@@ -1,6 +1,7 @@
 package com.lumera.app.launcher
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -181,5 +182,30 @@ class SwitcherRulesTest {
         assertEquals(true, SwitcherRules.plays("com.spotify.tv.android", "com.spotify.tv.android", null, own))
         assertEquals(false, SwitcherRules.plays("com.spotify.tv.android", own, null, own))
         assertEquals("Paused \u00b7 Dune", SwitcherRules.nowLine(false, "Dune"))
+        assertEquals("Dune", SwitcherRules.nowLine(true, "Dune", os = true))
+    }
+
+    @Test
+    fun `a long title is cut at a word's end`() {
+        val t = "Tokyo after midnight: a walk through Shinjuku in the rain"
+        assertEquals("Tokyo after midnight: a walk", SwitcherRules.cutAt(t, 32))
+        // (at a word's end already, or no space near enough: by the letter)
+        assertEquals("Tokyo after", SwitcherRules.cutAt(t, 11))
+        assertEquals("Tokyo after midnight", SwitcherRules.cutAt(t, 22))
+        assertEquals("Supercalifragilistic", SwitcherRules.cutAt("Supercalifragilisticexpialidocious", 20))
+    }
+
+    @Test
+    fun `a film's card says how long it has left`() {
+        assertEquals("28 min left", SwitcherRules.left(47L * 60_000L, 19L * 60_000L))
+        assertEquals("1 h 12 min left", SwitcherRules.left(2L * 3_600_000L, 48L * 60_000L))
+        assertEquals("2 h left", SwitcherRules.left(2L * 3_600_000L, 0L))
+        // (a part of a minute counts as one)
+        assertEquals("1 min left", SwitcherRules.left(20L * 60_000L, 20L * 60_000L - 5_000L))
+        // a song, an unknown place or length, the end: nothing
+        assertNull(SwitcherRules.left(214_000L, 60_000L))
+        assertNull(SwitcherRules.left(47L * 60_000L, -1L))
+        assertNull(SwitcherRules.left(0L, 0L))
+        assertNull(SwitcherRules.left(47L * 60_000L, 47L * 60_000L))
     }
 }

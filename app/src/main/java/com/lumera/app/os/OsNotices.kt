@@ -40,8 +40,10 @@ object OsNotices {
     /** How many came since the list was last opened. */
     var unread by mutableIntStateOf(0)
         private set
+    // (one at a time: a coming film out adds its notice from an IO thread, the rest from main)
     private var loaded = false
 
+    @Synchronized
     fun load(context: Context) {
         if (loaded) return
         loaded = true
@@ -51,11 +53,12 @@ object OsNotices {
         unread = prefs.getInt("unread", 0).coerceIn(0, list.size)
     }
 
-    fun add(context: Context, glyph: Glyph, title: String, detail: String?, now: Long = System.currentTimeMillis()) {
+    @Synchronized
+    fun add(context: Context, glyph: Glyph, title: String, detail: String?, now: Long = System.currentTimeMillis(), key: String? = null) {
         if (!NeonOs.active) return
         load(context)
         val again = list.any { it.title == title && it.glyph == glyph && now - it.at < SAME_MS }
-        list = merge(list, Notice(now, glyph, title, detail), now)
+        list = merge(list, Notice(now, glyph, title, detail, key = key), now)
         // (one that took an earlier one's place is not one more to read)
         if (!again || unread == 0) unread = (unread + 1).coerceAtMost(list.size)
         save(context)
@@ -66,6 +69,7 @@ object OsNotices {
      * app posts again under the same [key] (a download's progress, a score) takes its own place and
      * counts as new only when its words changed.
      */
+    @Synchronized
     fun addApp(context: Context, pkg: String, app: String, title: String, detail: String?, key: String, now: Long = System.currentTimeMillis()): Boolean {
         if (!NeonOs.active) return false
         load(context)
@@ -78,6 +82,7 @@ object OsNotices {
     }
 
     /** The list was opened: nothing new any more. */
+    @Synchronized
     fun seen(context: Context) {
         load(context)
         if (unread == 0) return
@@ -86,6 +91,7 @@ object OsNotices {
     }
 
     /** One notice is done with (it was opened): it leaves the list. */
+    @Synchronized
     fun drop(context: Context, notice: Notice) {
         load(context)
         list = list.filterNot { it == notice }
@@ -94,6 +100,7 @@ object OsNotices {
     }
 
     /** A notice just cleared comes back (Undo), in its place by its time; it stays seen. */
+    @Synchronized
     fun restore(context: Context, notice: Notice) {
         load(context)
         if (notice in list) return
@@ -101,6 +108,15 @@ object OsNotices {
         save(context)
     }
 
+    /** Neon Tokyo OS: Clear all taken back: what it took comes back, read, by its time, among any new. */
+    @Synchronized
+    fun restoreAll(context: Context, notices: List<Notice>) {
+        load(context)
+        list = (list + notices.filterNot { it in list }).sortedByDescending { it.at }.take(MAX)
+        save(context)
+    }
+
+    @Synchronized
     fun clear(context: Context) {
         list = emptyList()
         unread = 0

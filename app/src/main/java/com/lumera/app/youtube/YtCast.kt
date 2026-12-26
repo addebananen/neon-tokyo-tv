@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.rx2.awaitFirstOrNull
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.lumera.app.os.prefsOf
 
 /**
  * Neon Tokyo OS: the YouTube app on a phone plays on the box, with nothing to install on either.
@@ -58,7 +59,7 @@ object YtCast {
     /** The phone that drives the box now ("Adrian's iPhone"), or null. */
     val phone: StateFlow<String?> = _phone.asStateFlow()
 
-    fun isOn(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", true)
+    fun isOn(context: Context): Boolean = context.prefsOf(PREFS).getBoolean("on", true)
 
     fun setOn(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()
@@ -67,7 +68,9 @@ object YtCast {
 
     /** Starts both ways in once (Home's first resume); cheap to call again. OS only. */
     fun start(context: Context) {
-        if (!NeonOs.active || started || !isOn(context)) return
+        // (the SK3 alone: on Google TV the TV's own Chromecast already takes the phone's Cast, and
+        // a second receiver would list the TV twice under Cast)
+        if (!NeonOs.box || started || !isOn(context)) return
         started = true
         val ctx = context.applicationContext
         app = ctx

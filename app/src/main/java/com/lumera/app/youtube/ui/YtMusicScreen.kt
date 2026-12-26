@@ -165,6 +165,7 @@ private const val REST_AFTER_MS = 45_000L
  * The moving parts (record, floor) only run while music plays and are drawn in their own layers,
  * so the rest of the screen is never redrawn by them.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Unit, onShowVideo: () -> Unit, onPartyOptions: () -> Unit = {}, onOpen: (YtVideo) -> Unit = {}) {
     val context = LocalContext.current
@@ -654,7 +655,11 @@ fun YtMusicScreen(active: Boolean = true, onBack: () -> Unit, onSearch: () -> Un
                     .then(if (NeonOs.active) Modifier.onGloballyPositioned { YtCardMenu.queuePane = it.boundsInRoot() } else Modifier)
                     .padding(horizontal = 14.dp, vertical = 14.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                // (Neon Tokyo OS: Up from the songs lands on the tab that is open. The nearest one took
+                // the focus, and a tab in focus opens: Up from the queue brought the words, and kept
+                // them as the choice: the speed critic, round 15)
+                val tabs = if (NeonOs.active) Modifier.focusProperties { enter = { tabRequester } }.focusGroup() else Modifier
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp).then(tabs)) {
                     val queueOn = !lyricsOn && !relatedOn
                     // (three tabs in the OS: a little closer, so they and the count still fit the pane)
                     val tabPad = if (NeonOs.active) 12.dp else 16.dp

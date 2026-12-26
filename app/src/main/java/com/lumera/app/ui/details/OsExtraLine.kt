@@ -17,3 +17,10 @@ internal fun osExtraLine(type: String, publishedAt: String?): String {
 }
 
 private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+/** A trailer card's kind set in type, "TRAILER 2" from "Official Trailer 2", "TEASER", "CLIP". */
+internal fun osExtraKind(type: String, name: String): String {
+    val kind = type.trim().ifBlank { "Video" }
+    val n = Regex("\\b(\\d{1,2})\\b").find(name)?.groupValues?.get(1)
+    return (if (n != null && name.contains(kind, ignoreCase = true)) "$kind $n" else kind).uppercase()
+}

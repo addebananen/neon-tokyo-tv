@@ -96,11 +96,25 @@ interface AddonDao {
 
     // ── Watch history of the watching profile ──
 
-    @Query("SELECT * FROM watch_history WHERE $WATCHING ORDER BY lastWatched DESC")
-    fun getWatchHistory(): Flow<List<WatchHistoryEntity>>
+    /**
+     * What was left part way, all that Continue watching reads of the history. It comes again with
+     * every place saved, each ten seconds of a film, and a Trakt account can bring thousands of
+     * finished titles: they stay in the database.
+     */
+    @Query("SELECT * FROM watch_history WHERE $WATCHING AND watched = 0 ORDER BY lastWatched DESC")
+    fun getUnfinishedHistory(): Flow<List<WatchHistoryEntity>>
 
-    @Query("SELECT * FROM watch_history WHERE $WATCHING")
-    suspend fun getAllWatchHistoryOnce(): List<WatchHistoryEntity>
+    /** When anything was last watched; comes again with every change of the history. */
+    @Query("SELECT MAX(lastWatched) FROM watch_history WHERE $WATCHING")
+    fun getLastWatchedAt(): Flow<Long?>
+
+    /**
+     * The latest of what was watched, finished titles too, for the OS Watchlist's "Watched
+     * lately": only the newest [most] rows, as a Trakt account's thousands stay in the database.
+     */
+    @Query("SELECT * FROM watch_history WHERE $WATCHING ORDER BY lastWatched DESC LIMIT :most")
+    fun getRecentHistory(most: Int): Flow<List<WatchHistoryEntity>>
+
 
     /** Saves as they are, profileId included. Use [upsertHistory] to save for the watching profile. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -257,6 +271,10 @@ interface AddonDao {
     @Query("SELECT * FROM watch_history WHERE $WATCHING AND scrobbled = 0")
     suspend fun getUnscrobbledItems(): List<WatchHistoryEntity>
 
+    /** Whether Trakt has [id]'s place, alone: the row written whole took back a place saved in the meantime. */
+    @Query("UPDATE watch_history SET scrobbled = :there WHERE $WATCHING AND id = :id AND scrobbled != :there")
+    suspend fun setScrobbled(id: String, there: Boolean)
+
     @Query("SELECT id FROM watch_history WHERE $WATCHING AND watched = 1")
     fun getWatchedIds(): Flow<List<String>>
 
@@ -306,9 +324,9 @@ interface AddonDao {
 
     // ── One profile's rows, for moving old data and deleting a profile ──
 
-    /** One profile's history as it changes, for Neon Home, which shows it without logging in. */
-    @Query("SELECT * FROM watch_history WHERE profileId = :profileId ORDER BY lastWatched DESC")
-    fun getWatchHistoryFlowOf(profileId: Int): Flow<List<WatchHistoryEntity>>
+    /** What one profile left part way, as it changes, for Neon Home, which shows it without logging in. */
+    @Query("SELECT * FROM watch_history WHERE profileId = :profileId AND watched = 0 ORDER BY lastWatched DESC")
+    fun getUnfinishedHistoryFlowOf(profileId: Int): Flow<List<WatchHistoryEntity>>
 
     @Query("SELECT * FROM series_next_up WHERE profileId = :profileId AND isComplete = 0 ORDER BY updatedAt DESC")
     fun getActiveSeriesNextUpFlowOf(profileId: Int): Flow<List<SeriesNextUpEntity>>
@@ -319,6 +337,10 @@ interface AddonDao {
     /** One title in one profile's history, whichever profile is watching (a hand-off from a phone). */
     @Query("SELECT * FROM watch_history WHERE profileId = :profileId AND id = :id")
     suspend fun getHistoryItemOf(profileId: Int, id: String): WatchHistoryEntity?
+
+    /** What one profile watched after [since]. */
+    @Query("SELECT * FROM watch_history WHERE profileId = :profileId AND lastWatched > :since")
+    suspend fun getHistorySinceOf(profileId: Int, since: Long): List<WatchHistoryEntity>
 
     @Query("SELECT * FROM watchlist WHERE profileId = :profileId")
     suspend fun getWatchlistOf(profileId: Int): List<WatchlistEntity>

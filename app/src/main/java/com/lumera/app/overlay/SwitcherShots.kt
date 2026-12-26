@@ -158,10 +158,15 @@ internal class SwitcherShots(private val service: AccessibilityService) {
         val pkg = current ?: return
         if (Build.VERSION.SDK_INT < 30 || busy) return
         busy = true
-        runCatching { take(pkg) }.onFailure {
-            busy = false
-            Log.w(TAG, "No picture: ${it.javaClass.simpleName}")
-        }
+        // (asked from the worker: nobody waits for this one, and the question can take the system a while)
+        runCatching {
+            worker.execute {
+                runCatching { take(pkg) }.onFailure {
+                    Log.w(TAG, "No picture: ${it.javaClass.simpleName}")
+                    handler.post { done(pkg, every()) }
+                }
+            }
+        }.onFailure { busy = false }
     }
 
     @RequiresApi(30)

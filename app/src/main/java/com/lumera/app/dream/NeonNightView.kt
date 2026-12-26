@@ -330,7 +330,10 @@ class NeonNightView(context: Context) : View(context) {
     private fun formatTime(wall: Long): Int {
         val calendar = Calendar.getInstance().apply { timeInMillis = wall }
         val locale = Locale.getDefault()
-        if (DateFormat.is24HourFormat(context)) {
+        // (Neon Tokyo OS: the OS's one clock, 24 hours and the day before the month, as Home and
+        // the screensaver's own card say it; round t3 read "6:14 PM" here under "18:14" on Home)
+        val os = com.lumera.app.os.NeonOs.active
+        if (os || DateFormat.is24HourFormat(context)) {
             hours = String.format(locale, "%02d", calendar.get(Calendar.HOUR_OF_DAY))
             meridiem = ""
         } else {
@@ -340,7 +343,7 @@ class NeonNightView(context: Context) : View(context) {
         }
         minutes = String.format(locale, "%02d", calendar.get(Calendar.MINUTE))
         val pattern = DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM")
-        date = SimpleDateFormat(pattern, locale).format(calendar.time).uppercase(locale)
+        date = (if (os) com.lumera.app.os.osDate(wall) else SimpleDateFormat(pattern, locale).format(calendar.time)).uppercase(locale)
         hoursWidth = timePaint.measureText(hours)
         colonWidth = timePaint.measureText(":")
         minutesWidth = timePaint.measureText(minutes)

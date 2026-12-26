@@ -35,6 +35,15 @@ object RetroCommand {
         }.onFailure { Log.w(TAG, "$command: ${it.message}") }
     }
 
+    /**
+     * The keys that put RetroArch's slot in use on [slot] wherever it stands: down to its floor,
+     * -1, where STATE_SLOT_MINUS stops, then up (RetroArch 1.22 has no command that saves into a
+     * slot by its number, and it sets the slot again as each game loads). The OS starts each game
+     * on slot 0 and asks for 0-3, so [floorSteps] is well past any slot it ever leaves it on.
+     */
+    fun slotKeys(slot: Int, floorSteps: Int = 12): List<String> =
+        List(floorSteps) { "STATE_SLOT_MINUS" } + List(slot.coerceAtLeast(-1) + 1) { "STATE_SLOT_PLUS" }
+
     /** Asks RetroArch what it is doing; null when it doesn't answer in [timeoutMs]. Never on the main thread. */
     fun status(timeoutMs: Int = 350): Status? = runCatching {
         DatagramSocket().use { s ->
@@ -123,6 +132,9 @@ object RetroCommand {
      */
     // (not the GBA: mGBA run twice over each frame is too much for the box's small cores;
     // function critic 3)
+    /** Consoles whose frames can run long on the box's cores: their sound kept with more room. */
+    private val HEAVY_SOUND = setOf("N64", "DS", "PlayStation", "PSP", "PS2", "Saturn", "Dreamcast", "Mega-CD", "32X", "GameCube", "Wii")
+
     private val AHEAD = setOf("NES", "SNES", "Game Boy", "GB Color", "Mega Drive", "Master System", "Game Gear", "PC Engine", "Atari 2600")
 
     /** Handhelds: their small screens scaled by whole steps, every pixel the same size on the TV. */
@@ -143,6 +155,9 @@ object RetroCommand {
     /** Whether [console] runs a frame ahead. */
     fun runsAhead(console: String?): Boolean = console in AHEAD
 
+    /** Whether [console] keeps the last seconds to go back through (the game menu's Rewind): the same light ones. */
+    fun rewinds(console: String?): Boolean = console in AHEAD
+
     /**
      * The settings' words ([own]: RetroArch's own file, read first; [console]: the game's, "SNES";
      * [saves] and [system]: the folders RetroArch saves into and finds BIOS files in, beside the
@@ -153,7 +168,8 @@ object RetroCommand {
         console: String? = null,
         saves: String = "${GameDrop.ROOT_PATH}/$SAVES_FOLDER",
         system: String = "${GameDrop.ROOT_PATH}/${GameDrop.BIOS_FOLDER}",
-        coreOptions: String? = null
+        coreOptions: String? = null,
+        picture: RetroPicture.Look = RetroPicture.Look.Sharp
     ): String = buildString {
         appendLine("# Neon Tokyo OS: RetroArch as a console. Written before each game from Games;")
         appendLine("# these few first, then RetroArch's own settings for everything else.")
@@ -186,6 +202,16 @@ object RetroCommand {
         // No words of RetroArch's own over the game (its "Paused", "Saved state to slot 0"): the
         // OS's menu and banners say what happened, and a screenshot of a paused game is clean
         appendLine("video_font_enable = \"false\"")
+        // (and none of its drawn widgets either: the slot's picture as the game menu steps the slot
+        // in use, "Saved state", fast forward's mark; function critic 6)
+        appendLine("menu_enable_widgets = \"false\"")
+        // GL, RetroArch's own on Android and the one every core the box fetches draws with (the
+        // N64's GLES3 core above all), whatever was picked in RetroArch's menu before; one thread,
+        // so no frame waits in a queue of its own (function critic 6)
+        appendLine("video_driver = \"gl\"")
+        appendLine("video_threaded = \"false\"")
+        // (OpenSL ES, the only Android sound RetroArch 1.22 has: no AAudio in that build)
+        appendLine("audio_driver = \"opensl\"")
         // The whole TV, smoothly
         appendLine("video_fullscreen = \"true\"")
         appendLine("video_vsync = \"true\"")
@@ -193,10 +219,20 @@ object RetroCommand {
         // As little lag as the box allows: RetroArch waits as late in each frame as it safely can
         // before it reads the controller, and the light consoles run a frame ahead
         appendLine("video_frame_delay_auto = \"true\"")
+        // (a frame ahead by preemptive frames: RetroArch runs the frame again only when a button
+        // changes, with no second copy of the core, about half run-ahead's work on the box's small
+        // cores and the same frame sooner; run-ahead's second instance may fail on scoped storage;
+        // function critic 6. RetroArch 1.22 runs it where run-ahead is off, runloop.c)
         val ahead = runsAhead(console)
-        appendLine("run_ahead_enabled = \"$ahead\"")
+        appendLine("run_ahead_enabled = \"false\"")
+        appendLine("preemptive_frames_enable = \"$ahead\"")
         appendLine("run_ahead_frames = \"1\"")
-        appendLine("run_ahead_secondary_instance = \"$ahead\"")
+        appendLine("run_ahead_secondary_instance = \"false\"")
+        // The game menu's Rewind on the light consoles: the last seconds kept, every second frame
+        // (half the work of every frame, the same way back)
+        val back = rewinds(console)
+        appendLine("rewind_enable = \"$back\"")
+        if (back) appendLine("rewind_granularity = \"2\"")
         // (and a frame less queued on the light consoles where RetroArch draws with Vulkan)
         appendLine("video_max_swapchain_images = \"${if (ahead) 2 else 3}\"")
         // (and with GL, RetroArch's own on Android, the GPU waited for each frame on the light
@@ -204,11 +240,17 @@ object RetroCommand {
         // Vulkan's alone)
         appendLine("video_hard_sync = \"$ahead\"")
         appendLine("video_hard_sync_frames = \"0\"")
-        // Sound a box can keep up with at half RetroArch's Android default (128 ms, set for
-        // phones), so it stays with the picture
-        appendLine("audio_latency = \"64\"")
+        // Sound a box can keep up with, well under RetroArch's Android default (128 ms, set for
+        // phones), so it stays with the picture: 48 ms (function critic 10: 64 put the sound four
+        // frames behind), the 3D and disc consoles, whose frames can run long on the box's small
+        // cores, at 64 so the sound never breaks up
+        appendLine("audio_latency = \"${if (console in HEAVY_SOUND) 64 else 48}\"")
         // Sharp pixels, never smeared; a handheld's small screen by whole steps
         appendLine("video_smooth = \"false\"")
+        // (the game's own picture, or the look chosen for it, [RetroPicture]: its preset beside
+        // this file, found by RetroArch as its "global" one)
+        appendLine("video_shader_enable = \"${picture != RetroPicture.Look.Sharp}\"")
+        appendLine("auto_shaders_enable = \"true\"")
         appendLine("video_scale_integer = \"${wholeSteps(console)}\"")
         // (RetroArch's "smart" whole steps: one step more where only the overscan is cut, so a
         // 240-line console fills a 1080 picture; builds before it read none and take fewer steps)
@@ -233,6 +275,13 @@ object RetroCommand {
         // Every game starts on save slot 0, so the game menu knows the slot RetroArch saves into
         // (RetroArch 1.22 saves by its slot in use only)
         appendLine("state_slot = \"0\"")
+        // (and nothing of RetroArch's own moves or thins the slots: no new slot number per save,
+        // none cleared away; function critic 7)
+        // (states written as they are, not packed: an N64's or a PlayStation's state written in a
+        // blink on the box's small cores, so the game menu's "Saved" comes at once; function critic 8)
+        appendLine("savestate_file_compression = \"false\"")
+        appendLine("savestate_auto_index = \"false\"")
+        appendLine("savestate_max_keep = \"0\"")
         // Each core's options in one file the box starts with what plays best on a TV
         // ([RetroStage.coreOptionsText]: a DS's two screens side by side, its touch on a stick)
         if (coreOptions != null) {

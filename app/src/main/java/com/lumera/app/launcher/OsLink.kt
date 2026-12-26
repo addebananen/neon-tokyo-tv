@@ -21,7 +21,9 @@ internal enum class BoxLink { None, Wifi, Cable, Other }
 internal data class LinkNow(val link: BoxLink, val online: Boolean)
 
 internal fun linkOf(context: Context): LinkNow {
-    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return LinkNow(BoxLink.None, false)
+    // (the app's own: one made for a screen is kept by ConnectivityManager.sInstance past the
+    // screen's end, the health pass's heap read, run 51347074934)
+    val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java) ?: return LinkNow(BoxLink.None, false)
     val caps = runCatching { cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } }.getOrNull() ?: return LinkNow(BoxLink.None, false)
     val link = when {
         caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> BoxLink.Cable

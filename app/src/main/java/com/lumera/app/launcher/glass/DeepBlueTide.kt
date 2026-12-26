@@ -11,6 +11,7 @@ import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.tan
+import com.lumera.app.os.prefsOf
 
 /**
  * Deep Blue through the day and the year (Neon Tokyo OS only).
@@ -129,30 +130,64 @@ object DeepBlueTide {
     @Volatile private var assets: android.content.res.AssetManager? = null
 
     /**
-     * Reads the depth atlas (6 MB packed, 29.5 MB as texels) on a thread of its own and hands it
-     * to [done], or null when it can't be read (the film is then relit without its layers).
+     * Streams the depth atlas (6 MB packed, 29.5 MB as texels) on a thread of its own, [rows] rows
+     * at a time, to [strip]: each strip in one of two small direct buffers (1.8 MB each at 16
+     * strips), which the taker hands back with the given function once it has sent it on to the
+     * GPU; the reader waits for a buffer back before it reads on. [end] is told whether every row
+     * came. [stop] ends it early (a glass let go, or one that dropped its depth).
+     *
+     * (Not the whole atlas in one buffer: on Android a direct buffer is a Java array, so each
+     * glass's read stood 29.5 MB in the Java heap until its last strip was in, two of them at a
+     * rebuild; run 51265930353's health pass failed on it, 29 MB over round 2. The speed critic,
+     * round 9.)
      */
-    fun readDepth(done: (java.nio.ByteBuffer?) -> Unit) {
-        val from = assets ?: return done(null)
+    fun streamDepth(
+        rows: Int,
+        stop: () -> Boolean,
+        strip: (buf: java.nio.ByteBuffer, row0: Int, n: Int, back: () -> Unit) -> Unit,
+        end: (Boolean) -> Unit,
+    ) {
+        val from = assets ?: return end(false)
         Thread({
-            val bytes = runCatching {
-                val out = java.nio.ByteBuffer.allocateDirect(DEPTH_W * DEPTH_H * 2)
+            var row = 0
+            var how = "?"
+            val ok = runCatching {
+                val free = java.util.concurrent.ArrayBlockingQueue<java.nio.ByteBuffer>(2)
+                repeat(2) { free.add(java.nio.ByteBuffer.allocateDirect(rows * DEPTH_W * 2)) }
                 // The build unpacks a .gz asset and drops the extension (AGP's asset merge), so the
                 // atlas is packed as tide/depth.bin; the .gz name is kept for a build that doesn't.
                 val raw = runCatching { from.open("tide/depth.bin") }.getOrNull()
+                how = if (raw != null) "unpacked" else "gz"
                 val stream = raw ?: java.util.zip.GZIPInputStream(from.open("tide/depth.bin.gz"), 1 shl 16)
                 java.io.BufferedInputStream(stream, 1 shl 16).use { input ->
                     val chunk = ByteArray(1 shl 16)
-                    while (out.hasRemaining()) {
-                        val n = input.read(chunk, 0, minOf(chunk.size, out.remaining()))
-                        if (n < 0) break
-                        out.put(chunk, 0, n)
+                    while (row < DEPTH_H && !stop()) {
+                        // (a buffer back from the GPU's side; given up after a minute without one)
+                        var buf: java.nio.ByteBuffer? = null
+                        var waited = 0
+                        while (buf == null) {
+                            buf = free.poll(1, java.util.concurrent.TimeUnit.SECONDS)
+                            if (buf == null && (stop() || ++waited >= 60)) return@use
+                        }
+                        val n = minOf(rows, DEPTH_H - row)
+                        buf.clear()
+                        buf.limit(n * DEPTH_W * 2)
+                        while (buf.hasRemaining()) {
+                            val got = input.read(chunk, 0, minOf(chunk.size, buf.remaining()))
+                            if (got < 0) break
+                            buf.put(chunk, 0, got)
+                        }
+                        if (buf.hasRemaining()) return@use
+                        buf.flip()
+                        val given = buf
+                        strip(given, row, n) { free.offer(given) }
+                        row += n
                     }
                 }
-                Log.i(TAG, "depth ${if (raw != null) "unpacked" else "gz"}, ${out.position()} bytes")
-                if (out.hasRemaining()) null else out.apply { flip() }
-            }.onFailure { Log.w(TAG, "no depth", it) }.getOrNull()
-            done(bytes)
+                row >= DEPTH_H
+            }.onFailure { Log.w(TAG, "no depth", it) }.getOrDefault(false)
+            Log.i(TAG, "depth $how, $row of $DEPTH_H rows streamed${if (ok) "" else " (stopped)"}")
+            end(ok)
         }, "TideDepth").start()
     }
 
@@ -244,7 +279,7 @@ object DeepBlueTide {
     fun load(context: Context) {
         assets = context.applicationContext.assets
         app = context.applicationContext
-        hold = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("hold", "").orEmpty().takeIf { it in LOOK_NAMES } ?: ""
+        hold = context.prefsOf(PREFS).getString("hold", "").orEmpty().takeIf { it in LOOK_NAMES } ?: ""
         runCatching { com.lumera.app.launcher.HomeWeather.placeSun(context) }
         if (looks != null) return
         looks = runCatching {

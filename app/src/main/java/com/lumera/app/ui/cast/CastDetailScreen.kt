@@ -103,7 +103,8 @@ fun CastDetailScreen(
                 )
             }
             is CastDetailState.Error -> {
-                Text(
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.details.OsPageFailed("The film database didn't answer. It may work in a moment.") { viewModel.retry() }
+                else Text(
                     text = state.message,
                     color = textColor.copy(alpha = 0.7f),
                     modifier = Modifier.align(Alignment.Center)
@@ -182,7 +183,9 @@ private fun CastDetailContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = if (osPage) 32.dp else 48.dp)
+            // (28 dp, a smaller photo and a three-line story: the filmography's year line stood below
+            // the title-safe foot, critic film round 21)
+            .padding(top = if (osPage) 28.dp else 48.dp)
     ) {
         // Hero: photo + bio side by side
         Box(modifier = Modifier.padding(start = 48.dp, end = 48.dp)) {
@@ -230,8 +233,8 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
         val osHero = com.lumera.app.os.NeonOs.active
         Box(
             modifier = Modifier
-                .width(if (osHero) 140.dp else 160.dp)
-                .height(if (osHero) 210.dp else 240.dp)
+                .width(if (osHero) 124.dp else 160.dp)
+                .height(if (osHero) 186.dp else 240.dp)
                 .clip(photoShape)
                 .background(Color.White.copy(0.08f))
                 .border(1.dp, Color.White.copy(0.1f), photoShape)
@@ -268,10 +271,12 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
 
             // (Neon Tokyo OS: "Actor", not TMDB's "Acting", critic film round 7)
             (if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.search.osRoleOf(person.knownFor) else person.knownFor)?.let {
+                // (OS: in the grey of the facts under it, as search's top result writes the job:
+                // cyan here and grey there, critic film round 27)
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = accentColor
+                    color = if (com.lumera.app.os.NeonOs.active) textColor.copy(alpha = 0.78f) else accentColor
                 )
             }
 
@@ -294,7 +299,7 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
                     subheading = birthInfo.takeIf { b -> b.isNotEmpty() },
                     style = MaterialTheme.typography.bodyMedium,
                     color = textColor.copy(alpha = 0.8f),
-                    maxLines = 4,
+                    maxLines = 3,
                     // (about seventy letters a line, as the title page's story: across the whole
                     // page it ran 110, critic film round 12)
                     modifier = Modifier.widthIn(max = 540.dp)
@@ -435,7 +440,10 @@ private fun FilmographyCard(
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                maxLines = 1,
+                // (on two lines, as search's captions, the year line on one baseline across the
+                // row: cut to one it read "Call Me by Your Na…", critic film round 19)
+                maxLines = 2,
+                minLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             // (year first, as search's "Known for" writes it, and a long part by its first name:
@@ -482,7 +490,7 @@ private fun FilmographyPoster(
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
                 // (OS: the white ring every other poster wears in focus, not the look's colour)
-                color = if (isFocused) (if (os) Color.White else accentColor) else Color.Transparent,
+                color = if (isFocused) (if (os) com.lumera.app.ui.motion.OsLookLight.ring else accentColor) else Color.Transparent,
                 shape = cardShape
             )
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }

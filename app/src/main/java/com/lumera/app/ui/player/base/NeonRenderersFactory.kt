@@ -33,7 +33,7 @@ internal class NeonRenderersFactory(
 
     init {
         // Neon Tokyo OS: the box's hardware decoders first, Android's software ones last
-        if (com.lumera.app.os.NeonOs.active) setMediaCodecSelector(com.lumera.app.os.DecoderManager.selector)
+        if (com.lumera.app.os.NeonOs.osPlayer) setMediaCodecSelector(com.lumera.app.os.DecoderManager.selector)
     }
 
     override fun buildTextRenderers(
@@ -52,6 +52,10 @@ internal class NeonRenderersFactory(
             }
         } else {
             for (index in startIndex until out.size) {
+                // (a subtitle file read as one sample, a phone's file or one beside an HLS
+                // stream, reaches the renderer undecoded: without this the player stopped on
+                // "failed runtime check" as one came on, CI film run 523)
+                (out[index] as? TextRenderer)?.experimentalSetLegacyDecodingEnabled(true)
                 out[index] = DelayedTextRenderer(out[index], subtitleDelayUsProvider)
             }
         }

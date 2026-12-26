@@ -1,5 +1,7 @@
 package com.lumera.app.control
 
+import com.lumera.app.os.osTv
+
 import com.lumera.app.overlay.ScreenStill
 import android.accessibilityservice.AccessibilityService
 import android.content.BroadcastReceiver
@@ -58,7 +60,7 @@ object CcShown {
 }
 
 /** The pages of the Control Center: the buttons, and the lists some of them open. */
-enum class CcPage { Main, Audio, Wifi, Profiles, Sleep, Eq, Picture, Modes, Notices, Playing }
+enum class CcPage { Main, Audio, Wifi, Profiles, Sleep, Eq, Picture, Modes, Notices, Playing, Queue }
 
 /** A row of a list page. A [header] row only names the rows under it and never takes the focus. */
 data class CcRow(
@@ -85,7 +87,9 @@ data class CcRow(
     /** Neon Tokyo OS: a notice's own buttons, Right from the row into them (its app's, then Clear). */
     val chips: List<String> = emptyList(),
     /** Neon Tokyo OS: a small line over the title (an app's notice: the app's name, as its banner has it). */
-    val eyebrow: String? = null
+    val eyebrow: String? = null,
+    /** Neon Tokyo OS: its own small cover in place of the mark (a song in Up next). */
+    val art: android.graphics.Bitmap? = null
 ) {
     enum class Kind { Plain, Tv, Hdmi, Headphones, Earbuds, Speaker, Wifi, Profile, Timer, Settings, Note, Eq, Display, Film, Pulse, Theme }
 }
@@ -136,9 +140,12 @@ class CcModel {
     var track by mutableStateOf<com.lumera.app.launcher.Track?>(null)
     /** A transport button just pressed on the Now Playing page, for its little press. */
     var nowPressed by mutableStateOf<Pair<NowRules.Key, Long>?>(null)
+
+    /** Neon Tokyo OS: the Now Playing page's time line has the focus (Left/Right step through the track). */
+    var nowScrub by mutableStateOf(false)
     fun pressedKey(key: NowRules.Key): Long? = nowPressed?.takeIf { it.first == key }?.second
     /** The Now Playing page's controls for the track showing. */
-    val nowKeys: List<NowRules.Key> get() = track?.let { NowRules.keys(it.actions, it.duration) } ?: emptyList()
+    val nowKeys: List<NowRules.Key> get() = track?.let { NowRules.keys(it.actions, it.duration, it.extras.size, it.hasQueue()) } ?: emptyList()
 
     val connected: BtDevice? get() = devices.firstOrNull { it.connected }
 
@@ -159,16 +166,42 @@ class CcModel {
             CcPage.Picture -> pictureRows()
             CcPage.Modes -> modeRows()
             CcPage.Notices -> noticeRows()
+            // Neon Tokyo OS: Now Playing's queue, what the app plays after this, in its order
+            // (what plays now at its head, as the app's own queue starts, then what comes; each
+            // with the cover the app gives it: h6 read a list of bare titles with no "now")
+            CcPage.Queue -> track?.let { t ->
+                buildList {
+                    add(CcRow("h:queue-now", "NOW PLAYING", header = true))
+                    add(
+                        CcRow(
+                            "queue-now", t.title, t.artist?.takeIf { it.isNotBlank() }, CcRow.Kind.Note,
+                            glyph = com.lumera.app.launcher.Glyph.Note, art = t.art, value = if (t.playing) "Playing" else "Paused"
+                        )
+                    )
+                    if (t.queue.isNotEmpty()) add(CcRow("h:queue-next", "NEXT", header = true))
+                    t.queue.forEach { e ->
+                        add(CcRow("queue:${e.id}", e.title, e.artist, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Note, art = e.art))
+                    }
+                }
+            }.orEmpty()
         }
 
-    /** Neon Tokyo OS: how many of the notices were new as their page opened. */
-    var noticesNew by mutableStateOf(0)
+    /**
+     * Neon Tokyo OS: the notices from this time on were new as their page opened (and those that
+     * come while it shows are new too): they keep the NEW heading while the page shows, through a
+     * Clear and its Undo (h7 saw a new one brought back by Undo filed under EARLIER).
+     */
+    var noticesNewFrom by mutableStateOf(Long.MAX_VALUE)
+    var noticesOpenedAt by mutableStateOf(0L)
 
     /**
      * Neon Tokyo OS: the notice just cleared and where it stood, for a few seconds: its place shows
      * "Notification cleared" with Undo, as a phone's swipe away can be taken back (critic h4).
      */
     var undo by mutableStateOf<Pair<com.lumera.app.os.OsNotices.Notice, Int>?>(null)
+
+    /** Neon Tokyo OS: what Clear all just took, for a few seconds: "N notifications cleared" with Undo. */
+    var undoAll by mutableStateOf<List<com.lumera.app.os.OsNotices.Notice>?>(null)
 
     /** Neon Tokyo OS: which of the focused row's [CcRow.chips] has the focus (-1: the row itself). */
     var chip by mutableStateOf(-1)
@@ -181,16 +214,26 @@ class CcModel {
         val all = com.lumera.app.os.OsNotices.list
         val undone = undo
         val undoRow = undone?.let { CcRow("notice-undo", "Notification cleared", it.first.title, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Replay, value = "Undo") }
+        // (Clear all can be taken back too, as one notice's Clear can: what went, named)
+        undoAll?.let { gone ->
+            add(CcRow("notice-undo-all", NoticeRules.clearedAll(gone.size), NoticeRules.names(gone.map { it.title }), CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Replay, value = "Undo"))
+        }
         if (all.isEmpty()) {
             undoRow?.let { add(it) }
-            add(CcRow("notices-none", "Nothing new", "Apps, connections, batteries and captures show up here", CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Bell))
+            add(CcRow("notices-none", "Nothing new", "Apps, devices and captures show up here", CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Bell))
+            // (the apps' banner switches stay in reach under it: those just cleared while their
+            // Undo shows, and those quietened; h8 found them gone after Clear all)
+            bannerRows(undoAll.orEmpty() + listOfNotNull(undone?.first))
             return@buildList
         }
         val now = System.currentTimeMillis()
+        val os = com.lumera.app.os.NeonOs.active
+        // (newest first, so the new ones are the list's head)
+        val fresh = all.count { it.at >= noticesNewFrom || it.at > noticesOpenedAt }
         all.forEachIndexed { i, n ->
-            if (i == 0 && noticesNew > 0) add(CcRow("h:new", "NEW", header = true))
+            if (i == 0 && fresh > 0) add(CcRow("h:new", "NEW", header = true))
             // (all of them seen: they still stand under a heading, as the banners' switches do: critic h3)
-            if (i == noticesNew) add(CcRow("h:earlier", "EARLIER", header = true))
+            if (i == fresh) add(CcRow("h:earlier", "EARLIER", header = true))
             if (undoRow != null && undone?.second == i) add(undoRow)
             add(
                 CcRow(
@@ -201,18 +244,30 @@ class CcModel {
                     // of them in focus (h3). The box's own: the time stands at the right
                     n.detail,
                     CcRow.Kind.Note, glyph = n.glyph, pkg = n.pkg,
-                    eyebrow = n.app?.takeIf { n.pkg != null && it != n.title },
+                    eyebrow = if (n.pkg != null) n.app?.takeIf { it != n.title }
+                        else if (com.lumera.app.os.NeonOs.active) NoticeRules.source(n.glyph, n.key) else null,
                     value = com.lumera.app.os.OsNotices.ago(n.at, now),
-                    // (its app's button a TV can press, then a way to clear just this one)
-                    chips = com.lumera.app.os.OsAppNotices.buttonsOf(n.key) + "Clear",
-                    // OK takes it somewhere: the app, or the page about what it tells
-                    opens = NoticeRules.goesTo(n.pkg, n.glyph) != NoticeRules.To.Nowhere
+                    // (Open first where OK takes it somewhere, as the row's arrow said before its
+                    // buttons took that place: h6 found a focused notice with no way to open it in
+                    // sight; then its app's button a TV can press, then a way to clear just this one)
+                    chips = noticeButtons(n, os),
+                    // OK takes it somewhere: the app, or the page about what it tells; the arrow
+                    // only where that is a page of the Control Center's own (the Sound page), as
+                    // its other arrows promise (h8: arrows on notices that open their app)
+                    opens = NoticeRules.goesTo(n.pkg, n.glyph, n.key) == NoticeRules.To.Sound
                 )
             )
         }
         if (undoRow != null && (undone?.second ?: -1) >= all.size) add(undoRow)
         add(CcRow("notices-clear", "Clear all", null, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Cross))
         bannerRows(all)
+    }
+
+    /** A notice's buttons: [NoticeRules.OPEN] where it goes somewhere (unless its app has its own), the app's, then Clear. */
+    private fun noticeButtons(n: com.lumera.app.os.OsNotices.Notice, os: Boolean): List<String> {
+        val own = com.lumera.app.os.OsAppNotices.buttonsOf(n.key)
+        val opens = os && NoticeRules.goesTo(n.pkg, n.glyph, n.key) != NoticeRules.To.Nowhere && own.none { it.equals(NoticeRules.OPEN, ignoreCase = true) }
+        return (if (opens) listOf(NoticeRules.OPEN) else emptyList()) + own + "Clear"
     }
 
     /**
@@ -257,14 +312,14 @@ class CcModel {
         // under the name; round 42 read the row as one with no value and nowhere to go)
         val os = com.lumera.app.os.NeonOs.active
         add(CcRow("pic-upscale", "Upscale films under 4K", when (upscale) {
-            "box" -> if (os) "Its AI sharpens 720p and 1080p" else "By the box · its AI sharpens 720p and 1080p"
+            "box" -> if (os) "Its AI sharpens 720p and 1080p" else osTv("By the box · its AI sharpens 720p and 1080p")
             "tv" -> if (os) "Films go out at their own size" else "By the TV · films go out at their own size"
-            else -> if (os) "The box’s plain scaler" else "Off · the box’s plain scaler"
-        }, CcRow.Kind.Display, value = if (!os) null else when (upscale) { "box" -> "By the box"; "tv" -> "By the TV"; else -> "Off" }))
+            else -> if (os) osTv("The box’s plain scaler") else osTv("Off · the box’s plain scaler")
+        }, CcRow.Kind.Display, value = if (!os) null else when (upscale) { "box" -> osTv("By the box"); "tv" -> "By the TV"; else -> "Off" }))
         // (not "PICTURE" again under the Picture page's own name: round 21)
         add(CcRow("h:picture", "SIGNAL AND COLOUR", header = true))
         add(CcRow("pic-diag", "Signal check", modeNow?.let { "Now ${DisplayPrefs.name(it)} · HDR and frame pacing" } ?: "HDR, frame rate and frame pacing", CcRow.Kind.Pulse, opens = true))
-        add(CcRow("pic-box", "Colour and HDR output", "The box’s own picture settings", CcRow.Kind.Settings))
+        add(CcRow("pic-box", "Colour and HDR output", osTv("The box’s own picture settings"), CcRow.Kind.Settings))
     }
 
     private fun modeRows(): List<CcRow> = buildList {
@@ -456,7 +511,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private val sleepTick = object : Runnable {
         override fun run() = sleepStep()
     }
-    private val idle = Runnable { if (SystemClock.uptimeMillis() - lastKey >= IDLE_MS - 50) close() }
+    private val idleMs get() = IDLE_MS * com.lumera.app.os.OsHealth.patience
+    private val idle = Runnable { if (SystemClock.uptimeMillis() - lastKey >= idleMs - 50) close() }
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -475,6 +531,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             Log.i(TAG, "media and notifications listener on: ${com.lumera.app.launcher.NowPlaying.allow(service)}")
         }
         ContextCompat.registerReceiver(service, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED)
+        handler.postDelayed(netWarm, 8_000L)
     }
 
     fun detach() {
@@ -528,7 +585,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 if (action == KeyEvent.ACTION_DOWN) {
                     lastKey = SystemClock.uptimeMillis()
                     handler.removeCallbacks(idle)
-                    handler.postDelayed(idle, IDLE_MS)
+                    handler.postDelayed(idle, idleMs)
                     press(code, event.repeatCount)
                 } else if (action == KeyEvent.ACTION_UP && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE)) {
                     back()
@@ -614,7 +671,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         lastKey = SystemClock.uptimeMillis()
         if (isOpen) {
             handler.removeCallbacks(idle)
-            handler.postDelayed(idle, IDLE_MS)
+            handler.postDelayed(idle, idleMs)
         }
         val page = Shortcuts.page(shortcut)
         if (page != null) {
@@ -727,7 +784,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         CcShown.on = true
         sounds?.open()
         lastKey = SystemClock.uptimeMillis()
-        handler.postDelayed(idle, IDLE_MS)
+        handler.postDelayed(idle, idleMs)
         if (page != CcPage.Main) show(page)
         openFocus?.let { f -> if (CcLayout.CELLS.any { it.item == f }) model.focus = f }
         openFocus = null
@@ -755,6 +812,9 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun closeNow() {
         CcShown.on = false
+        // (the panel was gone, but Settings and the number keys stayed swallowed after a Power off
+        // from here, until something else opened it: the speed critic, round 16)
+        model.poweringOff = false
         stopOpening()
         model.still = null
         shortcutPage = null
@@ -786,6 +846,24 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun move(dir: Direction) {
         if (model.page == CcPage.Playing) {
+            // Neon Tokyo OS: the time line, over the buttons: Left and Right step 10 s through the
+            // track, Down goes back to play/pause
+            if (model.nowScrub) {
+                when (dir) {
+                    Direction.Left, Direction.Right -> nowSeek(if (dir == Direction.Left) -NowRules.STEP_MS else NowRules.STEP_MS)
+                    Direction.Down -> { model.nowScrub = false; model.row = NowRules.first(model.nowKeys); sounds?.move() }
+                    Direction.Up -> sounds?.edge()
+                }
+                return
+            }
+            val track = model.track
+            val transportEnd = NowRules.rowEnd(model.nowKeys)
+            if (dir == Direction.Up && com.lumera.app.os.NeonOs.active && model.row < transportEnd && track != null && NowRules.scrubs(track.actions, track.duration) && track.position >= 0) {
+                model.nowScrub = true
+                Log.i(TAG, "now playing: Scrub")
+                sounds?.move()
+                return
+            }
             val next = NowRules.move(model.nowKeys, model.row, dir)
             if (next == null) {
                 if (dir == Direction.Left) back() else sounds?.edge()
@@ -838,6 +916,12 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             if (audioBack == CcPage.Playing) model.row = model.nowKeys.indexOf(NowRules.Key.Sound).coerceAtLeast(0)
             return
         }
+        if (model.page == CcPage.Queue) {
+            sounds?.back()
+            show(CcPage.Playing)
+            model.row = model.nowKeys.indexOf(NowRules.Key.UpNext).takeIf { it >= 0 } ?: NowRules.first(model.nowKeys)
+            return
+        }
         if (model.page == CcPage.Modes) {
             sounds?.back()
             show(CcPage.Picture)
@@ -853,7 +937,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             CcPage.Eq -> CcItem.Audio
             CcPage.Picture, CcPage.Modes -> CcItem.Diagnostics
             CcPage.Notices -> CcItem.Notices
-            CcPage.Playing -> if (model.track != null) CcItem.NowPlaying else CcLayout.FIRST
+            CcPage.Playing, CcPage.Queue -> if (model.track != null) CcItem.NowPlaying else CcLayout.FIRST
             CcPage.Main -> model.focus
         }
         model.page = CcPage.Main
@@ -864,14 +948,19 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private fun show(page: CcPage) {
         // Neon Tokyo OS: the notices new as the page opens keep their heading while it shows
         model.undo = null
+        model.undoAll = null
         if (page == CcPage.Notices) {
-            model.noticesNew = com.lumera.app.os.OsNotices.unread
+            val list = com.lumera.app.os.OsNotices.list
+            val unread = com.lumera.app.os.OsNotices.unread
+            model.noticesNewFrom = if (unread > 0) list.getOrNull(unread - 1)?.at ?: Long.MAX_VALUE else Long.MAX_VALUE
+            model.noticesOpenedAt = System.currentTimeMillis()
             com.lumera.app.os.OsNotices.seen(service)
             model.mutedApps = com.lumera.app.os.OsAppNotices.mutedApps(service)
         }
         if (page == CcPage.Playing) {
             if (model.track == null) return
             model.page = page
+            model.nowScrub = false
             model.row = NowRules.first(model.nowKeys)
             return
         }
@@ -884,6 +973,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         // The list opens on what is in use now
         val now = rows.indexOfFirst { it.checked && !it.header }
         model.row = firstRow(rows.map { !it.header }, if (now >= 0) now else 0)
+        // (Up next opens on what comes next, what plays now one Up above it)
+        if (page == CcPage.Queue) rows.indexOfFirst { it.key.startsWith("queue:") }.takeIf { it >= 0 }?.let { model.row = it }
     }
 
     private fun select() {
@@ -905,7 +996,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 CcItem.Sleep -> show(CcPage.Sleep)
                 CcItem.Screensaver -> { closeNow(); startScreensaver() }
                 // Neon Tokyo OS: the Picture page (modes, frame rate matching, the signal check)
-                CcItem.Diagnostics -> if (NeonOs.active) show(CcPage.Picture) else { closeNow(); actions.diagnostics() }
+                CcItem.Diagnostics -> if (NeonOs.box) show(CcPage.Picture) else { closeNow(); actions.diagnostics() }
                 CcItem.Gaming -> { closeNow(); actions.hud() }
                 // Neon Tokyo OS: its own Settings over Home (Android's own are its last row)
                 CcItem.Settings -> { closeNow(); if (com.lumera.app.os.NeonOs.active) openHomePanel("settings") else start(Intent(Settings.ACTION_SETTINGS)) }
@@ -962,6 +1053,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             row.key == "themes" -> { closeNow(); openHomePanel("themes") }
             row.key.startsWith("profile:") -> {
                 HomeProfiles.get(service).select(row.key.removePrefix("profile:"))
+                com.lumera.app.launcher.OsDayNight.follow(service)
                 refresh()
                 back()
             }
@@ -975,10 +1067,27 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             row.key == "eq-tv" -> { closeNow(); start(Intent(Settings.ACTION_SOUND_SETTINGS)) }
             row.key == "pic-format" -> show(CcPage.Modes)
             row.key == "notices-clear" -> {
+                val gone = com.lumera.app.os.OsNotices.list
                 com.lumera.app.os.OsNotices.clear(service)
-                model.noticesNew = 0
                 model.undo = null
                 model.row = 0
+                // Neon Tokyo OS: the top says what went, with Undo, the focus on it; it stays while
+                // the focus does and goes six seconds after the focus moves on
+                if (com.lumera.app.os.NeonOs.active && gone.isNotEmpty()) {
+                    Log.i(TAG, "notices cleared ${gone.size}")
+                    model.undoAll = gone
+                    keepWhileFocused("notice-undo-all", { model.undoAll === gone }) { model.undoAll = null }
+                }
+            }
+            row.key == "notice-undo-all" -> {
+                model.undoAll?.let { gone ->
+                    Log.i(TAG, "notices restored ${gone.size}")
+                    model.undoAll = null
+                    com.lumera.app.os.OsNotices.restoreAll(service, gone)
+                    model.row = 0
+                    val sel = model.rows.map { !it.header }
+                    if (sel.getOrNull(0) == false) model.row = nextRow(sel, 0, 1)
+                }
             }
             row.key == "notices-none" -> back()
             row.key == "notice-undo" -> {
@@ -989,6 +1098,9 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 }
             }
             row.key.startsWith("notice:") -> openNotice(row.key)
+            row.key.startsWith("queue:") -> nowQueue(row.key.removePrefix("queue:").toLongOrNull() ?: return)
+            // (what plays now, at the queue's head: OK goes back to its page)
+            row.key == "queue-now" -> show(CcPage.Playing)
             row.key.startsWith("mute:") -> {
                 // The switch turns in place, the list stays
                 val pkg = row.key.removePrefix("mute:")
@@ -1050,6 +1162,31 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     /**
+     * An Undo row's life: it stays while the focus is on [key] and goes six seconds after the focus
+     * moves on (while [still] holds); [end] takes it away, and the focus stays where it was.
+     */
+    private fun keepWhileFocused(key: String, still: () -> Boolean, end: () -> Unit) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val expire = object : Runnable {
+            override fun run() {
+                if (!still()) return
+                if (model.rows.getOrNull(model.row)?.key == key) { main.postDelayed(this, 6_000L); return }
+                val focused = model.rows.getOrNull(model.row)?.key
+                val wasAbove = model.rows.indexOfFirst { it.key == key }.let { it in 0 until model.row }
+                end()
+                val left = model.rows.map { !it.header }
+                if (left.isNotEmpty()) {
+                    // (the row in focus keeps it, though the list above it got one shorter)
+                    val same = model.rows.indexOfFirst { it.key == focused }
+                    val at = (if (same >= 0) same else if (wasAbove) model.row - 1 else model.row).coerceIn(0, left.lastIndex)
+                    model.row = if (left[at]) at else nextRow(left, at, -1)
+                }
+            }
+        }
+        main.postDelayed(expire, 6_000L)
+    }
+
+    /**
      * Neon Tokyo OS: OK on one of a notice's buttons. Clear takes just that notice out of the list,
      * the focus staying on the row that comes up into its place; the app's own button does what it
      * says in the app (the notice goes, as a phone's does once acted on).
@@ -1059,31 +1196,23 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         val label = row.chips.getOrNull(index) ?: return
         model.chip = -1
         model.rowPressed = row.key to SystemClock.uptimeMillis()
-        val i = row.key.substringAfterLast(':').toIntOrNull() ?: -1
+        // (an Open of the box's own before the app's buttons: OK on it does what OK on the row does)
+        val lead = (row.chips.size - 1 - com.lumera.app.os.OsAppNotices.buttonsOf(n.key).size).coerceAtLeast(0)
+        if (lead > 0 && index == 0) {
+            Log.i(TAG, "notice ${n.title}: $label")
+            openNotice(row.key)
+            return
+        }
         if (index == row.chips.lastIndex) {
             Log.i(TAG, "notice cleared ${n.title}")
             val place = com.lumera.app.os.OsNotices.list.indexOf(n)
             com.lumera.app.os.OsNotices.drop(service, n)
-            if (i in 0 until model.noticesNew) model.noticesNew -= 1
             // (its place says so, with Undo, the focus on it: it stays while the focus does, and
             // goes six seconds after the focus moves on)
             if (com.lumera.app.os.NeonOs.active && place >= 0) {
                 val gone = n to place
                 model.undo = gone
-                val main = android.os.Handler(android.os.Looper.getMainLooper())
-                val expire = object : Runnable {
-                    override fun run() {
-                        if (model.undo !== gone) return
-                        if (model.rows.getOrNull(model.row)?.key == "notice-undo") { main.postDelayed(this, 6_000L); return }
-                        model.undo = null
-                        val left = model.rows.map { !it.header }
-                        if (left.isNotEmpty()) {
-                            val at = model.row.coerceIn(0, left.lastIndex)
-                            model.row = if (left[at]) at else nextRow(left, at, -1)
-                        }
-                    }
-                }
-                main.postDelayed(expire, 6_000L)
+                keepWhileFocused("notice-undo", { model.undo === gone }) { model.undo = null }
             }
             val rows = model.rows
             val sel = rows.map { !it.header }
@@ -1094,13 +1223,13 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         Log.i(TAG, "notice ${n.title}: $label")
         val key = n.key
         closeNow()
-        if (key == null || !com.lumera.app.os.OsAppNotices.press(key, index)) Toast.makeText(service, "Couldn't do that", Toast.LENGTH_SHORT).show()
+        if (key == null || !com.lumera.app.os.OsAppNotices.press(key, index - lead)) Toast.makeText(service, "Couldn't do that", Toast.LENGTH_SHORT).show()
         else com.lumera.app.os.OsNotices.drop(service, n)
     }
 
     private fun openNotice(key: String) {
         val n = noticeOf(key) ?: return
-        val to = NoticeRules.goesTo(n.pkg, n.glyph)
+        val to = NoticeRules.goesTo(n.pkg, n.glyph, n.key)
         Log.i(TAG, "notice ${n.title} -> $to")
         when (to) {
             NoticeRules.To.App -> {
@@ -1119,12 +1248,62 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 )
             }
             NoticeRules.To.Phone -> { closeNow(); openHomePanel("phone") }
+            // (the stream that went live, in the box's own YouTube: the notice goes, as an app's
+            // does once opened)
+            NoticeRules.To.YouTube -> {
+                val id = NoticeRules.liveVideo(n.key) ?: return
+                closeNow()
+                val open = runCatching {
+                    service.startActivity(
+                        Intent(service, com.lumera.app.youtube.YouTubeActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, id)
+                            .putExtra("title", n.detail.orEmpty())
+                    )
+                }.isSuccess
+                if (open) com.lumera.app.os.OsNotices.drop(service, n) else Toast.makeText(service, "Couldn't open it", Toast.LENGTH_SHORT).show()
+            }
             NoticeRules.To.Nowhere -> Unit
         }
     }
 
+    /** Neon Tokyo OS: a title picked from the queue plays, and the page of what plays comes back. */
+    private fun nowQueue(id: Long) {
+        val track = model.track ?: return
+        val at = track.queue.indexOfFirst { it.id == id }
+        val entry = track.queue.getOrNull(at) ?: return
+        Log.i(TAG, "now playing: queue ${entry.title}")
+        val demo = demoTrack
+        if (demo != null) {
+            val rest = demo.queue.drop(at + 1)
+            setTrack(demo.copy(
+                title = entry.title, artist = entry.artist ?: demo.artist, art = entry.art ?: demo.art, position = 0L, positionAt = SystemClock.elapsedRealtime(),
+                queue = rest, upNext = rest.firstOrNull()?.title, extras = demo.extras.map { it.copy(on = false) }
+            ).also { demoTrack = it })
+        } else nowPlaying?.skipTo(id)
+        show(CcPage.Playing)
+    }
+
+    /** Neon Tokyo OS: a step through what plays from its time line (the CI's stand-in moves too). */
+    private fun nowSeek(ms: Long) {
+        val demo = demoTrack
+        Log.i(TAG, "now playing: seek ${if (ms < 0) "back" else "ahead"}")
+        if (demo != null) {
+            val now = SystemClock.elapsedRealtime()
+            val to = (demo.positionNow(now) + ms).coerceIn(0L, demo.duration.coerceAtLeast(0L))
+            setTrack(demo.copy(position = to, positionAt = now).also { demoTrack = it })
+        } else nowPlaying?.seekBy(ms)
+        sounds?.move()
+    }
+
     /** OK on the Now Playing page: the button in focus does what it says. */
     private fun nowSelect() {
+        // (OK on the time line plays or pauses, as tvOS's does)
+        if (model.nowScrub) {
+            val play = model.nowKeys.indexOf(NowRules.Key.Play)
+            if (play >= 0) { model.row = play; model.nowScrub = false; nowSelect(); model.nowScrub = true }
+            return
+        }
         val key = model.nowKeys.getOrNull(model.row) ?: return
         model.nowPressed = key to SystemClock.uptimeMillis()
         Log.i(TAG, "now playing: $key")
@@ -1148,6 +1327,19 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 audioFrom = CcPage.Playing
                 show(CcPage.Audio)
             }
+            NowRules.Key.UpNext -> show(CcPage.Queue)
+            // The app's own buttons (like, shuffle): sent to it as its own remote would; the CI's
+            // stand-in lights its own
+            NowRules.Key.ExtraA, NowRules.Key.ExtraB -> {
+                val track = model.track ?: return
+                val at = NowRules.extraAt(key, track.extras.size) ?: return
+                val extra = track.extras.getOrNull(at) ?: return
+                Log.i(TAG, "now playing: ${extra.name}")
+                if (demo != null) {
+                    val turned = demo.extras.mapIndexed { i, e -> if (i == at) e.copy(on = !e.on) else e }
+                    setTrack(demo.copy(extras = turned).also { demoTrack = it })
+                } else np?.custom(extra.action)
+            }
         }
     }
 
@@ -1156,13 +1348,17 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         model.track = track
         CcLayout.playing = track != null
         if (track == null) {
-            if (model.page == CcPage.Playing) {
+            model.nowScrub = false
+            // (and Up next with it: Back there led to a page with nothing playing, and did nothing)
+            if (model.page == CcPage.Playing || model.page == CcPage.Queue) {
                 model.page = CcPage.Main
                 model.focus = CcLayout.FIRST
             }
             if (model.focus == CcItem.NowPlaying) model.focus = CcLayout.FIRST
         } else if (model.page == CcPage.Playing) {
             model.row = model.row.coerceIn(0, (model.nowKeys.size - 1).coerceAtLeast(0))
+            // (a new track whose line can't be moved: the focus goes back to its buttons)
+            if (model.nowScrub && !(NowRules.scrubs(track.actions, track.duration) && track.position >= 0)) model.nowScrub = false
         }
     }
 
@@ -1207,6 +1403,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     private fun powerOff() {
         model.poweringOff = true
         handler.postDelayed({
+            com.lumera.app.os.SleepQuiet.now(service)
             val asleep = Build.VERSION.SDK_INT >= 28 && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
             if (!asleep) Toast.makeText(service, "This TV doesn't let apps turn it off", Toast.LENGTH_LONG).show()
             closeNow()
@@ -1239,6 +1436,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         if (left <= 0L) {
             setSleep(0, quiet = true)
             closeNow()
+            com.lumera.app.os.SleepQuiet.now(service)
             if (Build.VERSION.SDK_INT >= 28) service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
             return
         }
@@ -1273,24 +1471,24 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     private fun refresh() {
         model.clock = clockNow()
-        // The network once, right away, the first time; after that the last reading shows while a
-        // fresh one is made off the main thread, so the panel's opening spring never waits on it
+        // The last reading shows while a fresh one is made off the main thread, so the panel's
+        // opening spring never waits on it. Opened before there is any ([netWarm]): the connection
+        // alone right away; the networks around, a whole scan's list from the system, never here
+        // (the first opening stood still for it, run 752)
         if (!netKnown) {
             model.net = net.read()
             model.canName = net.canName
-            model.networks = net.networks(model.net.ssid)
             netKnown = true
-        } else {
-            handler.removeCallbacks(netRefresh)
-            handler.post(netRefresh)
         }
+        handler.removeCallbacks(netRefresh)
+        handler.post(netRefresh)
         val profiles = HomeProfiles.get(service)
         model.profiles = profiles.profiles.value
         model.profile = profiles.active()
         model.lookName = if (NeonOs.active) model.profile?.let { com.lumera.app.launcher.wornLookName(service, it) } else null
         model.quiet = Quiet.on(service)
         readEq()
-        if (NeonOs.active) readDisplay()
+        if (NeonOs.box) readDisplay()
         previewDevices?.let { list ->
             model.devices = list
             model.btReady = true
@@ -1367,6 +1565,18 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                     if (model.page != CcPage.Wifi) model.net = read
                 }
             }
+        }
+    }
+
+    /** The first reading, made well before anyone opens the panel. */
+    private val netWarm = Runnable {
+        if (netKnown) return@Runnable
+        scope.launch {
+            val (info, named) = withContext(Dispatchers.IO) { net.read() to net.canName }
+            if (netKnown) return@launch
+            model.net = info
+            model.canName = named
+            netKnown = true
         }
     }
 

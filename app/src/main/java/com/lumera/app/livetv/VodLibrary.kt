@@ -30,17 +30,21 @@ object VodLibrary {
 
     private const val TAG = "VodLibrary"
     private const val FRESH_MS = 24 * 60 * 60_000L
+    /** After an empty or a failed answer the last list stands this long before the service is asked again. */
+    private const val AGAIN_MS = 60 * 60_000L
 
-    private class Library(val signature: String, val index: VodCatalog.Index)
+    /** [until]: how long it stands before the service is asked again (a box is on for weeks). */
+    private class Library(val signature: String, val index: VodCatalog.Index, val until: Long)
 
     private val lock = Mutex()
     // Soft, so a big library gives its memory back when the TV needs it; the lists stay on disk
     private var movies: SoftReference<Library>? = null
     private var series: SoftReference<Library>? = null
-    private val episodes = HashMap<String, List<VodEpisode>>()
+    // (two hours at the longest: a series still running gets new ones)
+    private val episodes = com.lumera.app.data.RecentCache<String, List<VodEpisode>>(most = 40, forMs = 2 * com.lumera.app.data.RecentCache.HOUR_MS)
 
     private val http by lazy {
-        OkHttpClient.Builder()
+        com.lumera.app.os.OsNet.builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -124,27 +128,48 @@ object VodLibrary {
     private suspend fun library(context: Context, source: IptvSource.Xtream, movie: Boolean): VodCatalog.Index? = lock.withLock {
         val signature = "${source.base}|${source.username}"
         val kept = (if (movie) movies else series)?.get()
-        if (kept != null && kept.signature == signature) return@withLock kept.index
+        if (kept != null && kept.signature == signature && System.currentTimeMillis() < kept.until) return@withLock kept.index
 
         val dir = File(context.applicationContext.filesDir, "livetv").apply { mkdirs() }
         val file = File(dir, if (movie) "vod-movies.json" else "vod-series.json")
-        val signatureFile = File(dir, "vod.signature")
-        val sameService = signatureFile.takeIf { it.exists() }?.readText() == signature.hashCode().toString()
-        val fresh = sameService && file.exists() && System.currentTimeMillis() - file.lastModified() < FRESH_MS
+        // (each list says whose it is: with one mark for both, the new service's films vouched for the
+        // old one's series, and the episodes came from there for a day; the speed critic, round 20)
+        File(dir, "vod.signature").delete()
+        val signatureFile = File(dir, if (movie) "vod-movies.signature" else "vod-series.signature")
+        val sameService = file.exists() && signatureFile.takeIf { it.exists() }?.readText() == signature.hashCode().toString()
+        val age = System.currentTimeMillis() - file.lastModified()
+        val fresh = sameService && age in 0 until FRESH_MS
+        var until = System.currentTimeMillis() + (if (fresh) FRESH_MS - age else FRESH_MS)
+        fun read(from: File) = from.bufferedReader().use { if (movie) VodCatalog.readMovies(it) else VodCatalog.readSeries(it) }
+        var items: List<VodItem>? = null
         if (!fresh) {
             try {
-                download(XtreamApi.apiUrl(source, if (movie) "get_vod_streams" else "get_series"), file)
-                signatureFile.writeText(signature.hashCode().toString())
+                // (read before it takes the good list's place: one empty or broken answer hid the
+                // service's films for a day)
+                val part = download(XtreamApi.apiUrl(source, if (movie) "get_vod_streams" else "get_series"), file)
+                val got = read(part)
+                if (got.isEmpty()) until = System.currentTimeMillis() + AGAIN_MS
+                if (got.isEmpty() && sameService) {
+                    Log.w(TAG, "The service's list of ${if (movie) "films" else "series"} came empty: the last one stays")
+                    part.delete()
+                } else {
+                    items = got
+                    if (!part.renameTo(file)) { file.delete(); part.renameTo(file) }
+                    signatureFile.writeText(signature.hashCode().toString())
+                }
+                if (got.isEmpty()) file.setLastModified(System.currentTimeMillis() - FRESH_MS + AGAIN_MS)
             } catch (e: Exception) {
                 // An old list still finds most titles
                 Log.w(TAG, "Could not fetch the service's ${if (movie) "films" else "series"}: ${e.javaClass.simpleName}")
-                if (!sameService || !file.exists()) return@withLock null
+                if (!sameService) return@withLock null
+                until = System.currentTimeMillis() + AGAIN_MS
+                file.setLastModified(System.currentTimeMillis() - FRESH_MS + AGAIN_MS)
             }
         }
-        val items = file.bufferedReader().use { if (movie) VodCatalog.readMovies(it) else VodCatalog.readSeries(it) }
-        val index = VodCatalog.Index(items)
-        Log.i(TAG, "${items.size} ${if (movie) "films" else "series"} from the service")
-        val library = Library(signature, index)
+        val list = items ?: read(file)
+        val index = VodCatalog.Index(list)
+        Log.i(TAG, "${list.size} ${if (movie) "films" else "series"} from the service")
+        val library = Library(signature, index, until)
         if (movie) movies = SoftReference(library) else { series = SoftReference(library); synchronized(episodes) { episodes.clear() } }
         index
     }
@@ -161,7 +186,8 @@ object VodLibrary {
         return list
     }
 
-    private fun download(url: String, into: File) {
+    /** Fetches [url] beside [into], and answers with that file: whoever asked reads it before it is kept. */
+    private fun download(url: String, into: File): File {
         val request = Request.Builder().url(url).header("User-Agent", "NeonTokyoTV").build()
         val part = File(into.parentFile, into.name + ".part")
         http.newCall(request).execute().use { response ->
@@ -169,7 +195,7 @@ object VodLibrary {
             val body = response.body ?: throw IOException("empty")
             part.outputStream().use { out -> body.byteStream().use { it.copyTo(out, 64 * 1024) } }
         }
-        if (!part.renameTo(into)) { into.delete(); part.renameTo(into) }
+        return part
     }
 
     /** Forgets what was fetched, for a service that was changed or removed. */

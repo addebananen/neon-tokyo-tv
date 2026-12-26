@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -51,7 +53,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsBackupServer
-import kotlinx.coroutines.delay
 
 /**
  * Neon Tokyo OS: Settings › System › Back up & restore. A QR code for the phone, whose page
@@ -86,9 +87,10 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
     DisposableEffect(Unit) { onDispose { manager.stop() } }
     LaunchedEffect(restored) {
         if (!restored) return@LaunchedEffect
-        delay(2_500)
-        manager.stop()
-        startAgain(context)
+        // (whether the sheet is still open then or not: Back in those seconds left the box running
+        // on the old settings, writing them over the ones just put back)
+        val app = context.applicationContext
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ startAgain(app) }, 2_500)
     }
 
     Dialog(
@@ -147,9 +149,9 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                 )
                 Spacer(Modifier.height(18.dp))
                 val line = TextStyle(fontFamily = OutfitFamily, fontSize = 16.sp, color = Color.White.copy(alpha = if (OsAccess.contrast) 0.92f else 0.78f), lineHeight = 23.sp)
-                BasicText("Download keeps this box’s settings on the phone as one file: the looks, Home, clock faces, sounds, games and accessibility.", style = line)
+                BasicText((if (com.lumera.app.os.NeonOs.lite) "Download keeps this TV’s settings on the phone as one file: the looks, Home, clock faces, sounds and accessibility." else "Download keeps this box’s settings on the phone as one file: the looks, Home, clock faces, sounds, games and accessibility."), style = line)
                 Spacer(Modifier.height(10.dp))
-                BasicText("Restore sends a file back. The box starts again after it.", style = line)
+                BasicText(if (com.lumera.app.os.NeonOs.lite) "Restore sends a file back. Neon Tokyo starts again after it." else "Restore sends a file back. The box starts again after it.", style = line)
                 Spacer(Modifier.height(10.dp))
                 BasicText(
                     "Passwords and links to services are never in the file.",
@@ -161,7 +163,7 @@ internal fun OsBackupSheet(onClose: () -> Unit) {
                     said = said,
                     waiting = url != null && said == null,
                     text = said ?: when {
-                        failed -> "The box has no network: connect it first"
+                        failed -> osTv("The box has no network: connect it first")
                         url == null -> "Starting"
                         else -> "Waiting for your phone"
                     }

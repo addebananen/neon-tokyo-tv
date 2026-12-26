@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -87,7 +88,10 @@ import com.lumera.app.os.RetroLibrary
 private fun rememberArt(game: RetroLibrary.Game): ImageBitmap? {
     val context = LocalContext.current
     val came = RetroLibrary.artCame
+    // (the state outlives a change of game, so the new game's own picture is set first: the
+    // Continue card kept the last game's box under another game's name; games critic 4)
     return produceState(RetroLibrary.cachedArt(game), game.path, came) {
+        value = RetroLibrary.cachedArt(game)
         if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RetroLibrary.art(context, game) }
     }.value
 }
@@ -138,7 +142,15 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
                 )
             )
     ) {
-        if (art != null) {
+        if (art != null && art.width > art.height * 1.1f) {
+            // A wide box (Super Nintendo's) whole in the upright slot, on a soft field of itself,
+            // never cut to "RIO WORLD" (games critic 4)
+            Image(
+                art, null, contentScale = ContentScale.Crop, alpha = 0.38f,
+                modifier = Modifier.fillMaxSize().blur(8.dp)
+            )
+            Image(art, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        } else if (art != null) {
             Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
             // (in a card's small slot: the console's mark alone, as a cartridge's label: always one
@@ -191,9 +203,10 @@ internal fun ClassicCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                // The console under a box of art; a plain cover already names it, so there the
-                // dump's region instead, or nothing (round 37: "SNES" under an SNES cover)
-                val line = if (art != null) game.console.short else RetroLibrary.region(game.label)
+                // The console under every card: its short name under a box of art, its whole name
+                // under a plain cover that already wears the short one (round 37: "SNES" under an
+                // SNES cover; visual critic 6: the dump's region, "World", read as the console)
+                val line = if (art != null) game.console.short else game.console.name
                 if (line != null) {
                     Spacer(Modifier.height(3.dp))
                     BasicText(
@@ -220,7 +233,7 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
     DisposableEffect(Unit) { onDispose { Log.i("ClassicGames", "closed") } }
     // The boxes of what is shown, brought into the cache as the console is chosen
     LaunchedEffect(shown) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RetroLibrary.fetchArt(context, shown) }
+        com.lumera.app.os.OsHealth.behind("the classics' boxes", Unit) { RetroLibrary.fetchArt(context, shown) }
     }
     VeilsHome()
 
@@ -265,7 +278,10 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     )
                     Spacer(Modifier.height(4.dp))
                     BasicText(
-                        "${library.games.size} games · ${library.consoles.size} consoles",
+                        // (what is shown: one console's count once it is chosen; visual critic 6
+                        // read "12 games · 6 consoles" over Mega Drive's one game)
+                        if (chosen == null) "${library.games.size} games · ${library.consoles.size} consoles"
+                        else (if (shown.size == 1) "1 game" else "${shown.size} games") + " · " + (shown.firstOrNull()?.console?.name ?: chosen),
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
                         maxLines = 1,
                         modifier = Modifier.padding(start = 16.dp)
@@ -302,13 +318,12 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                 var landed by remember { mutableStateOf(false) }
                 FocusOnceShown(first) { landed }
                 val grid = rememberLazyGridState()
-                // (round 50: a wide box, a Super Nintendo's, two columns at the row's height, as in
-                // the game view, so it fills its cover instead of standing small in a tall one)
-                val wide by produceState(emptySet<String>(), shown, RetroLibrary.artCame) {
-                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        shown.filter { RetroLibrary.isWide(context, it) == true }.map { it.path }.toSet()
-                    }
-                }
+                // (another console starts at its first game, not as far down as the last one stood)
+                LaunchedEffect(chosen) { grid.scrollToItem(0) }
+                // (a wide box, a Super Nintendo's, in a 2:3 cover like the rest, whole over a field
+                // of its own colours, as in the game view: spanning two columns broke the grid;
+                // games visual critics 4 and 5)
+                val wide = emptySet<String>()
                 LazyVerticalGrid(
                     // (five across, 16 dp apart, as the game view's covers: round 43 found 3:4 plain
                     // covers here beside the game view's 2:3 ones)
@@ -422,7 +437,9 @@ internal fun rememberClassicArt(game: RetroLibrary.Game): ImageBitmap? = remembe
 internal fun rememberClassicScene(game: RetroLibrary.Game): ImageBitmap? {
     val context = LocalContext.current
     val came = RetroLibrary.artCame
+    // (a new game's own scene first, never the last game's kept on; games critic 4)
     return produceState(RetroLibrary.cachedScene(game), game.path, came) {
+        value = RetroLibrary.cachedScene(game)
         if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RetroLibrary.scene(context, game) }
     }.value
 }

@@ -1,0 +1,45 @@
+package com.lumera.app.os
+
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
+import android.view.Window
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+
+/**
+ * Neon Tokyo OS: where the app's `Dialog { }` calls go in the OS build (see FocusGuard in
+ * app/build.gradle.kts, which hands them over by this exact list of parameters). A sheet has a
+ * window of its own, so its keys never pass the activity's dispatchKeyEvent, where OsFocus.key
+ * takes an arrow that leads to something not on the screen: here they pass it too.
+ */
+@Composable
+fun OsDialog(onDismissRequest: () -> Unit, properties: DialogProperties = DialogProperties(), content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            val window = (view.parent as? DialogWindowProvider)?.window
+            val was = window?.callback
+            if (was != null && was !is GuardedKeys) {
+                window.callback = GuardedKeys(was)
+                android.util.Log.i("NeonFocus", "a sheet's keys are guarded")
+            }
+            onDispose { }
+        }
+        content()
+    }
+}
+
+private class GuardedKeys(private val to: Window.Callback) : Window.Callback by to {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = OsFocus.key { to.dispatchKeyEvent(event) }
+
+    // (Java's default methods are not handed on by Kotlin's `by`)
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>?, menu: Menu?, deviceId: Int) =
+        to.onProvideKeyboardShortcuts(data, menu, deviceId)
+
+    override fun onPointerCaptureChanged(hasCapture: Boolean) = to.onPointerCaptureChanged(hasCapture)
+}

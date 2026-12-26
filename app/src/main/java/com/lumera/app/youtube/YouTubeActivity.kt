@@ -97,8 +97,12 @@ class YouTubeActivity : ComponentActivity() {
         val created = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         com.lumera.app.os.NeonOs.fullScreen(this)
+        // (opened again by Android after its process was put away: the intent is still the one that
+        // first started it, and an old video or a phone's cast began by itself, waking the TV; the
+        // speed critic, round 18. Only the tab it stood on is taken from it then)
+        val again = savedInstanceState != null
         // (a video cast from a phone's YouTube app wakes the box and, over HDMI-CEC, the TV)
-        if (intent?.getBooleanExtra("fromPhone", false) == true) com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
+        if (!again && intent?.getBooleanExtra("fromPhone", false) == true) com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
         if (intent?.getBooleanExtra(EXTRA_WATCH_MAIN, false) == true) MainWatch.start()
         if (intent?.getBooleanExtra("demo_quality", false) == true) YtPlayback.demoQualities = true
         YtPlayback.screens++
@@ -116,8 +120,10 @@ class YouTubeActivity : ComponentActivity() {
         model = YtModel(lifecycleScope)
         // (Neon Tokyo OS: a phone that stops casting closes the video it sent: back to the page
         // that was open, or out of YouTube if the cast opened it; the phone function critic)
-        openedByCast = savedInstanceState == null && intent?.getBooleanExtra("fromPhone", false) == true && intent?.hasExtra(EXTRA_VIDEO) == true
-        applyIntent(intent)
+        openedByCast = !again && intent?.getBooleanExtra("fromPhone", false) == true && intent?.hasExtra(EXTRA_VIDEO) == true
+        applyIntent(if (again) intent?.getStringExtra(EXTRA_TAB)?.let { Intent().putExtra(EXTRA_TAB, it) } else intent)
+        // (made anew with a video on, as after a change of text size: back on its own page)
+        if (again) YtPlayback.state.value.let { s -> if (s.video != null && !s.songMode) model.push(YtScreen.Player) }
         if (NeonOs.active) watchNetwork()
         if (NeonOs.active) lifecycleScope.launch { YtCast.stopped.collect { id -> castStopped(id) } }
         if (NeonOs.active) lifecycleScope.launch { YtMoveIn.said.collect { model.toast(it) } }
@@ -204,8 +210,9 @@ class YouTubeActivity : ComponentActivity() {
             }
         }
 
-        // Neon Tokyo OS: the TV's mode follows the video's own frame rate (HdmiModeOwner), while YouTube is in front
-        if (NeonOs.active) lifecycleScope.launch {
+        // Neon Tokyo OS on the SK3: the TV's mode follows the video's own frame rate (HdmiModeOwner),
+        // while YouTube is in front (the TCL's own panel has the one mode)
+        if (NeonOs.box) lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 YtPlayback.picture.collect { matchPicture(it) }
             }
@@ -563,6 +570,7 @@ class YouTubeActivity : ComponentActivity() {
         val media = keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
             keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
         if (media && YtPlayback.state.value.video != null) {
+            if (event.repeatCount > 0) return true
             // (Neon Tokyo OS: Play plays and Pause pauses, buffering too: Play while it buffered
             // went through the toggle and paused; function critic round 35)
             if (NeonOs.active) when (keyCode) {
@@ -1779,6 +1787,11 @@ class YouTubeActivity : ComponentActivity() {
             // (once: the intent read again on a return offered it again; function critic round 5)
             intent.removeExtra("sb_ask")
         }
+        // Neon Tokyo OS: a channel's link sent from a phone opens its page ("UC…|name")
+        if (com.lumera.app.os.NeonOs.active && intent?.hasExtra("open_channel") == true) intent.getStringExtra("open_channel")?.split('|', limit = 2)?.takeIf { it.size == 2 && it[0].startsWith("UC") }?.let { (id, name) ->
+            model.push(YtScreen.Channel(id, name))
+            intent.removeExtra("open_channel")
+        }
         if (intent?.getBooleanExtra("party_heard", false) == true && ciBox) { YtParty.heardForTest(); intent.removeExtra("party_heard") }
         // Neon Tokyo OS, for CI: the video playing shown as an upcoming live stream (`--ei upcoming_in <min>`)
         if (intent?.hasExtra("upcoming_in") == true && ciBox) {
@@ -1992,6 +2005,7 @@ class YouTubeActivity : ComponentActivity() {
             return bare.copy(title = title, channel = intent?.getStringExtra("channel").orEmpty())
         }
         intent?.getStringExtra(EXTRA_VIDEO)?.let { id ->
+            android.util.Log.i("NeonYouTube", "opened with a video: $id")
             castVideo = if (intent?.getBooleanExtra("fromPhone", false) == true) id else null
             makeWay(video = false)
             // Neon Tokyo OS: a video from a phone's YouTube app plays on in the phone's own queue
@@ -2102,7 +2116,7 @@ class YouTubeActivity : ComponentActivity() {
             if (NeonOs.active && ::model.isInitialized && playKey(it)) return@around true
             // (what is in focus from now on was chosen: a fresh answer leaves it there)
             if (it.action == android.view.KeyEvent.ACTION_DOWN && ::model.isInitialized) model.touched = true
-            super.dispatchKeyEvent(it)
+            com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(it) }
         }
 
     // ---- Neon Tokyo OS: one way back to what plays, from wherever one is ----

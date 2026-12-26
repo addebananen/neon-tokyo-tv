@@ -1,5 +1,7 @@
 package com.lumera.app.overlay
 
+import com.lumera.app.os.osTv
+
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.content.Context
@@ -83,7 +85,16 @@ internal object OsBanners {
     }
 
     /** [pkg]'s own icon, small, for its notifications' banners and rows; null when it has none. */
-    fun appIcon(context: Context, pkg: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    // (kept once drawn: a notice brought back by Undo is a new row, and showed a bell until the
+    // icon was read again on the slow emulator: critic h7)
+    private val icons = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(32)
+
+    /** [pkg]'s icon if it has been drawn already, at once (no question to the system). */
+    fun knownIcon(pkg: String): androidx.compose.ui.graphics.ImageBitmap? = icons.get(pkg)
+
+    fun appIcon(context: Context, pkg: String): androidx.compose.ui.graphics.ImageBitmap? = icons.get(pkg) ?: drawIcon(context, pkg)?.also { icons.put(pkg, it) }
+
+    private fun drawIcon(context: Context, pkg: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
         val d = context.packageManager.getApplicationIcon(pkg)
         val px = (40 * context.resources.displayMetrics.density).toInt().coerceIn(48, 192)
         val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
@@ -120,7 +131,9 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
     // (another app's notice: the rounded card its row in the notices is, not the box's capsule:
     // critic h4 saw one notice in two shapes)
     val appCard = note.app?.takeIf { it.isNotBlank() && it != note.title } != null
-    val shape = RoundedCornerShape(if (appCard) 22.dp else 30.dp)
+    // (h5: the card's corner and icon as its row's in the notices: 24 dp corners, a smaller disc;
+    // its fill stays the dark glass, as it floats over any picture, bright or not)
+    val shape = RoundedCornerShape(if (appCard) 24.dp else 30.dp)
     // Says once per showing when it has really been drawn all the way in (the CI waits for it:
     // run 50379615568 shot three banners before the slow emulator had drawn them)
     val told = androidx.compose.runtime.remember(shown, note) { booleanArrayOf(false) }
@@ -173,10 +186,10 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 ) {
                     NeonGlyph(Glyph.Play, Color.White, Modifier.size(11.dp), plain = true)
                 }
-            } else Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+            } else Box(Modifier.size(if (appCard) 38.dp else 46.dp), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
-                        .size(38.dp)
+                        .size(if (appCard) 34.dp else 38.dp)
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.08f)))),
                     contentAlignment = Alignment.Center
@@ -189,7 +202,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                     ) else NeonGlyph(note.glyph, Color.White, Modifier.size(19.dp), plain = true)
                 }
             }
-            Spacer(Modifier.width(13.dp))
+            Spacer(Modifier.width(if (appCard) 12.dp else 13.dp))
             // (an app's words may run long: the banner stops growing at a width and its body takes
             // a second line, as tvOS's do)
             Column(Modifier.widthIn(max = 330.dp)) {
@@ -203,7 +216,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                     )
                 }
                 BasicText(
-                    note.title,
+                    if (note.app == null) osTv(note.title) else note.title,
                     style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.5.sp, color = Color.White),
                     maxLines = 1
                 )
@@ -211,7 +224,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val detail = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.66f))
                     BasicText(
-                        note.detail + (if (note.battery != null) "  ·  " else ""), style = detail,
+                        (if (note.app == null) osTv(note.detail) else note.detail) + (if (note.battery != null) "  ·  " else ""), style = detail,
                         maxLines = if (note.app != null) 2 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     note.battery?.let { level ->

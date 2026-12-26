@@ -40,9 +40,13 @@ internal object ScreenStill {
     /** Takes the still; [done] runs on the main thread with it, or with null. */
     fun take(service: AccessibilityService, done: (ImageBitmap?) -> Unit) {
         if (Build.VERSION.SDK_INT < 30) return done(null)
-        runCatching { capture(service, done) }.onFailure {
-            Log.w(TAG, "No still: ${it.javaClass.simpleName}")
-            done(null)
+        // (asked from the worker: the system can sit on the question itself, 5 s on a busy emulator in
+        // run 784, and on the main thread the panel then missed its own "a moment later without it")
+        worker.execute {
+            runCatching { capture(service, done) }.onFailure {
+                Log.w(TAG, "No still: ${it.javaClass.simpleName}")
+                main.post { done(null) }
+            }
         }
     }
 

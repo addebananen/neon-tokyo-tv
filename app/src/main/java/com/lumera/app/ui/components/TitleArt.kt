@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -40,11 +41,56 @@ fun logoRequest(context: Context, url: String): ImageRequest =
         .apply { if (com.lumera.app.os.NeonOs.active) size(1000, 360).precision(coil.size.Precision.INEXACT) }
         .build()
 
+/**
+ * Neon Tokyo OS: a logo sized by how it looks, not by its box: about [area] dp² of it (more for
+ * thin lettering, less for a heavy slab), within [maxWidth] × [maxHeight]. A wide hairline, a
+ * heavy slab and a three-line stack then stand as large as each other (critic film round 22:
+ * PROXIES a 100 px slab, Dune a 75 px hairline, Pride and Prejudice a stack to the screen's top).
+ */
+class LogoFit(val maxWidth: androidx.compose.ui.unit.Dp, val maxHeight: androidx.compose.ui.unit.Dp, val area: Float)
+
+/**
+ * Neon Tokyo OS: a title's hero logo, about 300 × 64 dp to the eye, within 380 × 80 dp, on Home
+ * and on its own page alike (critic film round 34: OK on Home's 495 px Dune logo opened a page
+ * with it at 331 px, a shrink where the page should grow).
+ */
+val OsHeroLogoFit = LogoFit(androidx.compose.ui.unit.Dp(380f), androidx.compose.ui.unit.Dp(80f), 19_200f)
+
+private fun logoFitSize(drawable: android.graphics.drawable.Drawable, fit: LogoFit): androidx.compose.ui.unit.DpSize? {
+    val w = drawable.intrinsicWidth
+    val h = drawable.intrinsicHeight
+    if (w <= 0 || h <= 0) return null
+    val aspect = w.toFloat() / h
+    val ink = (drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { logoInkShare(it) } ?: 0.35f
+    val weight = sqrt(0.35f / ink.coerceAtLeast(0.05f)).coerceIn(0.75f, 1.6f)
+    var hh = sqrt(fit.area * weight / aspect)
+    var ww = hh * aspect
+    if (ww > fit.maxWidth.value) { ww = fit.maxWidth.value; hh = ww / aspect }
+    if (hh > fit.maxHeight.value) { hh = fit.maxHeight.value; ww = hh * aspect }
+    return androidx.compose.ui.unit.DpSize(androidx.compose.ui.unit.Dp(ww), androidx.compose.ui.unit.Dp(hh))
+}
+
+/** The share of a cropped logo its lettering covers (a hairline ~0.15, a slab ~0.5), or null. */
+private fun logoInkShare(bitmap: Bitmap): Float? {
+    if (bitmap.config == Bitmap.Config.HARDWARE || bitmap.isRecycled) return null
+    val sx = (bitmap.width / 64).coerceAtLeast(1)
+    val sy = (bitmap.height / 32).coerceAtLeast(1)
+    var all = 0
+    var ink = 0
+    for (y in 0 until bitmap.height step sy) for (x in 0 until bitmap.width step sx) {
+        all++
+        if ((bitmap.getPixel(x, y) ushr 24) > 96) ink++
+    }
+    return if (all == 0) null else ink.toFloat() / all
+}
+
 @Composable
 fun TitleLogo(
     url: String,
     name: String,
     modifier: Modifier = Modifier,
+    /** Neon Tokyo OS: size it by its look (see [LogoFit]) instead of filling [modifier]'s box. */
+    fit: LogoFit? = null,
     fallback: @Composable () -> Unit
 ) {
     var failed by remember(url) { mutableStateOf(false) }
@@ -60,6 +106,7 @@ fun TitleLogo(
         // the name stands in, and the logo fades in over it once it is here (round 19: a hero with
         // its words and no title above them)
         var loaded by remember(url) { mutableStateOf(false) }
+        var fitted by remember(url) { mutableStateOf<androidx.compose.ui.unit.DpSize?>(null) }
         var slow by remember(url) { mutableStateOf(false) }
         androidx.compose.runtime.LaunchedEffect(url) { kotlinx.coroutines.delay(450); slow = true }
         val shown by androidx.compose.animation.core.animateFloatAsState(if (loaded) 1f else 0f, androidx.compose.animation.core.tween(280), label = "logoIn")
@@ -70,9 +117,15 @@ fun TitleLogo(
                 contentDescription = name,
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.BottomStart,
-                onSuccess = { loaded = true },
+                onSuccess = { ok ->
+                    if (fit != null) fitted = runCatching { logoFitSize(ok.result.drawable, fit) }.getOrNull()
+                    loaded = true
+                },
                 onError = { failed = true },
-                modifier = modifier.graphicsLayer { alpha = if (slow) shown else 1f }
+                modifier = (fitted?.let { Modifier.size(it) } ?: modifier).graphicsLayer {
+                    // (sized by its look, it shows only once it has its size)
+                    alpha = if (fit != null && fitted == null) 0f else if (slow) shown else 1f
+                }
             )
         }
         return

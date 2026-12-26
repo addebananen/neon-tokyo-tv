@@ -28,7 +28,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.provider.MediaStore
@@ -38,6 +37,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import com.lumera.app.os.prefsOf
 
 /**
  * Neon Tokyo OS: instant replay, as a console keeps what just happened. While a game is in front
@@ -68,7 +68,7 @@ internal object GameClips {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "game-clips").apply { isDaemon = true } }
 
     /** Seconds of play kept, 0 with replay off. */
-    fun seconds(context: Context): Int = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_SECONDS, 0)
+    fun seconds(context: Context): Int = context.prefsOf(PREFS).getInt(KEY_SECONDS, 0)
 
     fun setSeconds(context: Context, seconds: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_SECONDS, seconds).apply()
@@ -111,16 +111,19 @@ internal object GameClips {
      * asking (its app-op, set by the box's owner): taken again quietly, no dialog.
      */
     fun resume(context: Context) {
-        if (!com.lumera.app.os.NeonOs.active || Build.VERSION.SDK_INT < 29 || projection != null || asking || resumed) return
+        if (!com.lumera.app.os.NeonOs.active || Build.VERSION.SDK_INT < 29 || projection != null || asking) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (resumedAt != 0L && now - resumedAt < RESUME_AGAIN_MS) return
         if (seconds(context) <= 0 || !saysYes(context)) return
-        resumed = true
+        resumedAt = now
         Log.i(TAG, "taking the screen again (allowed for good)")
         turnOn(context, quiet = true)
     }
 
     @Volatile internal var asking = false
-    /** Taken again once per start at most (a failure never loops Home into the asking activity). */
-    @Volatile private var resumed = false
+    /** When it was last taken again: not twice in ten minutes (a failure never loops Home into the asking activity). */
+    @Volatile private var resumedAt = 0L
+    private const val RESUME_AGAIN_MS = 10 * 60_000L
 
     /** Android's own app-op for screen recording is "allow": no dialog will be shown. */
     @androidx.annotation.RequiresApi(29)
@@ -150,12 +153,29 @@ internal object GameClips {
     /** What is in front changed (a game, or null): replay follows it. */
     fun gameChanged(context: Context, game: String?) {
         main.post {
-            if (game != null && seconds(context) > 0 && projection != null) start(context)
+            // (a heavy game, GameCube/Wii in Dolphin or a 3D console in RetroArch, is kept at 720p
+            // 30 so the mirroring never takes the GPU the game needs; a change of weight starts
+            // the recording again; function critic 7)
+            val heavy = game != null && heavyGame(context, game)
+            if (game != null && replay != null && heavy != replayHeavy) stop()
+            if (game != null && seconds(context) > 0 && projection != null) start(context, heavy)
             else if (game == null && !test) stop()
         }
     }
 
-    private fun start(context: Context) {
+    /** Whether [pkg]'s game asks the box's GPU for much: Dolphin's, or a classic one off RetroArch's light consoles. */
+    private fun heavyGame(context: Context, pkg: String): Boolean {
+        if (pkg == com.lumera.app.os.RetroLibrary.DOLPHIN) return true
+        // (the game kept in the box's settings too, so after the OS has started again an N64 game
+        // still records light; function critic 8)
+        val console = com.lumera.app.os.RetroLibrary.playing(context, pkg)?.console?.short ?: return false
+        return !com.lumera.app.os.RetroCommand.rewinds(console)
+    }
+
+    /** Whether the recording now is a heavy game's (720p 30). */
+    private var replayHeavy = false
+
+    private fun start(context: Context, heavy: Boolean = false) {
         val mp = projection ?: return
         if (replay != null) return
         val metrics = context.resources.displayMetrics
@@ -163,11 +183,13 @@ internal object GameClips {
         val screenH = minOf(metrics.widthPixels, metrics.heightPixels)
         // A game's clip at 1080p60 (a 4K screen scaled to it); the CI's emulator a small one, its
         // encoder being software
-        val (w, h) = if (test) 960 to 540 else if (screenH >= 1080) 1920 to 1080 else (screenW and 1.inv()) to (screenH and 1.inv())
-        val fps = if (test) 30 else 60
-        val rate = if (test) 3_000_000 else 14_000_000
+        val (w, h) = if (test) 960 to 540 else if (heavy) 1280 to 720 else if (screenH >= 1080) 1920 to 1080 else (screenW and 1.inv()) to (screenH and 1.inv())
+        val fps = if (test || heavy) 30 else 60
+        val rate = if (test) 3_000_000 else if (heavy) 6_000_000 else 14_000_000
+        replayHeavy = heavy
         val keep = (seconds(context).takeIf { it > 0 } ?: DEFAULT_SECONDS) * 1_000_000L
-        val vd = display ?: runCatching {
+        // (the screen kept from before at the size this recording takes: a heavy game's is smaller)
+        val vd = display?.also { d -> runCatching { d.resize(w, h, metrics.densityDpi) } } ?: runCatching {
             mp.createVirtualDisplay("NeonReplay", w, h, metrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, main)
         }.onFailure { Log.w(TAG, "no screen to record: ${it.message}") }.getOrNull() ?: return
         display = vd
@@ -220,20 +242,27 @@ internal object GameClips {
      */
     fun save(context: Context, game: String, endUs: Long, done: (Uri?, Float) -> Unit) {
         val r = replay ?: return done(null, 0f)
-        val samples = r.ring.snapshot().filter { it.ptsUs <= endUs }
         val video = r.ring.videoFormat
         val sound = r.ring.audioFormat
         val keep = r.keepUs
         worker.execute {
-            val (uri, secs) = runCatching { write(context, game, samples, video, sound, keep) }
-                .onFailure { Log.w(TAG, "clip failed: ${it.javaClass.simpleName} ${it.message}") }
-                .getOrDefault(null to 0f)
+            // (the clip's bytes copied out of the ring at once, into memory of their own outside the
+            // Java heap, so the recording goes on while they are written and nothing waits on it)
+            val copy = r.ring.copyOut({ it.ptsUs <= endUs }) { n -> offHeapStore(n) }
+            val (uri, secs) = try {
+                if (copy == null) null to 0f
+                else runCatching { write(context, game, copy.first, copy.second.bytes, video, sound, keep) }
+                    .onFailure { Log.w(TAG, "clip failed: ${it.javaClass.simpleName} ${it.message}") }
+                    .getOrDefault(null to 0f)
+            } finally {
+                copy?.second?.close()
+            }
             Log.i(TAG, if (uri != null) "kept $game ${"%.1f".format(Locale.ROOT, secs)} s" else "nothing kept of $game")
             main.post { done(uri, secs) }
         }
     }
 
-    private fun write(context: Context, game: String, all: List<Sample>, video: MediaFormat?, sound: MediaFormat?, keepUs: Long): Pair<Uri?, Float> {
+    private fun write(context: Context, game: String, all: List<Sample>, bytes: ByteBuffer, video: MediaFormat?, sound: MediaFormat?, keepUs: Long): Pair<Uri?, Float> {
         if (video == null || Build.VERSION.SDK_INT < 29) return null to 0f
         val newest = all.lastOrNull { it.track == Sample.VIDEO }?.ptsUs ?: return null to 0f
         val from = newest - keepUs
@@ -283,8 +312,9 @@ internal object GameClips {
                     val track = if (s.track == Sample.VIDEO) vt else at
                     if (track < 0 || s.ptsUs < t0) continue
                     if (s.track == Sample.AUDIO) { if (s.ptsUs <= lastAudio) continue; lastAudio = s.ptsUs }
-                    info.set(0, s.data.size, s.ptsUs - t0, if (s.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-                    muxer.writeSampleData(track, ByteBuffer.wrap(s.data), info)
+                    // (the muxer reads the buffer from its start, at the offset given, whatever its position)
+                    info.set(s.at, s.size, s.ptsUs - t0, if (s.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                    muxer.writeSampleData(track, bytes, info)
                     endUs = maxOf(endUs, s.ptsUs - t0)
                 }
                 muxer.stop()
@@ -325,23 +355,80 @@ internal object GameClips {
     }
 }
 
-/** One encoded piece of the replay: a picture or a slice of sound. */
-internal class Sample(val track: Int, val data: ByteArray, val ptsUs: Long, val key: Boolean) {
+/** One encoded piece of the replay, a picture or a slice of sound: where its [size] bytes lie in its ring's (or copy's) store. */
+internal class Sample(val track: Int, val ptsUs: Long, val key: Boolean, val at: Int, val size: Int) {
     companion object {
         const val VIDEO = 0
         const val AUDIO = 1
     }
 }
 
-/** The last [keepUs] of encoded play (and a whole picture before it), oldest first. */
-internal class ReplayRing(private val keepUs: Long) {
+/** Where a ring keeps its bytes: [close] lets them go (no use of [bytes] after it). */
+internal interface RingStore {
+    val bytes: ByteBuffer
+    fun close()
+}
+
+/** In the Java heap: the tests', and a box too old for shared memory. */
+internal class HeapStore(size: Int) : RingStore {
+    override val bytes: ByteBuffer = ByteBuffer.allocate(size)
+    override fun close() = Unit
+}
+
+/** Outside the Java heap (shared memory, Android 8.1 on). */
+@androidx.annotation.RequiresApi(27)
+private class SharedStore(size: Int) : RingStore {
+    private val memory = android.os.SharedMemory.create("neon-replay", size)
+    override val bytes: ByteBuffer = memory.mapReadWrite()
+    override fun close() {
+        runCatching { android.os.SharedMemory.unmap(bytes) }
+        runCatching { memory.close() }
+    }
+}
+
+internal fun offHeapStore(size: Int): RingStore =
+    if (Build.VERSION.SDK_INT >= 27) runCatching<RingStore> { SharedStore(size) }.getOrElse { HeapStore(size) } else HeapStore(size)
+
+/**
+ * The last [keepUs] of encoded play (and a whole picture before it), oldest first, in one store of
+ * bytes written round and round: a picture that needs room lets the oldest ones go.
+ *
+ * (Not a new ByteArray for every picture: a half minute at 14 Mbit/s stood about 55 MB in the
+ * Java heap of the process Home, the Control Center and the players share, and 60 new arrays a
+ * second for the collector while a game was played, the speed critic, round 9.)
+ */
+internal class ReplayRing(private val keepUs: Long, private val store: RingStore = HeapStore(4 shl 20)) {
     private val samples = ArrayDeque<Sample>()
+    private val cap = store.bytes.capacity()
+    // (where the next sample goes)
+    private var head = 0
+    private var closed = false
     @Volatile var videoFormat: MediaFormat? = null
     @Volatile var audioFormat: MediaFormat? = null
+    /** Samples too big for the whole store (none at the sizes chosen). */
+    @Volatile var tooBig = 0
+        private set
 
-    @Synchronized fun add(s: Sample) {
-        samples.addLast(s)
-        if (s.track == Sample.VIDEO && s.key) trim(s.ptsUs)
+    /** Keeps [src]'s remaining bytes (they are copied; [src] is read to its limit). */
+    @Synchronized fun add(track: Int, src: ByteBuffer, ptsUs: Long, key: Boolean) {
+        if (closed) return
+        val n = src.remaining()
+        if (n <= 0) return
+        if (n > cap) { tooBig++; return }
+        var at = head
+        if (at + n > cap) {
+            // (the end's room is skipped: what still lies there is the oldest of all, let go first)
+            while (samples.isNotEmpty() && samples.first().at >= head) samples.removeFirst()
+            at = 0
+        }
+        while (samples.isNotEmpty() && samples.first().let { it.at < at + n && it.at + it.size > at }) samples.removeFirst()
+        val dst = store.bytes.duplicate()
+        dst.clear()
+        dst.position(at)
+        dst.put(src)
+        head = at + n
+        samples.addLast(Sample(track, ptsUs, key, at, n))
+        if (track == Sample.VIDEO && key) trim(ptsUs)
     }
 
     /** All before the last whole picture at or before the window's start goes (sound with it). */
@@ -355,9 +442,52 @@ internal class ReplayRing(private val keepUs: Long) {
         repeat(keepFrom) { samples.removeFirst() }
     }
 
+    /** What is kept now (where each lies in this ring's store: for looking at, not reading). */
     @Synchronized fun snapshot(): List<Sample> = samples.toList()
 
-    @Synchronized fun clear() = samples.clear()
+    /**
+     * The samples [keep] chooses, their bytes copied one after another into a store of their own
+     * from [make], and where each lies in it; null when there is none. The caller closes the store.
+     */
+    @Synchronized fun copyOut(keep: (Sample) -> Boolean, make: (Int) -> RingStore): Pair<List<Sample>, RingStore>? {
+        if (closed) return null
+        val chosen = samples.filter(keep)
+        val total = chosen.sumOf { it.size.toLong() }
+        if (total <= 0L || total > Int.MAX_VALUE) return null
+        val out = make(total.toInt())
+        val dst = out.bytes.duplicate().apply { clear() }
+        val src = store.bytes.duplicate()
+        val moved = chosen.map { x ->
+            val at = dst.position()
+            src.clear()
+            src.position(x.at)
+            src.limit(x.at + x.size)
+            dst.put(src)
+            Sample(x.track, x.ptsUs, x.key, at, x.size)
+        }
+        return moved to out
+    }
+
+    /** Reads one kept sample's bytes (the tests'). */
+    @Synchronized fun bytesOf(x: Sample): ByteArray {
+        val src = store.bytes.duplicate()
+        src.clear()
+        src.position(x.at)
+        src.limit(x.at + x.size)
+        return ByteArray(x.size).also { src.get(it) }
+    }
+
+    @Synchronized fun clear() {
+        samples.clear()
+        head = 0
+    }
+
+    /** Lets the store go; nothing is kept or read after. */
+    @Synchronized fun release() {
+        samples.clear()
+        closed = true
+        store.close()
+    }
 }
 
 /**
@@ -375,8 +505,13 @@ private class Replay(
     audio: Boolean,
     dpi: Int
 ) {
-    val ring = ReplayRing(keepUs)
-    private val thread = HandlerThread("replay-video").apply { start() }
+    // (room for the window and 4 s more at the bit rate, sound included, and some for pictures
+    // that come out bigger than the rate: only what is written is ever in memory)
+    val ring = ReplayRing(
+        keepUs,
+        offHeapStore(((bitRate / 8L + 20_000L) * (keepUs / 1_000_000L + 4L) * 115L / 100L).coerceIn(4L shl 20, 512L shl 20).toInt())
+    )
+    private val thread = com.lumera.app.os.OsLane("replay-video").apply { start() }
     private val handler = Handler(thread.looper)
     private val video: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     @Volatile private var running = true
@@ -403,11 +538,9 @@ private class Replay(
                         val buf = codec.getOutputBuffer(index) ?: return@runCatching
                         buf.position(info.offset)
                         buf.limit(info.offset + info.size)
-                        val bytes = ByteArray(info.size)
-                        buf.get(bytes)
                         val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
                         if (key) lastKeyAt = android.os.SystemClock.elapsedRealtime()
-                        ring.add(Sample(Sample.VIDEO, bytes, info.presentationTimeUs, key))
+                        ring.add(Sample.VIDEO, buf, info.presentationTimeUs, key)
                     }
                 }
                 runCatching { codec.releaseOutputBuffer(index, false) }
@@ -470,7 +603,10 @@ private class Replay(
             try {
                 while (running) {
                     val n = record.read(pcm, 0, pcm.size)
-                    if (n <= 0) continue
+                    // (a dead recorder says so at once, every time: the thread went round and round
+                    // on a core for the rest of the game: the speed critic, round 15)
+                    if (n < 0) error("the recorder answered $n")
+                    if (n == 0) { Thread.sleep(5); continue }
                     val count = n / 4
                     // Timed as the pictures are (the same clock), set right again if the sound
                     // drifted or paused by more than a tenth of a second
@@ -496,9 +632,7 @@ private class Replay(
                             val buf = aac.getOutputBuffer(o)!!
                             buf.position(info.offset)
                             buf.limit(info.offset + info.size)
-                            val bytes = ByteArray(info.size)
-                            buf.get(bytes)
-                            ring.add(Sample(Sample.AUDIO, bytes, info.presentationTimeUs, true))
+                            ring.add(Sample.AUDIO, buf, info.presentationTimeUs, true)
                         }
                         aac.releaseOutputBuffer(o, false)
                     }
@@ -521,8 +655,9 @@ private class Replay(
             runCatching { video.stop() }
             runCatching { video.release() }
             thread.quitSafely()
+            // (after the encoder's last picture: the ring's memory let go)
+            ring.release()
         }
-        ring.clear()
     }
 }
 

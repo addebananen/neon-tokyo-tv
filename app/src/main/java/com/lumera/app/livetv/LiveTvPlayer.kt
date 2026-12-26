@@ -77,10 +77,20 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 private const val BANNER_MS = 5_000L
+/** OS instant replay: one press of rewind or fast-forward, along the channel's past. */
+private const val REPLAY_STEP_MS = 30_000L
+/** Stepped on to within this of now, the channel is simply live again. */
+private const val REPLAY_LIVE_EDGE_MS = 20_000L
+
+/** How fast catch-up plays (a quarter on: voices still natural, a minute made up in four). */
+private const val CATCH_UP_SPEED = 1.25f
+
+/** How far behind live catch-up is offered (less is quicker done with Right). */
+private const val CATCH_UP_FROM_MS = 45_000L
 private const val RETRIES = 3
 
 internal val streamHttp by lazy {
-    OkHttpClient.Builder()
+    com.lumera.app.os.OsNet.builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -112,6 +122,7 @@ fun LiveTvPlayer(
         LaunchedEffect(Unit) { onClose() }
         return
     }
+    LiveOnScreen.Counted()
     val context = LocalContext.current
     var index by remember { mutableIntStateOf(startIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))) }
     var banner by remember { mutableStateOf(true) }
@@ -141,6 +152,7 @@ fun LiveTvPlayer(
     // How many times this channel has been retried, and whether it was tried as HLS
     val attempt = remember { intArrayOf(0) }
     val triedHls = remember { booleanArrayOf(false) }
+    val refusedOnce = remember { booleanArrayOf(false) }
 
     val player = remember {
         val renderers = DefaultRenderersFactory(context)
@@ -162,10 +174,14 @@ fun LiveTvPlayer(
             .setLoadControl(load)
             .setMediaSourceFactory(sources)
             .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            // Neon Tokyo OS: headphones that go pause the channel, as they do a film, rather than
+            // put it on the TV's speakers
+            .setHandleAudioBecomingNoisy(com.lumera.app.os.NeonOs.active)
             .build()
             .apply {
                 setWakeMode(C.WAKE_MODE_NETWORK)
                 playWhenReady = true
+                com.lumera.app.os.ModeSwitchSound.playOn(this)
             }
     }
 
@@ -174,17 +190,77 @@ fun LiveTvPlayer(
     // it runs behind live until Right (or another channel) brings it back to now
     var pausedSince by remember { mutableLongStateOf(0L) }
     var behindMs by remember { mutableLongStateOf(0L) }
+    // Neon Tokyo OS: a channel whose stream ended by itself, asked for again after a wait
+    val again = remember { LiveAgain() }
+    var ended by remember { mutableIntStateOf(0) }
     // Neon Tokyo OS: the start of the programme playing from the provider's archive ("Start
     // over"; 0 while live). It plays on behind live, as after a pause, until Right or its end
     var fromStart by remember { mutableLongStateOf(0L) }
     var startOverAsked by remember { mutableStateOf(startOver) }
+    // Neon Tokyo OS: instant replay. Rewind steps 30 s back along the channel's past (off the
+    // provider's archive), fast-forward 30 s on, a held key going on in steps; the stream is asked
+    // for once, when the key is let go ([stepMs]: the steps pressed meanwhile). Stepped on to now,
+    // it is live again ([replaying]: in the past by steps, not from a programme's start)
+    var stepMs by remember { mutableLongStateOf(0L) }
+    var replaying by remember { mutableStateOf(false) }
     var replayAsked by remember { mutableLongStateOf(replayFrom) }
+    // Neon Tokyo OS: catch-up. Behind live off the archive, OK with the banner up plays on at
+    // 1.25x until it meets live, then live again (critic film round 29: joining a match late,
+    // YouTube TV and Sky catch up rather than skip what was missed)
+    var catching by remember { mutableStateOf(false) }
     // Neon Tokyo OS: Right on the banner looks ahead along the channel's programmes (1 next, 2 the
     // one after...); OK there sets a reminder; Left steps back, and from now opens the list
     var ahead by remember { mutableIntStateOf(0) }
     LaunchedEffect(banner) { if (!banner) ahead = 0 }
     val startOverNow = remember(channel, guide, now) { Catchup.canStartOver(channel, guide[channel.epgId]?.firstOrNull { it.isOn(now) }, now) }
     val startOverHere = com.lumera.app.os.NeonOs.active && fromStart == 0L && startOverNow
+    val catchUpHere = com.lumera.app.os.NeonOs.active && fromStart != 0L && pausedSince == 0L && behindMs >= CATCH_UP_FROM_MS
+    // Neon Tokyo OS: an SHL match on now has its score beside its name on the banner, asked for
+    // again each minute while the channel plays; a goal while watching says so along the top. Not
+    // behind live (from the start, rewound, paused): the score would tell what is still to come
+    val matchOn = remember(channel, guide, now / 60_000L) {
+        if (!com.lumera.app.os.NeonOs.active) null
+        else guide[channel.epgId]?.firstOrNull { it.isOn(now) }?.takeIf { OsTeams.teamsOf(it.title).size == 2 }
+    }
+    var hockey by remember { mutableStateOf<List<com.lumera.app.launcher.HockeyGame>>(emptyList()) }
+    LaunchedEffect(matchOn?.title, matchOn?.start) {
+        if (matchOn == null) return@LaunchedEffect
+        while (true) {
+            OsLiveScore.games(context)?.let { hockey = it }
+            delay(OsLiveScore.everyMs)
+        }
+    }
+    val liveHere = fromStart == 0L && !replaying && pausedSince == 0L && behindMs == 0L
+    val scoreNow = remember(matchOn, hockey, now / 30_000L) {
+        matchOn?.let { OsLiveScore.of(it.title, hockey, System.currentTimeMillis(), it.start, it.stop) }
+    }
+    val score = scoreNow?.takeIf { liveHere }
+    // (the score last seen, and of which match: another channel's match is no goal)
+    var scoreWas by remember { mutableStateOf<Pair<String, OsLiveScore.Score>?>(null) }
+    // (who scored the goal just seen: the banner's chip says it for 8 s)
+    var goalBy by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(goalBy) {
+        if (goalBy == null) return@LaunchedEffect
+        delay(8_000)
+        goalBy = null
+    }
+    LaunchedEffect(score, matchOn?.title) {
+        val title = matchOn?.title
+        val was = scoreWas?.takeIf { it.first == title }?.second
+        // (scores hidden: a goal says nothing either)
+        if (title != null && score != null && !OsLiveScore.hidden) {
+            OsLiveScore.goal(title, was, score)?.let {
+                goalBy = OsLiveScore.scorer(it)
+                // (the notice only while the banner can't say it, with the channel list open)
+                if (listOpen || goalBy == null) toast = it
+                // (the banner up with the new score by the match's name, as a score bug would)
+                if (!listOpen) { banner = true; poke = System.currentTimeMillis() }
+                android.util.Log.i("NeonLive", "score: $it on ${channel.name}")
+            }
+            if (was == null) android.util.Log.i("NeonLive", "score: $title ${score.words}${if (score.live) " live" else " final"}")
+        }
+        scoreWas = if (title != null && score != null) title to score else null
+    }
     // Neon Tokyo OS: a channel's number typed on the remote's digits tunes it once the typing
     // stops ("2_" in the corner meanwhile); Last channel (or 0 alone) goes back to the one before
     var typed by remember { mutableStateOf("") }
@@ -192,9 +268,12 @@ fun LiveTvPlayer(
     var lastIndex by remember { mutableIntStateOf(-1) }
 
     fun tune(target: IptvChannel, asHls: Boolean = false) {
+        catching = false
         pausedSince = 0L
         behindMs = 0L
         fromStart = 0L
+        replaying = false
+        stepMs = 0L
         problem = null
         buffering = true
         val item = MediaItem.Builder().setUri(target.url).apply { if (asHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
@@ -212,11 +291,13 @@ fun LiveTvPlayer(
             else guide[target.epgId]?.firstOrNull { it.isOn(t) }?.takeIf { Catchup.canStartOver(target, it, t) }
         if (on == null) return false
         val url = Catchup.url(target, on, t) ?: return false
+        catching = false
         pausedSince = 0L
         problem = null
         buffering = true
         fromStart = on.start
         behindMs = t - on.start
+        replaying = false
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         player.play()
@@ -225,6 +306,62 @@ fun LiveTvPlayer(
         return true
     }
 
+    // OS instant replay: [by] further behind live (less, when negative), off [target]'s archive
+    // from that moment on; at the live edge, live again. False when the archive doesn't reach
+    fun stepBy(target: IptvChannel, by: Long): Boolean {
+        val t = System.currentTimeMillis()
+        val behind = behindMs + if (pausedSince != 0L) (t - pausedSince).coerceAtLeast(0L) else 0L
+        val want = behind + by
+        if (want < REPLAY_LIVE_EDGE_MS) {
+            if (behind > 0L || fromStart != 0L) {
+                Log.i("NeonLive", "replay: caught up, back to live ${target.name}")
+                tune(target, triedHls[0])
+            }
+            return true
+        }
+        val at = t - want
+        val template = target.catchup?.takeIf { it.isNotBlank() } ?: return false
+        val on = guide[target.epgId]?.firstOrNull { it.start <= at && at < it.stop }?.takeIf { Catchup.canReplay(target, it, t) } ?: return false
+        catching = false
+        pausedSince = 0L
+        problem = null
+        buffering = true
+        fromStart = on.start
+        behindMs = want
+        replaying = true
+        player.setMediaItem(MediaItem.fromUri(Catchup.fill(template, at, on.stop, t, target.catchupZone)))
+        player.prepare()
+        player.play()
+        // (how far only, never the address: it holds the login)
+        Log.i("NeonLive", "replay: ${target.name} ${want / 1000} s behind live")
+        return true
+    }
+
+    // (catching up: the picture runs a quarter faster than the clock, so the way behind live
+    // shrinks by a quarter of a second each second; at the live edge, live again)
+    LaunchedEffect(catching) {
+        if (!catching) {
+            if (player.playbackParameters.speed != 1f) player.playbackParameters = androidx.media3.common.PlaybackParameters.DEFAULT
+            return@LaunchedEffect
+        }
+        player.playbackParameters = androidx.media3.common.PlaybackParameters(CATCH_UP_SPEED)
+        var last = System.currentTimeMillis()
+        while (catching) {
+            delay(1_000)
+            val t = System.currentTimeMillis()
+            if (pausedSince == 0L && !buffering) behindMs = (behindMs - ((t - last) * (CATCH_UP_SPEED - 1f)).toLong()).coerceAtLeast(0L)
+            last = t
+            if (behindMs < REPLAY_LIVE_EDGE_MS) {
+                Log.i("NeonLive", "catch up: met live on ${channel.name}")
+                tune(channel, triedHls[0])
+                toast = "Live again"
+            }
+        }
+    }
+
+    // (OS: looking ahead, OK held opens Record or Remind for that programme, as the title page's
+    // On TV button does: recording the next programme meant opening the guide, critic film round 49)
+    var aheadMenu by remember { mutableStateOf<Programme?>(null) }
     // The programme [ahead] steps along to, from the same "now" the banner shows
     fun aheadOf(steps: Int): Programme? =
         if (steps <= 0) null else guide[channel.epgId].orEmpty().filter { it.start > now }.sortedBy { it.start }.getOrNull(steps - 1)
@@ -233,13 +370,29 @@ fun LiveTvPlayer(
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 buffering = state == Player.STATE_BUFFERING || state == Player.STATE_IDLE
-                if (state == Player.STATE_READY) attempt[0] = 0
+                if (state == Player.STATE_READY) { attempt[0] = 0; refusedOnce[0] = false; again.plays() }
                 // The programme played from its start has caught up with its end: on live
                 if (state == Player.STATE_ENDED && fromStart != 0L) {
                     channels.getOrNull(index)?.let {
                         Log.i("NeonLive", "start over: ended, back to live ${it.name}")
                         tune(it)
                     }
+                } else if (state == Player.STATE_ENDED && com.lumera.app.os.NeonOs.active) ended++
+            }
+
+            // Neon Tokyo OS: paused by something else (another app took the sound, the headphones
+            // went) is a pause like the remote's: it says so, and Play plays on. (The keys put
+            // their own state right first, so this only hears what they didn't do.)
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!com.lumera.app.os.NeonOs.active) return
+                val t = System.currentTimeMillis()
+                if (!playWhenReady && pausedSince == 0L) {
+                    pausedSince = t
+                    Log.i("NeonLive", "paused by the box ($reason)")
+                } else if (playWhenReady && pausedSince != 0L) {
+                    // (a blink is no pause: the channel stays live)
+                    if (t - pausedSince > 2_000L) behindMs += t - pausedSince
+                    pausedSince = 0L
                 }
             }
 
@@ -249,7 +402,7 @@ fun LiveTvPlayer(
                     // The provider's archive would not play it: live again, and a word why
                     fromStart != 0L -> {
                         Log.i("NeonLive", "start over: refused (${error.errorCodeName}), back to live")
-                        toast = "This programme can't be played from the start"
+                        toast = if (replaying) "The channel's past can't be played from there" else "This programme can't be played from the start"
                         tune(current, triedHls[0])
                     }
                     // Fell behind what the live stream still has: jump back to the live edge
@@ -262,7 +415,15 @@ fun LiveTvPlayer(
                         triedHls[0] = true
                         tune(current, asHls = true)
                     }
-                    // The provider said no (a channel not in the package, a login used up): retrying will not help
+                    // The provider said no: asked once more a moment later, as a plan with one connection
+                    // says no while the last channel (or the guide's preview) is still counted
+                    refusal(error) != null && !refusedOnce[0] -> {
+                        refusedOnce[0] = true
+                        buffering = false
+                        problem = PROVIDER_BUSY
+                        banner = true
+                    }
+                    // ...and again: a channel not in the package, a login used up; retrying will not help
                     refusal(error) != null -> {
                         buffering = false
                         problem = "Your provider refused this channel (${refusal(error)})"
@@ -293,13 +454,27 @@ fun LiveTvPlayer(
     // Home and Google's home, holding the TV's video decoder); back again, it tunes in live
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, player) {
+        var stoppedAt = 0L
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> player.stop()
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    stoppedAt = System.currentTimeMillis()
+                    player.stop()
+                }
                 androidx.lifecycle.Lifecycle.Event.ON_START -> if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
-                    player.seekToDefaultPosition()
-                    player.prepare()
-                    player.play()
+                    if (com.lumera.app.os.NeonOs.active && fromStart != 0L) {
+                        // Neon Tokyo OS: a programme played from its start goes on where it was
+                        // left (a paused one stays paused), further behind live by the time away
+                        if (pausedSince == 0L && stoppedAt != 0L) behindMs += (System.currentTimeMillis() - stoppedAt).coerceAtLeast(0L)
+                        player.prepare()
+                    } else {
+                        // (live again: a pause from before the box slept is over)
+                        pausedSince = 0L
+                        behindMs = 0L
+                        player.seekToDefaultPosition()
+                        player.prepare()
+                        player.play()
+                    }
                 }
                 else -> Unit
             }
@@ -308,11 +483,28 @@ fun LiveTvPlayer(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
+    // Neon Tokyo OS: the provider closed the line (it does after a long pause, or when it starts
+    // over itself), which is no error to the player: the last picture stood for good, and nothing
+    // but another channel helped (the speed critic, round 17)
+    LaunchedEffect(ended) {
+        if (ended == 0) return@LaunchedEffect
+        val wait = again.waitMs()
+        Log.i("NeonLive", "${channel.name}: the stream ended, asked for again in ${wait / 1000} s")
+        buffering = true
+        delay(wait)
+        // (paused meanwhile: when it is played on)
+        while (!player.playWhenReady) delay(500)
+        // (another channel, or the box asleep, has moved it on already)
+        if (player.playbackState == Player.STATE_ENDED) channels.getOrNull(index)?.let { tune(it, triedHls[0]) }
+    }
+
     LaunchedEffect(index) {
+        again.fresh()
         if (shownIndex != -1 && shownIndex != index) lastIndex = shownIndex
         shownIndex = index
         ahead = 0
         attempt[0] = 0
+        refusedOnce[0] = false
         triedHls[0] = false
         tune(channel)
         onChannel(channel)
@@ -333,14 +525,16 @@ fun LiveTvPlayer(
     // A pause that outlasts a few seconds of the stream is retried quietly
     LaunchedEffect(index, problem) {
         if (problem == null) return@LaunchedEffect
-        delay(8_000)
+        delay(if (problem == PROVIDER_BUSY) 4_000 else 8_000)
         // Never behind the home screen: that would take the TV's decoder back while away
         val inFront = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         if (inFront && problem != null && problem?.startsWith("Your provider refused") != true) { attempt[0] = 0; tune(channel, triedHls[0]) }
     }
-    LaunchedEffect(banner, poke) {
-        if (!banner) return@LaunchedEffect
-        delay(BANNER_MS)
+    LaunchedEffect(banner, poke, aheadMenu) {
+        if (!banner || aheadMenu != null) return@LaunchedEffect
+        // (a little longer while looking ahead: a later programme's name, day, time and story
+        // are read, not glanced at)
+        delay(if (ahead > 0) BANNER_MS + 3_000L else BANNER_MS)
         if (problem == null) banner = false
     }
     // (the typed number tunes once the typing stops, or at once on OK, critic film round 8: OK
@@ -355,9 +549,12 @@ fun LiveTvPlayer(
         } else toast = "No channel $typed"
         typed = ""
     }
+    // (it waits for a next digit only where a longer number could still match: "4_" waited a
+    // second and a half in a line-up of ten with no 40 to 49, critic film round 31)
+    val typedWait = if (typed.isEmpty() || channels.any { c -> c.number.toString().let { it.length > typed.length && it.startsWith(typed) } }) 1_500 else 800
     LaunchedEffect(typed) {
         if (typed.isEmpty()) return@LaunchedEffect
-        delay(1_500)
+        delay(typedWait.toLong())
         goTyped()
     }
     LaunchedEffect(toast) {
@@ -435,6 +632,17 @@ fun LiveTvPlayer(
                     // (the release of a play/pause the channel answered goes nowhere else either)
                     if (e.type == KeyEventType.KeyUp && com.lumera.app.os.NeonOs.active && (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
                             code == AndroidKeyEvent.KEYCODE_MEDIA_PAUSE || code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY)) return@onPreviewKeyEvent true
+                    val replayKey = code == AndroidKeyEvent.KEYCODE_MEDIA_REWIND || code == AndroidKeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD ||
+                        code == AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == AndroidKeyEvent.KEYCODE_MEDIA_SKIP_FORWARD
+                    // (instant replay: the steps pressed go off when the key is let go)
+                    if (e.type == KeyEventType.KeyUp && com.lumera.app.os.NeonOs.active && replayKey) {
+                        val by = stepMs
+                        stepMs = 0L
+                        if (by != 0L && !stepBy(channel, by)) toast = if (by > 0L) "That's as far back as the channel keeps" else "Right goes back to live"
+                        banner = true
+                        poke = System.currentTimeMillis()
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     // A number being typed: OK tunes it now
                     if (typed.isNotEmpty() && e.nativeKeyEvent.repeatCount == 0 && (code == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
@@ -470,8 +678,8 @@ fun LiveTvPlayer(
                         if (e.nativeKeyEvent.repeatCount == 0) {
                             val t = System.currentTimeMillis()
                             if (pausedSince == 0L && code != AndroidKeyEvent.KEYCODE_MEDIA_PLAY) {
-                                player.pause()
                                 pausedSince = t
+                                player.pause()
                                 Log.i("NeonLive", "pause ${channel.name}")
                             } else if (pausedSince != 0L && code != AndroidKeyEvent.KEYCODE_MEDIA_PAUSE) {
                                 behindMs += t - pausedSince
@@ -484,10 +692,27 @@ fun LiveTvPlayer(
                         }
                         return@onPreviewKeyEvent true
                     }
-                    // Start over: the remote's rewind (or previous) key, or OK while the banner
-                    // offers it, plays what is on from its start off the provider's archive
-                    if (osLive && e.nativeKeyEvent.repeatCount == 0 && fromStart == 0L && (code == AndroidKeyEvent.KEYCODE_MEDIA_REWIND ||
-                            code == AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS || code == AndroidKeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD)) {
+                    // Instant replay: rewind 30 s back along the channel's past, fast-forward 30 s
+                    // on, held on in steps (a step each third repeat, about four a second); live,
+                    // fast-forward has nothing ahead of it
+                    if (osLive && replayKey) {
+                        val back = code == AndroidKeyEvent.KEYCODE_MEDIA_REWIND || code == AndroidKeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD
+                        val behindNow = fromStart != 0L || behindMs > 0L || pausedSince != 0L
+                        val r = e.nativeKeyEvent.repeatCount
+                        when {
+                            !back && !behindNow -> Unit
+                            channel.catchup.isNullOrBlank() || channel.archiveDays <= 0 -> {
+                                if (r == 0) toast = if (back) "This channel keeps no past to go back to" else "Right goes back to live"
+                            }
+                            r == 0 || r % 3 == 0 -> stepMs += if (back) REPLAY_STEP_MS else -REPLAY_STEP_MS
+                        }
+                        banner = true
+                        poke = System.currentTimeMillis()
+                        return@onPreviewKeyEvent true
+                    }
+                    // Start over: the remote's previous key, or OK while the banner offers it,
+                    // plays what is on from its start off the provider's archive
+                    if (osLive && e.nativeKeyEvent.repeatCount == 0 && fromStart == 0L && code == AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS) {
                         if (!playFromStart(channel)) toast = "This programme can't be played from the start"
                         banner = true
                         poke = System.currentTimeMillis()
@@ -539,6 +764,12 @@ fun LiveTvPlayer(
                         if (later != null) {
                             val on = LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, later.title, later.start))
                             toast = if (on) "Reminder set  ·  ${hhmm(later.start)} ${later.title}" else "Reminder cancelled"
+                        // (OS: behind live off the archive, OK catches up at 1.25x, or back to
+                        // the normal speed)
+                        } else if (banner && problem == null && (catching || catchUpHere)) {
+                            catching = !catching
+                            Log.i("NeonLive", if (catching) "catch up: ${CATCH_UP_SPEED}x on ${channel.name}, ${behindMs / 1000} s behind live" else "catch up: normal speed")
+                            toast = if (catching) "Catching up at 1.25\u00D7" else "Normal speed"
                         // (OS: with the banner up offering it, OK plays the programme from its start)
                         } else if (banner && problem == null && startOverHere) {
                             if (!playFromStart(channel)) toast = "This programme can't be played from the start"
@@ -546,7 +777,14 @@ fun LiveTvPlayer(
                         } else banner = !banner
                         poke = System.currentTimeMillis()
                     },
-                    onHold = {
+                    onHold = hold@{
+                        val later = if (com.lumera.app.os.NeonOs.active && banner && problem == null) aheadOf(ahead) else null
+                        if (later != null) {
+                            Log.i("NeonLive", "ahead menu: ${later.title}")
+                            aheadMenu = later
+                            poke = System.currentTimeMillis()
+                            return@hold
+                        }
                         val on = onToggleFavourite(channel)
                         toast = if (on) "★  Added to favourites" else "Removed from favourites"
                         banner = true
@@ -579,36 +817,87 @@ fun LiveTvPlayer(
             }
 
             // Paused, or playing on behind live: how far, and how back to now
-            if (os && (pausedSince != 0L || behindMs > 0L)) {
+            if (os && (pausedSince != 0L || behindMs > 0L || stepMs != 0L)) {
                 var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
                 LaunchedEffect(pausedSince) {
                     while (pausedSince != 0L) { tick = System.currentTimeMillis(); delay(1_000) }
                 }
-                val behind = behindMs + if (pausedSince != 0L) (tick - pausedSince).coerceAtLeast(0L) else 0L
+                // (the steps pressed and not yet let go count already, so a held rewind counts up)
+                val behind = (behindMs + stepMs + if (pausedSince != 0L) (tick - pausedSince).coerceAtLeast(0L) else 0L).coerceAtLeast(0L)
                 // (played on behind live with the banner up, the banner's bar says how far; the
                 // pill stands back till it goes, critic film round 10; paused, it stays)
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = pausedSince != 0L || !banner,
+                    visible = pausedSince != 0L || !banner || stepMs != 0L,
                     enter = fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 300)),
                     exit = fadeOut(androidx.compose.animation.core.tween(150)),
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
                 ) {
-                    OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, key = !banner)
+                    OsLiveBehind(paused = pausedSince != 0L, behindMs = behind, key = !banner, catching = catching)
                 }
             }
             if (os && typed.isNotEmpty()) {
                 val n = typed.toIntOrNull()
                 val dialled = channels.firstOrNull { it.number == n }
                 val onAt = dialled?.let { c -> guide[c.epgId]?.firstOrNull { it.isOn(System.currentTimeMillis()) } }
+                // (the channel already on: the banner under it says the rest, so the box only
+                // says it is the one playing, critic film round 38: the two said the same twice)
+                val here = dialled != null && dialled.id == channel.id
                 OsLiveDigits(
-                    typed, dialled?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp),
-                    on = onAt?.let { "${it.title}  ·  ${leftOf(it.stop - now)}" }
+                    typed, if (here) "Watching it now" else dialled?.name, Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp),
+                    on = if (here) null else onAt?.let { "${it.title}  ·  ${leftOf(it.stop - now)}" },
+                    waitMs = typedWait,
+                    final = typedWait < 1_500
                 )
             }
             if (due != null && typed.isEmpty()) OsLiveReminder(
                 due, clock, canWatch = channels.any { it.id == due.channelId },
                 Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 56.dp)
             )
+            aheadMenu?.let { p ->
+                val recSet = LiveRecordings.has(channel.id, p.start)
+                val reminded = LiveReminders.has(channel.id, p.start)
+                // (its airing said as the title page's menu says it, "Today 09:45 – 11:15 · Hockey
+                // Live": without the day the two menus read as two forms, critic film round 50)
+                val time = osAiringWhen(p.start, System.currentTimeMillis())
+                val evening = java.util.Calendar.getInstance().apply { timeInMillis = p.start }.get(java.util.Calendar.HOUR_OF_DAY) >= 17
+                val whenWords = if (time.firstOrNull()?.isDigit() == true) "${if (evening) "Tonight" else "Today"} $time" else time
+                ChoiceDialog(
+                    title = p.title,
+                    subtitle = "$whenWords \u2013 ${hhmm(p.stop)}  \u00B7  ${channel.name}" + (osStartsInHalf(p.start, now)?.let { "  \u00B7  $it" } ?: ""),
+                    // (the channel's tile, its letters with no logo, as every Live TV menu's head has it:
+                    // none here and in the other Record/Remind menu, critic film round 55)
+                    logo = channel.logo,
+                    logoName = channel.name,
+                    choices = buildList<Pair<String, () -> Unit>> {
+                        if (recSet) add("Cancel recording" to {
+                            LiveRecordings.cancel(LiveRecordings.idOf(channel.id, p.start))
+                            toast = "Recording cancelled"
+                        }) else add("Record" to {
+                            val ok = LiveRecordings.record(context, channel, p)
+                            Log.i("NeonLive", "ahead menu: ${if (ok) "recording" else "could not record"} ${p.title}")
+                            toast = if (ok) "Will record  \u00B7  ${hhmm(p.start)} ${p.title}" else "Couldn't set the recording"
+                        })
+                        // (and every airing, as the guide's menu offers it: Record, Record every,
+                        // Remind me, one order in every menu, critic film round 50)
+                        if (LiveRecordings.follows(channel.id, p.title)) add("Stop recording every \u201C${p.title}\u201D" to {
+                            LiveRecordings.unfollow(channel.id, p.title)
+                            toast = "No longer recording every \u201C${p.title}\u201D"
+                        }) else add("Record every \u201C${p.title}\u201D" to {
+                            LiveRecordings.follow(context, channel, p.title, guide[channel.epgId])
+                            toast = "Will record every \u201C${p.title}\u201D"
+                        })
+                        add((if (reminded) "Cancel reminder" else "Remind me") to {
+                            val on = LiveReminders.toggle(LiveReminders.Reminder(channel.id, channel.name, p.title, p.start))
+                            toast = if (on) "Reminder set  \u00B7  ${hhmm(p.start)} ${p.title}" else "Reminder cancelled"
+                        })
+                    },
+                    onDismiss = {
+                        aheadMenu = null
+                        banner = true
+                        poke = System.currentTimeMillis()
+                    }
+                )
+            }
             if (os) toast?.let { OsLiveToast(it, Modifier.align(Alignment.TopCenter).padding(top = 40.dp)) }
             else toast?.let {
                 Text(
@@ -635,7 +924,12 @@ fun LiveTvPlayer(
                 if (os) OsLiveBanner(
                     channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size,
                     startOver = startOverHere, fromStart = fromStart, typed = typed,
+                    catchUp = if (catching) 2 else if (catchUpHere) 1 else 0,
+                    replay = replaying, replayable = !channel.catchup.isNullOrBlank() && channel.archiveDays > 0,
                     ahead = ahead, reminded = { p -> LiveReminders.has(channel.id, p.start) },
+                    score = score,
+                    scoreHeld = scoreNow != null && !liveHere,
+                    goalBy = goalBy,
                     behindMs = if (fromStart != 0L) behindMs + (if (pausedSince != 0L) (System.currentTimeMillis() - pausedSince).coerceAtLeast(0L) else 0L) else 0L
                 )
                 else Banner(channel, guide[channel.epgId], now, isFavourite(channel), problem, index + 1, channels.size)
@@ -728,6 +1022,9 @@ private fun Banner(
         }
     }
 }
+
+/** Said while a refusal is asked about once more, 4 s later. */
+private const val PROVIDER_BUSY = "Your provider is busy, trying once more"
 
 /** The HTTP status when the provider refused the stream outright (4xx), else null. */
 private fun refusal(error: PlaybackException): Int? =

@@ -190,25 +190,35 @@ class AddonRepository @Inject constructor(
         } catch (e: Exception) { emptyList() }
     }
 
+    /** The rows [screen] is set up with, by [HomeRow.configId], whether or not their catalogs answer. */
+    suspend fun dashboardRowIds(screen: String): Set<String> = withContext(Dispatchers.IO) {
+        val enabled = dao.getAllAddons().firstOrNull().orEmpty().filter { it.isEnabled }.mapTo(HashSet()) { it.transportUrl }
+        dao.getAllCatalogConfigs().firstOrNull().orEmpty()
+            .filter { it.isOn(screen) && it.transportUrl in enabled }
+            .mapTo(LinkedHashSet()) { it.uniqueId }
+    }
+
+    private fun CatalogConfigEntity.isOn(screen: String): Boolean = when (screen) {
+        "home" -> showInHome
+        "movies" -> showInMovies
+        "series" -> showInSeries
+        else -> false
+    }
+
+    /** [only]: these rows alone, by [HomeRow.configId]. */
     suspend fun getDashboardRows(
         screen: String,
         skipConfigs: Int = 0,
         maxConfigs: Int = Int.MAX_VALUE,
-        catalogTimeoutMs: Long = CATALOG_TIMEOUT_MS
+        catalogTimeoutMs: Long = CATALOG_TIMEOUT_MS,
+        only: Set<String>? = null
     ): List<HomeRow> = withContext(Dispatchers.IO) {
         val addons = dao.getAllAddons().firstOrNull()?.filter { it.isEnabled } ?: emptyList()
         val configs = dao.getAllCatalogConfigs().firstOrNull() ?: emptyList()
         val addonMap = addons.associateBy { it.transportUrl }
 
         val filteredConfigs = configs
-            .filter { config ->
-                when(screen) {
-                    "home" -> config.showInHome
-                    "movies" -> config.showInMovies
-                    "series" -> config.showInSeries
-                    else -> false
-                }
-            }
+            .filter { config -> config.isOn(screen) && (only == null || config.uniqueId in only) }
             .sortedBy { config ->
                 when(screen) {
                     "home" -> config.homeOrder
@@ -398,28 +408,41 @@ class AddonRepository @Inject constructor(
             }
     }
 
-    suspend fun getStreams(type: String, id: String): List<Stream> = withContext(Dispatchers.IO) {
+    /**
+     * The sources every add-on has for a title. With [patienceMs], one that hangs is left behind once
+     * that long has gone and others have answered; [waitFor] (an add-on's address) is waited for all
+     * the same. [soFar] gets what has come after each answer.
+     */
+    suspend fun getStreams(
+        type: String,
+        id: String,
+        patienceMs: Long? = null,
+        waitFor: String? = null,
+        soFar: (List<Stream>) -> Unit = {}
+    ): List<Stream> = withContext(Dispatchers.IO) {
         val addons = dao.getAllAddons().firstOrNull()
             ?.filter { it.isEnabled && it.supportsStream }
             ?: emptyList()
 
-        val jobs = addons.map { addon ->
-            async {
-                try {
-                    val url = "${addon.transportUrl}/stream/$type/$id.json"
-                    val response = withTimeout(STREAM_TIMEOUT_MS) { api.getStreams(url) }
-                    val sourceLabel = addon.nickname ?: addon.name
-                    response.streams.orEmpty().map { stream ->
-                        stream.copy(
-                            name = "[$sourceLabel] ${stream.name ?: ""}".trim(),
-                            addonTransportUrl = addon.transportUrl
-                        )
-                    }
-                } catch (e: Exception) { emptyList<Stream>() }
+        val asks = addons.map { addon ->
+            suspend {
+                val url = "${addon.transportUrl}/stream/$type/$id.json"
+                val response = withTimeout(STREAM_TIMEOUT_MS) { api.getStreams(url) }
+                val sourceLabel = addon.nickname ?: addon.name
+                response.streams.orEmpty().map { stream ->
+                    stream.copy(
+                        name = "[$sourceLabel] ${stream.name ?: ""}".trim(),
+                        addonTransportUrl = addon.transportUrl
+                    )
+                }
             }
         }
-
-        jobs.awaitAll().flatten()
+        val awaited = addons.indexOfFirst { it.transportUrl == waitFor }
+        gather(
+            asks, patienceMs,
+            enough = { all -> all.any { !it.isNullOrEmpty() } && (awaited < 0 || all[awaited] != null) },
+            soFar = soFar
+        )
     }
 
     suspend fun getAddonSortOrders(): Map<String, Int> = withContext(Dispatchers.IO) {
@@ -431,6 +454,9 @@ class AddonRepository @Inject constructor(
     suspend fun installAddonWithConfig(url: String, home: Boolean, movies: Boolean, series: Boolean) = withContext(Dispatchers.IO) {
         val manifest = api.getManifest(url)
         val transportUrl = url.removeSuffix("/manifest.json")
+        // (one added again: the name and the place it was given are kept, its rows' too)
+        val before = dao.getAllAddons().firstOrNull()?.find { it.transportUrl == transportUrl }
+        val rowsBefore = dao.getAllCatalogConfigs().firstOrNull().orEmpty().associateBy { it.uniqueId }
         val catalogsJson = gson.toJson(manifest.catalogs.orEmpty())
         val supportsMeta = manifest.resources?.any { element ->
             when {
@@ -450,7 +476,7 @@ class AddonRepository @Inject constructor(
         val entity = AddonEntity(
             transportUrl = transportUrl, id = manifest.id, name = manifest.name, version = manifest.version,
             description = manifest.description, iconUrl = manifest.logo, isTrusted = false, isEnabled = true,
-            nickname = null, catalogsJson = catalogsJson,
+            nickname = before?.nickname, sortOrder = before?.sortOrder ?: 999, catalogsJson = catalogsJson,
             supportsMeta = supportsMeta,
             supportsStream = supportsStream,
             typesJson = gson.toJson(manifest.types.orEmpty()),
@@ -464,7 +490,12 @@ class AddonRepository @Inject constructor(
             val isSeriesCat = catalog.type == "series"
             // Search-only catalogs would just be empty rows on the dashboard
             val browsable = !catalog.needsExtraToBrowse()
-            CatalogConfigEntity(
+            rowsBefore[uniqueId]?.copy(
+                addonName = manifest.name, catalogName = catalog.name,
+                showInHome = home && browsable,
+                showInMovies = movies && isMovieCat && browsable,
+                showInSeries = series && isSeriesCat && browsable
+            ) ?: CatalogConfigEntity(
                 uniqueId = uniqueId, transportUrl = transportUrl, addonName = manifest.name,
                 catalogType = catalog.type, catalogId = catalog.id,
                 catalogName = catalog.name, customTitle = null,

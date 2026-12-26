@@ -642,6 +642,9 @@ fun YtPlayerScreen(
                         }
                     }
                 }
+                // (a Play or Next held counts once: each repeat played and paused, or ran through the queue)
+                if (repeat > 0 && (e.key == Key.MediaPlayPause || e.key == Key.MediaPlay || e.key == Key.MediaPause ||
+                        e.key == Key.MediaNext || e.key == Key.MediaPrevious)) return@onPreviewKeyEvent true
                 when (e.key) {
                     // (Neon Tokyo OS: at the video's end, Play plays it again: flipping playWhenReady
                     // there does nothing; function critic round 30)

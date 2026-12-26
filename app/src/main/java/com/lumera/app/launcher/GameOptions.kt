@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -156,6 +158,35 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         // memory card or the Wii's memory; function critic 3)
         OsSetRow("classic:resume", if (dolphin) "Saves" else "Picks up where you left it", if (dolphin) "The game's own" else "On", kind = RowKind.Info, glyph = Glyph.Replay,
             note = if (dolphin) "Save in the game as you would on the console; Dolphin keeps them" else "Saved as you quit and loaded as it starts"),
+        // (how the game is drawn: its own pixels, an old TV's lines, a handheld's grid; OK steps
+        // through them, from the next start; function critic 7's flagship ask. The 2D consoles
+        // only: a 3D one's picture six times over (an N64's 640x480 at 3840x2880) is more than the
+        // box's GPU draws each frame; function critic 8)
+        if (dolphin || !com.lumera.app.os.RetroPicture.offered(game.console.short)) null else com.lumera.app.os.RetroLibrary.picture(context, game).let { look ->
+            OsSetRow("classic:picture", "Picture", look.words, kind = RowKind.Act, glyph = Glyph.Sparkle,
+                note = look.note + " · OK for ${look.next().words}") {
+                com.lumera.app.os.RetroLibrary.setPicture(context, game, look.next())
+                changed()
+            }
+        },
+        // (a console's player fetched again, should a build of it have broken: RetroArch's own
+        // core updater's one job, in the OS's options; function critic 8)
+        if (dolphin) null else run {
+            val getting = com.lumera.app.os.RetroCores.getting?.takeIf { it.console == game.console.short }
+            val said = playerSaid?.takeIf { it.first == game.path }?.second
+            OsSetRow("classic:player", "Get its player again", getting?.let { "${(it.fraction * 100).toInt()}%" } ?: said, kind = RowKind.Act, glyph = Glyph.Download,
+                note = "Fetches RetroArch's ${game.console.name} player again from libretro, should the game stop starting") {
+                if (getting == null) {
+                    val app = context.applicationContext
+                    Thread {
+                        val ok = runCatching { com.lumera.app.os.RetroLibrary.playerAgain(app, game) }.getOrDefault(false)
+                        playerSaid = game.path to (if (ok) "Fetched again" else "Couldn't fetch it")
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { changed() }
+                    }.start()
+                    changed()
+                }
+            }
+        },
         OsSetRow("classic:cover", "Find its cover again", null, kind = RowKind.Act, glyph = Glyph.Picture,
             note = "Looks it up again in libretro's lists, by its name and its own bytes") {
             Thread { com.lumera.app.os.RetroLibrary.findArtAgain(context.applicationContext, game) }.start()
@@ -173,7 +204,8 @@ private fun favouriteRow(context: Context, key: String, changed: () -> Unit): Os
     val on = OsGames.isFavourite(context, key)
     return OsSetRow(
         "fav:$key", "Favourite", if (on) "On" else "Off", kind = RowKind.Toggle, on = on, glyph = Glyph.Star,
-        note = if (on) "In All your games under Favourites, after Continue playing" else "Puts it under Favourites in All your games, after Continue playing"
+        // (visual critic 6: "puts it under Favourites" was untrue below FAVOURITES_ROW_MIN, where a star is all it gets)
+        note = if (on) "Starred in All your games. From $FAVOURITES_ROW_MIN favourites they get their own row" else "Adds a star to its cover. From $FAVOURITES_ROW_MIN favourites they get their own row"
     ) {
         OsGames.setFavourite(context, key, !on)
         changed()
@@ -182,6 +214,8 @@ private fun favouriteRow(context: Context, key: String, changed: () -> Unit): Os
 
 /** The classic game asked about removing and when (a second OK within [REMOVE_ASK_MS] removes it). */
 @Volatile private var removeAsked: Pair<String, Long>? = null
+/** What fetching a game's player again came to, by the game's path. */
+@Volatile private var playerSaid: Pair<String, String>? = null
 private const val REMOVE_ASK_MS = 6_000L
 
 /** The options sheet: the thing's mark large on the left, its rows on the right, Home blurred behind. */
@@ -271,7 +305,9 @@ private fun OptionsSheet(
                     val rows = rowsOf(tick) { tick++ }
                     val first = remember { FocusRequester() }
                     FocusOnceShown(first) { rows.any { it.key == focusedKey } }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // (moves with the focus: a sent game's eight rows are taller than the sheet, and the
+                    // last, Remove from Games, was squashed to a line)
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         rows.forEachIndexed { i, r ->
                             SetRowView(
                                 r,

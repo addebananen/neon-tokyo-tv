@@ -86,6 +86,16 @@ jobs:
           # an x86 copy for the emulator test only, outside the APK
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t x86 --platform 26 -o ../../siri-x86 build --release
 
+      # Neon Tokyo's hot data paths in Rust (native/neon-jni: the IPTV guide and playlists), its
+      # tests, then built for the TV's ARM cores into jniLibs (the app falls back to Kotlin without it)
+      - name: Build Neon fast core
+        run: |
+          cd native/neon-jni
+          cargo test --release
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973" cargo ndk -t arm64-v8a -t armeabi-v7a --platform 26 \
+            -o ../../app/src/main/jniLibs build --release
+          ls -l ../../app/src/main/jniLibs/*/libneon_fast.so
+
       - name: Write local.properties
         run: |
           echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
@@ -273,7 +283,9 @@ jobs:
           profile: tv_1080p
           ram-size: 3072M
           disk-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # swangle like tv-test: on swiftshader the emulator itself went offline right after the
+          # Bluetooth list on Home (3 of 4 runs on 24 Dec, same code that passed before)
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/scripts/siri-test.sh neon-tokyo-test.apk siri-x86/libneon_siri.so siri-out
 

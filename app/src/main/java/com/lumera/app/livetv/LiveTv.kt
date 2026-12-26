@@ -3,15 +3,20 @@ package com.lumera.app.livetv
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -60,6 +65,7 @@ object LiveTv {
     private const val GUIDE_FRESH_MS = 6 * 60 * 60_000L
     private const val GUIDE_BEHIND_MS = 3 * 60 * 60_000L
     private const val GUIDE_AHEAD_MS = 24 * 60 * 60_000L
+    private const val GUIDE_IDLE_MS = 30 * 60_000L
     /** Programmes this soon keep their description; later ones only need a title and a time. */
     private const val GUIDE_DETAIL_MS = 3 * 60 * 60_000L
 
@@ -88,7 +94,7 @@ object LiveTv {
     private lateinit var dir: File
 
     private val http by lazy {
-        OkHttpClient.Builder()
+        com.lumera.app.os.OsNet.builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -101,18 +107,14 @@ object LiveTv {
         if (prefs != null) return
         val app = context.applicationContext
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        secure = runCatching {
-            EncryptedSharedPreferences.create(
-                app, SECURE_PREFS,
-                MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
-        }.getOrElse {
-            Log.w(TAG, "Secure storage unavailable, keeping the service in private app storage")
-            app.getSharedPreferences(SECURE_PREFS + "_fallback", Context.MODE_PRIVATE)
-        }
+        secure = com.lumera.app.data.SecureStore.open(app, SECURE_PREFS)
         dir = File(app.filesDir, "livetv").apply { mkdirs() }
+    }
+
+    /** When the guide last came in (epoch ms, 0 never). */
+    fun guideAt(context: Context): Long {
+        init(context)
+        return prefs?.getLong("guide.at", 0L) ?: 0L
     }
 
     // ---- The service ----
@@ -148,19 +150,19 @@ object LiveTv {
             describe(e)
         }
         if (problem != null) return@withContext problem
-        secure?.edit()?.clear()?.apply {
-            when (source) {
-                is IptvSource.Xtream -> putString("kind", "xtream").putString("server", source.server.trim())
-                    .putString("user", source.username.trim()).putString("pass", source.password)
-                is IptvSource.M3u -> putString("kind", "m3u").putString("url", source.url.trim()).putString("epg", source.epgUrl.trim())
-            }
-        }?.commit()
-        dir.listFiles()?.forEach { it.delete() }
-        VodLibrary.forget()
-        prefs?.edit()?.remove("channels.at")?.remove("guide.at")?.apply()
-        _guide.value = emptyMap()
-        // A new service: its own channels are tuned in, not the old ones kept on screen meanwhile
-        _state.value = State.Loading
+        synchronized(keeping) {
+            era++
+            secure?.edit()?.clear()?.apply {
+                when (source) {
+                    is IptvSource.Xtream -> putString("kind", "xtream").putString("server", source.server.trim())
+                        .putString("user", source.username.trim()).putString("pass", source.password)
+                    is IptvSource.M3u -> putString("kind", "m3u").putString("url", source.url.trim()).putString("epg", source.epgUrl.trim())
+                }
+            }?.commit()
+            forgetKept()
+            // A new service: its own channels are tuned in, not the old ones kept on screen meanwhile
+            _state.value = State.Loading
+        }
         null
     }
 
@@ -169,65 +171,127 @@ object LiveTv {
         // The keystore and a big service's files are slow, so they are cleared off the main thread
         withContext(NonCancellable + Dispatchers.IO) {
             init(context)
-            secure?.edit()?.clear()?.commit()
-            dir.listFiles()?.forEach { it.delete() }
-            VodLibrary.forget()
-            prefs?.edit()?.remove("channels.at")?.remove("guide.at")?.apply()
+            synchronized(keeping) {
+                era++
+                secure?.edit()?.clear()?.commit()
+                forgetKept()
+                _state.value = State.Empty
+            }
         }
+    }
+
+    // Goes up as the service is changed or removed. A load under way for the last one then keeps and
+    // shows nothing more: a service removed while its channels were being fetched anew came back,
+    // with its sign-in in their addresses on the disk (the speed critic, round 16)
+    @Volatile private var era = 0
+    private val keeping = Any()
+
+    /** Runs [keep] unless the service has changed since [at]; whether it did. */
+    private inline fun ifStill(at: Int, keep: () -> Unit): Boolean = synchronized(keeping) {
+        if (era == at) { keep(); true } else false
+    }
+
+    private fun forgetKept() {
+        dir.listFiles()?.forEach { it.delete() }
+        VodLibrary.forget()
+        prefs?.edit()?.remove("channels.at")?.remove("guide.at")?.apply()
         _guide.value = emptyMap()
-        _state.value = State.Empty
     }
 
     // ---- Channels and guide ----
 
+    private val tidying = java.util.concurrent.atomic.AtomicBoolean()
+
+    /**
+     * Neon Tokyo OS on the box: the guide (27 hours of every channel, tens of MB with a big
+     * service) leaves the memory once nothing on the screen has shown it for half an hour; it is
+     * read from its file again as Live TV or the search opens. The box's process runs for weeks,
+     * and one search kept the whole guide for all of them.
+     */
+    private fun letGoOfTheGuide() {
+        if (!com.lumera.app.os.NeonOs.box || !tidying.compareAndSet(false, true)) return
+        CoroutineScope(SupervisorJob() + Dispatchers.Default + com.lumera.app.os.OsHealth.guard("the guide's rest")).launch {
+            // (this watch is one of the guide's readers itself)
+            combine(_guide, _guide.subscriptionCount) { guide, readers -> guide.isNotEmpty() && readers <= 1 }
+                .distinctUntilChanged()
+                .collectLatest { idle ->
+                    if (!idle) return@collectLatest
+                    delay(GUIDE_IDLE_MS)
+                    dropGuide()
+                }
+        }
+        com.lumera.app.os.OsMemory.onLow { if (_guide.value.isNotEmpty() && _guide.subscriptionCount.value <= 1) dropGuide() }
+    }
+
+    /** The guide was let go of to save memory, and is read again by [load]. */
+    @Volatile
+    var guideLetGo = false
+        private set
+
+    private fun dropGuide() {
+        guideLetGo = true
+        _guide.value = emptyMap()
+        Log.i(TAG, "guide let go")
+    }
+
     /** Shows what is kept on the TV at once, then fetches anew when it is old or [force] is set. */
     suspend fun load(context: Context, force: Boolean = false) = loadLock.withLock {
         withContext(Dispatchers.IO) {
+            letGoOfTheGuide()
             init(context)
+            val at = era
             val source = source(context)
             if (source == null) {
-                _state.value = State.Empty
+                ifStill(at) { _state.value = State.Empty }
                 return@withContext
             }
             val keptIndex = (state.value as? State.Ready)?.index?.takeIf { it.channels.isNotEmpty() }
                 ?: readChannels().takeIf { it.isNotEmpty() }?.let { ChannelIndex.build(it) }
                 ?: ChannelIndex.EMPTY
             val kept = keptIndex.channels
-            if (_guide.value.isEmpty()) readGuide()?.let { _guide.value = it }
+            if (_guide.value.isEmpty()) readGuide()?.let { g -> ifStill(at) { _guide.value = g } }
+            guideLetGo = false
             val now = System.currentTimeMillis()
             val channelsAt = prefs?.getLong("channels.at", 0L) ?: 0L
             val stale = force || kept.isEmpty() || now - channelsAt > CHANNELS_FRESH_MS
             var index = keptIndex
             if (stale) {
-                _state.value = if (kept.isEmpty()) State.Loading else State.Ready(keptIndex, refreshing = true)
+                ifStill(at) { _state.value = if (kept.isEmpty()) State.Loading else State.Ready(keptIndex, refreshing = true) }
                 try {
                     val started = System.currentTimeMillis()
                     val fetched = fetchChannels(source)
                     if (fetched.channels.isEmpty()) {
-                        _state.value = State.Failed("The service sent no live channels", keptIndex)
+                        ifStill(at) { _state.value = State.Failed("The service sent no live channels", keptIndex) }
                         return@withContext
                     }
                     _progress.value = "Sorting ${count(fetched.channels.size)} channels"
                     index = ChannelIndex.build(fetched.channels)
-                    writeChannels(fetched.channels)
-                    prefs?.edit()?.putLong("channels.at", now)?.putString("guide.url", fetched.guideUrl)?.apply()
+                    val still = ifStill(at) {
+                        writeChannels(fetched.channels)
+                        prefs?.edit()?.putLong("channels.at", now)?.putString("guide.url", fetched.guideUrl)?.apply()
+                    }
+                    if (!still) return@withContext
                     Log.i(TAG, "${fetched.channels.size} channels in ${index.groups.size} groups, ready in ${System.currentTimeMillis() - started} ms")
                 } catch (e: Throwable) {
                     // An OutOfMemoryError too: a list too big for the TV must not take the app down
                     Log.w(TAG, "Channels could not be fetched: ${e.javaClass.simpleName}")
-                    _state.value = if (kept.isNotEmpty()) State.Ready(keptIndex)
-                    else State.Failed(if (e is Exception) describe(e) else "The channel list is too big for this TV")
+                    ifStill(at) {
+                        _state.value = if (kept.isNotEmpty()) State.Ready(keptIndex)
+                        else State.Failed(if (e is Exception) describe(e) else TOO_BIG)
+                    }
                     return@withContext
                 } finally {
                     _progress.value = null
                 }
             }
             val channels = index.channels
-            _state.value = State.Ready(index)
+            if (!ifStill(at) { _state.value = State.Ready(index) }) return@withContext
             val guideAt = prefs?.getLong("guide.at", 0L) ?: 0L
-            if (stale || _guide.value.isEmpty() || now - guideAt > GUIDE_FRESH_MS) refreshGuide(source, channels)
+            if (stale || _guide.value.isEmpty() || now - guideAt > GUIDE_FRESH_MS) refreshGuide(source, channels, at)
         }
     }
+
+    const val TOO_BIG = "The channel list is too big for this TV"
 
     private class Fetched(val channels: List<IptvChannel>, val guideUrl: String)
 
@@ -254,12 +318,12 @@ object LiveTv {
         }
         is IptvSource.M3u -> {
             _progress.value = "Fetching the playlist"
-            val result = get(source.url) { M3uParser.parse(it.reader().buffered()) }
+            val result = get(source.url) { M3uParser.parse(it) }
             Fetched(result.channels, source.epgUrl.ifBlank { result.epgUrl })
         }
     }
 
-    private fun refreshGuide(source: IptvSource, channels: List<IptvChannel>) {
+    private fun refreshGuide(source: IptvSource, channels: List<IptvChannel>, at: Int) {
         val url = prefs?.getString("guide.url", null)?.takeIf { it.isNotBlank() }
             ?: (source as? IptvSource.Xtream)?.let { XtreamApi.guideUrl(it) }
             ?: return
@@ -272,9 +336,12 @@ object LiveTv {
                 XmlTvParser.parse(unzipped(stream), wanted, now - GUIDE_BEHIND_MS, now + GUIDE_AHEAD_MS, detailUntil = now + GUIDE_DETAIL_MS)
             }
             if (guide.isEmpty()) return
-            _guide.value = guide
-            writeGuide(guide)
-            prefs?.edit()?.putLong("guide.at", now)?.apply()
+            val still = ifStill(at) {
+                _guide.value = guide
+                writeGuide(guide)
+                prefs?.edit()?.putLong("guide.at", now)?.apply()
+            }
+            if (!still) return
             Log.i(TAG, "Guide for ${guide.size} channels, ${guide.values.sumOf { it.size }} programmes, in ${System.currentTimeMillis() - started} ms")
         } catch (e: Throwable) {
             // A guide too big for the TV leaves the channels without one rather than closing the app

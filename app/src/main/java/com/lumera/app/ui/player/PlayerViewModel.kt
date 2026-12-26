@@ -39,8 +39,36 @@ class PlayerViewModel @Inject constructor(
      */
     suspend fun moreLikeThis(id: String, type: String): List<com.lumera.app.data.tmdb.TmdbMetaPreview> = runCatching {
         val tmdbId = tmdbService.ensureTmdbId(id, type) ?: return emptyList()
-        tmdbMetadata.fetchRecommendations(tmdbId, type, "en", 12)
+        val like = tmdbMetadata.fetchRecommendations(tmdbId, type, "en", 12)
+        // (a film in a collection offers its next part first, Dune then Dune: Part Two, as the
+        // Apple TV app does at a film's end, critic film round 30; only a part that is out)
+        val next = if (type == "movie") runCatching { nextInCollection(tmdbId) }.getOrNull() else null
+        if (next == null) like
+        else {
+            android.util.Log.i("NeonMoments", "film end: next in its collection, ${next.name}")
+            listOf(next) + like.filterNot { it.tmdbId == next.tmdbId }
+        }
     }.getOrDefault(emptyList())
+
+    /** Neon Tokyo OS: the scenes a film keeps in or after its credits (TMDB keywords), or null. */
+    suspend fun creditsScenes(id: String): com.lumera.app.os.OsCreditsScenes? = runCatching {
+        val tmdbId = tmdbService.ensureTmdbId(id, "movie") ?: return null
+        tmdbMetadata.fetchCreditsScenes(tmdbId)
+    }.getOrNull()
+
+    private suspend fun nextInCollection(tmdbId: String): com.lumera.app.data.tmdb.TmdbMetaPreview? {
+        val collection = tmdbMetadata.fetchEnrichment(tmdbId, "movie", "en")?.collectionId ?: return null
+        val parts = tmdbMetadata.fetchCollection(collection, "en")
+        val at = parts.indexOfFirst { it.tmdbId.toString() == tmdbId }
+        if (at < 0) return null
+        // (the next part only once it can be had at home: its cinema day some six weeks gone;
+        // one still in cinemas is the page's Coming soon, not a film end's next)
+        val year = java.time.Year.now().value
+        val next = parts.drop(at + 1).firstOrNull { p -> p.releaseInfo?.toIntOrNull()?.let { it <= year } == true } ?: return null
+        val day = tmdbMetadata.fetchEnrichment(next.tmdbId.toString(), "movie", "en")?.releaseInfo
+            ?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() } ?: return null
+        return next.takeIf { !day.isAfter(java.time.LocalDate.now().minusDays(45)) }
+    }
 
     fun saveProgress(
         id: String,
@@ -51,7 +79,9 @@ class PlayerViewModel @Inject constructor(
         duration: Long?
     ) {
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
-            if (id.startsWith("trailer_")) return@launch
+            // (a video sent from a phone has no id: kept, every one of them was the same one, and the
+            // next began where the last was left; the speed critic, round 20)
+            if (id.isBlank() || id.startsWith("trailer_")) return@launch
             val safePosition = position.coerceAtLeast(0L)
             if (safePosition < 5_000L) return@launch
 
@@ -76,7 +106,7 @@ class PlayerViewModel @Inject constructor(
                 lastWatched = System.currentTimeMillis(),
                 type = type.ifBlank { "movie" },
                 watched = isCompleted,
-                scrobbled = existing?.scrobbled ?: traktScrobbleManager.isScrobbled(id)
+                scrobbled = traktScrobbleManager.knows(id) ?: existing?.scrobbled ?: false
             )
             dao.upsertHistory(entry)
         }
@@ -100,7 +130,8 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun scrobblePause(id: String, type: String, positionMs: Long, durationMs: Long, force: Boolean = false) {
-        viewModelScope.launch(Dispatchers.IO) {
+        // (said as the player closes, too, and this model with it)
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             traktScrobbleManager.scrobblePause(id, type, positionMs, durationMs, force = force)
         }
     }
@@ -111,7 +142,15 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    /** The film is left at [positionMs]: Trakt keeps the place, or marks one seen to its end as watched. */
+    fun scrobbleLeave(id: String, type: String, positionMs: Long, durationMs: Long) {
+        if (durationMs <= 0L) return
+        if (positionMs.toDouble() / durationMs >= 0.90 || durationMs - positionMs <= 30_000L) scrobbleStop(id, type, positionMs, durationMs)
+        else scrobblePause(id, type, positionMs, durationMs, force = true)
+    }
+
     suspend fun getResumePosition(id: String): Long {
+        if (id.isBlank()) return 0L
         return withContext(Dispatchers.IO) {
             val item = dao.getHistoryItem(id)
             // Watched to the end: it starts over, as the details page's Play promises,
@@ -125,6 +164,7 @@ class PlayerViewModel @Inject constructor(
      * it does after more than a day away.
      */
     suspend fun getResumePoint(id: String): Pair<Long, Boolean> {
+        if (id.isBlank()) return 0L to false
         return withContext(Dispatchers.IO) {
             val item = dao.getHistoryItem(id)
             if (item == null || item.watched || item.isShare) return@withContext 0L to false

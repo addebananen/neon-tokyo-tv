@@ -56,6 +56,19 @@ internal object YtShelf {
 
     fun lineOf(entry: ContinueEntry): String? = lines[entry.id]
 
+    /** Plays [entry] (a video of the shelf) in the OS's own YouTube, from where it was left. */
+    fun play(context: Context, entry: ContinueEntry) {
+        val id = entry.id.removePrefix("yt:").takeIf { it.isNotBlank() && entry.id.startsWith("yt:") } ?: return
+        runCatching {
+            context.startActivity(
+                android.content.Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
+                    .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, id)
+                    .putExtra("title", entry.name)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        }
+    }
+
     /** Reads YouTube again when the last reading is old (the tile just took the focus). */
     fun refresh(context: Context) {
         if (demo) {
@@ -86,8 +99,10 @@ internal object YtShelf {
                     picks.map { v -> async { entryOf(v, partway = v in partway, picture = bestPicture(v.id)) } }.awaitAll()
                 }
                 if (mine != turn) return@launch
-                _entries.value = list
-                fetchedAt = System.currentTimeMillis()
+                // (nothing read is no reading: no network yet at boot, or YouTube not answering.
+                // What was there stays, and the next look asks again)
+                if (list.isNotEmpty() || _entries.value == null) _entries.value = list
+                if (list.isNotEmpty()) fetchedAt = System.currentTimeMillis()
                 Log.i(TAG, "read ${list.size} (${partway.size} part way, signed in $signedIn)")
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e

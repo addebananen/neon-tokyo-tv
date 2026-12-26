@@ -40,7 +40,9 @@ class GameDropServer(
         val got: Long = 0L,
         val console: String? = null,
         val done: Boolean = false,
-        val problem: String? = null
+        val problem: String? = null,
+        /** Cut off with a part kept: waits for the page to send the rest. */
+        val paused: Boolean = false
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -66,7 +68,7 @@ class GameDropServer(
             "/game" -> if (session.method == Method.POST) receive(session) else plain(Response.Status.NOT_FOUND, "Not found")
             // (asked by the page before it sends a file: one of the same name and size already here
             // isn't sent again, a 4 GB disc picked twice no longer crosses the network twice)
-            "/have" -> json(have(session.parameters["name"]?.firstOrNull().orEmpty(), session.parameters["size"]?.firstOrNull()?.toLongOrNull() ?: -1L))
+            "/have" -> json(have(session.parameters["name"]?.firstOrNull().orEmpty(), session.parameters["size"]?.firstOrNull()?.toLongOrNull() ?: -1L, session.parameters["path"]?.firstOrNull()))
             // (the box's captures and clips, to keep on the phone or the computer: function critic
             // 4 found no way to get them off the box)
             "/captures" -> json(captures())
@@ -125,10 +127,18 @@ class GameDropServer(
         return res.apply { addHeader("Content-Disposition", "attachment; filename=\"${name.replace("\"", "")}\"") }
     }
 
-    private fun have(name: String, size: Long): String {
+    private fun have(name: String, size: Long, path: String? = null): String {
         val clean = GameDrop.safeName(name)
         val same = if (clean.isBlank() || size <= 0L) null else GameDrop.list(context).firstOrNull { it.name == clean && it.bytes == size }
-        return JSONObject().put("have", same != null).put("console", same?.kind?.folder ?: JSONObject.NULL).toString()
+        // (and a file cut off before: the page goes on from the byte the box has)
+        val from = if (same != null || clean.isBlank() || size <= 0L) 0L else GameDrop.partFrom(context, clean, size)
+        // (a .7z: the console its folder says, else null and the page asks; the consoles it may be)
+        val out = JSONObject().put("have", same != null).put("console", same?.kind?.folder ?: JSONObject.NULL).put("from", from)
+        if (PackedGames.packed(clean)) {
+            out.put("packed", true).put("said", ConsoleFolders.folderIn(path) ?: JSONObject.NULL)
+            out.put("consoles", JSONArray(PackedGames.CARTRIDGES))
+        }
+        return out.toString()
     }
 
     /**
@@ -156,30 +166,54 @@ class GameDropServer(
         }
     }
 
-    /** One game: its name in "x-name" (encoded as a page's encodeURIComponent does), its bytes the body. */
+    /**
+     * One game: its name in "x-name" (encoded as a page's encodeURIComponent does), its bytes the
+     * body. A file cut off before goes on with "x-from" (the byte it goes on from, as "/have" said)
+     * and "x-total" (its whole size), its body the rest.
+     */
     @Synchronized
     private fun receive(session: IHTTPSession): Response = awake { receiveAwake(session) }
 
     private fun receiveAwake(session: IHTTPSession): Response {
         val name = runCatching { java.net.URLDecoder.decode(session.headers["x-name"].orEmpty(), "UTF-8") }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: return early(plain(Response.Status.BAD_REQUEST, "The file had no name"))
-        val total = session.headers["content-length"]?.toLongOrNull() ?: return early(plain(Response.Status.BAD_REQUEST, "The file's size wasn't said"))
-        val i = synchronized(arrivals) { arrivals += Arrival(GameDrop.safeName(name), total); arrivals.size - 1 }
+        val body = session.headers["content-length"]?.toLongOrNull() ?: return early(plain(Response.Status.BAD_REQUEST, "The file's size wasn't said"))
+        val from = session.headers["x-from"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        val total = if (from > 0L) session.headers["x-total"]?.toLongOrNull() ?: (from + body) else body
+        if (from > 0L && from + body != total) return early(plain(Response.Status.BAD_REQUEST, "The rest of the file doesn't add up"))
+        val clean = GameDrop.safeName(name)
+        // (a .7z's console: chosen on the page, else said by the folder it was sent from)
+        val path = runCatching { java.net.URLDecoder.decode(session.headers["x-path"].orEmpty(), "UTF-8") }.getOrNull()
+        val console = session.headers["x-console"]?.takeIf { it.isNotBlank() }?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+            ?: ConsoleFolders.folderIn(path)
+        val i = synchronized(arrivals) {
+            // (a file going on keeps its row, not one row per try)
+            val was = arrivals.indexOfFirst { it.name == clean && it.total == total && !it.done }
+            if (was >= 0) { arrivals[was] = arrivals[was].copy(got = from, problem = null, paused = false); was }
+            else { arrivals += Arrival(clean, total, got = from); arrivals.size - 1 }
+        }
         update(i) { it }
         var problem: String? = null
         val kept = GameDrop.keep(
             context, name, total, session.inputStream,
             progress = { got -> update(i) { it.copy(got = got) } },
-            why = { problem = it }
+            why = { problem = it },
+            resumable = true,
+            from = from,
+            console = console
         )
         return if (kept != null) {
             update(i) { it.copy(got = total, console = kept.kind.folder, done = true) }
             main.post { RetroLibrary.dropped(context) }
             json(JSONObject().put("ok", true).put("console", kept.kind.folder).toString())
         } else {
-            update(i) { it.copy(problem = problem ?: "It didn't arrive") }
+            // (cut off with a part kept, or told to go on from a part gone: the page tries again,
+            // from where "/have" then says, and the row waits for it rather than saying it failed)
+            val again = problem == GameDrop.STOPPED || problem == GameDrop.PART_GONE
+            update(i) { if (again) it.copy(paused = true) else it.copy(problem = problem ?: "It didn't arrive") }
             // (what wasn't read of a refused file stays on the connection: closed with the answer)
-            early(newFixedLengthResponse(Response.Status.OK, "application/json", JSONObject().put("ok", false).put("problem", problem ?: "It didn't arrive").toString()))
+            early(newFixedLengthResponse(Response.Status.OK, "application/json",
+                JSONObject().put("ok", false).put("problem", problem ?: "It didn't arrive").put("again", again).toString()))
         }
     }
 
@@ -198,20 +232,26 @@ class GameDropServer(
     companion object {
         private const val PORT_START = 8094
         private const val PORT_END = 8104
+        private const val READ_WAIT_MS = 30_000
         private const val TOKEN_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"
         /** How many captures and clips each the page lists. */
         private const val MOST_SHOWN = 60
         private val random = SecureRandom()
 
+        /** A new random token for a page's addresses. */
+        fun newToken(): String = String(CharArray(5) { TOKEN_CHARS[random.nextInt(TOKEN_CHARS.length)] })
+
         /** Starts a page on the first free port; its address, or null without a network. Never on the main thread. */
-        fun start(context: Context, listener: Listener): Pair<GameDropServer, String>? {
+        fun start(context: Context, listener: Listener, token: String = newToken()): Pair<GameDropServer, String>? {
             val ip = com.lumera.app.remote_input.NetworkUtils.getLocalIpAddress() ?: return null
-            val token = String(CharArray(5) { TOKEN_CHARS[random.nextInt(TOKEN_CHARS.length)] })
             for (port in PORT_START..PORT_END) {
                 try {
                     val s = GameDropServer(port, context.applicationContext, token, listener)
-                    // (no read timeout: a big disc may take minutes, and the phone sends without a pause)
-                    s.start(0, true)
+                    // (a read waits at most 30 s: a big disc takes minutes, but the phone sends
+                    // without a pause, so a 30 s silence is a phone gone (its Wi-Fi lost, its
+                    // screen dark). Before, with no limit, that read waited for ever and held
+                    // every file after it; now the part that came is kept and the page goes on)
+                    s.start(READ_WAIT_MS, true)
                     return s to "http://$ip:$port/$token"
                 } catch (_: BindException) {
                     continue
@@ -221,5 +261,81 @@ class GameDropServer(
             }
             return null
         }
+    }
+}
+
+/**
+ * Neon Tokyo OS: the Add games page kept up between openings of its sheet. It goes on for
+ * [LINGER_MS] after the sheet closes, longer while a file is still arriving, and keeps one token
+ * for the box, so a computer's bookmark and a folder half sent go on when the sheet is closed or
+ * opened again (function critic 10: the page died with its sheet, a new address each time).
+ */
+object GameDropPage {
+    private const val LINGER_MS = 30 * 60_000L
+    /** How long the page must have been quiet before it stops. */
+    private const val QUIET_MS = 2 * 60_000L
+    private const val PREFS = "neon_game_drop"
+    private val main = Handler(Looper.getMainLooper())
+    private var server: GameDropServer? = null
+    private var address: String? = null
+    @Volatile private var sheet: GameDropServer.Listener? = null
+    @Volatile private var receiving = false
+    @Volatile private var last: List<GameDropServer.Arrival> = emptyList()
+
+    /** When the page was last asked for anything, or a file moved (uptime ms). */
+    @Volatile private var lastHeard = 0L
+
+    private fun heard() { lastHeard = android.os.SystemClock.uptimeMillis() }
+
+    private val relay = object : GameDropServer.Listener {
+        override fun onOpened() { heard(); sheet?.onOpened() }
+        override fun onChanged(files: List<GameDropServer.Arrival>) { heard(); last = files; sheet?.onChanged(files) }
+        override fun onReceiving(now: Boolean) { heard(); receiving = now; sheet?.onReceiving(now) }
+    }
+
+    private val stopLater: Runnable = object : Runnable {
+        override fun run() {
+            if (sheet != null) return
+            // (and never between two files of a batch: only once it has been quiet a while;
+            // function critic 11 found a long batch stopped between files)
+            if (receiving || android.os.SystemClock.uptimeMillis() - lastHeard < QUIET_MS) { main.postDelayed(this, 60_000L); return }
+            synchronized(this@GameDropPage) {
+                server?.stop()
+                server = null
+                address = null
+            }
+            last = emptyList()
+            android.util.Log.i("GameDrop", "page stopped (the sheet long closed)")
+        }
+    }
+
+    /** The page for the sheet [listener] (its address, or null with no network); started if it isn't up. Never on the main thread. */
+    @Synchronized
+    fun open(context: Context, listener: GameDropServer.Listener): String? {
+        main.removeCallbacks(stopLater)
+        sheet = listener
+        val ip = com.lumera.app.remote_input.NetworkUtils.getLocalIpAddress() ?: return null
+        val up = server
+        if (up != null && up.isAlive && address?.contains("//$ip:") == true) {
+            // (what came while the sheet was closed, shown again)
+            val shown = last
+            if (shown.isNotEmpty()) main.post { listener.onChanged(shown) }
+            return address
+        }
+        up?.stop()
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val token = prefs.getString("token", null) ?: GameDropServer.newToken().also { prefs.edit().putString("token", it).apply() }
+        val started = GameDropServer.start(context, relay, token) ?: return null
+        server = started.first
+        address = started.second
+        last = emptyList()
+        return address
+    }
+
+    /** The sheet closed: the page stays up a while for what is still on its way. */
+    fun closed() {
+        sheet = null
+        main.removeCallbacks(stopLater)
+        main.postDelayed(stopLater, LINGER_MS)
     }
 }

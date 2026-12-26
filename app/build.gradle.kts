@@ -38,6 +38,10 @@ android {
     // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
     // Google TV app gets src/tv/java's stand-ins that say there is none
     sourceSets["main"].java.srcDir(if ((project.findProperty("ntEdition") as String?) == "os") "src/os/java" else "src/tv/java")
+    // Adrian's four live wallpapers: the SK3's 4K films (10-40 MB each) in src/os/res; the Google TV
+    // app gets src/tv/res's lighter 1080p copies of the same names (2-7 MB each, its own TV decodes
+    // them on the video plane like Ice Lake)
+    sourceSets["main"].res.srcDir(if ((project.findProperty("ntEdition") as String?) == "os") "src/os/res" else "src/tv/res")
 
     defaultConfig {
         // -PntEdition=os builds Neon Tokyo OS, the Ugoos SK3 edition: its own app (com.neontokyo.os),
@@ -47,9 +51,10 @@ android {
         buildConfigField("boolean", "NEON_OS", "$neonOs")
         if (neonOs) resValue("string", "app_name", "Neon Tokyo OS")
         // Neon Tokyo OS: Home comes up with no starting window of the TV app's skyline (it flashed
-        // for a frame between an app and Home's zoom out of it); the TV app's stays as it was
-        resValue("bool", "nt_home_no_preview", "$neonOs")
-        resValue("color", "nt_home_cover", if (neonOs) "#FF040A14" else "#00000000")
+        // for a frame between an app and Home's zoom out of it); the Google TV app wears the OS
+        // too now (NeonOs.lite), so both start the same way
+        resValue("bool", "nt_home_no_preview", "true")
+        resValue("color", "nt_home_cover", "#FF040A14")
         minSdk = 26
         targetSdk = 34
         // CI passes -PntVersionCode / -PntVersionName so every build is a new, updatable release
@@ -79,7 +84,9 @@ android {
             useSupportLibrary = true
         }
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // (the SK3 runs 64-bit apps: the 32-bit copies, 74 MB of torrent engine alone, went along
+            // in every update of the OS and were never used)
+            abiFilters += if (neonOs) listOf("arm64-v8a") else listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
@@ -182,6 +189,37 @@ val phoneRemoteAssets = tasks.register<PhoneRemoteAssets>("phoneRemoteAssets") {
 }
 
 /**
+ * The Google TV app wearing the OS (NeonOs.lite, the TCL edition): the OS's own assets it uses too,
+ * its fonts (the film start's neon tube), its interface sounds, the room's "What should we watch?"
+ * page and Deep Blue's looks, without what only the SK3 runs: the film's depth atlas for the GPU
+ * relight (6 MB) and the games' drop page.
+ */
+abstract class OsLiteAssets : DefaultTask() {
+    @get:InputDirectory
+    abstract val osAssets: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            from(osAssets) {
+                exclude("tide/depth.bin*", "game_drop.html")
+            }
+            into(outputDir)
+        }
+    }
+}
+
+val osLiteAssets = tasks.register<OsLiteAssets>("osLiteAssets") {
+    osAssets.set(layout.projectDirectory.dir("src/os/assets"))
+}
+
+/**
  * Neon Tokyo OS only: looking for nearby controllers to pair (the Games tab's pairing sheet) asks
  * BLUETOOTH_SCAN, never used for a location; Instant replay (the Games tab's clips) records the
  * screen from a foreground service, after Android's own "Start now", and asks for that service and
@@ -249,6 +287,19 @@ abstract class OsManifestPermissions : DefaultTask() {
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 """
         if ("ScreenShareActivity" !in out) out = out.replaceFirst("</application>", "$share    </application>")
+        // The film app is kept through a keyboard, a remote or a screen size that comes and goes, as
+        // Home and YouTube are: Android made it anew in the middle of a film when a remote with
+        // letter keys woke up (the speed critic, round 17)
+        val films = Regex("<activity\\s[^>]*android:name=\"com\\.lumera\\.app\\.MainActivity\"[^>]*>").find(out)?.value
+        check(films != null) { "the OS manifest has no MainActivity to keep through a change of keyboard" }
+        if ("configChanges" !in films) out = out.replace(
+            films,
+            films.replace(
+                "android:name=\"com.lumera.app.MainActivity\"",
+                "android:name=\"com.lumera.app.MainActivity\"\n            " +
+                    "android:configChanges=\"keyboard|keyboardHidden|navigation|uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density\""
+            )
+        )
         // A page sent from the phone opens in the TV app that takes its links (Netflix, SVT Play):
         // Android 11+ shows the app which apps take web links only when it says it looks for them
         val webLinks = """
@@ -263,14 +314,90 @@ abstract class OsManifestPermissions : DefaultTask() {
             check("</queries>" in out) { "the OS manifest has no <queries> to add web links to" }
             out = out.replaceFirst("</queries>", "$webLinks    </queries>")
         }
+        // Live TV recordings set for later: an alarm wakes the box a minute before (exact, as a
+        // recorder's start has to be) and the box's start sets them going again (speed round 12)
+        val exact = "<uses-permission android:name=\"android.permission.USE_EXACT_ALARM\" />\n" +
+            "    <uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" android:maxSdkVersion=\"32\" />"
+        if ("USE_EXACT_ALARM" !in out) out = out.replaceFirst("<application", "$exact\n\n    <application")
+        val alarm = """
+        <receiver
+            android:name="com.lumera.app.livetv.LiveRecordingAlarm"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+"""
+        if ("LiveRecordingAlarm" !in out) out = out.replaceFirst("</application>", "$alarm    </application>")
+        check("com.lumera.app.livetv.LiveRecordingAlarm" in out) { "the OS manifest has no </application> to put the recording alarm in" }
         updatedManifest.get().asFile.writeText(out)
+    }
+}
+
+/**
+ * Neon Tokyo OS: a FocusRequester asked while its control isn't on the screen (a card scrolled
+ * away, a list that came back empty, a sheet closing) throws, and on the box that took Home and the
+ * film playing down with it; about a hundred places ask with no guard, in every app. Each call in
+ * the app's own classes goes through OsFocus instead, which drops the ask and says so in the
+ * journal. A call already inside a try keeps its throw: the code round it may count on it.
+ */
+abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisitorFactory<com.android.build.api.instrumentation.InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: com.android.build.api.instrumentation.ClassData): Boolean =
+        classData.className.startsWith("com.lumera.app.") && classData.className != "com.lumera.app.os.OsFocus" &&
+            !classData.className.startsWith("com.lumera.app.os.OsDialog")
+
+    override fun createClassVisitor(
+        classContext: com.android.build.api.instrumentation.ClassContext,
+        nextClassVisitor: org.objectweb.asm.ClassVisitor
+    ): org.objectweb.asm.ClassVisitor = Classes(nextClassVisitor)
+
+    class Classes(next: org.objectweb.asm.ClassVisitor) : org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
+        override fun visitMethod(access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?): org.objectweb.asm.MethodVisitor? =
+            super.visitMethod(access, name, descriptor, signature, exceptions)?.let { Calls(it) }
+    }
+
+    class Calls(next: org.objectweb.asm.MethodVisitor) : org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
+        private companion object {
+            const val DIALOG = "(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V"
+        }
+
+        // (a class reader names every try before the first instruction)
+        private val tries = ArrayList<Pair<org.objectweb.asm.Label, org.objectweb.asm.Label>>()
+        private val open = ArrayList<Pair<org.objectweb.asm.Label, org.objectweb.asm.Label>>()
+
+        override fun visitTryCatchBlock(start: org.objectweb.asm.Label, end: org.objectweb.asm.Label, handler: org.objectweb.asm.Label, type: String?) {
+            // (no type: a finally, which throws on)
+            if (type != null) tries += start to end
+            super.visitTryCatchBlock(start, end, handler, type)
+        }
+
+        override fun visitLabel(label: org.objectweb.asm.Label) {
+            open.removeAll { it.second === label }
+            open += tries.filter { it.first === label }
+            super.visitLabel(label)
+        }
+
+        override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
+            if (open.isEmpty() && owner == "androidx/compose/ui/focus/FocusRequester" && name == "requestFocus" && descriptor == "()V") {
+                super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsFocus", "request", "(Landroidx/compose/ui/focus/FocusRequester;)V", false)
+            } else if (owner == "androidx/compose/ui/window/AndroidDialog_androidKt" && name == "Dialog" && descriptor == DIALOG) {
+                // (a sheet's window has its own way for the keys, past the activity's: OsDialog guards it)
+                super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsDialogKt", "OsDialog", DIALOG, false)
+            } else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+        }
     }
 }
 
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(phoneRemoteAssets, PhoneRemoteAssets::outputDir)
+        // The Google TV app: the OS's light assets for its TCL edition (NeonOs.lite)
+        if ((project.findProperty("ntEdition") as String?) != "os") {
+            variant.sources.assets?.addGeneratedSourceDirectory(osLiteAssets, OsLiteAssets::outputDir)
+        }
         if ((project.findProperty("ntEdition") as String?) == "os") {
+            variant.instrumentation.transformClassesWith(FocusGuard::class.java, com.android.build.api.instrumentation.InstrumentationScope.PROJECT) {}
+            variant.instrumentation.setAsmFramesComputationMode(com.android.build.api.instrumentation.FramesComputationMode.COPY_FRAMES)
             val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
             val task = project.tasks.register<OsManifestPermissions>(name)
             variant.artifacts.use(task)

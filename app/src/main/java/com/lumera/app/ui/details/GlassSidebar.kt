@@ -56,7 +56,9 @@ sealed class SidebarState {
         val streams: List<Stream>?,
         val selectedStreamId: String? = null,
         // Sources the addons found that the profile's source filters keep out
-        val hiddenByFilters: Int = 0
+        val hiddenByFilters: Int = 0,
+        /** Neon Tokyo OS: where the sources that came after the list was opened begin, under the others. */
+        val lateFrom: Int? = null
     ) : SidebarState()
 }
 
@@ -249,7 +251,11 @@ fun GlassSidebar(
         onDismiss = onDismiss,
         panelWidth = 620.dp,
         // (OS: the page behind further back, so the sheet is plainly the one thing to read)
-        overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.55f else 0.4f
+        overlayAlpha = if (com.lumera.app.os.NeonOs.active) 0.55f else 0.4f,
+        // (OS: its cards end 64 px in from the screen's edge, on the line the page and the player
+        // keep: at 24 dp they reached x 1248, whole-OS round 55 and critic film round 22)
+        panelPadding = if (com.lumera.app.os.NeonOs.active) PaddingValues(start = 24.dp, top = 24.dp, end = 48.dp, bottom = 0.dp)
+            else PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 0.dp)
     ) {
         // A list that fills in stays the same list, rather than fading into a copy of itself
         updateTransition(state, label = "Sidebar").Crossfade(
@@ -276,6 +282,7 @@ fun GlassSidebar(
                     streams = current.streams,
                     selectedStreamId = current.selectedStreamId,
                     hiddenByFilters = current.hiddenByFilters,
+                    lateFrom = current.lateFrom,
                     focusRequester = focusRequester,
                     onSourceClick = onSourceSelected,
                     onBack = onBack
@@ -304,7 +311,8 @@ fun EpisodesContent(
     onSeasonChange: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val seasons = remember(videos) { videos.filter { it.season > 0 }.groupBy { it.season }.toSortedMap() }
+    // (an add-on may list an episode twice; the list is keyed by it, and the same key twice ends the app)
+    val seasons = remember(videos) { videos.filter { it.season > 0 }.distinctBy { Triple(it.season, it.episode, it.id) }.groupBy { it.season }.toSortedMap() }
     var selectedSeason by remember(savedSeason) { mutableIntStateOf(savedSeason ?: seasons.keys.minOrNull() ?: 1) }
     val episodes = seasons[selectedSeason] ?: emptyList()
 
@@ -399,6 +407,7 @@ fun SourcesContent(
     streams: List<Stream>?,
     selectedStreamId: String? = null,
     hiddenByFilters: Int = 0,
+    lateFrom: Int? = null,
     focusRequester: FocusRequester,
     onSourceClick: (Stream) -> Unit,
     onBack: () -> Unit
@@ -414,7 +423,7 @@ fun SourcesContent(
         } == true
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalOsSourceTitle provides title, LocalOsOneAddon provides oneAddon, LocalOsAllInstant provides allInstant) {
-        SourcesContentBody(title, streams, selectedStreamId, hiddenByFilters, focusRequester, onSourceClick, onBack)
+        SourcesContentBody(title, streams, selectedStreamId, hiddenByFilters, lateFrom, focusRequester, onSourceClick, onBack)
     }
 }
 
@@ -435,6 +444,7 @@ private fun SourcesContentBody(
     streams: List<Stream>?,
     selectedStreamId: String?,
     hiddenByFilters: Int,
+    lateFrom: Int?,
     focusRequester: FocusRequester,
     onSourceClick: (Stream) -> Unit,
     onBack: () -> Unit
@@ -573,22 +583,30 @@ private fun SourcesContentBody(
             }
             // Neon Tokyo OS: the ranked list read in groups, so it says why #1 is first:
             // Recommended, then English, then other languages (only when it is in that order)
-            val headers = remember(filtered, bestStream) {
-                if (!com.lumera.app.os.NeonOs.active || filtered.size < 3) emptyMap()
+            val early = if (lateFrom != null && filter == ALL_ADDONS) filtered.take(lateFrom) else filtered
+            val headers = remember(filtered, bestStream, lateFrom) {
+                val groups: Map<Int, String> = if (!com.lumera.app.os.NeonOs.active || early.size < 3) emptyMap()
                 else {
-                    val tiers = filtered.map { com.lumera.app.data.stream.SourceRanker.speechTier(it, anime = false) }
-                    val startAt = if (filtered.first() === bestStream) 1 else 0
+                    val tiers = early.map { com.lumera.app.data.stream.SourceRanker.speechTier(it, anime = false) }
+                    val startAt = if (early.first() === bestStream) 1 else 0
                     val ordered = (startAt until tiers.size - 1).all { tiers[it] <= tiers[it + 1] }
                     if (!ordered) emptyMap() else buildMap {
                         if (startAt == 1) put(0, "Recommended")
-                        var last = -1
-                        for (i in startAt until tiers.size) {
-                            val g = if (tiers[i] == 0) 0 else 1
-                            if (g != last) { put(i, if (g == 0) "English" else "Other languages"); last = g }
+                        // (language heads only where the sources' languages differ: "English" over
+                        // a list that is all English said nothing, critic film round 20)
+                        val mixed = (startAt until tiers.size).map { if (tiers[it] == 0) 0 else 1 }.distinct().size > 1
+                        if (!mixed) { if (startAt == 1 && tiers.size > 1) put(1, "Other sources") }
+                        else {
+                            var last = -1
+                            for (i in startAt until tiers.size) {
+                                val g = if (tiers[i] == 0) 0 else 1
+                                if (g != last) { put(i, if (g == 0) "English" else "Other languages"); last = g }
+                            }
                         }
                         if (size < 2) clear()
                     }
                 }
+                if (early.size < filtered.size) groups + (early.size to "Came a little later") else groups
             }
             LazyColumn(
                 state = listState,
@@ -625,7 +643,9 @@ private fun SourcesContentBody(
                                 h.uppercase(),
                                 style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold),
                                 color = Color.White.copy(alpha = 0.55f),
-                                modifier = Modifier.padding(start = 4.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 2.dp)
+                                // (OS: on the sheet's own line with its title: 4 dp in, they stood between
+                                // the title and the cards' words, critic film round 21)
+                                modifier = Modifier.padding(start = if (os) 0.dp else 4.dp, top = if (index == 0) 0.dp else 10.dp, bottom = 2.dp)
                             )
                         }
                         RawSourceItem(
@@ -1151,7 +1171,12 @@ private fun OsSourceItem(
                 release,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
                 // (a solid slate on the white plate: Ink at .5 was about 3:1, critic film round 17)
-                color = if (focused) Color(0xFF3A4452) else Color.White.copy(alpha = 0.5f),
+                // (the release's own words read in full on the card in focus, faint on the others:
+                // on every card at half ink, the list read as rows of jargon, critic film round 35;
+                // kept on all, so no card changes height as the focus moves)
+                // (at .3 about 3.3:1 on navy, under the 4.5 text needs: the panel's quiet grey,
+                // still a step under the card's name, critic film round 39)
+                color = if (focused) Color(0xFF3A4452) else Color.White.copy(alpha = 0.52f),
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
@@ -1292,7 +1317,11 @@ internal fun osSourceLanguages(release: String): String? {
         "Multi-audio".takeIf { has("\\bmulti\\b|\\bdual[ .-]?audio\\b") },
         "Swedish".takeIf { has("\\bswedish\\b|\\bswe\\b|\\bsvenska\\b") },
         "Nordic subs".takeIf { has("\\bnordic\\b") },
-        "Dubbed".takeIf { has("\\bdubbed\\b") }
+        "Dubbed".takeIf { has("\\bdubbed\\b") },
+        // (subtitles for the deaf and hard of hearing, and a described track, where the name says
+        // so, critic film round 24: what each source offers for access)
+        "SDH".takeIf { has("\\bsdh\\b") },
+        "Audio description".takeIf { has("\\baudio[ ._-]?description\\b|\\baudiodescription\\b") }
     ).takeIf { it.isNotEmpty() }?.joinToString(", ")
 }
 

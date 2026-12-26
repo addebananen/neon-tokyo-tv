@@ -38,6 +38,7 @@ class MainViewModel @Inject constructor(
     private var traktConnectionJob: Job? = null
     private var loginJob: Job? = null
     private var stremioSyncJob: Job? = null
+    private var resumeSyncJob: Job? = null
 
     companion object {
         private const val TRAKT_POLL_INTERVAL_MS = 30_000L // 30 seconds
@@ -59,6 +60,9 @@ class MainViewModel @Inject constructor(
             stopTraktSync()
 
             profileConfigurationManager.activateProfile(id)
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching { profileConfigurationManager.finishStarterCatalog() }
+            }
 
             profileJob?.cancel()
             profileJob = viewModelScope.launch {
@@ -95,21 +99,27 @@ class MainViewModel @Inject constructor(
     private fun startStremioWatchSync() {
         stremioSyncJob?.cancel()
         stremioSyncJob = viewModelScope.launch(Dispatchers.IO) {
-            if (!stremioWatchSync.appliesNow()) return@launch
+            // (it does nothing for a profile the account isn't kept with; asked each time, so an
+            // account linked, or given to this profile, later on is kept too)
             stremioWatchSync.sync()
             launch {
-                dao.getWatchHistory()
+                dao.getLastWatchedAt()
                     .drop(1)
                     .debounce(STREMIO_PUSH_DELAY_MS)
                     // the player saves progress every 10 s: one push per half minute at most while watching
                     .conflate()
                     .collect {
-                        stremioWatchSync.sync()
+                        stremioWatchSync.pushChanges()
                         delay(STREMIO_PUSH_GAP_MS)
                     }
             }
+            var watching = 0
             while (isActive) {
                 delay(if (inFront) STREMIO_POLL_INTERVAL_MS else STREMIO_POLL_AWAY_MS)
+                // (what changed on the phone can wait while a film plays here: every fifth time)
+                if (com.lumera.app.overlay.PlaybackSignal.current?.playing == true && ++watching % 5 != 0) continue
+                // (Neon Tokyo OS: not while the screen is off)
+                if (com.lumera.app.os.OsScreen.off()) continue
                 stremioWatchSync.sync()
             }
         }
@@ -127,7 +137,8 @@ class MainViewModel @Inject constructor(
         val wasAway = !inFront
         inFront = true
         if (wasAway && traktAuthManager.isConnected.value) {
-            viewModelScope.launch(Dispatchers.IO) { runCatching { traktSyncManager.checkAndSync() } }
+            resumeSyncJob?.cancel()
+            resumeSyncJob = viewModelScope.launch(Dispatchers.IO) { runCatching { traktSyncManager.checkAndSync() } }
         }
         viewModelScope.launch(Dispatchers.IO) {
             if (stremioWatchSync.appliesNow()) stremioWatchSync.sync()
@@ -135,7 +146,12 @@ class MainViewModel @Inject constructor(
     }
 
     private suspend fun stopTraktSync() {
-        stremioSyncJob?.cancelAndJoin()
+        // (Stremio's saves by the profile's id and isn't waited for: on a slow network its request
+        // held the profile just chosen for as long as it took to give up)
+        stremioSyncJob?.cancel()
+        // (the one begun as the app came back too: on "Who's watching?" the next profile is chosen
+        // within its seconds, and got the last one's lists)
+        resumeSyncJob?.cancelAndJoin()
         traktConnectionJob?.cancelAndJoin()
         traktSyncJob?.cancelAndJoin()
     }
@@ -147,14 +163,16 @@ class MainViewModel @Inject constructor(
         traktSyncJob = viewModelScope.launch(Dispatchers.IO) {
             // Immediate full sync on login; what was watched here before Trakt was linked goes up first
             traktSyncManager.pushLocalHistory()
-            traktSyncManager.syncWatchlist()
-            traktSyncManager.syncPlaybackProgress()
-            traktSyncManager.syncSeriesNextUp()
+            // (all three lists, as nothing is known of any yet; the check below then asks for a
+            // list only once it has changed, not for all of them again half a minute later)
+            traktSyncManager.resetActivityState()
+            traktSyncManager.checkAndSync()
 
             // Then lightweight activity check every 30 seconds —
             // only triggers a full sync when Trakt detects changes
             while (isActive) {
                 delay(if (inFront) TRAKT_POLL_INTERVAL_MS else TRAKT_POLL_AWAY_MS)
+                if (com.lumera.app.os.OsScreen.off()) continue
                 traktSyncManager.checkAndSync()
             }
         }

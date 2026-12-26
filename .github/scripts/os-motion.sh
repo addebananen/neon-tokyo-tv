@@ -5,7 +5,7 @@
 set -u
 APK="$1"
 OUT="$2"
-PKG=com.neontokyo.os
+PKG=${NT_PKG:-com.neontokyo.os}
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c (YouTube),
 # m (YouTube Music and the party; until run 766 the end of c, which ran past its forty minutes)
@@ -19,7 +19,9 @@ case "$PART" in b) step=20 ;; c) step=70 ;; m) step=179 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
 # crashed the first ("already registered", the speed critic, round 7)
-ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 20 adb shell uiautomator dump "$@"; }
+# (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
+# and the screen before was then read as the one now)
+ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; }
 shot() {
   step=$((step + 1))
   local name w; name=$(printf "%02d-%s" "$step" "$1")
@@ -31,15 +33,69 @@ shot() {
   ui_dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
 }
+# No OK while the system's "isn't responding" dialog is up (OK there pressed Close app in run
+# 51230352976); a quick run of keys or a held one waits once, before it starts (only OK is
+# checked key by key here: a dumpsys before every key would sit inside the clips' motion)
 # (each press given at most 20 s: run 690's walk stood still for 27 minutes after a step, the part's
 # whole time, with nothing more said)
-key() { for k in "$@"; do timeout 20 adb shell input keyevent "$k"; sleep 0.8; done; }
-quick() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
+anr_up() { timeout 10 adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding"; }
+anr_wait() { if anr_up; then for _ in $(seq 1 12); do sleep 2; anr_up || break; done; sleep 3; fi; }
+key() { for k in "$@"; do
+  case "$k" in DPAD_CENTER|ENTER|KEYCODE_DPAD_CENTER|KEYCODE_ENTER|23|66) anr_wait ;; esac
+  timeout 20 adb shell input keyevent "$k"; sleep 0.8; done; }
+quick() { anr_wait; for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qi "$1"; }
 wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# A line on the screen tapped by its words (a uiautomator dump: only what is on the screen)
+tap_text() {
+  ui_dump /sdcard/ui.xml >/dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 "text=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  [ -n "$b" ] || return 1
+  set -- $b
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+# (a menu's lines scroll inside its card: a line below its foot is brought up with Down, a step
+# at a time, until it is on the screen to be tapped)
+tap_seek() {
+  local i
+  for i in $(seq 0 12); do
+    tap_text "$1" && return 0
+    adb shell input keyevent DPAD_DOWN; sleep 0.5
+  done
+  return 1
+}
+# focus_seek <text> <key> [presses]: presses the key (at most 14 times) until the element in focus holds the text (a TV row
+# takes no tap: it answers the remote only), then leaves it in focus
+focus_seek() {
+  local i
+  for i in $(seq 0 "${3:-14}"); do
+    ui_dump /sdcard/ui.xml >/dev/null 2>&1
+    adb shell cat /sdcard/ui.xml > "$OUT/.focus.xml" 2>/dev/null
+    python3 - "$OUT/.focus.xml" "$1" "$OUT/focus-seek.txt" <<'PY_FOCUS' && return 0
+import sys, xml.etree.ElementTree as ET
+log = open(sys.argv[3], "a")
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    log.write("seek %s: no dump\n" % sys.argv[2]); sys.exit(1)
+for n in root.iter("node"):
+    if n.get("focused") == "true":
+        words = [d.get("text", "") for d in n.iter("node")] + [d.get("content-desc", "") for d in n.iter("node")]
+        # (what held the focus at each step, so a seek that never got there says where it was)
+        log.write("seek %s: focus on %s\n" % (sys.argv[2], " | ".join(w for w in words if w)[:120]))
+        sys.exit(0 if any(sys.argv[2] in w for w in words) else 1)
+log.write("seek %s: nothing in focus\n" % sys.argv[2])
+sys.exit(1)
+PY_FOCUS
+    adb shell input keyevent "$2"; sleep 0.4
+  done
+  return 1
+}
 # hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
 # the down, the repeats and the up; `input keyevent` can only tap)
 hold_keys() {
+  anr_wait
   if ! adb shell ls /data/local/tmp/holdkey.dex >/dev/null 2>&1; then
     local sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" build tools
     build=$(mktemp -d)
@@ -79,7 +135,9 @@ anr_watch() {
 }
 anr_watch &
 ANR_WATCH=$!
-trap 'kill $ANR_WATCH 2>/dev/null' EXIT
+trap 'kill $ANR_WATCH ${FAULTS_PID:-} 2>/dev/null' EXIT
+. "$(dirname "$0")/os-faults.sh"
+faults_follow
 
 # --- Motion (the new Apple-style movement of the OS app), recorded at 1080p -----------------
 # The same 960x540 dp layout as the SK3's 4K at a quarter of the pixels, so the emulator's
@@ -104,6 +162,14 @@ for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep
 # Each shot waits for its title to stand still (the shelf turns every 7 s; round 38 caught
 # Inception's logo half faded in and read it as grey)
 shelf_wait() { local i; for i in $(seq 1 40); do adb logcat -d -s TopShelf:I | grep showing | tail -n +$((shelf_base + 1)) | grep -q "showing $1" && { sleep 1.5; return 0; }; sleep 0.5; done; echo "::warning::the Top Shelf never showed $1"; }
+# (the emulator's software GL held Home's first frames past Android's limit and Android's own launcher
+# stood in every shot, run 773: started once more then)
+if ! adb shell dumpsys activity activities 2>/dev/null | grep -m1 "ResumedActivity" | grep -q NeonHomeActivity; then
+  echo "Home is gone from the front: started again"
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es shelf demo > /dev/null 2>&1
+  sleep 20
+  for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep 1.2; done
+fi
 shelf_wait Interstellar
 shot top-shelf
 # The second title has only a poster: it stands beside the words over the home picture
@@ -134,17 +200,18 @@ adb shell input keyevent DPAD_LEFT
 sleep 5
 record_end music-shelf
 
-# Aurora (an OS-only style) with the OS's default focus, Depth: the glass tips in from the side
-# the focus came from and floats, the icon hovers over it and slides against the tilt
+# Synthwave (one of the SK3's own films; Aurora is off the box since 2026-12-24) with the OS's
+# default focus, Depth: the glass tips in from the side the focus came from and floats, the icon
+# hovers over it and slides against the tilt
 adb shell am force-stop "$PKG"
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style aurora > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es style synthwave > /dev/null 2>&1
 sleep 15
-record aurora-depth 26
+record film-depth 26
 for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; do adb shell input keyevent $k; sleep 1.6; done
 sleep 3
-shot aurora-depth
+shot film-depth
 sleep 12
-record_end aurora-depth
+record_end film-depth
 
 # Back from an app: Home settles from a touch closer into place
 # (a full-screen app: TV Settings is a side panel, which leaves Home running behind it)
@@ -175,7 +242,7 @@ sleep 6
 # What the emulator has installed, so the switcher's stand-ins can be apps with icons of their own
 adb shell pm list packages > "$OUT/packages.txt" 2>&1
 record switcher 30
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,com.google.android.youtube.tv,com.neontokyo.os" > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es switcher "com.android.tv.settings,com.android.vending,com.google.android.youtube.tv,$PKG" > /dev/null 2>&1
 sleep 3
 quick DPAD_LEFT DPAD_LEFT DPAD_RIGHT
 sleep 1.5
@@ -325,6 +392,36 @@ for look in glass_midnight glass_ice glass_aurora glass_ember glass_sakura glass
 done
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_blue > /dev/null 2>&1
 sleep 3
+# Home's "Coming soon" (films not out yet, each with its day): walked down to, a bare cap of the
+# row with a film in focus (its place depends on the profile's own rows), then that film's page
+# with "Remind me" in Play's place, pressed once ("Reminder set") and once more to take it back
+adb logcat -d -s NeonComing:I | tail -n 4 > "$OUT/coming-log.txt" 2>&1 || true
+if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
+  for i in $(seq 1 14); do
+    adb shell input keyevent DPAD_DOWN; sleep 1.6
+    # (a second try when none came: a dump that found no idle screen left nothing new, the walk
+    # read on past the row and missed it, run 640)
+    ui_dump /sdcard/ui.xml >/dev/null 2>&1
+    adb shell test -s /sdcard/ui.xml || { sleep 1.5; ui_dump /sdcard/ui.xml >/dev/null 2>&1; }
+    if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="\(Out\|In cinemas\) \(tomorrow\|on \|[0-9]\)'; then
+      sleep 2; adb exec-out screencap -p > "$OUT/home-coming-soon.png"
+      key DPAD_CENTER
+      if wait_for "Remind me" 20; then
+        sleep 2.5; adb exec-out screencap -p > "$OUT/page-film-coming.png"
+        key DPAD_CENTER; sleep 1.5
+        adb exec-out screencap -p > "$OUT/page-film-coming-on.png"
+        key DPAD_CENTER; sleep 0.8
+        adb logcat -d -s NeonComing:I | grep "notify\|forget" | tail -n 2 >> "$OUT/coming-log.txt"
+      else
+        adb exec-out screencap -p > "$OUT/page-film-coming.png"
+        echo "::warning::a Coming soon film's page showed no Remind me"
+      fi
+      key BACK; sleep 2
+      break
+    fi
+  done
+  [ -f "$OUT/home-coming-soon.png" ] || { echo "::warning::walked down the film home and never reached Coming soon"; adb exec-out screencap -p > "$OUT/home-coming-miss.png"; adb shell cat /sdcard/ui.xml > "$OUT/home-coming-miss.xml" 2>/dev/null; }
+else echo "::warning::no Coming soon row was built (see coming-log.txt)"; fi
 
 # --- Film and series pages ---------------------------------------------------------------------
 # A film's page, the rows under it, a series' page with its seasons and episodes, and the sources
@@ -345,9 +442,9 @@ json.dump({"id": "neon.ci.sources", "version": "1.0.0", "name": "Neon CI Sources
            "resources": ["stream"], "types": ["movie", "series"], "idPrefixes": ["tt"], "catalogs": []}, open(out + "/manifest.json", "w"))
 url = "http://localhost:8090/Tokyo%20Nights.mp4"
 rows = [("4K", "Dune Part Two 2024 2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1", 62.4),
-        ("4K", "Dune Part Two 2024 2160p WEB-DL DV HDR DDP5.1 Atmos H.265", 18.1),
+        ("4K", "Dune Part Two 2024 2160p WEB-DL DV HDR DDP5.1 Atmos H.265 MULTi SDH", 18.1),
         ("1080p", "Dune Part Two 2024 1080p Remux AVC DTS-HD MA 7.1", 31.7),
-        ("1080p", "Dune Part Two 2024 1080p WEB-DL DDP5.1 Atmos H.264", 7.9),
+        ("1080p", "Dune Part Two 2024 1080p WEB-DL DDP5.1 Atmos H.264 NORDiC", 7.9),
         ("720p", "Dune Part Two 2024 720p WEB-DL AAC2.0 H.264", 2.3)]
 streams = [{"name": "Neon CI\n" + q, "title": "%s\n\U0001F4BE %.1f GB" % (t, gb), "url": url,
             "behaviorHints": {"filename": t.replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in rows]
@@ -374,6 +471,11 @@ open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
 sleep 6
 shot page-film
+# (the box: at rest on Play the trailer comes in silent behind the buttons; a bare screencap)
+for i in $(seq 1 12); do adb logcat -d -s NeonFilm:I | grep -q "hero trailer" && break; sleep 1; done
+sleep 1.6
+adb exec-out screencap -p > "$OUT/page-film-motion.png"
+adb logcat -d -s NeonFilm:I | grep "hero trailer" | tail -n 2 > "$OUT/hero-motion-log.txt"
 # Up from Play: the story's "More" in focus (a soft plate behind it); OK opens the whole story on
 # glass, Back closes it, Down is Play again (bare screencaps for the critic, not numbered shots)
 key DPAD_UP; sleep 1.2
@@ -458,7 +560,37 @@ hold_keys 23 1.4; sleep 2
 adb logcat -d -s NeonFilm:* | grep "episode menu" | tail -n 2 > "$OUT/episode-menu-log.txt"
 if [ -s "$OUT/episode-menu-log.txt" ]; then
   screen_has 'Mark as' >> "$OUT/episode-menu-log.txt" 2>&1 && echo "menu shows Mark as" >> "$OUT/episode-menu-log.txt"
-  key BACK; sleep 1.5
+  # "Hide stories of episodes ahead" (tapped by its words): the unseen episodes after the first
+  # show a soft still and no story (a bare cap, logged), then shown again for the passes after
+  # (its later lines sit below the card's foot: brought up with Down until on the screen; looked
+  # for again after a wait, as a slow runner's dump of the menu can come back empty)
+  if tap_seek "Hide stories" || { sleep 2; tap_text "Hide stories"; }; then
+    sleep 3
+    adb exec-out screencap -p > "$OUT/page-series-spoilers.png"
+    hold_keys 23 1.4; sleep 2
+    tap_seek "Show stories" || key BACK
+    sleep 1.5
+    adb logcat -d -s NeonFilm:* | grep "spoilers" | tail -n 2 >> "$OUT/episode-menu-log.txt"
+    grep -q "spoilers hidden" "$OUT/episode-menu-log.txt" || echo "::warning::Hide stories of episodes ahead never took"
+    # "Story so far" (critic film round 29): three on along the row, OK held, the menu's line;
+    # the sheet tells the episodes before it (a bare cap, logged), Back closes it
+    for k in 1 2 3; do adb shell input keyevent DPAD_RIGHT; sleep 0.6; done
+    sleep 1
+    hold_keys 23 1.4; sleep 2
+    if tap_seek "Story so far"; then
+      sleep 2.5
+      adb exec-out screencap -p > "$OUT/page-series-story.png"
+      adb logcat -d -s NeonFilm:* | grep "story so far" | tail -n 1 >> "$OUT/episode-menu-log.txt"
+      grep -q "story so far" "$OUT/episode-menu-log.txt" || echo "::warning::Story so far did not open"
+      key BACK; sleep 1.5
+    else
+      echo "::warning::the episode menu had no Story so far"
+      key BACK; sleep 1.5
+    fi
+  else
+    echo "::warning::the episode menu had no Hide stories of episodes ahead"
+    key BACK; sleep 1.5
+  fi
 else
   echo "::warning::OK held on an episode did not open its menu (episode-menu-log.txt)"
 fi
@@ -495,15 +627,114 @@ sleep 5
 # (no shot: the apps' line is logged; part b keeps to 50 shots, ending at 70)
 adb logcat -d -s OsSearch:I | grep "apps:" | tail -n 3 > "$OUT/search-apps.txt"
 for i in 1 2 3; do adb shell input keyevent DEL; sleep 0.3; done
+# A search said as a wish, as the mic key takes one: the best known titles that fit, under a head
+# saying what was understood ("Comedy · 1990s · Under 2 h · Films"); a bare cap
+adb shell input text "funny%s90s%sfilms%sunder%stwo%shours"; sleep 8
+adb exec-out screencap -p > "$OUT/search-wish.png"
+adb logcat -d -s OsSearch:I | grep "wish " | tail -n 2 > "$OUT/search-wish.txt"
+grep -q "titles" "$OUT/search-wish.txt" || echo "::warning::a search said as a wish found nothing"
+# What was understood stands as chips; OK on one searches again without it: "1990s"
+# goes, the field keeps the words as said; a bare cap
+# (with the remote, as a viewer does: Right into the titles, Up to the chips, along them to
+# "1990s", OK. A tap put the box in touch mode, where nothing holds the focus, so the shot showed
+# no chip in focus and no hint, critic film round 25)
+# (Right from the keyboard's top row lands on the chips themselves, which stand level with it:
+# seven Rights went along them and Up then left the page, so first to "Comedy", then on)
+wish_chips=no
+if focus_seek "Comedy" DPAD_RIGHT 6; then wish_chips=yes
+else key DPAD_UP; focus_seek "Comedy" DPAD_LEFT 6 && wish_chips=yes; fi
+if [ "$wish_chips" = yes ] && focus_seek "1990s" DPAD_RIGHT 3; then
+  key DPAD_CENTER
+  sleep 7
+  adb exec-out screencap -p > "$OUT/search-wish-less.png"
+  adb logcat -d -s OsSearch:I | grep "wish " | tail -n 3 >> "$OUT/search-wish.txt"
+  grep -q "wish without 1990s" "$OUT/search-wish.txt" || echo "::warning::OK on the wish's 1990s chip never left it out"
+else
+  echo "::warning::the wish head had no 1990s chip"
+fi
+# (the field emptied whole, in one adb call: 32 DELs one call each lost some and left "funny 9",
+# which the search from Home then opened with, critic film round 51)
+adb shell input keyevent $(printf 'DEL %.0s' $(seq 1 48)); sleep 1
 key BACK; sleep 1
 # The remote's search key on Home opens this same search (the OS's own, not Google's)
-adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
-sleep 5
+# (Home's first start in this part, in the film app's process: its first frame waited for (-W),
+# then its main thread making a dump of its screen before the key. Runs 502, 507 and 544 pressed
+# it 5 s after a bare start, while Home's first composition and shaders still held main on the
+# software chip: Home's ANR, and a later key took the dialog's Close. Run 729 waited on a dumpsys
+# gfxinfo, which this API 30 image answers on a binder thread, never asking main (the speed
+# critic, round 12): `dumpsys activity top` is made by the activity's main thread, and Android
+# gives up on it after 5 s, so a dump that came back whole means main was free)
+adb shell am start -W -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > "$OUT/search-home-start.txt" 2>&1
+hs0=$(date +%s); main_ok=no
+for _ in $(seq 1 12); do
+  timeout 30 adb shell dumpsys activity top 2>/dev/null | tr -d '\r' | grep -q "View Hierarchy" && { main_ok=yes; break; }
+  sleep 1
+done
+echo "Home's main made a dump of its screen ($main_ok) $(( $(date +%s) - hs0 )) s after its first frame" >> "$OUT/search-home-start.txt"
+# (and its RenderThread done with Home's first frames: run 738's main was free, then waited over 5 s
+# in the film app's onStop for a RenderThread still waiting on the software chip, and the key found
+# no one. The thread's own processor time read 2 s apart, under a fifth of it used: at rest, 40 s at
+# most)
+rt_ticks() { adb shell "for t in /proc/$1/task/*; do [ \"\$(cat \$t/comm 2>/dev/null)\" = RenderThread ] && cut -d' ' -f14,15 \$t/stat; done" 2>/dev/null | tr -d '\r' | awk '{s += $1 + $2} END {print s + 0}'; }
+hp=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
+rt0=$(rt_ticks "${hp:-0}"); rt_ok=no
+for _ in $(seq 1 20); do
+  sleep 2
+  rt1=$(rt_ticks "${hp:-0}")
+  [ $((rt1 - rt0)) -lt 40 ] && { rt_ok=yes; break; }
+  rt0=$rt1
+done
+echo "its RenderThread at rest ($rt_ok, ${rt1:-?} ticks) $(( $(date +%s) - hs0 )) s after its first frame" >> "$OUT/search-home-start.txt"
+sleep 1
+sp0=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
 adb shell input keyevent SEARCH
 sleep 7
 shot search-from-home
 adb logcat -d -s NeonHome:I | grep "search: OS search" | tail -n 2 > "$OUT/search-home.txt"
 [ -s "$OUT/search-home.txt" ] || echo "::warning::the search key on Home never opened the OS search"
+# (runs 502 and 507: the OS app's process was gone 7 s after the search key, the TV's own home in
+# the shot, and every Live TV step after it began on Who's watching?, with no crash left to read
+# once the guide's step cleared the log: what was in front, and why the process ended, kept here)
+sp1=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
+{
+  echo "pid before the search key: ${sp0:--}, after: ${sp1:--}"
+  adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -E "mResumedActivity|topResumedActivity" | head -n 2
+} >> "$OUT/search-home.txt"
+if [ "${sp0:-}" != "${sp1:-}" ]; then
+  {
+    echo "--- the system's word on the process"
+    adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | tr -d '\r' | grep -E "timestamp=|reason=|description=|status=" | head -n 8
+    adb logcat -d -b events 2>/dev/null | grep -E "am_proc_died|am_kill|am_crash|am_anr|am_low_memory" | grep -i "neontokyo" | tail -n 6
+    echo "--- crash buffer"
+    adb logcat -d -b crash 2>/dev/null | grep -v "^-" | tail -n 60
+    # (run 544: an ANR of Home 5 s after its start over the search ("Waited 5003ms for
+    # KeyEvent"), and a later key took the dialog's Close: where Home's main thread and its
+    # RenderThread stood, from the system's record of it)
+    # (quoted twice, as anr_watch's: adb joins its words, and run 729's single quotes left the
+    # device's sh -c only "ls", which listed / and found no record)
+    rec=$(adb shell su 0 sh -c "'ls -t /data/anr 2>/dev/null | head -n 1'" 2>/dev/null | tr -d '\r')
+    if [ -n "$rec" ]; then
+      echo "--- $rec: main and RenderThread"
+      adb shell su 0 cat "/data/anr/$rec" 2>/dev/null | tr -d '\r' \
+        | awk '/^"main"|^"RenderThread"|^"NeonGlass"/{n=40} n>0{print; n--}' | head -n 130
+    fi
+    echo "--- the app's own journal (its freezes)"
+    { adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" 2>/dev/null \
+      || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" 2>/dev/null; } | tr -d '\r' | tail -n 60
+    # (where no root reads /data/anr, as on this image: the app, started again, reads its own ANR
+    # trace from Android's record of how it ended and logs its main thread, "EXIT ANR")
+    echo "--- the app's own reading of the ANR, started again"
+    adb logcat -c 2>/dev/null || true
+    adb shell am start -W -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+    for _ in $(seq 1 20); do adb logcat -d -s NeonHealth:W 2>/dev/null | grep -q "EXIT ANR" && break; sleep 1; done
+    adb logcat -d -s NeonHealth:W 2>/dev/null | tr -d '\r' | awk '/EXIT ANR/{n=70} n>0{print; n--}' | head -n 80
+  } > "$OUT/search-home-death.txt"
+  # (past Who's watching? again, which the app started anew asks: the Live TV steps after it began
+  # there and none of them found its screen, run 738's eight warnings)
+  open_title movie tt15239678 "Dune: Part Two"; sleep 16
+  key BACK; sleep 3
+  echo "::warning::the OS app's process ended as the search key on Home opened the search (${sp0:--} -> ${sp1:--}): $(grep -m1 -E "reason=|am_crash|am_kill|am_proc_died|FATAL|signal" "$OUT/search-home-death.txt" | cut -c1-200) (search-home-death.txt)"
+fi
 # Asked from Home, the search stands alone (no film app menu) and Back goes back to Home
 key BACK; sleep 2
 adb logcat -d -s OsSearch:I | grep "back to Home" | tail -n 1 >> "$OUT/search-home.txt"
@@ -545,9 +776,27 @@ with open(out + "/guide.xml", "w") as f:
         i = 0
         while at < now + 5 * 3600:
             length = random.choice([30, 45, 60, 60, 90, 120]) * 60
+            # (the hockey match is on for the whole Live TV walk, its score on the banner: a
+            # short draw ended it before the walk began, run 652; the draw itself still made, so
+            # no other channel's times move)
+            if cid == "hockey" and i == 0: length = max(length, now - at + 40 * 60)
             title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
+            # (what comes next on Cinema Blue is a film of the catalog, so the channel menu offers
+            # its page, "About the film · Dune: Part Two"; the title alone, no time moves)
+            if cid == "cinema" and i == 1: title = "Dune: Part Two"
             f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + length), cid, title))
             at += length; i += 1
+        if cid == "hockey":
+            # (each of its shows once more after that, as a channel repeats them: whatever is on
+            # when the walk opens its menu airs again, for "Also on"; no random draw, so the other
+            # channels' times stay as they were)
+            for title in shows[cid]:
+                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 1800), cid, title.replace("&", "&amp;")))
+                at += 1800
+        if cid == "cinema":
+            # (a film of the catalog later on, so its title page says "On TV ... · Cinema Blue";
+            # after the drawn hours, so no other channel's times move)
+            f.write('<programme start="%s" stop="%s" channel="%s"><title>Dune: Part Two</title><desc>A made-up airing for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 166 * 60), cid))
     f.write("</tv>\n")
 PY
 # A channel that really plays: a minute and a half of the test film as a transport stream
@@ -560,10 +809,16 @@ fi
 adb reverse tcp:8091 tcp:8091 > /dev/null
 sleep 1
 adb logcat -c
-adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 > /dev/null 2>&1
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 --es nt_score "'Lulea 2-1 Frolunda'" > /dev/null 2>&1
 sleep 14
 adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
+# The guide and the playlist read by the Rust core (native/neon-jni) where its library loaded
+fast=$(adb logcat -d -s NeonFast:I 2>/dev/null | tr -d '\r' | grep -E "read in Rust" | tail -n 2 | sed 's/.*NeonFast: //' | tr '\n' ';')
+# (the box's APK carries it for ARM alone, so only the TV app's is looked for on this x86 emulator)
+if [ -n "$fast" ]; then echo "Rust core: $fast"
+elif [ "$PKG" = com.neontokyo.os ]; then echo "Rust core: not in the box's APK for x86, read in Kotlin"
+else echo "::warning::the guide and playlist were not read by the Rust core (no NeonFast line)"; fi
 # (plain screencaps from here: the banner stands 5 s after a key, and a uiautomator dump of a
 # playing picture, the guide's live window too, can take 20 s)
 lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
@@ -572,7 +827,7 @@ lshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%
 key CHANNEL_DOWN; sleep 1.5
 key CHANNEL_UP; sleep 1.5
 adb logcat -d -s NeonGuide:* | grep "page " | tail -n 2 > "$OUT/guide-page-log.txt"
-grep -q "page down: " "$OUT/guide-page-log.txt" && grep -q "page up: Neon One" "$OUT/guide-page-log.txt" \
+grep -q "page down: " "$OUT/guide-page-log.txt" && grep -q "page up: " "$OUT/guide-page-log.txt" \
   || echo "::warning::The guide never turned a page on channel up/down"
 quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
 # Down to the hockey channel; resting there, its picture starts live and silent in the window
@@ -586,27 +841,58 @@ lshot live-guide-later
 adb logcat -d -s NeonGuide:* | grep "later\|earlier" | tail -n 3 >> "$OUT/guide-log.txt"
 # OK held on the channel: its menu, first "Remind me" on what is on at the moved line's start;
 # OK sets it. (The run's long lead, nt_remind_lead, brings it up over the guide at once, as a
-# minute before its start would: OK there tunes to it, which the next steps do anyway)
+# minute before its start would: Play/Pause there tunes to it, which the next steps do anyway)
 hold_keys 23 1.4; sleep 1.5
 lshot live-guide-remind
+# (Record leads the menu since round 51: down to Remind me first)
+focus_seek "Remind me" DPAD_DOWN 6 || echo "::warning::the guide's menu had no Remind me"
 key DPAD_CENTER; sleep 1
 key DPAD_LEFT DPAD_LEFT; sleep 6
 lshot live-guide-reminder
 adb logcat -d -s NeonLive:* | grep "reminder" | tail -n 4 > "$OUT/live-reminder-log.txt"
 grep -q "reminder due" "$OUT/live-reminder-log.txt" || echo "::warning::A Live TV reminder never came up"
 [ -s /tmp/iptv/hockey.ts ] && { grep -q "preview: playing" "$OUT/live-preview-log.txt" || echo "::warning::The guide's live window never showed a picture"; }
-# OK plays the channel in focus: its banner over the picture (a minute of the test film as the
-# channel's stream, when the runner made one)
+# Play/Pause tunes to the reminder's channel (OK stays with the guide's rows): its banner over the
+# picture (a minute of the test film as the channel's stream, when the runner made one)
 if [ -s /tmp/iptv/hockey.ts ]; then
-  key DPAD_CENTER; sleep 6
+  key MEDIA_PLAY_PAUSE; sleep 6
+  adb logcat -d -s NeonLive:* | grep "reminder: tune" | tail -n 1 >> "$OUT/live-reminder-log.txt"
+  grep -q "reminder: tune" "$OUT/live-reminder-log.txt" || echo "::warning::Play/Pause on a due reminder never tuned its channel"
+  # The match on now has its score by its name (made up by nt_score, as SHL's schedule would give
+  # it: "Luleå 2–1 Frölunda"); then a goal while watching (the made-up score turned 3–1) says who
+  # scored along the top and brings the banner up with the new score. Shot as soon as it is logged
+  # (the notice stands 2 s), then the banner is let go so the steps below start as before
+  adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 > "$OUT/live-score-log.txt"
+  key DPAD_RIGHT; sleep 1.2
+  lshot live-score
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_score "'Lulea 3-1 Frolunda'" --ei nt_remind_lead 240 > /dev/null 2>&1
+  for i in $(seq 1 40); do adb logcat -d -s NeonLive:* | grep -q "score: Goal" && break; sleep 0.25; done
+  # (a moment for the frame after the log: the chip turns GOAL one frame after the new score,
+  # run 674 shot the frame between; it stays 8 s)
+  # (run 689 shot bare picture at 0.9 s: 1.4 s, well inside the chip's 8 s)
+  sleep 1.4
+  adb exec-out screencap -p > "$OUT/live-score-goal.png"
+  adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 >> "$OUT/live-score-log.txt"
+  grep -q "score: SHL: Luleå – Frölunda 2 – 1 live" "$OUT/live-score-log.txt" || echo "::warning::The hockey match on now never showed its score on the banner"
+  grep -q "score: Goal for Luleå" "$OUT/live-score-log.txt" || echo "::warning::A goal while watching never said so"
+  sleep 6
   # Right brings the banner back over the running picture; Right again looks ahead: what comes
   # next on the channel, when, and "OK Remind me"
   adb logcat -c
   key DPAD_RIGHT; sleep 0.4
   key DPAD_RIGHT; sleep 1.2
   lshot live-channel
-  adb logcat -d -s NeonLive:* | grep "ahead " | tail -n 2 > "$OUT/live-ahead-log.txt"
+  # Held there, OK opens Record or Remind for that programme, as the title page's On TV button
+  # (at once, the logs read after: with a log read and clear between, the hold came after the
+  # banner's few seconds and toggled the channel's favourite, which moved every later step's
+  # channel, batch 122's runs)
+  hold_keys 23 1.4; sleep 1.5
+  adb exec-out screencap -p > "$OUT/live-ahead-menu.png"
+  adb logcat -d -s NeonLive:* | grep "ahead " | tail -n 3 > "$OUT/live-ahead-log.txt"
   grep -q "ahead 1: " "$OUT/live-ahead-log.txt" || echo "::warning::Right on the channel banner never looked ahead"
+  grep -q "ahead menu: " "$OUT/live-ahead-log.txt" || echo "::warning::OK held while looking ahead never opened Record or Remind"
+  key BACK; sleep 1
   # Left back to now ("OK Start over": the channel keeps its past); OK plays what is on from its
   # start, off the archive: the banner says so, with the mark where the picture is and how far
   # behind live; Right goes back to live
@@ -617,6 +903,28 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   key DPAD_RIGHT; sleep 3
   adb logcat -d -s NeonLive:* | grep "start over\|back to live" | tail -n 4 > "$OUT/live-start-over-log.txt"
   grep -q "start over: Hockey Live from" "$OUT/live-start-over-log.txt" || echo "::warning::Start over never played the hockey channel's programme from its start"
+  # Instant replay: Rewind steps 30 s back along the channel's past, twice is a minute (the
+  # stream asked for on each release; the banner says REPLAY and how far behind); Fast-forward
+  # steps on, and caught up with now it is live again
+  adb logcat -c
+  key MEDIA_REWIND; sleep 0.5
+  key MEDIA_REWIND; sleep 2.8
+  adb exec-out screencap -p > "$OUT/live-channel-replay.png"
+  # A minute behind, OK on the banner catches up at 1.25x (the banner's key and the pill say so,
+  # a bare cap); the fast-forward after it still steps on and meets live
+  # (the banner goes 5 s after the last key and the cap before took some of them: an OK with it
+  # gone only brings it back, so a second OK then)
+  key DPAD_CENTER; sleep 1.5
+  adb logcat -d -s NeonLive:* | grep -q "catch up: 1.25x" || { key DPAD_CENTER; sleep 1.5; }
+  sleep 1.7
+  adb exec-out screencap -p > "$OUT/live-channel-catchup.png"
+  adb logcat -d -s NeonLive:* | grep "catch up" | tail -n 2 > "$OUT/live-catchup-log.txt"
+  grep -q "catch up: 1.25x on Hockey Live" "$OUT/live-catchup-log.txt" || echo "::warning::OK a minute behind never caught up at 1.25x"
+  key MEDIA_FAST_FORWARD; sleep 0.6
+  key MEDIA_FAST_FORWARD; sleep 2.5
+  adb logcat -d -s NeonLive:* | grep "replay" | tail -n 5 > "$OUT/live-replay-log.txt"
+  grep -q "replay: Hockey Live [5-9][0-9] s behind live" "$OUT/live-replay-log.txt" || echo "::warning::Rewind on the hockey channel never stepped back along its past"
+  grep -q "replay: caught up, back to live" "$OUT/live-replay-log.txt" || echo "::warning::Fast-forward never brought the replayed channel back to live"
   # Up zaps to the channel before it (Nordic Sport, the other one that plays); Play/Pause holds it
   # where it is (the pause mark and how long), Right goes back to live
   key DPAD_UP; sleep 3.5
@@ -638,7 +946,12 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | tail -n 10 > "$OUT/live-list-log.txt"
   grep -q "digits: 4 -> " "$OUT/live-list-log.txt" || echo "::warning::Live TV never tuned a typed channel number"
   grep -q "list: tune" "$OUT/live-list-log.txt" || echo "::warning::The Live TV channel list never tuned a channel"
-  key BACK; sleep 2
+  key BACK; sleep 3
+  # Back in the guide, the channel watched last plays on in the guide's window at once, with its
+  # sound (a speaker beside LIVE), the focus on its row
+  adb exec-out screencap -p > "$OUT/live-guide-playing-on.png"
+  adb logcat -d -s NeonLive:* | grep "preview: \|back in the guide" | tail -n 4 > "$OUT/live-playing-on-log.txt"
+  grep -q "preview: playing .* with sound" "$OUT/live-playing-on-log.txt" || echo "::warning::Back in the guide, the channel watched never played on in its window"
   # Back in the guide: the top row, then down to the hockey channel; OK held opens its menu, where
   # "Earlier on Hockey Live" (under "Watch from the start") lists what it showed before off its
   # archive; OK plays the latest of them from its start (logged, no shot), Back leaves it
@@ -652,6 +965,245 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "earlier\|replay" | tail -n 4 > "$OUT/live-earlier-log.txt"
   grep -q "replay: Hockey Live from" "$OUT/live-earlier-log.txt" || echo "::warning::Earlier on a channel never played a programme off its archive"
   key BACK; sleep 2
+  # The box keeps a programme: OK held on the hockey channel, Down twice (past Watch from the
+  # start and Earlier on, under the NOW head) to "Record", OK; some seconds of its stream go to
+  # the box, then the same line, now "Stop recording", stops it (a bare cap of that menu, logged)
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  key DPAD_DOWN DPAD_DOWN; sleep 0.5
+  key DPAD_CENTER; sleep 8
+  # (the guide's head says REC while it records: a bare cap of it before the menu)
+  adb exec-out screencap -p > "$OUT/live-guide-rec.png"
+  hold_keys 23 1.4; sleep 1.5
+  adb exec-out screencap -p > "$OUT/live-recording-menu.png"
+  # (a recording under way stops from that line; the CI's short stream is kept whole at once, so
+  # the line plays it instead, "Play the recording": the menu only closes, the walk stays here)
+  tap_text "Stop recording" || key BACK
+  sleep 2
+  adb logcat -d -s NeonRecord:* | tail -n 6 > "$OUT/live-record-log.txt"
+  adb shell ls -l "/sdcard/Android/data/$PKG/files/Movies/recordings/" >> "$OUT/live-record-log.txt" 2>&1
+  grep -q "kept: " "$OUT/live-record-log.txt" || echo "::warning::Live TV never kept a recording"
+  # Scores hidden: OK held on Hockey Live (its match on), "Hide scores" (tapped by its words): the
+  # guide's head says SCORE HIDDEN where the score stood (a bare cap and the log); shown again at
+  # once, so the multiview below still carries them
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Hide scores"; then
+    sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-score-hidden.png"
+    hold_keys 23 1.4; sleep 1.5
+    tap_seek "Show scores" || key BACK
+    sleep 1
+  else
+    echo "::warning::the match's channel menu had no Hide scores"
+    key BACK; sleep 1
+  fi
+  adb logcat -d -s NeonLive:* | grep "score: scores" | tail -n 2 > "$OUT/live-score-hidden-log.txt"
+  # Multiview (the box): OK held on Hockey Live, "Add to multiview" (tapped by its words, as its
+  # place in the menu moves with the programme's lines); Up to the channel above, OK held,
+  # "Open multiview · 2 channels": the two side by side, the sound from the framed one; Right moves the
+  # frame and the sound (bare caps, logged); Back leaves
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Add to multiview"; then
+    sleep 1.2
+    key DPAD_UP; sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    tap_seek "Open multiview" || echo "::warning::the channel menu had no Open multiview"
+    sleep 7
+    adb exec-out screencap -p > "$OUT/live-multiview.png"
+    key DPAD_RIGHT; sleep 2
+    adb exec-out screencap -p > "$OUT/live-multiview-right.png"
+    # Down from the pictures: the other channels in a strip; OK swaps the one picked in for the
+    # framed picture without leaving (two bare caps)
+    key DPAD_DOWN; sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-multiview-strip.png"
+    key DPAD_CENTER; sleep 5
+    adb exec-out screencap -p > "$OUT/live-multiview-swapped.png"
+    # Play/Pause: the big picture, the framed channel large and the other beside it (a bare cap)
+    key 85; sleep 1.8
+    adb exec-out screencap -p > "$OUT/live-multiview-big.png"
+    # Up: "Add a channel" over the small picture; OK opens the strip, OK again adds the first
+    key DPAD_UP; sleep 1.2
+    adb exec-out screencap -p > "$OUT/live-multiview-add.png"
+    key DPAD_CENTER; sleep 1.5
+    key DPAD_CENTER; sleep 4
+    adb exec-out screencap -p > "$OUT/live-multiview-added.png"
+    # Play/Pause again: the grid, three in the square and "Add a channel" in its fourth place
+    key 85; sleep 1.8
+    adb exec-out screencap -p > "$OUT/live-multiview-grid.png"
+    adb logcat -d -s NeonLive:* | grep "multiview" | tail -n 20 > "$OUT/live-multiview-log.txt"
+    grep -q "multiview: .* added" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview's Add a channel added nothing"
+    grep -q "multiview: big picture" "$OUT/live-multiview-log.txt" || echo "::warning::Play/Pause gave the multiview no big picture"
+    grep -q "multiview: playing" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview showed no picture"
+    grep -q "swapped for" "$OUT/live-multiview-log.txt" || echo "::warning::the multiview's channel strip swapped nothing"
+    # Home pressed over it: its players let go of their decoders and their sound (the speed critic,
+    # round 13: they played on behind Home for good), and play again once it is back
+    if grep -q "multiview: playing" "$OUT/live-multiview-log.txt"; then
+      n0=$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")
+      key HOME
+      # (as many players rest as had a picture: by here the walk has swapped in and added channels
+      # with no stream, so it may be one; none may still be heard behind Home)
+      for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonLive:* | grep -c "player rests")" -ge 1 ] && break; sleep 0.5; done
+      sleep 2
+      rests=$(adb logcat -d -s NeonLive:* | grep -c "player rests")
+      adb shell dumpsys audio 2>/dev/null | tr -d '\r' | grep -E "AudioPlaybackConfiguration.*state:started" > "$OUT/live-multiview-behind.txt" || true
+      heard=$(grep -c "state:started" "$OUT/live-multiview-behind.txt" || true)
+      echo "players that rested behind Home: $rests, still heard: $heard" | tee -a "$OUT/live-multiview-behind.txt"
+      { [ "$rests" -ge 1 ] && [ "${heard:-0}" -eq 0 ]; } || fail "Live TV's multiview kept playing behind Home ($rests players let go, $heard still heard)"
+      adb shell am start -W -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
+      for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")" -gt "$n0" ] && break; sleep 0.5; done
+      [ "$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")" -gt "$n0" ] || echo "::warning::the multiview did not play again as the film app came back"
+    fi
+    key BACK; sleep 2
+  else
+    echo "::warning::no Add to multiview in the channel menu"
+    key BACK; sleep 1
+  fi
+  # Record every: OK held on the channel in focus, "Record every <what is on>" (tapped by its
+  # words): the rule is kept and each airing in the guide set; the menu again names the rule
+  # (a bare cap and the log)
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Record every"; then
+    sleep 2
+    hold_keys 23 1.4; sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-record-every.png"
+    key BACK; sleep 1
+    adb logcat -d -s NeonRecord:* | tail -n 10 > "$OUT/live-record-every-log.txt"
+    grep -q "every: " "$OUT/live-record-every-log.txt" || echo "::warning::Record every kept no rule"
+    # The rule's own choices under it, value lines stepped by the remote with the menu open:
+    # focus on "Keep · Every one", Right (the last 10), Right (the last 5), Left (the last 10
+    # again); a bare cap with the line in focus and the log
+    adb logcat -c
+    hold_keys 23 1.4; sleep 1.5
+    if focus_seek "Every one" DPAD_DOWN 16; then
+      key DPAD_RIGHT; sleep 0.8
+      key DPAD_RIGHT; sleep 0.8
+      key DPAD_LEFT; sleep 1.2
+      adb exec-out screencap -p > "$OUT/live-record-rule.png"
+      adb logcat -d -s NeonLive:* | grep "keeps " | tail -n 4 > "$OUT/live-record-rule-log.txt"
+      key BACK; sleep 1
+      adb logcat -d -s NeonRecord:* | grep -q "keep the last" || echo "::warning::the rule took no keep-the-last choice"
+      tail -n 1 "$OUT/live-record-rule-log.txt" | grep -q "keeps the last 10" || echo "::warning::Left did not step the keep line back to the last 10"
+    else
+      echo "::warning::no Keep · Every one under the record-every rule"
+      key BACK; sleep 1
+    fi
+  else
+    echo "::warning::no Record every in the channel menu"
+    key BACK; sleep 1
+  fi
+  # A provider that closes the line ends the stream with no error: the channel is asked for again by
+  # itself, and once more, the wait growing (its last picture stood for good; the speed critic,
+  # round 17). Both channels that play are five seconds long for this
+  if ffmpeg -hide_banner -loglevel error -y -i /tmp/iptv/hockey.ts -t 5 -c copy -f mpegts /tmp/iptv/short.ts; then
+    cp /tmp/iptv/short.ts /tmp/iptv/hockey.ts; mv /tmp/iptv/short.ts /tmp/iptv/sport.ts
+    adb logcat -c
+    key DPAD_CENTER
+    ended() { adb logcat -d -s NeonLive:I | grep -c "the stream ended, asked for again"; }
+    for _ in $(seq 1 45); do [ "$(ended)" -ge 2 ] && break; sleep 1; done
+    adb logcat -d | grep -E "LiveTvPlayer: tuned|NeonLive" | tail -n 30 > "$OUT/live-ended-log.txt"
+    if ! grep -q "tuned to" "$OUT/live-ended-log.txt"; then echo "::warning::no channel opened for its stream to end"
+    elif [ "$(ended)" -lt 2 ]; then echo "::warning::a live channel whose stream ended was not asked for again twice ($(ended))"; fi
+    key BACK; sleep 2
+  fi
+  # A team followed: up to the top row and down to the hockey channel (its match on now, "SHL:
+  # Luleå – Frölunda"), OK held, "Remind me of every Luleå match" (tapped by its words): every
+  # match of theirs in the guide gets a reminder (logged); the menu again, the focus on the line
+  # now "Stop reminding me of every Luleå match" (a bare cap), which OK takes back with its reminders
+  # (so none comes up over the walk's later steps)
+  quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Remind me of every Lule"; then
+    sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    if focus_seek "Stop reminding me of every Lule" DPAD_DOWN 18; then
+      adb exec-out screencap -p > "$OUT/live-team.png"
+      key DPAD_CENTER; sleep 1.5
+    else
+      echo "::warning::the menu never showed Stop reminding me of every Luleå match"
+      key BACK; sleep 1
+    fi
+    adb logcat -d -s NeonLive:* | grep "teams:" | tail -n 4 > "$OUT/live-team-log.txt"
+    grep -q "teams: follow Luleå, [1-9]" "$OUT/live-team-log.txt" || echo "::warning::following Luleå set no reminder"
+  else
+    echo "::warning::no Remind me of every Luleå match in the hockey channel's menu"
+    key BACK; sleep 1
+  fi
+  # A team recorded: the menu again, "Record every Luleå match" (tapped by its words), each match
+  # of theirs set once, its replays left (logged); then "Stop recording every Luleå match" takes
+  # the ones to come back, so none stands in the later shots
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if tap_seek "Record every Lule"; then
+    sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    tap_seek "Stop recording every Lule" || key BACK
+    sleep 1.5
+    adb logcat -d -s NeonLive:* | grep "teams: record\|teams: stop recording" | tail -n 3 > "$OUT/live-team-record-log.txt"
+    grep -q "teams: record Luleå" "$OUT/live-team-record-log.txt" || echo "::warning::Record every Luleå match kept no rule"
+  else
+    echo "::warning::no Record every Luleå match in the hockey channel's menu"
+    key BACK; sleep 1
+  fi
+  # Also on: the menu again, down to the same programme's next airing ("[OK] reminds you of this
+  # one", under "Also on · <programme>"; a bare cap); OK sets that reminder (logged), and the
+  # menu once more takes it back, so none comes up over the walk's later steps
+  adb logcat -c
+  hold_keys 23 1.4; sleep 1.5
+  if focus_seek "Remind this airing" DPAD_DOWN 24; then
+    adb exec-out screencap -p > "$OUT/live-also-on.png"
+    key DPAD_CENTER; sleep 1.5
+    hold_keys 23 1.4; sleep 1.5
+    if focus_seek "Reminder set" DPAD_DOWN 24; then key DPAD_CENTER; sleep 1.5; else key BACK; sleep 1; fi
+    adb logcat -d -s NeonLive:* | grep "also on:" | tail -n 3 > "$OUT/live-also-on-log.txt"
+    grep -q "also on: .*reminder set" "$OUT/live-also-on-log.txt" || echo "::warning::Also on set no reminder"
+  else
+    echo "::warning::the hockey channel's menu showed no Also on"
+    key BACK; sleep 1
+  fi
+  # The box's recordings: Back to the groups, Up to "Recordings" and OK: what was kept, what
+  # records now, the every-time rules and the room left (a bare cap); Back closes it
+  key BACK; sleep 1.5
+  if focus_seek "Recordings" DPAD_UP; then
+    key DPAD_CENTER; sleep 1.5
+    adb exec-out screencap -p > "$OUT/live-recordings.png"
+    key BACK; sleep 1
+  else
+    echo "::warning::no Recordings among the Live TV groups"
+  fi
+  # (the made-up sources addon again from here to the On TV page: killed after the series' page,
+  # the pages opened from Live TV and On TV had no source line, critic film rounds 40-42)
+  (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
+  adb reverse tcp:8092 tcp:8092 > /dev/null
+  # The guide to the catalog: into the channels, up to the top and down to Cinema Blue (next on it,
+  # "Dune: Part Two"), OK held, the focus down to "About the film · Dune: Part Two" (a bare cap),
+  # OK opens the film's page (a bare cap once Play shows; logged)
+  # (back down to "All channels" first: the seek for Recordings went past "Swedish hockey", which
+  # a group in focus shows, and Hockey Live alone was in the list, run 646)
+  adb logcat -c
+  focus_seek "All channels" DPAD_DOWN 8 || echo "::warning::the focus never reached All channels"
+  sleep 1; key DPAD_RIGHT; sleep 1
+  quick DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 1
+  if focus_seek "Cinema Blue" DPAD_DOWN 10; then
+    hold_keys 23 1.4; sleep 3
+    if focus_seek "About the film" DPAD_DOWN 24; then
+      adb exec-out screencap -p > "$OUT/live-about-film.png"
+      key DPAD_CENTER
+      if wait_for "Play\\|Resume" 30; then sleep 3; adb exec-out screencap -p > "$OUT/page-from-live.png"; fi
+      key BACK; sleep 1.5
+    else
+      echo "::warning::Cinema Blue's menu offered no About the film"
+      key BACK; sleep 1
+    fi
+  else
+    echo "::warning::the focus never reached Cinema Blue"
+  fi
+  adb logcat -d -s NeonLive:* NeonFilm:* | grep "menu: pages\|menu: open the page\|first focus" | tail -n 4 > "$OUT/about-film-log.txt"
+  grep -q "menu: open the page of Dune" "$OUT/about-film-log.txt" || echo "::warning::the channel menu never opened Dune's page"
 fi
 key BACK; sleep 1; key BACK; sleep 1
 # The one search finds the live channels too, with what is on them now, and the programmes on
@@ -663,6 +1215,27 @@ adb logcat -d -s OsSearch:I | grep -E "channels:|programmes:" | tail -n 3 > "$OU
 grep -q "News 24" "$OUT/search-live.txt" || echo "::warning::the search never found the live channel News 24"
 grep -q "programmes: .*News at Eight" "$OUT/search-live.txt" || echo "::warning::the search never found the programme News at Eight on TV"
 key BACK; sleep 1
+# A film of the catalog on a channel later (the guide's last airing on Cinema Blue): its page
+# says so beside Play, "On TV ... · Cinema Blue" (a bare cap with the button in focus)
+adb logcat -c
+open_title movie tt15239678 "Dune: Part Two"
+if wait_for "Play\\|Resume" 30; then
+  sleep 4
+  if focus_seek "On TV" DPAD_RIGHT 6; then
+    sleep 1; adb exec-out screencap -p > "$OUT/page-film-on-tv.png"
+    # Held: Record / Remind me for that airing; OK on "Record", and the button says "Will record"
+    hold_keys 23 1.4; sleep 1.5
+    adb exec-out screencap -p > "$OUT/page-film-on-tv-menu.png"
+    key DPAD_CENTER; sleep 1.5
+    adb exec-out screencap -p > "$OUT/page-film-on-tv-rec.png"
+  fi
+fi
+adb logcat -d -s NeonFilm:I | grep "on tv:" | tail -n 6 > "$OUT/on-tv-log.txt"
+kill "$ADDON" 2> /dev/null
+adb reverse --remove tcp:8092 > /dev/null 2>&1
+grep -q "on tv: Dune" "$OUT/on-tv-log.txt" || echo "::warning::Dune's page never said it is on TV"
+grep -q "on tv: recording Dune" "$OUT/on-tv-log.txt" || echo "::warning::holding On TV recorded nothing"
+key BACK; sleep 1.5
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
 
@@ -721,6 +1294,9 @@ PY
   sleep 2
   adb logcat -d -s NeonSignal:* | tail -n 3 > "$OUT/player-log.txt"
   pshot player-film
+  # (the age rating stands top left for its first seconds)
+  adb logcat -d -s NeonMoments:* | grep "advisory" | tail -n 1 >> "$OUT/player-log.txt"
+  grep -q "advisory: " "$OUT/player-log.txt" || echo "::warning::the film's start never said its age rating"
   # The emulator takes a second or two per key, longer than the controls wait while the film
   # plays: the walk through the buttons runs paused (paused, the controls stay). Controls open
   # with the focus on the line (OK plays and pauses there, as on Apple TV)
@@ -738,12 +1314,11 @@ PY
   adb shell input keyevent DPAD_CENTER; sleep 2.5
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent DPAD_DOWN; sleep 1.5
-  for k in 1 2 3 4; do adb shell input keyevent DPAD_RIGHT; sleep 0.3; done
   # (the seek picture of that spot is decoded on the side meanwhile; a step back and forth
-  # keeps the scrub open past its 1.4 s and lands on the picture already made)
-  sleep 0.9
-  adb shell input keyevent DPAD_LEFT; sleep 0.6
-  adb shell input keyevent DPAD_RIGHT; sleep 0.5
+  # keeps the scrub open and lands on the picture already made. All in one shell, keys given
+  # together: one adb call per key took over 2.5 s on a busy emulator, the scrub closed between
+  # them and the shot showed a fresh scrub that had gone nowhere, no time pill, runs 640/646)
+  adb shell 'input keyevent 22 22 22 22; sleep 1.0; input keyevent 21 22'; sleep 0.5
   pshot player-scrub
   # Playing again (OK on the line), then left alone: the controls go, and Right alone brings
   # only the bar
@@ -751,6 +1326,12 @@ PY
   adb shell input keyevent DPAD_RIGHT; sleep 0.8
   adb shell input keyevent DPAD_RIGHT; sleep 1
   pshot player-seekbar
+  # The number keys jump through the film: 5 to its middle, said in the notice (a bare cap, so
+  # the numbered shots after it keep their numbers)
+  sleep 2.5
+  adb shell input keyevent 12; sleep 1.4
+  adb exec-out screencap -p > "$OUT/player-number-key.png"
+  sleep 3
   # Paused and left alone for ten seconds: the pause screen over the dimmed frame; then the
   # Picture and sound panel (Up out of it, Up to the buttons, along to the last but one)
   adb shell input keyevent DPAD_CENTER; sleep 12
@@ -760,6 +1341,16 @@ PY
   for k in 1 2 3; do adb shell input keyevent DPAD_RIGHT; sleep 0.8; done
   adb shell input keyevent DPAD_CENTER; sleep 2.5
   pshot player-tools
+  # Sound to: down to its row ("Sound to · TV") and OK: the Control Center's sound page opens
+  # over the film, its devices and Pair new (a bare cap); Back closes it, as Back closed the panel
+  if focus_seek "Sound to" DPAD_DOWN 6; then
+    key DPAD_CENTER; sleep 2.5
+    adb exec-out screencap -p > "$OUT/player-sound-to.png"
+    adb logcat -d -s NeonFilm:* | grep "sound to:" | tail -n 2 > "$OUT/player-sound-to-log.txt"
+    grep -q "sound to:" "$OUT/player-sound-to-log.txt" || echo "::warning::OK on Sound to did nothing"
+  else
+    echo "::warning::Picture & sound shows no Sound to row"
+  fi
   adb shell input keyevent BACK; sleep 1.5
   adb logcat -d | grep -iE "PlaybackException|ExoPlayerImpl|MediaCodecRenderer|ExoPlayerBackend|Codec.*error|NeonSignal|SeekThumbnailer" | tail -n 60 > "$OUT/player-errors.txt"
   sleep 3
@@ -799,6 +1390,58 @@ PY
   pshot player-still-watching
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
+  # A film's scenes: Down on the line opens ten stills along the film, the one playing in focus
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 3
+  adb shell input keyevent DPAD_UP; sleep 2.5
+  adb shell input keyevent DPAD_DOWN
+  moment "scenes opened" 8 || echo "::warning::Down on a film's line never opened its scenes"
+  for i in $(seq 1 40); do adb logcat -d -s NeonMoments:I | grep -q "scenes: " && break; sleep 1; done
+  sleep 1.5
+  pshot player-scenes
+  { adb logcat -d -s NeonMoments:I | grep "scene" | tail -n 3
+    # (why a still is missing: the side decoder's own words, its stack when it gave up)
+    adb logcat -d -s SeekThumbnailer:* | tail -n 30; } > "$OUT/scenes-log.txt"
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
+  # Subtitles from a phone: the subtitle menu's "From your phone" shows its code; the runner
+  # stands in for the phone and sends a file to the address the code holds (logged for the test
+  # file only); the player adds it from where the film is and turns it on
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 2
+  adb shell input keyevent DPAD_UP; sleep 2.5
+  adb shell input keyevent DPAD_CENTER; sleep 2
+  adb shell input keyevent DPAD_UP; sleep 1.2
+  adb shell input keyevent DPAD_RIGHT; sleep 1.5
+  adb shell input keyevent DPAD_CENTER; sleep 2.5
+  adb shell input keyevent DPAD_DOWN; sleep 1.2
+  adb shell input keyevent DPAD_CENTER
+  for i in $(seq 1 15); do adb logcat -d -s NeonSubs:I | grep -q "phone page" && break; sleep 1; done
+  sleep 1.5
+  pshot player-subtitles-phone
+  page=$(adb logcat -d -s NeonSubs:I | grep -o "phone page :[0-9]*/[a-z0-9]*" | tail -n 1 | sed 's/phone page ://')
+  if [ -n "$page" ]; then
+    printf '1\r\n00:00:00,000 --> 01:00:00,000\r\nSent from the phone, on the TV now\r\n' > /tmp/phone-sub.srt
+    adb forward tcp:18095 "tcp:${page%%/*}" > /dev/null 2>&1
+    curl -s -m 15 -X POST --data-binary @/tmp/phone-sub.srt "http://127.0.0.1:18095/${page#*/}/subtitle?name=Tokyo.Nights.en.srt" > "$OUT/phone-subs-answer.txt" 2>&1
+    adb forward --remove tcp:18095 > /dev/null 2>&1
+    for i in $(seq 1 15); do adb logcat -d -s NeonSubs:I | grep -q "phone subtitle added" && break; sleep 1; done
+    sleep 4
+    pshot player-subtitles-phone-on
+  else
+    echo "::warning::the subtitle menu never showed the phone's code"
+  fi
+  { adb logcat -d -s NeonSubs:* | tail -n 8
+    # (the player's own error when the file stopped it, CI film run 523's "failed runtime check")
+    adb logcat -d | grep -E -A 12 "ExoPlayerImplInternal|Playback error|PlaybackException" | head -n 40; } > "$OUT/phone-subs-log.txt"
+  grep -q "phone subtitle added: true" "$OUT/phone-subs-log.txt" || echo "::warning::a subtitle file from the phone never came on"
+  adb shell input keyevent BACK; sleep 2
+  adb shell input keyevent BACK; sleep 2
   # A film's credits (the hook starts the file at 5:30 of its 6:00, the end's 95 % a few seconds
   # on): the film steps into the corner over "More like this", the first poster in focus
   adb logcat -c
@@ -817,6 +1460,145 @@ PY
   grep -q "rated movie .*: Love it" "$OUT/film-end-log.txt" || echo "::warning::the film's end never took a rating"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
+  # Back into the app after a film (Adrian 26 Dec, the TCL: a film played, Home, the app opened
+  # again from its tile, and the screen stayed dark): a film playing, Home, then the app's own
+  # launcher intent as a tile sends it, twice (a few seconds later, and past the 2 min that bring the intro back)
+  reenter() {
+    adb logcat -c
+    # (kept in the history under a test id: a loose file has none and is never kept, and the
+    # Watchlist's Watched lately below shows this film)
+    adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --es nt_play_id ci:tokyo-nights > /dev/null 2>&1
+    for i in $(seq 1 60); do adb logcat -d | grep -q "NeonStart.*done\|first frame\|onRenderedFirstFrame\|FIRST_FRAME" && break; sleep 1; done
+    sleep 6
+    pshot "reenter-$1-playing"
+    # (the TV may take the app's screen down while it is away, to free memory: it comes back from its
+    # saved state, Who's watching first; "Don't keep activities" does that on every leave. am kill
+    # can't: on the TV Neon Home is the same process, and in CI it never killed it)
+    [ "${3:-}" = kill ] && adb shell settings put global always_finish_activities 1
+    adb shell input keyevent HOME; sleep "$2"
+    pshot "reenter-$1-home"
+    adb shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -f 0x10200000 -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
+    sleep 8
+    pshot "reenter-$1-back"
+    [ "${3:-}" = kill ] && adb shell settings put global always_finish_activities 0
+    timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
+    adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-back.xml"
+    adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity|ResumedActivity" | head -n 3 > "$OUT/reenter-$1.txt"
+    local texts; texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-back.xml" | head -n 12 | tr '\n' ' ')
+    echo "on screen: $texts" >> "$OUT/reenter-$1.txt"
+    adb logcat -d -b crash > "$OUT/reenter-$1-crash.txt" 2>&1
+    adb logcat -d | grep -E "MainActivity|NeonFilms|ExoPlayer|AndroidRuntime|Profile|NeonStart|Choreographer" | tail -n 80 >> "$OUT/reenter-$1.txt"
+    # the profile picker as the app comes up again: OK on the first face, then the films should show
+    if grep -q "Who.s watching" "$OUT/reenter-$1-back.xml"; then
+      adb shell input keyevent DPAD_CENTER; sleep 6
+      pshot "reenter-$1-picked"
+      timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
+      adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-picked.xml"
+      texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-picked.xml" | head -n 12 | tr '\n' ' ')
+      echo "after the pick: $texts" >> "$OUT/reenter-$1.txt"
+    fi
+    # (no words is not yet a black screen: the box's player comes back as the film, paused, with no
+    # words over it; the last shot's light tells the two apart, runs 806 and 813)
+    if [ -z "$texts" ]; then
+      local last yavg
+      last=$(ls -t "$OUT"/*-reenter-"$1"-*.png 2>/dev/null | head -n 1)
+      yavg=$(ffmpeg -hide_banner -nostdin -i "$last" -vf "scale=64:36,signalstats,metadata=print:key=lavfi.signalstats.YAVG" -f null - 2>&1 | grep -o 'YAVG=[0-9.]*' | head -n 1 | cut -d= -f2)
+      if [ "${yavg%.*}" -ge 24 ] 2>/dev/null; then
+        echo "back into the app after a film ($1): a picture with no words on it (YAVG $yavg): the film" | tee -a "$OUT/reenter-$1.txt"
+      else
+        echo "::warning::back into the app after a film ($1): a dark screen with nothing on it (YAVG ${yavg:-?}; $(head -n 2 "$OUT/reenter-$1.txt" | tr '\n' ' '))"
+      fi
+    fi
+    adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+  }
+  # (with the system's animations on, as on the TV: the app's intro plays again after 2 min away,
+  # and the emulator runs with them off)
+  adb shell settings put global animator_duration_scale 1
+  reenter killed 6 kill
+  reenter soon 4
+  reenter later 130
+  adb shell settings put global animator_duration_scale 0
+  # The watchlist's "Watched lately": the test film just seen, saying when; OK held takes it off
+  # the list (a bare cap before and after, and the log)
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist > /dev/null 2>&1
+  sleep 4
+  # "Coming up" over it: what records, what it reminds of, what it waits for (the recording of
+  # Dune set on its page, the record-every rule's next airing), the first tile in focus
+  adb exec-out screencap -p > "$OUT/film-coming-up.png"
+  adb logcat -d -s NeonFilm:* | grep "coming up:" | tail -n 2 > "$OUT/coming-up-log.txt"
+  grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
+  for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
+  sleep 1.2
+  adb exec-out screencap -p > "$OUT/film-watched.png"
+  hold_keys 23 1.4; sleep 2
+  adb exec-out screencap -p > "$OUT/film-watched-forgot.png"
+  adb logcat -d -s NeonWatched:* | tail -n 3 > "$OUT/watched-log.txt"
+  grep -q "forgot " "$OUT/watched-log.txt" || echo "::warning::OK held in Watched lately took nothing off the list"
+  # ... and OK while its notice stands (6 s) puts it back: Undo (a bare cap, and the log)
+  key DPAD_CENTER; sleep 2
+  adb exec-out screencap -p > "$OUT/film-watched-undo.png"
+  adb logcat -d -s NeonWatched:* | grep "undo:" | tail -n 1 >> "$OUT/watched-log.txt"
+  grep -q "undo: " "$OUT/watched-log.txt" || echo "::warning::OK on the Watched lately notice undid nothing"
+  # The film home's "On TV now": after its first row, what is on across the test channels (the
+  # match first), a tile in focus and the hero saying the programme; OK tunes the channel (bare
+  # caps, and the log). Down from the first row, or Up from a row further down
+  # (the test channels' streams again for this step, so the hero's live window has a picture:
+  # the server stopped after the Live TV steps, and run 684's window said No picture)
+  (cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
+  adb reverse tcp:8091 tcp:8091 > /dev/null
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home > /dev/null 2>&1
+  sleep 5
+  for k in DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; do
+    adb logcat -d -s NeonFilm:* | grep -q "on tv now: focus" && break
+    key "$k"; sleep 1.2
+  done
+  # (the hero's live window starts once the focus has rested 1.2 s on a tile: room for its frame)
+  sleep 3.5
+  adb exec-out screencap -p > "$OUT/film-on-tv-now.png"
+  adb logcat -d -s NeonLive:* | grep "preview:" | tail -n 2 > "$OUT/on-tv-now-window.txt"
+  grep -q "preview: playing" "$OUT/on-tv-now-window.txt" || echo "::warning::the On TV now hero's live window showed no picture"
+  if adb logcat -d -s NeonFilm:* | grep -q "on tv now: focus"; then
+    key DPAD_CENTER; sleep 4
+    adb exec-out screencap -p > "$OUT/film-on-tv-tuned.png"
+  fi
+  adb logcat -d -s NeonFilm:* | grep "on tv now:" | tail -n 8 > "$OUT/on-tv-now-log.txt"
+  grep -q "on tv now: focus" "$OUT/on-tv-now-log.txt" || echo "::warning::the film home showed no On TV now row"
+  grep -q "on tv now: tune" "$OUT/on-tv-now-log.txt" || echo "::warning::the film home's On TV now never tuned a channel"
+  kill "$IPTV" 2> /dev/null
+  adb reverse --remove tcp:8091 > /dev/null 2>&1
+  # Picture in picture: from the film app's home, the film's controls' last button, "In the
+  # corner", puts it top right and the home comes back under it with the keys; Down and Right
+  # walk the rows while it plays on; Play/Pause brings it back full screen; in the corner again,
+  # Back held stops it, its place kept (bare caps, and the log). The walk to the button goes in
+  # one shell: the controls hide while the film plays, faster than one adb call per key
+  adb logcat -c
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home > /dev/null 2>&1
+  sleep 4
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+  for i in $(seq 1 60); do adb logcat -d -s NeonStart:* | grep -q "done" && break; sleep 1; done
+  sleep 3
+  corner() { adb shell 'input keyevent 19; sleep 1.5; input keyevent 19; sleep 1.0; input keyevent 22 22 22 22 22 22; sleep 1.0; input keyevent 23'; }
+  corner; sleep 3.5
+  adb exec-out screencap -p > "$OUT/player-corner.png"
+  key DPAD_DOWN DPAD_RIGHT; sleep 1.5
+  adb exec-out screencap -p > "$OUT/player-corner-browse.png"
+  # (4 s without a key: the keys leave, the picture alone with its name and progress line)
+  sleep 4.5
+  adb exec-out screencap -p > "$OUT/player-corner-rest.png"
+  key MEDIA_PLAY_PAUSE; sleep 2.5
+  adb exec-out screencap -p > "$OUT/player-corner-full.png"
+  sleep 5
+  corner; sleep 3.5
+  hold_keys 4 1.2; sleep 1.5
+  adb exec-out screencap -p > "$OUT/player-corner-stopped.png"
+  adb logcat -d -s NeonMoments:I | grep "corner film" | tail -n 10 > "$OUT/corner-log.txt"
+  grep -q "playing in the corner" "$OUT/corner-log.txt" || echo "::warning::the player's In the corner button never put the film in the corner"
+  grep -q "corner film: full screen" "$OUT/corner-log.txt" || echo "::warning::Play/Pause never brought the corner film back full screen"
+  grep -q "stopped (Back held)" "$OUT/corner-log.txt" || echo "::warning::Back held never stopped the corner film"
+  grep -q "notice stopped at" "$OUT/corner-log.txt" || echo "::warning::the stopped corner film said nothing of where it stood"
+  key BACK; sleep 1
   adb reverse --remove tcp:8090 > /dev/null 2>&1
   kill "$SRV" 2> /dev/null
 else
@@ -2721,10 +3503,18 @@ adb logcat -d -b events 2>/dev/null | grep -E "am_anr|am_proc_died|am_kill|am_cr
 if [ -s "$OUT/yt-process.txt" ]; then echo "::warning::The OS app's process was stopped during the YouTube steps: $(head -2 "$OUT/yt-process.txt" | tr '\n' ' ' | cut -c1-220)"; fi
 fi
 
+faults_judge
 
+# The OS app's own journal (OsHealth: its crashes and ends, which a step's logcat -c can't clear)
+adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null \
+  || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null || true
+# (run 544's were empty on the API 30 image: the shell can't read another app's Android/data there)
+[ -s "$OUT/journal.txt" ] || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/journal.txt" 2>/dev/null || true
+jc=$(grep -cE "^[0-9-]+ [0-9:]+ .* (CRASH|EXIT) " "$OUT/journal.txt" 2>/dev/null || true)
+[ "${jc:-0}" -gt 0 ] && echo "::warning::the OS app's journal has $jc crash(es) or end(s): $(grep -m2 -E "^[0-9-]+ [0-9:]+ .* (CRASH|EXIT) " "$OUT/journal.txt" | cut -c1-200 | tr '\n' ' ') (journal.txt)"
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then)
-if adb logcat -d | grep -q "AndroidRuntime: Process: com.neontokyo.os"; then
-  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: com.neontokyo.os" | head -40 > "$OUT/crash.txt"
+if adb logcat -d | grep -q "AndroidRuntime: Process: $PKG"; then
+  adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: $PKG" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

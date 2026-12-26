@@ -12,6 +12,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import com.lumera.app.os.prefsOf
 
 /** A team as SHL names it: "LHF", "Luleå", "Luleå Hockey", and its badge. */
 data class HockeyTeam(val code: String, val short: String, val long: String, val icon: String?)
@@ -84,7 +85,7 @@ internal object HomeHockey {
         "TIK" to "Timrå IK", "OHK" to "Örebro Hockey", "BIF" to "Brynäs IF", "LHC" to "Linköping HC", "DIF" to "Djurgården"
     )
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.prefsOf(PREFS)
 
     fun team(context: Context): String = prefs(context).getString(TEAM, null) ?: DEFAULT_TEAM
 
@@ -121,7 +122,8 @@ internal object HomeHockey {
         if (kept != null) {
             val (list, at) = kept
             val hot = list.any { it.live(now) || (it.coming && it.start - now in 0..15 * 60_000L) }
-            if (now - at < if (hot) LIVE_FRESH_MS else FRESH_MS) return list.also { warmCrests(context, it) }
+            // (0 at the least: kept "later" than now, the clock is not set yet after a boot)
+            if (now - at in 0 until if (hot) LIVE_FRESH_MS else FRESH_MS) return list.also { warmCrests(context, it) }
         }
         val fetched = fetch(team)?.also { warmCrests(context, it) } ?: return kept?.first?.also { warmCrests(context, it) }
         val text = JSONObject().put("team", team).put("at", now).put("games", JSONArray(fetched.map(::gameJson))).toString()
@@ -130,6 +132,9 @@ internal object HomeHockey {
         parsedKept = Triple(text, team, fetched to now)
         return fetched
     }
+
+    /** Whether [games] has only old ones to give: the last fetch failed, or there was none yet. */
+    fun stale(context: Context, now: Long = System.currentTimeMillis()): Boolean = kept(context)?.let { now - it.second !in 0 until FRESH_MS } ?: true
 
     @Volatile private var warmed = false
 
@@ -142,10 +147,22 @@ internal object HomeHockey {
         if (!com.lumera.app.os.NeonOs.active || warmed) return
         warmed = true
         val loader = coil.Coil.imageLoader(context)
+        val px = crestPx(context)
         games.flatMap { listOf(it.home.icon, it.away.icon) }.filterNotNull().distinct().forEach { url ->
-            loader.enqueue(coil.request.ImageRequest.Builder(context).data(url).decoderFactory(coil.decode.SvgDecoder.Factory()).build())
+            loader.enqueue(coil.request.ImageRequest.Builder(context).data(url).decoderFactory(coil.decode.SvgDecoder.Factory()).size(px).build())
         }
     }
+
+    /**
+     * A crest's pixels at the biggest it is drawn (the card's 54 dp). A crest is an SVG, which Coil
+     * draws at whatever size it is asked: asked none, it took the screen's longer side squared, so
+     * the health pass found four crests of 14 MB each held in memory at 1080p (run 729), and at 4K
+     * each would be 3840 px square, 56 MB drawn on the CPU and sent to the GPU for a 54 dp badge.
+     * The smaller badges draw from this one copy.
+     */
+    fun crestPx(context: Context): Int = (CREST_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(48)
+
+    private const val CREST_DP = 54f
 
     /** What the card shows at [now]: a game on, else a result from the last hours, else the next game. */
     fun pick(games: List<HockeyGame>, team: String, now: Long): HockeyNow? {
@@ -184,6 +201,12 @@ internal object HomeHockey {
         }
     }
 
+    /**
+     * Neon Tokyo OS: a played game's day in the panel's list, always as the games coming write theirs
+     * ("Sat 19 Dec"): round 55 read "Saturday" over "Sat 5 Dec" in one column as two ways of saying it.
+     */
+    fun listDay(start: Long): String = SimpleDateFormat("EEE d MMM", Locale.ENGLISH).format(start)
+
     private fun dayNumber(time: Long): Long {
         val zone = TimeZone.getDefault()
         return Math.floorDiv(time + zone.getOffset(time), 86_400_000L)
@@ -200,9 +223,11 @@ internal object HomeHockey {
             val first = pick.getString("gameType")
             val types = filter.optJSONArray("gameType")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("uuid")?.takeIf(String::isNotBlank) } }.orEmpty()
             val all = ArrayList<HockeyGame>()
+            var answered = false
             for (type in listOf(first) + types.filter { it != first }) {
                 val json = get("$BASE/game-schedule?seasonUuid=$season&seriesUuid=$series&gameTypeUuid=$type&gamePlace=all&played=all") ?: continue
                 val list = JSONObject(json).optJSONArray("gameInfo") ?: continue
+                answered = true
                 for (i in 0 until list.length()) {
                     val g = list.optJSONObject(i) ?: continue
                     val game = runCatching { gameFromShl(g) }.getOrNull() ?: continue
@@ -211,6 +236,9 @@ internal object HomeHockey {
                 // The regular season is enough while it has games to come
                 if (type == first && all.any { it.coming }) break
             }
+            // (no schedule came at all: not a season without games, which took the kept one's place
+            // for four hours: the speed critic, round 15)
+            if (!answered) return@runCatching null
             all.distinctBy { it.id }.sortedBy { it.start }
         }.onFailure { Log.w(TAG, "SHL schedule failed", it) }.getOrNull()
     }

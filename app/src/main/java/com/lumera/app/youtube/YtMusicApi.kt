@@ -29,7 +29,7 @@ object YtMusicApi {
     private val JSON = "application/json".toMediaType()
 
     private val http by lazy {
-        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
+        com.lumera.app.os.OsNet.builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
             // (Neon Tokyo OS: a whole ask ends by 12 s: the callers' own time limits can't cut a
             // blocking call short, and a party phone's search ran past its 20 s; function critic round 13)
             .apply { if (com.lumera.app.os.NeonOs.active) callTimeout(12, TimeUnit.SECONDS) }
@@ -301,7 +301,7 @@ object YtMusicApi {
     }
 
     private val relatedIds = kept<String>(500)
-    private val relatedRows = kept<List<YtRow>>(40)
+    private val relatedRows = com.lumera.app.data.RecentCache<String, List<YtRow>>(most = 24, forMs = 6 * com.lumera.app.data.RecentCache.HOUR_MS)
 
     /**
      * Neon Tokyo OS: a song's Related, as YouTube Music's Now Playing has it: songs you might

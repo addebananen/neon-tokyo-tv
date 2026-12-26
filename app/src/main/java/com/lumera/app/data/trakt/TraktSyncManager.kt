@@ -22,7 +22,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,6 +29,7 @@ import javax.inject.Singleton
 class TraktSyncManager @Inject constructor(
     private val traktSyncApi: TraktSyncApiService,
     private val traktAuthManager: TraktAuthManager,
+    private val scrobbles: TraktScrobbleManager,
     private val dao: AddonDao
 ) {
     companion object {
@@ -37,16 +37,29 @@ class TraktSyncManager @Inject constructor(
         // Half-seen titles handed to Trakt per run; each is its own request, kept under Trakt's 1 POST/s
         private const val MAX_PAUSED_PUSH = 30
         private const val PAUSED_PUSH_GAP_MS = 1_100L
+        private const val PROGRESS_FRESH_MS = 6 * 60 * 60_000L
         // A pause on Trakt this much after the last save here was made somewhere else
         private const val ELSEWHERE_MARGIN_MS = 90_000L
     }
 
     private val syncMutex = Mutex()
+    /** One check at a time: the app coming back to the front asks beside the one that repeats. */
+    private val checkMutex = Mutex()
 
     // Last known activity timestamps from Trakt (Fix #4/#10: volatile for thread safety)
     @Volatile private var lastWatchlistActivity: String? = null
     @Volatile private var lastPlaybackActivity: String? = null
     @Volatile private var lastWatchedActivity: String? = null
+
+    /**
+     * When each show's next episode was last asked for, and what had been watched of it then. A
+     * request a show: only those watched since are asked for again, the rest every few hours (for
+     * episodes that have aired), not all of them for every episode finished.
+     */
+    private val progressAsked = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, Long>>()
+
+    /** Titles sent to Trakt's watchlist since the start: one it doesn't know is not sent each time. */
+    private val listSent = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     // IDs currently being deleted from Trakt — sync skips these to prevent race conditions (Fix 5)
     // Fix #2: Thread-safe set for concurrent access from sync poll and delete operations
@@ -56,10 +69,10 @@ class TraktSyncManager @Inject constructor(
      * Lightweight check: queries /sync/last_activities and only runs
      * syncs for categories whose timestamps have changed.
      */
-    suspend fun checkAndSync(): Boolean {
+    suspend fun checkAndSync(): Boolean = checkMutex.withLock {
         if (traktAuthManager.getAccessToken() == null) return false
 
-        return withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
             try {
                 val response = traktSyncApi.getLastActivities()
                 if (!response.isSuccessful) {
@@ -68,14 +81,20 @@ class TraktSyncManager @Inject constructor(
                 }
 
                 val activities = response.body() ?: return@withContext false
+
+                // What was watched while Trakt was out of reach goes up before anything comes down
+                if (scrobbles.unsent) {
+                    scrobbles.unsent = false
+                    if (!pushLocalHistory()) scrobbles.unsent = true
+                }
                 var synced = false
 
                 // Check watchlist changes
                 val watchlistTimestamp = activities.watchlist?.updatedAt
                 if (watchlistTimestamp != null && watchlistTimestamp != lastWatchlistActivity) {
                     Log.d(TAG, "Watchlist activity changed: $lastWatchlistActivity → $watchlistTimestamp")
-                    lastWatchlistActivity = watchlistTimestamp
-                    syncWatchlist()
+                    // (kept once it has worked: a sync that failed is tried again at the next check)
+                    if (syncWatchlist().isSuccess) lastWatchlistActivity = watchlistTimestamp
                     synced = true
                 }
 
@@ -85,8 +104,7 @@ class TraktSyncManager @Inject constructor(
                 val playbackTimestamp = listOfNotNull(moviesPaused, episodesPaused).maxOrNull()
                 if (playbackTimestamp != null && playbackTimestamp != lastPlaybackActivity) {
                     Log.d(TAG, "Playback activity changed: $lastPlaybackActivity → $playbackTimestamp")
-                    lastPlaybackActivity = playbackTimestamp
-                    syncPlaybackProgress()
+                    if (syncPlaybackProgress()) lastPlaybackActivity = playbackTimestamp
                     synced = true
                 }
 
@@ -96,8 +114,7 @@ class TraktSyncManager @Inject constructor(
                 val watchedTimestamp = listOfNotNull(moviesWatched, episodesWatched).maxOrNull()
                 if (watchedTimestamp != null && watchedTimestamp != lastWatchedActivity) {
                     Log.d(TAG, "Watched activity changed: $lastWatchedActivity → $watchedTimestamp")
-                    lastWatchedActivity = watchedTimestamp
-                    syncSeriesNextUp()
+                    if (syncSeriesNextUp()) lastWatchedActivity = watchedTimestamp
                     synced = true
                 }
 
@@ -110,33 +127,11 @@ class TraktSyncManager @Inject constructor(
     }
 
     /**
-     * Initial sync after first connecting Trakt.
-     * Pushes all local items to Trakt, then does a normal sync.
-     * Fix #11: 30-second timeout prevents blocking the mutex indefinitely.
-     */
-    suspend fun initialSync() {
-        withTimeoutOrNull(30_000L) {
-            syncMutex.withLock {
-                withContext(Dispatchers.IO) {
-                    try {
-                        val localItems = dao.getWatchlistOnce()
-                        if (localItems.isNotEmpty()) {
-                            pushToTrakt(localItems)
-                            Log.d(TAG, "Initial push: ${localItems.size} items")
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Initial push failed", e)
-                    }
-                }
-            }
-        } ?: Log.w(TAG, "Initial sync timed out")
-        syncWatchlist()
-    }
-
-    /**
-     * Periodic watchlist sync with diff.
-     * Pulls new items and removes items deleted on Trakt.
-     * Does NOT push — local adds are pushed instantly via pushAdd().
+     * The watchlist here and on Trakt made the same, against what was on Trakt at the last sync
+     * ([TraktAuthManager.listSeen]): a title that was on Trakt then and is not now was taken off
+     * elsewhere and leaves here too; one that never was has not reached Trakt (added while it was
+     * out of reach, or before the profile was linked) and is sent. Read as taken off elsewhere,
+     * those left the list for good, and at the first link the whole list could.
      */
     suspend fun syncWatchlist(): Result<Unit> = syncMutex.withLock {
         withContext(Dispatchers.IO) {
@@ -145,50 +140,36 @@ class TraktSyncManager @Inject constructor(
                     return@withContext Result.failure(Exception("Not connected to Trakt"))
                 }
 
-                // 1. Fetch Trakt watchlist
+                // 1. What was taken off here while Trakt was out of reach
+                traktAuthManager.listToRemove.forEach { sendRemoval(it) }
+
+                // 2. The list here, read before Trakt's: what changes here meanwhile is left alone
+                val localItems = dao.getWatchlistOnce()
                 val traktItems = fetchAllTraktWatchlist()
                     ?: return@withContext Result.failure(Exception("Failed to fetch Trakt watchlist"))
 
-                // 2. Get local watchlist
-                val localItems = dao.getWatchlistOnce()
+                val onTrakt = traktItems.mapNotNullTo(HashSet()) { imdbOf(it) }
+                val changes = TraktListChanges.of(
+                    local = localItems.map { it.id },
+                    onTrakt = onTrakt,
+                    seen = traktAuthManager.listSeen,
+                    toRemove = traktAuthManager.listToRemove.mapTo(HashSet()) { it.substringAfter('|') }
+                )
 
-                // 3. Build lookup sets
-                val traktImdbIds = traktItems.mapNotNull { item ->
-                    when (item.type) {
-                        "movie" -> item.movie?.ids?.imdb
-                        "show" -> item.show?.ids?.imdb
-                        else -> null
-                    }
-                }.toSet()
-
-                val localImdbIds = localItems.map { it.id }.toSet()
-
-                // 4. Pull Trakt → local (items on Trakt but not local)
-                val toPull = traktItems.filter { item ->
-                    val imdbId = when (item.type) {
-                        "movie" -> item.movie?.ids?.imdb
-                        "show" -> item.show?.ids?.imdb
-                        else -> null
-                    }
-                    imdbId != null && imdbId !in localImdbIds
-                }
-                if (toPull.isNotEmpty()) {
-                    pullFromTrakt(toPull)
-                    Log.d(TAG, "Pulled ${toPull.size} items from Trakt")
+                // 3. Trakt → here
+                val toPull = traktItems.filter { imdbOf(it) in changes.pull }
+                if (toPull.isNotEmpty()) pullFromTrakt(toPull)
+                changes.drop.forEach { id ->
+                    dao.removeFromWatchlist(id)
+                    Log.d(TAG, "Removed $id (deleted on Trakt)")
                 }
 
-                // 5. Remove local items no longer on Trakt (deleted externally).
-                // Local adds are pushed instantly via pushAdd(), so anything
-                // local but missing from Trakt was removed on Trakt's side.
-                // Only consider items with IMDb-format IDs — items without them
-                // can't be matched against Trakt's response. (Fix: audit #7)
-                val toRemove = localItems.filter { it.id.startsWith("tt") && it.id !in traktImdbIds }
-                for (item in toRemove) {
-                    dao.removeFromWatchlist(item.id)
-                    Log.d(TAG, "Removed ${item.title} (deleted on Trakt)")
-                }
+                // 4. Here → Trakt
+                val toSend = localItems.filter { it.id in changes.send && listSent.add(it.id) }
+                if (toSend.isNotEmpty() && !pushToTrakt(toSend)) toSend.forEach { listSent.remove(it.id) }
 
-                Log.i(TAG, "Sync complete: pulled=${toPull.size}, removed=${toRemove.size}")
+                traktAuthManager.listSeen = onTrakt
+                Log.i(TAG, "Sync complete: pulled=${toPull.size}, removed=${changes.drop.size}, sent=${toSend.size}")
                 Result.success(Unit)
             } catch (e: Exception) {
                 Log.e(TAG, "Watchlist sync failed: ${e.message}", e)
@@ -197,38 +178,56 @@ class TraktSyncManager @Inject constructor(
         }
     }
 
+    private fun imdbOf(item: TraktWatchlistItem): String? = when (item.type) {
+        "movie" -> item.movie?.ids?.imdb
+        "show" -> item.show?.ids?.imdb
+        else -> null
+    }
+
     /**
-     * Push a single item to Trakt watchlist (called when user adds locally).
+     * Push a single item to Trakt watchlist (called when user adds locally). One that doesn't
+     * arrive is sent by the next sync.
      */
     suspend fun pushAdd(item: WatchlistEntity) {
         if (traktAuthManager.getAccessToken() == null) return
         withContext(Dispatchers.IO) {
             try {
-                pushToTrakt(listOf(item))
+                traktAuthManager.changeListToRemove { waiting -> waiting.filterTo(HashSet()) { it.substringAfter('|') != item.id } }
+                if (!pushToTrakt(listOf(item))) lastWatchlistActivity = null
             } catch (e: Exception) {
+                // (the next check syncs the list, whether or not Trakt's has changed)
+                lastWatchlistActivity = null
                 Log.w(TAG, "Failed to push watchlist add to Trakt", e)
             }
         }
     }
 
     /**
-     * Push a removal to Trakt watchlist (called when user removes locally).
+     * Push a removal to Trakt watchlist (called when user removes locally). One that doesn't
+     * arrive is kept and sent by the next sync, which would put the title back otherwise.
      */
     suspend fun pushRemove(itemId: String, type: String) {
         if (traktAuthManager.getAccessToken() == null) return
         withContext(Dispatchers.IO) {
             try {
-                val item = listOf(TraktSyncItem(ids = TraktIds(imdb = itemId)))
-                val body = if (type == "movie") TraktSyncRequest(movies = item)
-                           else TraktSyncRequest(shows = item)
-                val response = traktSyncApi.removeFromWatchlist(body)
-                if (!response.isSuccessful) {
-                    Log.w(TAG, "Trakt watchlist remove failed: ${response.code()}")
-                }
+                val removal = "$type|$itemId"
+                traktAuthManager.changeListToRemove { it + removal }
+                sendRemoval(removal)
             } catch (e: Exception) {
+                lastWatchlistActivity = null
                 Log.w(TAG, "Failed to push watchlist remove to Trakt", e)
             }
         }
+    }
+
+    /** Tells Trakt of one title taken off the list ("type|id"), and forgets it once it knows. */
+    private suspend fun sendRemoval(removal: String) {
+        val item = listOf(TraktSyncItem(ids = TraktIds(imdb = removal.substringAfter('|'))))
+        val body = if (removal.startsWith("movie|")) TraktSyncRequest(movies = item)
+                   else TraktSyncRequest(shows = item)
+        val response = traktSyncApi.removeFromWatchlist(body)
+        if (response.isSuccessful) traktAuthManager.changeListToRemove { it - removal }
+        else Log.w(TAG, "Trakt watchlist remove failed: ${response.code()}")
     }
 
     // ── Watch History (mark as watched) ──
@@ -238,15 +237,17 @@ class TraktSyncManager @Inject constructor(
      * finished titles go into the watched history with their own dates, half-seen ones become
      * paused playback so other apps on the same Trakt account offer to resume them.
      * Runs before the pulls, which would otherwise read a local item Trakt has never seen as
-     * one cleared on Trakt. Items Trakt can't place (kitsu: and other ids) stay local.
+     * one cleared on Trakt. Items Trakt can't place (kitsu: and other ids) stay local, and what
+     * plays now is told of as it is paused. False when Trakt was out of reach.
      */
-    suspend fun pushLocalHistory() {
-        if (traktAuthManager.getAccessToken() == null) return
-        withContext(Dispatchers.IO) {
+    suspend fun pushLocalHistory(): Boolean {
+        if (traktAuthManager.getAccessToken() == null) return true
+        return withContext(Dispatchers.IO) {
             try {
                 val pending = dao.getUnscrobbledItems()
+                    .filter { it.id != scrobbles.playing }
                     .filter { TraktContentIds.traktIds(TraktContentIds.contentId(it.id)) != null }
-                if (pending.isEmpty()) return@withContext
+                if (pending.isEmpty()) return@withContext true
                 val (finished, started) = pending.partition { it.watched }
                 if (finished.isNotEmpty()) pushWatchedHistory(finished)
                 started
@@ -258,8 +259,10 @@ class TraktSyncManager @Inject constructor(
                         pushPaused(item)
                         delay(PAUSED_PUSH_GAP_MS)
                     }
+                true
             } catch (e: Exception) {
                 Log.w(TAG, "Local history push failed", e)
+                false
             }
         }
     }
@@ -459,14 +462,14 @@ class TraktSyncManager @Inject constructor(
      * For each item on Trakt playback NOT in local:
      *   → Pull to Lumera (watched on other app)
      */
-    suspend fun syncPlaybackProgress() {
+    suspend fun syncPlaybackProgress(): Boolean =
         withContext(Dispatchers.IO) {
             try {
                 // 1. Fetch Trakt playback progress
                 val playbackResponse = traktSyncApi.getPlaybackProgress()
                 if (!playbackResponse.isSuccessful) {
                     Log.w(TAG, "Playback progress fetch failed: ${playbackResponse.code()}")
-                    return@withContext
+                    return@withContext false
                 }
                 val traktPlayback = playbackResponse.body() ?: emptyList()
 
@@ -601,23 +604,28 @@ class TraktSyncManager @Inject constructor(
                 }
 
                 Log.i(TAG, "Playback sync: added=$added, moved=$moved, removed=$removed, markedWatched=$markedWatched")
+                // (without the watched list nothing could be told finished from cleared)
+                watchedData != null
             } catch (e: Exception) {
                 Log.e(TAG, "Playback progress sync failed", e)
+                false
             }
         }
-    }
 
     /**
      * Sync series next-up entries from Trakt.
      * For each watched show on Trakt, fetches the show's watched progress
      * to get the next episode, and updates the local series_next_up table.
      */
-    suspend fun syncSeriesNextUp() {
+    suspend fun syncSeriesNextUp(): Boolean =
         withContext(Dispatchers.IO) {
             try {
                 // Sync watched movies from Trakt
                 val moviesResponse = traktSyncApi.getWatchedMovies()
                 val traktWatchedMovieIds = mutableSetOf<String>()
+                // (written together: one at a time, a first link's thousands had every row that shows
+                // the history read again and drawn for each)
+                val seen = mutableListOf<WatchHistoryEntity>()
                 if (moviesResponse.isSuccessful) {
                     moviesResponse.body()?.forEach { watchedMovie ->
                         val ids = TraktContentIds.keys(watchedMovie.movie.ids)
@@ -625,7 +633,7 @@ class TraktSyncManager @Inject constructor(
                         traktWatchedMovieIds.addAll(ids)
                         val existing = ids.firstNotNullOfOrNull { dao.getHistoryItem(it) }
                         if (existing == null) {
-                            dao.upsertHistory(
+                            seen.add(
                                 WatchHistoryEntity(
                                     id = ids.first(),
                                     title = watchedMovie.movie.title ?: "Unknown",
@@ -638,19 +646,20 @@ class TraktSyncManager @Inject constructor(
                                     scrobbled = true
                                 )
                             )
-                        } else if (!existing.watched) {
-                            dao.upsertHistory(existing.copy(watched = true))
+                        } else if (watchedSince(existing, watchedMovie.lastWatchedAt)) {
+                            seen.add(existing.copy(watched = true))
                         }
                     }
                 }
+                if (seen.isNotEmpty()) dao.upsertHistoryItems(seen.toList())
 
                 // Get all watched shows from Trakt
                 val showsResponse = traktSyncApi.getWatchedShows()
                 if (!showsResponse.isSuccessful) {
                     Log.w(TAG, "Failed to fetch watched shows for next-up: ${showsResponse.code()}")
-                    return@withContext
+                    return@withContext false
                 }
-                val watchedShows = showsResponse.body() ?: return@withContext
+                val watchedShows = showsResponse.body() ?: return@withContext false
 
                 val traktWatchedEpisodeIds = mutableSetOf<String>()
                 var updated = 0
@@ -665,13 +674,14 @@ class TraktSyncManager @Inject constructor(
                     } ?: ids.first()
 
                     // Create watched history entries for episodes marked watched on Trakt
+                    seen.clear()
                     show.seasons?.forEach { season ->
                         season.episodes?.forEach { ep ->
                             val playbackId = "$imdbId:${season.number}:${ep.number}"
                             ids.forEach { traktWatchedEpisodeIds.add("$it:${season.number}:${ep.number}") }
                             val existing = dao.getHistoryItem(playbackId)
                             if (existing == null) {
-                                dao.upsertHistory(
+                                seen.add(
                                     WatchHistoryEntity(
                                         id = playbackId,
                                         title = "S${season.number}:E${ep.number} - $showTitle",
@@ -684,16 +694,21 @@ class TraktSyncManager @Inject constructor(
                                         scrobbled = true
                                     )
                                 )
-                            } else if (!existing.watched) {
-                                dao.upsertHistory(existing.copy(watched = true))
+                            } else if (watchedSince(existing, ep.lastWatchedAt)) {
+                                seen.add(existing.copy(watched = true))
                             }
                         }
                     }
+                    if (seen.isNotEmpty()) dao.upsertHistoryItems(seen.toList())
 
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val asked = progressAsked[traktSlug]
+                    if (asked != null && asked.first == show.lastWatchedAt && now - asked.second < PROGRESS_FRESH_MS) continue
                     try {
                         val progressResponse = traktSyncApi.getShowProgress(traktSlug)
                         if (!progressResponse.isSuccessful) continue
                         val progress = progressResponse.body() ?: continue
+                        progressAsked[traktSlug] = show.lastWatchedAt to now
 
                         val nextEp = progress.nextEpisode
                         val existing = dao.getSeriesNextUp(imdbId)
@@ -757,11 +772,19 @@ class TraktSyncManager @Inject constructor(
                 }
 
                 Log.i(TAG, "Series next-up sync: updated $updated shows")
+                moviesResponse.isSuccessful
             } catch (e: Exception) {
                 Log.e(TAG, "Series next-up sync failed", e)
+                false
             }
         }
-    }
+
+    /**
+     * Whether a title half-seen here was seen to its end elsewhere after that. (One seen before, on
+     * Trakt since years, and watched again now is not: its place was lost at every start.)
+     */
+    private fun watchedSince(here: WatchHistoryEntity, lastWatchedAt: String?): Boolean =
+        !here.watched && parseIsoTimestamp(lastWatchedAt) > here.lastWatched
 
     /** Mark IDs as pending deletion so the sync poll doesn't re-add them. */
     fun markPendingDelete(ids: List<String>) {
@@ -784,6 +807,9 @@ class TraktSyncManager @Inject constructor(
         lastWatchlistActivity = null
         lastPlaybackActivity = null
         lastWatchedActivity = null
+        progressAsked.clear()
+        // (what one profile's Trakt was sent says nothing of another's)
+        listSent.clear()
     }
 
     // ── Internal ──
@@ -802,7 +828,8 @@ class TraktSyncManager @Inject constructor(
                 Log.w(TAG, "Trakt watchlist fetch failed on page $page: ${response.code()}")
                 return null // Fail entirely — never return partial data
             }
-            val items = response.body() ?: break
+            // (an answer without a list is no empty list: read as one, it emptied the list here)
+            val items = response.body() ?: return null
             if (items.isEmpty()) break
             allItems.addAll(items)
             if (items.size < 100) break
@@ -812,7 +839,8 @@ class TraktSyncManager @Inject constructor(
         return allItems
     }
 
-    private suspend fun pushToTrakt(items: List<WatchlistEntity>) {
+    /** Whether Trakt took them. */
+    private suspend fun pushToTrakt(items: List<WatchlistEntity>): Boolean {
         val movies = items.filter { it.type == "movie" }
             .map { TraktSyncItem(ids = TraktIds(imdb = it.id)) }
         val shows = items.filter { it.type == "series" }
@@ -824,13 +852,13 @@ class TraktSyncManager @Inject constructor(
         )
 
         Log.d(TAG, "pushToTrakt: movies=${movies.size}, shows=${shows.size}")
-        if (movies.isNotEmpty() || shows.isNotEmpty()) {
-            val response = traktSyncApi.addToWatchlist(body)
-            Log.d(TAG, "pushToTrakt response: ${response.code()}")
-            if (!response.isSuccessful) {
-                Log.w(TAG, "Trakt watchlist push failed: ${response.code()} - ${response.errorBody()?.string()}")
-            }
+        if (movies.isEmpty() && shows.isEmpty()) return true
+        val response = traktSyncApi.addToWatchlist(body)
+        Log.d(TAG, "pushToTrakt response: ${response.code()}")
+        if (!response.isSuccessful) {
+            Log.w(TAG, "Trakt watchlist push failed: ${response.code()} - ${response.errorBody()?.string()}")
         }
+        return response.isSuccessful
     }
 
     /**
@@ -944,6 +972,8 @@ class TraktSyncManager @Inject constructor(
                 else -> continue
             }
 
+            // (added here a moment ago: its own title and poster stay)
+            if (dao.isInWatchlist(id)) continue
             dao.addToWatchlist(
                 WatchlistEntity(
                     id = id,

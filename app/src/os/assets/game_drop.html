@@ -11,7 +11,7 @@
 :root {
   --night: #050a1a; --deep: #0b1a33; --glass: rgba(14, 30, 58, 0.62); --rim: rgba(255, 255, 255, 0.16);
   --text: #f2f7ff; --soft: rgba(242, 247, 255, 0.7); --faint: rgba(242, 247, 255, 0.5);
-  --cyan: #39c4ff; --good: #86ff6a; --warm: #ffb86b;
+  --cyan: #39c4ff; --good: #39c4ff; --warm: #ffb86b;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html { background: var(--night); }
@@ -57,6 +57,9 @@ input[type=file] { display: none; }
 .row .state { font-size: 13px; color: var(--faint); text-align: right; white-space: nowrap; }
 .row .state.ok { color: var(--good); }
 .row .state.no { color: var(--warm); }
+.row .ask { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; margin-top: 2px; }
+.row .ask select { flex: 1; min-width: 0; font: inherit; font-size: 14px; color: var(--text); background: rgba(255, 255, 255, 0.1); border: 0; box-shadow: inset 0 0 0 1px var(--rim); border-radius: 12px; padding: 9px 12px; }
+.row .ask .btn { padding: 9px 16px; }
 .row .bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .row .bar i { display: block; height: 100%; width: 0; background: var(--cyan); transition: width .2s linear; }
 .pill { display: inline-block; font-size: 11px; letter-spacing: 1px; padding: 2px 8px; border-radius: 999px; background: rgba(57, 196, 255, 0.18); color: var(--cyan); margin-left: 8px; }
@@ -82,7 +85,7 @@ input[type=file] { display: none; }
   <p class="lead">Drop game files or a whole folder here. Each one goes to its console on the TV, with its box art, ready in Games.</p>
   <div class="drop" id="drop">
     <div class="big">Drop games here</div>
-    <div class="small">ROMs, discs (.cue with its .bin, .chd, .iso) and zips. Start-up files like a PlayStation BIOS go where they belong.</div>
+    <div class="small">ROMs, discs (.cue with its .bin, .chd, .iso), .zip and .7z. Start-up files like a PlayStation BIOS go where they belong.</div>
     <div class="buttons">
       <button class="btn primary" id="pickFiles">Choose files</button>
       <button class="btn" id="pickFolder">Choose a folder</button>
@@ -101,6 +104,9 @@ const BASE = "{{BASE}}";
 const ENDINGS = "{{ENDINGS}}".split(",");
 const BIOS = /^(scph\d+[a-z]?|psxonpsp660|ps1_rom|gba_bios|gb_bios|gbc_bios|sgb_bios|disksys|bios7|bios9|firmware|syscard\d|neogeo|bios_cd_[eju]|dc_boot|dc_flash)\.(bin|rom|zip)$/i;
 const queue = [];
+// (seconds between tries when the TV is lost half way through a file: Wi-Fi gone, the phone's
+// screen dark. The TV keeps what came, and the file goes on from there, not from its start)
+const TRIES = [2, 4, 8, 15, 30, 30, 60];
 let sending = false, sent = 0, refused = 0, already = 0;
 
 function size(n) {
@@ -112,9 +118,13 @@ function wanted(f) {
   const n = f.name.toLowerCase();
   if (n.startsWith(".")) return false;
   if (BIOS.test(f.name)) return true;
-  return ENDINGS.some(e => n.endsWith("." + e));
+  // (the TV says each ending with its dot, ".sfc": matched as said, so "x.sfc" is a game and
+  // "xsfc" isn't. Round 3 put a second dot before it, and the page then took no game at all)
+  return ENDINGS.some(e => e && n.endsWith(e.startsWith(".") ? e : "." + e));
 }
-function packed(f) { return /\.(7z|rar)$/i.test(f.name); }
+// (a .rar can't be opened by the TV's games; a .7z can, once its console is said)
+function packed(f) { return /\.rar$/i.test(f.name); }
+function pathOf(f) { return f.neonPath || f.webkitRelativePath || ""; }
 function add(files) {
   let skipped = 0, sealed = 0;
   for (const f of files) {
@@ -126,9 +136,9 @@ function add(files) {
     document.getElementById("list").appendChild(row);
     queue.push({ f, row });
   }
-  // (a .7z or .rar can't be looked into here: it says how to send it rather than "not a game")
+  // (a .rar can't be looked into here: it says how to send it rather than "not a game")
   const notes = [];
-  if (sealed) notes.push(sealed + (sealed === 1 ? " is packed as .7z or .rar: unpack it, or send it as a .zip" : " are packed as .7z or .rar: unpack them, or send them as .zip"));
+  if (sealed) notes.push(sealed + (sealed === 1 ? " is packed as .rar: unpack it, or send it as a .zip or .7z" : " are packed as .rar: unpack them, or send them as .zip or .7z"));
   if (skipped) notes.push(skipped + (skipped === 1 ? " file isn't a game and was left out" : " files aren't games and were left out"));
   if (notes.length) say(notes.join(" · "));
   next();
@@ -146,10 +156,11 @@ function next() {
   }
   sending = true;
   const { f, row } = item;
+  if (item.console) f.neonConsole = item.console;
   const state = row.querySelector(".state"), bar = row.querySelector(".bar i");
   // (one of the same name and size already on the TV isn't sent again)
   state.textContent = "Checking";
-  fetch(BASE + "/have?name=" + encodeURIComponent(f.name) + "&size=" + f.size, { cache: "no-store" })
+  fetch(haveUrl(f), { cache: "no-store" })
     .then(r => r.json())
     .then(r => {
       if (r.have) {
@@ -165,19 +176,91 @@ function next() {
         already++;
         sending = false;
         next();
-      } else upload(f, row, state, bar);
+      } else if (r.packed && !r.said && !item.console) {
+        // (a .7z whose folder says no console: asked on its row, the others go on meanwhile)
+        ask(item, r.consoles || []);
+        sending = false;
+        next();
+      } else upload(f, row, state, bar, r.from || 0, 0);
     })
-    .catch(() => upload(f, row, state, bar));
+    .catch(() => upload(f, row, state, bar, 0, 0));
 }
-function upload(f, row, state, bar) {
+function haveUrl(f) { return BASE + "/have?name=" + encodeURIComponent(f.name) + "&size=" + f.size + "&path=" + encodeURIComponent(pathOf(f)); }
+// A .7z's console, chosen on its row: it then joins the queue again
+function ask(item, consoles) {
+  const { row } = item;
+  const state = row.querySelector(".state");
+  state.className = "state";
+  state.textContent = "Which console?";
+  const box = document.createElement("div");
+  box.className = "ask";
+  const pick = document.createElement("select");
+  pick.innerHTML = '<option value="">Choose its console</option>';
+  for (const c of consoles) {
+    const o = document.createElement("option");
+    o.value = c; o.textContent = c;
+    pick.appendChild(o);
+  }
+  const go = document.createElement("button");
+  go.className = "btn primary";
+  go.textContent = "Send";
+  go.disabled = true;
+  pick.onchange = () => { go.disabled = !pick.value; };
+  go.onclick = () => {
+    if (!pick.value) return;
+    item.console = pick.value;
+    box.remove();
+    state.textContent = "Waiting";
+    queue.push(item);
+    next();
+  };
+  box.append(pick, go);
+  row.insertBefore(box, row.querySelector(".bar"));
+}
+function upload(f, row, state, bar, from, tries) {
   const xhr = new XMLHttpRequest();
   xhr.open("POST", BASE + "/game");
   xhr.setRequestHeader("x-name", encodeURIComponent(f.name));
+  if (pathOf(f)) xhr.setRequestHeader("x-path", encodeURIComponent(pathOf(f)));
+  if (f.neonConsole) xhr.setRequestHeader("x-console", encodeURIComponent(f.neonConsole));
+  if (from > 0) {
+    xhr.setRequestHeader("x-from", String(from));
+    xhr.setRequestHeader("x-total", String(f.size));
+  }
+  let reached = from, moved = false;
   xhr.upload.onprogress = e => {
     if (!e.lengthComputable) return;
-    const p = Math.round(100 * e.loaded / e.total);
+    reached = from + e.loaded;
+    if (e.loaded > 4 * 1024 * 1024) moved = true;
+    const p = Math.floor(100 * reached / f.size);
     bar.style.width = p + "%";
-    state.textContent = p + "% of " + size(e.total);
+    state.textContent = (from > 0 ? "Going on · " : "") + p + "% of " + size(f.size);
+  };
+  // (lost half way: after a wait, the TV is asked where the file stands, and it goes on from
+  // there; tries start again once a try has moved the file on)
+  const retry = why => {
+    const n = moved ? 0 : tries;
+    if (n >= TRIES.length) {
+      const p = Math.floor(100 * reached / f.size);
+      done(false, why + (p > 0 && p < 100 ? " · drop it again to go on from " + p + "%" : ""));
+      return;
+    }
+    state.className = "state";
+    let left = TRIES[n];
+    const tick = () => {
+      if (left > 0) {
+        state.textContent = "Lost the TV · trying again in " + left + " s";
+        left--;
+        setTimeout(tick, 1000);
+        return;
+      }
+      state.textContent = "Finding the TV";
+      fetch(haveUrl(f), { cache: "no-store" }).then(r => r.json()).then(r => {
+        if (r.have) done(true, "On the TV", r.console);
+        else upload(f, row, state, bar, r.from || 0, n + 1);
+      }).catch(() => { moved = false; tries = n + 1; retry(why); });
+    };
+    tick();
   };
   const done = (ok, text, consoleName) => {
     state.className = "state " + (ok ? "ok" : "no");
@@ -197,11 +280,12 @@ function upload(f, row, state, bar) {
     let r = {};
     try { r = JSON.parse(xhr.responseText); } catch (e) {}
     if (xhr.status === 200 && r.ok) done(true, "On the TV", r.console);
+    else if (xhr.status === 200 && r.again) retry(r.problem || "It stopped arriving");
     else done(false, r.problem || xhr.responseText || "Couldn't be added");
   };
-  xhr.onerror = () => done(false, "The TV couldn't be reached");
-  state.textContent = "Sending";
-  xhr.send(f);
+  xhr.onerror = () => retry("The TV couldn't be reached");
+  state.textContent = from > 0 ? "Going on from " + Math.floor(100 * from / f.size) + "%" : "Sending";
+  xhr.send(from > 0 ? f.slice(from) : f);
 }
 // The TV's captures and clips, each kept on this phone or computer with a tap
 function when(ms) {
@@ -252,7 +336,8 @@ drop.addEventListener("drop", async e => {
   const items = e.dataTransfer.items;
   const out = [];
   const walk = entry => new Promise(res => {
-    if (entry.isFile) entry.file(f => { out.push(f); res(); }, () => res());
+    // (its place in what was dropped kept, "snes/Mario.7z": a .7z's folder says its console)
+    if (entry.isFile) entry.file(f => { f.neonPath = entry.fullPath; out.push(f); res(); }, () => res());
     else if (entry.isDirectory) {
       const reader = entry.createReader();
       const all = [];

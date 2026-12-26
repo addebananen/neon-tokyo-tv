@@ -110,6 +110,7 @@ fun HomeProfilesDialog(
     val direct = startOn != null || adding
     var editing by remember { mutableStateOf(if (adding) profiles.add("Profile ${profiles.profiles.value.size + 1}", HomeStyle.BASE).id else startOn) }
     fun doneEditing() { if (direct) onDismiss() else editing = null }
+    val context = LocalContext.current
     val look = LocalHomeLook.current
     // Neon Tokyo OS: Home blurs into light behind the picker, as behind Settings (round 27: Home
     // dimmed to near black here read as the grey-black wash every other sheet has left behind)
@@ -153,6 +154,7 @@ fun HomeProfilesDialog(
                         look = look,
                         onPick = {
                             profiles.select(it.id)
+                            OsDayNight.follow(context)
                             onDismiss()
                         },
                         // Neon Tokyo OS: a profile is changed on its own page in Settings (round t1)
@@ -198,11 +200,17 @@ private fun ProfileList(
     FocusOnceShown(first) { landed }
     // (as the box wakes the sheet can come while the wake still has the screen: round t1 found no
     // face in focus, so the OS keeps asking for a few seconds more until one has it)
+    // (round t4: on the slow 4K emulator the sheet's window had the focus only after those few
+    // seconds, and the faces then stood with none in focus; so the OS asks whenever the window
+    // has the focus and no face does yet, for as long as the sheet is up, at most half a minute)
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current
+    // (for the CI, which shoots the sheet once a face has the focus)
+    if (OsPicker) LaunchedEffect(landed) { if (landed) android.util.Log.i("HomeProfiles", "face in focus") }
     if (OsPicker) LaunchedEffect(Unit) {
-        repeat(40) {
+        repeat(200) {
             kotlinx.coroutines.delay(150)
             if (landed) return@LaunchedEffect
-            runCatching { first.requestFocus() }
+            if (window.isWindowFocused) runCatching { first.requestFocus() }
         }
     }
     Column(
@@ -215,7 +223,8 @@ private fun ProfileList(
         if (OsPicker) BasicText("Who\u2019s watching?", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White))
         else PanelTitle("Who's home?", look)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(if (OsPicker) 40.dp else 18.dp),
+            // (six across fit only closer together: at 40 dp the last one was squeezed to nothing)
+            horizontalArrangement = Arrangement.spacedBy(if (!OsPicker) 18.dp else if (list.size >= 5) 16.dp else 40.dp),
             modifier = Modifier.onFocusChanged { if (it.hasFocus) landed = true }
         ) {
             list.forEach { profile ->
@@ -240,7 +249,7 @@ private fun ProfileList(
     }
 }
 
-private const val MaxProfiles = 6
+internal const val MaxProfiles = 6
 
 /** Neon Tokyo OS draws the picker as tvOS does: full screen, big faces, no rings or hints. */
 private val OsPicker get() = com.lumera.app.os.NeonOs.active
@@ -346,7 +355,9 @@ private fun ProfileCard(
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
                             )
                         }
-                        .graphicsLayer { alpha = 0.7f + 0.3f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
+                        // (the faces not in focus step back to 0.84, not 0.7: round t4 read their initials as
+                        // grey, under 3:1 on Sara's red)
+                        .graphicsLayer { alpha = 0.84f + 0.16f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
                     else Modifier
                 ),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
@@ -438,7 +449,7 @@ fun ProfileFace(profile: HomeProfile, modifier: Modifier = Modifier, letterSize:
         } else {
             BasicText(
                 profile.name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "\u2022",
-                style = if (os) TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = letterSize, color = Color.White)
+                style = if (os) TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.SemiBold, fontSize = letterSize, color = Color.White)
                 else TextStyle(fontFamily = look.font, fontWeight = look.weight, fontStyle = look.fontStyle, fontSize = letterSize, color = look.text)
             )
         }

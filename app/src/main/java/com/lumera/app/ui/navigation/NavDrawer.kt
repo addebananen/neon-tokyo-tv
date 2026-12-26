@@ -174,6 +174,13 @@ fun NavDrawer(
         com.lumera.app.ui.components.NoiseOverlay(modifier = Modifier.zIndex(1.6f))
 
         // LAYER 4: Interactive Drawer
+        // (Neon Tokyo OS: under a menu over the page the rail goes back with the page, so the menu
+        // is the one lit thing: it stood at full white beside the dimmed page, whole-OS round 55)
+        val railBack by animateFloatAsState(
+            targetValue = if (com.lumera.app.os.NeonOs.active && OsRailDim.depth.intValue > 0) 0.28f else 1f,
+            label = "RailBack",
+            animationSpec = tween(220)
+        )
         Box(
             modifier = Modifier
                 .animatedWidth(width)
@@ -181,7 +188,7 @@ fun NavDrawer(
                 .zIndex(2f)
                 // (hidden: the page stands alone; the menu stays composed, so its requesters
                 // never throw, but isn't drawn, and the page doesn't send the focus to it)
-                .graphicsLayer { alpha = if (hidden) 0f else 1f }
+                .graphicsLayer { alpha = if (hidden) 0f else railBack }
                 .onFocusChanged { isMenuFocused = it.hasFocus }
                 .padding(top = 30.dp, bottom = 30.dp)
         ) {
@@ -317,6 +324,9 @@ fun SidebarItem(
             // barely lighter than the rail on Ice, Ember and Sakura, critic film round 19)
             glass && showIndicator && !isDrawerActive && com.lumera.app.os.NeonOs.active -> androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.45f)
             showIndicator -> Color.White
+            // (OS: a third of the way to white from the look's muted ink: on Midnight and Ice the
+            // grey icons sank into the rail, critic film round 29)
+            com.lumera.app.os.NeonOs.active -> androidx.compose.ui.graphics.lerp(LocalTextMuted.current, Color.White, 0.35f)
             else -> LocalTextMuted.current
         },
         label = "contentColor"
@@ -360,6 +370,7 @@ fun SidebarItem(
         // widens with the menu
         val osNarrow = glass && com.lumera.app.os.NeonOs.active
         val wide by animateFloatAsState(if (isMenuExpanded || !osNarrow) 1f else 0f, tween(300), label = "capsuleWide")
+        val railIn = if (osNarrow) 10.dp else 0.dp
         Surface(
             onClick = { onNavigate(screen) },
             modifier = Modifier
@@ -373,7 +384,9 @@ fun SidebarItem(
                         layout(w, placeable.height) { placeable.place(0, 0) }
                     } else Modifier.fillMaxWidth()
                 )
-                .padding(horizontal = inset, vertical = if (glass) 3.dp else 0.dp)
+                // (the open menu's capsule further in, inside title-safe: lifted on focus it began
+                // 6 px from the screen's edge; the icon keeps its place, critic film round 29)
+                .padding(start = inset + railIn * wide, end = inset, top = if (glass) 3.dp else 0.dp, bottom = if (glass) 3.dp else 0.dp)
                 .onFocusChanged { isFocused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(if (glass) CircleShape else RoundedCornerShape(12.dp)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) Glass.LIFT_SMALL else 1.0f),
@@ -382,7 +395,7 @@ fun SidebarItem(
                 // always says where you are, focus or not
                 // (22 % white, a breath of the look's colour: on the light looks the look-tinted
                 // capsule vanished into the page, critic film round 5)
-                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.15f).copy(alpha = 0.28f) else Color.Transparent,
+                containerColor = if (glass && isSelected && com.lumera.app.os.NeonOs.active) androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.4f).copy(alpha = 0.3f) else Color.Transparent,
                 focusedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 pressedContainerColor = if (glass) Glass.PaneFocused else Color.Transparent,
                 contentColor = contentColor,
@@ -399,7 +412,7 @@ fun SidebarItem(
                     contentDescription = displayText,
                     tint = contentColor,
                     modifier = Modifier
-                        .padding(start = iconStartPadding - inset)
+                        .padding(start = (iconStartPadding - inset - railIn * wide).coerceAtLeast(0.dp))
                         .size(screen.iconSize)
                 )
 
@@ -608,6 +621,23 @@ fun ProfileAvatarItem(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Neon Tokyo OS: how many menus stand over the page now (the title menu, a choice sheet); while
+ * any does, the rail dims with the page under it.
+ */
+object OsRailDim {
+    val depth = androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** Holds the rail dimmed while the calling menu is on screen. */
+    @Composable
+    fun While() {
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            depth.intValue++
+            onDispose { depth.intValue = (depth.intValue - 1).coerceAtLeast(0) }
         }
     }
 }

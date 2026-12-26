@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit
  */
 object GameUsb {
     private const val TAG = "GameUsb"
+    private const val NOT_READ = "Couldn't be read"
 
     /** CI: a stick stand-in (the emulator has no USB). */
     @Volatile var demo = false
@@ -122,7 +123,8 @@ object GameUsb {
                         if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
                             if (depth < DEEP && !skipFolder(name)) folders.add(child to depth + 1)
                         } else if (wanted(name)) {
-                            out += Found(name, c.getLong(3), uri = DocumentsContract.buildDocumentUriUsingTree(tree, child))
+                            // (the stick's own path, "roms/snes/Mario.7z", in the document's id: a .7z's folder says its console)
+                            out += Found(name, c.getLong(3), uri = DocumentsContract.buildDocumentUriUsingTree(tree, child), path = child.substringAfter(':', "").ifBlank { null })
                         }
                     }
                 }
@@ -136,11 +138,29 @@ object GameUsb {
 
     /** The games on every stick, listed as root in one call. Null without root. */
     fun scanAsRoot(): List<Found>? {
-        val script = "for d in /mnt/media_rw/*; do [ -d \"\$d\" ] && find \"\$d\" -maxdepth ${DEEP + 1} -type f 2>/dev/null; done" +
-            " | while IFS= read -r f; do s=\$(stat -c %s \"\$f\" 2>/dev/null) && echo \"\$s|\$f\"; done; echo end"
-        val text = RootShell.run(script, timeoutMs = 20_000) ?: return null
+        val list = listScript("/mnt/media_rw")
+        // (in the box's own mount space, where the sticks are: root in the app's own may see an
+        // empty /mnt/media_rw, Magisk's default; function critic 7)
+        val script = "${IN_GLOBAL}l=${RootShell.quote(list)}; if [ -n \"\$g\" ]; then nsenter -t 1 -m -- sh -c \"\$l\"; else sh -c \"\$l\"; fi; echo end"
+        val text = RootShell.run(script, timeoutMs = 120_000) ?: return null
         return parseRootList(text).also { Log.i(TAG, "scan as root: ${it.size} found") }
     }
+
+    /**
+     * The shell's list of what may be games on every stick in [root], "size|path" a line. Only the
+     * folders and endings that count, and their sizes asked for many at a time: one process for
+     * every file on a disk of photos took longer than the box waited, and it "couldn't open it"
+     * (the speed critic, round 17).
+     */
+    internal fun listScript(root: String): String {
+        val skipped = (listOf(".*") + SKIPPED).joinToString(" -o ") { "-iname '$it'" }
+        val games = (GameDrop.ENDINGS + "rom").distinct().joinToString(" -o ") { "-iname '*.$it'" }
+        return "for d in $root/*; do [ -d \"\$d\" ] && " +
+            "find \"\$d\" -maxdepth ${DEEP + 1} \\( $skipped \\) -prune -o -type f \\( $games \\) -exec stat -c '%s|%n' {} + 2>/dev/null; done"
+    }
+
+    /** Sets g when root can step into the box's own mount space (init's), else leaves it empty. */
+    private const val IN_GLOBAL = "g=; nsenter -t 1 -m -- true 2>/dev/null && g=1; "
 
     /** "size|/mnt/media_rw/<stick>/path" lines, as [scanAsRoot]'s script writes them. */
     internal fun parseRootList(text: String): List<Found> = text.lineSequence().mapNotNull { line ->
@@ -178,7 +198,10 @@ object GameUsb {
                 rows[at] = change(rows[at])
                 changed(rows.toList())
             }
-            val k = GameDrop.keep(context, f.name, f.bytes, input, progress = { got -> row { it.copy(got = got) } }, why = { problem = it })
+            val k = runCatching {
+                GameDrop.keep(context, f.name, f.bytes, input, progress = { got -> row { it.copy(got = got) } }, why = { problem = it },
+                    console = ConsoleFolders.folderIn(f.path))
+            }.getOrElse { e -> Log.w(TAG, "read ${f.name}: ${e.message}"); problem = NOT_READ; null }
             if (k != null) {
                 kept++
                 row { it.copy(got = f.bytes, console = k.kind.folder, done = true) }
@@ -196,42 +219,66 @@ object GameUsb {
         return kept to already
     }
 
-    /** Reads [files] as root in ONE call: each as its size on a line, then its bytes. */
+    /**
+     * Reads [files] as root, all in one call for as long as each comes whole. One that stops half
+     * way (a bad spot on the stick) leaves the stream out of step: what is left is asked for in a
+     * call of its own, where before the bytes of the next games filled up the broken one, and it
+     * was kept as whole (the speed critic, round 18).
+     */
     private fun readAsRoot(files: List<Found>, each: (Found, InputStream) -> Unit) {
         if (!RootShell.possible) return
-        val p = runCatching { ProcessBuilder("su").start() }.getOrNull() ?: return
+        var from = 0
+        while (from < files.size) {
+            val through = readOnce(files.subList(from, files.size), each)
+            if (through == 0) return
+            from += through
+            if (from < files.size) Log.i(TAG, "${files[from - 1].name} stopped half way: ${files.size - from} more asked for again")
+        }
+    }
+
+    /** One call's worth of [readAsRoot]: each as its size on a line, its bytes, then a mark; how many it got through. */
+    private fun readOnce(files: List<Found>, each: (Found, InputStream) -> Unit): Int {
+        val mark = "\n" + java.util.UUID.randomUUID() + "\n"
+        val p = runCatching { ProcessBuilder("su").start() }.getOrNull() ?: return 0
         Thread {
             runCatching {
                 p.outputStream.bufferedWriter().use { w ->
+                    // (the rest read in the box's own mount space, where the sticks are)
+                    w.write("command -v nsenter >/dev/null && nsenter -t 1 -m -- true 2>/dev/null && exec nsenter -t 1 -m -- sh\n")
                     files.forEach { f ->
                         val q = RootShell.quote(f.path!!)
-                        w.write("s=\$(stat -c %s $q 2>/dev/null) || s=0; echo \"\$s\"; [ \"\$s\" -gt 0 ] && cat $q 2>/dev/null\n")
+                        w.write("s=\$(stat -c %s $q 2>/dev/null) || s=0; echo \"\$s\"; [ \"\$s\" -gt 0 ] && cat $q 2>/dev/null; echo; echo ${mark.trim()}\n")
                     }
                     w.write("exit\n")
                 }
             }
         }.apply { isDaemon = true; start() }
         var i = 0
-        runCatching {
-            frames(BufferedInputStream(p.inputStream, 256 * 1024)) { size, body ->
+        val whole = runCatching {
+            frames(BufferedInputStream(p.inputStream, 256 * 1024), mark) { size, body ->
                 val f = files.getOrNull(i++) ?: return@frames
                 if (size > 0) each(f.copy(bytes = size), body)
             }
-        }.onFailure { Log.w(TAG, "read as root: ${it.message}") }
-        runCatching { if (!p.waitFor(5, TimeUnit.SECONDS)) p.destroy() }
+        }.onFailure { Log.w(TAG, "read as root: ${it.message}") }.isSuccess
+        // (out of step, the rest of it is of no use: ended, not waited out)
+        runCatching { if (!whole || !p.waitFor(5, TimeUnit.SECONDS)) p.destroy() }
+        return i
     }
 
     /**
-     * The frames of a stream written as "size\n" then that many bytes, one after another: [each]
-     * gets every one's body, and whatever it leaves unread is passed over before the next.
+     * The frames of a stream written as "size\n", that many bytes and [mark], one after another:
+     * [each] gets every one's body, and whatever it leaves unread is passed over before the next.
+     * A body that ended early has no [mark] where it should be: reading its last bytes throws, and
+     * so does this, for nothing after it can be told apart.
      */
-    internal fun frames(input: InputStream, each: (Long, InputStream) -> Unit) {
+    internal fun frames(input: InputStream, mark: String, each: (Long, InputStream) -> Unit) {
         while (true) {
             val line = readLine(input) ?: return
             val size = line.trim().toLongOrNull() ?: return
-            val body = Bounded(input, size)
+            val body = Bounded(input, size, mark.toByteArray())
             each(size, body)
             body.drain()
+            if (body.broken) throw java.io.IOException("the file ended early")
         }
     }
 
@@ -246,25 +293,43 @@ object GameUsb {
         }
     }
 
-    /** [left] bytes of [input] and no more; closing it leaves [input] open for the next file. */
-    internal class Bounded(private val input: InputStream, private var left: Long) : InputStream() {
+    /**
+     * [left] bytes of [input] and no more, with [mark] right after them; closing it leaves [input]
+     * open for the next file. Without the mark there the bytes were not all this file's: reading
+     * the last of them throws, and it is [broken] from then on.
+     */
+    internal class Bounded(private val input: InputStream, private var left: Long, private val mark: ByteArray) : InputStream() {
+        var broken = false
+            private set
+        private var checked = false
+
         override fun read(): Int {
-            if (left <= 0) return -1
-            val b = input.read()
-            if (b >= 0) left--
-            return b
+            val one = ByteArray(1)
+            return if (read(one, 0, 1) < 1) -1 else one[0].toInt() and 0xff
         }
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
-            if (left <= 0) return -1
+            if (broken) throw java.io.IOException("the file ended early")
+            if (left <= 0) { check(); return -1 }
             val n = input.read(b, off, minOf(len.toLong(), left).toInt())
             if (n > 0) left -= n
+            if (n < 0 || left == 0L) check(ended = n < 0)
             return n
         }
 
+        private fun check(ended: Boolean = false) {
+            if (checked) return
+            checked = true
+            if (!ended && mark.all { it.toInt() and 0xff == input.read() }) return
+            broken = true
+            throw java.io.IOException("the file ended early")
+        }
+
+        /** What nobody read is passed over, the mark too. */
         fun drain() {
+            if (broken) return
             val buffer = ByteArray(64 * 1024)
-            while (left > 0) if (read(buffer, 0, buffer.size) < 0) break
+            runCatching { while (read(buffer, 0, buffer.size) >= 0) Unit }
         }
 
         override fun close() {}

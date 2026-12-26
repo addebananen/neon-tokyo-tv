@@ -124,9 +124,38 @@ private class StillTaker(val width: Int, val height: Int) {
     var heldMs = 0L
         private set
 
+    // The surface's own renderer is made by its first lock, and made and ended with a wait for the
+    // RenderThread each time: done on a thread of its own, with one empty frame, so the main
+    // thread never waits on it (the games thread's run 51354669153: main held 6.2 s in
+    // nCreateProxy as a sheet settled, and the sheet's close was drawn that much late)
+    private val warmed = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    init {
+        stillWork.execute {
+            runCatching {
+                val surface = reader.surface
+                val canvas = surface.lockHardwareCanvas()
+                try {
+                    canvas.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR)
+                } finally {
+                    surface.unlockCanvasAndPost(canvas)
+                }
+                // (its empty picture taken out of the reader, so a still never comes out empty)
+                val until = android.os.SystemClock.uptimeMillis() + 5_000L
+                while (android.os.SystemClock.uptimeMillis() < until) {
+                    val got = runCatching { reader.acquireLatestImage() }.getOrNull()
+                    if (got != null) { got.close(); break }
+                    Thread.sleep(16)
+                }
+            }
+            warmed.complete(Unit)
+        }
+    }
+
     suspend fun take(layer: GraphicsLayer, density: Density, dir: LayoutDirection): ImageBitmap? {
         shown?.close()
         shown = null
+        withTimeoutOrNull(10_000L) { warmed.await() } ?: return null
         val image = withTimeoutOrNull(5_000L) {
             suspendCancellableCoroutine<android.media.Image?> { cont ->
                 reader.setOnImageAvailableListener({ r ->
@@ -162,8 +191,15 @@ private class StillTaker(val width: Int, val height: Int) {
         reader.setOnImageAvailableListener(null, null)
         shown?.close()
         shown = null
-        reader.close()
+        // (after its warm-up, on the same thread: ending the surface's renderer waits for the
+        // RenderThread too)
+        stillWork.execute { runCatching { reader.close() } }
     }
+}
+
+/** The still taker's own thread: its surface's renderer made and ended there, never on main. */
+private val stillWork by lazy {
+    java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "veil-still").apply { isDaemon = true } }
 }
 
 /** How long a still's surface is kept after the last sheet over Home has gone. */
@@ -231,6 +267,10 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                     return@collectLatest
                 }
                 delay(StillAfterMs)
+                // (the OS's own still, never the old one drawn on main: Home stays live when the
+                // taker can't, tried again a few times, the speed critic, round 8)
+                val own = com.lumera.app.os.NeonOs.active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                var misses = 0
                 while (true) {
                     // Home blurred live for a frame or two first: only then is the quarter in the
                     // window's own drawing and brought up to date, so the still is of Home as it is
@@ -243,7 +283,7 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                     val t0 = android.os.SystemClock.uptimeMillis()
                     var mainMs = -1L
                     val q = quarter.size
-                    val took = if (com.lumera.app.os.NeonOs.active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && q.width > 0 && q.height > 0) {
+                    val took = if (own && q.width > 0 && q.height > 0) {
                         val t = (taker[0] as? StillTaker)?.takeIf { it.width == q.width && it.height == q.height }
                             ?: runCatching { StillTaker(q.width, q.height) }.getOrNull()?.also {
                                 (taker[0] as? StillTaker)?.close()
@@ -251,7 +291,13 @@ internal fun Modifier.homeVeil(amount: () -> Float, radius: Dp = 44.dp): Modifie
                             }
                         t?.let { taking -> runCatching { taking.take(quarter, density, dir) }.getOrNull()?.also { mainMs = taking.heldMs } }
                     } else null
-                    (took ?: runCatching { quarter.toImageBitmap() }.getOrNull())?.let {
+                    if (own && took == null && misses < 3) {
+                        misses++
+                        android.util.Log.w("HomeVeil", "still not taken ($misses), Home stays live")
+                        delay(2_000L)
+                        continue
+                    }
+                    (if (own) took else runCatching { quarter.toImageBitmap() }.getOrNull())?.let {
                         still.value = it
                         // (the first few said, for the CI: are stills taken, how long they take,
                         // and how long the main thread waited for one)

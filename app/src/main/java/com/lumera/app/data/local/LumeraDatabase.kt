@@ -13,6 +13,8 @@ import com.lumera.app.data.model.SeriesNextUpEntity
 import com.lumera.app.data.model.WatchHistoryEntity
 import com.lumera.app.data.model.WatchlistEntity
 
+/** The database's version: one more for each change of its tables (DatabaseModule's migrations). */
+internal const val LUMERA_DB_VERSION = 46
 
 @Database(
     entities = [
@@ -27,7 +29,7 @@ import com.lumera.app.data.model.WatchlistEntity
         SeriesNextUpEntity::class,
         ActiveProfileEntity::class
     ],
-    version = 46
+    version = LUMERA_DB_VERSION
 )
 abstract class LumeraDatabase : RoomDatabase() {
     abstract fun addonDao(): AddonDao

@@ -9,7 +9,12 @@ import java.net.BindException
  */
 class IntegrationServerManager {
 
+    @Volatile
     private var server: IntegrationServer? = null
+
+    // Set once the page is gone, so a server that finishes starting after that stops right away
+    @Volatile
+    private var closed = false
 
     companion object {
         private const val PORT_START = 8080
@@ -21,6 +26,13 @@ class IntegrationServerManager {
      * Returns ServerInfo on success, null on failure.
      */
     suspend fun startServer(
+        onCredentialsReceived: (email: String, password: String) -> Unit
+    ): ServerInfo? {
+        closed = false
+        return start(onCredentialsReceived)
+    }
+
+    private suspend fun start(
         onCredentialsReceived: (email: String, password: String) -> Unit
     ): ServerInfo? = withContext(Dispatchers.IO) {
         val ip = NetworkUtils.getLocalIpAddress()
@@ -36,6 +48,10 @@ class IntegrationServerManager {
                 )
                 integrationServer.start()
                 server = integrationServer
+                if (closed) {
+                    stopServer()
+                    return@withContext null
+                }
                 return@withContext ServerInfo(ip, port)
             } catch (e: BindException) {
                 continue
@@ -52,6 +68,7 @@ class IntegrationServerManager {
      * Stops the running server if any.
      */
     fun stopServer() {
+        closed = true
         server?.stop()
         server = null
     }

@@ -127,8 +127,37 @@ internal object SwitcherRules {
         }
     }
 
-    /** What the card in front says of it: "Playing · <title>" or "Paused · <title>". */
-    fun nowLine(playing: Boolean, title: String): String = (if (playing) "Playing" else "Paused") + " \u00b7 " + title
+    /**
+     * What the card in front says of it: "Playing · <title>" or "Paused · <title>"; in Neon Tokyo
+     * OS ([os]) the title alone, the meter's bars or the pause mark before it saying which (h8:
+     * "Playing" beside the bars said it twice, and Up next had dropped the word).
+     */
+    fun nowLine(playing: Boolean, title: String, os: Boolean = false): String =
+        if (os) title else (if (playing) "Playing" else "Paused") + " \u00b7 " + title
+
+    /**
+     * Where a line too long for its room is cut, [fit] letters being what fits with the "…": back
+     * to the last word's end when one is near (h8: "a walk thro…" cut mid-word), less any stray
+     * punctuation there ("midnight:…").
+     */
+    fun cutAt(text: String, fit: Int): String {
+        val cut = text.take(fit)
+        val space = cut.lastIndexOf(' ')
+        val word = if (fit < text.length && text[fit] != ' ' && space >= fit * 0.6) cut.take(space) else cut
+        return word.trimEnd().trimEnd(':', ',', ';', '\u00b7', '-', '\u2013', '|').trimEnd()
+    }
+
+    /**
+     * Neon Tokyo OS: how long a film or a long video has left, at the end of that line ("28 min
+     * left", "1 h 12 min left"), as tvOS's app switcher and player say it; nothing for a song or
+     * an unknown length.
+     */
+    fun left(duration: Long, position: Long): String? {
+        if (duration < 10L * 60_000L || position < 0) return null
+        val min = ((duration - position).coerceAtLeast(0L) + 59_999L) / 60_000L
+        if (min <= 0L) return null
+        return if (min < 60L) "$min min left" else "${min / 60L} h" + (if (min % 60L > 0L) " ${min % 60L} min" else "") + " left"
+    }
 
     /** The OS's own YouTube's window, as the system names its task. */
     const val YOUTUBE_ACTIVITY = "youtube.YouTubeActivity"
@@ -276,8 +305,11 @@ object RecentApps {
         val app = context.applicationContext
         _list.update { list -> list.orEmpty().filter { it.packageName != pkg } }
         prefs(app).edit().putString(KEY, SwitcherRules.encode(_list.value.orEmpty())).apply()
-        shotFile(app, pkg).delete()
+        // (Neon Tokyo OS: the picture's file deleted off the main thread, the speed critic, round 9)
+        if (com.lumera.app.os.NeonOs.active) thread(name = "switcher-shot-drop", isDaemon = true) { shotFile(app, pkg).delete() }
+        else shotFile(app, pkg).delete()
         cache.remove(pkg)
+        shotsDropped++
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         // Neon Tokyo OS: an app inside Neon Tokyo (the Dojo) closes as its own window(s) finishing
         HomeExtraApps.of(pkg)?.let { extra ->
@@ -320,9 +352,13 @@ object RecentApps {
     private val SAFE_PKG = Regex("[A-Za-z0-9_.]+")
 
     // Neon Tokyo OS: room for six of its wider pictures
-    private val cache = object : LruCache<String, ImageBitmap>((if (NeonOs.active) 24 else 8) * 1024 * 1024) {
+    private val cache = object : LruCache<String, ImageBitmap>((if (NeonOs.box) 24 else if (NeonOs.active) 12 else 8) * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }.also { com.lumera.app.os.OsMemory.keep(it) }
+
+    /** Counts up each time a picture is let go with its app (one who knew it had one looks again). */
+    @Volatile var shotsDropped = 0
+        private set
 
     /** Whether a picture of [pkg] was taken (a quick look at the disk, for the switcher's way in). */
     fun hasShot(context: Context, pkg: String): Boolean = cache.get(pkg) != null || shotFile(context, pkg).exists()
@@ -349,8 +385,8 @@ object RecentApps {
         val part = File(file.parentFile, "${file.name}.part")
         val ok = runCatching {
             file.parentFile?.mkdirs()
-            part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 84, it) }
-            part.renameTo(file)
+            // (false on a full disk: the picture kept before stays rather than half a new one)
+            part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 84, it) } && part.renameTo(file)
         }.getOrDefault(false)
         if (ok) {
             cache.remove(pkg)

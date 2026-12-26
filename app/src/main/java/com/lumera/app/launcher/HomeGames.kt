@@ -40,6 +40,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,7 +118,7 @@ internal fun GamesTab(
     var streamed by remember { mutableStateOf(emptyList<com.lumera.app.os.OsShortcuts.Entry>()) }
     LaunchedEffect(demo, shortcutsChanged) {
         com.lumera.app.os.OsShortcuts.watch(context.applicationContext)
-        streamed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.OsShortcuts.load(context) }
+        streamed = com.lumera.app.os.OsHealth.behind("the Games tab (shortcuts)", emptyList()) { com.lumera.app.os.OsShortcuts.load(context) }
     }
     // (an app that gave the tab its shortcuts is on the box, so it isn't offered to get)
     val installed = remember(apps, games, streamed) { ((apps + games).map { it.packageName } + streamed.map { it.pkg }).toSet() }
@@ -147,7 +150,7 @@ internal fun GamesTab(
     val classics = com.lumera.app.os.RetroLibrary.now
     val classicRow = remember(classics) { com.lumera.app.os.RetroLibrary.row(classics) }
     LaunchedEffect(demo) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        com.lumera.app.os.OsHealth.behind("the Games tab (classics)", Unit) {
             val l = com.lumera.app.os.RetroLibrary.load(context, freshMs = if (demo) 0L else 10 * 60_000L)
             com.lumera.app.os.RetroLibrary.fetchArt(context, com.lumera.app.os.RetroLibrary.row(l))
             // The players RetroArch has none for, fetched behind, so a game sent to the box plays
@@ -159,7 +162,7 @@ internal fun GamesTab(
     // Moonlight set up for the box behind as the tab opens (4K 60, HDR, the pads' motion), the
     // first time and when the box changes between a cable and Wi-Fi
     LaunchedEffect(Unit) {
-        if (!demo) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (!demo) com.lumera.app.os.OsHealth.behind("the Games tab (Moonlight)", Unit) {
             com.lumera.app.os.PcFinder.moonlight(context)?.let { com.lumera.app.os.MoonlightTune.ensure(context.applicationContext, it) }
         }
     }
@@ -167,7 +170,7 @@ internal fun GamesTab(
     // their Steam art brought into the cache
     val pcLibrary = com.lumera.app.os.PcLibrary.now
     LaunchedEffect(demo) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        com.lumera.app.os.OsHealth.behind("the Games tab (PC games)", Unit) {
             val l = com.lumera.app.os.PcLibrary.load(context, freshMs = if (demo) 0L else 10 * 60_000L)
             com.lumera.app.os.SteamArt.fetch(context, l.games.filter { !it.isFrontEnd }.take(12).map { it.title })
         }
@@ -189,8 +192,10 @@ internal fun GamesTab(
     if (adding || HomeGamesHook.gameDrop) GameDropSheet(onClose = { adding = false; HomeGamesHook.gameDrop = false })
     var pcSetup by remember { mutableStateOf(false) }
     if (pcSetup || HomeGamesHook.pcSetup) {
-        // (the PCs Moonlight already knows: it keeps a launcher shortcut for each)
-        val known = remember(streamed) { (streamed.filter { !it.pinned }.map { it.name } + streamed.mapNotNull { it.host }).toSet() }
+        // (the PCs Moonlight already knows: it keeps a launcher shortcut for each, and its own list
+        // of paired PCs, read with the PC games; function critic 10: a PC paired in Moonlight with
+        // no shortcut opened Moonlight's list rather than playing)
+        val known = remember(streamed, pcLibrary) { (streamed.filter { !it.pinned }.map { it.name } + streamed.mapNotNull { it.host } + pcLibrary.pcs).toSet() }
         PcSheet(known, onClose = { pcSetup = false; HomeGamesHook.pcSetup = false })
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
@@ -265,7 +270,9 @@ internal fun GamesTab(
                             glyph = Glyph.Grid,
                             title = "All your games",
                             // (one count with the view's own, and words that fit the tile: round 42)
-                            detail = if (gameCount == 1) "1 game in one view" else "$gameCount games in one view",
+                            // (no count while none has come in yet: whole-OS round 55 read "0 games"
+                            // before the PC's and the classic lists had answered)
+                            detail = when (gameCount) { 0 -> "Every game, one view"; 1 -> "1 game in one view"; else -> "$gameCount games in one view" },
                             brand = Color(0xFF39C4FF),
                             shape = shape,
                             focus = if (last == null) lead else null,
@@ -518,7 +525,7 @@ private class PitchSpec(private val keyline: Float, private val pitch: Float) : 
 }
 
 /** A row's name over a row of cards that glides along under the focus. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Section(title: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     // Room round the tiles for a focused tile's glow, as on the other tabs
@@ -544,11 +551,22 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
             // A row left by the focus goes back to its start, so every row not in focus begins
             // with its first card at the keyline
             var held by remember { mutableStateOf(false) }
-            LaunchedEffect(held) {
-                if (!held && along.canScrollBackward) {
-                    kotlinx.coroutines.delay(350)
-                    along.animateScrollToItem(0)
-                }
+            // (and so does one whose list grew at its front while it wasn't in focus: a row keeps
+            // its first card by name, so a PC game or a classic game come in after the row was
+            // first drawn stood off the left edge, a sliver of it at x 0-55; games visual critic 5.
+            // Never focused yet, it jumps there at once, else it glides back)
+            var everHeld by remember { mutableStateOf(false) }
+            LaunchedEffect(along) {
+                snapshotFlow { !held && along.canScrollBackward }
+                    .distinctUntilChanged()
+                    .collectLatest { back ->
+                        if (!back) return@collectLatest
+                        if (!everHeld) along.scrollToItem(0)
+                        else {
+                            kotlinx.coroutines.delay(350)
+                            along.animateScrollToItem(0)
+                        }
+                    }
             }
             LazyRow(
                 state = along,
@@ -560,10 +578,17 @@ private fun Section(title: String, content: androidx.compose.foundation.lazy.Laz
                 // (and the cards still to come melt into the right margin, not cut by the screen, round 24)
                 // (while the row is moving the card leaving fades softly across the margin, words and
                 // all: round 41 caught one mid-glide, its last letters cut flat at the gap)
-                modifier = Modifier.fillMaxWidth().fadeEdges(start = Side, startOn = { along.canScrollBackward }, startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null })
+                // (Right from a row's last card stays there: it went on to a card further right in
+                // another row)
+                modifier = Modifier.fillMaxWidth()
+                    .focusProperties {
+                        exit = { if (it == androidx.compose.ui.focus.FocusDirection.Left || it == androidx.compose.ui.focus.FocusDirection.Right) FocusRequester.Cancel else FocusRequester.Default }
+                    }
+                    .focusGroup()
+                    .fadeEdges(start = Side, startOn = { along.canScrollBackward }, startCut = { if (along.canScrollBackward && !along.isScrollInProgress) Side - Gap + 0.5.dp else null })
                     .osTrailingFade(Side + 56.dp, clear = 10.dp) { along.canScrollForward }
                     .paneTrail(trail)
-                    .onFocusChanged { held = it.hasFocus }
+                    .onFocusChanged { held = it.hasFocus; if (it.hasFocus) everHeld = true }
                     .focusGroup(),
                 content = content
             )
@@ -614,10 +639,17 @@ private fun GameTile(
         if (retro) com.lumera.app.os.RetroLibrary.lastGame(context) ?: (if (OsGames.demo) com.lumera.app.os.RetroLibrary.demoPlaying() else null)
         else com.lumera.app.os.RetroLibrary.lastIn(context, app.packageName)
     } else null
-    val classicArt = classicGame?.let { rememberClassicArt(it) }
-    // (the card's backdrop is the game's own moment, as the game view's top: its box, cropped
-    // there, read as a box's writing and spine dots; games critic round 3)
+    // (the card's backdrop is the game's own moment, as the game view's top, not its box: a box
+    // cropped there read as a box's writing and spine dots; games critic round 3)
     val classicScene = classicGame?.let { rememberClassicScene(it) }
+    // (its box and scene fetched as the tab first shows, not only once the game view has been
+    // opened: the card stood on a drawn tile until it was focused; games critic 4)
+    androidx.compose.runtime.LaunchedEffect(classicGame?.path) {
+        val g = classicGame ?: return@LaunchedEffect
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.lumera.app.os.RetroLibrary.fetchArt(context, listOf(g)) }
+        }
+    }
     NeonTile(
         width = if (wide) BigTile.first * 2 + Gap else BigTile.first,
         height = BigTile.second,
@@ -636,6 +668,9 @@ private fun GameTile(
         focusRequester = focus,
         // OK held: the game's own options (its game mode, what the Guide button does)
         onLongClick = onHold,
+        // (the wide card stands first at the keyline: it grows into the margin, never toward
+        // "All your games"; whole-OS round 56 measured 4 px between them)
+        growFrom = if (wide) 1f else 0.5f,
         caption = if (wide) null else app.name,
         captionAlways = true,
         // The picture is the card's own face, so it stays inside the glass's rounded edge while the
@@ -689,6 +724,21 @@ private fun GameTile(
                                 )
                             }
                     )
+                    // A floor of night under the words, clearing toward the scene (visual critic 6:
+                    // "Continue playing" read 3.1:1 and the name crossed a bright pipe at 3.7:1)
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .clip(shape)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    0f to Color.Black.copy(alpha = 0.55f),
+                                    0.55f to Color.Black.copy(alpha = 0.42f),
+                                    0.85f to Color.Black.copy(alpha = 0.12f),
+                                    1f to Color.Transparent
+                                )
+                            )
+                    )
                 }
             }
             if (pic != null) {
@@ -723,11 +773,13 @@ private fun GameTile(
     ) { focused ->
         val l by lit(focused)
         if (wide) {
-            val words = if (picture != null) Color.White else look.text
+            val words = if (picture != null || classicScene != null) Color.White else look.text
             // Over a picture the small lines stand brighter and carry a soft shadow (round 35:
             // "Played ..." was hard to read over a busy capture)
-            val small = if (picture != null) 0.9f else 0.72f
-            val shade = if (picture != null) androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f) else null
+            // (and over a game's scene too: visual critic 6)
+            val busy = picture != null || classicScene != null
+            val small = if (busy) 0.9f else 0.72f
+            val shade = if (busy) androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(0f, 1f), 6f) else null
             val classic = if (retro) classicGame?.name ?: remember(app.packageName) { com.lumera.app.os.RetroLibrary.lastName(context) } else classicGame?.name
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(width = 56.dp, height = 68.dp), contentAlignment = Alignment.Center) {
@@ -982,6 +1034,7 @@ private fun InfoTile(
     shape: RoundedCornerShape,
     focus: FocusRequester? = null,
     dim: Boolean = false,
+    growFrom: Float = 0.5f,
     onFocusColor: (String?, String, Color) -> Unit,
     onSpot: (Spot) -> Unit,
     onClick: () -> Unit
@@ -995,7 +1048,8 @@ private fun InfoTile(
         onClick = onClick,
         onFocus = { onFocusColor(null, title, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
-        focusRequester = focus
+        focusRequester = focus,
+        growFrom = growFrom
     ) { focused ->
         val l by lit(focused)
         // Not on the box yet: said by a small "Get" at the corner rather than by greying the card
@@ -1006,27 +1060,24 @@ private fun InfoTile(
         // The name sits at one height on every card, whether its line under it takes one line or
         // two (round 28: centred, Moonlight's and GeForce NOW's names rode higher than Steam Link's)
         Row(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+            // (visual critic 6: the chip under the mark hung there like the icon's caption; "Get"
+            // leads the card's own line now, brighter than the rest of it)
             Column(Modifier.align(Alignment.CenterVertically).width(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(if (dim) 26.dp else 30.dp), plain = look.glassy)
-                if (dim) {
-                    Spacer(Modifier.height(5.dp))
-                    BasicText(
-                        "Get",
-                        style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 10.sp, letterSpacing = 0.2.sp, color = look.text.copy(alpha = 0.9f)),
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                    )
-                }
+                NeonGlyph(glyph, { lerp(Color.White.copy(alpha = 0.9f), brand, l) }, Modifier.size(30.dp), plain = look.glassy)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(top = CardNameTop)) {
                 TileName(title, 14.sp)
                 Spacer(Modifier.height(3.dp))
                 BasicText(
-                    detail,
+                    if (!dim) androidx.compose.ui.text.AnnotatedString(detail)
+                    else androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = look.text.copy(alpha = 0.95f)))
+                        append("Get")
+                        pop()
+                        append(" \u00B7 ")
+                        append(detail)
+                    },
                     style = TextStyle(fontFamily = look.font, fontSize = 11.5.sp, color = look.text.copy(alpha = 0.72f)),
                     // (one line on every card, so the names and their lines stand at one height)
                     maxLines = 1,

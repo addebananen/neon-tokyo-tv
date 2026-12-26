@@ -87,7 +87,14 @@ import kotlinx.coroutines.delay
 import kotlin.math.min
 
 /** A controller the pairing sheet found nearby, and how far its pairing has got. */
-internal data class NearPad(val address: String, val name: String, val kind: OsGames.PadKind, val state: State) {
+internal data class NearPad(
+    val address: String,
+    val name: String,
+    val kind: OsGames.PadKind,
+    val state: State,
+    /** Paired with the box before, and now in pairing mode again (it has been used with something else since). */
+    val again: Boolean = false
+) {
     enum class State { Found, Pairing, Paired, Connected, Failed }
 }
 
@@ -475,20 +482,20 @@ private fun NearRow(n: NearPad, onPair: () -> Unit) {
                 )
             }
             Spacer(Modifier.width(10.dp))
-            StateMark(n.state, lit)
+            StateMark(n.state, lit, n.again)
         }
     }
 }
 
 /** Where a pairing stands, at the row's end: Pair, a turning ring, Connected with a tick. */
 @Composable
-private fun StateMark(state: NearPad.State, lit: Float) {
+private fun StateMark(state: NearPad.State, lit: Float, again: Boolean) {
     val ink = lerp(Color.White, Color(0xFF0A1222), lit)
     val style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp)
     when (state) {
         NearPad.State.Found -> Box(
             Modifier.background(lerp(Color.White.copy(alpha = 0.14f), Color(0xFF0A1222), lit), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 5.dp)
-        ) { BasicText("Pair", style = style.copy(color = Color.White)) }
+        ) { BasicText(if (again) "Pair again" else "Pair", style = style.copy(color = Color.White)) }
         NearPad.State.Pairing -> Row(verticalAlignment = Alignment.CenterVertically) {
             val clock = rememberInfiniteTransition(label = "PairSpin")
             val turn by clock.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "PairTurn")
@@ -625,6 +632,8 @@ internal class PadFinder(private val context: Context) {
     private val adapter: BluetoothAdapter? = runCatching { context.getSystemService(BluetoothManager::class.java)?.adapter }.getOrNull()
     private val main = Handler(Looper.getMainLooper())
     private var open = false
+    /** The controller whose old pairing is being taken away, to be paired anew. */
+    private var renewing: String? = null
 
     fun available(): Boolean = adapter != null
 
@@ -647,12 +656,12 @@ internal class PadFinder(private val context: Context) {
                     if (!isController(name, cls)) return
                     if (near.none { it.address == d.address }) android.util.Log.i("PadPair", "found $name")
                     val was = near.firstOrNull { it.address == d.address }
-                    val state = when {
-                        was != null && was.state != NearPad.State.Found -> was.state
-                        runCatching { d.bondState }.getOrNull() == BluetoothDevice.BOND_BONDED -> NearPad.State.Paired
-                        else -> NearPad.State.Found
-                    }
-                    put(NearPad(d.address, name, OsGames.kindOf(name, 0), state))
+                    // (one the box knows that still answers has been paired with something else since:
+                    // it said Paired and could not be chosen, so it never came back; the speed critic,
+                    // round 19)
+                    val bonded = runCatching { d.bondState }.getOrNull() == BluetoothDevice.BOND_BONDED
+                    val state = if (was != null && was.state != NearPad.State.Found) was.state else NearPad.State.Found
+                    put(NearPad(d.address, name, OsGames.kindOf(name, 0), state, again = bonded && state == NearPad.State.Found))
                 }
                 BluetoothAdapter.ACTION_DISCOVERY_STARTED -> looking = true
                 BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
@@ -663,9 +672,16 @@ internal class PadFinder(private val context: Context) {
                 BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
                     val d = deviceOf(i) ?: return
                     val was = near.firstOrNull { it.address == d.address } ?: return
+                    // (its old pairing is gone: now the new one)
+                    if (renewing == d.address && i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1) == BluetoothDevice.BOND_NONE) {
+                        renewing = null
+                        return pair(d.address)
+                    }
                     val state = when (i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)) {
                         BluetoothDevice.BOND_BONDING -> NearPad.State.Pairing
-                        BluetoothDevice.BOND_BONDED -> if (connected(was)) NearPad.State.Connected else NearPad.State.Paired
+                        // (connected only once Android has it as an input of its own, [inputs]: a
+                        // second DualSense read "Connected" off the first one; function critic 9)
+                        BluetoothDevice.BOND_BONDED -> if (was.state == NearPad.State.Connected) NearPad.State.Connected else NearPad.State.Paired
                         else -> if (was.state == NearPad.State.Pairing) NearPad.State.Failed else was.state
                     }
                     android.util.Log.i("PadPair", "${was.name}: $state")
@@ -680,16 +696,25 @@ internal class PadFinder(private val context: Context) {
         }
     }
 
-    // A controller Android now has as an input: the one just paired is connected
+    /** The pads Android already had as inputs when the sheet opened (and those since matched). */
+    private val hadPads = HashSet<String>()
+
+    // A controller Android now has as an input: the one just paired is connected. Only a pad that
+    // is new since the sheet opened, matched by its name first, else by its kind (function critic
+    // 10: a first DualSense coming back, or a pad's change, marked a second one still pairing)
     private val inputs = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = check(deviceId)
-        override fun onInputDeviceChanged(deviceId: Int) = check(deviceId)
+        override fun onInputDeviceChanged(deviceId: Int) {}
         override fun onInputDeviceRemoved(deviceId: Int) {}
         private fun check(deviceId: Int) {
             val device = android.view.InputDevice.getDevice(deviceId)?.takeIf { OsGames.isPad(it) } ?: return
+            if (!hadPads.add(device.descriptor)) return
             val kind = OsGames.kindOf(device.name, device.vendorId)
-            val n = near.firstOrNull { (it.state == NearPad.State.Paired || it.state == NearPad.State.Pairing) && it.kind == kind } ?: return
-            put(n.copy(state = NearPad.State.Connected))
+            // (or one the box knew, that only woke and came back by itself)
+            val waiting = near.filter { it.state == NearPad.State.Paired || it.state == NearPad.State.Pairing || it.again }
+            val n = waiting.firstOrNull { it.name.equals(device.name, ignoreCase = true) }
+                ?: waiting.firstOrNull { it.kind == kind } ?: return
+            put(n.copy(state = NearPad.State.Connected, again = false))
             android.util.Log.i("PadPair", "${n.name}: connected")
             // It says hello in hand, and takes the OS's light
             OsGames.rumble(device, pulses = 2, ms = 90L)
@@ -715,6 +740,10 @@ internal class PadFinder(private val context: Context) {
         // list stayed empty on the box)
         val flag = if (com.lumera.app.os.NeonOs.active) ContextCompat.RECEIVER_EXPORTED else ContextCompat.RECEIVER_NOT_EXPORTED
         runCatching { ContextCompat.registerReceiver(context, receiver, filter, flag) }
+        hadPads.clear()
+        context.getSystemService(InputManager::class.java)?.let { im ->
+            im.inputDeviceIds.forEach { id -> im.getInputDevice(id)?.takeIf { OsGames.isPad(it) }?.let { hadPads += it.descriptor } }
+        }
         context.getSystemService(InputManager::class.java)?.registerInputDeviceListener(inputs, main)
         scan()
     }
@@ -723,6 +752,7 @@ internal class PadFinder(private val context: Context) {
         if (!open) return
         open = false
         main.removeCallbacksAndMessages(null)
+        renewing = null
         runCatching { adapter?.cancelDiscovery() }
         runCatching { context.unregisterReceiver(receiver) }
         context.getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(inputs)
@@ -745,6 +775,20 @@ internal class PadFinder(private val context: Context) {
             // (looking and pairing at once makes the pairing slow or fail)
             a.cancelDiscovery()
             val d = a.getRemoteDevice(address)
+            if (d.bondState == BluetoothDevice.BOND_BONDED) {
+                // (Android only pairs with one it doesn't know: the old pairing goes first)
+                val gone = runCatching { d.javaClass.getMethod("removeBond").invoke(d) as? Boolean }.getOrNull() == true
+                android.util.Log.i("PadPair", "pair ${n.name} again: $gone")
+                renewing = address.takeIf { gone }
+                put(n.copy(state = if (gone) NearPad.State.Pairing else NearPad.State.Failed))
+                if (gone) main.postDelayed({
+                    if (renewing == address) {
+                        renewing = null
+                        near.firstOrNull { it.address == address }?.let { put(it.copy(state = NearPad.State.Failed)) }
+                    }
+                }, 8_000)
+                return
+            }
             val asked = d.createBond()
             android.util.Log.i("PadPair", "pair ${n.name}: $asked")
             put(n.copy(state = if (asked) NearPad.State.Pairing else if (d.bondState == BluetoothDevice.BOND_BONDED) NearPad.State.Paired else NearPad.State.Failed))
@@ -758,7 +802,6 @@ internal class PadFinder(private val context: Context) {
         runCatching { context.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
-    private fun connected(n: NearPad): Boolean = OsGames.pads(context).any { it.kind == n.kind && it.id >= 0 }
 
     private fun put(n: NearPad) {
         val at = near.indexOfFirst { it.address == n.address }

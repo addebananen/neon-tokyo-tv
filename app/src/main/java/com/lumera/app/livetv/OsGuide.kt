@@ -3,6 +3,7 @@ package com.lumera.app.livetv
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.foundation.focusable
@@ -17,12 +18,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +81,9 @@ private val GUIDE_NAMED: Dp = 90.dp
  * room for its "‹" too.
  */
 private val GUIDE_TITLED: Dp = 52.dp
+
+/** Under this a block's name would be a stub ("Ski J…"): it says its start time instead. */
+private val GUIDE_TIME_ONLY: Dp = 76.dp
 private val GUIDE_TITLED_BACK: Dp = 64.dp
 /** Narrower than this the programme in focus stands over the next on a plate as wide as its words. */
 private val GUIDE_LIFT: Dp = 180.dp
@@ -141,7 +148,9 @@ internal const val GUIDE_SHIFT_STEP = 60 * 60_000L
 
 /** The channels one channel-up or page key moves the guide by, before the guide has laid out its rows. */
 internal const val GUIDE_PAGE = 6
-internal const val GUIDE_SHIFT_MAX = 12 * 60 * 60_000L
+// (twenty hours, so tomorrow morning is there to plan from tonight: the guide keeps a day ahead,
+// critic film round 29 asked for a day further; at twelve, 08:00 was out of reach after 20:00)
+internal const val GUIDE_SHIFT_MAX = 20 * 60 * 60_000L
 
 private const val GUIDE_LEAD = 15 * 60_000L
 private const val GUIDE_STEP = 5 * 60_000L
@@ -167,7 +176,15 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
                 // A mark too near either end to read whole is left out, and so is one the now pill
                 // would sit on: "19:11" covered "19:00"
                 val nearest = if (shift > 0L) 130.dp else 24.dp
-                if (x + 30.dp > w || nearest > x || (shift == 0L && abs((x - xNow).value) < 52f)) continue
+                // (the pill runs from 22 dp before now to about 18 after it: a mark is left out
+                // only where its words would touch it, so "22:00" nine minutes on stays, critic
+                // film round 25: at 52 dp either side the ruler jumped from 21:51 to 22:30)
+                // (and 24 dp clear of it either way: "07:30" stood 11 px off the "07:20" pill,
+                // critic film round 32)
+                // (15 dp clear, 20 px: at 24 the half hour after now went missing for eight
+                // minutes of every half hour, and the first mark stood 300 px off the pill, critic
+                // film round 35; the pill reaches 22 dp back and 24 on, a mark 17 dp either way)
+                if (x + 30.dp > w || nearest > x || (shift == 0L && (x - xNow).value in -56f..56f)) continue
                 // Centred on its half hour, a short tick under it, so "20:30" reads at 20:30
                 Text(
                     hhmm(mark),
@@ -189,8 +206,10 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
                 )
             }
             // Now, as a small pill on the line (moved on later, the day it shows at the line's start)
+            // (past midnight the day itself, "Tomorrow · from 01:00": the times alone read as
+            // tonight's, critic film round 29)
             if (shift > 0L) Text(
-                "Later  ·  from ${hhmm(start)}",
+                "${osGuideDayWord(start, now) ?: "Later"}  ·  from ${hhmm(start)}",
                 color = NeonPalette.Cyan,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -210,12 +229,31 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
 
 /** What is on now on the channel in focus, large: its name, time, how far in, what follows. */
 @Composable
-internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, now: Long, modifier: Modifier = Modifier, shift: Long = 0L) {
+internal fun OsGuideHero(
+    channel: IptvChannel?,
+    programmes: List<Programme>?,
+    now: Long,
+    modifier: Modifier = Modifier,
+    shift: Long = 0L,
+    /** A due reminder stands beside it: "Next" is left out, as cut to a stub it said nothing. */
+    narrow: Boolean = false
+) {
     // With the line moved later, what is on at its start (the plate the row in focus lights)
     val at = guideAt(now, shift)
     val nowNext = remember(programmes, at) { programmes?.nowNext(at) }
     val on = nowNext?.now
     val next = nowNext?.next
+    // (OS: a match on now has its score by its name, as the banner has it, critic film round 37)
+    val matchOn = if (!com.lumera.app.os.NeonOs.active) null else on?.takeIf { it.isOn(now) && OsTeams.teamsOf(it.title).size == 2 }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(matchOn?.title, matchOn?.start) {
+        if (matchOn == null) return@LaunchedEffect
+        while (true) {
+            OsLiveScore.games(context)
+            kotlinx.coroutines.delay(OsLiveScore.everyMs.coerceAtLeast(30_000L))
+        }
+    }
+    val score = matchOn?.let { OsLiveScore.of(it.title, OsLiveScore.seen, now, it.start, it.stop) }
     // (tall enough for the programme's story under its times: at 112 dp the story was laid out
     // 4 px high, critic round 2)
     // (100 dp, tighter round its four lines: the guide's head left room for only four rows,
@@ -225,54 +263,94 @@ internal fun OsGuideHero(channel: IptvChannel?, programmes: List<Programme>?, no
             channel?.let { "${it.number}  ·  ${it.name}".uppercase() } ?: " ",
             color = NeonPalette.Cyan.copy(alpha = 0.9f),
             fontSize = 13.sp,
+            // (every line at a set height, so the story's line always fits the 100 dp head: with
+            // the fonts' own line heights it was cut through, critic film round 20)
+            lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.4.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(2.dp))
-        Text(
-            on?.title ?: channel?.name ?: " ",
-            color = Color.White,
-            fontSize = 26.sp,
-            lineHeight = 31.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // (a size smaller before it is cut: beside the groups the hero read "SHL: Luleå –
+            // Frölu…", critic film round 48)
+            val heroTitle = on?.title ?: channel?.name ?: " "
+            var titleSmaller by remember(heroTitle) { mutableStateOf(false) }
+            Text(
+                heroTitle,
+                color = Color.White,
+                fontSize = if (titleSmaller) 22.sp else 26.sp,
+                lineHeight = 29.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { r -> if (r.hasVisualOverflow && !titleSmaller) titleSmaller = true },
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            // (OS on the box: the programme being kept says so, in the red of LIVE, critic film
+            // round 23: nothing on the guide's head told that SHL Studio was recording)
+            if (com.lumera.app.BuildConfig.NEON_OS && channel != null && on != null && LiveRecordings.has(channel.id, on.start)) {
+                Spacer(Modifier.width(12.dp))
+                OsRecChip(LiveRecordings.isRecording(channel.id, on.start))
+            }
+            if (score != null) {
+                Spacer(Modifier.width(14.dp))
+                OsScoreChip(score)
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        // (every word in it on a 19 sp line in a 21 dp row: on the theme's 24 sp line the row's 20 dp
+        // cut the g and y of "Next … City Lights Quiz" off, critic film round 22)
+        Row(Modifier.height(21.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on != null && on.start > now) {
-                // later: when it starts, and how soon
-                Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                // later: when it starts (the day too, once it is another), and how soon
+                Text("${osGuideDayWord(on.start, now)?.let { "$it  " } ?: ""}${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
                 Spacer(Modifier.width(12.dp))
                 val wait = ((on.start - now) / 60_000L).coerceAtLeast(1)
                 // (in the cyan the banner and the reminder say it in, critic film round 19)
-                Text(if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min", color = NeonPalette.Cyan.copy(alpha = 0.92f), fontSize = 15.sp)
+                Text(if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min", color = NeonPalette.Cyan.copy(alpha = 0.92f), fontSize = 15.sp, lineHeight = 19.sp)
             } else if (on != null) {
-                Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                Text("${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
                 Spacer(Modifier.width(12.dp))
-                Progress(on.progress(now), Modifier.width(140.dp))
+                // (the bar gives way when the hero is narrow, beside a due reminder, never the words:
+                // "1 h 4 min left" lost its "left" and read as a length, critic film round 20)
+                // (on a track you can see, as the banner's bar: the fill alone said nothing of how far
+                // in it was, critic film round 21)
+                // (its track always 140 dp, so "left" stays put: with the weight not filling, the bar
+                // was only as wide as its fill and "left" slid along with it, critic film round 22)
+                Progress(
+                    on.progress(now),
+                    if (narrow) Modifier.weight(1f).widthIn(max = 140.dp) else Modifier.width(140.dp),
+                    track = 0.24f
+                )
                 Spacer(Modifier.width(12.dp))
                 // As the Top Shelf writes it: "1 h 4 min left", "42 min left"
-                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                Text(leftOf(on.stop - now), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp, maxLines = 1, softWrap = false)
             }
-            if (next != null) {
-                Text(
-                    (if (on != null) "     " else "") + "Next ${hhmm(next.start)}  ·  ${next.title}",
+            // (beside a due reminder only when nothing is on: there "Next 15:01 · Hock…" was cut to a
+            // stub and took the bar's room, critic film round 21)
+            // (whole or not at all, else its time alone: in the narrow hero beside the groups it was
+            // cut to "26 min left." with its dot read as a full stop, critic film round 48)
+            if (next != null && !(narrow && on != null)) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                var nextStep by remember(next.title, next.start, constraints.maxWidth) { mutableStateOf(0) }
+                if (nextStep < 2) Text(
+                    (if (on != null) "     " else "") + "Next ${hhmm(next.start)}" + if (nextStep == 0) "  ·  ${next.title}" else "",
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 15.sp,
+                    lineHeight = 19.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    softWrap = false,
+                    onTextLayout = { r -> if (r.hasVisualOverflow && nextStep < 2) nextStep++ }
                 )
             }
             if (on == null && next == null && channel != null) {
-                Text("No guide for this channel", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp)
+                Text("No guide for this channel", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, lineHeight = 19.sp)
             }
         }
         on?.description?.takeIf { it.isNotBlank() }?.let {
-            Spacer(Modifier.height(4.dp))
-            Text(it, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
+            Spacer(Modifier.height(5.dp))
+            Text(it, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
         }
     }
 }
@@ -286,6 +364,8 @@ internal fun OsGuideRow(
     now: Long,
     favourite: Boolean,
     last: Boolean,
+    /** Still playing on in the guide's window, with sound: "WATCHING", as the channel list says it. */
+    playingOn: Boolean = false,
     onFocus: () -> Unit,
     onClick: () -> Unit,
     onHold: () -> Unit,
@@ -298,12 +378,22 @@ internal fun OsGuideRow(
     held: Boolean = false
 ) {
     var focused by remember { mutableStateOf(false) }
-    val lit by animateFloatAsState(if (focused) (if (held) 0.22f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
+    // (held while a reminder is due: at .6, so where Back returns to still shows, critic film
+    // round 19: at .22 the row in focus all but went)
+    val lit by animateFloatAsState(if (focused) (if (held) 0.6f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
     val start = guideFrom(now, shift)
     // The time the row is about: now, or with the line moved later the start of the line, so the
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
     val at = guideAt(now, shift)
-    val shows = remember(programmes, start) { programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH } }
+    // (the tail of a programme that began before the line, left with under 44 dp of it, is left
+    // out, and the one after it reaches back to the line's start as [lead] below: a blank stub
+    // at the row's start read as something broken, critic film round 28; never the one on at
+    // the row's time, which the plate in focus names)
+    val shows = remember(programmes, start, at) {
+        val window = programmes.orEmpty().filter { it.stop > start && it.start < start + GUIDE_REACH }
+        val stub = window.firstOrNull { it.start < start && guideX(it.stop, start) < 44.dp && !it.isOn(at) && window.any { o -> o.start >= it.stop } }
+        if (stub == null) window else window.filter { it !== stub }
+    }
     var visibleEnd by remember { androidx.compose.runtime.mutableLongStateOf(Long.MAX_VALUE) }
     // The first programme, when the guide has nothing for the few minutes before it at the line's
     // start: its block reaches back to the start, so the row never opens on a hole too narrow to
@@ -387,20 +477,47 @@ internal fun OsGuideRow(
                         modifier = Modifier.fillMaxSize().padding(3.dp)
                     )
                 } else {
-                    Text(channel.name.take(3).uppercase(), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(osChannelLetters(channel.name), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
             Spacer(Modifier.width(9.dp))
-            Text(
-                channel.name + (if (favourite) "  ★" else ""),
-                color = lerp(Color.White.copy(alpha = 0.92f), if (solid) Ink else Color.White, lit),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (last) Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(NeonPalette.Cyan))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    channel.name + (if (favourite) "  ★" else ""),
+                    color = lerp(Color.White.copy(alpha = 0.92f), if (solid) Ink else Color.White, lit),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                // (the channel watched last says so in a word under its name: a bare cyan dot said
+                // nothing, whole-OS round 56; beside the name it cut it, "Hockey … LAST", round 24)
+                // (grey, not cyan: cyan names the one thing featured, here the programme on now,
+                // critic film round 28)
+                // ("WATCHING" while it still plays on in the window, as the channel list says it:
+                // the one playing behind the guide was "LAST WATCHED" there, critic film round 31)
+                // (WATCHING the channel list's own chip, cyan on the glass and navy on the white
+                // plate: grey capitals here and a chip there read as two marks, critic film round 32)
+                if (playingOn) Box(
+                    Modifier
+                        .padding(top = 2.dp)
+                        .height(14.dp)
+                        .background(lerp(NeonPalette.Cyan, if (solid) Color(0xFF0A1F3A) else NeonPalette.Cyan, lit), RoundedCornerShape(3.dp))
+                        .padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "WATCHING",
+                        color = lerp(Color(0xFF06223A), if (solid) Color.White else Color(0xFF06223A), lit),
+                        fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
+                    )
+                } else if (last) Text(
+                    "LAST WATCHED",
+                    color = lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f), lit),
+                    // (a hair tighter: in the narrow column it read "LAST WA…", critic film round 32)
+                    fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         // The programmes, each a block from its start to its end, half an hour always as wide;
@@ -414,7 +531,7 @@ internal fun OsGuideRow(
                     val w = size.width
                     val h = size.height
                     val half = GUIDE_HALF_HOUR.toPx()
-                    val tail = tailOf(w, half, 40.dp.toPx())
+                    val tail = tailOf(w, half, 56.dp.toPx())
                     val gap = 3.dp.toPx()
                     val r = CornerRadius(10.dp.toPx())
                     fun x(time: Long) = (time - start).toFloat() / HALF_HOUR * half
@@ -509,7 +626,7 @@ internal fun OsGuideRow(
                 val endsAt = start + (w / GUIDE_HALF_HOUR * HALF_HOUR).toLong()
                 androidx.compose.runtime.SideEffect { if (visibleEnd != endsAt) visibleEnd = endsAt }
                 val density = androidx.compose.ui.platform.LocalDensity.current
-                val tail = with(density) { tailOf(constraints.maxWidth.toFloat(), GUIDE_HALF_HOUR.toPx(), 40.dp.toPx()) }
+                val tail = with(density) { tailOf(constraints.maxWidth.toFloat(), GUIDE_HALF_HOUR.toPx(), 56.dp.toPx()) }
                 // The programme in focus, on a block too narrow for its whole name and when: it
                 // stands over the next on a plate as wide as its words, as YouTube TV's guide
                 // does, so the focus never reads "Hockey Hi…" (critic film round 17); the block
@@ -549,14 +666,52 @@ internal fun OsGuideRow(
                 val liftAt = liftBox.first
                 val liftW = liftBox.second
                 val coverTo = if (liftW > 0.dp) liftAt + liftW else 0.dp
+                // (a stretch the guide has nothing for says so: two blank outlined cells read as
+                // something missing to load, whole-OS round 56)
+                if (shows.isNotEmpty()) {
+                    val gaps = buildList {
+                        var from = start
+                        for (p in shows.sortedBy { it.start }) {
+                            if (opens(p) > from + 60_000L) add(from to opens(p))
+                            from = maxOf(from, p.stop)
+                        }
+                        if (guideX(from, start) < w) add(from to start + GUIDE_REACH)
+                    }
+                    for ((a, b) in gaps) {
+                        val gx0 = guideX(a, start).coerceAtLeast(0.dp)
+                        val gx1 = guideX(b, start).coerceAtMost(w)
+                        if (gx1 - gx0 < 110.dp) continue
+                        Text(
+                            "No information",
+                            color = Color.White.copy(alpha = 0.34f),
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .offset(x = gx0)
+                                .width(gx1 - gx0)
+                                .fillMaxHeight()
+                                .padding(start = 12.dp, end = 8.dp)
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                    }
+                }
                 for (p in shows) {
                     if (p === tail) continue
                     val x0 = guideX(opens(p), start).coerceAtLeast(0.dp)
                     val x1 = if (runsOn(p, tail)) w else guideX(p.stop, start).coerceAtMost(w)
-                    // (a block the plate in focus stands over starts its words past it)
+                    // (a block the plate in focus stands over keeps its words where its time is,
+                    // under the plate, back in sight as the focus leaves: started past the plate,
+                    // "Overtime 17:45" stood at 17:58 on the ruler, critic film round 23)
+                    // (but a block left blank under it read as a programme gone, "City Lights Quiz"
+                    // vanished, round 24: its words start past the plate while it stands there,
+                    // with their own start time under them, when there is room for them)
                     val under = p !== lifted && coverTo > x0 && coverTo < x1
-                    val tx0 = if (under) coverTo + 1.5.dp else x0
+                    val tx0 = if (under) coverTo + 12.dp else x0
                     val bw = x1 - tx0
+                    if (under && bw < 64.dp) continue
                     val back = p.start < start
                     val onNow = p.isOn(now)
                     val plate = if (p.isOn(at)) lit else 0f
@@ -566,6 +721,53 @@ internal fun OsGuideRow(
                     // long it has left (a bell before that when a reminder is set); narrower, the
                     // block alone (critic film rounds 17 and 18)
                     val narrow = bw < GUIDE_NAMED
+                    // (too narrow for more than four letters of a name, a block says when it
+                    // starts, in the words under every block's name, at the block's own start, so
+                    // it does not read as the ruler's: "Ski J…", "Rob…", "Worl…" said nothing,
+                    // critic film round 25; the name is in the head once the row is in focus)
+                    if (!back && !under && bw < GUIDE_TIME_ONLY) {
+                        // (from 54 dp, where "04:06" fits whole: at 40 it was cut to "04:0", critic film round 28)
+                        if (bw >= 54.dp) Text(
+                            if (onNow) leftOf(p.stop - now) else hhmm(p.start),
+                            color = lerp(Color.White.copy(alpha = 0.56f), Ink.copy(alpha = 0.78f), plate),
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier
+                                .offset(x = tx0)
+                                .width(bw)
+                                .fillMaxHeight()
+                                .padding(start = 9.dp, end = 3.dp, bottom = 9.dp)
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                        continue
+                    }
+                    // (a tail too narrow for its name says it began before the line, a "‹" alone:
+                    // empty, the 07:00–07:08 tails read as holes in the guide, critic film round 31)
+                    // (with room, its start too, "‹ 10:41"; under 40 dp the tint alone: a lone "‹"
+                    // in a 55 dp cell broke the guide's own rule for narrow cells, critic film round 33)
+                    // (and between 44 and 56 dp its start alone, as every narrow cell says it: a
+                    // lone "‹" said nothing, critic film round 60; under 44 dp the tint alone)
+                    if (back && !under && bw < GUIDE_TITLED_BACK) {
+                        if (bw >= 44.dp) Text(
+                            if (bw >= 56.dp) "\u2039 " + hhmm(p.start) else hhmm(p.start),
+                            color = lerp(Color.White.copy(alpha = 0.56f), Ink.copy(alpha = 0.78f), plate),
+                            fontSize = if (bw >= 56.dp) 12.sp else 11.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier
+                                .offset(x = tx0)
+                                .width(bw)
+                                .fillMaxHeight()
+                                .padding(start = if (bw >= 56.dp) 9.dp else 6.dp, bottom = 9.dp)
+                                .wrapContentHeight(Alignment.CenterVertically)
+                        )
+                        continue
+                    }
                     if (bw < (if (back && !under) GUIDE_TITLED_BACK else GUIDE_TITLED)) continue
                     Column(
                         Modifier
@@ -577,17 +779,25 @@ internal fun OsGuideRow(
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                     ) {
                         // One line; at half an hour to 200 dp only a really long title needs the dots
-                        Text(
+                        OsGuideTitle(
                             (if (back && !under) "‹  " else "") + p.title,
                             color = lerp(Color.White.copy(alpha = if (onNow) 0.96f else 0.74f), Ink, plate),
                             fontSize = if (narrow) 13.sp else 14.sp,
                             lineHeight = 18.sp,
-                            fontWeight = if (onNow && !narrow) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            fontWeight = if (onNow && !narrow) FontWeight.SemiBold else FontWeight.Normal
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            // (OS on the box: a red mark on a programme being kept or set to be:
+                            // a dot while it records, a ring when set, a dot in a ring for every
+                            // time, critic film round 26)
+                            // (and a kept airing a small grey play mark, critic film round 27)
+                            val recKind = if (!com.lumera.app.BuildConfig.NEON_OS) null
+                                else if (LiveRecordings.has(channel.id, p.start)) osRecKind(channel.id, p)
+                                else if (LiveRecordings.isKept(channel.id, p.start)) 'k' else null
+                            if (recKind != null) {
+                                OsRecMark(recKind, onPlate = plate > 0.5f)
+                                Spacer(Modifier.width(5.dp))
+                            }
                             if (reminded) {
                                 androidx.compose.material3.Icon(
                                     Icons.Filled.Notifications,
@@ -615,7 +825,13 @@ internal fun OsGuideRow(
                             .offset(x = liftAt)
                             .width(liftW)
                             .fillMaxHeight()
-                            .graphicsLayer { alpha = lit }
+                            // (floating over the block after it, on a soft shadow)
+                            .graphicsLayer {
+                                alpha = lit
+                                shadowElevation = 10.dp.toPx() * lit
+                                shape = RoundedCornerShape(10.dp)
+                                clip = false
+                            }
                             .background(Ice, RoundedCornerShape(10.dp))
                             // (a programme on now keeps its bar on the plate, as the wide blocks do:
                             // the lifted plate hid it, critic film round 19)
@@ -646,6 +862,17 @@ internal fun OsGuideRow(
                             overflow = TextOverflow.Ellipsis
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            // (the plate in focus says it is being kept too: it hid the block's
+                            // mark, critic film round 26)
+                            val liftedKind = if (!com.lumera.app.BuildConfig.NEON_OS) null
+                                else if (LiveRecordings.has(channel.id, lifted.start)) osRecKind(channel.id, lifted)
+                                else if (LiveRecordings.isKept(channel.id, lifted.start)) 'k' else null
+                            if (liftedKind != null) {
+                                // (the kept mark in the plate's ink: white on the white plate it was
+                                // gone, leaving the line under the name indented, critic film round 28)
+                                OsRecMark(liftedKind, onPlate = true)
+                                Spacer(Modifier.width(5.dp))
+                            }
                             if (LiveReminders.has(channel.id, lifted.start)) {
                                 androidx.compose.material3.Icon(
                                     Icons.Filled.Notifications,
@@ -680,10 +907,21 @@ internal fun OsGuideRow(
             // (a reminder set for a programme past the window's edge shows as a bell on this cell,
             // so the one just set is seen to have taken, critic film round 19)
             val laterBell = programmes.orEmpty().any { p -> p.start >= visibleEnd && LiveReminders.has(channel.id, p.start) }
+            // (and a recording set past it as its red mark: the row of an airing set every time
+            // for 02:40 ended bare, critic film round 27)
+            val laterRec = if (!com.lumera.app.BuildConfig.NEON_OS) null
+                else programmes.orEmpty().firstOrNull { p -> p.start >= visibleEnd && LiveRecordings.has(channel.id, p.start) }?.let { osRecKind(channel.id, it) }
+            val marked = laterBell || laterRec != null
+            // (when the first of them starts, for the chip that says so)
+            val laterAt = if (!marked) 0L else programmes.orEmpty().filter { p ->
+                p.start >= visibleEnd && (LiveReminders.has(channel.id, p.start) || (com.lumera.app.BuildConfig.NEON_OS && LiveRecordings.has(channel.id, p.start)))
+            }.minOfOrNull { it.start } ?: 0L
             Spacer(Modifier.width(3.dp))
             Box(
                 Modifier
-                    .width(28.dp)
+                    // (a mark set later widens the row's own end cell to hold it and its time: a
+                    // chip over the last programme hid that programme's time, critic film round 38)
+                    .width(if (marked) 64.dp else 28.dp)
                     .fillMaxHeight()
                     .drawBehind {
                         drawRoundRect(
@@ -691,8 +929,8 @@ internal fun OsGuideRow(
                             size = Size(size.width, size.height),
                             cornerRadius = CornerRadius(10.dp.toPx())
                         )
-                        val cx = size.width / 2f + 1.dp.toPx()
-                        val cy = size.height / 2f + (if (laterBell) 7.dp.toPx() else 0f)
+                        val cx = if (marked) size.width - 13.dp.toPx() else size.width / 2f + 1.dp.toPx()
+                        val cy = size.height / 2f
                         val k = 4.5.dp.toPx()
                         val chevron = androidx.compose.ui.graphics.Path().apply {
                             moveTo(cx - k * 0.5f, cy - k)
@@ -705,13 +943,173 @@ internal fun OsGuideRow(
                         )
                     }
             ) {
-                if (laterBell) androidx.compose.material3.Icon(
-                    Icons.Filled.Notifications,
-                    contentDescription = "Reminder later",
-                    tint = NeonPalette.Cyan,
-                    modifier = Modifier.align(Alignment.Center).offset(y = (-8).dp).size(12.dp)
-                )
+                // (a chip of its own at the end of the last cell seen, the mark and when, the
+                // chevron's cell keeping the chevron alone: squeezed in over it, the bell and the
+                // ring read as part of the way on, critic film round 36)
+                // (now inside the cell, on its left, the mark over when, the chevron on its right)
+                if (marked) Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(40.dp)
+                ) {
+                    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (laterRec != null) OsRecMark(laterRec)
+                        if (laterBell) androidx.compose.material3.Icon(
+                            Icons.Filled.Notifications,
+                            contentDescription = "Reminder later",
+                            tint = NeonPalette.Cyan,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
+                    if (laterAt != 0L) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(hhmm(laterAt), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false)
+                    }
+                }
             }
         }
     }
 }
+
+
+/** How a programme is being kept: 'r' recording now, 'e' set by an every-time rule, 's' set. */
+internal fun osRecKind(channelId: String, p: Programme): Char = when {
+    LiveRecordings.isRecording(channelId, p.start) -> 'r'
+    LiveRecordings.follows(channelId, p.title) -> 'e'
+    else -> 's'
+}
+
+/**
+ * The guide's small red mark of a recording: a dot (now), a ring (set), a dot in a ring (every
+ * time); 'k', a kept airing, the dot with a white tick in it.
+ */
+@Composable
+internal fun OsRecMark(kind: Char, modifier: Modifier = Modifier, onPlate: Boolean = false) {
+    // (kept: 13 dp in the red of the others: a 10 dp grey tray was unreadable at three metres
+    // and unlike the row's own red marks, critic film round 31)
+    androidx.compose.foundation.Canvas(modifier.size(if (kind == 'k') 12.dp else if (kind == 'e') 10.dp else 8.dp)) {
+        val r = size.minDimension / 2f
+        when (kind) {
+            // (kept: a tray, what is in Recordings; a ▶ beside LIVE and LAST WATCHED read as
+            // "playing here", and ▶ is Play's alone, critic film round 29)
+            // (now the red dot of a recording with a white tick in it, recorded and kept: the tray
+            // read as a battery or a stop sign, critic film rounds 33 and 34)
+            'k' -> {
+                drawCircle(OsRecRed, r)
+                val st = 1.6.dp.toPx()
+                drawPath(
+                    androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width * 0.28f, size.height * 0.52f)
+                        lineTo(size.width * 0.44f, size.height * 0.68f)
+                        lineTo(size.width * 0.73f, size.height * 0.36f)
+                    },
+                    Color.White,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(st, join = androidx.compose.ui.graphics.StrokeJoin.Round, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                )
+            }
+            'r' -> drawCircle(OsRecRed, r)
+            's' -> drawCircle(OsRecRed, r - 0.75.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+            else -> {
+                drawCircle(OsRecRed, r - 0.6.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+                drawCircle(OsRecRed, r * 0.45f)
+            }
+        }
+    }
+}
+
+/** "● REC" (being kept now) or "● SET" (to be kept), in the red of LIVE. */
+@Composable
+internal fun OsRecChip(now: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .border(1.dp, OsRecRed.copy(alpha = 0.55f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.layout.Box(Modifier.size(7.dp).background(OsRecRed, androidx.compose.foundation.shape.CircleShape))
+        Spacer(Modifier.width(5.dp))
+        Text(if (now) "REC" else "SET", color = Color.White.copy(alpha = 0.92f), fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+    }
+}
+
+/** LIVE's red, for what is being recorded. */
+internal val OsRecRed = Color(0xFFFF3B5C)
+
+/**
+ * Where a guide title cut to fit ends: on its last whole word with one "…" after it, never a
+ * space and then the dots ("The …", "Paper …"); and when little more than a leading The, A or An
+ * fits, the title without it ("Long…"), critic film rounds 23 and 43.
+ */
+internal fun osCutTitle(title: String, visible: Int): String? {
+    if (visible >= title.length) return null
+    val article = Regex("^(the|a|an)\\s+", RegexOption.IGNORE_CASE).find(title)
+    val kept = title.take(visible.coerceAtLeast(0)).trimEnd()
+    // (under three letters of the title's own after the article, "The Lo…", the article goes)
+    if (article != null && kept.length - article.value.length < 3) {
+        val rest = title.substring(article.value.length)
+        return osWholeWords(rest, visible.coerceAtLeast(1))?.let { it + "\u2026" }
+    }
+    val words = osWholeWords(title, visible) ?: return null
+    // (a whole word that is the article alone gives way to the rest, "Long…")
+    if (article != null && words.equals(article.value.trim(), ignoreCase = true)) {
+        return osWholeWords(title.substring(article.value.length), visible)?.let { it + "\u2026" }
+    }
+    return words + "\u2026"
+}
+
+/**
+ * The first [visible] letters of [text] back to its last whole word, as the multiview's captions
+ * cut: "Ocean…", "Dune: Part…", not "Ocean D…" (critic film round 43), its dash or colon left off;
+ * a single word too long for the room is cut inside it, else nothing would show.
+ */
+internal fun osWholeWords(text: String, visible: Int): String? {
+    val kept = text.take(visible.coerceAtLeast(0)).trimEnd()
+    if (kept.isEmpty()) return null
+    val tail = charArrayOf('\u2013', '\u2014', '-', ':', ',', ';', '\u00B7', ' ')
+    val atBoundary = visible >= text.length || text[visible].isWhitespace() || text.getOrNull(visible - 1)?.isWhitespace() == true
+    if (atBoundary) return kept.trimEnd(*tail).ifEmpty { kept }
+    val space = kept.lastIndexOf(' ')
+    if (space > 0) {
+        val whole = kept.substring(0, space).trimEnd(*tail)
+        if (whole.count { it.isLetterOrDigit() } >= 3) return whole
+    }
+    return kept
+}
+
+/** A guide block's one-line title, cut by [osCutTitle] instead of the platform's dots. */
+@Composable
+internal fun OsGuideTitle(
+    title: String,
+    color: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    lineHeight: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight = FontWeight.Normal,
+    modifier: Modifier = Modifier
+) {
+    var cut by remember(title) { mutableStateOf<String?>(null) }
+    // (the width it was cut for: a block that grew once it had settled kept "Studio: Ma…" where
+    // the whole name now fitted, critic film round 24)
+    var cutFor by remember(title) { mutableStateOf(-1) }
+    Text(
+        cut ?: title,
+        color = color,
+        fontSize = fontSize,
+        lineHeight = lineHeight,
+        fontWeight = fontWeight,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+        onTextLayout = { r ->
+            val room = r.layoutInput.constraints.maxWidth
+            if (cut != null && room != cutFor) cut = null
+            else if (cut == null && r.isLineEllipsized(0)) {
+                cut = osCutTitle(title, r.getLineEnd(0, visibleEnd = true))
+                cutFor = room
+            }
+        }
+    )
+}
+

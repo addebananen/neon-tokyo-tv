@@ -91,7 +91,13 @@ fun OsMoreText(
         append("…   ")
         // (in focus, dark on a white pill, as every key in focus: a cyan word on a faint plate
         // didn't read as focused from the sofa, critic film round 13)
-        withStyle(SpanStyle(color = if (focused) Color(0xFF0A1530) else com.lumera.app.ui.components.NeonPalette.Cyan, fontWeight = FontWeight.SemiBold)) { append("More") }
+        // (then one mark only: the plate is the focus and "More" stays the cyan word, bold, underlined
+        // in focus; a white pill inside the plate was a second focus mark, critic film round 21)
+        withStyle(SpanStyle(
+            color = com.lumera.app.ui.components.NeonPalette.Cyan,
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.SemiBold,
+            textDecoration = if (focused) androidx.compose.ui.text.style.TextDecoration.Underline else null
+        )) { append("More") }
     }
     Text(
         shown,
@@ -120,24 +126,27 @@ fun OsMoreText(
                     // (12 dp of plate under the last line, and the pill no taller than the words
                     // with a space more before it: it touched the "…" and all but reached the
                     // plate's foot, critic film round 15)
-                    val px = 12.dp.toPx(); val py = 8.dp.toPx(); val pyEnd = 12.dp.toPx()
+                    // (10 dp on the left, the ring's outside still clear of the 48 dp safe line:
+                    // at 12 the ring stood at x 46, critic film round 30)
+                    val px = 12.dp.toPx(); val pxStart = 10.dp.toPx(); val py = 8.dp.toPx(); val pyEnd = 12.dp.toPx()
+                    // (a firmer plate with the focus rim, so it reads as focused from the sofa alone)
+                    // (the posters' own focus mark, a 3 dp white ring, round the plate: a thin
+                    // glass rim was the app's only focus mark that was neither the plate nor the
+                    // ring, and beside Play it read as unfocused, critic film round 26)
                     drawRoundRect(
-                        Color.White.copy(alpha = 0.18f),
-                        topLeft = Offset(-px, -py),
-                        size = Size(size.width + 2 * px, size.height + py + pyEnd),
+                        Color.White.copy(alpha = 0.14f),
+                        topLeft = Offset(-pxStart, -py),
+                        size = Size(size.width + pxStart + px, size.height + py + pyEnd),
                         cornerRadius = CornerRadius(12.dp.toPx())
                     )
-                    moreBox?.let { m ->
-                        val hx = 7.dp.toPx()
-                        val fs = if (style.fontSize.isSpecified) style.fontSize.toPx() else m.height / 1.4f
-                        val h = minOf(m.height, fs * 1.45f)
-                        drawRoundRect(
-                            Color(0xFFF4FBFF),
-                            topLeft = Offset(m.left - hx, m.center.y - h / 2f),
-                            size = Size(m.width + 2 * hx, h),
-                            cornerRadius = CornerRadius(h / 2f)
-                        )
-                    }
+                    val ring = 3.dp.toPx()
+                    drawRoundRect(
+                        Color.White,
+                        topLeft = Offset(-pxStart - ring / 2f, -py - ring / 2f),
+                        size = Size(size.width + pxStart + px + ring, size.height + py + pyEnd + ring),
+                        cornerRadius = CornerRadius(12.dp.toPx() + ring / 2f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(ring)
+                    )
                 }
             }
             .then(
@@ -156,6 +165,9 @@ fun OsMoreText(
     if (open) OsMoreSheet(heading, subheading, text) { open = false }
 }
 
+/** An age rating among a title's facts: "PG-13", "R", "TV-MA", "15", "7+". */
+internal val OS_AGE_MARK = Regex("^(G|PG|PG-13|R|NC-17|NR|U|12A|TV-Y7?|TV-G|TV-PG|TV-14|TV-MA|Btl|\\d{1,2}\\+?)$")
+
 /** The whole story on the OS's navy glass, over a dimmed page. */
 @Composable
 private fun OsMoreSheet(heading: String, subheading: String?, text: String, onClose: () -> Unit) {
@@ -164,7 +176,8 @@ private fun OsMoreSheet(heading: String, subheading: String?, text: String, onCl
         val scope = rememberCoroutineScope()
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        Box(Modifier.fillMaxSize().background(Color(0xB3040812)), contentAlignment = Alignment.Center) {
+        // (85 %: at 70 the page's logo and buttons competed with the sheet, critic film round 27)
+        Box(Modifier.fillMaxSize().background(Color(0xD9040812)), contentAlignment = Alignment.Center) {
             val shape = RoundedCornerShape(24.dp)
             Column(
                 Modifier
@@ -178,7 +191,40 @@ private fun OsMoreSheet(heading: String, subheading: String?, text: String, onCl
                 Text(heading, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 subheading?.takeIf { it.isNotBlank() }?.let {
                     Spacer(Modifier.height(4.dp))
-                    Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // (the rating with the yellow IMDb mark the hero and Home draw, not "IMDb 8.1"
+                    // in words, critic film round 21)
+                    val imdb = remember(it) { Regex("IMDb (\\S+)$").find(it) }
+                    // (the age rating in its box, as on the page under the sheet: plain "PG-13"
+                    // here was a second way of writing it, critic film round 26)
+                    val facts = remember(it) {
+                        (if (imdb != null) it.substring(0, imdb.range.first) else it)
+                            .split('\u00B7').map { f -> f.trim() }.filter { f -> f.isNotEmpty() }
+                    }
+                    val ageAt = facts.indexOfFirst { f -> OS_AGE_MARK.matches(f) }
+                    if (imdb != null || ageAt >= 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                        facts.forEachIndexed { i, f ->
+                            if (i > 0) Text("  \u00B7  ", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1)
+                            // (in the line's own grey at medium weight, the line 20 sp as Home's:
+                            // bold, brighter and taller than its line it was the loudest fact,
+                            // critic film round 27)
+                            if (i == ageAt) Text(
+                                f, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                                modifier = Modifier
+                                    .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) else Text(f, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1)
+                        }
+                        if (imdb != null) {
+                            if (facts.isNotEmpty()) Text("  \u00B7  ", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1)
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(id = com.lumera.app.R.drawable.imdb_logo),
+                                contentDescription = "IMDb",
+                                modifier = Modifier.height(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(imdb.groupValues[1], color = Color.White.copy(alpha = 0.86f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    } else Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(18.dp))
                 Text(

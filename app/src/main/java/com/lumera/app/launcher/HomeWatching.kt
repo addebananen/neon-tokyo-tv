@@ -55,7 +55,7 @@ internal object HomeWatchingSource {
                 if (id == null) {
                     flowOf(null)
                 } else {
-                    combine(dao.getWatchHistoryFlowOf(id), dao.getActiveSeriesNextUpFlowOf(id)) { history, nextUp ->
+                    combine(dao.getUnfinishedHistoryFlowOf(id), dao.getActiveSeriesNextUpFlowOf(id)) { history, nextUp ->
                         HomeWatching(id, continueWatching(history, nextUp).take(SHOWN))
                     }
                 }
@@ -67,7 +67,29 @@ internal object HomeWatchingSource {
 
     /** Opens [entry] in Neon Tokyo, logged in as [profileId], on its details page. */
     fun open(context: Context, profileId: Int, entry: ContinueEntry) {
-        val intent = Intent(context, MainActivity::class.java)
+        HomeApps.start(context, openIntent(context, profileId, entry))
+    }
+
+    /**
+     * Neon Tokyo OS: plays [entry] at once from where it was left, the episode it is on for a
+     * series (the Top Shelf's play key, as tvOS's Top Shelf plays what it shows); the details page
+     * comes up under the player, as a hand-off from the phone opens it.
+     */
+    fun play(context: Context, profileId: Int, entry: ContinueEntry) {
+        HomeApps.start(
+            context,
+            openIntent(context, profileId, entry)
+                .putExtra(MainActivity.EXTRA_OPEN_VIDEO, videoOf(entry))
+                .putExtra(MainActivity.EXTRA_OPEN_AUTOPLAY, true)
+        )
+    }
+
+    /** The video to play for [entry]: a series' episode as Stremio names it ("tt…:2:5"), else the title. */
+    fun videoOf(entry: ContinueEntry): String =
+        if (entry.type == "series" && entry.season != null && entry.episode != null) "${entry.id}:${entry.season}:${entry.episode}" else entry.id
+
+    private fun openIntent(context: Context, profileId: Int, entry: ContinueEntry): Intent =
+        Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(MainActivity.EXTRA_OPEN_PROFILE, profileId)
             .putExtra(MainActivity.EXTRA_OPEN_TYPE, entry.type)
@@ -76,8 +98,6 @@ internal object HomeWatchingSource {
             .putExtra(MainActivity.EXTRA_OPEN_POSTER, entry.poster ?: "")
             .putExtra(MainActivity.EXTRA_OPEN_BACKGROUND, entry.background ?: "")
             .putExtra(MainActivity.EXTRA_OPEN_LOGO, entry.logo ?: "")
-        HomeApps.start(context, intent)
-    }
 }
 
 /**

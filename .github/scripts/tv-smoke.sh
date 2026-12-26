@@ -36,6 +36,10 @@ shot() {
   local name
   name=$(printf "%02d-%s" "$step" "$1")
   adb exec-out screencap -p > "$OUT/$name.png"
+  # (the last dump taken away first: a dump that can't get an idle screen says "could not get idle
+  # state" and still exits 0, and the step before's file was pulled as this one's; run 441's
+  # console card was on screen, its dump was scene 8's)
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
   if timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; then
     adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   fi
@@ -450,6 +454,12 @@ if ! adb install -r -g "$APK" > "$OUT/install.txt" 2>&1; then
   fail "install failed: $(cat "$OUT/install.txt")"
   exit 1
 fi
+
+# The classic Neon Tokyo: the Google TV app wears the Neon Tokyo OS look by default (NeonOs.lite);
+# this test walks the classic screens, so the look is turned off before the app first starts (the
+# OS look has its own pass, tv-os.sh). The receiver is DUMP-protected: only the shell may.
+adb shell am broadcast -n "$PKG/com.lumera.app.os.NeonOsLookReceiver" --ez on false > "$OUT/os-look.txt" 2>&1 || true
+sleep 2
 
 adb logcat -v time > "$OUT/logcat-full.txt" 2>&1 &
 LOGCAT_PID=$!
@@ -1400,17 +1410,24 @@ done
 # boots in neon on it and it takes the focus, so OK switches to it; Back puts it away. The
 # emulator has no HDMI inputs, so the preview shows the card as if Switch 2 had just come on
 adb shell settings put global animator_duration_scale 1
+cw0=$(adb logcat -d -s ConsoleWake:I | grep -c "ConsoleWake")
 adb shell am start --activity-clear-task -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es wake switch2 >/dev/null 2>&1
 adb shell screenrecord --time-limit 7 --size 1280x720 --bit-rate 6000000 /sdcard/console-wake.mp4 > "$OUT/wake-record.txt" 2>&1 &
 recorder=$!
 sleep 2
-shot console-wake
-# The card goes by itself after 14 s and each UI dump waits out its breathing ring, so the
-# checks read the one dump the shot made and Back comes before the time runs out
-wake_xml="$OUT/$(printf "%02d" "$step")-console-wake.xml"
-grep -q "Switch 2 is on" "$wake_xml" 2>/dev/null || fail "the card of a console that was just switched on did not show"
-label=$(focused_text < "$wake_xml" 2>/dev/null)
-case "$label" in *Play*) ;; *) fail "the card of a console that was just switched on does not have the focus on Play ($label has it)" ;; esac
+# (a plain screencap, no UI dump: a dump waits for a still screen, and while the card's ring
+# breathes it could take its whole 20 s, so Back came after the card had gone by itself and left
+# Home, runs 441/442; the card says itself in the log when it is up and has the focus)
+step=$((step + 1))
+adb exec-out screencap -p > "$OUT/$(printf "%02d" "$step")-console-wake.png"
+echo "step $(printf "%02d" "$step")-console-wake"
+# (this card's lines alone: those after the count taken before it was asked for)
+cw_log() { adb logcat -d -s ConsoleWake:I | grep "ConsoleWake" | tail -n +$((cw0 + 1)); }
+for _ in $(seq 1 20); do cw_log | grep -q "card up: Switch 2" && break; sleep 0.5; done
+cw_log > "$OUT/console-wake-log.txt"
+grep -q "card up: Switch 2 is on" "$OUT/console-wake-log.txt" || fail "the card of a console that was just switched on did not show"
+grep -q "card up: Switch 2 is on, Play has the focus" "$OUT/console-wake-log.txt" || fail "the card of a console that was just switched on does not have the focus on Play ($(tail -n 1 "$OUT/console-wake-log.txt"))"
+if grep -q "card went by itself" "$OUT/console-wake-log.txt"; then fail "the console's card went by itself before Back"; fi
 key BACK
 sleep 2
 wait "$recorder" 2>/dev/null || true

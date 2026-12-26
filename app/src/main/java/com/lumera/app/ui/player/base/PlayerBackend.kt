@@ -38,10 +38,18 @@ interface PlayerPlaybackController {
     /** Load the source that failed again, from where it stopped. */
     fun retry() {}
 
+    /**
+     * Adds a subtitle file (one sent from a phone) to the source playing and turns it on, from
+     * where the film is; false where the player can't (a torrent's stream, another player).
+     */
+    fun addSubtitle(subtitle: PlayerSubtitleSource): Boolean = false
+
     /** Sound sync in milliseconds; positive plays the sound later. */
     fun setAudioDelay(delayMs: Long) {}
     /** Night mode on or off; false when the TV couldn't do it. */
     fun setNightMode(on: Boolean): Boolean = false
+    /** Where the film's sound goes ([device]; null: wherever the TV sends it); false when it can't choose. */
+    fun setAudioOutput(device: android.media.AudioDeviceInfo?): Boolean = false
     /** Clear voices (Neon Tokyo OS) on or off; false when the TV couldn't do it. */
     fun setClearVoices(on: Boolean): Boolean = false
     /** [ResizeModes]: fit, fill or stretch. */

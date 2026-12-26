@@ -52,7 +52,9 @@ class SmartHomeRepository @Inject constructor(
     private val api: StremioApiService,
     private val dao: AddonDao,
     private val repository: AddonRepository,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val tmdbApi: com.lumera.app.data.remote.TmdbApiService,
+    private val tmdbService: com.lumera.app.data.tmdb.TmdbService
 ) {
     private val prefs = context.getSharedPreferences("smart_home", Context.MODE_PRIVATE)
 
@@ -100,11 +102,13 @@ class SmartHomeRepository @Inject constructor(
             val genres = async { runCatching { genreRows(history, seenTitles, rated) }.getOrDefault(emptyList()) }
             // A brand-new profile starts with its own rows; the mood row joins once it has watched a little
             val mood = async { if (seenTitles.size < 2) null else runCatching { moodRow(seenTitles) }.getOrNull() }
+            // (Neon Tokyo OS: films not out yet, each with its day, for any profile)
+            val coming = async { if (!com.lumera.app.os.NeonOs.active) null else runCatching { comingRow() }.getOrNull() }
 
             SmartRows(
                 top = listOfNotNull(newEpisodes.await()) + topSweden.await(),
                 // Tonight's mood sits among the page's own rows, first of the suggestion rows
-                genres = listOfNotNull(mood.await()) + genres.await()
+                genres = genres.await().let { g -> listOfNotNull(mood.await()) + g.take(1) + listOfNotNull(coming.await()) + g.drop(1) }
             ).also {
                 val stamp = history.maxOfOrNull { h -> h.lastWatched } ?: 0L
                 rowsCache[profileId] = stamp to Timed(System.currentTimeMillis(), it)
@@ -164,7 +168,9 @@ class SmartHomeRepository @Inject constructor(
             cinemeta?.takeIf { !it.videos.isNullOrEmpty() }
                 ?: runCatching { repository.resolveMetaDetails("series", id) }.getOrNull()
         }
-        seriesCache[id] = Timed(System.currentTimeMillis(), meta)
+        // (one that didn't come is asked for again next time: kept as an answer, a moment without the
+        // network left the series out of the new episodes for three hours)
+        if (meta != null) seriesCache[id] = Timed(System.currentTimeMillis(), meta)
         return meta
     }
 
@@ -235,6 +241,75 @@ class SmartHomeRepository @Inject constructor(
             .filter { it.id != null && it.name != null && it.type != null && it.poster != null }
         if (metas.isNotEmpty()) catalogCache[url] = Timed(System.currentTimeMillis(), metas)
         return metas
+    }
+
+    // ── Coming soon ─────────────────────────────────────────────────────────────
+
+    private var comingCache: Timed<CategoryRow?>? = null
+
+    /**
+     * Neon Tokyo OS: the most awaited films of the next six months, soonest first, each card with
+     * its day in the corner ("13 Feb"); its page offers "Notify me" (critic film round 21: the
+     * box never looked ahead). From TMDB, opened by IMDb id as every other row.
+     */
+    private suspend fun comingRow(): CategoryRow? = coroutineScope {
+        comingCache?.takeIf { System.currentTimeMillis() - it.at < CATALOG_FRESH_MS }?.let { return@coroutineScope it.value }
+        val today = java.time.LocalDate.now()
+        val found = withTimeoutOrNull(8_000) {
+            tmdbApi.discoverComing(
+                apiKey = com.lumera.app.BuildConfig.TMDB_API_KEY,
+                from = today.plusDays(1).toString(),
+                to = today.plusDays(180).toString()
+            ).body()?.results
+        }.orEmpty()
+            .filter { !it.posterPath.isNullOrBlank() && !it.backdropPath.isNullOrBlank() && !it.overview.isNullOrBlank() }
+            .take(16)
+        val items = found.map { r ->
+            async {
+                gate.withPermit {
+                    val name = r.title ?: r.name ?: return@withPermit null
+                    val cinemaDay = com.lumera.app.os.OsComingSoon.comingDay(r.releaseDate, today) ?: return@withPermit null
+                    // (the day to stream when TMDB knows one, else the cinema day said as such:
+                    // "Out tomorrow" for a cinema day promised what no source would have, critic
+                    // film round 27; one already out to stream is not coming)
+                    val releases = withTimeoutOrNull(4_000) {
+                        runCatching { tmdbApi.getMovieReleaseDates(r.id, com.lumera.app.BuildConfig.TMDB_API_KEY).body()?.results }.getOrNull()
+                    }.orEmpty()
+                    val stream = com.lumera.app.os.OsComingSoon.streamDay(
+                        releases.associate { c -> (c.iso31661 ?: "") to c.releaseDates.orEmpty().map { d -> (d.type ?: 0) to d.releaseDate } }
+                    )
+                    if (stream != null && !stream.isAfter(today)) return@withPermit null
+                    val cinema = stream == null
+                    val day = stream ?: cinemaDay
+                    val imdb = withTimeoutOrNull(5_000) { tmdbService.tmdbToImdb(r.id, "movie") } ?: return@withPermit null
+                    com.lumera.app.os.OsComingSoon.known[imdb] = day.toString()
+                    com.lumera.app.os.OsComingSoon.inCinemas[imdb] = cinema
+                    day to MetaItem(
+                        id = imdb,
+                        type = "movie",
+                        name = name,
+                        poster = "https://image.tmdb.org/t/p/w500${r.posterPath}",
+                        background = "https://image.tmdb.org/t/p/w1280${r.backdropPath}",
+                        description = r.overview,
+                        releaseInfo = day.year.toString(),
+                        addonBaseUrl = NeonTokyoStarterPack.CINEMETA_URL,
+                        // (marked to stand at the poster's top: at its foot the day covered the
+                        // poster's own title art, critic film round 29)
+                        badge = com.lumera.app.os.OsComingSoon.TOP + com.lumera.app.os.OsComingSoon.badge(day, today, cinema)
+                    )
+                }
+            }
+        }.awaitAll().filterNotNull().sortedBy { it.first }.map { it.second }
+        android.util.Log.i("NeonComing", "row: ${items.size} films" + (items.firstOrNull()?.let { ", first ${it.name} ${it.badge}" } ?: ""))
+        val row = if (items.size < 6) null else CategoryRow(
+            id = SmartHome.COMING_ID,
+            title = "Coming soon",
+            order = Int.MIN_VALUE + 3,
+            items = items
+        )
+        // (none came, or too few with their names: asked again in ten minutes, not in six hours)
+        comingCache = Timed(System.currentTimeMillis() - if (row == null) CATALOG_FRESH_MS - COMING_AGAIN_MS else 0L, row)
+        row
     }
 
     // ── Tonight's mood ──────────────────────────────────────────────────────────
@@ -350,6 +425,7 @@ class SmartHomeRepository @Inject constructor(
         private const val GENRE_ROW_SIZE = 30
         private const val SERIES_FRESH_MS = 3 * 60 * 60 * 1000L
         private const val CATALOG_FRESH_MS = 6 * 60 * 60 * 1000L
+        private const val COMING_AGAIN_MS = 10 * 60 * 1000L
         private const val ROWS_FRESH_MS = 20 * 60 * 1000L
     }
 }

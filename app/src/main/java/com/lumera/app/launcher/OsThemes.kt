@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import com.lumera.app.os.osTv
+
 import com.lumera.app.os.noWidow
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -53,11 +55,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -153,13 +157,14 @@ internal object OsDayNight {
         day = p.getString("day", null)?.takeIf { it in keys } ?: DAY
         night = p.getString("night", null)?.takeIf { it in keys } ?: NIGHT
         keepDay = p.getString("keepDay", null)
+        turnAt = p.getString("turn", null)?.takeIf { k -> turns.any { it.key == k } } ?: "sunset"
         loaded = true
     }
 
     /** The look for the day ([byDay]) or the night chosen, and put on now if it is that time. */
     fun choose(context: Context, byDay: Boolean, key: String) {
         if (!com.lumera.app.os.NeonOs.active) return
-        prefs(context).edit().putString(if (byDay) "day" else "night", key).putString("worn", null).apply()
+        prefs(context).edit().putString(if (byDay) "day" else "night", key).noneWorn(prefs(context)).apply()
         load(context)
         android.util.Log.i("OsDayNight", "${if (byDay) "by day" else "after sunset"}: $key")
         follow(context)
@@ -175,9 +180,16 @@ internal object OsDayNight {
         if (!com.lumera.app.os.NeonOs.active) return
         val p = prefs(context)
         if (!on && !p.getBoolean("on", false)) return
-        p.edit().putBoolean("on", on).putString("worn", if (on && worn) phase() else null).apply()
+        p.edit().putBoolean("on", on).noneWorn(p).apply { if (on && worn) putString(wornBy(HomeProfiles.get(context).active().id), phase()) }.apply()
         android.util.Log.i("OsDayNight", "day & night ${if (on) "on" else "off"}")
         if (on) tick(context)
+    }
+
+    // (which look each profile has had put on: with one mark for the box, only the profile in use as
+    // the sun turned changed its look, and the others stayed in the day's; the speed critic, round 19)
+    private fun wornBy(profile: String) = "worn:$profile"
+    private fun android.content.SharedPreferences.Editor.noneWorn(p: android.content.SharedPreferences) = apply {
+        p.all.keys.filter { it.startsWith("worn") }.forEach { remove(it) }
     }
 
     /** Whether the sun is down where the box is (whatever light the sea is held in; the CI's test light counts). */
@@ -191,8 +203,34 @@ internal object OsDayNight {
         val hour = cal.get(java.util.Calendar.HOUR_OF_DAY) + cal.get(java.util.Calendar.MINUTE) / 60.0
         val tz = cal.timeZone.getOffset(millis) / 3_600_000.0
         val (rise, set) = tide.sunTimes(cal.get(java.util.Calendar.DAY_OF_YEAR), tz)
-        hour >= set + 0.35 || hour < rise - 0.75
+        hour >= eveningAt(set) || hour < rise - 0.75
     }.getOrDefault(false)
+
+    /** When the evening look comes on (Settings › Look & feel › Evening look): by the sun, or at an hour. */
+    @Volatile var turnAt = "sunset"
+        private set
+    val turns = listOf(
+        SetChoice("sunset", "At sunset", osTv("Just after the sun goes down where the box is")),
+        SetChoice("sunset+1", "An hour after sunset", "Once the last of the light has gone"),
+        SetChoice("20", "At 20:00", "Every evening at eight, whenever the sun sets"),
+        SetChoice("21", "At 21:00", "Every evening at nine, whenever the sun sets"),
+        SetChoice("22", "At 22:00", "Every evening at ten, whenever the sun sets")
+    )
+    private fun eveningAt(set: Double): Double = when (turnAt) {
+        "sunset+1" -> set + 1.0
+        "20" -> 20.0
+        "21" -> 21.0
+        "22" -> 22.0
+        else -> set + 0.35
+    }
+
+    fun chooseTurn(context: Context, key: String) {
+        if (!com.lumera.app.os.NeonOs.active || turns.none { it.key == key }) return
+        turnAt = key
+        prefs(context).edit().putString("turn", key).apply()
+        android.util.Log.i("OsDayNight", "evening look $key")
+        follow(context)
+    }
 
     private fun phase() = if (nightNow() && !keptDay()) "night" else "day"
 
@@ -239,7 +277,7 @@ internal object OsDayNight {
         val tz = cal.timeZone.getOffset(millis) / 3_600_000.0
         val (rise, set) = DeepBlueTide.sunTimes(cal.get(java.util.Calendar.DAY_OF_YEAR), tz)
         val night = nightNow(millis)
-        val at = if (night) rise - 0.75 else set + 0.35
+        val at = if (night) rise - 0.75 else eveningAt(set)
         val hour = ((at % 24 + 24) % 24)
         val text = String.format(java.util.Locale.ROOT, "%02d:%02d", hour.toInt(), ((hour - hour.toInt()) * 60).toInt())
         if (night) "Day look from $text" else "Evening look from $text"
@@ -253,12 +291,13 @@ internal object OsDayNight {
         tick(app)
         val now = phase()
         val p = prefs(app)
-        if (p.getString("worn", null) == now) return
+        val profiles = HomeProfiles.get(app)
+        val profile = profiles.active()
+        if (p.getString(wornBy(profile.id), null) == now) return
         if (quietOnly && !HomeAmbient.on) return
         val pick = lookPicks().firstOrNull { it.key == if (now == "night") night else day } ?: return
-        val profiles = HomeProfiles.get(app)
-        putOn(app, profiles, profiles.active(), pick, scheduled = true)
-        p.edit().putString("worn", now).apply()
+        putOn(app, profiles, profile, pick, scheduled = true)
+        p.edit().putString(wornBy(profile.id), now).apply()
         android.util.Log.i("OsDayNight", "put on the $now look (${pick.key})")
     }
 
@@ -295,6 +334,20 @@ private fun deep(light: String, name: String, blurb: String, tag: String) =
 
 /** The themes, in the order the picker shows them. */
 internal val OsThemes: List<OsTheme> by lazy {
+    // (the TV app's OS look plays Deep Blue as it was filmed: the relight by sun and season needs
+    // the SK3's GPU, so its lights are not offered on the TCL)
+    if (com.lumera.app.os.NeonOs.lite) return@lazy allThemes().filter { it.light.isNullOrEmpty() && it.style in HomeStyle.choices }.map {
+        if (it.key != "deepblue") it else OsTheme(
+            it.key, it.style, it.light, it.name,
+            "The girl adrift under the sea, in 4K at 60 frames as it was filmed, drifting behind Home all day.",
+            listOf("Living film", "4K60", "Liquid glass"), "Films"
+        )
+    }
+    // (on the SK3 its own films, and none of the paintings Adrian took off it: 2026-12-24)
+    allThemes().filter { it.style in HomeStyle.choices }
+}
+
+private fun allThemes(): List<OsTheme> =
     listOf(
         OsTheme(
             "deepblue", HomeStyle.DeepBlue, "", "Deep Blue",
@@ -316,13 +369,18 @@ internal val OsThemes: List<OsTheme> by lazy {
             "icelake", HomeStyle.IceLake, null, "Ice Lake",
             HomeStyle.IceLake.blurb + ".", listOf("Living film", "Liquid glass"), "Films"
         ),
+        OsTheme("falls", HomeStyle.Falls, null, "Silent Falls", HomeStyle.Falls.blurb + ".", listOf("Living film", "Painted", "Liquid glass"), "Films"),
+        OsTheme("sakuratree", HomeStyle.SakuraTree, null, "Sakura Tree", HomeStyle.SakuraTree.blurb + ".", listOf("Living film", "Painted", "Liquid glass"), "Films"),
+        OsTheme("blocksunset", HomeStyle.BlockSunset, null, "Block Sunset", HomeStyle.BlockSunset.blurb + ".", listOf("Living film", "Golden hour", "Liquid glass"), "Films"),
+        OsTheme("synthwave", HomeStyle.Synthwave, null, "Synthwave", HomeStyle.Synthwave.blurb + ".", listOf("Living film", "Retro", "Liquid glass"), "Films"),
         OsTheme("aurora", HomeStyle.Aurora, null, "Aurora", HomeStyle.Aurora.blurb + ".", listOf("Painting", "Moving light", "Liquid glass"), "Paintings"),
         OsTheme("dusk", HomeStyle.Dusk, null, "Golden Dusk", HomeStyle.Dusk.blurb + ".", listOf("Painting", "Moving light"), "Paintings"),
         OsTheme("nature", HomeStyle.Nature, null, "Nature", HomeStyle.Nature.blurb + ".", listOf("Photo", "Slow drift", "Frosted glass"), "Paintings"),
-        OsTheme("neon", HomeStyle.Neon, null, "Neon", HomeStyle.Neon.blurb + ".", listOf("Drawn live", "Follows the focus"), "Neon & quiet"),
+        OsTheme("neon", HomeStyle.Neon, null, "Neon", HomeStyle.Neon.blurb + ".", listOf("Drawn live", "Follows the focus"),
+            // (alone in its row on the SK3 now Clean is off it)
+            if (com.lumera.app.os.NeonOs.box) "Drawn live" else "Neon & quiet"),
         OsTheme("clean", HomeStyle.Clean, null, "Clean", HomeStyle.Clean.blurb + ".", listOf("Still", "Frosted glass"), "Neon & quiet")
     )
-}
 
 /**
  * The whole look (the picker's Looks tab) [profile] wears now, by its name, or null when what it
@@ -403,7 +461,8 @@ internal fun tabValues(context: Context, profiles: HomeProfiles, profile: HomePr
     val inUse = inUseOf(profile)
     val picks = picksOf(app, t, profile, inUse)
     val now = inUseOn(app, profile, inUse, t, picks)
-    TabValues(picks.map { SetChoice(it.key, it.label, it.blurb.typeset()) }, now.key, now.label) { key ->
+    // (the blurbs without their full stop, as every caption in Settings is written: round t3)
+    TabValues(picks.map { SetChoice(it.key, it.label, it.blurb.typeset().removeSuffix(".")) }, now.key, now.label) { key ->
         val pick = picks.firstOrNull { it.key == key } ?: return@TabValues
         putOn(app, profiles, profiles.profiles.value.firstOrNull { it.id == profile.id } ?: profile, pick)
     }
@@ -556,7 +615,7 @@ private fun filmPicks(): List<ThemePick> = com.lumera.app.ui.theme.DefaultThemes
     ThemePick("films:${it.id}", it.name, it.name, blurb, tags, if (it.category == "dark") "Calm" else "Colour", film = it.id)
 } + ThemePick(
     "films:${com.lumera.app.os.OsAppLooks.FOLLOW_DAY}", "Follows the day", "Follows the day",
-    "Pink at dawn, ice on winter days, amber at golden hour, violet at dusk and the sea's blue at night: the film app turns with the sun, as Home's sea does.",
+    if (com.lumera.app.os.NeonOs.lite) "Pink at dawn, ice on winter days, amber at golden hour, violet at dusk and the sea's blue at night: the film app turns with the sun." else "Pink at dawn, ice on winter days, amber at golden hour, violet at dusk and the sea's blue at night: the film app turns with the sun, as Home's sea does.",
     listOf("Living", "Turns with the sun"), "Living", film = com.lumera.app.os.OsAppLooks.FOLLOW_DAY
 )
 
@@ -604,18 +663,22 @@ private fun lookPicks(): List<ThemePick> {
         dream: String, wake: String, sound: com.lumera.app.os.OsSounds.Voice
     ) = ThemePick(
         "look:$key", name, name, blurb, tags, group,
-        theme = OsThemes.first { it.key == wallpaper }, glass = glass, motion = motion, clock = clock, dream = dream,
+        theme = OsThemes.firstOrNull { it.key == wallpaper } ?: OsThemes.first { it.key == "deepblue" }, glass = glass, motion = motion, clock = clock, dream = dream,
         icons = icons, tint = tint, sound = sound, wake = wake,
         yt = apps[key]?.first, film = apps[key]?.second, look = true
     )
     val home = com.lumera.app.dream.NeonDreamStyle.HOME
-    val all = listOf(
+    // (the SK3 has no Golden Dusk or Clean any more: Sunset drive and Minimal wear its own films)
+    val box = com.lumera.app.os.NeonOs.box
+    val every = listOf(
         look(
-            "neontokyo", "Neon Tokyo", "The OS as it was made: Deep Blue following the sun, liquid glass and every app's own icon, the neon sign as the box wakes.",
+            "neontokyo", "Neon Tokyo", if (com.lumera.app.os.NeonOs.lite) "The OS as it was made: Deep Blue, liquid glass and every app's own icon, the neon sign as the TV comes on."
+                else "The OS as it was made: Deep Blue following the sun, liquid glass and every app's own icon, the neon sign as the box wakes.",
             listOf("Deep Blue", "Liquid glass", "Neon sign"), "deepblue", HomeGlass.Liquid, IconPack.Original, IconTint.Own, GlassFocus.Depth, "classic", home, "neon", com.lumera.app.os.OsSounds.Voice.Soft
         ),
         look(
-            "still", "Still Water", "For late evenings: the sea held at night, soft glass, quieter icons, a bedside clock, the rising tide as it wakes and sounds at a whisper.",
+            "still", "Still Water", if (com.lumera.app.os.NeonOs.lite) "For late evenings: soft glass, quieter icons, a bedside clock, the rising tide as it wakes and sounds at a whisper."
+                else "For late evenings: the sea held at night, soft glass, quieter icons, a bedside clock, the rising tide as it wakes and sounds at a whisper.",
             listOf("Calm", "Night", "Whisper"), "deepblue:night", HomeGlass.Soft, IconPack.Original, IconTint.Night, null, "centre", home, "tide", com.lumera.app.os.OsSounds.Voice.Whisper
         ),
         look(
@@ -627,12 +690,13 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Christmas", "Warm"), "deepblue:holiday", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Breathe, "classic", home, "neon", com.lumera.app.os.OsSounds.Voice.Warm
         ),
         look(
-            "midnight", "Neon City", "The city drawn live: the neon skyline, line signs lit in each app's colour, a neon tube clock and the skyline when the box rests.",
+            "midnight", "Neon City", osTv("The city drawn live: the neon skyline, line signs lit in each app's colour, a neon tube clock and the skyline when the box rests."),
             listOf("Neon", "Line signs", "Skyline"), "neon", HomeGlass.Liquid, IconPack.Neon, IconTint.Own, GlassFocus.Rim, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "neon", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
-            "sunset", "Sunset drive", "Golden Dusk's painted sky, icons remixed from wine red to amber, the stacked clock and a night drive when the box rests.",
-            listOf("Warm", "Painting", "Night drive"), "dusk", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Glow, "stacked", com.lumera.app.dream.NeonDreamStyle.DRIVE, "neon", com.lumera.app.os.OsSounds.Voice.Warm
+            "sunset", "Sunset drive", if (box) "The synthwave drive into a striped sun, icons remixed from wine red to amber, the stacked clock and a night drive when the box rests."
+                else osTv("Golden Dusk's painted sky, icons remixed from wine red to amber, the stacked clock and a night drive when the box rests."),
+            listOf("Warm", if (box) "Synthwave" else "Painting", "Night drive"), if (box) "synthwave" else "dusk", HomeGlass.Liquid, IconPack.Original, IconTint.Sunset, GlassFocus.Glow, "stacked", com.lumera.app.dream.NeonDreamStyle.DRIVE, "neon", com.lumera.app.os.OsSounds.Voice.Warm
         ),
         look(
             "sakura", "Sakura", "Spring under the sea: cherry petals sinking through the light, every icon in blossom pink, a breathing light in focus and a glass dial.",
@@ -643,14 +707,18 @@ private fun lookPicks(): List<ThemePick> {
             listOf("Cool", "Frost", "Glass dial"), "icelake", HomeGlass.Frost, IconPack.Original, IconTint.Ice, null, "dial", home, "tide", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
-            "arcade", "Arcade", "The neon city on dark tiles lit at their edges, green phosphor icons as on an arcade screen, and the box comes on as an old set warming up.",
+            "arcade", "Arcade", osTv("The neon city on dark tiles lit at their edges, green phosphor icons as on an arcade screen, and the box comes on as an old set warming up."),
             listOf("Retro", "Lit edges", "Old TV"), "neon", HomeGlass.Off, IconPack.Original, IconTint.Arcade, null, "neon", com.lumera.app.dream.NeonDreamStyle.SKYLINE, "crt", com.lumera.app.os.OsSounds.Voice.Light
         ),
         look(
-            "minimal", "Minimal", "Clean and still: frosted glass, black and white icons, no intro and the quietest sounds. All the colour is in what you watch.",
-            listOf("Still", "Mono", "Instant"), "clean", HomeGlass.Frost, IconPack.Original, IconTint.Mono, null, "classic", home, "off", com.lumera.app.os.OsSounds.Voice.Whisper
+            "minimal", "Minimal", if (box) "Quiet and grey: Silent Falls behind frosted glass, black and white icons, no intro and the quietest sounds."
+                else "Clean and still: frosted glass, black and white icons, no intro and the quietest sounds. All the colour is in what you watch.",
+            listOf(if (box) "Quiet" else "Still", "Mono", "Instant"), if (box) "falls" else "clean", HomeGlass.Frost, IconPack.Original, IconTint.Mono, null, "classic", home, "off", com.lumera.app.os.OsSounds.Voice.Whisper
         )
     )
+    // (the looks made of one of Deep Blue's lights are the SK3's: on the TCL the film plays as filmed)
+    val relit = setOf("aurora", "holiday", "sakura")
+    val all = if (com.lumera.app.os.NeonOs.lite) every.filter { it.key.removePrefix("look:") !in relit } else every
     // Day & night: the OS as made by day and Still water after sunset, put on by themselves as the
     // sun goes (OsDayNight); tried on as the one for now
     fun named(key: String, or: String) = all.firstOrNull { it.key == key } ?: all.first { it.key == or }
@@ -661,7 +729,7 @@ private fun lookPicks(): List<ThemePick> {
         "look:daynight", "Day & night", "Day & night",
         // (the pair is chosen in Settings › Look & feel once it is on)
         if (byDay.key == OsDayNight.DAY && byNight.key == OsDayNight.NIGHT)
-            "Neon Tokyo by day and Still Water after sunset, by the sun where the box is: the glass, the icons, the wake and the sounds turn calmer for the evening by themselves. Choose the two in Settings."
+            osTv("Neon Tokyo by day and Still Water after sunset, by the sun where the box is: the glass, the icons, the wake and the sounds turn calmer for the evening by themselves. Choose the two in Settings \u203a Look & feel.")
         else "${byDay.label} by day and ${byNight.label} after sunset, by the sun where the box is, each put on whole by itself as the sun goes." +
             (OsDayNight.nextTurn()?.let { " $it." } ?: ""),
         listOf("By the sun", "Automatic"), group,
@@ -675,11 +743,12 @@ private fun lookPicks(): List<ThemePick> {
 /** The looks kept in Settings ([OsMyLooks]), whole looks of the person's own, first among the Looks. */
 private fun myLookPicks(): List<ThemePick> = OsMyLooks.list.reversed().mapNotNull { s ->
     runCatching {
-        val theme = OsThemes.first { it.key == s.theme }
+        // (a look kept on a wallpaper since taken off the box wears Deep Blue in its place)
+        val theme = OsThemes.firstOrNull { it.key == s.theme } ?: OsThemes.first { it.key == "deepblue" }
         val glass = HomeGlass.valueOf(s.glass)
         val voice = com.lumera.app.os.OsSounds.Voice.valueOf(s.sound)
         val wake = when (s.wake) {
-            "neon" -> "the neon sign as the box wakes"
+            "neon" -> osTv("the neon sign as the box wakes")
             "tide" -> "the rising tide as it wakes"
             "crt" -> "the old TV as it wakes"
             "day" -> "a wake that follows the day"
@@ -693,7 +762,7 @@ private fun myLookPicks(): List<ThemePick> = OsMyLooks.list.reversed().mapNotNul
         }
         ThemePick(
             s.key, s.name, s.name,
-            "Your own look: ${theme.name} $on, $wake and ${voice.title.lowercase()} sounds. Forget it in Settings, Look & feel.",
+            "Your own look: ${theme.name} $on, $wake and ${voice.title.lowercase()} sounds. Forget it in Settings \u203a Look & feel.",
             listOf("Yours", theme.name.removePrefix("Deep Blue ").ifBlank { theme.name }), "Your own looks",
             theme = theme, glass = glass, motion = s.motion?.let { GlassFocus.valueOf(it) }, clock = s.clock, dream = s.dream,
             icons = IconPack.valueOf(s.icons), tint = IconTint.valueOf(s.tint), sound = voice, wake = s.wake,
@@ -707,33 +776,33 @@ internal fun wornThemeKey(profile: HomeProfile): String = inUseOf(profile).key
 
 /** How the TV wakes: the neon sign (the film start), the rising tide, or straight to Home. */
 private fun wakePicks(): List<ThemePick> {
-    val group = "As the box wakes"
+    val group = osTv("As the box wakes")
     return listOf(
         ThemePick(
             "wake:neon", "Neon sign", "Neon sign",
             "A spark at the horizon draws out into a tube, the rainy city comes up in its light, Neon Tokyo lights in glass letters with a greeting for the hour, and the city tears open onto Home.",
-            listOf("Neon", "Its own sound", "Three seconds"), group, wake = "neon"
+            listOf("Bright", "With sound", "Three seconds"), group, wake = "neon"
         ),
         ThemePick(
             "wake:tide", "Rising tide", "Rising tide",
             "The night holds a moment with the greeting in small letters, then opens from the middle as a ring of light spreading on water, Home coming up inside it.",
-            listOf("Calm", "Two seconds"), group, wake = "tide"
+            listOf("Calm", "Soft sound", "Two seconds"), group, wake = "tide"
         ),
         ThemePick(
             "wake:crt", "Old TV", "Old TV",
             "A point of light in the dark glass draws out into a line, the picture opens out of it bright and settles as an old set warms up, the greeting in the corner in the set's own green letters.",
-            listOf("Retro", "Its own sound", "Three seconds"), group, wake = "crt"
+            listOf("Retro", "With sound", "Three seconds"), group, wake = "crt"
         ),
         // (the wake for the hour: round t1 asked for one that knows the evening)
         ThemePick(
             "wake:day", "Follows the day", "Follows the day",
-            "The neon sign while the sun is up, the rising tide after it has set: the box wakes bright by day and quietly in the evening, by itself.",
+            osTv("The neon sign while the sun is up, the rising tide after it has set: the box wakes bright by day and quietly in the evening, by itself."),
             listOf("By the sun", "Neon sign", "Rising tide"), group, wake = "day"
         ),
         ThemePick(
             "wake:off", "Straight to Home", "Straight to Home",
-            "No intro at all: Home is there the moment the box wakes.",
-            listOf("Instant"), group, wake = "off"
+            osTv("No intro at all: Home is there the moment the box wakes."),
+            listOf("Instant", "No sound"), group, wake = "off"
         )
     )
 }
@@ -745,7 +814,7 @@ private fun clockPicks(): List<ThemePick> = QuietClock.faces.map {
 
 /** What plays when the TV rests: Home's own wallpaper, the neon skyline, the night drive, or a video of yours. */
 private fun dreamPicks(context: android.content.Context, wallpaper: String): List<ThemePick> {
-    val group = "When the box rests"
+    val group = osTv("When the box rests")
     return listOfNotNull(
         ThemePick(
             "dream:home", "$wallpaper, resting", wallpaper,
@@ -846,6 +915,15 @@ private fun putOn(context: Context, profiles: HomeProfiles, profile: HomeProfile
     android.util.Log.i("OsThemes", "chose ${pick.key}")
 }
 
+/**
+ * Every part of [profile]'s look back as the OS was made (Neon Tokyo, Day & night off): Settings ›
+ * Look & feel › Start again from Neon Tokyo (round t3 asked for a way back from any mix).
+ */
+internal fun putOnFirstLook(context: Context, profiles: HomeProfiles, profile: HomeProfile) {
+    val pick = lookPicks().firstOrNull { it.key == OsDayNight.DAY } ?: return
+    putOn(context.applicationContext, profiles, profile, pick)
+}
+
 /** The whole looks the first-run welcome offers: the OS as made, and the three most unlike it. */
 private val WELCOME_LOOKS = listOf("look:neontokyo", "look:still", "look:midnight", "look:sakura")
 
@@ -874,7 +952,7 @@ internal fun WelcomeLooks(
     var focused by remember { mutableStateOf<ThemePick?>(null) }
     LaunchedEffect(focused) {
         val pick = focused ?: return@LaunchedEffect
-        onFocused(pick.name, pick.blurb)
+        onFocused(pick.name, pick.blurb.typeset())
         // (its own picture behind the welcome at once: Home takes seconds to put a look on)
         onTried(pick.theme)
         delay(350)
@@ -1190,7 +1268,13 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                             ThemeCard(
                                                 pick.label,
                                                 inUse = here && lookWorn,
-                                                modifier = if (here) Modifier.focusRequester(first) else Modifier,
+                                                // (the ends of the row hold the focus: Right from the last of a few
+                                                // cards went on to the tab further right on the bar above and opened
+                                                // that one instead, Night Drive to Wake in run 764)
+                                                modifier = (if (here) Modifier.focusRequester(first) else Modifier).focusProperties {
+                                                    if (pick === groups.first().second.first()) left = FocusRequester.Cancel
+                                                    if (pick === groups.last().second.last()) right = FocusRequester.Cancel
+                                                },
                                                 waiting = here && !reached,
                                                 onFocus = { reached = true; focused = pick },
                                                 onPick = { choose(pick) },
@@ -1215,7 +1299,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     val whose = when (tab) { ThemeTab.YouTube -> " on YouTube"; ThemeTab.Films -> " in the film app"; else -> "" }
                     SheetHint("Back", if (lookWorn) "Keep \u2018${inUsePick.label}\u2019$whose" else "Keep yours")
                     if (tab == ThemeTab.Wake && focused.wake != "off") SheetHint("Hold OK", "Play it full screen")
-                    if (tab == ThemeTab.Screensaver && focused.dream != null) SheetHint("Hold OK", "Watch it full screen")
+                    if (tab == ThemeTab.Screensaver && focused.dream != null) SheetHint("Hold OK", "Play it full screen")
                 }
             }
         }
@@ -1232,6 +1316,9 @@ private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float) {
         pick.look && pick.theme != null -> {
             ThemePicture(pick.theme)
             IconSample(pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
+            // A look of your own carries its name and a star on its picture (round t3: "Evenings"
+            // was the Neon Tokyo card to the pixel)
+            if (pick.key.startsWith("mine:")) OwnLookMark(pick.label)
         }
         pick.theme != null -> ThemePicture(pick.theme)
         pick.glass != null -> {
@@ -1265,6 +1352,23 @@ private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float) {
             IconSample(pick.icons, pick.tint ?: IconTint.Own)
         }
         else -> {}
+    }
+}
+
+/**
+ * The mark on a look of your own's picture: a star on a disc of night at its foot (its name is
+ * under the card already: round t4 read the name twice, on a pill and below it).
+ */
+@Composable
+@Suppress("UNUSED_PARAMETER")
+private fun OwnLookMark(name: String) {
+    Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.BottomStart) {
+        Box(
+            Modifier.size(22.dp).background(Color(0xB3050A1A), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            NeonGlyph(Glyph.Star, { Color(0xFFFFD66B) }, Modifier.size(12.dp), plain = true, lines = true)
+        }
     }
 }
 
@@ -1598,9 +1702,10 @@ private fun SoundSample(voice: com.lumera.app.os.OsSounds.Voice, playing: Boolea
 @Composable
 private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
     // (at rest, each holds its telling moment: the old set's picture half open and glaring)
-    // (the old set at rest: its bright line across the dark glass, round t1 found the half-open glare a washed band)
+    // (the old set at rest: its settled picture in the rounded glass with the green greeting; round
+    // t1 found the half-open glare a washed band, round t3 its bright line alone a black card)
     if (style == "day") { WakeDaySample(theme); return }
-    val still = when (style) { "tide" -> 0.5f; "crt" -> 0.15f; else -> 1f }
+    val still = when (style) { "tide" -> 0.5f; "crt" -> 0.55f; else -> 1f }
     val clock = remember(style) { Animatable(still) }
     LaunchedEffect(playing) {
         if (!playing || style == "off") { clock.snapTo(still); return@LaunchedEffect }
@@ -1622,7 +1727,8 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
         }
         "crt" -> {
             ThemePicture(theme)
-            MiniHome()
+            // (no clock under the set's green greeting: round t4 read the two on top of each other)
+            MiniHome(clock = false)
             val paint = remember { crtPaint() }
             val tag = remember { com.lumera.app.os.OsGreeting.now().uppercase() }
             Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, Color(0xFF030B1F), tag, paint, osd = 0.1f) }
@@ -1744,9 +1850,9 @@ private fun DayNightSample(playing: Boolean) {
 
 /** Home drawn small over the wallpaper: the clock and the row of tiles, there at once. */
 @Composable
-private fun MiniHome() {
+private fun MiniHome(clock: Boolean = true) {
     Box(Modifier.fillMaxSize()) {
-        BasicText(
+        if (clock) BasicText(
             rememberOsClock(),
             style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White),
             modifier = Modifier.padding(start = 12.dp, top = 9.dp)
@@ -1944,11 +2050,24 @@ private fun GlassSample(glass: HomeGlass) {
                 }
                 HomeGlass.Frost -> {
                     if (focus) {
-                        drawRoundRect(Color.White.copy(alpha = 0.94f), at, box, r)
+                        // the white plate lifted off the picture: its shadow under it, a little of
+                        // the picture's light through its foot and a bright top edge (round 54: a
+                        // flat grey slab)
+                        drawRoundRect(Color.Black.copy(alpha = 0.32f), Offset(x + 2.dp.toPx(), top + 5.dp.toPx()), box, r)
+                        drawRoundRect(
+                            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.97f), 0.6f to Color(0xFFEFF4FB).copy(alpha = 0.93f), 1f to Color(0xFFD6E2F2).copy(alpha = 0.86f), startY = top, endY = top + th),
+                            at, box, r
+                        )
+                        drawRoundRect(
+                            Brush.verticalGradient(0f to Color.White, 0.18f to Color.White.copy(alpha = 0f), startY = top, endY = top + th),
+                            at, box, r, style = Stroke(1.2f.dp.toPx())
+                        )
                         sampleIcon(c, th * 0.5f, dark = true)
                     } else {
+                        // smoked glass: the picture darkened through it, a faint sheen at the top
                         drawRoundRect(Color(0xFF070D1C).copy(alpha = 0.62f), at, box, r)
-                        drawRoundRect(Color.White.copy(alpha = 0.1f), at, box, r, style = Stroke(1.dp.toPx()))
+                        drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.1f), 0.45f to Color.Transparent, startY = top, endY = top + th), at, box, r)
+                        drawRoundRect(Color.White.copy(alpha = 0.12f), at, box, r, style = Stroke(1.dp.toPx()))
                         sampleIcon(c, th * 0.5f)
                     }
                 }
@@ -2074,6 +2193,35 @@ private fun MotionSample(motion: GlassFocus, playing: Boolean) {
                 close()
             }
         }
+        // At rest, a faint trace of the motion round its moment, as a sketch's motion lines (round
+        // t3: the row read alike until a card played)
+        if (!playing) {
+            val thin = Stroke(1.dp.toPx())
+            fun pane(w: Float, h: Float, dx: Float = 0f, dy: Float = 0f, a: Float = 0.22f, dashed: Boolean = false) = drawRoundRect(
+                Color.White.copy(alpha = a), Offset(cx - w / 2f + dx, cy - h / 2f + dy), Size(w, h), CornerRadius(r),
+                style = if (dashed) Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))) else thin
+            )
+            when (motion) {
+                // how far it grows
+                GlassFocus.Glow -> pane(w0 * 1.1f, h0 * 1.1f, dashed = true)
+                // the light swelling out and back
+                GlassFocus.Breathe -> { pane(tw + 10.dp.toPx(), th + 10.dp.toPx(), a = 0.2f); pane(tw + 20.dp.toPx(), th + 20.dp.toPx(), a = 0.09f) }
+                // where it straightens to
+                GlassFocus.Tilt -> pane(w0 * 1.1f, h0 * 1.1f, dashed = true)
+                // its squash and its stretch
+                GlassFocus.Liquid -> { pane(w0 * 1.24f, h0 * 0.84f, a = 0.2f); pane(w0 * 0.88f, h0 * 1.2f, a = 0.13f) }
+                // the drop's rings running on past the tile
+                GlassFocus.Drop -> listOf(0.55f to 0.18f, 0.82f to 0.1f).forEach { (k, a) ->
+                    drawCircle(Color.White.copy(alpha = a), radius = tw * 0.62f * k + tw * 0.2f, center = Offset(cx, cy), style = thin)
+                }
+                // the far end of its sway
+                GlassFocus.Depth -> pane(tw * 0.97f, th * 0.97f, dx = -9.dp.toPx(), dy = -2.dp.toPx(), a = 0.16f)
+                // the panes it lifts out of
+                GlassFocus.Layers -> { pane(tw * 0.94f, th * 0.94f, dx = 7.dp.toPx(), dy = 7.dp.toPx(), a = 0.2f); pane(tw * 0.88f, th * 0.88f, dx = 14.dp.toPx(), dy = 14.dp.toPx(), a = 0.1f) }
+                // the light's trail round the rim (drawn below, after the tile)
+                GlassFocus.Rim -> Unit
+            }
+        }
         if (shadow > 0f) {
             drawRoundRect(Color.Black.copy(alpha = shadow * 0.6f), Offset(left + 3.dp.toPx(), top + 6.dp.toPx()), Size(tw, th), CornerRadius(r))
         }
@@ -2097,12 +2245,19 @@ private fun MotionSample(motion: GlassFocus, playing: Boolean) {
         if (rimAt in 0f..1f) {
             // A light running once round the rim, clockwise from the top left
             val perim = 2f * (tw + th)
-            val d = perim * rimAt
-            val pt = when {
+            fun along(d: Float) = when {
                 d < tw -> Offset(left + d, top)
                 d < tw + th -> Offset(left + tw, top + (d - tw))
                 d < 2f * tw + th -> Offset(left + tw - (d - tw - th), top + th)
                 else -> Offset(left, top + th - (d - 2f * tw - th))
+            }
+            val d = perim * rimAt
+            val pt = along(d)
+            // at rest, the way it came: a tail fading behind the light
+            if (!playing) for (i in 0 until 16) {
+                val a0 = (d - perim * 0.32f * (i + 1) / 16f).coerceAtLeast(0f)
+                val a1 = (d - perim * 0.32f * i / 16f).coerceAtLeast(0f)
+                if (a1 > a0) drawLine(Color.White.copy(alpha = 0.6f * (1f - i / 16f)), along(a0), along(a1), strokeWidth = 2.dp.toPx())
             }
             drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), center = pt, radius = 9.dp.toPx()), radius = 9.dp.toPx(), center = pt, alpha = 1f - rimAt * 0.3f)
         }
@@ -2187,6 +2342,28 @@ internal fun ThemePicture(theme: OsTheme) {
         if (value == null) value = withContext(Dispatchers.IO) { ThemeThumbs.load(context, theme.key, theme.style, look) }
     }
     picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    // Sakura's own petals on its card, sinking through the light as on Home (round t3: its still
+    // read as Golden Dusk's violet-pink)
+    if (look == "sakura") SakuraPetals()
+}
+
+/** A scatter of cherry petals over a card, fixed in place (a card at rest holds still). */
+@Composable
+private fun SakuraPetals() {
+    Canvas(Modifier.fillMaxSize()) {
+        val rnd = java.util.Random(23)
+        val u = size.minDimension / 100f
+        repeat(18) {
+            val x = rnd.nextFloat() * size.width
+            val y = rnd.nextFloat() * size.height
+            val r = (1.6f + rnd.nextFloat() * 2.2f) * u
+            val turn = rnd.nextFloat() * 180f
+            val pink = if (rnd.nextBoolean()) Color(0xFFFFC4DA) else Color(0xFFFFE3EE)
+            rotate(turn, Offset(x, y)) {
+                drawOval(pink.copy(alpha = 0.55f + rnd.nextFloat() * 0.35f), topLeft = Offset(x - r, y - r * 0.6f), size = Size(r * 2f, r * 1.2f))
+            }
+        }
+    }
 }
 
 /** The Neon style draws its skyline live; its card draws a small one in the same colours. */

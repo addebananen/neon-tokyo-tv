@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Process
 import android.util.Log
 import com.google.gson.JsonObject
@@ -16,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.net.BindException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -48,7 +48,15 @@ object PhoneRemote {
 
     /** Where the phone's presses are carried out: never the main thread, which the TV draws on. */
     val worker: Handler by lazy {
-        Handler(HandlerThread("NeonPhoneRemote", Process.THREAD_PRIORITY_FOREGROUND).also { it.start() }.looper)
+        Handler(com.lumera.app.os.OsLane("NeonPhoneRemote", Process.THREAD_PRIORITY_FOREGROUND).also { it.start() }.looper)
+    }
+
+    /**
+     * Neon Tokyo OS: the phone's slow asks (a search, a shared link that asks Cinemeta, the room,
+     * screen sharing) run here, so a key pressed meanwhile is never held behind them.
+     */
+    val slowWorker: Handler by lazy {
+        Handler(com.lumera.app.os.OsLane("NeonPhoneRemoteSlow", Process.THREAD_PRIORITY_DEFAULT).also { it.start() }.looper)
     }
 
     @Volatile
@@ -189,6 +197,13 @@ object PhoneRemote {
         return "http://$ip:$p"
     }
 
+    /** The page by name, for typing on a phone (OS, while the box answers to it), else null. */
+    fun nameAddress(): String? {
+        if (!com.lumera.app.os.NeonOs.active || !com.lumera.app.os.share.LocalName.answering) return null
+        val p = port.takeIf { it > 0 } ?: return null
+        return "${com.lumera.app.os.share.LocalName.name}:$p"
+    }
+
     /** What the QR code holds: the page, with the key after the # so it never leaves the phone. */
     fun pairUrl(context: Context): String? = address()?.let { "$it/#k=${token(context)}" }
 
@@ -199,13 +214,20 @@ object PhoneRemote {
 
     private fun startServer() {
         if (server?.isAlive == true) return
-        for (p in PORTS) {
+        // (Neon Tokyo OS: 8765 asked for again for a few seconds before another port: a phone's
+        // Home Screen remote and Send-to-TV Shortcut hold that port, fc4; a moment after a
+        // restart the old socket can still have it)
+        val ports = if (com.lumera.app.os.NeonOs.active) List(3) { PORT } + PORTS.drop(1) else PORTS.toList()
+        for ((i, p) in ports.withIndex()) {
+            if (com.lumera.app.os.NeonOs.active && i in 1..2) Thread.sleep(1_500)
             try {
                 val s = PhoneRemoteServer(p, app)
                 s.start(SOCKET_TIMEOUT_MS, true)
                 server = s
                 port = p
                 Log.i(TAG, "Phone remote on port $p")
+                // (on the OS the page has a name too: http://neontokyo.local:8765)
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.share.LocalName.start(app)
                 return
             } catch (e: BindException) {
                 continue
@@ -216,6 +238,7 @@ object PhoneRemote {
     }
 
     private fun stopServer() {
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.share.LocalName.stop()
         server?.stop()
         server = null
         port = 0
@@ -251,6 +274,36 @@ object PhoneRemote {
             playingWatch?.cancel(); playingWatch = null
             playing?.stop(); playing = null
         }
+        watchSharing(on)
+    }
+
+    // ── Screen sharing, for the phone's Share tab (Neon Tokyo OS) ──
+
+    private var shareWatch: kotlinx.coroutines.Job? = null
+
+    private fun watchSharing(on: Boolean) {
+        if (on && shareWatch == null) {
+            val share = com.lumera.app.os.share.ScreenShare
+            shareWatch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                // (only a change of kind is news to the phone: a song's position running on isn't)
+                val engine: StateFlow<com.lumera.app.os.share.ScreenShare.State> = share.engine?.state ?: MutableStateFlow<com.lumera.app.os.share.ScreenShare.State>(com.lumera.app.os.share.ScreenShare.State.Off)
+                kotlinx.coroutines.flow.combine(engine, share.demo) { real, demo -> sharingOf(demo ?: real) }
+                    .distinctUntilChanged()
+                    .collect { fieldChanged() }
+            }
+        } else if (!on) {
+            shareWatch?.cancel(); shareWatch = null
+        }
+    }
+
+    /** What the phone's Share tab says of the box's receiver: its kind and, for music or a video, what plays. */
+    private fun sharingOf(s: com.lumera.app.os.share.ScreenShare.State): Pair<String, String?> = when (s) {
+        is com.lumera.app.os.share.ScreenShare.State.Off -> "off" to null
+        is com.lumera.app.os.share.ScreenShare.State.Ready -> "ready" to null
+        is com.lumera.app.os.share.ScreenShare.State.Connecting -> "connecting" to null
+        is com.lumera.app.os.share.ScreenShare.State.Mirroring -> "mirroring" to null
+        is com.lumera.app.os.share.ScreenShare.State.Music -> "music" to listOf(s.title, s.artist).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }
+        is com.lumera.app.os.share.ScreenShare.State.Video -> "video" to s.title.ifBlank { null }
     }
 
     /** The phone's −10 s / +10 s: moves what plays, as its own app's buttons would. */
@@ -299,6 +352,9 @@ object PhoneRemote {
         addProperty("name", name(app))
         addProperty("service", NeonOverlayService.running)
         addProperty("dpad", RemoteActions.canSteerEverywhere())
+        // (Neon's own screens in front, or another app: on an OS box Talk types into an app's
+        // letter grid when it is another app's)
+        if (com.lumera.app.os.NeonOs.active) addProperty("own", neonInFront)
         appInFront?.let { pkg ->
             addProperty("app", pkg)
             appLabel(pkg)?.let { addProperty("appLabel", it) }
@@ -326,6 +382,19 @@ object PhoneRemote {
             })
         }
         RemoteActions.volume(app)?.let { add("volume", it) }
+        // The box's screen sharing (OS): off, on offer, or what a phone shows on it now
+        if (com.lumera.app.os.NeonOs.active) {
+            val share = com.lumera.app.os.share.ScreenShare
+            val (kind, what) = sharingOf(if (!share.isOn(app)) com.lumera.app.os.share.ScreenShare.State.Off else share.demo.value ?: share.engine?.state?.value ?: com.lumera.app.os.share.ScreenShare.State.Off)
+            add("share", JsonObject().apply {
+                addProperty("state", kind)
+                addProperty("on", share.isOn(app))
+                what?.let { addProperty("what", it) }
+            })
+        }
+        // "What should we watch?" open on the TV (OS): a phone that has the remote open is told,
+        // and goes in with one tap (function critic: only phones that scanned the TV knew)
+        if (com.lumera.app.os.NeonOs.active && com.lumera.app.os.WatchMatchServer.address != null) addProperty("room", true)
         // What plays (OS): its name, where it is, and whether it can be moved
         if (com.lumera.app.os.NeonOs.active) nowPlaying?.let { t ->
             add("playing", JsonObject().apply {
