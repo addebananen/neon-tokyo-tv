@@ -1081,14 +1081,16 @@ PY
     for i in $(seq 1 60); do adb logcat -d | grep -q "NeonStart.*done\|first frame\|onRenderedFirstFrame\|FIRST_FRAME" && break; sleep 1; done
     sleep 6
     pshot "reenter-$1-playing"
+    # (the TV may take the app's screen down while it is away, to free memory: it comes back from its
+    # saved state, Who's watching first; "Don't keep activities" does that on every leave. am kill
+    # can't: on the TV Neon Home is the same process, and in CI it never killed it)
+    [ "${3:-}" = kill ] && adb shell settings put global always_finish_activities 1
     adb shell input keyevent HOME; sleep "$2"
-    # (the TV drops an app in the background when memory runs short: the task stays, and the app
-    # comes back from its saved state in a new process)
-    if [ "${3:-}" = kill ]; then adb shell am kill "$PKG"; sleep 2; adb shell pidof "$PKG" > "$OUT/reenter-$1-pid.txt" 2>&1; fi
     pshot "reenter-$1-home"
     adb shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -f 0x10200000 -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
     sleep 8
     pshot "reenter-$1-back"
+    [ "${3:-}" = kill ] && adb shell settings put global always_finish_activities 0
     timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
     adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-back.xml"
     adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity|ResumedActivity" | head -n 3 > "$OUT/reenter-$1.txt"
