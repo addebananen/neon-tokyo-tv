@@ -69,6 +69,17 @@ sample() {
     warn "no health sample for $1 (the app's probe didn't answer)"
   fi
 }
+# What the process holds by mapping (libraries, fonts, dex, the heaps), the largest first: which part
+# grew when the PSS does. (26 Dec: the merged OS stood 110 MB over the speed branch at the first
+# sample already, 43 MB of it "code", and no line said whose.)
+maps() {
+  local p; p=$(pid); [ -n "$p" ] || return 0
+  { echo "== $1"; adb shell su 0 cat "/proc/$p/smaps" 2>/dev/null | tr -d '\r' | awk '
+      /^[0-9a-f]+-[0-9a-f]+ / { n = ""; for (i = 6; i <= NF; i++) n = n (i > 6 ? " " : "") $i
+        if (n == "") n = "[anon]"; if (n ~ /^\//) sub(/.*\//, "", n); gsub(/[0-9]+/, "#", n); next }
+      /^Pss:/ { pss[n] += $2 } /^Private_Dirty:/ { d[n] += $2 }
+      END { for (k in pss) if (pss[k] >= 400) printf "%8d kB  dirty %8d  %s\n", pss[k], d[k], k }' | sort -rn | head -45; } >> "$OUT/health-maps.txt"
+}
 # field <name> <sample line>: one number from a sample line
 field() { echo "$2" | tr ' ' '\n' | sed -n "s/^$1=//p" | head -n 1; }
 # A screen kept alive after it was destroyed: the app's heap, and who holds it (Shark, LeakCanary's
@@ -271,6 +282,8 @@ if [ "${warm:-0}" -gt 800 ] 2>/dev/null; then fail "Home from another app took $
 elif [ "${warm:-0}" -gt 400 ] 2>/dev/null; then warn "Home from another app took ${warm} ms (budget 400 ms on the emulator)"; fi
 echo "Home cold:$cold warm ${warm:-?}"
 
+sample home; maps home
+
 # The film app: its first start, past the profile it asks for (as the 4K pass does it)
 r=$(adb shell am start -W -n "$FILMS_ACT" 2>/dev/null | tr -d '\r'); films_first=$(total "$r")
 sleep 10
@@ -319,8 +332,10 @@ films_state=$(echo "$r" | sed -n 's/^LaunchState: \([A-Z]*\).*/\1/p' | head -n 1
 # (a task only brought to the front reports no TotalTime: then its WaitTime, so marked)
 [ -n "$films_warm" ] || films_warm=$(echo "$r" | sed -n 's/^WaitTime: \(.*\)/\1 (brought to the front)/p' | head -n 1)
 sleep 6
+sample films; maps films
 r=$(adb shell am start -W -n "$YT_ACT" 2>/dev/null | tr -d '\r'); yt_first=$(total "$r")
 sleep 8
+sample youtube; maps youtube
 md "- Film app first start: ${films_first:-?} · again (in memory, ${films_state:-?}): ${films_warm:-?} · YouTube first start: ${yt_first:-?}"
 md ""
 
@@ -480,6 +495,7 @@ adb logcat -d -s NeonHealth:W 2>/dev/null | tr -d '\r' | grep -A200 "STALL" > "$
 adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/health-journal.txt" 2>/dev/null \
   || adb shell su 0 cat "/data/media/0/Android/data/$PKG/files/health/journal.txt" > "$OUT/health-journal.txt" 2>/dev/null || true
 adb shell dumpsys meminfo "$PKG" > "$OUT/health-meminfo.txt" 2>&1
+maps end
 crashes=$(grep -c "Process: $PKG," "$OUT/health-crashes.txt" || true)
 anrs=$(grep -c answered "$OUT/health-anr.txt" 2>/dev/null || true)
 # (by the system's record: the OS app's own, and all; a dialog answered twice is one ANR)
@@ -724,6 +740,8 @@ if [ -z "$LITE" ]; then
     y0=$(focus_top)
     screen_has 'Season 14' || warn "thirteen steps along the seasons and no Season 14 on the screen"
     key DPAD_DOWN; sleep 2; y1=$(focus_top)
+    # (a dump taken while the row still moved comes back empty: runs 801 and 813)
+    [ -n "$y1" ] || { sleep 4; y1=$(focus_top); }
     if [ -n "$y0" ] && [ -n "$y1" ]; then
       if [ "$y1" -gt "$y0" ]; then echo "Down from the seasons to the episodes: $y0 -> $y1"
       # (the page scrolls whatever has the focus to the same line, 71 dp down, so a season's name and
