@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import com.lumera.app.ui.motion.osTopFade
+import com.lumera.app.ui.motion.osBottomFade
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -303,6 +304,9 @@ fun WatchlistScreen(
                     // (scrolled down, the page melts into the top edge instead of slicing through
                     // WATCHLIST and its lines, critic film round 37)
                     .osTopFade(56.dp, clear = 0.25f) { pageScroll.value > 0 }
+                    // (and into its foot while more lies below, as Home's rows do: Watched lately's
+                    // card was cut mid-title at the frame's foot, "Tokyo / Ni…", critic film round 61)
+                    .osBottomFade(80.dp) { pageScroll.canScrollForward }
                     // (OS: a third row, so the page goes down to it)
                     .then(if (com.lumera.app.os.NeonOs.active) Modifier.verticalScroll(pageScroll) else Modifier)
                     .padding(top = topPadding),

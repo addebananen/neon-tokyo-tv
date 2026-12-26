@@ -1906,7 +1906,11 @@ private fun OsOnTvButton(title: String) {
     // (what the hold does now: after Record it cancels, critic film round 49)
     val holdWords = if (recording) "Hold to stop recording" else if (recSet) "Hold to cancel or remind" else "Hold to record or remind"
     // (its times for the meta line, said while this button has the focus)
-    val airsWords = if (onNow) "On now until ${com.lumera.app.livetv.hhmm(show.stop)}" else "Airs ${com.lumera.app.livetv.hhmm(show.start)} \u2013 ${com.lumera.app.livetv.hhmm(show.stop)}"
+    // (its start said once, on the button beside it: "Airs 02:30 – 04:00" here and "On TV tonight
+    // 02:30" there gave it twice 200 px apart, critic film round 61; the line gives its end and
+    // its length instead)
+    val airsWords = if (onNow) "On now until ${com.lumera.app.livetv.hhmm(show.stop)}"
+        else "Airs until ${com.lumera.app.livetv.hhmm(show.stop)}  \u00B7  ${osLength(((show.stop - show.start) / 60_000L).toInt().coerceAtLeast(1))}"
     androidx.compose.runtime.DisposableEffect(airsWords) {
         osOnTvAirs.value = airsWords
         onDispose { if (osOnTvAirs.value == airsWords) osOnTvAirs.value = null }
@@ -1941,7 +1945,7 @@ private fun OsOnTvButton(title: String) {
         // round 39)
         // (and how long until it, as every menu's airing line ends, critic film round 52)
         subtitle = "${if (onNow) "On now, until ${com.lumera.app.livetv.hhmm(show.stop)}" else "$whenWords \u2013 ${com.lumera.app.livetv.hhmm(show.stop)}"}  \u00B7  ${channel.name}" +
-            (if (onNow) "" else com.lumera.app.livetv.osStartsIn(show.start, System.currentTimeMillis())?.let { "  \u00B7  $it" } ?: ""),
+            (if (onNow) "" else com.lumera.app.livetv.osStartsInHalf(show.start, System.currentTimeMillis())?.let { "  \u00B7  $it" } ?: ""),
         // (the channel's tile, its letters with no logo, as every Live TV menu's head has it:
         // none here and in the other Record/Remind menu, critic film round 55)
         logo = channel.logo,

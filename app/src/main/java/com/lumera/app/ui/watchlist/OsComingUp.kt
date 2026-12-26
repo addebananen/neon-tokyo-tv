@@ -313,8 +313,7 @@ private fun ComingUpTile(
             val soon = remember(u.key, u.at) {
                 // (minutes under an hour, halves above it, "in 2½ h", as Recordings and the Live TV
                 // menus give the same airing, critic film round 60)
-                if (u.kind == OsUpcoming.Kind.RECORD || u.kind == OsUpcoming.Kind.REMIND) com.lumera.app.livetv.osStartsIn(u.at, System.currentTimeMillis())
-                    ?.let { w -> "in " + w.removePrefix("in ").let { com.lumera.app.livetv.osHalfHours(it) ?: it } } else null
+                if (u.kind == OsUpcoming.Kind.RECORD || u.kind == OsUpcoming.Kind.REMIND) com.lumera.app.livetv.osStartsInHalf(u.at, System.currentTimeMillis()) else null
             }
             var soonFits by remember(u.key, soon) { androidx.compose.runtime.mutableStateOf(soon != null) }
             Text(

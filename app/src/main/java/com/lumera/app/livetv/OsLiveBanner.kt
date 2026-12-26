@@ -259,14 +259,21 @@ internal fun OsLiveBanner(
                                     // keeps its height)
                                     // (not at the bar's start, where it said the start time the
                                     // range beside it says, critic film round 29)
+                                    // (in the film player's own small navy pill, centred over the
+                                    // mark: a bare 12 px "01:11" did the job the pill does there,
+                                    // critic film round 61)
                                     if (barW * at >= 40.dp && barW * (1f - at) >= 40.dp && hhmm(now - behindMs) != hhmm(on.start)) Text(
                                         hhmm(now - behindMs),
-                                        style = words(11.sp, Color.White.copy(alpha = 0.82f), FontWeight.Medium),
+                                        style = words(12.sp, Color.White, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"),
                                         maxLines = 1,
-                                        modifier = Modifier.layout { m, _ ->
-                                            val p = m.measure(androidx.compose.ui.unit.Constraints())
-                                            layout(0, 0) { p.place((barW * at).roundToPx() - p.width / 2, -p.height - 7.dp.roundToPx()) }
-                                        }
+                                        modifier = Modifier
+                                            .layout { m, _ ->
+                                                val p = m.measure(androidx.compose.ui.unit.Constraints())
+                                                layout(0, 0) { p.place((barW * at).roundToPx() - p.width / 2, -p.height - 6.dp.roundToPx()) }
+                                            }
+                                            .background(Color(0xE60A1020), RoundedCornerShape(8.dp))
+                                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                             } else Progress(on.progress(now), Modifier.width(180.dp))

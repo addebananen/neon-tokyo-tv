@@ -47,4 +47,15 @@ class OsTvAiringTest {
         assertNull(osHalfHours("38 min"))
         assertNull(osHalfHours("3 h"))
     }
+
+    @Test
+    fun oneCountdownInHalves() {
+        val now = 1_000_000_000_000L
+        val min = 60_000L
+        assertEquals("in 38 min", osStartsInHalf(now + 38 * min + 20_000L, now))
+        assertEquals("in 1 h", osStartsInHalf(now + 66 * min, now))
+        assertEquals("in 1\u00BD h", osStartsInHalf(now + 95 * min, now))
+        assertEquals("in 3 h", osStartsInHalf(now + 180 * min, now))
+        assertNull(osStartsInHalf(now - min, now))
+    }
 }

@@ -890,7 +890,10 @@ private fun MultiviewTile(
                 .height(2.dp)
                 .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(1.dp))
         ) {
-            Box(Modifier.fillMaxWidth(share).height(2.dp).background(Color.White.copy(alpha = if (framed) 0.92f else 0.62f)))
+            // (cyan as every other live progress line, white on the framed one alone: white and
+            // grey here stood apart from the guide's, the strip's and On TV now's, critic film
+            // round 61)
+            Box(Modifier.fillMaxWidth(share).height(2.dp).background(if (framed) Color.White.copy(alpha = 0.92f) else com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f)))
         }
     }
 }
@@ -917,7 +920,7 @@ private fun MultiviewInfo(programmes: List<Programme>?, framed: Boolean, hidden:
             .background(Color.White.copy(alpha = 0.2f))
     ) {
         val share = if (on.stop > on.start) ((now - on.start).toFloat() / (on.stop - on.start)).coerceIn(0f, 1f) else 0f
-        Box(Modifier.fillMaxWidth(share).height(2.dp).background(Color.White.copy(alpha = if (framed) 0.92f else 0.6f)))
+        Box(Modifier.fillMaxWidth(share).height(2.dp).background(if (framed) Color.White.copy(alpha = 0.92f) else com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f)))
     }
     Spacer(Modifier.size(8.dp))
     Text(

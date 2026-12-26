@@ -69,7 +69,7 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -1236,7 +1236,7 @@ fun LiveTvScreen(
                             // moves, critic film round 58; the head and Watchlist keep the minutes)
                             val words = "${osDayWord(o.start, tMenu, far)} ${hhmm(o.start)} \u2013 ${hhmm(o.stop)}" +
                                 (if (!here) "  \u00B7  ${c.name}" else "") +
-                                (osStartsIn(o.start, tMenu)?.let { w -> "  \u00B7  in " + w.removePrefix("in ").let { osHalfHours(it) ?: it } } ?: "")
+                                (osStartsInHalf(o.start, tMenu)?.let { "  \u00B7  $it" } ?: "")
                             // (an airing the box will record says so, in the guide's own ring
                             // and a grey line, as its guide cell, Recordings and Coming up mark it:
                             // here alone it wore a bare bell, critic film round 59; OK still reminds)
@@ -1271,7 +1271,7 @@ fun LiveTvScreen(
                     // it, critic film round 24)
                     // (and how soon, as the guide's own menu says it for the same programme:
                     // "NEXT · 13:13 · IN 38 MIN · SHL STUDIO", critic film round 53)
-                    add("${CHOICE_HEAD}Next  ·  ${hhmm(nextP!!.start)}${osStartsIn(nextP.start, System.currentTimeMillis())?.let { "  ·  $it" } ?: ""}  ·  ${nextP.title}" to {})
+                    add("${CHOICE_HEAD}Next  ·  ${hhmm(nextP!!.start)}${osStartsInHalf(nextP.start, System.currentTimeMillis())?.let { "  ·  $it" } ?: ""}  ·  ${nextP.title}" to {})
                     aboutLine(nextP)
                     // (Record before Remind me, as in every menu of the OS: the title page's and the
                     // look-ahead's said them the other way round, critic film round 51)
@@ -1410,7 +1410,7 @@ fun LiveTvScreen(
                     // (the airing as the title page's and the look-ahead's menus say it, its day and
                     // range, then the channel, then how long: "Today 10:53 – 12:23 · Hockey Live ·
                     // in 38 min", critic film round 51)
-                    "$dayWord ${hhmm(at)} \u2013 ${hhmm(remindable.stop)}  ·  ${channel.name}" + (osStartsIn(at, t) ?: "in $wait min").let { "  ·  $it" }
+                    "$dayWord ${hhmm(at)} \u2013 ${hhmm(remindable.stop)}  ·  ${channel.name}" + (osStartsInHalf(at, t) ?: "in $wait min").let { "  ·  $it" }
                 }
                 // (with the menu's own NOW and NEXT heads, the channel's number and group, not
                 // "On now · Football Tonight" twice over, critic film round 24)
@@ -1492,7 +1492,7 @@ fun LiveTvScreen(
                     // Nordic Sport" was the last in the short form, critic film round 53)
                     val t = System.currentTimeMillis()
                     val ahead = "${osDayWord(r.start, t, day)} ${hhmm(r.start)} \u2013 ${hhmm(r.stop)}  \u00B7  ${r.channelName}" +
-                        (osStartsIn(r.start, t)?.let { "  \u00B7  $it" } ?: "")
+                        (osStartsInHalf(r.start, t)?.let { "  \u00B7  $it" } ?: "")
                     (if (every) 'e' else 's') to "${r.title}\n${if (every) "Every time  \u00B7  " else ""}$ahead"
                 }
                 // (where it was left, "12 min left", as Continue watching says it)
@@ -2323,8 +2323,9 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         label.startsWith("Watch from the start") -> Icons.Rounded.Replay
         // (the multiview's own line had none: it stood as words alone among icons, round 23)
         // (opening it its own mark, the grid going big: one grid for Add and Open said nothing of
-        // the difference, critic film round 60)
-        label.startsWith("Open multiview") -> Icons.Outlined.OpenInFull
+        // the difference, critic film round 60; the four corners of the whole screen, where the
+        // two arrows read as "open elsewhere", round 61)
+        label.startsWith("Open multiview") -> Icons.Outlined.Fullscreen
         // (adding to it the same grid: a list-plus beside the grid read as two features, critic
         // film round 25; drawn in outline as the bells and stars beside it, round 32)
         label.startsWith("Add to multiview") || label.startsWith("Remove from multiview") -> Icons.Outlined.GridView

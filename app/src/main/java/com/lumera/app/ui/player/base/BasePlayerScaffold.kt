@@ -2884,10 +2884,10 @@ private fun OsTimeRow(currentPositionMs: Long, durationMs: Long) {
             // the time left stood back and "Ends at" read as the old one, critic film round 31;
             // white, counted from the landing beside the start's time, the two never added up,
             // round 28)
-            val landing by androidx.compose.animation.animateColorAsState(
-                if (keepsStart) com.lumera.app.ui.components.NeonPalette.Cyan else Color.White,
-                androidx.compose.animation.core.tween(160), label = "osTimeLanding"
-            )
+            // (white in either state, the numbers changing in place: the pill over the knob is the
+            // one stressed thing now, white on navy, and the cyan here stressed a second one, critic
+            // film round 61)
+            val landing = Color.White
             Text("Ends at $endTime", style = timeStyle, color = landing.copy(alpha = if (keepsStart) 0.95f else 0.72f))
             Spacer(Modifier.width(16.dp))
             Text("\u2212" + formatTime(remainingMs), style = timeStyle, color = landing.copy(alpha = if (keepsStart) 0.95f else 0.86f))
@@ -3004,6 +3004,7 @@ private fun BoxScope.OsScenesStrip(
         // the strip opened, Scene 6 with the clock at 3:37, past Scene 7's 3:36, critic film
         // round 50)
         val playingNow = starts.indexOfLast { it / 1000L <= now / 1000L }.coerceAtLeast(0)
+        var focusedScene by remember { mutableIntStateOf(playing) }
         Box(
             Modifier
                 .fillMaxWidth()
@@ -3023,15 +3024,35 @@ private fun BoxScope.OsScenesStrip(
                     Spacer(Modifier.width(18.dp))
                     Text(formatTime(now), style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.78f), maxLines = 1)
                     Spacer(Modifier.width(12.dp))
+                    // (a tick at each scene's start, and the span of the one in focus lit over the
+                    // bar, so ◄ ► shows where it lands: the bar had no marks for the scenes under
+                    // it, critic film round 61)
+                    val spanFrom = starts[focusedScene.coerceIn(0, count - 1)].toFloat() / durationMs
+                    val spanTo = (starts.getOrNull(focusedScene + 1) ?: durationMs).toFloat() / durationMs
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.22f))
-                    ) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth((now.toFloat() / durationMs).coerceIn(0f, 1f)).background(Color.White.copy(alpha = 0.9f)))
-                    }
+                            .height(10.dp)
+                            .drawBehind {
+                                val y = size.height / 2f
+                                val h = 3.dp.toPx()
+                                val r = androidx.compose.ui.geometry.CornerRadius(h / 2f)
+                                drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(0f, y - h / 2f), androidx.compose.ui.geometry.Size(size.width, h), r)
+                                drawRoundRect(Color.White.copy(alpha = 0.9f), Offset(0f, y - h / 2f), androidx.compose.ui.geometry.Size(size.width * (now.toFloat() / durationMs).coerceIn(0f, 1f), h), r)
+                                // the scene in focus: a cyan span a little taller than the line
+                                val sh = 5.dp.toPx()
+                                drawRoundRect(
+                                    com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.85f),
+                                    Offset(size.width * spanFrom, y - sh / 2f),
+                                    androidx.compose.ui.geometry.Size((size.width * (spanTo - spanFrom) - 2.dp.toPx()).coerceAtLeast(2f), sh),
+                                    androidx.compose.ui.geometry.CornerRadius(sh / 2f)
+                                )
+                                for (k in 1 until count) {
+                                    val x = size.width * starts[k] / durationMs
+                                    drawRect(Color.White.copy(alpha = 0.7f), Offset(x - 1.dp.toPx(), y - 4.dp.toPx()), androidx.compose.ui.geometry.Size(2.dp.toPx(), 8.dp.toPx()))
+                                }
+                            }
+                    )
                     Spacer(Modifier.width(12.dp))
                     Text("\u2212" + formatTime((durationMs - now).coerceAtLeast(0L)), style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp), color = Color.White.copy(alpha = 0.78f), maxLines = 1)
                 }
@@ -3055,7 +3076,7 @@ private fun BoxScope.OsScenesStrip(
                 ) {
                     items(count) { i ->
                         val frame = remember(version, thumbnailer) { thumbnailer?.frameAt(stills[i])?.asImageBitmap() }
-                        OsSceneTile(i + 1, starts[i], frame, i == playingNow, requesters[i]) { onPick(starts[i]) }
+                        OsSceneTile(i + 1, starts[i], frame, i == playingNow, requesters[i], onFocus = { focusedScene = i }) { onPick(starts[i]) }
                     }
                 }
                 }
@@ -3065,7 +3086,7 @@ private fun BoxScope.OsScenesStrip(
 }
 
 @Composable
-private fun OsSceneTile(number: Int, startMs: Long, frame: androidx.compose.ui.graphics.ImageBitmap?, playing: Boolean, requester: FocusRequester, onClick: () -> Unit) {
+private fun OsSceneTile(number: Int, startMs: Long, frame: androidx.compose.ui.graphics.ImageBitmap?, playing: Boolean, requester: FocusRequester, onFocus: () -> Unit = {}, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "sceneTile")
     val shape = RoundedCornerShape(12.dp)
@@ -3081,7 +3102,7 @@ private fun OsSceneTile(number: Int, startMs: Long, frame: androidx.compose.ui.g
                 .background(Color(0xFF16213A))
                 .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.12f), shape)
                 .focusRequester(requester)
-                .onFocusChanged { focused = it.isFocused }
+                .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
                 .onKeyEvent { e ->
                     if (e.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
                         (e.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER)

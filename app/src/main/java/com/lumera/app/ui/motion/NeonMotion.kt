@@ -242,7 +242,13 @@ fun Modifier.neonFocus(
             // still says it is the one (critic round 17: scale alone was too shy on bright posters);
             // as bright as the theme picker's ring, one focus ring for every picture card (round
             // 22: a thin grey ring here, a white one there)
-            if (ring && com.lumera.app.os.NeonOs.active) drawPath(path, ringColor, alpha = 0.95f * k, style = Stroke(2.dp.toPx()))
+            // (on a dark hairline either side, so the look's tinted ring keeps its edge on a pale
+            // poster: on Ember, Sakura and Neon Night it all but vanished into a cream one, critic
+            // film round 61)
+            if (ring && com.lumera.app.os.NeonOs.active) {
+                drawPath(path, Color.Black, alpha = 0.35f * k, style = Stroke(4.dp.toPx()))
+                drawPath(path, ringColor, alpha = 0.95f * k, style = Stroke(2.dp.toPx()))
+            }
         }
     }
 }

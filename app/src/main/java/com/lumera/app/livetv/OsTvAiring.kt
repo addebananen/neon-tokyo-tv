@@ -66,3 +66,12 @@ internal fun osStartsIn(start: Long, now: Long): String? {
     if (wait >= 24 * 60L) return null
     return if (wait >= 60L) "in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "in $wait min"
 }
+
+/**
+ * [osStartsIn] as every line and head shows it: minutes under an hour, the nearest half hour above
+ * it ("in 38 min", "in 1 h", "in 2½ h"). One countdown everywhere: the title page's record menu and
+ * the channel menu's NEXT head still said "in 1 h 6 min" where Coming up, Recordings and the AGAIN
+ * lines said halves, critic film round 61.
+ */
+internal fun osStartsInHalf(start: Long, now: Long): String? =
+    osStartsIn(start, now)?.let { w -> "in " + w.removePrefix("in ").let { osHalfHours(it) ?: it } }
