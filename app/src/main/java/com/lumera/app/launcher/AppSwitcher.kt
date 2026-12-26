@@ -83,7 +83,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Neon Tokyo OS, for the CI: a stand-in for what plays (`--es nowplaying video|music` with the switcher's preview). */
 internal object SwitcherNow {
@@ -826,10 +829,21 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
             // or banner) slides toward that edge so it is seen there, coming back to the middle as
             // the card comes to the front (round 22: the next card read as an empty slab, its icon
             // in a middle that was off the screen)
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                // (to the middle of the strip the next card shows, about a quarter of it; round 23)
-                translationX = if (face == 0) 0f else -abs(side()).coerceAtMost(1f) * size.width * 0.37f
-            }
+            // (h9: moved that way the stand-in's lit night left the card's far side bare, a hard
+            // seam at x 628 of a card mid-move: it is laid out wider by as much as it slides, both
+            // ways, so its night still reaches the card's far edge; its middle stays where it was)
+            modifier = Modifier.fillMaxSize()
+                .layout { measurable, constraints ->
+                    val w = constraints.maxWidth
+                    val extra = if (face == 0 || w == Constraints.Infinity) 0 else (abs(side()).coerceAtMost(1f) * w * 0.37f).roundToInt()
+                    val placed = measurable.measure(Constraints.fixed(w + 2 * extra, constraints.maxHeight))
+                    layout(w, constraints.maxHeight) { placed.place(-extra, 0) }
+                }
+                .graphicsLayer {
+                    // (to the middle of the strip the next card shows, about a quarter of it; round 23)
+                    val s = abs(side()).coerceAtMost(1f)
+                    translationX = if (face == 0) 0f else -s * 0.37f * size.width / (1f + 0.74f * s)
+                }
         ) { f ->
             when (f) {
                 0 -> picture?.let { pic ->
@@ -897,6 +911,8 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
         // card in front, as tvOS's switcher shows a video's place (gone as the card grows to the app)
         if (progress != null && NeonOs.active) {
             val tick by produceState(0L) { while (true) { value = android.os.SystemClock.elapsedRealtime(); kotlinx.coroutines.delay(500) } }
+            // (a YouTube video's in YouTube's red, as the YouTube shelf and the Control Center show it: h10)
+            val fill = if (app.packageName == RecentApps.NEON_YOUTUBE || (app.packageName.startsWith("com.google.android.youtube") && !app.packageName.contains("music"))) YtShelf.RED else Color.White
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -910,7 +926,7 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                         // (a soft dark bed, so it reads over a bright frame)
                         drawRoundRect(Color.Black.copy(alpha = 0.35f), topLeft = Offset(-2.dp.toPx(), -2.dp.toPx()), size = Size(size.width + 4.dp.toPx(), size.height + 4.dp.toPx()), cornerRadius = CornerRadius(size.height))
                         drawRoundRect(Color.White.copy(alpha = 0.28f), cornerRadius = r)
-                        drawRoundRect(Color.White, size = Size(size.width * progress(), size.height), cornerRadius = r)
+                        drawRoundRect(fill, size = Size(size.width * progress(), size.height), cornerRadius = r)
                     }
             )
         }

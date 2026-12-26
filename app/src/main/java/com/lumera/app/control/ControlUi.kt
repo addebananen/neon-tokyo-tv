@@ -376,7 +376,10 @@ private fun Button(model: CcModel, item: CcItem) {
             mod.fillMaxSize().ccPane(shape) { lit }.padding(start = 6.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val on = activeOf(model, item)
+            // (Neon Tokyo OS: the blue disc means a thing is on, so notices new are a white count
+            // on the bell's grey glass instead: h10 read the blue bell as "on")
+            val unread = if (Os && item == CcItem.Notices) com.lumera.app.os.OsNotices.unread else 0
+            val on = activeOf(model, item) && !(Os && item == CcItem.Notices)
             val tint = accentOf(item)
             // The mark sits in a disc that fills with its colour while the thing is on
             Box(
@@ -392,6 +395,13 @@ private fun Button(model: CcModel, item: CcItem) {
                 val extraIcon = if (item == CcItem.Extra) CcExtra.icon else null
                 if (extraIcon != null) Box(Modifier.size(17.dp), contentAlignment = Alignment.Center) { extraIcon(markInk()) }
                 else NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), markInk, Modifier.size(17.dp), plain = true)
+                if (unread > 0) Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-4).dp).size(15.dp)
+                        .drawBehind { drawCircle(Color.White); drawCircle(Ink.copy(alpha = 0.12f), style = Stroke(0.8.dp.toPx())) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText(if (unread > 9) "9+" else "$unread", style = TextStyle(fontFamily = Body, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Ink))
+                }
             }
             Spacer(Modifier.width(6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them

@@ -373,7 +373,8 @@ private fun ProfileCard(
         ) {
             ProfileFace(profile, Modifier.fillMaxSize())
         }
-        Spacer(Modifier.height(10.dp))
+        // (Neon Tokyo OS: room for the lifted face and its ring above the name: h10 found ~6 px)
+        Spacer(Modifier.height(if (OsPicker) 20.dp else 10.dp))
         BasicText(
             profile.name,
             style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.66f + 0.34f * osLift) else if (focused || active) look.text else look.dim),
@@ -424,7 +425,7 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
                 BasicText("+", style = TextStyle(fontFamily = look.font, fontSize = 34.sp, color = if (OsPicker) androidx.tv.material3.LocalContentColor.current else look.text))
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(if (OsPicker) 20.dp else 10.dp))
         BasicText(if (OsPicker) "Add a profile" else "New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = if (focused) 1f else 0.6f) else look.dim))
     }
 }

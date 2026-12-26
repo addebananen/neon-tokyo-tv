@@ -218,6 +218,12 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                 }
             }
         }
+        // Neon Tokyo OS: what the remote's play key does here, said on the line the Top Shelf says
+        // it on: the key goes to the song's own app (h9: the film shelf said it, this one nothing)
+        if (com.lumera.app.os.NeonOs.active) PlayKeyHint(
+            Modifier.align(Alignment.TopEnd).padding(end = Side, top = tabsTop + 2.dp),
+            label = if (song.playing) "Pause" else "Play"
+        )
     }
 }
 

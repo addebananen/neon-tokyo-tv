@@ -174,10 +174,16 @@ internal fun TopShelf(
             Box(Modifier.fillMaxSize()) {
                 if (!shown.background.isNullOrBlank()) {
                     val art: @Composable (Modifier) -> Unit = { m ->
+                        // (Neon Tokyo OS: a video's thumbnail across the whole width from the top:
+                        // a wide film's, its bars cut off, is wider than the screen, and cropped to
+                        // fill it lost a quarter of its width, "TEARS OF STEEL" cut to "TEA" (h9,
+                        // h10); the soft copy under it fills the rest)
+                        val whole = video && com.lumera.app.os.NeonOs.active
                         AsyncImage(
                             model = remember(shown.background) { shelfArt(context, shown.background.orEmpty()) },
                             contentDescription = null,
-                            contentScale = ContentScale.Crop,
+                            contentScale = if (whole) ContentScale.FillWidth else ContentScale.Crop,
+                            alignment = if (whole) Alignment.TopCenter else Alignment.Center,
                             onSuccess = { loaded = loaded + shown.id },
                             onError = { failed = failed + shown.id },
                             // (Neon Tokyo OS: a video's thumbnail stands still, framed whole: its
@@ -272,10 +278,13 @@ internal fun TopShelf(
                     // picture, Sintel's face at x 700 in murk: deeper in the middle, the flat part
                     // over the clock, the date and a title's lettering under them to about x 440,
                     // and gone by x 690 of 1280, so the picture's subject keeps its light)
+                    // (h10: a video's thumbnail lettering, "Big Buck BUNNY", still read behind the
+                    // clock and date: over a video's, flatter and deeper to about x 600)
                     val c6 = Offset(size.width * 0.15f, size.height * 0.14f)
                     val r6 = size.width * 0.27f
-                    withTransform({ scale(1.45f, 1f, pivot = c6) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.82f), 0.5f to Color.Black.copy(alpha = 0.76f), 0.8f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
+                    val lettered = video && com.lumera.app.os.NeonOs.active
+                    withTransform({ scale(if (lettered) 1.6f else 1.45f, 1f, pivot = c6) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = if (lettered) 0.9f else 0.82f), 0.5f to Color.Black.copy(alpha = if (lettered) 0.86f else 0.76f), 0.8f to Color.Black.copy(alpha = if (lettered) 0.42f else 0.3f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
                     }
                     drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.4f), startX = size.width * 0.9f, endX = size.width))
                     // and a long soft band along the tabs, so no face or lit figure stands right
@@ -577,7 +586,7 @@ internal fun TopShelf(
 
 /** The remote's play/pause key, drawn as a small key with its mark, then what it does here. */
 @Composable
-private fun PlayKeyHint(modifier: Modifier) {
+internal fun PlayKeyHint(modifier: Modifier, label: String = "Play") {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(30.dp, 20.dp)
@@ -600,7 +609,7 @@ private fun PlayKeyHint(modifier: Modifier) {
         )
         Spacer(Modifier.width(8.dp))
         BasicText(
-            "Play",
+            label,
             style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f))
         )
     }
@@ -732,8 +741,10 @@ private fun ShelfTitle(name: String, video: Boolean) {
             head,
             style = if (com.lumera.app.os.NeonOs.active) TextStyle(
                 // (a video's: smaller and in a narrower block, critic h4 found two 700 px lines of it)
-                fontFamily = OutfitFamily, fontSize = if (video) 25.sp else 32.sp, lineHeight = if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                fontWeight = FontWeight.Medium, color = Color.White,
+                // (h10: beside its subtitle the title stands larger and bolder, so the two never
+                // read as one size: 30 sp semibold over a 19 sp regular line)
+                fontFamily = OutfitFamily, fontSize = if (sub != null) 30.sp else if (video) 25.sp else 32.sp, lineHeight = if (sub != null) 36.sp else if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                fontWeight = if (sub != null) FontWeight.SemiBold else FontWeight.Medium, color = Color.White,
                 textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
                 // (two lines of near even length, as a heading is set: h6 read "Movie" alone on the second)
                 lineBreak = if (video) androidx.compose.ui.text.style.LineBreak.Heading else androidx.compose.ui.text.style.LineBreak.Unspecified,
@@ -747,8 +758,8 @@ private fun ShelfTitle(name: String, video: Boolean) {
         if (sub != null) BasicText(
             sub,
             style = TextStyle(
-                fontFamily = OutfitFamily, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.88f), textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = shadow
+                fontFamily = OutfitFamily, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Normal,
+                color = Color.White.copy(alpha = 0.78f), textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = shadow
             ),
             maxLines = 1,
             modifier = Modifier.padding(top = 2.dp).widthIn(max = 440.dp)

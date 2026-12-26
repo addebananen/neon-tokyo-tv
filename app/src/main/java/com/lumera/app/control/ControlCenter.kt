@@ -251,10 +251,10 @@ class CcModel {
                     // buttons took that place: h6 found a focused notice with no way to open it in
                     // sight; then its app's button a TV can press, then a way to clear just this one)
                     chips = noticeButtons(n, os),
-                    // OK takes it somewhere: the app, or the page about what it tells; the arrow
-                    // only where that is a page of the Control Center's own (the Sound page), as
-                    // its other arrows promise (h8: arrows on notices that open their app)
-                    opens = NoticeRules.goesTo(n.pkg, n.glyph, n.key) == NoticeRules.To.Sound
+                    // (no arrow on any notice: its Open button says where OK goes once it has the
+                    // focus; h10 found the headphones' notice with an arrow at rest that gave way
+                    // to its buttons in focus)
+                    opens = false
                 )
             )
         }
@@ -365,7 +365,10 @@ class CcModel {
         // (named for where the sound comes out, so it never reads as the Bluetooth speakers' group
         // again further down: round 22 saw two SPEAKERS headers and the soundbar under neither)
         if (com.lumera.app.os.NeonOs.active) list += CcRow("h:wired", "TV & HDMI", header = true)
-        list += listOf(CcRow("tv", if (com.lumera.app.os.NeonOs.active) "TV speakers" else "TV Speakers", if (now == null && !onHdmi) "Playing now" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
+        // (Neon Tokyo OS: every device with its second line, in use or not, so the rows stand at one
+        // height and say what each is: h9 found names alone beside two-line rows)
+        val os = com.lumera.app.os.NeonOs.active
+        list += listOf(CcRow("tv", if (os) "TV speakers" else "TV Speakers", if (now == null && !onHdmi) "Playing now" else if (os) "Built into the TV" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
         if (offerHdmi || w?.hdmiOn == true) {
             val arc = if (w?.earc == true) "HDMI eARC" else "HDMI ARC"
             val detail = when {
@@ -382,7 +385,7 @@ class CcModel {
             list += CcRow("h:$title", title, header = true)
             group.forEach { d ->
                 list += CcRow(
-                    "bt:${d.address}", d.name, if (d.connected) "Connected" else null,
+                    "bt:${d.address}", d.name, if (d.connected) "Connected" else if (os) "Not connected" else null,
                     when (d.kind) {
                         BtKind.Earbuds -> CcRow.Kind.Earbuds
                         BtKind.Headphones -> CcRow.Kind.Headphones

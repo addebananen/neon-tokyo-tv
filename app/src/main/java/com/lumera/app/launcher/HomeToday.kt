@@ -1218,6 +1218,16 @@ private fun TeamMark(team: HockeyTeam, modifier: Modifier, alpha: Float = 1f) {
 private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
     val context = LocalContext.current
     var failed by remember(team.icon) { mutableStateOf(team.icon == null) }
+    // (Neon Tokyo OS: a crest that failed is asked for again, after 3, 10 and 30 s: h10 found
+    // Luleå's letters standing for good after one dropped connection, its crest cached minutes later)
+    var tries by remember(team.icon) { mutableStateOf(0) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(failed, tries) {
+        if (failed && team.icon != null && tries < 3) {
+            kotlinx.coroutines.delay(longArrayOf(3_000L, 10_000L, 30_000L)[tries])
+            tries += 1
+            failed = false
+        }
+    }
     // OS: the team's letters in a ring hold the crest's place until the crest has come, so a
     // slow crest never leaves a hole in the list (critic 2026-12-17)
     var shown by remember(team.icon) { mutableStateOf(false) }

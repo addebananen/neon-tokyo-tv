@@ -275,11 +275,22 @@ private fun Modifier.fadedEdges(runs: () -> Boolean = { true }, on: () -> Boolea
     }
 
 /** The thin line of how far it has come: white on a faint track, dark on the white plate in focus. */
-private fun Modifier.timeLine(done: () -> Float, lit: () -> Float): Modifier = drawBehind {
+private fun Modifier.timeLine(done: () -> Float, lit: () -> Float, fill: Color = Color.White): Modifier = drawBehind {
     val r = CornerRadius(size.height / 2f)
     val l = lit()
     drawRoundRect(lerp(Line, Ink.copy(alpha = 0.18f), l), cornerRadius = r)
-    drawRoundRect(lerp(Color.White, Ink, l), size = Size(size.width * done().coerceIn(0f, 1f), size.height), cornerRadius = r)
+    drawRoundRect(if (fill == Color.White) lerp(Color.White, Ink, l) else fill, size = Size(size.width * done().coerceIn(0f, 1f), size.height), cornerRadius = r)
+}
+
+/**
+ * Neon Tokyo OS: a YouTube video's place in YouTube's red, as the YouTube shelf, the switcher and
+ * the player show it; every other app's in white (h10: red on the shelf, white here).
+ */
+internal fun Track.lineColour(): Color {
+    if (!com.lumera.app.os.NeonOs.active) return Color.White
+    val tagged = tag.orEmpty().contains("youtube", ignoreCase = true) && !runCatching { com.lumera.app.youtube.YtPlayback.state.value.songMode }.getOrDefault(false)
+    val app = packageName.startsWith("com.google.android.youtube") && !packageName.contains("music") && !packageName.contains("tvmusic")
+    return if (tagged || app) com.lumera.app.launcher.YtShelf.RED else Color.White
 }
 
 /**
@@ -322,7 +333,7 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
             )
             if (track.duration > 0 && track.position >= 0) {
                 Spacer(Modifier.height(7.dp))
-                Box(Modifier.fillMaxWidth().height(3.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { lit }))
+                Box(Modifier.fillMaxWidth().height(3.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { lit }, track.lineColour()))
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -474,9 +485,12 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             style = TextStyle(fontFamily = Body, fontSize = 15.sp, lineHeight = 18.sp, color = Color.White, textAlign = TextAlign.Center, shadow = shadeOf(0f))
         )
         Spacer(Modifier.height(2.dp))
+        // (it steps back while the time line has the focus, so the time's chip over the knob
+        // stands alone: h10 found it covering the channel's name)
+        val byHush by animateFloatAsState(if (model.nowScrub) 1f else 0f, tween(150), label = "NowByHush")
         BasicText(
             listOfNotNull(track.artist, track.album?.takeIf { !wide }).distinct().joinToString(" \u00b7 ").ifEmpty { app },
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).graphicsLayer { alpha = 1f - byHush },
             style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.72f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
         )
         if (track.duration > 0 && track.position >= 0) {
@@ -493,7 +507,7 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                 // knob carries a soft ring of light, as a focused key does)
                 Box(
                     Modifier.fillMaxWidth().height(4.dp + 4.dp * scrub)
-                        .timeLine({ pos.longValue.toFloat() / track.duration }, { 0f })
+                        .timeLine({ pos.longValue.toFloat() / track.duration }, { 0f }, track.lineColour())
                         .drawWithContent {
                             drawContent()
                             if (scrub > 0.01f) {
@@ -532,7 +546,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                 // A film or a long video says when it ends, by the box's clock, as tvOS's player does
                 if (track.duration >= NowRules.LONG_MS) {
                     // (the OS's one clock, 24 hours as the panel's own clock writes it)
-                    TimeText({ "Ends at " + com.lumera.app.os.osClock(context, System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L)) }, time.copy(color = Color.White.copy(alpha = 0.6f)))
+                    // (while paused it says so: the end time stood still and wrong as the clock went on: h10)
+                    TimeText({ if (!track.playing) "Paused" else "Ends at " + com.lumera.app.os.osClock(context, System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L)) }, time.copy(color = Color.White.copy(alpha = 0.6f)))
                     Spacer(Modifier.weight(1f))
                 }
                 TimeText({ "\u2212" + NowRules.clock((track.duration - pos.longValue).coerceAtLeast(0L)) }, time)
