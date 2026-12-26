@@ -871,9 +871,22 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
                         if (cover != null) androidx.compose.foundation.Image(
                             cover, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
-                        ) else Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(g.color.copy(alpha = 0.55f)))
+                        ) else Box(
+                            Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(g.color.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            // (no box art yet: the console's own tag, or the game's first letter,
+                            // so the square never stands blank: Mario Kart 64's was an empty
+                            // plate, whole-OS round 58, 4k-145)
+                            Text(
+                                g.classic?.let { com.lumera.app.launcher.cartridgeTag(it.console) }?.takeIf { it.length <= 4 } ?: g.title.take(1),
+                                color = Color.White, fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, softWrap = false
+                            )
+                        }
                         Spacer(Modifier.width(8.dp))
-                        Text(g.title, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                        // (300 dp: "The Super Mario Galaxy M…" was cut at 220, whole-OS round 58)
+                        Text(g.title, color = if (focused) Color(0xFF0A1530) else Color.White.copy(alpha = 0.9f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 300.dp))
                         Spacer(Modifier.width(8.dp))
                         // Where it plays, small: the PC's name or the console's
                         Text(g.group, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
@@ -1550,7 +1563,9 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
         )
         // (the label at the same spot as a person's top result, 28 dp in and 18 dp down: it stood
         // top left on a film and beside the photo on a person, critic film round 20)
-        Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp).width(420.dp)) {
+        // (as tall as the card less its margins, so the story takes the lines left in it: a fixed
+        // two lines ran past the card's foot, the second sliced, whole-OS round 58, 4k-146)
+        Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp).width(420.dp).height(160.dp)) {
             Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
             // (8, 6 and 6 dp between the lines: at 10, 10 and 8 the story's second line ran into
             // the card's foot, whole-OS round 56, 4k-145)
@@ -1627,7 +1642,12 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             item.description?.trim()?.takeIf { it.isNotEmpty() }?.let {
                 Spacer(Modifier.height(6.dp))
                 // (on a whole word with the dots after it, critic film round 19: "after a …")
-                com.lumera.app.os.OsWholeWordText(it, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
+                // (as many whole lines as the card has room for, two at most, never one cut through)
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val lineDp = with(androidx.compose.ui.platform.LocalDensity.current) { 18.sp.toDp() }
+                    val lines = (maxHeight / lineDp).toInt().coerceIn(0, 2)
+                    if (lines > 0) com.lumera.app.os.OsWholeWordText(it, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = lines)
+                }
             }
         }
     }

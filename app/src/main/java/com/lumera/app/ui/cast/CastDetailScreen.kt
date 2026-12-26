@@ -294,7 +294,9 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
                 // (OS: a longer story ends in "More", which takes focus and opens the whole of it,
                 // critic film round 11: four lines and an ellipsis left the rest out of reach)
                 if (osHero) com.lumera.app.os.OsMoreText(
-                    text = it,
+                    // (TMDB's "(born December 27, 1995)" left out where the line over it gives the
+                    // birth date: the one date twice, in two orders, critic film round 63)
+                    text = if (birthInfo.isNotEmpty()) osBioWithoutBirth(it) else it,
                     heading = person.name,
                     subheading = birthInfo.takeIf { b -> b.isNotEmpty() },
                     style = MaterialTheme.typography.bodyMedium,
@@ -547,4 +549,14 @@ private fun calculateAge(birthday: String, deathday: String?): Int? {
         }
         if (age >= 0) age else null
     } catch (_: Exception) { null }
+}
+
+/**
+ * Neon Tokyo OS: a biography without the "(born December 27, 1995)" its first sentence carries,
+ * for a page that gives the birth date on its own line.
+ */
+internal fun osBioWithoutBirth(bio: String): String {
+    val head = bio.take(240)
+    val m = Regex("""\s*\([^()]*\bborn\b[^()]*\)""", RegexOption.IGNORE_CASE).find(head) ?: return bio
+    return bio.removeRange(m.range).replace(Regex(" {2,}"), " ")
 }

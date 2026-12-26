@@ -211,7 +211,10 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
             if (shift > 0L) Text(
                 "${osGuideDayWord(start, now) ?: "Later"}  ·  from ${hhmm(start)}",
                 color = NeonPalette.Cyan,
-                fontSize = 12.sp,
+                // (the ruler's own size and line, so it stands on the marks' baseline: at 12 sp
+                // on its own line it sat 8 px under "11:30", critic film round 63)
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.offset(x = (-2).dp)
             ) else Box(

@@ -1214,14 +1214,14 @@ private fun DetailsScreenBody(
                                 // (one only to cinemas is asked about for its day at home, which the
                                 // box can play: on its cinema day the reminder aimed at a day nothing
                                 // would play it, critic film round 34)
-                                label = if (osHome) (if (waiting) "Reminder set  \u00B7  For its home release" else "Remind me when it\u2019s out at home")
+                                label = if (osHome) (if (waiting) "Reminder set  \u00B7  for its home release" else "Remind me when it\u2019s out at home")
                                     else if (waiting) "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay)
                                     else "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay),
                                 // (OS: fitted to its own words, as "Will record" is once set: kept
                                 // at the longer label's width it had 45 px spare each side, critic
                                 // film round 38)
                                 alsoFits = if (com.lumera.app.os.NeonOs.active) null
-                                    else if (osHome) (if (waiting) "Remind me when it\u2019s out at home" else "Reminder set  \u00B7  For its home release")
+                                    else if (osHome) (if (waiting) "Remind me when it\u2019s out at home" else "Reminder set  \u00B7  for its home release")
                                     else if (waiting) "Remind me  \u00B7  " + com.lumera.app.os.OsComingSoon.dayLong(osComingDay)
                                     else "Reminder set  \u00B7  " + com.lumera.app.os.OsComingSoon.dayShort(osComingDay),
                                 icon = if (waiting) Icons.Filled.NotificationsActive else Icons.Outlined.NotificationsNone,
@@ -1900,10 +1900,10 @@ private fun OsOnTvButton(title: String) {
     LaunchedEffect(channel.id, show.start) {
         android.util.Log.i("NeonFilm", "on tv: ${show.title} ${if (onNow) "now" else time} on ${channel.name}")
     }
-    // (with its day, "On TV today 17:06", as its menu and "Will record · Today 17:06" say it,
-    // critic film round 37)
-    val dayTime = if (time.firstOrNull()?.isDigit() == true) "${today.lowercase()} $time" else if (time.startsWith("Tomorrow")) "tomorrow" + time.removePrefix("Tomorrow") else time
-    val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV $dayTime  \u00B7  ${channel.name}"
+    // (with its day, as its menu and "Will record · Today 17:06" say it, critic film round 37)
+    // (the day-word its own part, "On TV · Tonight 03:41 · Cinema Blue", as "Will record ·
+    // Tonight 03:41" has it: "On TV Tonight" read as a programme's name, critic film round 62)
+    val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV  \u00B7  $whenWords  \u00B7  ${channel.name}"
     val set = "Reminder set  \u00B7  $whenWords"
     // (held: record it, as the guide's menu would, from the film's own page; the button then
     // says so, critic film round 35: Plex DVR and YouTube TV record from a title's page)
@@ -1918,10 +1918,10 @@ private fun OsOnTvButton(title: String) {
     val holdWords = if (recording) "Hold to stop recording" else if (recSet) "Hold to cancel or remind" else "Hold to record or remind"
     // (its times for the meta line, said while this button has the focus)
     // (its start said once, on the button beside it: "Airs 02:30 – 04:00" here and "On TV tonight
-    // 02:30" there gave it twice 200 px apart, critic film round 61; the line gives its end and
-    // its length instead)
+    // 02:30" there gave it twice 200 px apart, critic film round 61; its end alone: the airing's
+    // length beside the film's read as two running times, round 62)
     val airsWords = if (onNow) "On now until ${com.lumera.app.livetv.hhmm(show.stop)}"
-        else "Airs until ${com.lumera.app.livetv.hhmm(show.stop)}  \u00B7  ${osLength(((show.stop - show.start) / 60_000L).toInt().coerceAtLeast(1))}"
+        else "Airs until ${com.lumera.app.livetv.hhmm(show.stop)}"
     androidx.compose.runtime.DisposableEffect(airsWords) {
         osOnTvAirs.value = airsWords
         onDispose { if (osOnTvAirs.value == airsWords) osOnTvAirs.value = null }
