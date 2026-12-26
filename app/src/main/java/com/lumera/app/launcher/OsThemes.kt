@@ -62,6 +62,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -1065,9 +1066,14 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         LaunchedEffect(Unit) {
             groups.indexOfFirst { (_, list) -> inUsePick in list }.takeIf { it > 0 }?.let { row.scrollToItem(it) }
             try {
-                repeat(10) {
+                // (asked until it has landed, a few seconds at most: a request made before the card
+                // is placed doesn't throw, it is only lost, and round t6's picker opened on a tab
+                // stood with Home's profile button or the Look tab still lit beside the card)
+                val from = android.os.SystemClock.uptimeMillis()
+                while (!reached && android.os.SystemClock.uptimeMillis() - from < 6_000L) {
                     withFrameNanos { }
-                    if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
+                    runCatching { first.requestFocus() }
+                    kotlinx.coroutines.delay(90)
                 }
             } finally {
                 settled = true
@@ -1101,16 +1107,22 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 }
                 .drawBehind {
                     // A pool of night at the left behind the tabs and the name of the card in focus,
-                    // so a bright look being tried (golden hour, sakura) never washes them out
-                    drawRect(
-                        Brush.radialGradient(
-                            0f to Color(0x99040914),
-                            0.5f to Color(0x59040914),
-                            1f to Color.Transparent,
-                            center = Offset(size.width * 0.24f, size.height * 0.42f),
-                            radius = size.width * 0.52f
+                    // so a bright look being tried (golden hour, sakura) never washes them out. Low
+                    // and wide, so Home's clock above keeps its own light (round t6: 305's clock went
+                    // grey under it); the clock has a pool of its own under it while the picker is up
+                    scale(1f, 0.6f, Offset(size.width * 0.24f, size.height * 0.52f)) {
+                        drawCircle(
+                            Brush.radialGradient(
+                                0f to Color(0x99040914),
+                                0.5f to Color(0x59040914),
+                                1f to Color.Transparent,
+                                center = Offset(size.width * 0.24f, size.height * 0.52f),
+                                radius = size.width * 0.52f
+                            ),
+                            radius = size.width * 0.52f,
+                            center = Offset(size.width * 0.24f, size.height * 0.52f)
                         )
-                    )
+                    }
                     // Night under the foot of the screen, where the picker lies, so the rows behind never read through
                     drawRect(
                         Brush.verticalGradient(

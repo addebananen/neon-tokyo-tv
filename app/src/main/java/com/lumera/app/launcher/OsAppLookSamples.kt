@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -196,6 +197,9 @@ internal fun FilmLookSample(theme: ThemeEntity) {
             val u = size.width / 164f
             // Night along the left, under the hero's words
             drawRect(Brush.horizontalGradient(listOf(night.copy(alpha = 0.72f), night.copy(alpha = 0.2f), Color.Transparent), endX = size.width * 0.7f))
+            // Each look's own light in the sky at the right, so the cards differ by more than their
+            // tint (round t5: "the Films cards differ only by tint")
+            filmLookMotif(theme.id, light, u)
             // The menu's capsules up top, the open one in white glass
             listOf(13f, 11f, 15f, 10f).foldIndexed(10f) { i, x, w ->
                 val c = if (i == 0) Color.White.copy(alpha = 0.88f) else text.copy(alpha = 0.18f)
@@ -299,6 +303,53 @@ internal fun DayLookSample(playing: Boolean, look: @Composable (phase: String) -
                 drawCircle(dot, 2.4f * u, m)
                 drawCircle(Color(0xFF0B1424), 2.1f * u, Offset(m.x + 1.2f * u, m.y - 0.6f * u))
             }
+        }
+    }
+}
+
+/**
+ * A film look's mark in the sky of its card: Midnight's stars, Ice's frost, Aurora's two bands,
+ * Ember's lamplight and sparks, Sakura's petals, Ultraviolet's rain lit violet. Deep Blue and Neon
+ * Night carry their own (the sea's light, the second tube).
+ */
+private fun DrawScope.filmLookMotif(id: String, light: Color, u: Float) {
+    when (id) {
+        "glass_midnight" -> listOf(
+            Triple(118f, 9f, 0.75f), Triple(131f, 17f, 0.5f), Triple(144f, 7f, 0.85f), Triple(153f, 21f, 0.45f),
+            Triple(108f, 19f, 0.4f), Triple(139f, 29f, 0.35f), Triple(126f, 4f, 0.55f)
+        ).forEachIndexed { i, (x, y, a) -> drawCircle(Color.White.copy(alpha = a), (if (i % 3 == 0) 0.75f else 0.5f) * u, Offset(x * u, y * u)) }
+        "glass_ice" -> {
+            val c = Offset(146f * u, 15f * u)
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.26f), Color.Transparent), c, 30f * u), 30f * u, c)
+            for (k in 0 until 3) rotate(k * 60f, c) {
+                drawLine(Color.White.copy(alpha = 0.7f), Offset(c.x, c.y - 6f * u), Offset(c.x, c.y + 6f * u), 0.6f * u)
+            }
+        }
+        "glass_aurora" -> listOf(Color(0xFF5CFFB0), Color(0xFF39D4E0)).forEachIndexed { i, band ->
+            val dy = i * 7f
+            val path = Path().apply { moveTo(64f * u, (22f + dy) * u); cubicTo(92f * u, (8f + dy) * u, 122f * u, (30f + dy) * u, 170f * u, (10f + dy) * u) }
+            drawPath(path, band.copy(alpha = 0.26f), style = Stroke(7f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            drawPath(path, band.copy(alpha = 0.55f), style = Stroke(1.2f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        "glass_ember" -> {
+            val c = Offset(150f * u, 44f * u)
+            drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.4f), Color.Transparent), c, 32f * u), 32f * u, c)
+            listOf(Offset(128f, 38f), Offset(137f, 28f), Offset(146f, 34f), Offset(121f, 22f), Offset(154f, 24f), Offset(132f, 14f))
+                .forEachIndexed { i, o -> drawCircle(Color(0xFFFFC27A).copy(alpha = 0.85f - i * 0.1f), (0.8f - i * 0.07f) * u, Offset(o.x * u, o.y * u)) }
+        }
+        "glass_sakura" -> listOf(
+            Triple(116f, 12f, 20f), Triple(130f, 25f, -30f), Triple(145f, 9f, 50f), Triple(153f, 31f, 10f), Triple(123f, 37f, -60f), Triple(139f, 19f, 75f)
+        ).forEach { (x, y, a) ->
+            rotate(a, Offset(x * u, y * u)) { drawOval(Color(0xFFFFB7D5).copy(alpha = 0.85f), Offset((x - 1.7f) * u, (y - 0.9f) * u), Size(3.4f * u, 1.8f * u)) }
+        }
+        "glass_ultraviolet" -> for (k in 0 until 8) {
+            val x = (108f + k * 7f) * u
+            val top = (3f + (k % 3) * 4f) * u
+            val bottom = (26f + (k % 2) * 9f) * u
+            drawLine(
+                Brush.verticalGradient(listOf(Color.Transparent, light.copy(alpha = 0.55f), Color.Transparent), startY = top, endY = bottom),
+                Offset(x, top), Offset(x - 2f * u, bottom), 0.55f * u
+            )
         }
     }
 }

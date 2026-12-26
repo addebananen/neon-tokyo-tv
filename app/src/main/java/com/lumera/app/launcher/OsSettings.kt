@@ -268,7 +268,7 @@ internal fun OsSettingsSheet(
         Log.i("OsSettings", "finding $found")
         cameFromRow = null
         page = null
-        choosingTitle = "\u201c$found\u201d"
+        choosingTitle = "\u2018$found\u2019"
         choosing = FIND
     }
     LaunchedEffect(OsSetFind.ask) { OsSetFind.ask?.let { OsSetFind.ask = null; find(it) } }
@@ -374,7 +374,9 @@ internal fun OsSettingsSheet(
                     // The keys at the foot on the left, where every sheet of the OS says them
                     // (round 28: under the list here alone)
                     Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                        SheetHint("OK", "Choose")
+                        // (a row that only says something has nothing for OK to do: no "OK Choose"
+                        // beside it, round t6 read one under "‘Screensaver’ is back")
+                        if (showing?.kind != RowKind.Info) SheetHint("OK", "Choose")
                         // (says where Back goes: the page a value list came from, the page above, Settings)
                         SheetHint("Back", when {
                             choosing != null -> titleOf(page)
@@ -478,10 +480,10 @@ internal fun OsSettingsSheet(
                                     }
                                 }
                             }
-                            // (the title says how many: "“sleep” · 2 found")
-                            val said = "\u201c$found\u201d" + if (hits.isEmpty()) "" else " \u00b7 ${hits.size} found"
+                            // (the title says how many: "‘sleep’ · 2 found")
+                            val said = "\u2018$found\u2019" + if (hits.isEmpty()) "" else " \u00b7 ${hits.size} found"
                             SideEffect { if (choosing == FIND) choosingTitle = said }
-                            hits.ifEmpty { listOf(OsSetRow("found:none", "Nothing in Settings says \u201c$found\u201d", null, RowKind.Info, glyph = Glyph.Search, note = "Back, then Find a setting, to try another word")) }
+                            hits.ifEmpty { listOf(OsSetRow("found:none", "Nothing in Settings says \u2018$found\u2019", null, RowKind.Info, glyph = Glyph.Search, note = "Back, then Find a setting, to try another word")) }
                         } else if (w.choosing == null) pageRows else {
                             val of = pageRows.firstOrNull { it.key == w.choosing }
                             of?.choices.orEmpty().map { c ->
@@ -540,8 +542,10 @@ internal fun OsSettingsSheet(
                         LazyColumn(
                             state = list,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            // (room for a row's growth in focus; rows past the foot melt away, not cut)
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
+                            // (room for a row's growth in focus; rows past the foot melt away, not cut; at
+                            // the list's end its last row stands clear of the screen's edge, round t6
+                            // found it flush against the foot)
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 30.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .osBottomFade(36.dp) { list.canScrollForward }
@@ -703,10 +707,12 @@ private fun rowsOf(
             // focus stood on going away left the list with nothing in focus)
             // (no value at the right: round t5 read the old value standing there, "Never", as what
             // the setting is now; the line under the row says what OK puts back)
-            if (u.undone) OsSetRow("undo", "\u201c${u.row}\u201d is back", null, kind = RowKind.Act, glyph = Glyph.Check,
-                note = "Put back to ${u.was}") {}
-            else OsSetRow("undo", "Undo \u201c${u.row}\u201d", null, kind = RowKind.Act, glyph = Glyph.Undo,
-                note = "Changed to ${u.now} in the last few minutes. OK puts back ${u.was}") {
+            // (undone, the row only says so: an info row, OK does nothing on it; quotes are the OS's
+            // single curly ones, as Find and the picker's Back say them, round t6)
+            if (u.undone) OsSetRow("undo", "\u2018${u.row}\u2019 is back", null, kind = RowKind.Info, glyph = Glyph.Check,
+                note = "Put back to \u2018${u.was}\u2019") {}
+            else OsSetRow("undo", "Undo \u2018${u.row}\u2019", null, kind = RowKind.Act, glyph = Glyph.Undo,
+                note = "Set to \u2018${u.now}\u2019 a few minutes ago. OK puts back \u2018${u.was}\u2019") {
                 android.util.Log.i("OsSettings", "undid ${u.row}")
                 u.undo()
                 OsSetUndo.last = OsSetUndo.Last(u.row, u.was, u.now, u.at, undone = true, undo = {})
@@ -816,7 +822,7 @@ private fun rowsOf(
                 choose = { com.lumera.app.os.OsProfilesWake.setAsk(context, it == "ask") }),
             com.lumera.app.os.OsProfilesWake.greets(context).let { greet ->
                 OsSetRow("profiles:greet", "Greet by name", if (greet) "On" else "Off", kind = RowKind.Toggle, on = greet, glyph = Glyph.Hello,
-                    note = "The wake says “${com.lumera.app.os.OsGreeting.now()}, ${active?.name ?: "you"}” to the profile it wakes on") {
+                    note = "The wake says ‘${com.lumera.app.os.OsGreeting.now()}, ${active?.name ?: "you"}’ to the profile it wakes on") {
                     com.lumera.app.os.OsProfilesWake.setGreets(context, !greet); changed()
                 }
             }
@@ -905,11 +911,6 @@ private fun rowsOf(
                 // A mix of the person's own kept under a name, first among the Looks
                 if (pr != null && nowLook == null) OsSetRow("look:save", "Save as a look", null, kind = RowKind.Act, glyph = Glyph.Star,
                     note = "Keep this mix under a name of its own, first among the Looks, to come back to after trying others") { saveLook() } else null,
-                if (mine != null) OsSetRow("look:forget", if (forgetting) "OK again to forget it" else "Forget \u2018${mine.name}\u2019", null, kind = RowKind.Act, glyph = Glyph.Bin,
-                    note = osTv("It goes from the Looks; what the box wears now stays on")) {
-                    if (!forgetting) forgetting = true
-                    else { forgetting = false; OsMyLooks.forget(context, mine.key); changed() }
-                } else null,
                 if (dayNight) OsSetRow("look:day", "By day", OsDayNight.nameOf(OsDayNight.day), glyph = Glyph.Sun,
                     note = osTv("The whole look Day & night puts on while the sun is up where the box is") + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
                     choices = wholeLooks, cards = pr?.let { "Looks" to it }, chosen = OsDayNight.day,
@@ -926,7 +927,7 @@ private fun rowsOf(
                 // (for a late film or friends round: the day look stays this one evening, round t2's idea)
                 if (dayNight) run {
                     val kept = OsDayNight.keptDay()
-                    OsSetRow("look:tonight", "Keep the day look tonight", if (kept) "On" else "Off", kind = RowKind.Toggle, on = kept, glyph = Glyph.Sun,
+                    OsSetRow("look:tonight", "Keep the day look tonight", if (kept) "On" else "Off", kind = RowKind.Toggle, on = kept, glyph = Glyph.DayKept,
                         note = "This evening stays in ${OsDayNight.nameOf(OsDayNight.day)}; tomorrow it turns with the sun again") {
                         OsDayNight.keepDayTonight(context, !kept); changed()
                     }
@@ -935,7 +936,7 @@ private fun rowsOf(
                 // night left it unclear what a change would touch)
                 if (dayNight) OsSetRow(
                     "look:wearing", "Worn now", OsDayNight.nameOf(if (OsDayNight.nightNow() && !OsDayNight.keptDay()) OsDayNight.night else OsDayNight.day),
-                    kind = RowKind.Info, glyph = Glyph.DayNight,
+                    kind = RowKind.Info, glyph = Glyph.NowWorn,
                     note = "The parts below are this look\u2019s. Choosing one keeps them as a mix of your own and turns Day & night off"
                 ) else null,
                 OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
@@ -955,6 +956,13 @@ private fun rowsOf(
                 OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = osTv("YouTube’s night and its light in focus, for the whole box")) { themes("YouTube") },
                 OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = "Deep Blue’s glass in the film app, in another light") { themes("Films") },
                 OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps\u2019 own icons, the intro") { panel("motion") },
+                // (forgetting a look of your own stands at the foot with the other way back, asked
+                // twice: round t6 found it second on the page, one press under the Look row)
+                if (mine != null) OsSetRow("look:forget", if (forgetting) "OK again to forget it" else "Forget \u2018${mine.name}\u2019", null, kind = RowKind.Act, glyph = Glyph.Bin,
+                    note = osTv("It goes from the Looks; what the box wears now stays on")) {
+                    if (!forgetting) forgetting = true
+                    else { forgetting = false; OsMyLooks.forget(context, mine.key); changed() }
+                } else null,
                 // A way back from any mix: every part as the OS was made, asked twice
                 if (pr != null) OsSetRow("look:reset", if (resetting) "OK again to put it all back" else "Start again from Neon Tokyo", null, kind = RowKind.Act, glyph = Glyph.NeonTokyo,
                     note = "Every part of the look back as the OS was made. Looks of your own stay among the Looks") {

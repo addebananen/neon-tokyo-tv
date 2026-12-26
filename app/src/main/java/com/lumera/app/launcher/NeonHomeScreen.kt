@@ -831,6 +831,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             withFrameNanos { }
             if (runCatching { back.requestFocus() }.isSuccess) return@LaunchedEffect
         }
+        // (the place asked for isn't there, a tile row not drawn yet: the profile button, never nowhere)
+        if (back != profilePill) repeat(10) {
+            withFrameNanos { }
+            if (runCatching { profilePill.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
     }
     // Neon Tokyo OS: a panel the Control Center asked for (its buttons left the top bar);
     // closing it gives the focus back to the profile button
@@ -838,7 +843,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     LaunchedEffect(askedPanel) {
         val panel = askedPanel ?: return@LaunchedEffect
         HomePanelAsk.want = null
-        reopen = profilePill
+        // (Who's watching? as the box wakes hands over to Home's first tile, where a wake without it
+        // lands too: round t6 found the focus on the avatar after picking a face)
+        reopen = if (panel == "profiles") firstFavourite else profilePill
         // Neon Tokyo OS: one panel at a time; the one asked for takes the place of any other open
         // (round 39: Settings asked for over an open Motion panel stood with the panel drawn under it)
         if (com.lumera.app.os.NeonOs.active) {
@@ -1143,7 +1150,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 ) {
                     // (quiet, the small clock gives way to the large one at the foot)
                     Column(Modifier.graphicsLayer { alpha = 1f - maxOf(hush, clockHush) }) {
-                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() })
+                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() }, pool = { sheetHush })
                         // The profile's own widgets, if it picked any: none of the styles has them
                         val widgetsVersion by HomeWidgets.version.collectAsState()
                         val widgets = remember(profile.id, widgetsVersion) { HomeWidgets.shown(appContext, profile.id) }
@@ -3851,7 +3858,7 @@ private fun skySpot(random: Random): Offset {
  * [light] is the sign's power, which flickers on when the home screen first shows.
  */
 @Composable
-private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Float) {
+private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Float, pool: () -> Float = { 0f }) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Read here, so coming back to the home screen sets the clock without redrawing all of it
@@ -3879,7 +3886,26 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
         else SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(Date(now))).uppercase(locale)
     }
     val look = LocalHomeLook.current
-    Column {
+    // Neon Tokyo OS: while the theme picker is up, a soft pool of night under the clock and date
+    // (under the text, never over it), so a bright film being tried never swallows the date (round t6 305)
+    Column(Modifier.drawBehind {
+        val p = pool()
+        if (p > 0.01f) {
+            val c = Offset(size.width * 0.42f, size.height * 0.56f)
+            val r = size.width * 0.78f
+            scale(1f, (size.height * 1.05f) / r, c) {
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to Color(0xFF040914).copy(alpha = 0.5f * p),
+                        0.55f to Color(0xFF040914).copy(alpha = 0.28f * p),
+                        1f to Color.Transparent,
+                        center = c, radius = r
+                    ),
+                    radius = r, center = c
+                )
+            }
+        }
+    }) {
         NeonText(
             text = time,
             style = TextStyle(

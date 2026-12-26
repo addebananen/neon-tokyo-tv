@@ -501,10 +501,12 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
                 drawCircle(Brush.radialGradient(0f to Night.copy(alpha = 0.34f), 0.6f to Night.copy(alpha = 0.16f), 1f to Color.Transparent, center = c, radius = r), r, c)
                 // and a long low pool of its own under the date, the full width of its line (round
                 // t5: the date's left end stood white on the sun's pale core, out of the round pool)
-                val dc = Offset(size.width * 0.5f, 13.sp.toPx())
-                val dr = size.width * 0.9f
-                scale(scaleX = 1f, scaleY = 34.sp.toPx() / dr, pivot = dc) {
-                    drawCircle(Brush.radialGradient(0f to Night.copy(alpha = 0.5f), 0.55f to Night.copy(alpha = 0.32f), 1f to Color.Transparent, center = dc, radius = dr), dr, dc)
+                // (round t6: a quarter lighter, a little taller and leaning right with the date, so
+                // its left end feathers out instead of reading as a band's edge)
+                val dc = Offset(size.width * 0.58f, 13.sp.toPx())
+                val dr = size.width * 0.82f
+                scale(scaleX = 1f, scaleY = 40.sp.toPx() / dr, pivot = dc) {
+                    drawCircle(Brush.radialGradient(0f to Night.copy(alpha = 0.38f), 0.45f to Night.copy(alpha = 0.24f), 1f to Color.Transparent, center = dc, radius = dr), dr, dc)
                 }
             },
         horizontalAlignment = Alignment.End

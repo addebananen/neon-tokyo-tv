@@ -938,7 +938,8 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
             }
             BasicText(
                 text,
-                style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (sheetDone) 13.sp else 11.sp),
+                // (a sheet's Done says itself by a firmer word, not by a frame of its own: round t6)
+                style = TextStyle(fontFamily = look.font, fontWeight = if (sheetDone) FontWeight.SemiBold else look.weight, fontSize = if (sheetDone) 13.sp else 11.sp),
                 color = { if (turnsWhite) lerp(look.text, GlassInk, lit) else look.text },
                 maxLines = 1
             )

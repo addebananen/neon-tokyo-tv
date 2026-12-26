@@ -102,6 +102,14 @@ adb shell input keyevent KEYCODE_MEDIA_PLAY
 if t_wait OsThemes "watching screensaver" "$w0" 10; then
   sleep 8
   shot themes-screensaver-watch
+  # (run 809's was black: the dream's first frame comes late on the slow emulator. A black 4K
+  # picture packs into a few kilobytes, a screensaver's into megabytes: taken again while small)
+  f="$OUT/$(printf "%02d" "$step")-themes-screensaver-watch.png"
+  for _ in 1 2 3; do
+    [ "$(stat -c %s "$f" 2>/dev/null || echo 0)" -gt 400000 ] && break
+    sleep 6
+    adb exec-out screencap -p > "$f"
+  done
   key DPAD_LEFT
   # (until Home is in front again: on the slow emulator the screensaver took 45 s to let go of its
   # last frame, run 738, and every key and tab after it came a step too early)
@@ -135,12 +143,13 @@ shot themes-wake-crt
 p0=$(t_count OsThemes "playing wake crt")
 adb shell input keyevent KEYCODE_MEDIA_PLAY
 t_wait OsThemes "playing wake crt" "$p0" 15 || echo "::warning::Play never played the old TV wake full screen"
-sleep 1.5
+# (run 809 shot the picker still there 1.5 s in: the slow emulator's first frames of it come late)
+sleep 3
 shot themes-wake-played
 # (left to end by itself: a key that ends it went on to move the picker's focus, run 51129730792)
 sleep 8
 shot themes-wake-played-back
-t_walk wake:day 3
+t_walk wake:day 5
 sleep 4
 shot themes-wake-day
 t_walk wake:off 3
@@ -150,26 +159,35 @@ t_tab youtube 3 youtube
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 5
 shot themes-youtube-ambient
+# Films and Looks each opened on their own tab, as Look & feel's rows open them (the tab walk lost
+# its way after YouTube in runs 806 and 809: 320 and 323 caught the YouTube tab, 322 the Screensaver tab)
+t_open_tab() {
+  local w0 a
+  for a in 1 2; do
+    key BACK; sleep 4
+    w0=$(t_count OsThemes "shown")
+    t_home --es panel "themes:$1"
+    t_wait OsThemes "shown" "$w0" 45 && break
+    [ "$a" = 2 ] && echo "::warning::the picker never opened on its $1 tab"
+  done
+  sleep 6
+}
+t_open_tab films
 n0=$(t_count OsThemes "trying films:")
-key DPAD_UP DPAD_RIGHT
-sleep 4
-key DPAD_DOWN
-t_wait OsThemes "trying films:" "$n0" 20 || echo "::warning::the Films tab never tried a card"
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+t_wait OsThemes "trying films:" "$n0" 20 || echo "::warning::the Films tab never tried a card"
 sleep 3
 shot themes-films
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 5
 shot themes-films-day
-# The Looks tab, first of all: Left along the tabs to it, Right tries the next look on Home
-key DPAD_UP
-key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
-sleep 5
-key DPAD_DOWN DPAD_RIGHT
+# The Looks tab: Right tries the next look on Home
+t_open_tab looks
+key DPAD_RIGHT
 sleep 8
 shot themes-looks
 # Day & night, the look that turns with the sun (in focus the sun crosses its arc)
-t_walk look:daynight 3
+t_walk look:daynight 4
 sleep 8
 shot themes-looks-daynight
 key BACK
@@ -266,7 +284,9 @@ t_wait HomeProfiles "open" "$p0" 30 || fail "Who's watching? didn't come up as t
 # (the sheet fades in over the blurred Home: run 51129730792 shot the blur before it came; round
 # t4's shot came before any face had the focus, so it waits for one, then for its lift)
 t_wait HomeProfiles "face in focus" "$f0" 40 || echo "::warning::Who's watching? came up with no face in focus"
-sleep 5
+# (run 809's sheet said its face was lifted a few seconds before the shot, and the shot still had
+# the frame before it: the 4K emulator draws the blurred sheet slowly)
+sleep 12
 shot wake-whos-watching
 { adb logcat -d -s HomeProfiles:I | tail -n 30; adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp|mFocusedWindow"; } > "$OUT/whos-watching.txt" 2>&1
 key BACK
