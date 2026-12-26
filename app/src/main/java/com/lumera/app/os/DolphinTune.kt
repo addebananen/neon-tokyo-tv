@@ -53,6 +53,24 @@ object DolphinTune {
         return !out.contains("no dolphin folder")
     }
 
+    /**
+     * Whether Dolphin [pkg]'s first run has finished writing its own folder, as root: its
+     * Dolphin.ini there and no file in the folder changed for [quietS] seconds (function critic 9:
+     * stopped 2.5 s after the folder appeared, a slow first copy of its Sys files could be cut).
+     */
+    fun settled(pkg: String, quietS: Int = 3): Boolean {
+        val user = DolphinPads.configDir(pkg).substringBeforeLast('/')
+        return RootShell.run(settledScript(user, quietS), 8_000)?.contains("settled") == true
+    }
+
+    /** The script [settled] runs (no Android in it, for the tests). */
+    internal fun settledScript(user: String, quietS: Int): String {
+        val d = RootShell.quote(user)
+        return "if [ ! -f $d/Config/Dolphin.ini ]; then echo no; else " +
+            "n=\$(find $d -type f -exec stat -c %Y {} + 2>/dev/null | sort -n | tail -n 1); " +
+            "t=\$(date +%s); if [ -n \"\$n\" ] && [ \$((t - n)) -ge $quietS ]; then echo settled; else echo busy; fi; fi"
+    }
+
     /** Whether Dolphin [pkg] has made its own folder (it does as it first runs), as root. */
     fun hasRun(pkg: String): Boolean =
         RootShell.run("if [ -d ${RootShell.quote(DolphinPads.configDir(pkg).substringBeforeLast('/'))} ]; then echo yes; else echo no; fi", 4_000)?.contains("yes") == true

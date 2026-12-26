@@ -188,8 +188,13 @@ internal class GameBar(private val context: Context, private val actions: Action
     /** The slots the menu offers (the quick save and three more; where the game was left is RetroArch's own at its start). */
     private fun menuSlots(): List<RetroSaves.Slot> = slots.value.filter { it.slot >= 0 }
 
-    /** [idleMs]: how long a game that goes on under it leaves it untouched (longer for the CI's slow screenshots). */
-    fun open(pkg: String, padKind: OsGames.PadKind?, idleMs: Long = IDLE_MS) {
+    /**
+     * [idleMs]: how long a game that goes on under it leaves it untouched (longer for the CI's slow
+     * screenshots). [why]: what brought it down when the player didn't (a controller that dropped),
+     * said over the game's name.
+     */
+    fun open(pkg: String, padKind: OsGames.PadKind?, idleMs: Long = IDLE_MS, why: String? = null) {
+        reason = why
         val pm = context.packageManager
         val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
         // (a classic game started from Home by its own name, not RetroArch's; the CI's stand-in
@@ -295,6 +300,7 @@ internal class GameBar(private val context: Context, private val actions: Action
      */
     fun close(fast: Boolean = false, letGo: Boolean = true, after: (() -> Unit)? = null) {
         if (isOpen) android.util.Log.i("GameBar", "closed")
+        reason = null
         // (Dolphin let go first, whatever comes next: back to it, Home, the switcher or Quit; held
         // on only for a screenshot, let go once the picture is taken)
         if (letGo) frozen?.let { freeze(it, false) }
@@ -865,6 +871,9 @@ internal class GameBar(private val context: Context, private val actions: Action
         /** Whether a game menu is open now (its window up). */
         @Volatile var anyOpen = false
             private set
+        /** What brought the menu down when the player didn't ([open]'s why), or null. */
+        var reason by androidx.compose.runtime.mutableStateOf<String?>(null)
+            private set
         /** Holding Dolphin still under the menu and letting it go, one after the other. */
         private val freezeLane = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "freeze-lane").apply { isDaemon = true } }
         /** The app games being quit, by package, to the quit's token; a start of the same app calls its quit off ([calledOff]). */
@@ -1098,7 +1107,8 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
             // critic round 2)
             Column(Modifier.widthIn(max = if (m.volume != null) 360.dp else 460.dp)) {
                 BasicText(
-                    if (m.retro?.paused == true) "PAUSED" else "IN GAME",
+                    // (and why, when it came down by itself: "CONTROLLER DISCONNECTED · PAUSED")
+                    (GameBar.reason?.let { "${it.uppercase()} · " } ?: "") + if (m.retro?.paused == true || m.held) "PAUSED" else "IN GAME",
                     style = style(11f, 1f, true, lerp(glow, Color.White, 0.45f)).copy(letterSpacing = 1.8.sp)
                 )
                 Spacer(Modifier.height(2.dp))

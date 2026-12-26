@@ -840,8 +840,26 @@ class NeonOverlayService : AccessibilityService() {
             (s and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK
     }
 
+    /**
+     * Neon Tokyo OS (games): a controller dropping mid-game (its battery flat, out of reach) brings
+     * the game menu down, the game paused under it, as a console does, rather than the game playing
+     * on with nobody at the pad (function critic 9's flagship ask). A pad that only blinked off and
+     * is back within a moment changes nothing; a game streamed from the PC, whose guide is the
+     * PC's own, is left to it.
+     */
+    private fun padDropped(before: Int, padsNow: () -> Int) {
+        if (!com.lumera.app.os.NeonOs.box) return
+        val game = com.lumera.app.os.OsGames.inFront ?: return
+        if (!com.lumera.app.os.OsGames.barFor(this, game) || gameBar?.isOpen == true) return
+        handler.postDelayed({
+            if (com.lumera.app.os.OsGames.inFront != game || gameBar?.isOpen == true || padsNow() >= before) return@postDelayed
+            android.util.Log.i(TAG, "a controller dropped over $game: the game menu, paused")
+            openGameBar(game, -1, idleMs = GameBar.HELD_MAX_MS, why = "Controller disconnected")
+        }, 1_500L)
+    }
+
     /** Brings the game bar down over [pkg], in the marks of the controller [deviceId] pressed with. */
-    private fun openGameBar(pkg: String, deviceId: Int, idleMs: Long = GameBar.IDLE_MS) {
+    private fun openGameBar(pkg: String, deviceId: Int, idleMs: Long = GameBar.IDLE_MS, why: String? = null) {
         val bar = gameBar ?: GameBar(this, object : GameBar.Actions {
             override fun home() = goHomeFromPad(SystemClock.uptimeMillis())
             // The app switcher, as two presses of the remote's Home make it
@@ -879,7 +897,7 @@ class NeonOverlayService : AccessibilityService() {
         bannerJob?.cancel()
         bannerQueue.clear()
         hideBanner()
-        bar.open(pkg, kind, idleMs)
+        bar.open(pkg, kind, idleMs, why)
     }
 
     /** The screen kept as a picture of [game], and a banner that says where it went (or that it couldn't be). */
@@ -1060,8 +1078,10 @@ class NeonOverlayService : AccessibilityService() {
             override fun onInputDeviceRemoved(deviceId: Int) {
                 com.lumera.app.os.OsGames.unlight(deviceId)
                 // (the descriptor is gone with the device: the set is rebuilt from what is left)
+                val before = known.size
                 known.clear()
                 input.inputDeviceIds.forEach { id -> input.getInputDevice(id)?.takeIf { com.lumera.app.os.OsGames.isPad(it) }?.let { known += it.descriptor } }
+                if (known.size < before) padDropped(before) { known.size }
             }
 
             override fun onInputDeviceChanged(deviceId: Int) = Unit
