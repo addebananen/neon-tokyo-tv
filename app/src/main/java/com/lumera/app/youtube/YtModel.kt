@@ -2356,7 +2356,7 @@ class YtModel(private val scope: CoroutineScope) {
         facesJob = scope.launch {
             // (after what one came for has its pictures)
             delay(2_500)
-            val without = withContext(Dispatchers.Default) { MusicListens.artists(20) }.filter { it.key !in facesAsked && ArtistPictures.known(it.channelId, it.name) == null }
+            val without = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MusicListens.artists(20) }.filter { it.key !in facesAsked && ArtistPictures.known(it.channelId, it.name) == null }
             var found = 0
             for (a in without.take(10)) {
                 if (YtPlayback.offline.value) break
