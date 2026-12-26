@@ -678,7 +678,7 @@
           go.classList.toggle('words', !!signIn);
           go.innerHTML = signIn ? (f?.password ? 'Sign in' : 'Next') : svg('send');
           go.setAttribute('aria-label', signIn ? go.textContent : 'Send');
-          this.input.placeholder = f?.hint || (f ? '' : 'Type here, it appears on the TV');
+          this.input.placeholder = f?.hint || (f ? '' : 'Type here to send it to the TV');
           this.input.value = f?.text || '';
           // (Neon Tokyo OS with the bridge up: an app with no text field, Netflix's letter grid,
           // takes the letters as from a keyboard on the box)
@@ -952,7 +952,7 @@
           $('#f-shows-h').hidden = !shows.length;
           $('#f-shows').innerHTML = shows.map((p) => `<button class="row f-show${p.reminded ? ' set' : ''}" data-live="${esc(p.id)}" data-start="${p.start}" data-on="${p.on ? 1 : ''}" data-label="${esc(p.title)}" data-when="${esc(when(p))}"><span class="logo">${svg(p.on ? 'tv' : 'bell')}</span><span class="two">${esc(p.title)}<em class="sub">${esc(p.channel)} · ${p.on ? 'On now' : esc(when(p))}</em></span>${p.on ? svg('send') : `<span class="bell-mark">${p.reminded ? 'Reminder set' : 'Remind me'}</span>`}</button>`).join('');
           $('#f-games-h').hidden = !games.length;
-          $('#f-games').innerHTML = games.map((g) => `<button class="row f-game" data-game="${esc(g.key)}" data-label="${esc(g.title)}">${svg('gamepad')}<span class="two">${esc(g.title)}<em class="sub">${esc(g.pc ? `On ${g.where}` : g.where)}</em></span>${svg('send')}</button>`).join('');
+          $('#f-games').innerHTML = games.map((g) => `<button class="row f-game" data-game="${esc(g.key)}" data-label="${esc(g.title)}"><span class="logo">${svg('gamepad')}</span><span class="two">${esc(g.title)}<em class="sub">${esc(g.pc ? `On ${g.where}` : g.where)}</em></span>${svg('send')}</button>`).join('');
           $('#f-apps-h').hidden = !apps.length;
           $('#f-apps').innerHTML = apps.map((a) => `<button class="f-app" data-pkg="${esc(a.pkg)}" data-label="${esc(a.label)}"><span class="art"><img alt="" decoding="async" src="/api/icon?pkg=${encodeURIComponent(a.pkg)}&k=${encodeURIComponent(key)}"><b class="letter">${esc((a.label || '?').slice(0, 1))}</b></span><span class="name">${esc(a.label)}</span></button>`).join('');
           if (!keep) $('#f-titles-h').hidden = !titles.length;

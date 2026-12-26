@@ -21,9 +21,12 @@ adb shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS > /dev/null 2
 # (Home takes the screensaver as it starts: started again if it began before the grant)
 adb shell settings get secure screensaver_components 2>/dev/null | grep -q NeonDreamService || { adb shell am force-stop "$PKG"; sleep 2; }
 # (with the Today cards on, as part a has them: on a new profile's defaults the row was empty and
-# the shots read as the Today row gone after a wake, round 58)
+# the shots read as the Today row gone after a wake, round 58; a second start, as the hook is read
+# by a Home already running, round 59)
+t_home
+sleep 10
 t_home --es os_today all
-sleep 14
+sleep 6
 [ "${T_HALF:-themes}" = settings ] && step=400
 shot home
 # (Home's first start on the box makes Neon's screensaver the system's)

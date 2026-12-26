@@ -538,9 +538,18 @@ html.os .page.with-room.with-np .key svg { width: 24px; height: 24px; }
 html.os .page.with-room.with-np .key.small svg { width: 20px; height: 20px; }
 
 /* (a scrolled list melts under the header instead of being cut at its edge, and a row brought into
-   view stops clear of it: "LIVE TV" and "Share my screen" sat hard on the header, round 58) */
+   view stops clear of it: "LIVE TV" and "Share my screen" sat hard on the header, round 58; a
+   longer melt, round 59 saw a ghost line in the short one on the Pixel) */
 html.os .page.scroll {
-  padding-top: 22px; scroll-padding-top: 22px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 26px), transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 26px), transparent);
+  padding-top: 26px; scroll-padding-top: 26px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, .25) 18px, #000 40px, #000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, .25) 18px, #000 40px, #000 calc(100% - 26px), transparent);
 }
+
+/* (a game's row has its glyph on the same small tile as a channel's, so the names line up: the bare
+   glyph left game names 40 px left of the channels', round 59) */
+.f-game .logo { flex: none; width: 40px; height: 30px; border-radius: 7px; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+/* (the chips' row runs 16 px past the screen's edge, so its fade ended off the screen and "Spotify"
+   stood cut mid-word at the edge: the fade ends at the edge itself, round 59) */
+html.os .chips { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 84px), transparent calc(100% - 16px)); mask-image: linear-gradient(to right, #000 calc(100% - 84px), transparent calc(100% - 16px)); }

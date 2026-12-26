@@ -70,10 +70,13 @@ internal fun OsPageLoading(title: String) {
                     .background(Color.White.copy(alpha = 0.14f))
                     .padding(start = 22.dp, end = 28.dp)
             ) {
+                // (a full ring under the turning arc, so a still frame shows a ring, not a speck:
+                // round 59 saw a 4 px dot)
                 CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = Color.White.copy(alpha = 0.8f),
-                    strokeWidth = 2.dp
+                    modifier = Modifier.size(26.dp),
+                    color = Color.White.copy(alpha = 0.9f),
+                    strokeWidth = 3.dp,
+                    trackColor = Color.White.copy(alpha = 0.22f)
                 )
                 Text(
                     text = "Play",
