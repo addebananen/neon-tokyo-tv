@@ -216,7 +216,9 @@ private data class SetWhere(val page: OsSetPage?, val choosing: String?) {
 /** What the left half shows for a row. */
 private data class Shown(
     val key: String, val glyph: Glyph, val line: String, val face: HomeProfile?,
-    val card: Triple<String, String, HomeProfile>? = null, val size: Float? = null, val tint: String? = null
+    val card: Triple<String, String, HomeProfile>? = null, val size: Float? = null, val tint: String? = null,
+    // (a row that only says something: no "OK Choose" at the foot beside it)
+    val info: Boolean = false
 )
 
 private val Night = Color(0xFF050A1A)
@@ -376,7 +378,7 @@ internal fun OsSettingsSheet(
                     Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                         // (a row that only says something has nothing for OK to do: no "OK Choose"
                         // beside it, round t6 read one under "‘Screensaver’ is back")
-                        if (showing?.kind != RowKind.Info) SheetHint("OK", "Choose")
+                        if (showing?.info != true) SheetHint("OK", "Choose")
                         // (says where Back goes: the page a value list came from, the page above, Settings)
                         SheetHint("Back", when {
                             choosing != null -> titleOf(page)
@@ -526,7 +528,8 @@ internal fun OsSettingsSheet(
                                     r.key, r.glyph ?: chooser?.glyph ?: p?.glyph ?: Glyph.Gear, r.note ?: p?.blurb ?: "", r.face,
                                     card = chooser?.cards?.takeIf { value.isNotEmpty() }?.let { (tab, who) -> Triple(tab, value, who) },
                                     size = if (chooser?.sizes == true && value.isNotEmpty()) OsAccess.textScales.firstOrNull { it.second == value }?.first else null,
-                                    tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() }
+                                    tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() },
+                                    info = r.kind == RowKind.Info
                                 )
                             }
                             SideEffect { shownRows = said; shownFirst = target }
