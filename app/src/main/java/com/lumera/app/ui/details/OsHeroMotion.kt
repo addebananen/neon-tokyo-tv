@@ -29,7 +29,11 @@ import kotlinx.coroutines.ensureActive
 
 /** Whether a player is on the screen (a film or a trailer): then no title page plays its trailer behind it. */
 object OsPlayerOnScreen {
-    var up by mutableStateOf(false)
+    // (counted: the next player is up before the one it follows has gone)
+    private var players by androidx.compose.runtime.mutableIntStateOf(0)
+    val up: Boolean get() = players > 0
+    fun came() { players++ }
+    fun went() { players = (players - 1).coerceAtLeast(0) }
 }
 
 /**

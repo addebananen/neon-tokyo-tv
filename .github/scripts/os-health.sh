@@ -663,7 +663,10 @@ if [ -z "$LITE" ]; then
       adb shell cmd media_session dispatch play > /dev/null 2>&1; sleep 7
       if resumed | grep -q MainActivity; then echo "Play behind Home brought the film's screen back ($(adb logcat -d -s FilmSession:I 2>/dev/null | grep -c 'play asked behind Home') ask)"
       elif adb shell dumpsys media_session 2>/dev/null | grep -A12 'neon-film' | grep -q 'state=3\|PLAYING(3)'; then fail "Play behind Home: the film was heard with no picture"
-      else warn "Play behind Home did nothing: no session took it ($(resumed))"; fi
+      else
+        warn "Play behind Home did nothing: no session took it ($(resumed))"
+        { adb logcat -d -s FilmSession:V MediaSessionService:V 2>/dev/null; adb shell dumpsys media_session 2>/dev/null; } | tr -d '\r' > "$OUT/health-film-session.txt"
+      fi
       put_away; adb logcat -c 2>/dev/null || true
       adb shell am start -W -n "$FILMS_ACT" > /dev/null 2>&1; sleep 14
       if adb logcat -d -s NeonStart:I NeonSignal:I 2>/dev/null | grep -q "done\|format"; then fail "the film app opened again after its process was put away played the old film by itself"
@@ -721,6 +724,9 @@ if [ -z "$LITE" ]; then
     key DPAD_DOWN; sleep 2; y1=$(focus_top)
     if [ -n "$y0" ] && [ -n "$y1" ]; then
       if [ "$y1" -gt "$y0" ]; then echo "Down from the seasons to the episodes: $y0 -> $y1"
+      # (the page scrolls whatever has the focus to the same line, 71 dp down, so a season's name and
+      # an episode both read 142, run 789: what tells them apart is whether a name still has it)
+      elif ! on_season <(adb shell cat /sdcard/ui.xml 2>/dev/null | tr -d '\r'); then echo "Down from the seasons to the episodes (the line at $y1)"
       else fail "Down from the line of seasons went nowhere ($y0 -> $y1)"; fi
     else warn "no focus read on the page of many seasons (${y0:-none}, ${y1:-none})"; fi
   elif screen_has 'Shawshank'; then fail "a title asked for while another one's page was open: the old page stayed"
@@ -756,11 +762,23 @@ if [ -n "$first" ] && [ -n "$last" ]; then
   of() { grep "^sample round$2 " "$OUT/health-samples.txt" | head -n 1 | tr ' ' '\n' | sed -n "s/^$1=//p"; }
   grown() { local a b c d; a=$(of "$1" 2); b=$(of "$1" 3); c=$(of "$1" $((CYCLES - 1))); d=$(of "$1" "$CYCLES"); b=${b:-$a}; c=${c:-$d}; [ "$b" -gt "$a" ] && a=$b; [ "$d" -lt "$c" ] && c=$d; echo $((c - a)); }
   dthreads=$(grown threads)
-  dfds=$(grown fds)
-  md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB (from rounds 1-2's higher), threads ${dthreads}, open files ${dfds} (the least of the last two rounds against the most of rounds 2-3)."
+  # (a picture on the GPU is two files on the emulator, a pipe and an address block, one buffer on
+  # the box: the picture cache still filling in rounds 3-4 read as 32 files leaked, run 789, with
+  # every other kind level. They are counted apart, with room for a cache but not for a leak)
+  buffers() { sed -n "s/^files round$1: .*goldfish_address_space=\([0-9]*\).*/\1/p" "$OUT/health-files.txt" 2>/dev/null | head -n 1; }
+  plain() { local n b; n=$(of fds "$1"); b=$(sed -n "s/^files round$1: .*goldfish_pipe=\([0-9]*\).*/\1/p" "$OUT/health-files.txt" 2>/dev/null | head -n 1); echo $(( ${n:-0} - ${b:-0} - $(buffers "$1" | grep . || echo 0) )); }
+  least() { [ "$1" -lt "$2" ] && echo "$1" || echo "$2"; }
+  most() { [ "$1" -gt "$2" ] && echo "$1" || echo "$2"; }
+  dfds=$(( $(least "$(plain $((CYCLES - 1)))" "$(plain "$CYCLES")") - $(most "$(plain 2)" "$(plain 3)") ))
+  dbuf=0
+  if [ -n "$(buffers 2)" ] && [ -n "$(buffers 3)" ] && [ -n "$(buffers $((CYCLES - 1)))" ] && [ -n "$(buffers "$CYCLES")" ]; then
+    dbuf=$(( $(least "$(buffers $((CYCLES - 1)))" "$(buffers "$CYCLES")") - $(most "$(buffers 2)" "$(buffers 3)") ))
+  fi
+  md "Growth from round 2 to round $CYCLES: PSS ${dpss} MB, Java ${djava} MB (from rounds 1-2's higher), threads ${dthreads}, open files ${dfds}, pictures' buffers ${dbuf} (the least of the last two rounds against the most of rounds 2-3)."
   for r in round2 "round$CYCLES"; do grep "^parts $r:" "$OUT/health-parts.txt" 2>/dev/null | head -n 1 | sed 's/^parts \(.*\):/- PSS in kB at \1:/' >> "$SUMMARY"; done
   [ "$dthreads" -gt 6 ] && fail "threads grew by $dthreads and stayed (a thread leak: see health-threads.txt)"
   [ "$dfds" -gt 20 ] && fail "open files grew by $dfds and stayed (a file/socket leak: see health-files.txt)"
+  [ "$dbuf" -gt 60 ] && fail "pictures' buffers grew by $dbuf and stayed (see health-files.txt and health-bitmaps.txt)"
   # (the speed critic, round 7: 8dfe8830's 27 MB of kept depth bytes passed green; runs since
   # round 2 of this pass measured Java -1..+1 MB and PSS -9..0 MB)
   if [ "$djava" -gt 10 ]; then fail "the Java heap grew by $djava MB over $((CYCLES - 2)) rounds (fails past 10 MB)"

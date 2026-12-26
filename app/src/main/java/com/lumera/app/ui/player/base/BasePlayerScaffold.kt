@@ -326,8 +326,8 @@ fun BasePlayerScaffold(
     androidx.compose.runtime.DisposableEffect(phoneSubs) { onDispose { phoneSubs.stop() } }
     // (no title page plays its trailer behind a player)
     androidx.compose.runtime.DisposableEffect(Unit) {
-        com.lumera.app.ui.details.OsPlayerOnScreen.up = true
-        onDispose { com.lumera.app.ui.details.OsPlayerOnScreen.up = false }
+        com.lumera.app.ui.details.OsPlayerOnScreen.came()
+        onDispose { com.lumera.app.ui.details.OsPlayerOnScreen.went() }
     }
     LaunchedEffect(notice) {
         if (!notice.isNullOrBlank()) notify(notice)

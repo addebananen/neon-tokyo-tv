@@ -678,7 +678,7 @@ class ExoPlayerBackend(
             networkCut.back()
             player.pause()
             suspendedInBackground = true
-            com.lumera.app.ui.player.os.FilmSession.behind = true
+            com.lumera.app.ui.player.os.FilmSession.left(player)
             return
         }
         // Idle holds nothing; ended would end again on return and play the next episode
@@ -687,7 +687,7 @@ class ExoPlayerBackend(
         // stop() lets go of the decoders and the buffer but keeps the film and the position
         player.stop()
         suspendedInBackground = true
-        com.lumera.app.ui.player.os.FilmSession.behind = true
+        com.lumera.app.ui.player.os.FilmSession.left(player)
     }
 
     override fun resumeFromBackground() {
@@ -695,7 +695,7 @@ class ExoPlayerBackend(
         suspendedInBackground = false
         exoPlayer?.prepare()
         // (Play pressed in the Control Center or on a phone brought it back: it plays on)
-        if (com.lumera.app.ui.player.os.FilmSession.back()) exoPlayer?.play()
+        if (com.lumera.app.ui.player.os.FilmSession.back(exoPlayer)) exoPlayer?.play()
     }
 
     override fun seekTo(positionMs: Long) {
@@ -1103,7 +1103,7 @@ class ExoPlayerBackend(
         audioSwitchRecoveryJob = null
 
         exoPlayer?.let { player ->
-            com.lumera.app.ui.player.os.FilmSession.close()
+            com.lumera.app.ui.player.os.FilmSession.close(player)
             player.removeListener(playerListener)
             player.removeAnalyticsListener(analyticsListener)
             player.release()
