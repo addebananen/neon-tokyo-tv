@@ -1,0 +1,72 @@
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 1970-01-01 00:00:00.000
+  package: com.neontokyo.os
+    Historical Process Exit for uid=10105
+        ApplicationExitInfo #0:
+          timestamp=2026-12-26 07:09:25.329
+          pid=7906
+          realUid=10105
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.neontokyo.os
+          reason=10 (USER REQUESTED)
+          subreason=0 (UNKNOWN)
+          status=0
+          importance=100
+          pss=151MB
+          rss=270MB
+          description=stop com.neontokyo.os due to from pid 8354
+          state=empty
+          trace=null
+        ApplicationExitInfo #1:
+          timestamp=2026-12-26 07:08:33.016
+          pid=7173
+          realUid=10105
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.neontokyo.os
+          reason=10 (USER REQUESTED)
+          subreason=0 (UNKNOWN)
+          status=0
+          importance=100
+          pss=150MB
+          rss=268MB
+          description=stop com.neontokyo.os due to from pid 7901
+          state=empty
+          trace=null
+        ApplicationExitInfo #2:
+          timestamp=2026-12-26 07:06:24.969
+          pid=6632
+          realUid=10105
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.neontokyo.os
+          reason=10 (USER REQUESTED)
+          subreason=0 (UNKNOWN)
+          status=0
+          importance=100
+          pss=116MB
+          rss=234MB
+          description=stop com.neontokyo.os due to from pid 7164
+          state=empty
+          trace=null
+        ApplicationExitInfo #3:
+          timestamp=2026-12-26 07:05:19.912
+          pid=3287
+          realUid=10105
+          packageUid=10105
+          definingUid=10105
+          user=0
+          process=com.neontokyo.os
+          reason=10 (USER REQUESTED)
+          subreason=0 (UNKNOWN)
+          status=0
+          importance=125
+          pss=142MB
+          rss=263MB
+          description=stop com.neontokyo.os due to from pid 6626
+          state=empty
+          trace=null

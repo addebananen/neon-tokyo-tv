@@ -1,0 +1,45 @@
+12-26 06:53:45.343  3287  3287 I ControlCenter: open Main, still false, playing null
+12-26 06:54:10.801  3287  3287 I ControlCenter: open Main, still false, playing Midnight Expressway
+12-26 06:54:43.478  3287  3287 I ControlCenter: open Main, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+12-26 06:55:17.371  3287  3287 I ControlCenter: open Playing, still false, playing Midnight Expressway
+12-26 06:55:53.013  3287  3287 I ControlCenter: open Playing, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+12-26 06:56:25.701  3287  3287 I ControlCenter: now playing: Play
+12-26 06:56:42.114  3287  3287 I ControlCenter: now playing: Sound
+12-26 06:57:07.253  3287  3287 I ControlCenter: open Playing, still false, playing Tokyo after midnight: a walk through Shinjuku in the rain
+12-26 06:57:33.301  3287  3287 I ControlCenter: now playing: Scrub
+12-26 06:57:51.352  3287  3287 I ControlCenter: now playing: seek ahead
+12-26 06:57:54.650  3287  3287 I ControlCenter: now playing: seek ahead
+12-26 06:57:56.420  3287  3287 I ControlCenter: now playing: seek ahead
+12-26 06:58:17.806  3287  3287 I ControlCenter: open Playing, still false, playing Midnight Expressway
+12-26 06:59:05.039  3287  3287 I ControlCenter: now playing: ExtraB
+12-26 06:59:05.040  3287  3287 I ControlCenter: now playing: Like
+12-26 06:59:29.015  3287  3287 I ControlCenter: now playing: UpNext
+12-26 06:59:47.975  3287  3287 I ControlCenter: now playing: queue Last Train to Odaiba
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+--------- beginning of main
+12-26 07:00:13.468  3287  3287 I OsAppNotices: kept from com.android.shell: Download finished (banner)
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+12-26 07:02:08.294  3287  3287 I ControlCenter: notice AirPods Pro -> Sound
+--------- beginning of main
+12-26 07:00:13.468  3287  3287 I OsAppNotices: kept from com.android.shell: Download finished (banner)
+12-26 07:00:45.902  3287  3287 I OsAppNotices: kept from com.android.shell: New episode (banner)
+0|com.android.shell|2020|nt-dl|2000
+0|com.android.shell|2020|nt-ep|2000
+-1|android|55|null|1000
+0|com.neontokyo.os|1|null|10105
+12-26 07:02:56.618  3287  3287 I ControlCenter: notice cleared New episode
+12-26 07:03:04.486  3287  3287 I ControlCenter: notice restored New episode
+12-26 07:03:53.144  3287  3287 I ControlCenter: banners off for com.android.shell
+posting:
+  Notification(channel=shell_cmd shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x0 color=0x00000000 vis=PRIVATE)
+12-26 07:04:09.584  3287  3287 I OsAppNotices: kept from com.android.shell: Quiet one
+12-26 07:04:53.327  3287  3287 I ControlCenter: notices cleared 4
+12-26 07:05:01.682  3287  3287 I ControlCenter: notices restored 4
+--------- beginning of main
+12-26 07:06:27.164  7173  7173 I HomeExtraApps: stand-in registered
+12-26 07:10:42.578  8359  8359 I TopShelf: showing Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film
+12-26 07:11:25.430  8359  8359 I TopShelf: showing Sintel - Third Open Movie by Blender Foundation
+12-26 07:11:47.465  8359  8359 I TopShelf: showing Tears of Steel - Blender VFX Open Movie
+12-26 07:12:35.014  8359  8359 I TopShelf: play Tears of Steel - Blender VFX Open Movie
