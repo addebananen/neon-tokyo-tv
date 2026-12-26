@@ -1042,12 +1042,15 @@ if [ -s /tmp/iptv/hockey.ts ]; then
     if grep -q "multiview: playing" "$OUT/live-multiview-log.txt"; then
       n0=$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")
       key HOME
-      for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonLive:* | grep -c "player rests")" -ge 2 ] && break; sleep 0.5; done
-      rests=$(adb logcat -d -s NeonLive:* | grep -c "player rests")
+      # (as many players rest as had a picture: by here the walk has swapped in and added channels
+      # with no stream, so it may be one; none may still be heard behind Home)
+      for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonLive:* | grep -c "player rests")" -ge 1 ] && break; sleep 0.5; done
       sleep 2
+      rests=$(adb logcat -d -s NeonLive:* | grep -c "player rests")
       adb shell dumpsys audio 2>/dev/null | tr -d '\r' | grep -E "AudioPlaybackConfiguration.*state:started" > "$OUT/live-multiview-behind.txt" || true
-      echo "players that rested behind Home: $rests" | tee -a "$OUT/live-multiview-behind.txt"
-      [ "$rests" -ge 2 ] || fail "Live TV's multiview kept playing behind Home ($rests of 2 players let go)"
+      heard=$(grep -c "state:started" "$OUT/live-multiview-behind.txt" || true)
+      echo "players that rested behind Home: $rests, still heard: $heard" | tee -a "$OUT/live-multiview-behind.txt"
+      { [ "$rests" -ge 1 ] && [ "${heard:-0}" -eq 0 ]; } || fail "Live TV's multiview kept playing behind Home ($rests players let go, $heard still heard)"
       adb shell am start -W -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1
       for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")" -gt "$n0" ] && break; sleep 0.5; done
       [ "$(adb logcat -d -s NeonLive:* | grep -c "multiview: playing")" -gt "$n0" ] || echo "::warning::the multiview did not play again as the film app came back"
@@ -1462,7 +1465,9 @@ PY
   # launcher intent as a tile sends it, twice (a few seconds later, and past the 2 min that bring the intro back)
   reenter() {
     adb logcat -c
-    adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" > /dev/null 2>&1
+    # (kept in the history under a test id: a loose file has none and is never kept, and the
+    # Watchlist's Watched lately below shows this film)
+    adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_play "'http://localhost:8090/Tokyo%20Nights.mp4'" --es nt_play_id ci:tokyo-nights > /dev/null 2>&1
     for i in $(seq 1 60); do adb logcat -d | grep -q "NeonStart.*done\|first frame\|onRenderedFirstFrame\|FIRST_FRAME" && break; sleep 1; done
     sleep 6
     pshot "reenter-$1-playing"

@@ -739,16 +739,24 @@ class MainActivity : ComponentActivity() {
     private var ntPlayTitle: String? = null
     /** With [ntPlay]: play the file as this episode ("S2:E4 - Name") of a series named as the file. */
     private var ntEpisode: String? = null
+    /**
+     * With [ntPlay], for CI: the test file kept under this id ("ci:…") in the history, as a title of
+     * the catalog is. A loose file has no id and is never kept (the speed critic, round 20), so the
+     * Watchlist's "Watched lately" had nothing to show in the walk.
+     */
+    private var ntPlayId: String? = null
     private fun takeNtPlay(intent: Intent?) {
         if (!com.lumera.app.os.NeonOs.active) return
         intent?.getStringExtra("nt_play")?.takeIf { it.isNotBlank() }?.let {
             ntEpisode = intent.getStringExtra("nt_episode")?.takeIf { e -> e.isNotBlank() }
+            ntPlayId = intent.getStringExtra("nt_play_id")?.takeIf { id -> id.startsWith("ci:") }
             ntPlay.value = it
             com.lumera.app.os.OsPlayerPreview.testFile = it
         }
         // A video file or stream sent from the phone (a link to a .mp4 or .m3u8): the same player, not a test file
         intent?.getStringExtra(EXTRA_PLAY_URL)?.takeIf { it.isNotBlank() }?.let {
             ntEpisode = null
+            ntPlayId = null
             ntPlay.value = it
             ntPlayTitle = intent?.getStringExtra(EXTRA_PLAY_TITLE)
             com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
@@ -1279,7 +1287,8 @@ class MainActivity : ComponentActivity() {
                 playerState.selectedPlayerSubtitles = emptyList()
                 playerState.currentEpisodeList = emptyList()
                 playerState.currentStream = null
-                selectedPlaybackId = ""
+                selectedPlaybackId = ntPlayId.orEmpty()
+                ntPlayId = null
                 // (a video sent from the phone goes by its own name; a test file by the file's)
                 val fileName = ntPlayTitle?.takeIf { it.isNotBlank() }
                     ?: android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
