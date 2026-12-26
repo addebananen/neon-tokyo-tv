@@ -176,10 +176,13 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             // accents in one row, and it stood on the picture's subject)
                             if (song.duration > 0 && song.position >= 0) {
                                 Spacer(Modifier.height(12.dp))
+                                // (the time first and the bar last, so the bar ends on the title's
+                                // right edge, as the film and YouTube shelves have it: h8 found it
+                                // 93 px short of the title, ending on nothing)
                                 Row(Modifier.riseIn(260, key), verticalAlignment = Alignment.CenterVertically) {
-                                    Progress(song, accent, Modifier.size(120.dp, 4.dp))
-                                    Spacer(Modifier.width(14.dp))
                                     Left(song, Modifier.widthIn(min = 56.dp))
+                                    Spacer(Modifier.width(14.dp))
+                                    Progress(song, accent, Modifier.size(120.dp, 4.dp))
                                 }
                             }
                         } else if (song.duration > 0 && song.position >= 0) {

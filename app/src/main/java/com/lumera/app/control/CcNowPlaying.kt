@@ -387,6 +387,12 @@ private fun RunningTitle(text: String, run: Boolean, style: TextStyle) {
     }
 }
 
+/** The box's "playing" mark where a list says what plays (the queue's head): the bars, or the pause mark. */
+@Composable
+internal fun PlayingMark(playing: Boolean, color: Color, modifier: Modifier) {
+    if (playing) Bars(color, modifier) else NeonGlyph(Glyph.Pause, { color }, modifier, plain = true)
+}
+
 /** Three bars that rise and fall while something plays: the box's "playing" mark. */
 @Composable
 private fun Bars(color: Color, modifier: Modifier) {
@@ -400,12 +406,11 @@ private fun Bars(color: Color, modifier: Modifier) {
     }
     Canvas(modifier) {
         val w = size.width / 5f
+        // (the middle bar always the tallest, so the three never stand level and read as a pause
+        // mark: critic h4, h8)
+        val levels = com.lumera.app.launcher.MeterBars.levels(t.floatValue)
         for (i in 0 until 3) {
-            // (each bar about its own height, so the three never stand level and read as a pause
-            // mark: critic h4)
-            val phase = t.floatValue * (3.1f + i * 1.3f) + i * 1.7f
-            val base = floatArrayOf(0.45f, 0.8f, 0.6f)[i]
-            val h = size.height * (base + 0.2f * kotlin.math.sin(phase)).coerceIn(0.25f, 1f)
+            val h = size.height * levels[i]
             drawRoundRect(color, topLeft = Offset(i * 2f * w, size.height - h), size = Size(w, h), cornerRadius = CornerRadius(w / 2f))
         }
     }
@@ -482,16 +487,20 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                 Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(12.dp),
                 contentAlignment = Alignment.Center
             ) {
+                // (h8: in focus only a 12 px knob said so: the line doubles in height and the
+                // knob carries a soft ring of light, as a focused key does)
                 Box(
-                    Modifier.fillMaxWidth().height(4.dp + 3.dp * scrub)
+                    Modifier.fillMaxWidth().height(4.dp + 4.dp * scrub)
                         .timeLine({ pos.longValue.toFloat() / track.duration }, { 0f })
                         .drawWithContent {
                             drawContent()
                             if (scrub > 0.01f) {
                                 val x = size.width * (pos.longValue.toFloat() / track.duration).coerceIn(0f, 1f)
                                 val r = 6.dp.toPx() * scrub
+                                val c = Offset(x, size.height / 2f)
+                                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.3f * scrub), Color.Transparent), center = c, radius = r * 2.4f), r * 2.4f, c)
                                 drawCircle(Color.Black.copy(alpha = 0.3f * scrub), r + 1.5.dp.toPx(), Offset(x, size.height / 2f + 1.dp.toPx()))
-                                drawCircle(Color.White.copy(alpha = scrub), r, Offset(x, size.height / 2f))
+                                drawCircle(Color.White.copy(alpha = scrub), r, c)
                             }
                         }
                 )

@@ -85,7 +85,16 @@ internal object OsBanners {
     }
 
     /** [pkg]'s own icon, small, for its notifications' banners and rows; null when it has none. */
-    fun appIcon(context: Context, pkg: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+    // (kept once drawn: a notice brought back by Undo is a new row, and showed a bell until the
+    // icon was read again on the slow emulator: critic h7)
+    private val icons = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(32)
+
+    /** [pkg]'s icon if it has been drawn already, at once (no question to the system). */
+    fun knownIcon(pkg: String): androidx.compose.ui.graphics.ImageBitmap? = icons.get(pkg)
+
+    fun appIcon(context: Context, pkg: String): androidx.compose.ui.graphics.ImageBitmap? = icons.get(pkg) ?: drawIcon(context, pkg)?.also { icons.put(pkg, it) }
+
+    private fun drawIcon(context: Context, pkg: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
         val d = context.packageManager.getApplicationIcon(pkg)
         val px = (40 * context.resources.displayMetrics.density).toInt().coerceIn(48, 192)
         val b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
