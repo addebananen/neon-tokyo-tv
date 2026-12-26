@@ -55,10 +55,17 @@ class YtWhenTest {
         assertEquals("New since yesterday", YtWhen.since(now - 24 * hour, now, zone))
     }
 
+    @Test fun `one busy channel does not fill the row`() {
+        val l = listOf("x1", "x2", "x3", "y1", "x4", "z1").map { v(it).copy(channel = it.take(1)) }
+        assertEquals(listOf("x1", "x2", "y1", "z1", "x3", "x4"), YtWhen.spread(l).map { it.id })
+    }
+
     @Test fun `the history falls into its days`() {
         val at = mapOf("a" to 100L, "b" to 99L, "c" to 0L, "d" to 50L, "e" to 49L)
         val days = YtWhen.days(listOf("a", "b", "c", "d", "e").map { v(it) }, { at[it] ?: 0L }) { if (it > 90) "today" else "yesterday" }
         assertEquals(listOf("Today" to 3, "Yesterday" to 2), days)
+        // (one seen again on a phone keeps its older time here: never a day twice down the page)
+        assertEquals(listOf("Today" to 3, "Yesterday" to 2), YtWhen.days(listOf("d", "a", "b", "d", "e").map { v(it) }, { at[it] ?: 0L }) { if (it > 90) "today" else "yesterday" })
         assertEquals(listOf<Pair<String?, Int>>(null to 2), YtWhen.days(listOf(v("x"), v("y")), { 0L }) { "" })
     }
 

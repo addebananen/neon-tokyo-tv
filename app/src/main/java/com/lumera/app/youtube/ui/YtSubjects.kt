@@ -67,24 +67,27 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.firstOrNull
 
 /** Neon Tokyo OS: a subject one can be in the mood for, its own colour and sign, and what YouTube is asked for it. */
-internal class Subject(val name: String, val query: String, val tint: Color, val icon: ImageVector)
+internal class Subject(val name: String, private val queries: List<String>, val tint: Color, val icon: ImageVector) {
+    /** This evening's way of asking, another tomorrow: the same page met one every evening (critic, 26 Dec, round 2). */
+    val query: String get() = com.lumera.app.youtube.YtPassed.tonight(queries, 1).firstOrNull() ?: queries.first()
+}
 
 /** Neon Tokyo OS: the doors over Explore, the calm and the wide ones first. */
 internal val SUBJECTS = listOf(
-    Subject("Nature", "nature documentary", Color(0xFF2E9E6B), Icons.Rounded.Forest),
-    Subject("Travel", "travel documentary", Color(0xFF2F8FC4), Icons.Rounded.FlightTakeoff),
-    Subject("Cooking", "cooking", Color(0xFFD9822B), Icons.Rounded.Restaurant),
-    Subject("Science", "science explained", Color(0xFF6C63D9), Icons.Rounded.Science),
-    Subject("Comedy", "stand up comedy", Color(0xFFD94F87), Icons.Rounded.TheaterComedy),
-    Subject("Tech", "tech review", Color(0xFF3C7DD9), Icons.Rounded.Memory),
-    Subject("Ice hockey", "ice hockey highlights", Color(0xFF35A7B8), Icons.Rounded.SportsHockey),
-    Subject("Football", "football highlights", Color(0xFF4C9A3A), Icons.Rounded.SportsSoccer),
-    Subject("Cars", "car review", Color(0xFFC4483C), Icons.Rounded.DirectionsCar),
-    Subject("Space", "space documentary", Color(0xFF4B55B8), Icons.Rounded.RocketLaunch),
-    Subject("History", "history documentary", Color(0xFFB08A46), Icons.Rounded.AccountBalance),
-    Subject("Trailers", "official trailer", Color(0xFF9A4BC4), Icons.Rounded.Movie),
-    Subject("Concerts", "live concert full", Color(0xFFC43F9B), Icons.Rounded.MusicNote),
-    Subject("Calm", "relaxing scenery 4k", Color(0xFF4E8F86), Icons.Rounded.Spa)
+    Subject("Nature", listOf("nature documentary", "wildlife film 4k", "ocean documentary"), Color(0xFF2E9E6B), Icons.Rounded.Forest),
+    Subject("Travel", listOf("travel documentary", "walking tour city", "train journey"), Color(0xFF2F8FC4), Icons.Rounded.FlightTakeoff),
+    Subject("Cooking", listOf("cooking", "chef cooks at home", "street food"), Color(0xFFD9822B), Icons.Rounded.Restaurant),
+    Subject("Science", listOf("science explained", "physics documentary", "how it works engineering"), Color(0xFF6C63D9), Icons.Rounded.Science),
+    Subject("Comedy", listOf("stand up comedy", "comedy sketch", "funny interview"), Color(0xFFD94F87), Icons.Rounded.TheaterComedy),
+    Subject("Tech", listOf("tech review", "how computers work", "gadgets this month"), Color(0xFF3C7DD9), Icons.Rounded.Memory),
+    Subject("Ice hockey", listOf("ice hockey highlights", "SHL h\u00F6jdpunkter", "NHL highlights"), Color(0xFF35A7B8), Icons.Rounded.SportsHockey),
+    Subject("Football", listOf("football highlights", "Allsvenskan h\u00F6jdpunkter", "Champions League highlights"), Color(0xFF4C9A3A), Icons.Rounded.SportsSoccer),
+    Subject("Cars", listOf("car review", "car restoration", "classic car drive"), Color(0xFFC4483C), Icons.Rounded.DirectionsCar),
+    Subject("Space", listOf("space documentary", "astronomy explained", "rocket launch"), Color(0xFF4B55B8), Icons.Rounded.RocketLaunch),
+    Subject("History", listOf("history documentary", "ancient history documentary", "history of the 20th century"), Color(0xFFB08A46), Icons.Rounded.AccountBalance),
+    Subject("Trailers", listOf("official trailer", "new movie trailer", "series trailer"), Color(0xFF9A4BC4), Icons.Rounded.Movie),
+    Subject("Concerts", listOf("live concert full", "festival full set", "live session"), Color(0xFFC43F9B), Icons.Rounded.MusicNote),
+    Subject("Calm", listOf("relaxing scenery 4k", "rain sounds window", "slow train ride 4k"), Color(0xFF4E8F86), Icons.Rounded.Spa)
 )
 
 /** What a subject's page can be narrowed to, and what YouTube calls it. */

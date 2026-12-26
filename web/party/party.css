@@ -277,6 +277,9 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 .overHead .lede { margin-bottom: 14px; max-width: 340px; }
 #overList { flex: 1; overflow-y: auto; padding-bottom: 20px; -webkit-overflow-scrolling: touch; }
 .overLink { display: flex; align-items: center; gap: 12px; width: 100%; color: inherit; text-decoration: none; min-width: 0; }
+.row.past { opacity: .82; }
+.overLink .at { flex: none; margin-left: auto; padding-left: 8px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.allRow .more { width: 100%; min-height: 44px; border-radius: 14px; background: rgba(255,255,255,.08); color: var(--text); font-size: 14px; }
 .overFoot { padding: 6px 0 calc(12px + var(--safe-b)); }
 .overFoot .ghost { padding: 12px; }
 

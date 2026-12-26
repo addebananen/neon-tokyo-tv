@@ -272,6 +272,8 @@ class GameDropServer(
  */
 object GameDropPage {
     private const val LINGER_MS = 30 * 60_000L
+    /** How long the page must have been quiet before it stops. */
+    private const val QUIET_MS = 2 * 60_000L
     private const val PREFS = "neon_game_drop"
     private val main = Handler(Looper.getMainLooper())
     private var server: GameDropServer? = null
@@ -280,16 +282,23 @@ object GameDropPage {
     @Volatile private var receiving = false
     @Volatile private var last: List<GameDropServer.Arrival> = emptyList()
 
+    /** When the page was last asked for anything, or a file moved (uptime ms). */
+    @Volatile private var lastHeard = 0L
+
+    private fun heard() { lastHeard = android.os.SystemClock.uptimeMillis() }
+
     private val relay = object : GameDropServer.Listener {
-        override fun onOpened() { sheet?.onOpened() }
-        override fun onChanged(files: List<GameDropServer.Arrival>) { last = files; sheet?.onChanged(files) }
-        override fun onReceiving(now: Boolean) { receiving = now; sheet?.onReceiving(now) }
+        override fun onOpened() { heard(); sheet?.onOpened() }
+        override fun onChanged(files: List<GameDropServer.Arrival>) { heard(); last = files; sheet?.onChanged(files) }
+        override fun onReceiving(now: Boolean) { heard(); receiving = now; sheet?.onReceiving(now) }
     }
 
     private val stopLater: Runnable = object : Runnable {
         override fun run() {
             if (sheet != null) return
-            if (receiving) { main.postDelayed(this, 60_000L); return }
+            // (and never between two files of a batch: only once it has been quiet a while;
+            // function critic 11 found a long batch stopped between files)
+            if (receiving || android.os.SystemClock.uptimeMillis() - lastHeard < QUIET_MS) { main.postDelayed(this, 60_000L); return }
             synchronized(this@GameDropPage) {
                 server?.stop()
                 server = null

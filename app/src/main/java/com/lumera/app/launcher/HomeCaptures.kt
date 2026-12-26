@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
@@ -498,10 +499,11 @@ internal fun CaptureViewer(
                     when {
                         asking -> BasicText(
                             // (the question a line of its own: round 52 found "It" left alone at the end of the first)
-                            if (c.clip) "Delete this clip?\nIt can\u2019t be brought back." else "Delete this capture?\nIt can\u2019t be brought back.",
+                            if (c.clip) "Delete this clip?\nIt can\u2019t be brought back." else "Delete this screenshot?\nIt can\u2019t be brought back.",
                             style = quiet.copy(color = Color.White.copy(alpha = 0.85f))
                         )
-                        failed -> BasicText(if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this capture", style = quiet)
+                        // (one name for a still everywhere, "Screenshot", Captures being where they and clips go; visual critic 6)
+                        failed -> BasicText(if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this screenshot", style = quiet)
                         else -> {
                             BasicText(captureWhen(context, c.at), style = quiet, maxLines = 1)
                             // (where this one is among them, with its facts, not alone at the foot:
@@ -522,23 +524,27 @@ internal fun CaptureViewer(
                         // white plate, Delete red once chosen (critic round 32: the ask was red words
                         // alone; round 33: Delete must not be what OK does first)
                         if (asking) {
-                            BasicText(
-                                "Delete",
-                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White else Color(0xFFFF9EA1)),
+                            // (the sheets' own button height, 46 dp, not half of it: visual critic 6
+                            // read 32 px answers beside 46-50 px buttons on every other sheet)
+                            Box(
                                 // (unlit on a deep plate of its own: on 8 % white over the glow its
                                 // red read at 2.5:1; games visual critic 5)
-                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                Modifier.heightIn(min = AnswerHeight).clip(RoundedCornerShape(50))
                                     .background(if (deleteLit) Color(0xFFE5484D) else Color(0xFF2A1116).copy(alpha = 0.9f))
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            BasicText(
-                                "Keep",
-                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White.copy(alpha = 0.85f) else Color(0xFF0A1530)),
-                                modifier = Modifier.clip(RoundedCornerShape(50))
+                                    .padding(horizontal = 24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                BasicText("Delete", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = if (deleteLit) Color.White else Color(0xFFFF9EA1)))
+                            }
+                            Spacer(Modifier.width(16.dp))
+                            Box(
+                                Modifier.heightIn(min = AnswerHeight).clip(RoundedCornerShape(50))
                                     .background(if (deleteLit) Color.White.copy(alpha = 0.12f) else Color.White)
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
+                                    .padding(horizontal = 24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                BasicText("Keep", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = if (deleteLit) Color.White.copy(alpha = 0.85f) else Color(0xFF0A1530)))
+                            }
                         }
                     }
                     if (!asking && !failed) {
@@ -628,3 +634,6 @@ private fun decodeCapture(context: android.content.Context, uri: android.net.Uri
         if (w > width) decoder.setTargetSize(width, (info.size.height.toLong() * width / w).toInt())
     }.asImageBitmap()
 }.getOrNull()
+
+/** The height of the delete question's two answers: the sheets' own buttons'. */
+private val AnswerHeight = 46.dp

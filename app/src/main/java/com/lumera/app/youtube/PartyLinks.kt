@@ -1,5 +1,8 @@
 package com.lumera.app.youtube
 
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -44,16 +47,44 @@ internal object PartyLinks {
     }
 
     /** What a Spotify page answers, and the address it came from; every hop on the way there is Spotify's own. */
-    fun page(http: OkHttpClient, start: HttpUrl): Pair<HttpUrl, String>? {
+    fun page(http: OkHttpClient, start: HttpUrl, agent: String = "Mozilla/5.0 (compatible; facebookexternalhit/1.1)"): Pair<HttpUrl, String>? {
         val still = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
         var at = safe(start) ?: return null
         repeat(HOPS) {
-            val next = still.newCall(Request.Builder().url(at).header("User-Agent", "Mozilla/5.0 (compatible; facebookexternalhit/1.1)").build()).execute().use { r ->
+            val next = still.newCall(Request.Builder().url(at).header("User-Agent", agent).build()).execute().use { r ->
                 if (!r.isRedirect) return at to r.peekBody(MOST).string()
                 r.header("Location")?.let { at.resolve(it) }?.let(::safe)
             } ?: return null
             at = next
         }
         return null
+    }
+
+    /** The page Spotify has for others to show a list in, for what [named] says. */
+    fun embed(named: Pair<String, String>): HttpUrl? = "https://$PLAYER/embed/${named.first}/${named.second}".toHttpUrlOrNull()?.let(::safe)
+
+    data class Track(val title: String, val artist: String, val durationMs: Long)
+
+    /** A list's name and its songs from that page (null: not such a page, or made another way than it was). */
+    fun songs(html: String): Pair<String, List<Track>>? {
+        val json = Regex("<script[^>]+id=\"__NEXT_DATA__\"[^>]*>(.*?)</script>", RegexOption.DOT_MATCHES_ALL).find(html)?.groupValues?.get(1) ?: return null
+        val entity = runCatching { holding(JsonParser.parseString(json), "trackList", 0) }.getOrNull() ?: return null
+        val list = entity.get("trackList")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+        fun JsonObject.text(k: String) = get(k)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty().replace('\u00A0', ' ').trim()
+        val tracks = list.mapNotNull { e ->
+            val o = e.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            // (a podcast's part in a playlist is no song)
+            if (o.text("uri").let { it.isNotEmpty() && !it.startsWith("spotify:track:") }) return@mapNotNull null
+            Track(o.text("title"), o.text("subtitle").substringBefore(','), o.text("duration").toLongOrNull() ?: 0L).takeIf { it.title.isNotEmpty() && it.artist.isNotEmpty() }
+        }
+        return entity.text("name").ifEmpty { entity.text("title") } to tracks
+    }
+
+    /** The first object that has [key], from [at] down. */
+    private fun holding(at: JsonElement, key: String, deep: Int): JsonObject? = when {
+        deep > 14 -> null
+        at.isJsonObject -> at.asJsonObject.let { o -> if (o.has(key)) o else o.entrySet().firstNotNullOfOrNull { holding(it.value, key, deep + 1) } }
+        at.isJsonArray -> at.asJsonArray.firstNotNullOfOrNull { holding(it, key, deep + 1) }
+        else -> null
     }
 }

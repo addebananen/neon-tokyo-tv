@@ -41,22 +41,35 @@ internal object HomeLead {
             r.items.filter { ok(it) && !it.isLive }.forEach { v ->
                 val at = seenAt(v.id)
                 if (next(v)) return Lead(Kind.Next, v, v.subtitle.ifBlank { "Next episode" }, listOf(named(v.channel), lasts(v)).filter { it.isNotEmpty() }.joinToString("  \u00B7  "), r)
-                if (v.watchedPercent >= 1 && !YtLists.over(v.watchedPercent, v.durationMs) && (at == 0L || now - at < LATELY_MS)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
+                // (tried for half a minute and left is no more than that: it led the page for four days;
+                // critic of finding something to watch, 26 Dec, round 2)
+                val into = v.watchedPercent >= 10 || v.durationMs * v.watchedPercent / 100 >= 5 * 60_000L
+                if (into && !YtLists.over(v.watchedPercent, v.durationMs) && (at == 0L || now - at < LATELY_MS)) return Lead(Kind.Resume, v, "Continue watching", listOf(who(v), left(v)).filter { it.isNotBlank() }.joinToString("  \u00B7  "), r)
             }
         }
         // (from last week's page off the disk, before a fresh one came, "3 hours ago" led as new)
         val age = if (extras.subsAt > 0L) now - extras.subsAt else 0L
         if (age < ON_AIR_MS) extras.subs?.items?.firstOrNull { ok(it) && it.isLive }?.let { return Lead(Kind.Live, it, "Live from your channels", who(it), extras.subs) }
-        if (age < NEWS_MS) extras.subs?.items?.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && FRESH.containsMatchIn(it.subtitle) }?.let { return Lead(Kind.New, it, "New from your channels", line(it), extras.subs) }
+        if (age < NEWS_MS) extras.subs?.items?.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && FRESH.containsMatchIn(it.subtitle) }?.let { return Lead(Kind.New, it, "New from your channels", facts(it), extras.subs) }
         // (signed out, what goes with the last video watched here comes before what everyone is shown)
         val own = if (extras.becauseFirst) extras.because else emptyList()
         // (one that led yesterday and was left alone doesn't ask again tonight, while there is another)
         val from = own + rows.filterNot { HomeRows.isShorts(it) }
         for (again in listOf(false, true)) from.forEach { r ->
             r.items.firstOrNull { ok(it) && !it.isLive && it.watchedPercent < 5 && !seen(it.id) && it.durationMs >= 3 * 60_000L && !HomeRows.looksLikeMusic(it) && (again || !led(it.id)) }
-                ?.let { return Lead(Kind.Pick, it, if (own.any { o -> o === r }) r.title else if (extras.becauseFirst) "Popular now" else "Picked for you", line(it), r) }
+                // (by its row's own name: "Popular now" stood over what a search for nature had found)
+                ?.let { return Lead(Kind.Pick, it, named(r, extras), facts(it), r) }
         }
         return null
+    }
+
+    private val EVERYTHING = Regex("^(recommended|rekommenderat|rekommenderas|home|hem|for you|f\u00F6r dig|videos|videor)$", RegexOption.IGNORE_CASE)
+    /** A row of songs, by its name. */
+    private val SONGS = Regex("\\b(music|musik|musikvideor|songs?|l\u00E5tar|concerts?|konserter|live performances|karaoke|mixes|mixar)\\b", RegexOption.IGNORE_CASE)
+
+    /** What a card of [r] is there for: the row's name, unless it says nothing. */
+    private fun named(r: YtRow, extras: HomeExtras): String = r.title.trim().let { t ->
+        if (t.isEmpty() || EVERYTHING.matches(t)) (if (extras.becauseFirst) "Popular now" else "Picked for you") else t
     }
 
     /** The first stream on air in [rows], leading Home once only what is live was asked for ([YtWhen.Time.Live]). */
@@ -138,9 +151,9 @@ internal object HomeLead {
     fun rest(rows: List<YtRow>, lead: Lead?): List<Pair<String, YtRow>> {
         val keyed = HomeRows.keys(rows) zip rows
         if (lead == null) return keyed
-        val from = rows.indexOfFirst { r -> r.items.any { it.id == lead.video.id } }
-        return keyed.mapIndexedNotNull { i, (k, r) ->
-            if (i != from) k to r
+        // (in every row that has it: it stood a second time two rows down; critic, 26 Dec, round 2)
+        return keyed.mapNotNull { (k, r) ->
+            if (r.items.none { it.id == lead.video.id }) k to r
             else r.copy(items = r.items.filterNot { it.id == lead.video.id }).takeIf { it.items.isNotEmpty() }?.let { k to it }
         }
     }
@@ -160,17 +173,25 @@ internal object HomeLead {
     /**
      * An evening dealt from the page: the channels one follows first in line, then YouTube's rows,
      * none seen or begun, no songs, four minutes to an hour, one from a channel until the others
-     * have had theirs. [order] deals them (a shuffle; the tests' own). [longest]: past an hour only
+     * have had theirs, and what goes with the last videos watched beside the channels. [order] deals them (a shuffle; the tests' own). [longest]: past an hour only
      * when that long was asked for ([YtWhen.Time]).
      */
     fun something(rows: List<YtRow>, extras: HomeExtras, seen: (String) -> Boolean, order: (List<YtVideo>) -> List<YtVideo> = { it.shuffled() }, longest: Long = 60 * 60_000L): List<YtVideo> {
         fun fits(v: YtVideo) = v.playable && v.kind == YtVideo.Kind.Video && !v.isShorts && !v.isLive && !v.isUpcoming &&
             v.durationMs in 4 * 60_000L..longest && v.watchedPercent < 5 && !seen(v.id) && !HomeRows.looksLikeMusic(v)
-        val own = extras.subs?.items.orEmpty().filter { fits(it) }.take(8)
-        val page = rows.filterNot { HomeRows.isShorts(it) }.take(10).flatMap { r -> r.items.filter { fits(it) }.take(5) }
+        val own = extras.subs?.items.orEmpty().filter { fits(it) }.take(8) + extras.because.filter { it.items.isNotEmpty() }.flatMap { r -> r.items.filter { fits(it) }.take(5) }
+        val page = rows.filterNot { HomeRows.isShorts(it) || SONGS.containsMatchIn(it.title) }.take(10).flatMap { r -> r.items.filter { fits(it) }.take(5) }
         val dealt = (order(own) + order(page)).distinctBy { it.id }
         val by = HashMap<String, Int>()
         return dealt.map { v -> by.merge(v.channelId ?: v.channel, 1, Int::plus)!! to v }.sortedBy { it.first }.map { it.second }.take(15)
+    }
+
+    /** Why [v] was dealt: whose it is, or the row it came from. */
+    fun because(v: YtVideo, rows: List<YtRow>, extras: HomeExtras): String {
+        fun YtRow.has() = items.any { it.id == v.id }
+        extras.because.firstOrNull { it.has() }?.let { return it.title }
+        if (extras.subs?.has() == true) return if (FRESH.containsMatchIn(v.subtitle)) "New from a channel you follow" else "From a channel you follow"
+        return rows.firstOrNull { it.has() }?.let { named(it, extras) } ?: "Picked for you"
     }
 
     /** Where [id] stands in the evening dealt, as the player says it over its name. */

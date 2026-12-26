@@ -339,7 +339,10 @@ class VoiceActivity : ComponentActivity() {
             when (command) {
                 is VoiceCommand.OpenApp -> HomeApps.open(this, command.packageName)
                 is VoiceCommand.PlayIn -> playIn(command.app, command.query)
-                is VoiceCommand.Search -> search(command.query)
+                // (Neon Tokyo OS: said with YouTube in front, it is YouTube that is asked: "Search for..." went
+                // to Google TV's own search; critic of finding something to watch, 26 Dec)
+                is VoiceCommand.Search -> if (com.lumera.app.os.NeonOs.active && com.lumera.app.youtube.YouTubeActivity.onScreen) playIn(if (com.lumera.app.youtube.YouTubeActivity.musicOnScreen()) "youtube music" else "youtube", command.query)
+                    else search(command.query)
             }
             finish()
         }, 450)

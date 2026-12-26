@@ -94,6 +94,13 @@ internal object YtWhen {
         }
     }
 
+    /** [items] with at most [each] of one channel's until every channel has had its: one that puts up ten a day filled the row alone. */
+    fun spread(items: List<YtVideo>, each: Int = 2): List<YtVideo> {
+        val by = HashMap<String, Int>()
+        val (first, rest) = items.partition { v -> by.merge(v.channelId ?: v.channel, 1, Int::plus)!! <= each }
+        return first + rest
+    }
+
     const val LIVE = "Live and soon"
     const val WEEK = "New this week"
     const val EARLIER = "Earlier"
@@ -118,7 +125,7 @@ internal object YtWhen {
         val live = videos.filter { it.isLive } + soon
         val left = videos.filterNot { v -> v.isLive || v.isUpcoming }
         val from = if (since > 0L) since else now - 7 * DAY
-        val fresh = left.filter { v -> !seen(v) && ((if (since > 0L) earliest(v) else came(v)) ?: 0L) > from }.sortedByDescending { came(it) }
+        val fresh = left.filter { v -> !seen(v) && ((if (since > 0L) earliest(v) else came(v)) ?: 0L) > from }.sortedByDescending { came(it) }.let { spread(it) }
         val news = fresh.mapTo(HashSet()) { it.key }
         val (old, rest) = left.filterNot { it.key in news }.partition(seen)
         // (what begins later than tomorrow waits among the rest, first)
@@ -135,9 +142,13 @@ internal object YtWhen {
 
     /** [items] as runs of one day each, by when each was [seenAt] (0: not known here, then its run has no name): the day and how many. */
     fun days(items: List<YtVideo>, seenAt: (String) -> Long, day: (Long) -> String): List<Pair<String?, Int>> {
+        // (one seen again elsewhere stands where that was, with an older time here: it is as new as what
+        // is under it, or a day came twice down the page; code critic round 63)
+        val times = LongArray(items.size) { seenAt(items[it].id) }
+        var newest = 0L
+        for (i in times.indices.reversed()) if (times[i] > 0L) { newest = maxOf(newest, times[i]); times[i] = newest }
         val out = ArrayList<Pair<String?, Int>>()
-        for (v in items) {
-            val at = seenAt(v.id)
+        for (at in times) {
             // (one whose day isn't known stands with the one before it: the list is in its order)
             val name = if (at > 0L) day(at).replaceFirstChar { it.uppercase() } else out.lastOrNull()?.first
             if (out.isNotEmpty() && out.last().first == name) out[out.lastIndex] = name to out.last().second + 1 else out += name to 1

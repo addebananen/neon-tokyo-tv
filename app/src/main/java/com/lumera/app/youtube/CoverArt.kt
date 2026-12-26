@@ -75,9 +75,14 @@ object CoverRules {
             CHANNEL_NOISE.replace(channel.substringBefore('•').substringBefore('·').trim(), "").trim() to clean
         }
         val a = FEAT.replace(artist, "").trim()
-        val t = FEAT.replace(track, "").trim().trim('"', '\'')
+        val t = FEAT.replace(track, "").trim().let { if (com.lumera.app.os.NeonOs.active) unquoted(it) else it.trim('"', '\'') }
         if (a.isBlank() || t.isBlank()) return null
         return a to t
+    }
+
+    /** [name] out of its quotation marks when it stands in a pair of them; an apostrophe it begins or ends with is its own ("'39"). */
+    internal fun unquoted(name: String): String = name.trim('"').trim().let { n ->
+        if (n.length > 2 && n.first() == '\'' && n.last() == '\'') n.substring(1, n.length - 1).trim() else n
     }
 
     /**

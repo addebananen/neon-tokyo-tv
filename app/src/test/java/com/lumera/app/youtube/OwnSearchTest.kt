@@ -60,6 +60,25 @@ class OwnSearchTest {
         assertTrue(OwnSearch.finds("\u6771\u4EAC", "\u65E5\u672C\u6771\u4EAC", "") > 0)
     }
 
+    @Test fun theHistoryIsSearchedByItself() {
+        fun v(id: String, title: String = "Harbour Days $id", pct: Int = 0, min: Int = 10) = YtVideo(id, title, "", "Ola Berg", null, null, min * 60_000L, null, pct, false, false, false, YtVideo.Kind.Video, null, -1, null)
+        val day = 24 * 3_600_000L
+        val now = 100 * day
+        val at = mapOf("a" to now - day, "tv" to now - 2 * day, "c" to now - 9 * day, "old" to now - 40 * day)
+        val time = { id: String -> at[id] ?: 0L }
+        // the account's own order, with what only this TV knows where its time says
+        val all = OwnSearch.merged(listOf(v("a"), v("b"), v("c", pct = 50, min = 90)), listOf(v("tv"), v("a"), v("old")), time)
+        assertEquals(listOf("a", "b", "tv", "c", "old"), all.map { it.id })
+        fun ids(q: String, p: OwnSearch.Past = OwnSearch.Past.All) = OwnSearch.past(all, q, p, now, time).map { it.id }
+        assertEquals(all.map { it.id }, ids(""))
+        // (one watched on a phone, its time not known, is as new as the next that is)
+        assertEquals(listOf("a", "b", "tv"), ids("", OwnSearch.Past.Week))
+        assertEquals(listOf("c"), ids("harbour", OwnSearch.Past.Half))
+        assertEquals(listOf("c"), ids("", OwnSearch.Past.Long))
+        assertEquals(listOf("old"), ids("days old"))
+        assertTrue(ids("lighthouse").isEmpty())
+    }
+
     @Test fun saysTheDay() {
         val zone = TimeZone.getTimeZone("UTC")
         val now = 1_767_225_600_000L - 6 * 3_600_000L // 31 Dec 2025, 18:00

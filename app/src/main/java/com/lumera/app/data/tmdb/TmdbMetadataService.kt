@@ -576,7 +576,7 @@ class TmdbMetadataService @Inject constructor(
         )
     }
 
-    private val titleHitCache = ConcurrentHashMap<String, Optional<TmdbTitleHit>>()
+    private val titleHitCache = java.util.concurrent.ConcurrentHashMap<String, Optional<TmdbTitleHit>>()
 
     /**
      * A guide programme as a film or series, by its name written as both write it ("Dune: Part

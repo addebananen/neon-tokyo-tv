@@ -139,6 +139,9 @@ object PcLibrary {
             if (!own.isDirectory) continue
             val fresh = File(freshDir(context), pkg)
             val names = pcNames(File(own, "computers4.db"))
+            // (a PC paired in Moonlight is known whether or not its list has been kept yet:
+            // function critic 11 found one with no list sent to Moonlight's own pairing again)
+            pairedPcs(File(own, "computers4.db")).forEach { uuid -> names[uuid]?.let { pcs += it } }
             val uuids = sortedSetOf<String>().apply {
                 File(own, "applist").list()?.let { addAll(it) }
                 File(fresh, "applist").list()?.let { addAll(it) }
@@ -193,6 +196,18 @@ object PcLibrary {
                 }
             }
         }.onFailure { Log.w(TAG, "PC list: ${it.message}") }.getOrDefault(emptyMap())
+    }
+
+    /** The PCs Moonlight has paired with (their certificate kept), by UUID; none if it can't be read. */
+    private fun pairedPcs(db: File): Set<String> {
+        if (!db.isFile) return emptySet()
+        return runCatching {
+            SQLiteDatabase.openDatabase(db.path, null, SQLiteDatabase.OPEN_READONLY).use { sql ->
+                sql.rawQuery("SELECT UUID FROM Computers WHERE ServerCert IS NOT NULL AND length(ServerCert) > 0", null).use { c ->
+                    buildSet { while (c.moveToNext()) add(c.getString(0)) }
+                }
+            }
+        }.getOrDefault(emptySet())
     }
 
     internal data class App(val title: String, val id: String, val hdr: Boolean)

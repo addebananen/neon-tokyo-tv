@@ -143,6 +143,54 @@ internal object OwnSearch {
         return if (music) listOfNotNull(songs) else listOfNotNull(videos, songs)
     }
 
+    // ── The history, searched in by itself ([IN_HISTORY]) ──
+
+    /** The history as a place to search in, beside the channels ([YtScreen.ChannelSearch]). */
+    const val IN_HISTORY = "neon-history"
+
+    /** What a look through the history can be narrowed to. */
+    enum class Past(val word: String) { All("All"), Week("This week"), Half("Half watched"), Long("Over 20 min") }
+
+    /**
+     * [theirs], the account's history in its own order, with each of [mine] it doesn't have (watched
+     * here before signing in) put in where its time [at] says; both newest first.
+     */
+    internal fun merged(theirs: List<YtVideo>, mine: List<YtVideo>, at: (String) -> Long): List<YtVideo> {
+        val ids = theirs.mapTo(HashSet()) { it.id }
+        val left = mine.filter { it.id !in ids }
+        val out = ArrayList<YtVideo>(theirs.size + left.size)
+        var n = 0
+        for (v in theirs) {
+            val t = at(v.id)
+            if (t > 0L) while (n < left.size && at(left[n].id) > t) out += left[n++]
+            out += v
+        }
+        for (i in n until left.size) out += left[i]
+        return out
+    }
+
+    /**
+     * What [q] (blank: anything) finds in [all], the whole history newest first, narrowed to [past].
+     * One whose time isn't known here (watched on a phone) is at least as new as the next that is.
+     */
+    internal fun past(all: List<YtVideo>, q: String, past: Past, now: Long, at: (String) -> Long): List<YtVideo> {
+        val when_ = LongArray(all.size)
+        var next = 0L
+        for (i in all.indices.reversed()) { next = maxOf(next, at(all[i].id)); when_[i] = next }
+        val fits = all.filterIndexed { i, v ->
+            when (past) {
+                Past.All -> true
+                // (nothing of it watched here, so no time known: then all of it, rather than none)
+                Past.Week -> next == 0L || now - when_[i] < 7L * 24 * 3_600_000
+                Past.Half -> v.watchedPercent in 5..94 && !YtLists.over(v.watchedPercent, v.durationMs)
+                Past.Long -> v.durationMs > 20 * 60_000L
+            }
+        }
+        if (!enough(plain(q))) return fits
+        fun hits(loose: Boolean) = fits.filter { finds(q, it.title, it.channel, loose) > 0 }
+        return hits(false).ifEmpty { hits(true) }
+    }
+
     /** What [q] finds among what was watched, heard, liked or put away here (null: nothing); songs alone in a music search. */
     fun find(q: String, music: Boolean, filter: Int = 0): YtRow? {
         if (!enough(plain(q))) return null
