@@ -531,19 +531,20 @@ internal fun CaptureViewer(
                                 // red read at 2.5:1; games visual critic 5)
                                 Modifier.heightIn(min = AnswerHeight).clip(RoundedCornerShape(50))
                                     .background(if (deleteLit) Color(0xFFE5484D) else Color(0xFF2A1116).copy(alpha = 0.9f))
-                                    .padding(horizontal = 24.dp),
+                                    .padding(horizontal = 18.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                BasicText("Delete", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = if (deleteLit) Color.White else Color(0xFFFF9EA1)))
+                                // (one line, always: visual critic 7 read "Ke / ep" in the narrow column)
+                                BasicText("Delete", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = if (deleteLit) Color.White else Color(0xFFFF9EA1)), maxLines = 1, softWrap = false)
                             }
-                            Spacer(Modifier.width(16.dp))
+                            Spacer(Modifier.width(12.dp))
                             Box(
                                 Modifier.heightIn(min = AnswerHeight).clip(RoundedCornerShape(50))
                                     .background(if (deleteLit) Color.White.copy(alpha = 0.12f) else Color.White)
-                                    .padding(horizontal = 24.dp),
+                                    .padding(horizontal = 18.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                BasicText("Keep", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = if (deleteLit) Color.White.copy(alpha = 0.85f) else Color(0xFF0A1530)))
+                                BasicText("Keep", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = if (deleteLit) Color.White.copy(alpha = 0.85f) else Color(0xFF0A1530)), maxLines = 1, softWrap = false)
                             }
                         }
                     }

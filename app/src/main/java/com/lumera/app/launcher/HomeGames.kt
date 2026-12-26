@@ -276,9 +276,6 @@ internal fun GamesTab(
                             brand = Color(0xFF39C4FF),
                             shape = shape,
                             focus = if (last == null) lead else null,
-                            // (beside the wide Continue card it grows away from it: visual critic 6
-                            // measured 7 px left between them)
-                            growFrom = if (last != null) 0.25f else 0.5f,
                             onFocusColor = onFocusColor,
                             onSpot = onSpot,
                             onClick = { allGames = Shelf.All }
