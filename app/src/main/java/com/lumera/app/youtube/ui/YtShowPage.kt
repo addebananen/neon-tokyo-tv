@@ -119,7 +119,7 @@ internal fun YtShowScreen(
     val titleAs: (YtVideo) -> String? = remember(names) { { v: YtVideo -> names[v.id] } }
     // (past the first episodes the head is one line: it took the room of a row, and the picture behind
     // it stood still while the page went by; looks critic round 66)
-    val folded by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 } }
+    val folded by remember { derivedStateOf { moved && grid.firstVisibleItemIndex > 0 } }
     val fold by animateFloatAsState(if (folded) 1f else 0f, spring(1f, Glide.PRESS), label = "showHead")
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { moved = true; false }) {
         YtBackground()

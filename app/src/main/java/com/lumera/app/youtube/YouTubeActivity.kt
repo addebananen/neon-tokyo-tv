@@ -1049,17 +1049,19 @@ class YouTubeActivity : ComponentActivity() {
                 android.util.Log.i("NeonYouTube", "more like ${video.id}")
                 // (asked for once, and narrowed here by how long one has: critic, 26 Dec, round 3)
                 var had: YtRow? = null
+                // (less what has been turned down since it was read)
+                suspend fun every(): YtRow? = (had ?: YtBecause.alike(video)?.also { had = it })?.let { HomeRows.recommended(it) }
                 suspend fun alike(from: Long, to: Long): YtRow? {
-                    val all = had ?: YtBecause.alike(video)?.also { had = it } ?: return null
+                    val all = every() ?: return null
                     return all.copy(items = all.items.filter { v -> !v.isLive && v.durationMs in from until to })
                 }
                 val min = 60_000L
                 model.push(YtScreen.Grid(YtBecause.name(video), "MORE LIKE THIS", kinds = listOf(
-                    "All" to suspend { had ?: YtBecause.alike(video)?.also { had = it } },
+                    "All" to suspend { every() },
                     "Under 10 min" to suspend { alike(1L, 10 * min) },
                     "10\u201330 min" to suspend { alike(10 * min, 30 * min) },
                     "Over 30 min" to suspend { alike(30 * min, Long.MAX_VALUE) }
-                )) { had ?: YtBecause.alike(video)?.also { had = it } })
+                )) { every() })
             }
             com.lumera.app.youtube.ui.CardAction.CardPlay -> playListCard(video, shuffle = false)
             com.lumera.app.youtube.ui.CardAction.CardShuffle -> playListCard(video, shuffle = true)

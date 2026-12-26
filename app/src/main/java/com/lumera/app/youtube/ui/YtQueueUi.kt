@@ -158,7 +158,7 @@ private fun ChoiceButton(icon: ImageVector, label: String, hint: String, modifie
 
 /** Whether [text] says that something didn't go through. */
 internal fun toastRefuses(text: String): Boolean = REFUSALS.containsMatchIn(text)
-private val REFUSALS = Regex("try again|didn['\u2019]t|can['\u2019]t|couldn['\u2019]t|wasn['\u2019]t found|isn['\u2019]t answering|lost\\b|signed out|Not renamed|No network", RegexOption.IGNORE_CASE)
+private val REFUSALS = Regex("try again|didn['\u2019]t|can['\u2019]t|couldn['\u2019]t|wasn['\u2019]t found|isn['\u2019]t answering|lost\\b|signed out|Not renamed|No network|^nothing\\b|^sign in\\b", RegexOption.IGNORE_CASE)
 
 /** Whether [text] tells of what plays next: the queue's own mark beside it, never over words of anything else (looks critic round 66, m-82). */
 internal fun toastOfQueue(text: String): Boolean = QUEUED.containsMatchIn(text)

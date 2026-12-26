@@ -1199,7 +1199,7 @@ class YtModel(private val scope: CoroutineScope) {
         fun YtRow.less(): YtRow? = if (items.none(out)) this else copy(items = items.filterNot(out)).takeIf { it.items.isNotEmpty() }
         homeExtras.update { x -> x.copy(live = x.live?.less(), shorts = x.shorts?.less()) }
         forTime.update { f -> if (f.rows.none { r -> r.items.any(out) }) f else f.copy(rows = f.rows.mapNotNull { it.less() }) }
-        hand.update { h -> if (h == null || h.run.none(out)) h else Hand(h.run.filterNot(out), h.from - h.run.take(h.from).count(out), h.why, h.deal, h.later).takeIf { it.up.isNotEmpty() } }
+        hand.update { h -> if (h == null || h.run.none(out)) h else Hand(h.run.filterNot(out), h.from - h.run.take(h.from).count(out), h.why, h.deal, h.later).also { it.picked = h.picked }.takeIf { it.up.isNotEmpty() } }
         turnedDown.tryEmit(out)
         HomeRows.turned.value++
     }

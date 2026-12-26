@@ -172,7 +172,14 @@ internal fun OsPartySheet(
                     LaunchedEffect(takenOut) { if (takenOut != null) { delay(12_000); takenOut = null } }
                     @Composable
                     fun Guests() {
-                        Eyebrow(if (people.isEmpty()) "GUESTS" else "GUESTS \u00B7 ${people.size}")
+                        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                        // (and how many are under the list's edge, on this line: a line of its own under it
+                        // made the sheet taller with the fourth guest; whole-OS critic round 53, code critic round 67)
+                        val hidden by remember(people.size) { androidx.compose.runtime.derivedStateOf {
+                            val seen = list.layoutInfo.visibleItemsInfo.count { it.offset + it.size <= list.layoutInfo.viewportEndOffset }
+                            (people.size - seen).coerceAtLeast(0)
+                        } }
+                        Eyebrow(if (people.isEmpty()) "GUESTS" else "GUESTS \u00B7 ${people.size}" + if (os && hidden in 1 until people.size) "  \u00B7  $hidden MORE BELOW" else "")
                         // Neon Tokyo OS: the first one in is most often whoever lit the party: their phone
                         // then has the volume, the skips and the end without a walk to the remote. The row
                         // stays and says so, for one press to take it back.
@@ -188,7 +195,6 @@ internal fun OsPartySheet(
                             // (more guests than fit: the last row fades out under the sheet's edge, so the
                             // list reads as one to scroll, not as cut off; run 369's third guest stood
                             // half under the edge)
-                            val list = androidx.compose.foundation.lazy.rememberLazyListState()
                             // (no fade while the remote is in the list: it dimmed the lit row at the foot)
                             var inList by remember { mutableStateOf(false) }
                             LazyColumn(
@@ -213,12 +219,6 @@ internal fun OsPartySheet(
                             ) {
                                 items(people, key = { it.id }) { person -> GuestRow(person) { takenOut = person.name } }
                             }
-                            // (and how many more are under the edge: whole-OS critic round 53)
-                            val hidden by remember(people.size) { androidx.compose.runtime.derivedStateOf {
-                                val seen = list.layoutInfo.visibleItemsInfo.count { it.offset + it.size <= list.layoutInfo.viewportEndOffset }
-                                (people.size - seen).coerceAtLeast(0)
-                            } }
-                            if (os && hidden > 0) Text("+$hidden more", style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(start = 16.dp, top = 2.dp))
                         }
                     }
                     // (Neon Tokyo OS: the people before the rules once anyone is here: the sheet read as a

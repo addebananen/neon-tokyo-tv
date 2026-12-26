@@ -2,6 +2,7 @@ package com.lumera.app.youtube.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -45,6 +48,8 @@ private object SubjectShelves {
     private const val KEEP_MS = 10 * 60_000L
     private val kept = LinkedHashMap<String, Pair<Long, List<YtRow>>>()
     fun of(key: String, back: Boolean): List<YtRow>? = kept[key]?.takeIf { back || System.currentTimeMillis() - it.first < KEEP_MS }?.second
+        // (less what has been turned down since)
+        ?.let { com.lumera.app.youtube.HomeRows.recommended(it) }?.takeIf { it.isNotEmpty() }
     fun keep(key: String, rows: List<YtRow>) {
         kept.remove(key)
         kept[key] = System.currentTimeMillis() to rows
@@ -67,6 +72,7 @@ private suspend fun shelf(name: String, query: String, options: Int): YtRow? {
  * at once (critic of finding something to watch, 26 Dec, round 3: it was one search as one flat
  * grid, and two of the three ways waited for another evening).
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun YtSubjectScreen(model: YtModel, screen: YtScreen.SubjectPage, open: OpenCard) {
     val subject = remember(screen.name) { SUBJECTS.firstOrNull { it.name == screen.name } } ?: return
@@ -143,8 +149,14 @@ internal fun YtSubjectScreen(model: YtModel, screen: YtScreen.SubjectPage, open:
             YtBackground()
             Column(Modifier.fillMaxSize().padding(top = 44.dp)) {
                 HeadReading(model, screen.name, "EXPLORE", rowsHeld && walked, Modifier.padding(start = YtPageGutter, end = 55.dp, bottom = 12.dp))
-                Row(Modifier.padding(start = YtPageGutter, bottom = 4.dp).onFocusChanged { chipsHeld = it.hasFocus }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    KINDS.forEachIndexed { k, (name, _) -> TextChip(name, chosen = k == kind) { kind = k } }
+                // (up from the cards to the kind chosen, whichever stands nearest)
+                val spots = remember { KINDS.map { FocusRequester() } }
+                Row(
+                    Modifier.padding(start = YtPageGutter, bottom = 4.dp).onFocusChanged { chipsHeld = it.hasFocus }
+                        .focusProperties { enter = { spots.getOrNull(kind) ?: FocusRequester.Default } }.focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    KINDS.forEachIndexed { k, (name, _) -> TextChip(name, chosen = k == kind, modifier = Modifier.focusRequester(spots[k])) { kind = k } }
                 }
                 when {
                     rows.isEmpty() && busy -> YtSkeletonRows()

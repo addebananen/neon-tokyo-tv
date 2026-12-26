@@ -99,8 +99,11 @@ internal fun YtHandScreen(model: YtModel, onPlay: (YtVideo) -> Unit) {
                 TextChip("Deal again", icon = Icons.Rounded.Shuffle) { if (!model.deal()) model.toast("Nothing more to deal just now") }
                 // (what is put away for later is an evening too, and was never offered as one)
                 val waits = remember(hand.deal) { model.waiting().size >= YtModel.Hand.UP }
-                if (hand.later) TextChip("From everything") { if (!model.deal(anew = true)) model.toast("Nothing more to deal just now") }
-                else if (waits) TextChip("From Watch later") { if (!model.dealLater()) model.toast("Nothing more in Watch later just now") }
+                // (one chip whichever it says: two took turns and the focus went with the one pressed)
+                if (hand.later || waits) TextChip(if (hand.later) "From everything" else "From Watch later") {
+                    if (hand.later) { if (!model.deal(anew = true)) model.toast("Nothing more to deal just now") }
+                    else if (!model.dealLater()) model.toast("Nothing more in Watch later just now")
+                }
                 TextChip(HomeLead.runs(hand.run), icon = Icons.Rounded.PlayArrow, modifier = Modifier.focusProperties { right = FocusRequester.Cancel }) { hand.picked = hand.up.first().id; onPlay(hand.up.first()) }
             }
         }

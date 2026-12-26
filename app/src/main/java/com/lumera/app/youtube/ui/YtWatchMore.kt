@@ -546,22 +546,28 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
         // (Neon Tokyo OS: the channel's own row leaves its name off its titles, as its page does:
         // looks critic round 24 read "Name - " on every card, m-95)
         androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides row.own?.takeIf { com.lumera.app.os.NeonOs.active }) {
+        // (a card keeps its key whatever its place, and one turned down hands the focus on)
+        val keys = remember(row.items) { countedKeys(row.items.map { it.key }) }
+        val heir = remember { Heir() }
+        if (com.lumera.app.os.NeonOs.active) LaunchedEffect(keys) { heir.handOver(keys) }
         LazyRow(
             state = state,
             contentPadding = PaddingValues(horizontal = GUTTER, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(Yt.CardGap),
             modifier = Modifier
+                .onFocusChanged { heir.focus(it.hasFocus) }
                 .focusRestorer()
                 .osLeadingFade(clearUntil = GUTTER - Yt.CardGap, opaqueAt = GUTTER - 5.dp)
                 .osTrailingFade(GUTTER + 72.dp, clear = 14.dp) { state.canScrollForward }
         ) {
-            itemsIndexed(row.items, key = { i, v -> "${v.key}#$i" }) { i, v ->
+            itemsIndexed(row.items, key = { i, v -> if (com.lumera.app.os.NeonOs.active) keys[i] else "${v.key}#$i" }) { i, v ->
+                val m = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
                 // (titles cleaned by YtCard itself now, on every card: looks critic round 40)
                 YtCard(
                     v,
                     onClick = { onPick(v) },
-                    onFocused = { onCard(i, v) },
-                    modifier = if (i == 0 && firstRequester != null) Modifier.focusRequester(firstRequester) else Modifier
+                    onFocused = { heir.held(keys[i], i); onCard(i, v) },
+                    modifier = if (i == heir.at) m.focusRequester(heir.spot) else m
                 )
             }
         }

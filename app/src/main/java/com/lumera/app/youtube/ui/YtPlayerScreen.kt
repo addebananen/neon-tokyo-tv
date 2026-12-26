@@ -1098,7 +1098,7 @@ fun YtPlayerScreen(
         AnimatedVisibility(
             seekBubble != null && !controls, enter = fadeIn(tween(90)), exit = fadeOut(tween(260)),
             // (in the middle of the picture, also when it stepped back for its chat)
-            modifier = Modifier.align(Alignment.Center).then(if (chatAside && !browseShown) Modifier.offset(x = (-171).dp, y = (-51).dp) else Modifier)
+            modifier = Modifier.align(Alignment.Center).then(if (chatAside && !browseShown) Modifier.offset(x = (-171).dp, y = (-91).dp) else Modifier)
         ) {
             val d = seekBubble ?: 0
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1212,7 +1212,7 @@ fun YtPlayerScreen(
         if (os) AnimatedVisibility(
             (controls || opening && !chatAside && !browseShown && YtFlight.flight == null) && now.problem == null,
             enter = fadeIn(tween(200)), exit = fadeOut(tween(320))
-        ) { Box(Modifier.fillMaxSize()) { PlayerHead(now) { clock } } }
+        ) { Box(Modifier.fillMaxSize()) { PlayerHead(now, besideChat = chatAside && !browseShown) { clock } } }
 
         AnimatedVisibility(
             controls && now.problem == null,
@@ -1468,7 +1468,7 @@ private fun BoxScope.SidePanel(visible: Boolean, content: @Composable () -> Unit
  * and the channel's line. On Neon Tokyo OS over the video while it opens, and with the deck.
  */
 @Composable
-private fun PlayerHead(now: YtNowPlaying, clock: () -> Clock) {
+private fun PlayerHead(now: YtNowPlaying, /** Neon Tokyo OS: the live chat has its column beside the picture, or is on its way there */ besideChat: Boolean = false, clock: () -> Clock) {
     // A little night along the top, deeper in a soft pool right under the words, so they hold over
     // a bright picture and the picture's middle stays clear
     if (com.lumera.app.os.NeonOs.active) {
@@ -1497,7 +1497,6 @@ private fun PlayerHead(now: YtNowPlaying, clock: () -> Clock) {
     val edge = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter
     // (beside its chat the words stand inside the picture, 16 dp in from its corner: the channel's
     // round picture lay on the corner itself; looks critic round 45, m-107)
-    val besideChat = com.lumera.app.os.NeonOs.active && chatBesideOn.value && !now.shorts && now.chatKey != null && chatShown(now)
     val inPicture = if (besideChat) Modifier.offset(x = 16.dp, y = 10.dp) else Modifier
     Row(Modifier.padding(start = edge, top = 40.dp, end = edge), verticalAlignment = Alignment.CenterVertically) {
         val os = com.lumera.app.ui.motion.NeonMotion.enabled
@@ -1739,7 +1738,7 @@ private fun ControlDeck(
         // is; round 37 found them 22 px outside the seek line at both ends)
         // (Neon Tokyo OS: a piece of its own, [PlayerHead]: a video opens with it alone, and the deck
         // comes up under the same words without moving them)
-        if (!com.lumera.app.os.NeonOs.active) PlayerHead(now, clock)
+        if (!com.lumera.app.os.NeonOs.active) PlayerHead(now, clock = clock)
 
         // (Neon Tokyo OS: the same 60 dp margins as the film player's controls, round 19 measured 40 here)
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (com.lumera.app.os.NeonOs.active) 56.dp else Yt.Gutter, vertical = 40.dp)) {

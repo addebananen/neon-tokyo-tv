@@ -299,7 +299,9 @@ fun YtSearch(
         val first = all.firstOrNull { it.isNotBlank() }?.trim() ?: return
         if (!com.lumera.app.os.NeonOs.active || channel != null) { go(first); return }
         // (said of the answer that stands there, "only the long ones": the same words, narrowed)
-        if (all.any { model.narrow(it) }) { landOnResults = true; return }
+        // (by what it was most likely, not by any of its other readings: a guess at the bottom of the
+        // list narrowed the answer that stood there, and the words said were never searched for)
+        if (model.narrow(first)) { landOnResults = true; return }
         val asked = com.lumera.app.youtube.YtAsk.read(first, model.searchMusic.value)
         alsoHeard = asked.words to all.drop(1).map { com.lumera.app.youtube.YtAsk.read(it, model.searchMusic.value).words }.filter { it.isNotBlank() && !it.equals(asked.words, true) }.distinctBy { it.lowercase() }.take(3)
         model.searchFilter.value = asked.filters.fold(0) { set, one -> mixFilter(set, one) }
@@ -352,7 +354,8 @@ fun YtSearch(
     }
 
     // Back from the results goes to the keyboard first, as on YouTube; Back there leaves Search
-    BackHandler(enabled = resultsFocused) { focusKeyboard() }
+    // (the history opens on its pictures, with nothing typed: Back leaves it at once)
+    BackHandler(enabled = resultsFocused && !(inPast && query.isBlank())) { focusKeyboard() }
 
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.let { said(it) }
@@ -522,8 +525,9 @@ fun YtSearch(
                     val who = if (ask.length < 3 || filterNow != 0) null else results.rows.asSequence().flatMap { it.items.asSequence() }
                         .firstOrNull { it.kind == YtVideo.Kind.Channel && it.channelId != null && com.lumera.app.youtube.OwnSearch.plain(it.title).replace(" ", "") == ask }
                     if (who == null) { named = null; return@LaunchedEffect }
-                    if (named?.first?.channelId == who.channelId) return@LaunchedEffect
-                    named = who to emptyList()
+                    // (asked again where the last ask was cut off by the answer's next part)
+                    if (named?.first?.channelId != who.channelId) named = who to emptyList()
+                    else if (named?.second?.isNotEmpty() == true) return@LaunchedEffect
                     val new = com.lumera.app.youtube.YtEngine.channelUploads(who.channelId!!)?.items.orEmpty().filter { it.playable && !it.isUpcoming && it.id !in com.lumera.app.youtube.HomeRows.dropped }.take(3)
                     android.util.Log.i("NeonYouTube", "search: the channel ${who.title.take(30)} first, ${new.size} new from it")
                     if (new.size == 3) named = who to new
@@ -1022,9 +1026,13 @@ private fun ordered(all: List<Hit>, query: String, lead: Pair<YtVideo, List<YtVi
         return listOf(Hit.Channel(who, row)) + new.map { Hit.Card(it, own) } + all.filter { it.video.key != who.key && it.video.id !in ids }
     }
     val asked = episodeAsked(query) ?: return all
-    val (named, others) = all.partition { h -> h is Hit.Card && h.video.kind == YtVideo.Kind.Video && isEpisode(h.video.title, asked) }
-    return if (named.isEmpty()) all else named + others
+    // (among the first of them only: one from a later part would come in over what is being read)
+    val (named, others) = all.take(FIRST_HITS).partition { h -> h is Hit.Card && h.video.kind == YtVideo.Kind.Video && isEpisode(h.video.title, asked) }
+    return if (named.isEmpty()) all else named + others + all.drop(FIRST_HITS)
 }
+
+/** How many of YouTube's hits its first answer holds. */
+private const val FIRST_HITS = 20
 
 /** The episode [query] asks for by its number, null: none, or a number alone. */
 internal fun episodeAsked(query: String): com.lumera.app.youtube.YtSeries.Episode? =
@@ -1095,8 +1103,7 @@ private fun SearchResults(
     val hits = remember(results.rows, lead, query) { hits(results.rows).let { if (com.lumera.app.os.NeonOs.active && past == null) ordered(it, query, lead) else it } }
     // (each its own key wherever it stands: the channel's newest come in over what is in focus)
     val hitKeys = remember(hits) {
-        val seen = HashMap<String, Int>()
-        hits.mapIndexed { i, h -> if (!com.lumera.app.os.NeonOs.active) "${h.video.key}#$i" else seen.merge(h.video.key, 1, Int::plus).let { n -> if (n == 1) h.video.key else "${h.video.key}#$n" } }
+        if (com.lumera.app.os.NeonOs.active) countedKeys(hits.map { it.video.key }) else hits.mapIndexed { i, h -> "${h.video.key}#$i" }
     }
     val grid = rememberLazyGridState()
     val shelves = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -1122,13 +1129,26 @@ private fun SearchResults(
     // New words, new answer: back to its top (a next page keeps the first hit, so it stays put)
     // (and to this TV's own finds, when they come over an answer already there)
     // (come back to, the answer is the same one: it stays where it stood)
+    // (by YouTube's own first hit: a channel put before it, a moment after, threw one back to the top)
     var answer by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(hits.firstOrNull()?.video?.key, if (query.isBlank()) null else own.firstOrNull()?.title) {
-        val now = "${hits.firstOrNull()?.video?.key}|${if (query.isBlank()) null else own.firstOrNull()?.title}"
+    val firstHit = if (com.lumera.app.os.NeonOs.active) results.rows.firstNotNullOfOrNull { it.items.firstOrNull() }?.key else hits.firstOrNull()?.video?.key
+    LaunchedEffect(firstHit, if (query.isBlank()) null else own.firstOrNull()?.title) {
+        val now = "$firstHit|${if (query.isBlank()) null else own.firstOrNull()?.title}"
         if (now == answer) return@LaunchedEffect
         answer = now
         if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0)
         if (shelves.firstVisibleItemIndex > 0) shelves.scrollToItem(0)
+    }
+    // (and what came in over the first hit is seen by whoever still stands at the top: the grid holds
+    // on to the card it had there, and the new ones lay over the edge)
+    val topHit = hitKeys.firstOrNull()
+    val topWas = remember { arrayOfNulls<String>(1) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(topHit) {
+        val was = topWas[0]
+        topWas[0] = topHit
+        if (was == null || topHit == null || was == topHit) return@LaunchedEffect
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+        if (grid.firstVisibleItemIndex > 0 && grid.layoutInfo.visibleItemsInfo.firstOrNull()?.key == was) grid.scrollToItem(0)
     }
     // (words typed and not asked for yet are waited for, not said to have found nothing)
     val waiting = results.loading || (!asked && (past != null || query.trim().length >= 2))
@@ -1156,18 +1176,28 @@ private fun SearchResults(
             1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
             // (the history, nothing typed: its days under each other, three to a line. A row for each day
             // was one picture wide on most of them; critic, 26 Dec, round 3)
-            4 -> if (past != null) LazyVerticalGrid(
-                columns = GridCells.Fixed(3), state = days, modifier = Modifier.fillMaxSize().ytFootFade { true },
-                contentPadding = PaddingValues(top = 20.dp, bottom = 150.dp, start = inset, end = inset),
-                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                own.forEachIndexed { d, day ->
-                    item(key = "day:$d:${day.title}", span = { GridItemSpan(maxLineSpan) }) {
-                        Text(day.title, style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1, modifier = Modifier.padding(top = if (d == 0) 0.dp else 6.dp))
-                    }
-                    itemsIndexed(day.items, key = { i, v -> "$d:${v.key}#$i" }) { i, v ->
-                        androidx.compose.runtime.CompositionLocalProvider(LocalYtAccountRow provides day.takeIf { it.list != null }, LocalYtPlaceRow provides day.title) {
-                            YtCard(v, onClick = { open(v, day, false) }, onFocused = { onFocused(v) }, modifier = if (d == 0 && i == 0) Modifier.focusRequester(firstRequester) else Modifier, fill = true)
+            4 -> if (past != null) {
+                // (each card its own key, over all the days: one taken out hands the focus to the next)
+                val cards = remember(own) { countedKeys(own.flatMap { d -> d.items.map { it.key } }) }
+                val names = remember(own) { countedKeys(own.map { "day:${it.title}" }) }
+                val from = remember(own) { own.runningFold(0) { n, d -> n + d.items.size } }
+                val heir = remember { Heir() }
+                LaunchedEffect(cards) { heir.handOver(cards) }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3), state = days, modifier = Modifier.fillMaxSize().onFocusChanged { heir.focus(it.hasFocus) }.ytFootFade { true },
+                    contentPadding = PaddingValues(top = 20.dp, bottom = 150.dp, start = inset, end = inset),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    own.forEachIndexed { d, day ->
+                        item(key = names[d], span = { GridItemSpan(maxLineSpan) }) {
+                            Text(day.title, style = YtType.rowTitle(16.sp).copy(color = Yt.Text), maxLines = 1, modifier = Modifier.padding(top = if (d == 0) 0.dp else 6.dp))
+                        }
+                        itemsIndexed(day.items, key = { i, _ -> cards[from[d] + i] }) { i, v ->
+                            val at = from[d] + i
+                            val m = if (at == 0) Modifier.focusRequester(firstRequester) else Modifier
+                            androidx.compose.runtime.CompositionLocalProvider(LocalYtAccountRow provides day.takeIf { it.list != null }, LocalYtPlaceRow provides day.title) {
+                                YtCard(v, onClick = { open(v, day, false) }, onFocused = { heir.held(cards[at], at); onFocused(v) }, modifier = if (at == heir.at) m.focusRequester(heir.spot) else m, fill = true)
+                            }
                         }
                     }
                 }
