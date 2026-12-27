@@ -643,7 +643,7 @@ jobs:
     needs: [plan, apk]
     if: needs.plan.outputs.health == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 58
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

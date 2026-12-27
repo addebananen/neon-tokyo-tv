@@ -538,7 +538,8 @@ stalls=$(grep -c "STALL" "$OUT/health-stalls.txt" || true)
 # is the emulator's; the speed critic, round 7: freezes in app code never failed)
 # (nor one where main stood in plain code but was hardly on a core: the machine was, not the code;
 # a wait of the app's own, on a lock, the disk or another process, still counts)
-stalls_code=$(awk '
+# (the freezes in $1, a log, that are the app's own)
+code_stalls() { awk '
   function out() { if (own && !draw && !starved) print head }
   /NeonHealth: STALL/ { if (head != "") out(); head = $0; n = 0; draw = 0; own = 0; starved = 0
     core = 100; if (match($0, /on a core [0-9]+/)) core = substr($0, RSTART + 10, RLENGTH - 10) + 0
@@ -553,7 +554,8 @@ stalls_code=$(awk '
     if (n == 1 && core < 35 && $0 !~ /Native Method|:-2|[.]wait\(|[.]park/) starved = 1
     if ($0 ~ /at com[.]lumera[.]|at androidx[.]compose[.]/) own = 1
   }
-  END { if (head != "") out() }' "$OUT/health-stalls.txt" 2>/dev/null | sed 's/.*NeonHealth: //')
+  END { if (head != "") out() }' "$1" 2>/dev/null | sed 's/.*NeonHealth: //'; }
+stalls_code=$(code_stalls "$OUT/health-stalls.txt")
 # Android's own dump of every thread at the first freezes, taken while the main thread was still
 # stuck (OsHealth asks for it with SIGQUIT): RenderThread and the glass's GL thread with native stacks
 dumped=$(adb logcat -d -s NeonHealth:W 2>/dev/null | grep -c "full thread dump asked" || true)
@@ -778,6 +780,101 @@ if [ -z "$LITE" ]; then
     else warn "no focus read on the page of many seasons (${y0:-none}, ${y1:-none})"; fi
   elif screen_has 'Shawshank'; then fail "a title asked for while another one's page was open: the old page stayed"
   else warn "the page of a series with many seasons never came up"; fi
+
+  # --- 4d. A key held down, and a guide the size of a real service's ---------------------------------
+  # Every step before this one taps. A thumb holds: along Home's rows, down the film app's and
+  # YouTube's, down a guide of 15,000 channels. What it lands on still has the focus, main never
+  # froze in the app's own code on the way, and the guide leaves the memory when it is asked to.
+  hold_keys() { # <code> <seconds> (HoldKey.java: the down, the repeats and the up, as a remote sends them)
+    if ! adb shell ls /data/local/tmp/holdkey.dex > /dev/null 2>&1; then
+      local sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" build tools plat
+      build=$(mktemp -d); tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1); plat=$(ls -d "$sdk"/platforms/android-* | sort -V | tail -1)
+      javac -nowarn --release 8 -cp "$plat/android.jar" -d "$build" "$(dirname "$0")/HoldKey.java" > /dev/null 2>&1 \
+        && "$tools/d8" --min-api 30 --lib "$plat/android.jar" --output "$build" "$build/HoldKey.class" > /dev/null 2>&1 \
+        && adb push "$build/classes.dex" /data/local/tmp/holdkey.dex > /dev/null || return 1
+    fi
+    adb shell CLASSPATH=/data/local/tmp/holdkey.dex app_process /system/bin HoldKey "$1" "$(($2 * 1000))" 2>&1 | tr -d '\r' | grep -q '^held key'
+  }
+  helds=0
+  held() { # <where, in words> <code> <seconds>
+    if ! hold_keys "$2" "$3"; then warn "no key could be held ($1)"; return; fi
+    helds=$((helds + 1)); sleep 2
+    local i dump=""
+    for i in 1 2 3; do
+      ui_dump /sdcard/ui.xml > /dev/null 2>&1; dump=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr -d '\r')
+      case "$dump" in *'focused="true"'*) return ;; esac
+      sleep 3
+    done
+    adb exec-out screencap -p > "$OUT/health-held-$(echo "$1" | tr -c 'a-zA-Z\n' '-').png"
+    case "$dump" in *"$PKG"*) fail "a key held down $1: nothing had the focus after it" ;; *) warn "the screen could not be read after a key held down $1" ;; esac
+  }
+  start_home > /dev/null; sleep 5; adb logcat -c 2>/dev/null || true
+  held "along Home" 22 4; held "back along Home" 21 4; held "down Home" 20 3; held "up Home" 19 3
+  start_home > /dev/null; sleep 3
+  adb shell am start -f 0x10008000 -n "$FILMS_ACT" > /dev/null 2>&1; sleep 9; films_in
+  wait_for "Continue\\|Popular\\|Trending\\|Top\\|Search" 30 || warn "the film app showed no rows for the held keys"
+  held "down the film app" 20 5; held "along a row of films" 22 6; held "up the film app" 19 5
+  start_home > /dev/null; sleep 3
+  adb shell am start -n "$YT_ACT" > /dev/null 2>&1; sleep 9
+  held "down YouTube" 20 5; held "along a row of videos" 22 5; held "up YouTube" 19 5
+  start_home > /dev/null; sleep 4
+  mkdir -p /tmp/bigguide
+  python3 - /tmp/bigguide <<'PY'
+import sys, time
+out, n = sys.argv[1], 15000
+groups = ["SE", "NO", "DK", "UK", "US", "DE", "FR", "ES", "IT", "NL", "PL", "TR", "GR", "PT", "Sport", "Film", "Kids", "News", "Music", "24-7"]
+now = int(time.time()) // 1800 * 1800
+t = lambda s: time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(s))
+with open(out + "/big.m3u", "w") as f:
+    f.write("#EXTM3U\n")
+    for i in range(n):
+        g = groups[i * len(groups) // n]
+        f.write('#EXTINF:-1 tvg-id="c%d" tvg-name="%s: Channel %d HD" group-title="%s",%s: Channel %d HD\nhttp://localhost:8095/none/%d.ts\n' % (i, g, i, g, g, i, i))
+words = ["Morning", "Evening", "Night", "Late", "World", "City", "Ocean", "Winter", "Neon", "Silent"]
+with open(out + "/big.xml", "w") as f:
+    f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
+    for i in range(n):
+        f.write('<channel id="c%d"><display-name>Channel %d HD</display-name></channel>\n' % (i, i))
+    for i in range(n):
+        at = now - 3600
+        for k in range(9):
+            f.write('<programme start="%s" stop="%s" channel="c%d"><title>%s %s %d</title><desc>A made-up programme, as long as the text a provider sends along with each of them usually is, more or less.</desc></programme>\n' % (t(at), t(at + 3600), i, words[(i + k) % 10], words[(i * 3 + k) % 10], k))
+            at += 3600
+    f.write("</tv>\n")
+PY
+  (cd /tmp/bigguide && exec python3 -m http.server 8095 --bind 127.0.0.1) > /dev/null 2>&1 &
+  BIG_SRV=$!
+  trap 'kill $ANR_WATCH ${FILM_SRV:-} $BIG_SRV 2>/dev/null' EXIT
+  adb reverse tcp:8095 tcp:8095 > /dev/null
+  sample beforeguide
+  adb shell am start -n "$FILMS_ACT" --es nt_iptv "http://localhost:8095/big.m3u" --es nt_epg "http://localhost:8095/big.xml" > /dev/null 2>&1
+  for _ in $(seq 1 90); do adb logcat -d -s LiveTv:I 2>/dev/null | grep -q "Guide for " && break; sleep 2; done
+  big_read=$(adb logcat -d -s LiveTv:I LiveTv:W 2>/dev/null | tr -d '\r' | grep -E "channels in|Guide for|could not" | sed 's/.*LiveTv *: //' | paste -sd ';' | sed 's/;/ · /g')
+  if ! echo "$big_read" | grep -q "Guide for"; then fail "a guide of 15,000 channels never came in (${big_read:-nothing said})"
+  else
+    sleep 8
+    sample bigguide
+    held "down a guide of 15,000 channels" 20 8
+    adb exec-out screencap -p > "$OUT/health-big-guide.png"
+    held "up that guide" 19 4
+    start_home > /dev/null; sleep 4
+    # (half an hour behind Home, or as here the box short of memory: the guide goes)
+    adb shell am send-trim-memory "$PKG" RUNNING_CRITICAL > /dev/null 2>&1; sleep 4
+    gone=$(adb logcat -d -s LiveTv:I 2>/dev/null | grep -c "guide let go" || true)
+    sample guidegone
+    j() { field java "$(grep "^sample $1 " "$OUT/health-samples.txt" | tail -n 1)"; }
+    big_mb="Java $(( $(j beforeguide || echo 0) / 1024 )) MB before, $(( $(j bigguide || echo 0) / 1024 )) with it, $(( $(j guidegone || echo 0) / 1024 )) after"
+    if [ "${gone:-0}" -eq 0 ]; then warn "the guide was not let go of when the box ran short of memory ($big_mb)"
+    elif [ $(( ($(j guidegone) - $(j beforeguide)) / 1024 )) -gt 45 ]; then fail "a guide let go of stayed in memory: $big_mb"; fi
+  fi
+  kill "$BIG_SRV" 2>/dev/null
+  adb logcat -d -s NeonHealth:W 2>/dev/null | tr -d '\r' | grep -A200 "STALL" > "$OUT/health-held-stalls.txt" || true
+  held_code=$(code_stalls "$OUT/health-held-stalls.txt")
+  [ -n "$held_code" ] && fail "the main thread froze in the app's own code with a key held or the big guide: $(echo "$held_code" | head -n 3 | tr '\n' ' ')(where: health-held-stalls.txt)"
+  held_crash=$(adb logcat -d -b crash 2>/dev/null | grep -c "Process: $PKG," || true)
+  [ "${held_crash:-0}" -gt 0 ] && fail "the OS app crashed with a key held or the big guide: $(adb logcat -d -b crash 2>/dev/null | tr -d '\r' | grep -A3 "Process: $PKG," | head -4 | tr '\n' ' ')"
+  held_note="$helds holds; big guide: ${big_read:-none}; ${big_mb:-not measured}; freezes: $(grep -c STALL "$OUT/health-held-stalls.txt" || true) ($(echo "$held_code" | grep -c .) in app code)"
+  echo "held keys: $held_note"
 fi
 
 # --- 5. The summary ----------------------------------------------------------------------------------
@@ -900,6 +997,7 @@ md "- Half size, stretched: $tide_note"
 md ""
 md "## Problems"
 md ""
+[ -z "$LITE" ] && md "- Keys held down and a guide of 15,000 channels: ${held_note:-not run}"
 md "- Uncaught exceptions thrown by the probe (a thread's, a coroutine's on main and on IO, a queue's, a focus asked of nothing): ${lived_note:-not run}"
 md "- Focus asked of what isn't on the screen, in the walk: $(grep -c "focus asked of what isn't on the screen" "$OUT/health-log.txt" || true) place(s) $(grep -o "isn't on the screen, at .*" "$OUT/health-log.txt" | sed 's/.*at com.lumera.app.//' | sort -u | head -8 | tr '\n' ' ')"
 md "- Crashes of the OS app: $crashes · exceptions caught instead of a crash: ${caught:-0} · ANRs of the OS app: ${anrs_app:-0} (in its own code: $(echo "${anrs_code:-}" | grep -c .), waiting on the emulator's draw or idle: ${anrs_draw:-0}; all ANRs: ${anrs_all:-0}, dialogs answered: ${anrs:-0}) · main-thread freezes (> 5 s on the emulator): $stalls${stall_kinds:+ (RenderThread in the dumps: $stall_kinds)} · StrictMode kinds: $kinds"
