@@ -140,14 +140,15 @@ internal object JamWidgets {
         // Today's card show the level)
         if (ch != null) {
             // (the chord the tile's live news: large, its key beside it, round 11)
+            // (the chord first, then its key, as the panel, Today's card and the corner card say it, round 14)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
+                ChordName(ch, 26.sp, c, ink = c, glow = false, tight = true)
                 JamSong.key?.let { k ->
                     // (the same words as the panel and Today's card: "Key C major", never a bare
                     // "C major" that reads as the chord's full name)
-                    androidx.compose.foundation.text.BasicText("Key ${k.name}", maxLines = 1, style = androidx.compose.ui.text.TextStyle(color = c.copy(alpha = 0.7f), fontSize = 10.sp, fontFamily = Body))
                     Spacer(Modifier.width(8.dp))
+                    androidx.compose.foundation.text.BasicText("Key ${k.name}", maxLines = 1, style = androidx.compose.ui.text.TextStyle(color = c.copy(alpha = 0.7f), fontSize = 10.sp, fontFamily = Body))
                 }
-                ChordName(ch, 26.sp, c, ink = c, glow = false, tight = true)
             }
         }
     }

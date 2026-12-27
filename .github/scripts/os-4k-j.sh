@@ -153,6 +153,8 @@ p0=$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")
 jam --es page main --ei focus 3
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s JamPanel:I | grep -c "drawn pedal")" -gt "$p0" ] && break; sleep 0.5; done
 sleep 2; glass_caught_up 20 > /dev/null || true
+# (run 822 caught the plate still on Fuzz with focus on Comp: a longer settle, as for Fuzz)
+sleep 8
 j_shot jam-panel-pedals
 j_page Amp --es page amp --ei focus 1
 j_shot jam-panel-amp
