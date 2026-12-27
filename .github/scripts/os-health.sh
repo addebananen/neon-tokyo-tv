@@ -52,6 +52,12 @@ wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sl
 hlog() { adb logcat -d -s NeonHealth:I 2>/dev/null | tr -d '\r'; }
 resumed() { adb shell dumpsys activity activities 2>/dev/null | grep -m 1 -E 'mResumedActivity|ResumedActivity:' | tr -d '\r'; }
 overlay() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" > /dev/null 2>&1; }
+# Whose the remote's 5 is over what is in front: the box's shortcut, or the screen's own
+# (adb's own keys skip the service's filter, so a number pressed here always reached the screen)
+number_key() {
+  adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show digit --es key 5 > /dev/null 2>&1; sleep 1.5
+  adb logcat -d -s NeonOverlay:I 2>/dev/null | tr -d '\r' | grep "number key 5" | tail -n 1 | sed 's/.*number key 5: //'
+}
 
 # The app's own numbers: a sample line (memory after two GCs, threads, files, activities, leaks)
 sample() {
@@ -413,6 +419,8 @@ cycle() {
 for i in $(seq 1 "$CYCLES"); do
   cycle
   sample "round$i"
+  # (what the megabytes that come between these two rounds are: 13 of them had no name, round 24)
+  case "$i" in 2|"$CYCLES") maps "round$i" ;; esac
   echo "round$i $(codecs)" >> "$OUT/health-codecs.txt"
   leak_heap "round$i"
   # Halfway: every screen rebuilt (a font-size change), so a screen something still holds stays
@@ -703,7 +711,14 @@ if [ -z "$LITE" ]; then
     else
       # (Play for a film left behind Home, from the Control Center, a phone or the remote: its screen
       # comes back with it. It was heard with no picture until the speed critic's round 20)
-      sleep 4; start_home > /dev/null; sleep 4
+      sleep 4
+      five=$(number_key); [ "$five" = "the screen's own" ] || fail "5 on the remote never reaches a film that plays (${five:-nothing said})"
+      start_home > /dev/null; sleep 4
+      five=$(number_key); [ "$five" = "the screen's own" ] && fail "a film left behind Home kept the number keys from the box"
+      # (a film left behind Home took Home's calm pace for held arrows with it, for as long as the
+      # app lived: the speed critic, round 24)
+      pace=$(adb logcat -d -s NeonKeys:I 2>/dev/null | tr -d '\r' | grep "held arrows" | tail -n 1 | sed 's/.*held arrows: //')
+      [ "$pace" = paced ] || fail "a film left behind Home kept the held arrows' pace from Home (${pace:-nothing said})"
       adb logcat -c 2>/dev/null || true
       # (sent by the app itself, as the phone's remote sends it: `cmd media_session dispatch` got as
       # far as Android's session service and never to the film, run 796)
@@ -857,6 +872,27 @@ PY
     held "down a guide of 15,000 channels" 20 8
     adb exec-out screencap -p > "$OUT/health-big-guide.png"
     held "up that guide" 19 4
+    # Down held in a channel goes past the others: each of them was asked of the provider and
+    # dropped again, 8 a second (the speed critic, round 24). Now the one it stops at is
+    key DPAD_CENTER; sleep 4
+    tuned() { adb logcat -d -s LiveTvPlayer:I 2>/dev/null | grep -c "tuned to"; }
+    t0=$(tuned)
+    if [ "$t0" -eq 0 ]; then warn "OK in the big guide opened no channel: holding Down in one was not tried"
+    else
+      five=$(number_key); [ "$five" = "the screen's own" ] || fail "5 on the remote never reaches Live TV (${five:-nothing said})"
+      if hold_keys 20 4; then
+        helds=$((helds + 1)); sleep 2; zapped=$(( $(tuned) - t0 ))
+        if [ "$zapped" -eq 0 ]; then fail "Down held for 4 s in a channel changed no channel"
+        # (one as it goes down, one where it stops; a few more where the emulator itself paused)
+        elif [ "$zapped" -gt 8 ]; then fail "Down held for 4 s in a channel asked for $zapped channels on the way"
+        else echo "Down held for 4 s in a channel: $zapped asked for"; fi
+        zap_note=", held in a channel: $zapped asked for"
+      fi
+      # (one press is one channel, at once)
+      t0=$(tuned); key DPAD_DOWN; sleep 3
+      [ "$(tuned)" -gt "$t0" ] || fail "one press of Down in a channel, after a held one, changed nothing"
+    fi
+    key BACK; sleep 2
     start_home > /dev/null; sleep 4
     # (half an hour behind Home, or as here the box short of memory: the guide goes)
     adb shell am send-trim-memory "$PKG" RUNNING_CRITICAL > /dev/null 2>&1; sleep 4
@@ -873,7 +909,7 @@ PY
   [ -n "$held_code" ] && fail "the main thread froze in the app's own code with a key held or the big guide: $(echo "$held_code" | head -n 3 | tr '\n' ' ')(where: health-held-stalls.txt)"
   held_crash=$(adb logcat -d -b crash 2>/dev/null | grep -c "Process: $PKG," || true)
   [ "${held_crash:-0}" -gt 0 ] && fail "the OS app crashed with a key held or the big guide: $(adb logcat -d -b crash 2>/dev/null | tr -d '\r' | grep -A3 "Process: $PKG," | head -4 | tr '\n' ' ')"
-  held_note="$helds holds; big guide: ${big_read:-none}; ${big_mb:-not measured}; freezes: $(grep -c STALL "$OUT/health-held-stalls.txt" || true) ($(echo "$held_code" | grep -c .) in app code)"
+  held_note="$helds holds; big guide: ${big_read:-none}${zap_note:-}; ${big_mb:-not measured}; freezes: $(grep -c STALL "$OUT/health-held-stalls.txt" || true) ($(echo "$held_code" | grep -c .) in app code)"
   echo "held keys: $held_note"
 fi
 

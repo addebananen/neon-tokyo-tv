@@ -32,7 +32,9 @@ internal object DojoSound {
     private val piano = java.util.concurrent.ConcurrentHashMap<Int, DojoMixer.Clip>()
     private val main = Handler(Looper.getMainLooper())
     private const val TOKEN = "dojo-play"
-    @Volatile private var loaded = false
+    /** Every sound is decoded: a question can be heard. */
+    @Volatile var loaded = false
+        private set
     @Volatile private var loader: Thread? = null
 
     /** Decodes the sounds once (on their own thread: a second or two) and starts the mixer. */

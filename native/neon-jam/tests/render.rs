@@ -502,3 +502,25 @@ fn a_plucks_note_is_read_from_its_onset_however_late_it_is_asked() {
         }
     }
 }
+
+/// The echo and the room off, silence, on again: nothing of what they held is played (the speed
+/// critic, round 24: the last note before it was switched off came back, minutes later).
+#[test]
+fn an_echo_switched_on_again_is_empty() {
+    for (on, mix) in [(p::DELAY_ON, p::DELAY_MIX), (p::REVERB_ON, p::REVERB_MIX)] {
+        let mut run = Run::new();
+        run.set(p::GATE_ON, 0.0);
+        run.set(on, 1.0);
+        run.set(mix, 0.8);
+        let note = |i: usize| (i as f32 * 110.0 * std::f32::consts::TAU / SR).sin() * 0.3;
+        run.render(1.5, Some(&note));
+        run.set(on, 0.0);
+        run.render(0.5, Some(&note));
+        // (quiet long enough for the amp itself to be still)
+        run.render(3.0, Some(&|_| 0.0));
+        run.set(on, 1.0);
+        let at = run.render(1.5, Some(&|_| 0.0));
+        let was = run.peak(at);
+        assert!(was < db_to_gain(-70.0), "the old tail came back at {:.1} dB", gain_to_db(was));
+    }
+}

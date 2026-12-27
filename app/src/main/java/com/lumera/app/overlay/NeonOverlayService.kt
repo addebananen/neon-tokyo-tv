@@ -256,6 +256,15 @@ class NeonOverlayService : AccessibilityService() {
                         control?.onKey(KeyEvent(t, t + 60, KeyEvent.ACTION_UP, code, 0))
                     }
                 }
+                // And whose a number key is over what is in front (`--es key 5`), for the CI: its keys
+                // skip this filter, so the film's and Live TV's own were dead on the box only
+                "digit" -> if (com.lumera.app.os.NeonOs.active) {
+                    val n = intent.getStringExtra("key")?.toIntOrNull()?.coerceIn(0, 9) ?: 5
+                    keyHandler.post {
+                        val ours = digitIsOursNow(KeyEvent.KEYCODE_0 + n)
+                        Log.i(TAG, "number key $n: ${if (ours) "the box's shortcut" else if (OwnDigits.wanted) "the screen's own" else "typed"}")
+                    }
+                }
                 // The bar's R1, for the CI: the volume a step up, said in the bar
                 "gamebar:vol" -> gameBar?.takeIf { it.isOpen }?.key(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_R1))
                 // The bar's R2 over a classic game, for the CI: the game saved where it is
@@ -590,7 +599,7 @@ class NeonOverlayService : AccessibilityService() {
     /**
      * The number keys are shortcuts over any app (1 sound, 2 equalizer...), except where they pick
      * a channel (the TV's tuner and IPTV apps, unless a console Neon Home started is what shows
-     * there) and while a text field has the focus.
+     * there), in our own screens that use them ([OwnDigits]) and while a text field has the focus.
      */
     private fun digitIsOurs(event: KeyEvent): Boolean {
         val code = event.keyCode
@@ -608,6 +617,8 @@ class NeonOverlayService : AccessibilityService() {
         if (!OverlayPrefs.numberKeys(this)) return false
         val front = foreground
         if (front != null && front in Shortcuts.CHANNEL_APPS) return ConsoleSession.last?.tvApp == front
+        // (the box's own Live TV, films and Bass Dojo use them: OwnDigits)
+        if (com.lumera.app.os.NeonOs.active && front == packageName && control?.engaged != true && OwnDigits.wanted) return false
         // Typing digits (a PIN, a Wi-Fi password, a number in a search) keeps them: a field has the focus
         if (if (com.lumera.app.os.NeonOs.active) fieldFocusedWithin(FIELD_ASK_MS) != false else focusedField() != null) return false
         return true

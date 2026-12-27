@@ -740,21 +740,13 @@ fun LiveTvScreen(
                     val heroNow = osGuide && list.isNotEmpty()
                     SideEffect { guideHeroShown = heroNow }
                     if (osGuide && list.isNotEmpty()) {
-                        val hero = guideFocus?.takeIf { c -> list.any { it.id == c.id } } ?: list.first()
                         Spacer(Modifier.height(6.dp))
-                        // what is on, and beside it the channel in focus live and silent once the
-                        // focus rests on it (only while the rows have the focus and nothing plays)
-                        Row(verticalAlignment = Alignment.Top) {
-                            // (a reminder that is due no longer takes the hero's room: it is a
-                            // line at the head's far end, so the story and "Next …" stay whole,
-                            // critic film round 25)
-                            OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = guideShift)
-                            Spacer(Modifier.width(20.dp))
-                            val previewActive = folded && playing == null && !multiOpen && guideFocus != null
-                            // (into the groups, a menu over it, multiview: the sound is let go for good)
-                            LaunchedEffect(previewActive) { if (!previewActive && playing == null) playedOn = null }
-                            OsGuidePreview(hero, active = previewActive, warm = hero.id == playedOn)
-                        }
+                        OsGuideHead(
+                            { guideFocus }, list, guide, now, guideShift,
+                            quiet = folded && playing == null && !multiOpen,
+                            playedOn = playedOn,
+                            onLeft = { if (playing == null) playedOn = null }
+                        )
                         OsGuideRuler(now, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), shift = guideShift)
                     } else if (!saidBelow) Text(
                         when {
@@ -1721,6 +1713,37 @@ internal fun Modifier.okPress(onClick: () -> Unit, onHold: (() -> Unit)?): Modif
             }
             else -> false
         }
+    }
+}
+
+/**
+ * The guide's head: what is on, and beside it the channel in focus live and silent once the focus
+ * rests on it (only while the rows have the focus and nothing plays: [quiet]). [focus] is read in
+ * here and nowhere above: read by the whole screen, every step through the rows composed all of it
+ * anew, groups, rows and menus (the speed critic, round 24).
+ */
+@Composable
+private fun OsGuideHead(
+    focus: () -> IptvChannel?,
+    list: List<IptvChannel>,
+    guide: Map<String, List<Programme>>,
+    now: Long,
+    shift: Long,
+    quiet: Boolean,
+    playedOn: String?,
+    onLeft: () -> Unit
+) {
+    val at = focus()
+    val hero = remember(at, list) { at?.takeIf { c -> list.any { it.id == c.id } } ?: list.first() }
+    Row(verticalAlignment = Alignment.Top) {
+        // (a reminder that is due no longer takes the hero's room: it is a line at the head's far
+        // end, so the story and "Next …" stay whole, critic film round 25)
+        OsGuideHero(hero, guide[hero.epgId], now, Modifier.weight(1f), shift = shift)
+        Spacer(Modifier.width(20.dp))
+        val previewActive = quiet && at != null
+        // (into the groups, a menu over it, multiview: the sound is let go for good)
+        LaunchedEffect(previewActive) { if (!previewActive) onLeft() }
+        OsGuidePreview(hero, active = previewActive, warm = hero.id == playedOn)
     }
 }
 

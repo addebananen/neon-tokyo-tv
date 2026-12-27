@@ -556,6 +556,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     fun onKey(event: KeyEvent): Boolean? {
         val code = event.keyCode
         val action = event.action
+        // (pressed anew: the release of the last one never came, a remote that went to sleep holding it)
+        if (swallowUp == code && action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) swallowUp = -1
         if (swallowUp == code) {
             if (action == KeyEvent.ACTION_UP) swallowUp = -1
             return true
@@ -839,7 +841,13 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             KeyEvent.KEYCODE_DPAD_RIGHT -> Direction.Right
             else -> null
         }
-        if (dir != null) return move(dir)
+        if (dir != null) {
+            move(dir)
+            // (Left put the panel away: the rest of that press is not the app's under it, where a
+            // Left still held wound the film back, the speed critic, round 24)
+            if (!isOpen && NeonOs.active) swallowUp = code
+            return
+        }
         if (repeat > 0) return
         when (code) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> select()
@@ -1295,8 +1303,64 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             val now = SystemClock.elapsedRealtime()
             val to = (demo.positionNow(now) + ms).coerceIn(0L, demo.duration.coerceAtLeast(0L))
             setTrack(demo.copy(position = to, positionAt = now).also { demoTrack = it })
-        } else nowPlaying?.seekBy(ms)
+        } else {
+            // (the line moves with every step, and the app is asked once, when the steps rest: a
+            // held key asked twenty times a second, each time from the place the app last told,
+            // so it crept or leapt and a streamed song loaded at every step, the speed critic,
+            // round 24)
+            val track = model.track
+            val step = SystemClock.uptimeMillis()
+            if (track == null || track.position < 0 || !NowRules.seeks(track.actions)) nowPlaying?.seekBy(ms)
+            else {
+                if (step - seekStepAt < SEEK_PACE_MS) return
+                seekStepAt = step
+                val now = SystemClock.elapsedRealtime()
+                val from = seekTo.takeIf { it >= 0 } ?: track.positionNow(now)
+                seekTo = (from + ms).coerceIn(0L, track.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
+                seekSent = false
+                setTrack(track)
+                handler.removeCallbacks(seekSend)
+                handler.removeCallbacks(seekOver)
+                handler.postDelayed(seekSend, SEEK_REST_MS)
+            }
+        }
         sounds?.move()
+    }
+
+    /** Neon Tokyo OS: where the time line is being moved to, -1 while it isn't. */
+    private var seekTo = -1L
+    private var seekStepAt = 0L
+    /** The app has been asked to go there, and has not said yet that it has. */
+    private var seekSent = false
+    private val seekSend = Runnable { sendSeek() }
+    private val seekOver = Runnable {
+        seekTo = -1L
+        if (demoTrack == null && isOpen) setTrack(nowPlaying?.track?.value)
+    }
+
+    private fun sendSeek() {
+        handler.removeCallbacks(seekSend)
+        if (seekTo < 0 || seekSent) return
+        seekSent = true
+        Log.i(TAG, "now playing: seek to ${seekTo / 1000} s")
+        nowPlaying?.seekTo(seekTo)
+        // (an app that never tells where it went: its own word again after this)
+        handler.postDelayed(seekOver, SEEK_TOLD_MS)
+    }
+
+    /** [track] as it is shown: at the place it is being moved to until its app is there. */
+    private fun moving(track: com.lumera.app.launcher.Track?): com.lumera.app.launcher.Track? {
+        if (seekTo < 0) return track
+        // (another title, or gone: what was being moved is not there any more)
+        val was = model.track
+        val other = track == null || (was != null && (was.title != track.title || was.packageName != track.packageName))
+        if (other || (seekSent && kotlin.math.abs(track!!.positionNow() - seekTo) < SEEK_THERE_MS)) {
+            handler.removeCallbacks(seekSend)
+            handler.removeCallbacks(seekOver)
+            seekTo = -1L
+            return track
+        }
+        return track!!.copy(position = seekTo, positionAt = SystemClock.elapsedRealtime())
     }
 
     /** OK on the Now Playing page: the button in focus does what it says. */
@@ -1347,7 +1411,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     /** What plays changed (or stopped): Now Playing follows, and the focus never stays on a tile that left. */
-    private fun setTrack(track: com.lumera.app.launcher.Track?) {
+    private fun setTrack(told: com.lumera.app.launcher.Track?) {
+        val track = moving(told)
         model.track = track
         CcLayout.playing = track != null
         if (track == null) {
@@ -1603,11 +1668,24 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         NeonEq.onChange = null
         bluetooth?.stop()
         bluetooth = null
+        // (closed in the middle of moving the time line: it goes where it was let go)
+        if (seekTo >= 0) {
+            sendSeek()
+            handler.removeCallbacks(seekOver)
+            seekTo = -1L
+        }
         nowPlaying?.stop()
     }
 
     companion object {
         private const val TAG = "ControlCenter"
+        /** A held arrow's pace along what plays: ten steps of 10 s a second. */
+        private const val SEEK_PACE_MS = 95L
+        /** How long the time line rests before the app is asked to go there. */
+        private const val SEEK_REST_MS = 320L
+        /** How long the app has to say it is there, and how close to it counts. */
+        private const val SEEK_TOLD_MS = 2_500L
+        private const val SEEK_THERE_MS = 3_000L
         /** Left open and forgotten, it goes by itself. */
         private const val IDLE_MS = 45_000L
         private const val GEAR_TWICE_MS = 600L

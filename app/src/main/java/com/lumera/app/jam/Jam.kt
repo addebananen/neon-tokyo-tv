@@ -222,6 +222,9 @@ internal object Jam {
     private var startToken = 0
     /** A lost stream is being opened again (the service and the "Live" stay). */
     private var recovering = false
+    /** How many times a sound card's stream was opened: another count, another clock (Bass Dojo's grooves). */
+    @Volatile var runs = 0
+        private set
 
     // ---------------------------------------------------------------- start and stop
 
@@ -299,6 +302,7 @@ internal object Jam {
                     return@post
                 }
                 live = true
+                runs++
                 simulated = false
                 playedAt = SystemClock.uptimeMillis()
                 // the card's own inputs (a shared stream always opens two, even on a mono adapter)

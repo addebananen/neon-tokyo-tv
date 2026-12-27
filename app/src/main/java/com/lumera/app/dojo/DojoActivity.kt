@@ -99,10 +99,15 @@ class DojoActivity : ComponentActivity() {
         super.onResume()
         Jam.watching++
         DojoProgress.init(this)
+        // (1 to 9 and 0 pick the bass's sound here, not the box's shortcuts)
+        com.lumera.app.overlay.OwnDigits.take(digits)
     }
+
+    private val digits: () -> Boolean = { true }
 
     override fun onPause() {
         super.onPause()
+        com.lumera.app.overlay.OwnDigits.let(digits)
         Jam.watching = (Jam.watching - 1).coerceAtLeast(0)
         // a lesson stops where it is (its click too) when the Dojo is left
         (DojoNav.screen as? DojoNav.Screen.Play)?.lesson?.let { if (!it.done) { it.stop(); DojoNav.screen = DojoNav.Screen.Levels(it.skill) } }
@@ -201,6 +206,10 @@ class DojoActivity : ComponentActivity() {
     /** Whether the lessons play themselves: no sound card live. Starts the engine's own clock then. */
     private fun demoInput(): Boolean {
         // a sound card in (its engine may still be starting): the bass plays the lessons
+        // (and is started for them where it had stopped: after its half hour's rest a groove
+        // waited for a bass that nobody started, the speed critic, round 24)
+        // (not without leave to hear it: the question would close the lesson it is asked for)
+        if (Jam.cardIn && !Jam.live && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) Jam.start(this, "a lesson")
         if (Jam.cardIn || (Jam.live && !Jam.simulated)) return false
         // (the demo bass plays the notes the lesson asks: the test source on queued notes)
         Jam.startSim(this, 3)

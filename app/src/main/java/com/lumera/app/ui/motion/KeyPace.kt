@@ -67,10 +67,22 @@ object Glide {
     fun stiffness(): Float = if (KeyPace.held()) HELD else PRESS
 }
 
-/** Lets every key repeat through while this is on screen (the players' scrubbing counts on them). */
+/**
+ * Lets every key repeat through while this is on screen (the players' scrubbing counts on them).
+ * Neon Tokyo OS: only while it is the screen in front. A film or a video left with Home stays
+ * composed behind it for as long as the app lives, and Home, one process with it, lost its pace
+ * for held keys until then (the speed critic, round 24).
+ */
 @androidx.compose.runtime.Composable
 fun FreeKeys() {
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    if (com.lumera.app.os.NeonOs.active) androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        KeyPace.freeFor++
+        android.util.Log.i("NeonKeys", "held arrows: every repeat (${KeyPace.freeFor})")
+        onPauseOrDispose {
+            KeyPace.freeFor--
+            android.util.Log.i("NeonKeys", if (KeyPace.freeFor > 0) "held arrows: every repeat (${KeyPace.freeFor})" else "held arrows: paced")
+        }
+    } else androidx.compose.runtime.DisposableEffect(Unit) {
         KeyPace.freeFor++
         onDispose { KeyPace.freeFor-- }
     }

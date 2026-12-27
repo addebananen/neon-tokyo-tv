@@ -39,6 +39,9 @@ pub struct Rig {
     delay_fb: f32,
     reverb: Reverb,
     reverb_wet: Smooth,
+    /// The echo and the room hold sound from while they were on.
+    delay_rang: bool,
+    reverb_rang: bool,
     vol: Smooth,
     last_gen: u32,
 }
@@ -79,6 +82,8 @@ impl Rig {
             delay_fb: 0.3,
             reverb: Reverb::new(sr),
             reverb_wet: Smooth::new(0.0, sr, 20.0),
+            delay_rang: false,
+            reverb_rang: false,
             vol: Smooth::new(1.0, sr, 30.0),
             last_gen: 0,
         }
@@ -210,15 +215,24 @@ impl Rig {
         }
         let dw = self.delay_wet.tick();
         if dw > 1e-4 || self.delay_wet.target() > 0.0 {
+            self.delay_rang = true;
             let (el, er) = self.delay.run(l, r, self.delay_ms, self.delay_fb);
             l += el * dw;
             r += er * dw;
+        } else if self.delay_rang {
+            // (off now: what it still held was played when it came on again, minutes later)
+            self.delay_rang = false;
+            self.delay.reset();
         }
         let rw = self.reverb_wet.tick();
         if rw > 1e-4 || self.reverb_wet.target() > 0.0 {
+            self.reverb_rang = true;
             let (vl, vr) = self.reverb.run(l, r);
             l += vl * rw;
             r += vr * rw;
+        } else if self.reverb_rang {
+            self.reverb_rang = false;
+            self.reverb.reset();
         }
         let v = self.vol.tick() * sw;
         (l * v, r * v)

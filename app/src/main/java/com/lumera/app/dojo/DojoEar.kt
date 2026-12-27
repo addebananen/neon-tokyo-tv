@@ -42,7 +42,9 @@ internal class DojoEar {
 
     /** Starts listening from now (what came before is not this question's). */
     fun reset() {
-        cursor[0] = -1
+        // (past every start kept: from the first of them, only 64 were taken here, and the rest
+        // came as the lesson's own first notes, long before any beat: the speed critic, round 24)
+        cursor[0] = Long.MAX_VALUE
         if (Jam.live) Jam.onsets(cursor, frames, dbs)
         plucks.clear()
         while (Jam.pluckTake() != null) { /* an earlier ear's answers */ }

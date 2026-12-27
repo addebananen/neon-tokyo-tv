@@ -25,6 +25,15 @@ class NowRulesTest {
     }
 
     @Test
+    fun `the time line is moved to a place only where the app takes one`() {
+        assertEquals(true, NowRules.seeks(seeks))
+        assertEquals(true, NowRules.seeks(0L))
+        // (rewind and fast forward alone: a step at a time)
+        assertEquals(false, NowRules.seeks(8L or 64L or 512L))
+        assertEquals(true, NowRules.scrubs(8L or 64L, 200_000L))
+    }
+
+    @Test
     fun `the page opens on play and the focus walks the buttons then the rows`() {
         val keys = NowRules.keys(skips, 200_000L)
         assertEquals(listOf(NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next, NowRules.Key.Open, NowRules.Key.Sound), keys)

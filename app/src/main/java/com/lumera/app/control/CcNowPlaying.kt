@@ -155,6 +155,9 @@ object NowRules {
     fun scrubs(actions: Long, duration: Long): Boolean =
         duration > 0 && (actions == 0L || actions and SEEKS != 0L)
 
+    /** The app can be asked for a place in it (or says nothing of what it lets), not only for a step. */
+    fun seeks(actions: Long): Boolean = actions == 0L || actions and PLAYBACK_SEEK_TO != 0L
+
     /** Where the focus lands as the page opens: on play/pause. */
     fun first(keys: List<Key>): Int = keys.indexOf(Key.Play).coerceAtLeast(0)
 

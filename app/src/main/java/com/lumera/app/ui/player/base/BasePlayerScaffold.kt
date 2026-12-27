@@ -260,6 +260,9 @@ fun BasePlayerScaffold(
     val uiState by remember(liveUiState) {
         derivedStateOf(structuralEqualityPolicy()) { liveUiState.value.copy(positionMs = 0L, bufferedPositionMs = 0L) }
     }
+    // Neon Tokyo OS: 1 to 9 and 0 jump through the film (not a trailer, a live line or the film
+    // in the corner, where they stay the box's shortcuts)
+    if (com.lumera.app.os.NeonOs.active) com.lumera.app.overlay.KeepDigits { !isTrailer && liveUiState.value.durationMs > 0L && !com.lumera.app.ui.player.os.OsMini.on }
     val sources by playbackController.sourceOptions.collectAsState()
     val audioTracks by playbackController.audioTracks.collectAsState()
     val subtitleTracks by playbackController.subtitleTracks.collectAsState()

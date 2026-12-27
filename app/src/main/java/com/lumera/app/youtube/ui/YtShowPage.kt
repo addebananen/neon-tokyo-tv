@@ -48,10 +48,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import com.lumera.app.ui.motion.Glide
 import com.lumera.app.youtube.LocalResume
@@ -96,6 +98,14 @@ internal fun YtShowScreen(
     // (a show of several seasons a season at a time, from the one it is at: function critic round 46)
     val seasons = remember(whole) { whole.items.mapNotNull { v -> YtSeries.of(v.title)?.season?.takeIf { it > 0 } }.distinct().sorted() }
     var picked by remember(show.id) { mutableStateOf<Int?>(null) }
+    // (the season in focus is shown once the focus rests on it: a held arrow filled the page with
+    // every season it went past, the speed critic, round 24)
+    var resting by remember(show.id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(resting) {
+        if (resting == null || resting == picked) return@LaunchedEffect
+        delay(180)
+        picked = resting
+    }
     val season = if (seasons.size < 2) null else picked?.takeIf { it in seasons } ?: (on ?: whole.items.firstOrNull())?.let { YtSeries.of(it.title)?.season }?.takeIf { it in seasons } ?: seasons.first()
     val row = remember(whole, season) { if (season == null) whole else whole.copy(items = whole.items.filter { v -> YtSeries.of(v.title)?.season.let { it == season || (it == 0 && season == seasons.first()) } }) }
     val items = row.items
@@ -132,7 +142,12 @@ internal fun YtShowScreen(
                 ArtistHero("https://i.ytimg.com/vi/${face.id}/$size.jpg", what = "show", onFail = { step++ }, behind = true) { fold * heroUp }
             }
         }
-        Column(Modifier.fillMaxSize().padding(top = 44.dp - 20.dp * fold)) {
+        // (read as it is laid out: read as it is composed, the page was made anew with every frame of it)
+        Column(Modifier.fillMaxSize().layout { m, c ->
+            val top = (44.dp - 20.dp * fold).roundToPx()
+            val p = m.measure(c.offset(vertical = -top))
+            layout(p.width, p.height + top) { p.place(0, top) }
+        }) {
                 val word = whole.items.firstOrNull()?.let { YtSeries.allWord(it.title).removePrefix("All ") } ?: "episodes"
                 val seen = whole.items.count { it.watchedPercent >= 95 }
                 val facts = listOfNotNull(
@@ -166,11 +181,13 @@ internal fun YtShowScreen(
                 val spots = remember(seasons) { seasons.associateWith { FocusRequester() } }
                 Row(
                     // (as many as there are, scrolled along: past eight they had no room)
-                    Modifier.focusProperties { enter = { spots[season] ?: FocusRequester.Default } }.focusGroup()
+                    // (left before it came to rest: the season shown stays, never swapped under the card in focus)
+                    Modifier.onFocusChanged { if (!it.hasFocus) resting = picked }
+                        .focusProperties { enter = { spots[season] ?: FocusRequester.Default } }.focusGroup()
                         .horizontalScroll(rememberScrollState()).padding(start = YtPageGutter, end = YtPageGutter, top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    seasons.forEach { n -> TextChip("Season $n", lit = n == season, chosen = n == season, modifier = Modifier.focusRequester(spots.getValue(n)).onFocusChanged { if (it.isFocused) picked = n }) { picked = n } }
+                    seasons.forEach { n -> TextChip("Season $n", lit = n == season, chosen = n == season, modifier = Modifier.focusRequester(spots.getValue(n)).onFocusChanged { if (it.isFocused) resting = n }) { resting = n; picked = n } }
                 }
             }
             CompositionLocalProvider(LocalYtTitleAs provides titleAs, LocalYtOwnChannel provides channel.ifEmpty { null }) {

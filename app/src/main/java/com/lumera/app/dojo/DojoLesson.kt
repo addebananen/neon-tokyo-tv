@@ -229,7 +229,9 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     override fun tick(onsets: List<Onset>, notes: List<Heard>) {
         val now = SystemClock.uptimeMillis()
         when (phase) {
-            Phase.Ready -> if (now - phaseAt > 1_600) ask()
+            // (a question that is played waits for its sounds, decoded anew once the Dojo has
+            // been left a while: the first of them was silence, the speed critic, round 24)
+            Phase.Ready -> if (now - phaseAt > 1_600 && (DojoSound.loaded || now - phaseAt > 5_000)) ask()
             Phase.Between -> if (now - phaseAt > 750) { q++; if (q >= questions.size) finish() else ask() }
             Phase.Listen -> {}
             Phase.Play -> {
@@ -343,6 +345,8 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
     /** The sound card's adapter leaks the click into its input (left out; the screen says so). */
     var leaking by mutableStateOf(false)
         private set
+    /** Which opening of the engine the groove runs on ([Jam.runs]). */
+    private var run = 0
     private var queued = false
     private var counted = -1
     private var barSaid = 0
@@ -422,6 +426,9 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
         // (the engine stopped under it: the click's clock stands still, and so did the lane, with
         // no word of why)
         if (started && !Jam.live) { lost = true; waiting = true; return }
+        // (or opened anew under it, faster than this could see it gone: the click's clock starts
+        // from nothing then, and the notes still to come were judged against it)
+        if (started && run != Jam.runs) { lost = true; waiting = true; return }
         if (lost) return
         val b = DojoClick.beatNow()
         if (b == null) {
@@ -433,7 +440,7 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
             return
         }
         waiting = false
-        if (!started) { started = true }
+        if (!started) { started = true; run = Jam.runs }
         beatNow = b
         val sr = Jam.sampleRate()
         if (demo && !queued) queueDemo()

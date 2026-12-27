@@ -599,7 +599,7 @@ private fun MultiviewStrip(
                         // (the programme's name on a line of its own, cut at a whole word, the
                         // guide's way: beside the time left "Shibuya After…" lost "Dark", critic
                         // film rounds 45 and 46)
-                        if (show != null) OsGuideTitle(show.title, color = grey, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.fillMaxWidth())
+                        if (show != null) OsGuideTitle(show.title, color = { grey }, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.fillMaxWidth())
                         if (show != null) {
                             Spacer(Modifier.height(3.dp))
                             // (the time left at the end of how far in, in a slot of its own: "58 min

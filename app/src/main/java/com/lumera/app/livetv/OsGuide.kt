@@ -383,7 +383,13 @@ internal fun OsGuideRow(
     var focused by remember { mutableStateOf(false) }
     // (held while a reminder is due: at .6, so where Back returns to still shows, critic film
     // round 19: at .22 the row in focus all but went)
-    val lit by animateFloatAsState(if (focused) (if (held) 0.6f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
+    // (read only while the row is drawn: read as it is composed, every one of its twelve frames
+    // composed the row that got the focus and the one that lost it, all their programmes with them,
+    // and with Down held that was most of the box's frame: the speed critic, round 24)
+    val litNow = animateFloatAsState(if (focused) (if (held) 0.6f else 1f) else 0f, tween(if (focused) 200 else 150), label = "guideLit")
+    val lit by litNow
+    val litAtAll by remember(litNow) { androidx.compose.runtime.derivedStateOf { litNow.value > 0f } }
+    val litMostly by remember(litNow) { androidx.compose.runtime.derivedStateOf { litNow.value > 0.5f } }
     val start = guideFrom(now, shift)
     // The time the row is about: now, or with the line moved later the start of the line, so the
     // plate in focus lands on what is on then (critic round 3: after Right only the channel lit)
@@ -452,13 +458,13 @@ internal fun OsGuideRow(
                     scaleY = s
                 }
                 .clip(cellShape)
-                .background(lerp(Color.White.copy(alpha = 0.07f), cellOn, lit))
+                .drawBehind { drawRect(lerp(Color.White.copy(alpha = 0.07f), cellOn, lit)) }
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
+            LitText(
                 "${channel.number}",
-                color = lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.8f), lit),
+                color = { lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.8f), lit) },
                 fontSize = 13.sp,
                 maxLines = 1,
                 softWrap = false,
@@ -469,7 +475,7 @@ internal fun OsGuideRow(
                 Modifier
                     .size(width = 44.dp, height = 30.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(lerp(Color.White.copy(alpha = 0.08f), if (solid) Ink.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.14f), lit)),
+                    .drawBehind { drawRect(lerp(Color.White.copy(alpha = 0.08f), if (solid) Ink.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.14f), lit)) },
                 contentAlignment = Alignment.Center
             ) {
                 if (channel.logo.isNotBlank()) {
@@ -485,9 +491,9 @@ internal fun OsGuideRow(
             }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
-                Text(
+                LitText(
                     channel.name + (if (favourite) "  ★" else ""),
-                    color = lerp(Color.White.copy(alpha = 0.92f), if (solid) Ink else Color.White, lit),
+                    color = { lerp(Color.White.copy(alpha = 0.92f), if (solid) Ink else Color.White, lit) },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -505,18 +511,18 @@ internal fun OsGuideRow(
                     Modifier
                         .padding(top = 2.dp)
                         .height(14.dp)
-                        .background(lerp(NeonPalette.Cyan, if (solid) Color(0xFF0A1F3A) else NeonPalette.Cyan, lit), RoundedCornerShape(3.dp))
+                        .drawBehind { drawRoundRect(lerp(NeonPalette.Cyan, if (solid) Color(0xFF0A1F3A) else NeonPalette.Cyan, lit), cornerRadius = CornerRadius(3.dp.toPx())) }
                         .padding(horizontal = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
+                    LitText(
                         "WATCHING",
-                        color = lerp(Color(0xFF06223A), if (solid) Color.White else Color(0xFF06223A), lit),
+                        color = { lerp(Color(0xFF06223A), if (solid) Color.White else Color(0xFF06223A), lit) },
                         fontSize = 8.5.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1, softWrap = false
                     )
-                } else if (last) Text(
+                } else if (last) LitText(
                     "LAST WATCHED",
-                    color = lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f), lit),
+                    color = { lerp(Color.White.copy(alpha = 0.55f), if (solid) Ink.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.8f), lit) },
                     // (a hair tighter: in the narrow column it read "LAST WA…", critic film round 32)
                     fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, maxLines = 1, softWrap = false
                 )
@@ -636,7 +642,7 @@ internal fun OsGuideRow(
                 // under it starts its words past the plate (round 18: Overtime lost its name)
                 val measurer = androidx.compose.ui.text.rememberTextMeasurer()
                 val textStyle = androidx.compose.material3.LocalTextStyle.current
-                val lifted = if (lit > 0f && !held) shows.firstOrNull { it !== tail && it.isOn(at) } else null
+                val lifted = if (litAtAll && !held) shows.firstOrNull { it !== tail && it.isOn(at) } else null
                 val liftLength = lifted?.let { lp ->
                     val mins = ((lp.stop - lp.start) / 60_000L).toInt()
                     if (mins >= 60) "${mins / 60} h ${mins % 60} min".replace(" 0 min", "") else "$mins min"
@@ -717,7 +723,8 @@ internal fun OsGuideRow(
                     if (under && bw < 64.dp) continue
                     val back = p.start < start
                     val onNow = p.isOn(now)
-                    val plate = if (p.isOn(at)) lit else 0f
+                    // (the light's plate is under it)
+                    val onAt = p.isOn(at)
                     val reminded = LiveReminders.has(channel.id, p.start)
                     // One template on every block wide enough for it: the name, cut to fit (with
                     // "‹" before it when it began before the line), over when it starts or how
@@ -730,9 +737,9 @@ internal fun OsGuideRow(
                     // critic film round 25; the name is in the head once the row is in focus)
                     if (!back && !under && bw < GUIDE_TIME_ONLY) {
                         // (from 54 dp, where "04:06" fits whole: at 40 it was cut to "04:0", critic film round 28)
-                        if (bw >= 54.dp) Text(
+                        if (bw >= 54.dp) LitText(
                             if (onNow) leftOf(p.stop - now) else hhmm(p.start),
-                            color = lerp(Color.White.copy(alpha = 0.56f), Ink.copy(alpha = 0.78f), plate),
+                            color = { lerp(Color.White.copy(alpha = 0.56f), Ink.copy(alpha = 0.78f), if (onAt) lit else 0f) },
                             fontSize = 12.sp,
                             lineHeight = 15.sp,
                             maxLines = 1,
@@ -754,9 +761,9 @@ internal fun OsGuideRow(
                     // (and between 44 and 56 dp its start alone, as every narrow cell says it: a
                     // lone "‹" said nothing, critic film round 60; under 44 dp the tint alone)
                     if (back && !under && bw < GUIDE_TITLED_BACK) {
-                        if (bw >= 44.dp) Text(
+                        if (bw >= 44.dp) LitText(
                             if (bw >= 56.dp) "\u2039 " + hhmm(p.start) else hhmm(p.start),
-                            color = lerp(Color.White.copy(alpha = 0.56f), Ink.copy(alpha = 0.78f), plate),
+                            color = { lerp(Color.White.copy(alpha = 0.56f), Ink.copy(alpha = 0.78f), if (onAt) lit else 0f) },
                             fontSize = if (bw >= 56.dp) 12.sp else 11.sp,
                             lineHeight = 15.sp,
                             maxLines = 1,
@@ -784,7 +791,7 @@ internal fun OsGuideRow(
                         // One line; at half an hour to 200 dp only a really long title needs the dots
                         OsGuideTitle(
                             (if (back && !under) "‹  " else "") + p.title,
-                            color = lerp(Color.White.copy(alpha = if (onNow) 0.96f else 0.74f), Ink, plate),
+                            color = { lerp(Color.White.copy(alpha = if (onNow) 0.96f else 0.74f), Ink, if (onAt) lit else 0f) },
                             fontSize = if (narrow) 13.sp else 14.sp,
                             lineHeight = 18.sp,
                             fontWeight = if (onNow && !narrow) FontWeight.SemiBold else FontWeight.Normal
@@ -798,21 +805,21 @@ internal fun OsGuideRow(
                                 else if (LiveRecordings.has(channel.id, p.start)) osRecKind(channel.id, p)
                                 else if (LiveRecordings.isKept(channel.id, p.start)) 'k' else null
                             if (recKind != null) {
-                                OsRecMark(recKind, onPlate = plate > 0.5f)
+                                OsRecMark(recKind, onPlate = onAt && litMostly)
                                 Spacer(Modifier.width(5.dp))
                             }
                             if (reminded) {
                                 androidx.compose.material3.Icon(
                                     Icons.Filled.Notifications,
                                     contentDescription = "Reminder set",
-                                    tint = lerp(NeonPalette.Cyan, Color(0xFF0A7F95), plate),
+                                    tint = if (onAt && litMostly) Color(0xFF0A7F95) else NeonPalette.Cyan,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(Modifier.width(3.dp))
                             }
-                            Text(
+                            LitText(
                                 if (onNow) leftOf(p.stop - now) else hhmm(p.start),
-                                color = lerp(Color.White.copy(alpha = 0.5f), Ink.copy(alpha = 0.78f), plate),
+                                color = { lerp(Color.White.copy(alpha = 0.5f), Ink.copy(alpha = 0.78f), if (onAt) lit else 0f) },
                                 fontSize = 12.sp,
                                 lineHeight = 15.sp,
                                 maxLines = 1,
@@ -1081,11 +1088,37 @@ internal fun osWholeWords(text: String, visible: Int): String? {
     return kept
 }
 
+/**
+ * Words whose [color] is asked for each time they are drawn: one that fades (a row's light coming
+ * and going) draws them anew, never composes them. Else as `Text`.
+ */
+@Composable
+internal fun LitText(
+    text: String,
+    color: () -> Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    modifier: Modifier = Modifier,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    letterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+    softWrap: Boolean = true,
+    overflow: TextOverflow = TextOverflow.Clip,
+    onTextLayout: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null
+) {
+    val style = androidx.compose.material3.LocalTextStyle.current
+        .merge(fontSize = fontSize, lineHeight = lineHeight, fontWeight = fontWeight, letterSpacing = letterSpacing)
+    androidx.compose.foundation.text.BasicText(
+        text, modifier, style, onTextLayout, overflow, softWrap, maxLines, 1,
+        androidx.compose.ui.graphics.ColorProducer { color() }
+    )
+}
+
 /** A guide block's one-line title, cut by [osCutTitle] instead of the platform's dots. */
 @Composable
 internal fun OsGuideTitle(
     title: String,
-    color: Color,
+    color: () -> Color,
     fontSize: androidx.compose.ui.unit.TextUnit,
     lineHeight: androidx.compose.ui.unit.TextUnit,
     fontWeight: FontWeight = FontWeight.Normal,
@@ -1095,7 +1128,7 @@ internal fun OsGuideTitle(
     // (the width it was cut for: a block that grew once it had settled kept "Studio: Ma…" where
     // the whole name now fitted, critic film round 24)
     var cutFor by remember(title) { mutableStateOf(-1) }
-    Text(
+    LitText(
         cut ?: title,
         color = color,
         fontSize = fontSize,

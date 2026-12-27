@@ -127,6 +127,11 @@ class NowPlaying(context: Context) {
         hub.seekBy(ms)
     }
 
+    /** Moves it to [ms] into it (Neon Tokyo OS: the Control Center's time line). */
+    fun seekTo(ms: Long) {
+        hub.seekTo(ms)
+    }
+
     /** One of the app's own buttons ([TrackExtra.action]), as its own remote would press it. */
     fun custom(action: String) {
         hub.custom(action)
@@ -453,6 +458,10 @@ internal class NowPlayingHub private constructor(private val context: Context) {
                 else if (ms > 0 && actions and PlaybackState.ACTION_FAST_FORWARD != 0L) controller.transportControls.fastForward()
             }
         }
+    }
+
+    fun seekTo(ms: Long) {
+        handler.post { runCatching { current?.transportControls?.seekTo(ms) } }
     }
 
     /** The app's own way back to what plays (its session's activity), else its launch page. */

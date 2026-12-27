@@ -77,6 +77,12 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 private const val BANNER_MS = 5_000L
+/** OS: how long a channel gone past to stands before its stream is asked for. */
+private const val ZAP_REST_MS = 250L
+/** OS: two steps closer than this are going past, not choosing. */
+private const val ZAP_QUICK_MS = 400L
+/** OS: a held channel key's pace, as the arrows' ([com.lumera.app.ui.motion.KeyPace]). */
+private const val ZAP_PACE_MS = 115L
 /** OS instant replay: one press of rewind or fast-forward, along the channel's past. */
 private const val REPLAY_STEP_MS = 30_000L
 /** Stepped on to within this of now, the channel is simply live again. */
@@ -266,6 +272,12 @@ fun LiveTvPlayer(
     var typed by remember { mutableStateOf("") }
     var shownIndex by remember { mutableIntStateOf(-1) }
     var lastIndex by remember { mutableIntStateOf(-1) }
+    // Neon Tokyo OS: when the last channel step was, and whether the steps come so close that
+    // the channels are only being gone past
+    val zapAt = remember { longArrayOf(0L) }
+    val zapQuick = remember { booleanArrayOf(false) }
+    // (its numbers are its own: a channel's number, 0 for the last one)
+    if (com.lumera.app.os.NeonOs.active) com.lumera.app.overlay.KeepDigits()
 
     fun tune(target: IptvChannel, asHls: Boolean = false) {
         catching = false
@@ -500,9 +512,19 @@ fun LiveTvPlayer(
 
     LaunchedEffect(index) {
         again.fresh()
+        ahead = 0
+        val passing = zapQuick[0]
+        zapQuick[0] = false
+        if (passing) {
+            // (going past: the banner at once, the stream once the channel rests; every channel
+            // passed was asked for and dropped again, 8 a second, and a provider that allows one
+            // stream at a time then refused the one stopped at: the speed critic, round 24)
+            banner = true
+            poke = System.currentTimeMillis()
+            delay(ZAP_REST_MS)
+        }
         if (shownIndex != -1 && shownIndex != index) lastIndex = shownIndex
         shownIndex = index
-        ahead = 0
         attempt[0] = 0
         refusedOnce[0] = false
         triedHls[0] = false
@@ -570,8 +592,15 @@ fun LiveTvPlayer(
         }
     }
 
-    fun zap(step: Int) {
+    fun zap(step: Int, repeat: Int) {
         if (channels.size < 2) return
+        if (com.lumera.app.os.NeonOs.active) {
+            val t = android.os.SystemClock.uptimeMillis()
+            // (the channel keys held keep the arrows' pace: KeyPace knows only the arrows)
+            if (repeat > 0 && t - zapAt[0] < ZAP_PACE_MS) return
+            zapQuick[0] = repeat > 0 || t - zapAt[0] < ZAP_QUICK_MS
+            zapAt[0] = t
+        }
         index = (index + step + channels.size) % channels.size
     }
 
@@ -747,8 +776,8 @@ fun LiveTvPlayer(
                         }
                     }
                     when (code) {
-                        AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(-1); true }
-                        AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_CHANNEL_UP -> { zap(1); true }
+                        AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_CHANNEL_DOWN -> { zap(-1, e.nativeKeyEvent.repeatCount); true }
+                        AndroidKeyEvent.KEYCODE_DPAD_DOWN, AndroidKeyEvent.KEYCODE_CHANNEL_UP -> { zap(1, e.nativeKeyEvent.repeatCount); true }
                         AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_INFO -> {
                             banner = true
                             poke = System.currentTimeMillis()

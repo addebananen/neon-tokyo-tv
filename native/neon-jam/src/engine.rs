@@ -1006,3 +1006,23 @@ mod note_queue_tests {
         assert_eq!(q.pop_due(1_000), None);
     }
 }
+
+#[cfg(test)]
+mod event_tests {
+    use super::Events;
+
+    /// A lesson that starts listening after two hundred notes hears only what comes from then on.
+    #[test]
+    fn a_reader_that_starts_past_the_end_gets_only_what_comes_after() {
+        let e = Events::new();
+        for i in 0..200 {
+            e.push(i * 1_000, 0.1);
+        }
+        let mut out = Vec::new();
+        let next = e.read_since(i64::MAX as u64, &mut out);
+        assert!(out.is_empty());
+        e.push(500_000, 0.2);
+        e.read_since(next, &mut out);
+        assert_eq!(out, vec![(500_000, 0.2)]);
+    }
+}
