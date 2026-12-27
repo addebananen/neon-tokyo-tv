@@ -912,7 +912,8 @@ private fun DetailsScreenBody(
                         Text(
                             text = words,
                             style = MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f), fontWeight = FontWeight.Medium),
-                            color = Color.White.copy(alpha = 0.84f),
+                            // (a wait in the guide's cyan, as its "Starts in 39 min", critic film round 64)
+                            color = if (words.startsWith("Starts in")) com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.84f),
                             maxLines = 1,
                             modifier = Modifier.padding(start = 2.dp)
                         )
@@ -1923,8 +1924,12 @@ private fun OsOnTvButton(title: String) {
     // (its start said once, on the button beside it: "Airs 02:30 – 04:00" here and "On TV tonight
     // 02:30" there gave it twice 200 px apart, critic film round 61; its end alone: the airing's
     // length beside the film's read as two running times, round 62)
+    // (still to come: how long until it starts, in the guide's words and the menu's halves,
+    // "Starts in 1 h": "Airs until 14:01" for an airing at 12:31 read as on now, critic film
+    // round 64; its end once it is on)
     val airsWords = if (onNow) "On now until ${com.lumera.app.livetv.hhmm(show.stop)}"
-        else "Airs until ${com.lumera.app.livetv.hhmm(show.stop)}"
+        else com.lumera.app.livetv.osStartsInHalf(show.start, System.currentTimeMillis())?.let { "Starts $it" }
+            ?: "Airs until ${com.lumera.app.livetv.hhmm(show.stop)}"
     androidx.compose.runtime.DisposableEffect(airsWords) {
         osOnTvAirs.value = airsWords
         onDispose { if (osOnTvAirs.value == airsWords) osOnTvAirs.value = null }

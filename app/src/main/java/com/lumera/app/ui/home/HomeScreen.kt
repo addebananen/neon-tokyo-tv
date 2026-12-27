@@ -806,6 +806,19 @@ fun CinematicLayout(
                             }
                         }
 
+                    // (the top lists, "#1" on their first poster, by their keys in this list)
+                    val rankedRowKeys = remember(state.mixedRows) {
+                        state.mixedRows.mapNotNull { r ->
+                            (r as? CategoryRow)?.takeIf { row ->
+                                row.items.firstOrNull()?.badge?.let { b -> b.startsWith("#") && b.length > 1 && b.drop(1).all { it.isDigit() } } == true
+                            }?.let { "row_${it.id}" }
+                        }.toSet()
+                    }
+                    val fadeDensity = androidx.compose.ui.platform.LocalDensity.current
+                    // (under the row's name, 18 dp over its posters, and gone at their top)
+                    val rankFadeFromPx = with(fadeDensity) { 30.dp.toPx() }
+                    val rankFadeGonePx = with(fadeDensity) { 46.dp.toPx() }
+                    val defaultFadePx = with(fadeDensity) { 64.dp.toPx() }
                     LazyColumn(
                         state = verticalListState,
                         modifier = Modifier
@@ -822,7 +835,21 @@ fun CinematicLayout(
                             // film round 18)
                             // (64 dp: under the short On TV now row the next row's posters peeked
                             // up and ended near the bezel through a 40 dp fade, critic film round 63)
-                            .osBottomFade(64.dp) { verticalListState.canScrollForward },
+                            // (a top list peeking there: its head alone, the posters gone before
+                            // their numerals would show, as under the poster rows: four poster tops
+                            // stood in from the head with gaps where the numbers were, critic film
+                            // round 64)
+                            .osBottomFade(64.dp, on = { verticalListState.canScrollForward }, band = {
+                                val info = verticalListState.layoutInfo
+                                val last = info.visibleItemsInfo.lastOrNull()
+                                if (last == null || last.key.toString() !in rankedRowKeys || last.offset + last.size <= info.viewportEndOffset) null
+                                else {
+                                    val top = (last.offset + info.beforeContentPadding).toFloat()
+                                    val from = top + rankFadeFromPx
+                                    val tall = (info.viewportEndOffset + info.beforeContentPadding).toFloat()
+                                    if (from >= tall - defaultFadePx) null else from to (top + rankFadeGonePx)
+                                }
+                            }),
                         contentPadding = PaddingValues(top = 5.dp, bottom = 400.dp),
                         // (Neon Tokyo OS: some 28 dp between the poster in focus and the next row's
                         // heading; at -12 the heading sat 4 dp under the lifted poster, critic round 2)
