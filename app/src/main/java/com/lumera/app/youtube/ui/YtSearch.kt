@@ -448,7 +448,8 @@ fun YtSearch(
         }
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = panelDim }) {
             QueryBox(
-                query, editing, results.loading, field,
+                // (one ring for one search: with nothing on the page yet its own turns in the middle; looks critic round 69)
+                query, editing, results.loading && (!com.lumera.app.os.NeonOs.active || results.rows.isNotEmpty()), field,
                 // (Neon Tokyo OS: opened from the music, it says YouTube Music: looks critic round 7
                 // read "Search YouTube" inside the music)
                 hint = if (inPast) "Search your history" else if (channel != null) "Search ${channel.title}" else if (forMusic) "Search YouTube Music" else osEn("Sök på YouTube", "Search YouTube"),

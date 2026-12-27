@@ -12,4 +12,17 @@ class PartyOverTest {
         assertEquals("9 songs played. Moa and Erik added theirs.", partyOverLine(9, listOf("Moa", "Erik")))
         assertEquals("9 songs played. Moa, Erik and 2 more added theirs.", partyOverLine(9, listOf("Moa", "Erik", "Sara", "Lea")))
     }
+
+    @Test fun whoPickedWhatIsCountedTheMostFirst() {
+        val songs = listOf("a", "b", "c", "d", "e")
+        assertEquals(listOf("Moa" to 2, "Erik" to 1, "Sara" to 1), partyTally(songs, mapOf("a" to "Sara", "b" to "Moa", "c" to "Moa", "e" to "Erik", "z" to "Erik")))
+        assertEquals(emptyList<Pair<String, Int>>(), partyTally(songs, mapOf("a" to "")))
+    }
+
+    @Test fun aNightsLengthIsSaidRoundly() {
+        assertEquals("14 songs", partyLength(14, 0L))
+        assertEquals("14 songs in 58 min", partyLength(14, 58 * 60_000L))
+        assertEquals("31 songs in 2 h 10 min", partyLength(31, 128 * 60_000L))
+        assertEquals("31 songs in 2 h", partyLength(31, 118 * 60_000L))
+    }
 }

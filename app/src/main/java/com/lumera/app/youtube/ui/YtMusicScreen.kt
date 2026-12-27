@@ -992,8 +992,9 @@ internal fun partyNews(news: String): String = if (partyAdds(news)) "\u266A $new
 /** The network away, on the time line for as long as it is: how far the music goes by itself. */
 internal fun offlineLine(songs: Int): String = when {
     songs <= 0 -> "Offline  \u00B7  this song plays on"
-    songs == 1 -> "Offline  \u00B7  one more song on this TV"
-    else -> "Offline  \u00B7  $songs more songs on this TV"
+    // (of what waits here, not of all the TV keeps: beside "18 songs" it said "3 more"; looks critic round 69)
+    songs == 1 -> "Offline  \u00B7  the next song is on this TV"
+    else -> "Offline  \u00B7  the next $songs songs are on this TV"
 }
 
 /** "Pauses in 14 min", "Pauses after this song": the sleep timer, under Now Playing's bar. */

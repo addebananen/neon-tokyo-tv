@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -503,31 +504,96 @@ private fun PartyOver(over: YtParty.Over, onKeep: () -> Boolean, onClose: () -> 
     // from a phone it had faded away, from the remote it took another trip; party critic, 26 Dec, round 4)
     var plays by remember(over) { mutableStateOf(com.lumera.app.youtube.YtPlayback.isPlaying()) }
     LaunchedEffect(kept) { repeat(12) { if (!has) runCatching { keep.requestFocus() }; delay(40) } }
-    val covers = remember(over) { over.songs.mapNotNull { com.lumera.app.youtube.CoverArt.known(it) ?: it.thumb?.takeIf { t -> t.isNotBlank() } }.distinct().take(5) }
-    Column(
-        Modifier.width(560.dp).clip(RoundedCornerShape(28.dp)).background(Yt.Raised).padding(start = 32.dp, end = 32.dp, top = 30.dp, bottom = 14.dp)
-            .onFocusChanged { has = it.hasFocus }
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            covers.forEach { url ->
-                coil.compose.AsyncImage(
-                    url, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(88.dp).clip(RoundedCornerShape(10.dp)).background(Yt.Raised).graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z }
-                )
+    val covers = remember(over) { over.songs.mapNotNull { com.lumera.app.youtube.CoverArt.known(it) ?: it.thumb?.takeIf { t -> t.isNotBlank() } }.distinct().take(20) }
+    val tally = remember(over) { com.lumera.app.youtube.partyTally(over.songs.map { it.id }, over.who) }
+    // (a card of its own size in the middle of an empty screen was no end to a night: its sleeves from
+    // edge to edge, and who brought what; looks critic round 69)
+    val still = com.lumera.app.os.OsAccess.still
+    val come = remember(over) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(over) { come.animateTo(1f, tween(1_100, easing = androidx.compose.animation.core.LinearEasing)) }
+    Box(Modifier.fillMaxSize()) {
+        SleeveWall(covers, { come.value }, Modifier.align(Alignment.CenterEnd))
+        Column(
+            Modifier.align(Alignment.CenterStart).padding(start = 55.dp).width(460.dp).onFocusChanged { has = it.hasFocus }
+                .graphicsLayer { val t = (come.value * 3f).coerceAtMost(1f); alpha = t; translationY = (1f - t) * 14.dp.toPx() }
+        ) {
+            Text(remember { java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ENGLISH).format(java.util.Date()) }.uppercase(java.util.Locale.ENGLISH), style = YtType.eyebrow(12.sp))
+            Text(
+                if (kept) (if (ownAccount) "Saving it to your playlists" else "Kept as a playlist") else "That was the party",
+                style = YtType.headline(38.sp).copy(lineHeight = 44.sp), maxLines = 2, modifier = Modifier.padding(top = 8.dp)
+            )
+            Text(
+                when {
+                    kept && ownAccount -> "${over.songs.size} ${if (over.songs.size == 1) "song" else "songs"}, it takes a moment"
+                    kept -> "\u201CParty, ${remember { java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date()) }}\u201D in the Library" + if (com.lumera.app.youtube.YtGuest.has()) "  \u00B7  until the guest leaves" else ""
+                    // (a night kept from before it was known who picked what: the names alone)
+                    tally.isEmpty() && over.by.isNotEmpty() -> com.lumera.app.youtube.partyOverLine(over.songs.size, over.by)
+                    else -> com.lumera.app.youtube.partyLength(over.songs.size, over.long)
+                },
+                style = Yt.body(17.sp, Yt.Muted), maxLines = 2, modifier = Modifier.padding(top = 6.dp)
+            )
+            if (tally.isNotEmpty()) Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // (five of them have a line each; of more, the last line says how many)
+                val lines = if (tally.size > 5) 4 else tally.size
+                tally.take(lines).forEach { (name, n) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        InitialDisc(name, 34.dp)
+                        CutText(name, style = Yt.body(18.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp).weight(1f, fill = false))
+                        Text(if (n == 1) "1 song" else "$n songs", style = Yt.body(15.sp, Yt.Muted), maxLines = 1, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+                if (tally.size > lines) Text("and ${tally.size - lines} more", style = Yt.body(15.sp, Yt.Muted), modifier = Modifier.padding(start = 48.dp))
             }
-        }
-        Text(if (kept) (if (ownAccount) "Saving it to your playlists" else "Kept as a playlist") else "That was the party", style = YtType.headline(26.sp), modifier = Modifier.padding(top = 20.dp))
-        Text(if (kept && ownAccount) "${over.songs.size} ${if (over.songs.size == 1) "song" else "songs"}, it takes a moment" else if (kept) "\u201CParty, ${remember { java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date()) }}\u201D in the Library  \u00B7  ${over.songs.size} ${if (over.songs.size == 1) "song" else "songs"}" + if (com.lumera.app.youtube.YtGuest.has()) "  \u00B7  until the guest leaves" else "" else com.lumera.app.youtube.partyOverLine(over.songs.size, over.by), style = Yt.body(15.sp, Yt.Muted), maxLines = 2, modifier = Modifier.padding(top = 6.dp, bottom = 22.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (kept) TextChip("Done", lit = true, modifier = Modifier.focusRequester(keep), onClick = onClose)
-            else {
-                TextChip("Keep it as a playlist", lit = true, modifier = Modifier.focusRequester(keep)) { if (onKeep()) kept = true }
-                if (plays) TextChip("Stop the music") { runCatching { keep.requestFocus() }; plays = false; com.lumera.app.youtube.YtPlayback.fadeAway() }
-                TextChip("Done", onClick = onClose)
+            Row(Modifier.padding(top = 30.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (kept) TextChip("Done", lit = true, modifier = Modifier.focusRequester(keep), onClick = onClose)
+                else {
+                    TextChip("Keep it as a playlist", lit = true, modifier = Modifier.focusRequester(keep)) { if (onKeep()) kept = true }
+                    if (plays) TextChip("Stop the music") { runCatching { keep.requestFocus() }; plays = false; com.lumera.app.youtube.YtPlayback.fadeAway() }
+                    TextChip("Done", onClick = onClose)
+                }
             }
         }
     }
 }
+
+/**
+ * Neon Tokyo OS: a night's sleeves, the right half of the screen from edge to edge, a little aslant and
+ * fading into the night at the left. They come one after the other once ([come], 0 to 1) and stand still.
+ */
+@Composable
+private fun SleeveWall(covers: List<String>, come: () -> Float, modifier: Modifier = Modifier) {
+    if (covers.isEmpty()) return
+    // (few of them stand large; over again where they don't fill it)
+    val across = if (covers.size <= 5) 2 else if (covers.size <= 11) 3 else 4
+    val down = across + 1
+    val tile = WALL / across
+    Box(
+        modifier.fillMaxHeight().width(WALL)
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color.Transparent, 0.12f to Color.Transparent, 0.62f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(Modifier.requiredHeight(tile * down).graphicsLayer { rotationZ = -6f; scaleX = 1.16f; scaleY = 1.16f }) {
+            for (r in 0 until down) Row {
+                for (c in 0 until across) {
+                    val i = r * across + c
+                    val url = covers[i % covers.size]
+                    Box(Modifier.size(tile).padding(5.dp).graphicsLayer {
+                        val t = ((come() - i * 0.6f / (across * down)) / 0.4f).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
+                        alpha = t * 0.92f
+                        translationY = (1f - t) * 26.dp.toPx()
+                    }.clip(RoundedCornerShape(12.dp)).background(Yt.Raised)) {
+                        coil.compose.AsyncImage(url, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z })
+                    }
+                }
+            }
+        }
+    }
+}
+private val WALL = 540.dp
 
 @Composable
 private fun Eyebrow(text: String) {

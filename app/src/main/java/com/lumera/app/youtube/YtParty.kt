@@ -338,7 +338,13 @@ object YtParty {
     }
 
     /** Neon Tokyo OS: a party just ended: the songs it heard, in their order, and who added some of them. */
-    data class Over(val songs: List<YtVideo>, val by: List<String>)
+    data class Over(
+        val songs: List<YtVideo>, val by: List<String>,
+        /** Who picked which of them, by the songs' ids. */
+        val who: Map<String, String> = emptyMap(),
+        /** From its first song to its end, in milliseconds (0: not known). */
+        val long: Long = 0L
+    )
 
     private const val PLAYED_AFTER_MS = 20_000L
     /** Fewer songs than this and there is no night to keep. */
@@ -458,7 +464,9 @@ object YtParty {
     private const val STALE_ROUND_MS = 2 * 3_600_000L
 
     /** For CI: the songs to come counted as played, so a walk of a minute has a night to keep. */
-    fun heardForTest() { YtPlayback.state.value.let { s -> (listOfNotNull(s.video) + s.upNext.take(6)).forEach { v -> if (played.none { it.id == v.id }) played += v }; playedBy += s.addedBy.values.filter { it.isNotBlank() } } }
+    fun heardForTest() { YtPlayback.state.value.let { s -> (listOfNotNull(s.video) + s.upNext.take(6)).forEach { v -> if (played.none { it.id == v.id }) played += v }; playedBy += s.addedBy.values.filter { it.isNotBlank() }
+        // (an evening of a length, and somebody's songs in it, for the poster)
+        played.forEachIndexed { i, v -> s.addedBy[v.id]?.takeIf { it.isNotBlank() }?.let { pickedBy[v.id] = it }; playedAt.putIfAbsent(v.id, System.currentTimeMillis() - (played.size - i) * 240_000L) } } }
 
     /** The party ended by the host from its sheet: what it heard is offered as a playlist there. */
     fun endByHost() {
@@ -468,12 +476,12 @@ object YtParty {
     }
 
     private fun finish() {
-        val heard = if (NeonOs.active && played.size >= WORTH_KEEPING) Over(played.toList(), playedBy.toList()) else null
+        val heard = if (NeonOs.active && played.size >= WORTH_KEEPING) Over(played.toList(), playedBy.toList(), HashMap(pickedBy), playedAt.values.minOrNull()?.let { System.currentTimeMillis() - it } ?: 0L) else null
         stop()
         _over.value = heard
         if (heard != null) app?.getSharedPreferences(OVER, Context.MODE_PRIVATE)?.edit()?.putLong("at", System.currentTimeMillis())
             ?.putString("s", org.json.JSONArray().apply { heard.songs.takeLast(200).forEach { put(KeptPages.toJson(it)) } }.toString())
-            ?.putString("by", org.json.JSONArray(heard.by).toString())?.apply()
+            ?.putString("by", org.json.JSONArray(heard.by).toString())?.putString("who", JSONObject(heard.who).toString())?.putLong("long", heard.long)?.apply()
         Log.i("NeonYouTube", "party over: ${heard?.songs?.size ?: 0} songs to keep")
     }
 
@@ -496,8 +504,9 @@ object YtParty {
             // (read off the main thread: a party begun meanwhile goes first)
             fun offer(o: Over) { if (o.songs.size >= WORTH_KEEPING && _info.value == null) _over.compareAndSet(null, o) }
             fun names(a: org.json.JSONArray) = (0 until a.length()).map { a.getString(it) }
+            fun picks(q: JSONObject?) = HashMap<String, String>().apply { q?.keys()?.forEach { k -> put(k, q.getString(k)) } }
             if (now - o.getLong("at", 0L) < OVER_KEPT_MS) {
-                offer(Over(songs(org.json.JSONArray(o.getString("s", "[]"))), names(org.json.JSONArray(o.getString("by", "[]")))))
+                offer(Over(songs(org.json.JSONArray(o.getString("s", "[]"))), names(org.json.JSONArray(o.getString("by", "[]"))), picks(JSONObject(o.getString("who", null) ?: "{}")), o.getLong("long", 0L)))
             } else {
                 // (a room never closed: too old to be opened again, its night still there)
                 val p = context.getSharedPreferences("neon_party", Context.MODE_PRIVATE)
@@ -505,7 +514,7 @@ object YtParty {
                 val code = p.getString("code", null) ?: return
                 if (stillOpen(context, code) || now - made > TimeUnit.HOURS.toMillis(ROOM_HOURS) + OVER_KEPT_MS || p.getString("heardIn", null) != code) return
                 val h = JSONObject(p.getString("heard", null) ?: return)
-                offer(Over(songs(h.getJSONArray("s")), names(h.getJSONArray("by"))))
+                offer(Over(songs(h.getJSONArray("s")), names(h.getJSONArray("by")), picks(h.optJSONObject("p"))))
                 p.edit().remove("heard").remove("heardIn").apply()
             }
         }.onFailure { Log.w("NeonYouTube", "party: the night before could not be read", it) }
@@ -2507,6 +2516,19 @@ internal object PartyPlan {
 
     /** The one after [at] (0: none yet), then none again. */
     fun next(at: Long, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long = hours(now, zone).firstOrNull { it > at } ?: 0L
+}
+
+/** Neon Tokyo OS: how many of a night's [songs] each guest picked ([who], by the songs' ids), the most first, those with as many by their names. */
+internal fun partyTally(songs: List<String>, who: Map<String, String>): List<Pair<String, Int>> =
+    songs.mapNotNull { who[it]?.ifBlank { null } }.groupingBy { it }.eachCount().toList().sortedWith(compareBy({ -it.second }, { it.first.lowercase() }))
+
+/** Neon Tokyo OS: "14 songs in 58 min", "31 songs in 2 h 10 min" (to the nearest ten from an hour on); its songs alone when its length isn't known. */
+internal fun partyLength(songs: Int, long: Long): String {
+    val min = (long + 30_000L) / 60_000L
+    if (min < 5) return "$songs songs"
+    if (min < 60) return "$songs songs in $min min"
+    val tens = (min + 5) / 10
+    return "$songs songs in ${tens / 6} h" + if (tens % 6 > 0) " ${tens % 6 * 10} min" else ""
 }
 
 /** Neon Tokyo OS: "14 songs played. Moa, Erik and 2 more added theirs." */

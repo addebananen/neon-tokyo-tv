@@ -396,6 +396,7 @@ internal fun ShortsInfo(
                 ShortsHint(Icons.Rounded.KeyboardArrowUp, "Previous", enabled = before)
                 Spacer(Modifier.height(8.dp))
             }
+            if (com.lumera.app.os.NeonOs.active) NextShort(now.upNext.firstOrNull()?.takeIf { now.queued > 0 && it.isShorts }, way)
             ShortsHint(Icons.Rounded.KeyboardArrowDown, "Next", enabled = now.queued > 0)
         }
     }
@@ -403,6 +404,34 @@ internal fun ShortsInfo(
 
 /** Neon Tokyo OS: the mark and the two keys at a Short's left, no wider than their longest word, so they end as near the video as the words at its right begin (looks critic round 44, m-122). */
 private val SHORTS_HINT = 92.dp
+
+/**
+ * Neon Tokyo OS: the Short that comes next, small over the key that brings it: both sides of the
+ * video were empty, and Down was a leap in the dark (looks critic round 69). It goes the band's way.
+ */
+@Composable
+private fun NextShort(next: com.lumera.app.youtube.YtVideo?, way: () -> Int) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.animation.AnimatedContent(
+        next, contentKey = { it?.id }, contentAlignment = Alignment.BottomStart, label = "nextShort",
+        transitionSpec = {
+            val w = if (com.lumera.app.os.OsAccess.still) 0 else way()
+            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, delayMillis = 120)) +
+                androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(380, delayMillis = 60, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) { h -> w * h / 6 })
+                .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))).using(null)
+        }
+    ) { v ->
+        if (v != null) Box(
+            Modifier.padding(bottom = 8.dp).width(SHORTS_HINT).height(SHORTS_HINT * 16 / 9).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
+        ) {
+            // (a lying still has the upright picture in its middle: cropped to it)
+            AsyncImage(
+                remember(v.id) { coil.request.ImageRequest.Builder(context).data(v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg").noBars().crossfade(180).build() }, null,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.82f }
+            )
+        }
+    }
+}
 
 /** Neon Tokyo OS: the emoji (and their joiners) a title ends with, and the gap before them. */
 private val TRAILING_EMOJI = Regex("""\s+((?:[\p{So}\p{Sk}\uFE0F\u200D]|[\uD800-\uDBFF][\uDC00-\uDFFF])+)\s*$""")

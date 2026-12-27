@@ -137,7 +137,8 @@ internal object YtSeries {
         val mine = key(name)
         val said = (r.others + r.after).map { bare(it) }.filter { t -> key(t).let { it.length >= 2 && it != mine } }.distinctBy { key(it) }
         if (said.isEmpty()) return label(title)
-        return (if (e.season > 0) "S${e.season} E${e.number}  \u00B7  " else "${e.number}. ") + said.joinToString("  \u00B7  ")
+        // (the dot kept with the words before it: a second line began with it; looks critic round 69)
+        return (if (e.season > 0) "S${e.season} E${e.number}  \u00B7  " else "${e.number}. ") + said.joinToString("\u00A0\u00B7  ")
     }
 
     /** "All episodes", or parts, chapters, lessons, as [title] counts. */
