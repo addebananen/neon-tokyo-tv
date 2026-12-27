@@ -538,7 +538,9 @@ private fun SleeveNotes(page: YtMusicApi.MusicPage, onClose: () -> Unit) {
     val step = with(androidx.compose.ui.platform.LocalDensity.current) { 216.dp.toPx() }
     val artist = page.type == YtMusicParse.Type.Artist
     Row(
-        Modifier.fillMaxSize().graphicsLayer { alpha = come.value }.background(Color(0xF5070B18))
+        Modifier.fillMaxSize().graphicsLayer { alpha = come.value }
+            // (whole: the page's own words were a ghost behind these; run 855, m-193)
+            .background(Color(0xFF070B18))
             .focusRequester(self)
             .onPreviewKeyEvent { e ->
                 val way = when (e.key) {
@@ -562,10 +564,12 @@ private fun SleeveNotes(page: YtMusicApi.MusicPage, onClose: () -> Unit) {
             Text(if (artist) "ABOUT THE ARTIST" else if (page.type == YtMusicParse.Type.Playlist) "ABOUT THE PLAYLIST" else "ABOUT THE ALBUM", style = YtType.eyebrow(11.sp))
             CutText(page.title, style = YtType.headline(30.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 14.dp))
             Box(Modifier.weight(1f).osTopFade(36.dp) { scroll.value > 0 }.osBottomFade(72.dp) { scroll.value < scroll.maxValue }) {
-                Text(
-                    page.description, style = Yt.body(18.sp, Color.White.copy(alpha = 0.88f)).copy(lineHeight = 27.sp),
-                    modifier = Modifier.widthIn(max = 540.dp).verticalScroll(scroll).padding(bottom = 64.dp)
-                )
+                Column(Modifier.widthIn(max = 540.dp).verticalScroll(scroll).padding(bottom = 64.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // (a breath between its paragraphs: it was one grey block down the whole screen)
+                    val parts = remember(page.description) { page.description.split('\n').map { it.trim() }.filter { it.isNotEmpty() } }
+                    val words = Yt.body(18.sp, Color.White.copy(alpha = 0.88f)).copy(lineHeight = 27.sp)
+                    for (part in parts) Text(part, style = words)
+                }
             }
         }
     }

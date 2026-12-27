@@ -3612,6 +3612,8 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   yta --es account_lost "''"; sleep 1
 else
   echo "::warning::The account made for the test never came ($(yt_log | grep "stand-in account" | tail -n 1 | cut -c1-200))"
+  # (why nothing answered: YouTube Music's own words for it)
+  adb logcat -d -s NeonYtMusic:I | tail -n 30 > "$OUT/yt-in-why.txt" 2>&1 || true
 fi
 yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched|move in: |new playlist |has another name" | tail -n 90 > "$OUT/yt-in.txt" 2>&1 || true
 fi

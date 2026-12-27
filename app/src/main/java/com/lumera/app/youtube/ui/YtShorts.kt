@@ -424,9 +424,15 @@ private fun NextShort(next: com.lumera.app.youtube.YtVideo?, way: () -> Int) {
         if (v != null) Box(
             Modifier.padding(bottom = 8.dp).width(SHORTS_HINT).height(SHORTS_HINT * 16 / 9).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f))
         ) {
-            // (a lying still has the upright picture in its middle: cropped to it)
+            // (a lying still has the upright picture in its middle: cropped to it. Not every Short has the
+            // upright one its card names, and the place stood empty: run 855, m-114)
+            val own = "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg"
+            var from by remember(v.id) { mutableStateOf(v.thumb?.takeIf { it.isNotBlank() } ?: own) }
             AsyncImage(
-                remember(v.id) { coil.request.ImageRequest.Builder(context).data(v.thumb?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg").noBars().crossfade(180).build() }, null,
+                remember(from) { coil.request.ImageRequest.Builder(context).data(from).noBars().crossfade(180).build() }, null,
+                onError = { from = own },
+                // (YouTube's grey "no picture" is 120 wide)
+                onSuccess = { s -> if (s.result.drawable.intrinsicWidth == 120) from = own },
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.82f }
             )
         }

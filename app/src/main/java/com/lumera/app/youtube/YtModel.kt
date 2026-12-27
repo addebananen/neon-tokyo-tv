@@ -248,7 +248,7 @@ object HomeRows {
         val held = now.indices.firstOrNull { seats[it] == row && has(it) } ?: now.indices.firstOrNull { has(it) } ?: -1
         val taken = HashSet<Int>()
         val out = fresh.mapTo(ArrayList()) { r ->
-            val i = if (r.title.isBlank()) -1 else now.indices.firstOrNull { it !in taken && now[it].title == r.title } ?: -1
+            val i = if (r.title.isBlank()) -1 else YtShelves.shelf(r.title).let { name -> now.indices.firstOrNull { it !in taken && YtShelves.shelf(now[it].title) == name } } ?: -1
             if (i < 0) r else {
                 taken += i
                 // (a row the app makes itself is known by its name already)
@@ -710,7 +710,7 @@ class YtModel(private val scope: CoroutineScope) {
             delay(700)
             // (Home still on its way: what it brings is counted too, not only what came first)
             kotlinx.coroutines.withTimeoutOrNull(8_000) { home.first { !it.loading } }
-            val named = home.value.rows.mapTo(HashSet()) { it.title }
+            val named = home.value.rows.mapTo(HashSet()) { it.title.substringBefore(" \u00B7 ") }
             val have = homeFits().let { (rows, x) -> rows + listOfNotNull(x.subs, x.resume, x.live) + x.because }.flatMap { it.items }.filter { YtWhen.fits(it, to) }.map { it.id }.toHashSet()
             val found = ArrayList<YtRow>()
             fun add(row: YtRow?) {
@@ -722,7 +722,7 @@ class YtModel(private val scope: CoroutineScope) {
             }
             if (to == YtWhen.Time.Live) {
                 if (have.size < 8) add(runCatching { YtEngine.liveNow() }.getOrNull()?.let { r -> r.copy(items = r.items.filter { it.id !in have }) }?.takeIf { it.items.isNotEmpty() })
-            } else if (have.size < TIME_ENOUGH) for ((query, name) in YtPassed.tonight(SHELVES.filterNot { it.second == "Music videos" || it.second == "Trailers" || it.second in named }, 3)) {
+            } else if (have.size < TIME_ENOUGH) for ((query, name) in YtShelves.tonight(YtShelves.ALL.filterNot { it.second == "Music videos" || it.second == "Trailers" || it.second in named }, 3)) {
                 val r = runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { YtEngine.search(query, to.options).catch { }.firstOrNull() } }
                     .onFailure { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it }.getOrNull()?.firstOrNull()
                 add(r?.copy(title = name, items = r.items.filter { YtWhen.fits(it, to) && it.id !in have && !LocalResume.seen(it.id) }, raw = null)?.takeIf { it.items.size >= 3 })
@@ -1765,20 +1765,13 @@ class YtModel(private val scope: CoroutineScope) {
         }
     }
 
-    /** What Home is made of signed out, by searches, each four in a row of different kinds. */
-    private val SHELVES = listOf(
-        "official music video" to "Music videos", "official trailer" to "Trailers", "gaming highlights" to "Gaming", "nature documentary 4k" to "Nature",
-        "live concert" to "Live performances", "tech review" to "Tech", "football highlights" to "Football", "travel documentary 4k" to "Travel",
-        "stand up comedy" to "Comedy", "science explained" to "Science", "cooking recipe" to "Cooking", "ice hockey highlights" to "Ice hockey"
-    )
-
     /** As many that fit on Home and nothing more is asked for ([stepTime]). */
     private val TIME_ENOUGH = 24
 
     private fun osHomeFallback(): Flow<List<YtRow>> = flow {
         emitAll(YtEngine.trending().catch { })
-        // (four of twelve, others each day: the same four rows met one every evening; gap critic, 25 Dec)
-        for ((query, name) in YtPassed.tonight(SHELVES, 4)) {
+        // (four of them, others each day: the same four rows met one every evening; gap critic, 25 Dec)
+        for ((query, name) in YtShelves.tonight(YtShelves.ALL, 4)) {
             emitAll(
                 YtEngine.search(query).take(1).map { rs ->
                     rs.take(1).map { r -> r.copy(title = name, items = r.items.filter { v -> !v.isShorts && (v.durationMs == 0L || v.durationMs > 61_000L) }) }

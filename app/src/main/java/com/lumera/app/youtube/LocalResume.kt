@@ -202,6 +202,7 @@ internal object LocalResume {
         YtShows.clear()
         YtShortsSeen.clear()
         YtLetGo.clear()
+        YtShelves.clear()
         hist.clear()
         finished.clear()
         places.clear()
@@ -214,6 +215,7 @@ internal object LocalResume {
 
     @Synchronized fun remove(id: String) {
         load()
+        YtShelves.forget(id)
         cards.remove(id)
         liveKeptAt.remove(id)
         // (nor when: a show's page went on from an episode taken out of the History; function critic round 46)

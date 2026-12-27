@@ -17,6 +17,11 @@ import kotlinx.coroutines.flow.takeWhile
 internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = false) {
     val account = YtAccount(name, "", null)
 
+    private companion object {
+        /** The fewest videos its lists can be told apart with. */
+        const val ENOUGH = 24
+    }
+
     private class Listed(var title: String, val own: Boolean, val items: MutableList<YtVideo>)
     private val lists = LinkedHashMap<String, Listed>()
     private val seen = ArrayList<YtVideo>()
@@ -26,8 +31,8 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
     private val news = ArrayList<YtVideo>()
     @Volatile private var everything = emptyList<YtVideo>()
 
-    /** Reads what it is made of. False: the searches brought too little. */
-    suspend fun fill(): Boolean {
+    /** Reads what it is made of, [atHand] filling out what the searches bring. False: too little of both. */
+    suspend fun fill(atHand: List<YtVideo>): Boolean {
         Log.i("NeonYouTube", "stand-in account: being made")
         // (at once, each with its own half minute: one after the other a slow one could hold them all, and ten
         // seconds were too few beside Home still filling; the account never came in runs 799-831)
@@ -56,6 +61,12 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
             }.forEach { found.putAll(it.await()) }
         }
         Log.i("NeonYouTube", "stand-in account: ${found.size} videos found")
+        // (no search answered at all in runs 853 and 855, music's neither, though its pages stood full)
+        if (found.size < ENOUGH) {
+            atHand.filter { it.id.length == 11 && it.title.isNotBlank() && !it.isShorts && !it.isLive && !it.isUpcoming }.take(60)
+                .forEach { v -> found.putIfAbsent(v.id, v.copy(kind = YtVideo.Kind.Video, raw = null, watchedPercent = 0, playlistId = null)) }
+            Log.i("NeonYouTube", "stand-in account: ${found.size} with what was at hand")
+        }
         // (a signed-out search says whose a video is by its name alone: asked for, ten of them, so
         // there are channels to follow; run 776 had none)
         val whose = kotlinx.coroutines.coroutineScope {
@@ -64,7 +75,7 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
         }.mapNotNull { (name, m) -> m?.channelId?.takeIf { it.startsWith("UC") }?.let { id -> m?.authorImageUrl?.let { faces[id] = it }; name to id } }.toMap()
         val all = found.values.map { v -> whose[v.channel]?.let { v.copy(channelId = it) } ?: v }
         everything = all
-        if (all.size < 24) { Log.w("NeonYouTube", "stand-in account: only ${all.size} videos found"); return false }
+        if (all.size < ENOUGH) { Log.w("NeonYouTube", "stand-in account: only ${all.size} videos found"); return false }
         // (every fourth of them for each, so no two rows are the same)
         fun every(n: Int, max: Int) = all.filterIndexed { i, _ -> i % 4 == n }.take(max).toMutableList()
         val percents = listOf(34, 100, 72, 8, 100, 51, 95, 20)

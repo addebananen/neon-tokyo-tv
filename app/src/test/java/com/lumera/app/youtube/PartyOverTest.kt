@@ -25,4 +25,15 @@ class PartyOverTest {
         assertEquals("31 songs in 2 h 10 min", partyLength(31, 128 * 60_000L))
         assertEquals("31 songs in 2 h", partyLength(31, 118 * 60_000L))
     }
+
+    @Test fun aNightEndsWithItsLastSongNotWhenTheRoomClosed() {
+        val min = 60_000L
+        val t = 1_000_000_000L
+        assertEquals(t to 14 * min, partySpan(listOf(t to 5 * min, t + 5 * min to 5 * min, t + 10 * min to 4 * min), t + 300 * min))
+        // (ended in the middle of a song)
+        assertEquals(t to 11 * min, partySpan(listOf(t to 5 * min, t + 10 * min to 4 * min), t + 11 * min))
+        // (last night's room still open: tonight's beginning, and no length)
+        assertEquals(t to 0L, partySpan(listOf(t - 1_200 * min to 4 * min, t to 4 * min, t + 4 * min to 4 * min), t + 9 * min))
+        assertEquals(0L to 0L, partySpan(listOf(0L to 4 * min), t))
+    }
 }

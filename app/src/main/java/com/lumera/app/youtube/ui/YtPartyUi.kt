@@ -508,16 +508,19 @@ private fun PartyOver(over: YtParty.Over, onKeep: () -> Boolean, onClose: () -> 
     val tally = remember(over) { com.lumera.app.youtube.partyTally(over.songs.map { it.id }, over.who) }
     // (a card of its own size in the middle of an empty screen was no end to a night: its sleeves from
     // edge to edge, and who brought what; looks critic round 69)
+    // (the evening it was, also when it is offered the day after)
+    val began = remember(over) { java.util.Date(over.at.takeIf { it > 0L } ?: System.currentTimeMillis()) }
     val still = com.lumera.app.os.OsAccess.still
     val come = remember(over) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(over) { come.animateTo(1f, tween(1_100, easing = androidx.compose.animation.core.LinearEasing)) }
-    Box(Modifier.fillMaxSize()) {
+    // (its three buttons stand beside the tabs' rail: an arrow went out to what lies behind it)
+    Box(Modifier.fillMaxSize().staysIn()) {
         SleeveWall(covers, { come.value }, Modifier.align(Alignment.CenterEnd))
         Column(
             Modifier.align(Alignment.CenterStart).padding(start = 55.dp).width(460.dp).onFocusChanged { has = it.hasFocus }
                 .graphicsLayer { val t = (come.value * 3f).coerceAtMost(1f); alpha = t; translationY = (1f - t) * 14.dp.toPx() }
         ) {
-            Text(remember { java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ENGLISH).format(java.util.Date()) }.uppercase(java.util.Locale.ENGLISH), style = YtType.eyebrow(12.sp))
+            Text(remember(over) { java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.ENGLISH).format(began) }.uppercase(java.util.Locale.ENGLISH), style = YtType.eyebrow(12.sp))
             Text(
                 if (kept) (if (ownAccount) "Saving it to your playlists" else "Kept as a playlist") else "That was the party",
                 style = YtType.headline(38.sp).copy(lineHeight = 44.sp), maxLines = 2, modifier = Modifier.padding(top = 8.dp)
@@ -525,7 +528,7 @@ private fun PartyOver(over: YtParty.Over, onKeep: () -> Boolean, onClose: () -> 
             Text(
                 when {
                     kept && ownAccount -> "${over.songs.size} ${if (over.songs.size == 1) "song" else "songs"}, it takes a moment"
-                    kept -> "\u201CParty, ${remember { java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date()) }}\u201D in the Library" + if (com.lumera.app.youtube.YtGuest.has()) "  \u00B7  until the guest leaves" else ""
+                    kept -> "\u201CParty, ${remember(over) { java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(began) }}\u201D in the Library" + if (com.lumera.app.youtube.YtGuest.has()) "  \u00B7  until the guest leaves" else ""
                     // (a night kept from before it was known who picked what: the names alone)
                     tally.isEmpty() && over.by.isNotEmpty() -> com.lumera.app.youtube.partyOverLine(over.songs.size, over.by)
                     else -> com.lumera.app.youtube.partyLength(over.songs.size, over.long)

@@ -225,9 +225,9 @@ object YtEngine {
         private set
 
     /** For CI: signed in as [name], an account made up of what a search finds (blank: signed out again). */
-    internal suspend fun standInFor(name: String, refuses: Boolean): Boolean {
+    internal suspend fun standInFor(name: String, refuses: Boolean, atHand: List<YtVideo> = emptyList()): Boolean {
         val s = name.takeIf { it.isNotBlank() }?.let { YtStandInAccount(it, refuses) }
-        if (s != null && !s.fill()) return false
+        if (s != null && !s.fill(atHand)) return false
         standIn = s
         ownLists = emptyMap(); savedLists = emptySet(); subscribedTo = null
         refreshAccount()

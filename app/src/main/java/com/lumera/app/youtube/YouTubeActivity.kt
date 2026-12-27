@@ -87,6 +87,7 @@ class YouTubeActivity : ComponentActivity() {
         YtDropped.init(this)
         YtHabits.init(this)
         YtPassed.init(this)
+        YtShelves.init(this)
         YtFollows.init(this)
         YtLooked.init(this)
         YtNewMusic.init(this)
@@ -411,6 +412,7 @@ class YouTubeActivity : ComponentActivity() {
                                 // (from these three on, those dealt away before them last)
                                 val run = model.hand.value?.let { h -> h.run.drop(h.from) + h.run.take(h.from) }.orEmpty()
                                 android.util.Log.i("NeonYouTube", "play something: ${v.id} picked, ${run.size} in the evening")
+                                model.hand.value?.why?.get(v.id)?.let { YtShelves.opened(it, v.id) }
                                 playEvening(listOf(v) + run.filterNot { it.id == v.id })
                             }
                             is YtScreen.ChannelSearch -> Box(Modifier.fillMaxSize()) {
@@ -525,7 +527,7 @@ class YouTubeActivity : ComponentActivity() {
                         }
                     }
                     Box(sheetBack) {
-                        com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = closeParty, onKeep = { songs -> keepAsPlaylist(songs, "Party", "party", quiet = true) })
+                        com.lumera.app.youtube.ui.PartySheet(partyOpen, onClose = closeParty, onKeep = { songs -> keepAsPlaylist(songs, "Party", "party", quiet = true, on = YtParty.over.value?.at?.takeIf { it > 0L } ?: System.currentTimeMillis()) })
                     }
                     val toast by model.toast.collectAsState()
                     // Neon Tokyo OS: the player's own few words (a like that needs an account) in the same toast
@@ -1447,6 +1449,8 @@ class YouTubeActivity : ComponentActivity() {
     private fun openCard(video: YtVideo, row: YtRow?, music: Boolean, plain: Boolean = false) {
         // (its page begins with the picture and the words the card has: [YtPagesKept])
         if (NeonOs.active && !video.playable) YtPagesKept.saw(video)
+        // (which of Home's shelves, or Explore's subjects, one watches from: [YtShelves])
+        if (NeonOs.active && !music && video.playable) YtShelves.opened((model.stack.value.lastOrNull() as? YtScreen.SubjectPage)?.name ?: row?.title, video.id)
         if (NeonOs.active && video.id == MusicListens.MIX_SHUFFLED) { cardAction(YtVideo.bare(MusicListens.MIX_ID), com.lumera.app.youtube.ui.CardAction.PageShuffle); return }
         // Neon Tokyo OS: "Your mix" plays the Quick picks through, the radio going on after them
         if (NeonOs.active && video.id == MusicListens.MIX_ID) {
@@ -2021,7 +2025,9 @@ class YouTubeActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val s = YtEngine.standIn
                 if (s != null && s.account.name == name) { s.refuses = refuses; return@launch }
-                val made = YtEngine.standInFor(name, refuses)
+                // (with what the pages and this TV hold already, for a machine YouTube answers nothing)
+                val atHand = (model.home.value.rows + model.music.value.rows).flatMap { it.items } + LocalResume.history() + MusicListens.all()
+                val made = YtEngine.standInFor(name, refuses, atHand)
                 android.util.Log.i("NeonYouTube", "stand-in account: ${if (made) "ready" else "not made"}")
                 // (`--ez account_moves true`: with things saved on this TV before, asked about as after a real sign-in)
                 if (made && moves) {
