@@ -2909,7 +2909,9 @@ if [ -n "$mvn" ]; then
   yt_log | grep -E "queue: .* (taken up|put down|put back)" | tail -n 4 > "$OUT/ytm-queue-carry.txt" 2>&1 || true
   grep -q "put down, 2 of" "$OUT/ytm-queue-carry.txt" || echo "::warning::A song of the queue was not carried a step down with the arrows ($(tr '\n' ' ' < "$OUT/ytm-queue-carry.txt" | cut -c1-200))"
   adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
-  for _ in $(seq 2 "$mvn"); do quick DPAD_DOWN; done
+  # (in second place its menu has a row more, Play next, before Move it: read anew, or run 831 played it next)
+  mvn=$(yt_log | grep "card menu rows: " | tail -n 1 | sed 's/.*card menu rows: //' | tr '|' '\n' | grep -n "Move it" | head -n 1 | cut -d: -f1 || true)
+  for _ in $(seq 2 "${mvn:-3}"); do quick DPAD_DOWN; done
   key DPAD_CENTER; sleep 1.2
   key DPAD_DOWN; sleep 0.8
   key BACK; sleep 0.8
@@ -2988,10 +2990,15 @@ yt_log | grep -E "party sheet: left column (height not known|squeezed)" | tail -
 # (the guests stand over the rules: from the sheet's foot up past the seven of them, to the first)
 key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.8
 for i in 1 2 3 4 5 6 7 8 9 10 11; do key DPAD_UP; sleep 0.3; done; sleep 0.6
+# (several guests and nobody's phone runs it yet: the first line asks whose does, OK on the first of
+# them makes it theirs, and OK on that name again opens what the host can do; run 831)
+key DPAD_CENTER; sleep 1.5
+screen_has "OK on their name" || echo "::warning::Whose phone runs the party? did not ask for a name"
+key DPAD_CENTER; sleep 1.5
 key DPAD_CENTER; sleep 1.5
 yshot ytm-party-guest
-screen_has "Let them run the party" || echo "::warning::OK on a guest did not open what the host can do with them"
-key DPAD_CENTER; sleep 1.5
+screen_has "Remove them" || echo "::warning::OK on a guest did not open what the host can do with them"
+key BACK; sleep 1
 host=$(yt_log | grep -oE "party host's phone: (Sara|Erik|Moa|Lea) on" | tail -n 1 | awk '{print $4}' || true)
 for i in 1 2 3 4 5 6 7 8 9 10; do screen_has "Guests pick from your liked songs" && break; key DPAD_DOWN; sleep 0.8; done
 yshot ytm-party-library
@@ -3352,7 +3359,7 @@ menu_pick() {
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1; sleep 8
 inn=$(yt_log | grep -c "stand-in account: ready" || true)
 yta --es account_test "'Mira Vale'"
-for i in $(seq 1 50); do [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ] && break; sleep 1; done
+for i in $(seq 1 75); do [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ] && break; sleep 1; done
 if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   sleep 9
   yshot yt-in-home
@@ -3480,7 +3487,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   # then moved from Account after all, one by one, till none is left)
   n=$(yt_log | grep -c "stand-in account: ready" || true)
   yta --es account_test "'Ola Berg'" --ez account_moves true
-  for i in $(seq 1 50); do [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$n" ] && break; sleep 1; done
+  for i in $(seq 1 75); do [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$n" ] && break; sleep 1; done
   sleep 3
   yshot yt-in-move
   if yt_log | grep -q "move in: asked"; then

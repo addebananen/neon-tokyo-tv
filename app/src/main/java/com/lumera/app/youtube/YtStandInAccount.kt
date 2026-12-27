@@ -29,20 +29,20 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
     /** Reads what it is made of. False: the searches brought too little. */
     suspend fun fill(): Boolean {
         Log.i("NeonYouTube", "stand-in account: being made")
-        // (at once, each with its own ten seconds: one after the other a slow one could hold them all, and the
-        // account never came in runs 799-827)
+        // (at once, each with its own half minute: one after the other a slow one could hold them all, and ten
+        // seconds were too few beside Home still filling; the account never came in runs 799-831)
         val found = LinkedHashMap<String, YtVideo>()
         kotlinx.coroutines.coroutineScope {
             listOf("city pop mix", "cabin build", "space documentary", "tokyo walk").map { q ->
                 async {
                     val mine = LinkedHashMap<String, YtVideo>()
-                    kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                    kotlinx.coroutines.withTimeoutOrNull(30_000) {
                         runCatching {
-                            YtEngine.search(q).catch { }.takeWhile { mine.size < 30 }.collect { rows ->
+                            YtEngine.search(q).catch { e -> Log.w("NeonYouTube", "stand-in account: '$q' failed: $e") }.takeWhile { mine.size < 30 }.collect { rows ->
                                 rows.flatMap { it.items }.filter { it.playable && !it.isShorts && !it.isLive && !it.isUpcoming && it.durationMs > 200_000 }.forEach { v -> mine.putIfAbsent(v.id, v.copy(raw = null, watchedPercent = 0, playlistId = null)) }
                             }
                         }
-                    }
+                    } ?: Log.w("NeonYouTube", "stand-in account: '$q' not through in time, ${mine.size} found")
                     mine
                 }
             }.forEach { found.putAll(it.await()) }

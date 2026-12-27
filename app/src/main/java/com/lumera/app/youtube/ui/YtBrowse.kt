@@ -942,9 +942,11 @@ fun FeedScreen(
                 state = list,
                 // Coming back down from the search, or in from the menu, lands on the card you left
                 // (OS: once scrolled, the rows melt into the top of the screen)
+                // (wholly gone at 75 dp, where the row above ends: at 62 the foot of the card that leads stood
+                // as a bright sliver across the header; themes critic t9, 27 Dec)
                 // (in from the menu for the first time: the page's first card, not the one nearest the
                 // menu's own row; run 751's Right from Library landed on its second row, m-133)
-                modifier = Modifier.focusRequester(whole).onFocusChanged { feedFocused = it.hasFocus }.focusRestorer { if (com.lumera.app.os.NeonOs.active && list.firstVisibleItemIndex == 0 && !(doors && doorsAt.firstVisibleItemIndex > 0)) first else FocusRequester.Default }.osTopFade(76.dp, clear = 0.82f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
+                modifier = Modifier.focusRequester(whole).onFocusChanged { feedFocused = it.hasFocus }.focusRestorer { if (com.lumera.app.os.NeonOs.active && list.firstVisibleItemIndex == 0 && !(doors && doorsAt.firstVisibleItemIndex > 0)) first else FocusRequester.Default }.osTopFade(88.dp, clear = 0.855f) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 },
                 contentPadding = PaddingValues(top = 0.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 14.dp else 4.dp)
             ) {
