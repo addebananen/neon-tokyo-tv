@@ -1907,6 +1907,8 @@ own_stalls=$(awk '
 # (the walk's own force-stops are not the app's doing: part h stops it four times and warned of all
 # four each run)
 own_stops=$(adb logcat -d -b system -s ActivityManager:I 2>/dev/null | grep -c "Force stopping $PKG " || true)
+# (nor is the permission part j takes away to see the question: Android ends the app for it)
+own_stops=$(( ${own_stops:-0} + $(adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | grep -c "permissions revoked" || true) ))
 if [ -s "$OUT/pids.txt" ] && [ "$(grep -c . "$OUT/pids.txt")" -le "${own_stops:-0}" ]; then
   echo "the OS app's process began again $(grep -c . "$OUT/pids.txt") time(s), the walk's own force-stops: $own_stops"
 elif [ -s "$OUT/pids.txt" ]; then

@@ -864,7 +864,7 @@ PY
   sample beforeguide
   adb shell am start -n "$FILMS_ACT" --es nt_iptv "http://localhost:8095/big.m3u" --es nt_epg "http://localhost:8095/big.xml" > /dev/null 2>&1
   for _ in $(seq 1 90); do adb logcat -d -s LiveTv:I 2>/dev/null | grep -q "Guide for " && break; sleep 2; done
-  big_read=$(adb logcat -d -s LiveTv:I LiveTv:W 2>/dev/null | tr -d '\r' | grep -E "channels in|Guide for|could not" | sed 's/.*LiveTv *: //' | paste -sd ';' | sed 's/;/ · /g')
+  big_read=$(adb logcat -d -s LiveTv:I 2>/dev/null | tr -d '\r' | grep -E "channels in|Guide for|could not" | sed 's/.*LiveTv *: //' | paste -sd ';' | sed 's/;/ · /g')
   if ! echo "$big_read" | grep -q "Guide for"; then fail "a guide of 15,000 channels never came in (${big_read:-nothing said})"
   else
     sleep 8
