@@ -136,8 +136,16 @@ internal fun ChannelHeader(
     // from the right half so the name and buttons stay on the night: looks critic round 25)
     var banner by remember(screen.channelId) { mutableStateOf<String?>(null) }
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(screen.channelId) { banner = com.lumera.app.youtube.YtMusicApi.channelBanner(screen.channelId) }
+    // (a banner that is the round picture over again stays away: [ChannelTwin])
+    var fits by remember(banner) { mutableStateOf(false) }
+    LaunchedEffect(banner, avatar) {
+        val b = banner ?: return@LaunchedEffect
+        val a = avatar
+        // (no picture yet: it may be on its way)
+        if (a == null) { delay(2_500); fits = true } else fits = !com.lumera.app.youtube.ChannelTwin.of(context.applicationContext, b, a).also { if (it) Log.i("NeonYouTube", "channel ${screen.title}: its banner is its picture again, left out") }
+    }
     Box(Modifier.fillMaxWidth().height(196.dp)) {
-        banner?.let { b ->
+        banner?.takeIf { fits }?.let { b ->
             AsyncImage(
                 model = ImageRequest.Builder(context).data(b).size(1600, 330).crossfade(500).build(),
                 contentDescription = null, contentScale = ContentScale.Crop,
@@ -233,7 +241,7 @@ internal fun ChannelHeader(
                         val followed = remember(followTick, screen.channelId) { com.lumera.app.youtube.YtFollows.isFollowed(screen.channelId) }
                         TextChip(if (followed) "Following" else "Follow", lit = followed, chosen = followed) {
                             when (com.lumera.app.youtube.YtFollows.toggle(screen.channelId, screen.title, avatar)) {
-                                true -> YtPlayback.say("Following on this TV: new videos show in Subscriptions")
+                                true -> YtPlayback.say("Following on this TV")
                                 false -> YtPlayback.say("No longer followed on this TV")
                                 null -> if (onSignIn != null && !com.lumera.app.youtube.YtFollows.refusal().startsWith("This TV")) { YtPlayback.say("Sign in to subscribe"); onSignIn() } else YtPlayback.say(com.lumera.app.youtube.YtFollows.refusal())
                             }

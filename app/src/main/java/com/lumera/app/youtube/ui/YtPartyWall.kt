@@ -8,7 +8,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -162,6 +160,11 @@ private fun WallNext(party: YtParty.Info, now: YtNowPlaying, modifier: Modifier,
     // (nobody's song waits: the room is told whose hands it is in, and that theirs goes first)
     val tvPicks = remember(now.upNext, now.queued, now.addedBy) { com.lumera.app.youtube.YtPlayback.queuedByHand().isEmpty() }
     val turn = next.firstOrNull()?.let { now.addedBy[it.id] }?.takeIf { it.isNotBlank() && nearly }
+    // (the names in one column, as wide as the widest of the three, so their songs begin on one line)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val names = next.mapNotNull { now.addedBy[it.id]?.takeIf { n -> n.isNotBlank() } }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val nameW = remember(names, density) { with(density) { (names.maxOfOrNull { measurer.measure(it, WALL_GUEST, maxLines = 1).size.width } ?: 0).toDp() + 1.dp }.coerceAtMost(150.dp) }
     Column(modifier) {
         AnimatedContent(
             party.lastEvent?.takeIf { newsOn } ?: turn?.let { TURN + it }, modifier = Modifier.height(26.dp),
@@ -174,11 +177,6 @@ private fun WallNext(party: YtParty.Info, now: YtNowPlaying, modifier: Modifier,
             else if (news != null) CutText(partyNews(news), style = Yt.body(18.sp, if (partyAdds(news)) Yt.Sun else Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (next.isEmpty()) "" else if (tvPicks && !party.last) (if (party.paused) "THE TV PICKS NEXT" else "THE TV PICKS  \u00B7  YOUR SONG GOES FIRST") else "UP NEXT", style = YtType.eyebrow(13.sp), maxLines = 1, softWrap = false)
-                // (the song the names below wait behind, once)
-                next.firstOrNull()?.takeIf { !tvPicks }?.let { v ->
-                    Spacer(Modifier.width(12.dp))
-                    CutText(remember(v.id, v.title, v.channel) { CoverRules.query(v.title, v.channel)?.second ?: v.title }, style = Yt.body(17.sp, Color.White.copy(alpha = 0.86f), FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
             }
         }
         if (next.isEmpty()) {
@@ -186,10 +184,10 @@ private fun WallNext(party: YtParty.Info, now: YtNowPlaying, modifier: Modifier,
                 if (now.repeat == com.lumera.app.youtube.YtRepeat.One) "This song again, until Repeat is turned off." else if (party.last && YtParty.roundJustCalled(now.video?.id)) "One more song each, then the party is over. Pick yours." else if (party.last) "The last song of the night." else if (party.paused) "Nothing more in the queue." else "Nothing more in the queue. The next song is yours to pick.",
                 style = Yt.body(18.sp, Color.White.copy(alpha = 0.8f), FontWeight.Medium).copy(lineBreak = LineBreak.Heading), maxLines = 2, modifier = Modifier.padding(top = 8.dp)
             )
-        } else LazyRow(userScrollEnabled = false, horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        } else androidx.compose.foundation.lazy.LazyColumn(userScrollEnabled = false, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
             // (the same song twice in a row of three still has a key of its own)
             itemsIndexed(next, key = { i, v -> v.id + "#" + next.take(i).count { it.id == v.id } }) { _, v ->
-                WallTurn(v, now.addedBy[v.id], if (com.lumera.app.os.OsAccess.still) Modifier else Modifier.animateItem(tween(360), tween(520), tween(200)))
+                WallTurn(v, now.addedBy[v.id], nameW, if (com.lumera.app.os.OsAccess.still) Modifier else Modifier.animateItem(tween(360), tween(520), tween(200)))
             }
         }
     }
@@ -199,21 +197,25 @@ private fun WallNext(party: YtParty.Info, now: YtNowPlaying, modifier: Modifier,
 private const val TURN = "\u0001"
 
 /**
- * One turn to come: the song's sleeve, and under it the guest whose it is, large enough to be read
- * from across the room. "When is it me?" is what a room asks of a jukebox, and three rows of small
- * words answered it for those by the TV alone (party critic, 26 Dec, round 4). One the TV picks says
- * the song's name there instead, dimmed.
+ * One turn to come: the song's sleeve, the guest whose it is large enough to be read from across the
+ * room, and the song after it. "When is it me?" is what a room asks of a jukebox (party critic,
+ * 26 Dec, round 4); three sleeves in a row with a name under each showed one record three times and
+ * named no songs (looks critic round 69). One the TV picks has the song's name alone, dimmed.
  */
 @Composable
-private fun WallTurn(v: YtVideo, by: String?, modifier: Modifier) {
-    Column(modifier.width(128.dp)) {
-        Box(Modifier.clip(RoundedCornerShape(12.dp))) { SongSquare(v, 104.dp) }
-        Box(Modifier.fillMaxWidth().height(32.dp), contentAlignment = Alignment.CenterStart) {
-            if (!by.isNullOrBlank()) CutText(by, style = Yt.body(23.sp, Yt.Sun, FontWeight.SemiBold).copy(lineHeight = 28.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            else CutText(remember(v.id, v.title, v.channel) { CoverRules.query(v.title, v.channel)?.second ?: v.title }, style = Yt.body(16.sp, Color.White.copy(alpha = 0.62f), FontWeight.Medium).copy(lineHeight = 22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun WallTurn(v: YtVideo, by: String?, nameW: Dp, modifier: Modifier) {
+    val song = remember(v.id, v.title, v.channel) { CoverRules.query(v.title, v.channel)?.second ?: v.title }
+    Row(modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.clip(RoundedCornerShape(8.dp))) { SongSquare(v, 40.dp) }
+        Spacer(Modifier.width(14.dp))
+        if (!by.isNullOrBlank()) {
+            CutText(by, style = WALL_GUEST, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(nameW))
+            Spacer(Modifier.width(14.dp))
         }
+        CutText(song, style = Yt.body(17.sp, Color.White.copy(alpha = if (by.isNullOrBlank()) 0.62f else 0.8f), FontWeight.Medium).copy(lineHeight = 22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
+private val WALL_GUEST get() = Yt.body(21.sp, Yt.Sun, FontWeight.SemiBold).copy(lineHeight = 26.sp)
 
 /** The way in: the QR large enough for a phone held at the sofa, and the code beside it. */
 @Composable

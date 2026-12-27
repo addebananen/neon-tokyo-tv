@@ -69,7 +69,7 @@ class OwnSearchTest {
         // the account's own order, with what only this TV knows where its time says
         val all = OwnSearch.merged(listOf(v("a"), v("b"), v("c", pct = 50, min = 90)), listOf(v("tv"), v("a"), v("old")), time)
         assertEquals(listOf("a", "b", "tv", "c", "old"), all.map { it.id })
-        fun ids(q: String, p: OwnSearch.Past = OwnSearch.Past.All) = OwnSearch.past(all, q, p, now, time).map { it.id }
+        fun ids(q: String, p: OwnSearch.Past = OwnSearch.Past.All) = OwnSearch.past(all, q, p, now, at = time).map { it.id }
         assertEquals(all.map { it.id }, ids(""))
         // (one watched on a phone, its time not known, is as new as the next that is)
         assertEquals(listOf("a", "b", "tv"), ids("", OwnSearch.Past.Week))
@@ -89,5 +89,23 @@ class OwnSearchTest {
         assertEquals("Sunday", KeptPages.dayWas(now - 3 * day, now, zone))
         assertEquals("21 Dec", KeptPages.dayWas(now - 10 * day, now, zone))
         assertEquals("26 Nov 2024", KeptPages.dayWas(now - 400 * day, now, zone))
+    }
+
+    @Test fun `yesterday is the day before, not a day's hours`() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val day = 24L * 3_600_000
+        val now = 20_000 * day + 9 * 3_600_000
+        val all = listOf("morning" to now - 3_600_000, "evening" to now - 12 * 3_600_000, "before" to now - 34 * 3_600_000).map { (id, at) -> YtVideo.bare(id).copy(title = id) to at }
+        val at = all.associate { (v, t) -> v.id to t }
+        assertEquals(listOf("evening"), OwnSearch.past(all.map { it.first }, "", OwnSearch.Past.Yesterday, now, utc) { at[it] ?: 0L }.map { it.id })
+    }
+
+    @Test fun `a channel is named with one letter wrong, its very name first`() {
+        val names = listOf("Harbor Days", "Harbour Days", "Mira Vale")
+        assertEquals(1, OwnSearch.named("harbour days", names))
+        assertEquals(2, OwnSearch.named("mira vail", listOf("Paper Lanterns", "Harbour Days", "Mira Vael")))
+        assertEquals(-1, OwnSearch.named("harbour", names))
+        assertEquals(-1, OwnSearch.named("mira vail", listOf("Paper Lanterns", "Harbour Days", "Mira Vael"), near = 2))
+        assertEquals(-1, OwnSearch.named("bay", listOf("Bat")))
     }
 }

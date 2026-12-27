@@ -35,6 +35,16 @@ internal object YtLooked {
     /** What came after this is new to [who] (0: Subscriptions was never looked at here before). */
     fun since(who: String, now: Long = System.currentTimeMillis()): Long = line(read(who), now)
 
+    /** [who] opened all that [channel] had put up: from now on that is no longer new. */
+    fun opened(who: String, channel: String, now: Long = System.currentTimeMillis()) {
+        val ctx = app ?: return
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putLong("open_${who}_$channel", now).apply() }
+    }
+
+    /** When [who] last did (0: never). */
+    fun openedAt(who: String, channel: String?): Long =
+        if (channel == null) 0L else runCatching { app?.let { YtGuest.prefs(it, PREFS).getLong("open_${who}_$channel", 0L) } }.getOrNull() ?: 0L
+
     /** [who] has Subscriptions in front of them. */
     fun looked(who: String, now: Long = System.currentTimeMillis()) {
         val ctx = app ?: return

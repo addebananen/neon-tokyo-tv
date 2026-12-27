@@ -10,7 +10,7 @@ internal object HomeLead {
     /** The card's id for "Play something". */
     const val SOMETHING = "neon-something"
 
-    enum class Kind { Resume, Next, Live, New, Pick, Session, Mix, Disk }
+    enum class Kind { Resume, Next, Live, New, Pick, Session, Mix, Disk, Shelf }
 
     /** [video] led with, [why] over its name and [facts] under it; [row]: where it came from. */
     data class Lead(
@@ -84,13 +84,20 @@ internal object HomeLead {
      * mix made for now comes first and the way back stands beside it: half a song from last week met
      * whoever wanted something on at dinner (critic of an evening with music, 26 Dec).
      */
-    fun music(rows: List<YtRow>, hour: String? = null, lately: Boolean = true): Lead? {
+    fun music(rows: List<YtRow>, hour: String? = null, lately: Boolean = true, shelf: Boolean = false): Lead? {
         fun of(id: String): Pair<YtVideo, YtRow>? = rows.firstNotNullOfOrNull { r -> r.items.firstOrNull { it.id == id }?.let { it to r } }
         val left = of(YtSession.CARD)
         left?.takeIf { lately || of(MusicListens.MIX_ID) == null }?.let { (v, r) -> return Lead(Kind.Session, v.copy(title = v.title.removePrefix("Continue: ")), "Back to your music", v.subtitle, r) }
         of(MusicListens.MIX_ID)?.let { (v, r) ->
             val names = r.items.filter { it.id != v.id }.map { MusicListens.leadArtist(it.channel).trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(3)
             return Lead(Kind.Mix, v, hour ?: "Made for you", if (names.isEmpty()) "Endless, from what you play" else names.joinToString(", ") + " and more like them", r, also = left?.first)
+        }
+        // (nothing heard here yet: the page's own first playlist, under its shelf's name; a new listener's
+        // page began with an even row of small sleeves: looks critic round 69)
+        if (shelf) for (r in rows) {
+            if (r.title.isBlank() || r.items.size < 3) continue
+            val v = r.items.firstOrNull { it.kind == YtVideo.Kind.Playlist && !it.playable && it.id.startsWith("VL") && !it.thumb.isNullOrBlank() } ?: continue
+            return Lead(Kind.Shelf, v, r.title.trim(), line(v), r)
         }
         return null
     }
@@ -126,8 +133,10 @@ internal object HomeLead {
         val dot = "  \u00B7  "
         val starts = if (v.isUpcoming) YtWhen.starts(v)?.let { YtWhen.startsWord(it) } else null
         val parts = line(v).split(dot).filterNot { starts != null && YtWhen.withoutStart(it).isBlank() }
+        // (a record's own line names its singer again, with who else sings on it: once is enough)
+        val once = if (parts.size > 1 && parts[0].isNotBlank() && parts[1].startsWith(parts[0], ignoreCase = true) && !parts[1].drop(parts[0].length).firstOrNull().let { it != null && it.isLetterOrDigit() }) parts.drop(1) else parts
         val long = starts ?: if (v.isLive || v.isUpcoming) "" else if (v.watchedPercent in 1..94) left(v) else lasts(v)
-        return (parts + long).filter { it.isNotBlank() }.joinToString(dot)
+        return (once + long).filter { it.isNotBlank() }.joinToString(dot)
     }
 
     /** "24 min", how long [v] is ("" when it isn't known). */
@@ -159,6 +168,47 @@ internal object HomeLead {
             if (r.items.none { it.id == lead.video.id }) k to r
             else r.copy(items = r.items.filterNot { it.id == lead.video.id }).takeIf { it.items.isNotEmpty() }?.let { k to it }
         }
+    }
+
+    /** Fewer cards than this are no row to open the page with. */
+    private const val FEW = 3
+
+    /**
+     * [rows] under the card that leads, with what is left to go on with put where it belongs: the
+     * series in a row of their own come into Continue watching while that is short (one show stood in
+     * both, a card each), and a Continue watching still short of [FEW] waits under the first shelf of
+     * something new: two cards alone took the first screen after the lead (critics of finding
+     * something and of looks, 27 Dec). [held]: the row the focus is in, which is never moved from where
+     * it stood among [was], the rows as they were last laid.
+     */
+    fun settled(rows: List<Pair<String, YtRow>>, held: String?, was: List<String> = emptyList()): List<Pair<String, YtRow>> {
+        val going = rows.indexOfFirst { it.first == "resume" }
+        if (going !in 0..1) return rows
+        if (held == "resume") {
+            // (as it was laid: in its place, with the series in it if they were)
+            val at = was.indexOf("resume")
+            if (at < 0) return rows
+            val own = rows.firstOrNull { it.first == "series" }?.takeIf { "series" !in was }
+            val (k, r) = rows[going]
+            val mine = k to if (own == null) r else r.copy(items = (r.items + own.second.items).distinctBy { it.key })
+            return rows.filterNot { it.first == "resume" || it === own }.toMutableList().also { l -> l.add(at.coerceAtMost(l.size), mine) }
+        }
+        val series = rows.indexOfFirst { it.first == "series" }
+        val r = rows[going].second
+        var out = rows
+        if (series >= 0 && held != "series" && r.items.size < FEW) {
+            fun plain(t: String) = OwnSearch.plain(t).replace(" ", "")
+            val more = rows[series].second.items.filterNot { s ->
+                r.items.any { v -> (v.channelId == null || s.channelId == null || v.channelId == s.channelId) && plain(s.title).let { it.isNotEmpty() && it in plain(v.title) } }
+            }
+            // (a short row of series alone; four and more are a row that says what it is)
+            if (rows[series].second.items.size <= FEW) out = rows.mapIndexedNotNull { i, p -> if (i == series) null else if (i == going) p.first to r.copy(items = r.items + more) else p }
+        }
+        val at = out.indexOfFirst { it.first == "resume" }
+        val now = out[at]
+        if (now.second.items.size >= FEW) return out
+        val shelf = out.withIndex().firstOrNull { (i, p) -> i > at && p.first != "series" && p.second.items.size >= FEW }?.index ?: return out
+        return out.toMutableList().also { l -> l.removeAt(at); l.add(shelf, now) }
     }
 
     private const val HOLD_MS = 20 * 60_000L

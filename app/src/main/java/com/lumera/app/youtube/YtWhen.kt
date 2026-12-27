@@ -114,9 +114,10 @@ internal object YtWhen {
      * week's), then all the rest, what has been seen last, and their Shorts apart. Everything keeps
      * its order within its part, but for the new, which stand newest first where their cards say when.
      * New is only what came after [since] even if it is as old as its card allows ([earliest]): what was
-     * already there at the last look was called new again the next evening.
+     * already there at the last look was called new again the next evening. Nor is what a channel had
+     * put up when its own pile of them was [opened] ([fold]).
      */
-    fun paper(items: List<YtVideo>, since: Long, now: Long, seen: (YtVideo) -> Boolean, came: (YtVideo) -> Long? = { v -> ago(v)?.let { now - it } }, earliest: (YtVideo) -> Long? = { v -> atMost(v)?.let { now - it } }, zone: TimeZone = TimeZone.getDefault()): List<Pair<String, List<YtVideo>>> {
+    fun paper(items: List<YtVideo>, since: Long, now: Long, seen: (YtVideo) -> Boolean, came: (YtVideo) -> Long? = { v -> ago(v)?.let { now - it } }, earliest: (YtVideo) -> Long? = { v -> atMost(v)?.let { now - it } }, opened: (YtVideo) -> Long = { 0L }, zone: TimeZone = TimeZone.getDefault()): List<Pair<String, List<YtVideo>>> {
         val all = items.distinctBy { it.key }
         // (one or two are no row of their own: they stay among the rest)
         val shorts = all.filter { it.isShorts }.takeIf { it.size >= 3 }.orEmpty()
@@ -125,17 +126,63 @@ internal object YtWhen {
         val live = videos.filter { it.isLive } + soon
         val left = videos.filterNot { v -> v.isLive || v.isUpcoming }
         val from = if (since > 0L) since else now - 7 * DAY
-        val fresh = left.filter { v -> !seen(v) && ((if (since > 0L) earliest(v) else came(v)) ?: 0L) > from }.sortedByDescending { came(it) }.let { spread(it) }
+        val fresh = left.filter { v -> !seen(v) && ((if (since > 0L || opened(v) > 0L) earliest(v) else came(v)) ?: 0L) > maxOf(from, opened(v)) }.sortedByDescending { came(it) }.let { spread(it) }
         val news = fresh.mapTo(HashSet()) { it.key }
         val (old, rest) = left.filterNot { it.key in news }.partition(seen)
-        // (what begins later than tomorrow waits among the rest, first)
+        // (what begins later than tomorrow waits after what can be watched, and the rest is every channel's in
+        // turn, as the new is: one that put up twelve last week had the first two rows of it; critic, 27 Dec)
         val later = videos.filter { it.isUpcoming && it !in soon }
         return listOf(
             LIVE to live,
             (if (since > 0L) since(since, now, zone) else WEEK) to fresh,
-            (if (fresh.isEmpty()) LATEST else EARLIER) to later + rest + old,
+            (if (fresh.isEmpty()) LATEST else EARLIER) to spread(rest) + later + old,
             SHORTS to shorts
         ).filter { it.second.isNotEmpty() }
+    }
+
+    /** What the card of a channel's many new ones is known by ([fold]). */
+    const val FOLD = "neon-fold:"
+
+    /**
+     * [fresh] with a channel's new ones as one card once there are more than [most] of them ("8 new
+     * videos"), where its newest stood, and what each such card holds, the oldest first: one that put
+     * up eight since Tuesday had two rows of an evening's paper (critic of finding something to watch,
+     * 27 Dec). A paper with one channel in it alone stays as it is.
+     */
+    fun fold(fresh: List<YtVideo>, most: Int = 3): Pair<List<YtVideo>, Map<String, List<YtVideo>>> {
+        val many = fresh.filter { !it.channelId.isNullOrBlank() }.groupBy { it.channelId!! }.filterValues { it.size > most }
+        if (many.isEmpty() || fresh.distinctBy { it.channelId ?: it.channel }.size < 2) return fresh to emptyMap()
+        val done = HashSet<String>()
+        val out = fresh.mapNotNull { v ->
+            val l = many[v.channelId] ?: return@mapNotNull v
+            if (!done.add(v.channelId!!)) return@mapNotNull null
+            YtVideo.bare(FOLD + v.channelId).copy(
+                title = "${l.size} new videos", channel = bylineName(v.channel), channelId = v.channelId, thumb = v.thumb ?: "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg",
+                subtitle = "the oldest first", badge = "${l.size} NEW", kind = YtVideo.Kind.Playlist
+            )
+        }
+        return out to many.map { (id, l) -> FOLD + id to l.asReversed().toList() }.toMap()
+    }
+
+    /**
+     * Subscriptions' [rows] with the next [page] of them (after [from]) laid under the paper: the last row filled to
+     * six, then rows of six, what has been seen last, their Shorts in the Shorts' own row. It was
+     * poured into the last row as it came, a row of forty (critic of finding something to watch, 27 Dec).
+     */
+    fun grown(rows: List<YtRow>, from: com.liskovsoft.mediaserviceinterfaces.data.MediaGroup?, page: YtRow, seen: (YtVideo) -> Boolean): List<YtRow> {
+        val i = if (from == null) -1 else rows.indexOfFirst { it.raw === from }
+        if (i < 0) return rows
+        val had = rows.flatMapTo(HashSet()) { r -> r.items.map { it.key } }
+        val shortsAt = rows.indexOfFirst { it.title == SHORTS && it.raw == null }
+        val (tall, wide) = page.items.filter { it.key !in had }.distinctBy { it.key }.partition { it.isShorts && shortsAt >= 0 }
+        val more = wide.partition(seen).let { (old, rest) -> spread(rest) + old }
+        val last = rows[i]
+        val fill = (6 - last.items.size).coerceIn(0, more.size)
+        val under = more.drop(fill).chunked(6).map { YtRow("", it, null, last.type) }
+        // (its key was its name and first card while the list went on from it: kept, for the focus in it)
+        val whole = last.copy(items = last.items + more.take(fill), raw = null, seat = last.seat ?: "${last.title}|${last.items.firstOrNull()?.key.orEmpty()}")
+        val laid = (listOf(whole) + under).let { l -> l.dropLast(1) + l.last().copy(raw = page.raw) }
+        return rows.mapIndexed { n, r -> if (n == shortsAt && tall.isNotEmpty()) r.copy(items = r.items + tall) else r }.let { l -> l.take(i) + laid + l.drop(i + 1) }
     }
 
     // ── The history, by its days ──

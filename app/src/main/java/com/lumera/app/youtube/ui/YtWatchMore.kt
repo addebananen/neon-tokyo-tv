@@ -449,6 +449,8 @@ private fun WatchRows(
     val turned by com.lumera.app.youtube.HomeRows.turned.collectAsState()
     // More from the channel, read once per channel (the first row of its page that has videos)
     val fromChannel by produceState<List<YtVideo>>(emptyList(), now.channelId) {
+        // (another channel's: the last one's stood under the new one's name until its own came)
+        value = emptyList()
         val id = now.channelId ?: return@produceState
         value = runCatching {
             withTimeoutOrNull(8_000) { YtEngine.channel(id).first { rows -> rows.any { r -> r.items.count { it.playable } >= 3 } } }

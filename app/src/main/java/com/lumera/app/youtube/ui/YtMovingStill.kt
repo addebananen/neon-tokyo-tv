@@ -173,6 +173,52 @@ private suspend fun moments(context: android.content.Context, id: String): List<
     (if (large != null) listOfNotNull(large, one("maxres2"), one("maxres3")) else listOfNotNull(one("mq1"), one("mq2"), one("mq3"))).mapNotNull { tidy(it) }
 }
 
+/** Which frame of each video words can stand over, once looked for ("": none of it). */
+private val frames = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 300
+}
+
+/**
+ * A frame out of the video [id] itself, for words to stand over ("": there is none to show). Its card's
+ * picture has words of its own drawn into it, a hand high, and Home's lead card said its title twice, one
+ * over the other (looks critic round 69). [large]: only one as large as its largest still.
+ */
+internal suspend fun frameOf(context: android.content.Context, id: String, large: Boolean = false): String {
+    if (id.length != 11) return ""
+    val key = if (large) "$id|large" else id
+    synchronized(frames) { frames[key] }?.let { return it }
+    val found = withContext(Dispatchers.Default) {
+        val loader = coil.Coil.imageLoader(context)
+        var answered = false
+        // (half way in first: a video's first quarter is often its title still)
+        for (name in listOf("maxres2", "maxres1", "maxres3") + if (large) emptyList() else listOf("hq2", "hq1")) {
+            val url = "https://i.ytimg.com/vi/$id/$name.jpg"
+            val r = runCatching { loader.execute(coil.request.ImageRequest.Builder(context).data(url).size(640, 360).precision(coil.size.Precision.INEXACT).allowHardware(false).build()) }.getOrNull()
+            // (one that was never made is an answer too, a line that is down is none)
+            if (r is coil.request.SuccessResult || (r as? coil.request.ErrorResult)?.throwable is coil.network.HttpException) answered = true
+            val b = ((r as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.takeIf { it.width > 120 } ?: continue
+            if (stillBars(b.width, b.height) { x, y -> lightOf(b.getPixel(x, y)) } == null || !litEnough(b.width, b.height) { x, y -> lightOf(b.getPixel(x, y)) }) continue
+            return@withContext url
+        }
+        if (answered) "" else null
+    } ?: return ""
+    synchronized(frames) { frames[key] = found }
+    return found
+}
+
+/** Whether a picture has light enough in it to be seen at all behind words: never the black between two scenes. */
+internal fun litEnough(w: Int, h: Int, light: (Int, Int) -> Int): Boolean =
+    (0 until 12).sumOf { y -> (0 until 20).sumOf { x -> light((2 * x + 1) * w / 40, (2 * y + 1) * h / 24) } } / 240 >= 24
+
+/** [frameOf] for a page: null until it is known. */
+@Composable
+internal fun frameFor(id: String, large: Boolean = false): String? {
+    val context = LocalContext.current.applicationContext
+    var got by remember(id, large) { mutableStateOf(synchronized(frames) { frames[if (large) "$id|large" else id] }) }
+    LaunchedEffect(id, large) { if (got == null) got = frameOf(context, id, large) }
+    return got
+}
+
 @RequiresApi(Build.VERSION_CODES.P)
 @Composable
 private fun BoxScope.Moving(id: String, url: String, focused: Boolean, onNone: () -> Unit) {

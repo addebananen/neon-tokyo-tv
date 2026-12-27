@@ -121,4 +121,23 @@ class YtShowsTest {
         assertEquals(listOf("Continue watching", "Your series", "A", "B", "C", "Because you watched X", "D"), HomeRows.arrange(feed, x).map { it.title })
         assertEquals(listOf("Continue watching", "Your series", "Because you watched X", "A", "B", "C", "D"), HomeRows.arrange(feed, x.copy(becauseFirst = true)).map { it.title })
     }
+
+    @Test
+    fun aShowNamedInASearchIsOneCard() {
+        val hits = listOf(v("o", "Ten ferries of 1984", channel = "UCother"), six, five, v("one", "Harbour Days Ep. 1 - The Boat", percent = 0), seven)
+        val s = YtShows.among(hits, "harbour days", { 0L }) { false }!!
+        assertEquals("Harbour Days", s.name)
+        assertEquals("one", s.on!!.id)
+        assertEquals(listOf("one", "five", "six", "seven"), s.known.map { it.id })
+        // (said with a number, or with its channel's name)
+        assertEquals("Harbour Days", YtShows.among(hits, "harbour days episode 6", { 0L }) { false }!!.name)
+        // (words that name something else, or only the half of it, get no card)
+        assertNull(YtShows.among(hits, "ferry timetable", { 0L }) { false })
+        // (one word of its name is some other thing)
+        val long = (1..3).map { v("l$it", "Small Boats of the North Ep. $it - Day $it") }
+        assertEquals("Small Boats of the North", YtShows.among(long, "small boats north", { 0L }) { false }!!.name)
+        assertNull(YtShows.among(long, "north", { 0L }) { false })
+        assertNull(YtShows.among(hits.take(3), "harbour days", { 0L }) { false })
+        assertNull(YtShows.among(hits, "episode 6", { 0L }) { false })
+    }
 }

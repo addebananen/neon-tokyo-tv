@@ -2267,6 +2267,10 @@ yshot yt-hand
 key DPAD_DOWN; sleep 0.8; key DPAD_CENTER; sleep 3
 yshot yt-hand-again
 key DPAD_UP; sleep 0.8
+# (Up on one of them throws it away, another in its place: critic of finding something to watch, 27 Dec)
+key DPAD_UP; sleep 2.5
+yshot yt-hand-thrown
+yt_log | grep -qE "play something: .* thrown away" || echo "::warning::Up on one of the three did not lay another in its place"
 # (the opening's words held for the slow emulator's shot: they carry "Play something, 1 of 15")
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei opening_hold 20 > /dev/null 2>&1; sleep 1
 key DPAD_CENTER
@@ -2573,7 +2577,7 @@ sleep 11
 key DPAD_RIGHT; sleep 1.5
 yshot yt-search-found-here
 yt_log | grep -E "search: [0-9]+ " | tail -n 6 > "$OUT/yt-search-own.txt" 2>&1 || true
-grep -q "Watched here" "$OUT/yt-search-own.txt" || echo "::warning::The empty search did not show what was watched here"
+grep -q "Watched on this TV" "$OUT/yt-search-own.txt" || echo "::warning::The empty search did not show what was watched here"
 grep -q "From this TV" "$OUT/yt-search-own.txt" || echo "::warning::A search for a video watched here did not find it on this TV"
 key BACK; sleep 1; key BACK; sleep 1
 
@@ -2588,6 +2592,27 @@ grep -qE 'find: "trains" filter [1-9]' "$OUT/yt-find.txt" || echo "::warning::Lo
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'zqxv harbourlanterns 88172|Live'" > /dev/null 2>&1
 sleep 9
 yshot yt-search-nothing-under
+key BACK; sleep 1; key BACK; sleep 1
+# (something watched here before, asked for in words: the history, on what they say of it; a series named
+# in a search is one card over its episodes, one episode of it by its number first; and where most of an
+# answer is Shorts they have a row of their own; critic of finding something to watch, 27 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es find "'the one about big buck that we watched'" > /dev/null 2>&1
+sleep 7
+yshot yt-find-past
+yt_log | grep -q 'find: "big buck" in the history' || echo "::warning::What was watched before, asked for in words, did not open the history"
+key BACK; sleep 1; key BACK; sleep 1
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'crash course astronomy'" > /dev/null 2>&1
+sleep 11
+key DPAD_RIGHT; sleep 1.5
+yshot yt-search-series
+yt_log | grep -q "search: a show, " || echo "::warning::A series named in a search had no card of its own"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'episode 7 of crash course astronomy'" > /dev/null 2>&1
+sleep 11
+yshot yt-search-episode
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es yt_search "'satisfying shorts'" > /dev/null 2>&1
+sleep 11
+key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 0.8; key DPAD_DOWN; sleep 1.5
+yshot yt-search-shorts
 key BACK; sleep 1; key BACK; sleep 1
 
 # How long one has, chosen beside Home's name: a quarter of an hour, then what is live; and the card
@@ -2987,7 +3012,7 @@ screen_has "End party" || echo "::warning::The party sheet's buttons show no wor
 yt_log | grep -E "party sheet: left column (height not known|squeezed)" | tail -n 1 | sed 's/^/::warning::/' || true
 # A guest's row opens what the host can do with them: let their phone run the party, or take them out;
 # and the library's rule, hidden and shared again (party critic, 26 Dec)
-# (the guests stand over the rules: from the sheet's foot up past the seven of them, to the first)
+# (from the sheet's foot up through the guests, to what is asked over them)
 key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.5; key DPAD_RIGHT; sleep 0.8
 for i in 1 2 3 4 5 6 7 8 9 10 11; do key DPAD_UP; sleep 0.3; done; sleep 0.6
 # (several guests and nobody's phone runs it yet: the first line asks whose does, OK on the first of
@@ -3000,6 +3025,11 @@ yshot ytm-party-guest
 screen_has "Remove them" || echo "::warning::OK on a guest did not open what the host can do with them"
 key BACK; sleep 1
 host=$(yt_log | grep -oE "party host's phone: (Sara|Erik|Moa|Lea) on" | tail -n 1 | awk '{print $4}' || true)
+# (the rules are behind the last line under the guests; looks critic, 27 Dec)
+for i in 1 2 3 4 5 6; do key DPAD_DOWN; sleep 0.4; done; sleep 0.6
+yshot ytm-party-guests
+key DPAD_CENTER; sleep 1.5
+screen_has "PARTY RULES" || echo "::warning::The party's rules did not open from their line"
 for i in 1 2 3 4 5 6 7 8 9 10; do screen_has "Guests pick from your liked songs" && break; key DPAD_DOWN; sleep 0.8; done
 yshot ytm-party-library
 key DPAD_CENTER; sleep 1.2; key DPAD_CENTER; sleep 1.2
@@ -3021,6 +3051,9 @@ key DPAD_CENTER; sleep 1
 yt_log | grep "party adding" | tail -n 1 | grep -q "adding open" || echo "::warning::OK on the last round did not open the party again"
 # Back puts the host's sheet away (counted from here: run 387's Back was taken by the music tab's
 # rows under Now Playing, and the sheet stayed over the skip and the words)
+# (the first Back folds the rules, the second is the sheet's)
+key BACK; sleep 1.5
+screen_has "PARTY RULES" && echo "::warning::Back did not fold the party's rules"
 psb=$(yt_log | grep -c "party sheet: closed by Back" || true)
 key BACK; sleep 2
 psa=$(yt_log | grep -c "party sheet: closed by Back" || true)
@@ -3380,6 +3413,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   key DPAD_DOWN; sleep 1.2
   yshot yt-in-paper
   yt_log | grep -E "subscriptions: " | tail -n 1 > "$OUT/yt-in-paper.txt" 2>&1 || true
+  yt_log | grep -q "subscriptions: a pile of" || echo "::warning::A channel with many new videos had no card of its own"
   grep -qE "subscriptions: .*(New |Latest )" "$OUT/yt-in-paper.txt" || echo "::warning::Subscriptions was not laid out as a paper ($(cut -c1-160 "$OUT/yt-in-paper.txt"))"
   key DPAD_UP; sleep 1
   # (every channel followed, A to Z, behind the row's last tile)

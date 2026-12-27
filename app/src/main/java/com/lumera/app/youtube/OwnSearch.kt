@@ -61,6 +61,18 @@ internal object OwnSearch {
             (x.length >= 2 && y.length >= 2 && x[0] == y[1] && x[1] == y[0] && x.drop(2) == y.drop(2))
     }
 
+    /**
+     * Which of [names] (channels among the first hits, in their order) is the one [q] names: by its
+     * very name, else with one letter wrong (-1: none). A slip on the keys lost the channel its place
+     * at the top (critic of finding something to watch, 27 Dec).
+     */
+    internal fun named(q: String, names: List<String>, near: Int = names.size): Int {
+        val ask = plain(q).replace(" ", "")
+        if (ask.length < 3) return -1
+        val all = names.map { plain(it).replace(" ", "") }
+        return all.indexOf(ask).takeIf { it >= 0 } ?: if (ask.length < SURE) -1 else all.take(near).indexOfFirst { it.length >= SURE && slip(ask, it) }
+    }
+
     private class Kept(val video: YtVideo, val at: Long, val word: String, val account: Boolean = false)
 
     /**
@@ -138,8 +150,8 @@ internal object OwnSearch {
 
     /** What the empty search shows: the latest watched and heard here, the music first in a music search. */
     fun recent(music: Boolean): List<YtRow> {
-        val videos = watched().take(ROW).takeIf { it.isNotEmpty() }?.let { l -> YtRow("Watched here", l.map { it.card() }, null, 0) }
-        val songs = heard().filter { it.word == "Heard" }.take(ROW).takeIf { it.isNotEmpty() }?.let { l -> YtRow("Heard here", l.map { it.card() }, null, 0) }
+        val videos = watched().take(ROW).takeIf { it.isNotEmpty() }?.let { l -> YtRow("Watched on this TV", l.map { it.card() }, null, 0) }
+        val songs = heard().filter { it.word == "Heard" }.take(ROW).takeIf { it.isNotEmpty() }?.let { l -> YtRow("Heard on this TV", l.map { it.card() }, null, 0) }
         return if (music) listOfNotNull(songs) else listOfNotNull(videos, songs)
     }
 
@@ -149,7 +161,7 @@ internal object OwnSearch {
     const val IN_HISTORY = "neon-history"
 
     /** What a look through the history can be narrowed to. */
-    enum class Past(val word: String) { All("All"), Week("This week"), LastWeek("Last week"), Half("Half watched"), Long("Over 20 min") }
+    enum class Past(val word: String) { All("All"), Yesterday("Yesterday"), Week("This week"), LastWeek("Last week"), Half("Half watched"), Long("Over 20 min") }
 
     /**
      * [theirs], the account's history in its own order, with each of [mine] it doesn't have (watched
@@ -173,7 +185,8 @@ internal object OwnSearch {
      * What [q] (blank: anything) finds in [all], the whole history newest first, narrowed to [past].
      * One whose time isn't known here (watched on a phone) is at least as new as the next that is.
      */
-    internal fun past(all: List<YtVideo>, q: String, past: Past, now: Long, at: (String) -> Long): List<YtVideo> {
+    internal fun past(all: List<YtVideo>, q: String, past: Past, now: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault(), at: (String) -> Long): List<YtVideo> {
+        fun day(t: Long) = Math.floorDiv(t + zone.getOffset(t), 24 * 3_600_000L)
         val when_ = LongArray(all.size)
         var next = 0L
         for (i in all.indices.reversed()) { next = maxOf(next, at(all[i].id)); when_[i] = next }
@@ -181,6 +194,7 @@ internal object OwnSearch {
             when (past) {
                 Past.All -> true
                 // (nothing of it watched here, so no time known: then all of it, rather than none)
+                Past.Yesterday -> next == 0L || day(now) - day(when_[i]) == 1L
                 Past.Week -> next == 0L || now - when_[i] < 7L * 24 * 3_600_000
                 Past.LastWeek -> next == 0L || now - when_[i] in 7L * 24 * 3_600_000 until 14L * 24 * 3_600_000
                 Past.Half -> v.watchedPercent in 5..94 && !YtLists.over(v.watchedPercent, v.durationMs)
@@ -203,7 +217,7 @@ internal object OwnSearch {
         val found = hits(false).ifEmpty { hits(true) }
             .sortedWith(compareByDescending<Pair<Int, Kept>> { it.first }.thenByDescending { it.second.at })
             .map { it.second }.distinctBy { it.video.id.ifEmpty { it.video.key } }.take(ROW)
-        return if (found.isEmpty()) null else YtRow(if (found.any { it.account }) "From your library" else if (music && found.none { it.video.kind == YtVideo.Kind.Playlist }) "Heard here" else "From this TV", found.map { it.card() }, null, 0)
+        return if (found.isEmpty()) null else YtRow(if (found.any { it.account }) "From your library" else if (music && found.none { it.video.kind == YtVideo.Kind.Playlist }) "Heard on this TV" else "From this TV", found.map { it.card() }, null, 0)
     }
 
     /** Whether [songs] (YouTube Music's answer to [q]) are what was asked for: the words are in one of the first. */

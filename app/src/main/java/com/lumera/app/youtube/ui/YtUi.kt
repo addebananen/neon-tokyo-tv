@@ -671,6 +671,7 @@ fun YtCard(
         // the last two words kept together, as YouTube Music's own titles are)
         val osTitle = com.lumera.app.os.NeonOs.active && !vertical
         val rowLines = LocalYtRowLines.current
+        var ownLines by remember(video.title) { androidx.compose.runtime.mutableIntStateOf(2) }
         val ownName = LocalYtOwnChannel.current
         var plainTitle by remember(video.title) { mutableStateOf(false) }
         val cjkTitle = remember(video.title) { osTitle && video.title.any { c -> Character.UnicodeScript.of(c.code).let { it == Character.UnicodeScript.HAN || it == Character.UnicodeScript.HIRAGANA || it == Character.UnicodeScript.KATAKANA || it == Character.UnicodeScript.HANGUL } } }
@@ -734,9 +735,12 @@ fun YtCard(
             maxLines = if (vertical && !com.lumera.app.os.NeonOs.active) 1 else 2,
             // (Neon Tokyo OS: two lines kept for every title, so a row's facts lines share one
             // baseline whether a title took one line or two: looks critic round 42, m-90/m-94)
-            minLines = if (osTitle) rowLines?.intValue?.coerceIn(1, 2) ?: 2 else 1,
+            // (and since looks critic round 69 straight under the title, one line or two: a line of nothing
+            // stood between them. What is left of the two is room under the facts, so a row keeps its height)
+            minLines = 1,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { r ->
+                if (osTitle) ownLines = r.lineCount.coerceIn(1, 2)
                 if (osTitle) rowLines?.let { rl -> val n = r.lineCount.coerceAtMost(2); if (n > rl.intValue) rl.intValue = n }
                 if (cutTitle != null && !cutPlain && !cjkTitle && (r.hasVisualOverflow || brokeInWord(r))) cutPlain = true
                 else if (osTitle && !plainTitle && !cjkTitle && (r.hasVisualOverflow || (r.lineCount >= 2 && r.getLineEnd(0, visibleEnd = true) <= 4) || brokeInWord(r))) plainTitle = true
@@ -838,6 +842,8 @@ fun YtCard(
                 modifier = Modifier.padding(top = 2.dp).graphicsLayer { translationY = 4.dp.toPx() * lift }
             )
         }
+        val spare = if (osTitle) (rowLines?.intValue?.coerceIn(1, 2) ?: 2) - ownLines else 0
+        if (spare > 0) Spacer(Modifier.height(with(density) { 17.sp.toDp() * spare }))
     }
 }
 

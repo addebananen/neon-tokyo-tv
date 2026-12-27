@@ -245,4 +245,70 @@ class HomeLeadTest {
         assertEquals(listOf(id("b")), HomeLead.something(rows, HomeExtras(), { false }, { it }).map { it.id })
         assertEquals(listOf(id("a"), id("b")), HomeLead.something(rows, HomeExtras(), { false }, { it }, longest = Long.MAX_VALUE).map { it.id })
     }
+
+    @Test
+    fun aShortRowIsNotWhatThePageBeginsWith() {
+        val feed = "feed" to row("Recommended", v("a"), v("b"), v("c"), v("d"))
+        val two = "resume" to row("Continue watching", v("r1", 40), v("r2", 40))
+        val show = v("s1", title = "Harbour Days", channel = "Ola Berg")
+        val series = "series" to row("Your series", show)
+        fun ids(l: List<Pair<String, YtRow>>) = l.map { it.first }
+        // (the one show makes the third of them)
+        val joined = HomeLead.settled(listOf(two, series, feed), null)
+        assertEquals(listOf("resume", "feed"), ids(joined))
+        assertEquals(3, joined[0].second.items.size)
+        // (the show is what one is in the middle of already: not twice, and two alone wait under what is new)
+        val inIt = "resume" to row("Continue watching", v("r1", 40, title = "Harbour Days Ep. 3 - Rain"), v("r2", 40))
+        assertEquals(listOf("feed", "resume"), ids(HomeLead.settled(listOf(inIt, series, feed), null)))
+        // (never the row one stands in, and nothing to do where it is long enough)
+        assertEquals(listOf("resume", "series", "feed"), ids(HomeLead.settled(listOf(two, series, feed), "resume")))
+        val three = "resume" to row("Continue watching", v("r1", 40), v("r2", 40), v("r3", 40))
+        assertEquals(listOf("resume", "series", "feed"), ids(HomeLead.settled(listOf(three, series, feed), null)))
+    }
+
+    @Test
+    fun theRowOneStandsInStaysWhereItWasLaid() {
+        val feed = "feed" to row("Recommended", v("a"), v("b"), v("c"), v("d"))
+        val two = "resume" to row("Continue watching", v("r1", 40), v("r2", 40))
+        val series = "series" to row("Your series", v("s1", title = "Harbour Days", channel = "Ola Berg"))
+        fun ids(l: List<Pair<String, YtRow>>) = l.map { it.first }
+        // (laid under the first shelf: there it is still, whatever the page was fetched with)
+        assertEquals(listOf("feed", "resume"), ids(HomeLead.settled(listOf(two, feed), "resume", listOf("feed", "resume"))))
+        // (laid with the series in it: they stay in it, once)
+        val joined = HomeLead.settled(listOf(two, series, feed), "resume", listOf("resume", "feed"))
+        assertEquals(listOf("resume", "feed"), ids(joined))
+        assertEquals(listOf("r1", "r2", "s1").map(::id), joined[0].second.items.map { it.id })
+        // (laid beside them: so it stays)
+        assertEquals(listOf("resume", "series", "feed"), ids(HomeLead.settled(listOf(two, series, feed), "resume", listOf("resume", "series", "feed"))))
+    }
+
+    @Test
+    fun aNewListenersPageLeadsWithAPlaylist() {
+        fun list(i: String) = v(i, title = "Paper Lanterns, all of it").copy(id = "VL$i", kind = YtVideo.Kind.Playlist, thumb = "https://example.org/$i.jpg", durationMs = 0L)
+        val rows = listOf(row("Quick picks", v("a"), v("b"), v("c")), row("Long evenings", list("one"), list("two"), list("three")))
+        val l = HomeLead.music(rows, shelf = true)!!
+        assertEquals(HomeLead.Kind.Shelf, l.kind)
+        assertEquals("VLone", l.video.id)
+        assertEquals("Long evenings", l.why)
+        // (a mood's own page has none, and what was heard here comes before it)
+        assertNull(HomeLead.music(rows))
+    }
+
+    @Test
+    fun aSingerIsNamedOnce() {
+        assertEquals("Ola Berg, Mira Vale", HomeLead.facts(v("a", min = 0, sub = "Ola Berg, Mira Vale")))
+        assertEquals("Ola  \u00B7  Olavs live", HomeLead.facts(v("a", min = 0, sub = "Olavs live", channel = "Ola")))
+    }
+
+    @Test
+    fun anotherInsteadOfTheOneThrownAway() {
+        val run = listOf("a", "b", "c", "d", "e").map { v(it) }
+        val why = mapOf(id("a") to "x", id("b") to "y", id("c") to "x", id("d") to "x", id("e") to "y")
+        fun ids(l: List<YtVideo>?) = l?.map { it.id.trimEnd('0') }
+        // (one there for the same reason, in the same place)
+        assertEquals(listOf("a", "e", "c", "d"), ids(YtModel.Hand.swapped(run, 0, id("b"), why)))
+        assertEquals(listOf("d", "b", "c", "e"), ids(YtModel.Hand.swapped(run, 0, id("a"), why)))
+        assertNull(YtModel.Hand.swapped(run.take(3), 0, id("a"), why))
+        assertNull(YtModel.Hand.swapped(run, 0, id("e"), why))
+    }
 }

@@ -189,6 +189,35 @@ object YtShows {
         return Show(name, channelOf(g.map { it.second }) ?: v.channel.takeUnless(::isMark).orEmpty(), v.channelId, inOrder(g), v, !LocalResume.done(v.id))
     }
 
+    /** The shows a search put forward that aren't followed here, by their cards' ids ([among]). */
+    internal val offered = java.util.concurrent.ConcurrentHashMap<String, Show>()
+
+    /** Words that count, and name no show. */
+    private val COUNTS = Regex("^(?:\\d+|s\\d+e?\\d*|e\\d+|season|series|episodes?|ep|parts?|pt|chapters?|full|all|the|a|sasong|avsnitt|del|delar|alla|hela|serien?|av|of)$")
+
+    /**
+     * The show that [q] names among [hits], a search's first answer: three or more of them its
+     * episodes, on one channel. Twelve parts lay about in the answer as twelve videos, and none of
+     * them said where to begin (critic of finding something to watch, 27 Dec). [at] and [done]: how
+     * this TV has watched them.
+     */
+    internal fun among(hits: List<YtVideo>, q: String, at: (String) -> Long = LocalResume::whenSeen, done: (String) -> Boolean = LocalResume::done): Show? {
+        val words = OwnSearch.plain(q).split(' ').filter { it.isNotEmpty() && !COUNTS.matches(it) }
+        if (words.isEmpty()) return null
+        return sorted(hits).map { it to inOrder(it) }.filter { it.second.size >= 3 }.sortedByDescending { it.second.size }.firstNotNullOfOrNull { (g, known) ->
+            val name = YtSeries.name(g.map { it.second.title }).takeIf(::says) ?: return@firstNotNullOfOrNull null
+            val channel = channelOf(known) ?: known.first().channel
+            val its = OwnSearch.plain(name).split(' ').filter { it.isNotEmpty() && !COUNTS.matches(it) }
+            val whole = its + OwnSearch.plain(channel).split(' ')
+            // (every word asked for is in its name or its channel's, one of them in its name; or its name is all there)
+            // (and half of its name at least: one word of five is some other thing of theirs)
+            val named = (words.all { w -> whole.any { it.startsWith(w) } } && words.count { w -> its.any { it.startsWith(w) } }.let { it > 0 && it * 2 >= its.size }) || (its.isNotEmpty() && its.all { it in words })
+            if (!named) return@firstNotNullOfOrNull null
+            val on = onward(known, at, done) ?: known.first()
+            Show(name, channel, known.firstNotNullOfOrNull { it.channelId }, known, on, begun = at(on.id) > 0L && !done(on.id))
+        }
+    }
+
     /** Whether [title] is an episode of something with a name, so a page of them can be opened. */
     fun hasPage(title: String): Boolean = YtSeries.of(title) != null && says(YtSeries.name(listOf(title)))
 

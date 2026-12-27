@@ -138,9 +138,10 @@ internal fun YtShowScreen(
         if (face != null) {
             var step by remember(face.id) { mutableStateOf(0) }
             // (its sharpest still; one that was never made gives way to the one every video has)
-            listOf("maxresdefault", "hq720", "hqdefault").getOrNull(step)?.let { size ->
-                ArtistHero("https://i.ytimg.com/vi/${face.id}/$size.jpg", what = "show", onFail = { step++ }, behind = true) { fold * heroUp }
-            }
+            // (a frame of it first, for the show's name to stand over: [frameFor])
+            val frame = frameFor(face.id, large = true)
+            val still = if (frame == null) null else (listOfNotNull(frame.takeIf { it.isNotEmpty() }) + listOf("maxresdefault", "hq720", "hqdefault").map { "https://i.ytimg.com/vi/${face.id}/$it.jpg" }).getOrNull(step)
+            if (still != null) ArtistHero(still, what = "show", onFail = { step++ }, behind = true) { fold * heroUp }
         }
         // (read as it is laid out: read as it is composed, the page was made anew with every frame of it)
         Column(Modifier.fillMaxSize().layout { m, c ->
@@ -187,18 +188,19 @@ internal fun YtShowScreen(
                         .horizontalScroll(rememberScrollState()).padding(start = YtPageGutter, end = YtPageGutter, top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    seasons.forEach { n -> TextChip("Season $n", lit = n == season, chosen = n == season, modifier = Modifier.focusRequester(spots.getValue(n)).onFocusChanged { if (it.isFocused) resting = n }) { resting = n; picked = n } }
+                    seasons.forEach { n -> TextChip("Season $n", lit = n == season, chosen = n == season, filter = true, modifier = Modifier.focusRequester(spots.getValue(n)).onFocusChanged { if (it.isFocused) resting = n }) { resting = n; picked = n } }
                 }
             }
             CompositionLocalProvider(LocalYtTitleAs provides titleAs, LocalYtOwnChannel provides channel.ifEmpty { null }) {
                 // (a row in focus stands whole under the head, never the half of one)
-                YtRowsPivot(at = 34.dp) { LazyVerticalGrid(
+                YtRowsPivot(at = 40.dp) { LazyVerticalGrid(
                     state = grid,
                     modifier = Modifier
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
-                            if (grid.canScrollBackward) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 28.dp.toPx()), blendMode = BlendMode.DstIn)
+                            // (wholly gone under the buttons: the row above ended in a ghost of its facts there)
+                            if (grid.canScrollBackward) drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.6f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 38.dp.toPx()), blendMode = BlendMode.DstIn)
                         },
                     columns = GridCells.Fixed(4),
                     contentPadding = PaddingValues(start = YtPageGutter, end = YtPageGutter, top = 12.dp, bottom = 96.dp),

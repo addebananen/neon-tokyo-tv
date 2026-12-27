@@ -71,6 +71,11 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
                 if (i < 3) fresh += v.channelId!!
             }
             news += all.filter { v -> channels.any { it.id == v.channelId } }.take(30)
+            // (and one of them has put up five since this morning: their one card, [YtWhen.fold])
+            channels.firstOrNull()?.let { busy ->
+                val more = all.filter { v -> v.playable && !v.isShorts && !v.isLive && news.none { it.id == v.id } }.take(5).mapIndexed { i, v -> v.copy(channel = busy.title, channelId = busy.id, subtitle = "${i + 2} hours ago", watchedPercent = 0) }
+                news.addAll(0, more)
+            }
         }
         Log.i("NeonYouTube", "stand-in account: ${all.size} videos, ${channels.size} channels, ${lists.size} playlists")
         return true

@@ -154,12 +154,70 @@ internal object YtAsk {
         return out.distinct()
     }
 
+    // ── What was watched here before, asked for in words ──
+
+    /** Something watched on this TV that is asked for: the words it is known by ("": anything) and which part of the history it is in. */
+    data class Before(val words: String, val past: OwnSearch.Past)
+
+    private const val WHO = "(?:i|we|jag|vi)(?:['\u2019](?:ve|d))?"
+    /** Begun and not ended, as one says it. */
+    private const val LEFT = "(?:started(?: watching| on)?|didn['\u2019]?t finish|never finished|fell asleep (?:to|during|in)|b\u00F6rjade(?: titta| kolla)?(?: p\u00E5)?|somnade (?:till|ifr\u00E5n|fr\u00E5n)|(?:aldrig|inte) (?:s\u00E5g|tittade) (?:klart|f\u00E4rdigt)(?: p\u00E5)?)"
+    private const val SAW = "(?:watched|saw|seen|were watching|was watching|had on|s\u00E5g(?: p\u00E5)?|sett(?: p\u00E5)?|(?:tittade|kollade|tittat|kollat) p\u00E5|hade p\u00E5)"
+    private val BEGUN = rx("\\b(?<!war )(?:(?:that|which|som) )?$WHO (?:have |had |just |har |hade |nyss )?$LEFT(?![\\p{L}])")
+    private val WATCHED = rx("\\b(?:(?:that|which|som) )?(?:$WHO (?:have |had |just |already |har |hade |nyss |redan )?$SAW|(?:did|have) $WHO (?:watch|see|seen|watched)|(?:s\u00E5g|tittade|kollade) $WHO(?: p\u00E5)?)(?![\\p{L}])")
+    private val HISTORY = rx("\\b(?:(?:in|from) (?:(?:my|our) (?:watch )?|(?:the )?watch )history|(?:i|fr\u00E5n|ur) (?:(?:min|v\u00E5r) )?historik(?:en)?)$")
+
+    /** When it was, as one says it, and the part of the history that is. */
+    private val WHENS = listOf(
+        rx("\\b(?:last week|f\u00F6rra veckan)\\b") to OwnSearch.Past.LastWeek,
+        rx("\\b(?:yesterday(?: evening| night| morning| afternoon)?|last night|i ?g\u00E5r(?: kv\u00E4ll| morse| eftermiddag)?)\\b") to OwnSearch.Past.Yesterday,
+        rx("\\b(?:earlier today|today|tonight|this (?:week|morning|evening|afternoon|weekend)|the other (?:day|night|evening)|(?:a few|a couple of|two|three|some) days ago|on (?:mon|tues|wednes|thurs|fri|satur|sun)day(?: night| evening)?|tidigare i ?dag|i ?dag|i morse|i veckan|den h\u00E4r veckan|h\u00E4rom(?:dagen|kv\u00E4llen)|i f\u00F6rrg\u00E5r|i helgen|i (?:m\u00E5n|tis|ons|tors|fre|l\u00F6r|s\u00F6n)dags|f\u00F6r (?:ett par|n\u00E5gra|tv\u00E5|tre) dagar se(?:da)?n)(?![\\p{L}])") to OwnSearch.Past.Week,
+        rx("\\b(?:last (?:month|year|weekend|summer|winter)|a (?:while|month|year|long time) (?:ago|back)|(?:a few|a couple of|two|three|some) (?:weeks|months) ago|long ago|recently|lately|once|before|f\u00F6rra (?:m\u00E5naden|\u00E5ret|helgen|sommaren)|f\u00F6r (?:l\u00E4nge|ett tag|en m\u00E5nad|(?:ett par|n\u00E5gra|tv\u00E5|tre) (?:veckor|m\u00E5nader)) se(?:da)?n|nyligen|tidigare|f\u00F6rut|en g\u00E5ng)$") to OwnSearch.Past.All
+    )
+
+    /** It begins by pointing at one: "the one", "that video about", "what", "den om", "videon". A song called "The way we saw it" doesn't. */
+    private val POINTS = rx("^(?:(?:please )?(?:can you |could you |kan du )?(?:find|show me|show|play|open|search for|look for|what was|what is|hitta|leta upp|leta efter|visa mig|visa|spela|\u00F6ppna|s\u00F6k efter|vad hette|vad var|vilken var) )?" +
+        "(?:(?:the|that|those)(?: long| short| funny)? (?:ones?|things?|videos?|clips?|films?|movies?|documentar(?:y|ies)|shows?|episodes?|programmes?|series)|that(?= (?:about|with|from)\\b)|what|which|videos?|everything|" +
+        "vad|vilken|vilka|den(?= (?:d\u00E4r|h\u00E4r|om|med|fr\u00E5n|som|vi|jag|l\u00E5nga|korta|roliga|videon|filmen)\\b)|det(?= (?:d\u00E4r|h\u00E4r|om|med|fr\u00E5n|som|vi|jag|klippet|programmet|avsnittet)\\b)|de(?= (?:d\u00E4r|om|som|vi|jag)\\b)|videon|videorna|videor|filmen|filmerna|klippet|klippen|dokument\u00E4ren|programmet|avsnittet|serien|allt)(?![\\p{L}])")
+
+    /** Words that point, ask or join, and name nothing of what was seen. */
+    private val POINTING = ("the a an that this those these one ones thing things video videos clip clips film films movie movies documentary documentaries show shows episode episodes programme programmes " +
+        "what which who where was is were did it he she they about on of with from by and in to at for me please can could you find play open search look some something everything all just again funny " +
+        "en ett den det de dom d\u00E4r h\u00E4r som \u00E4r var hette om med av fr\u00E5n p\u00E5 i och till f\u00F6r vad vilken vilka videon videorna videor filmen filmerna klippet klippen dokument\u00E4ren programmet avsnittet serien grejen " +
+        "allt n\u00E5got n\u00E5t igen kan du hitta leta upp efter visa mig spela \u00F6ppna s\u00F6k roliga handlade handlar").split(' ').toHashSet()
+
+    /**
+     * What of this TV's history [said] asks for ("the one about the lighthouse we watched last week",
+     * "vad s\u00E5g vi i g\u00E5r"), null: nothing of it. All of YouTube was searched for such words, and
+     * never what they pointed at (critic of finding something to watch, 27 Dec).
+     */
+    fun past(said: String): Before? {
+        val whole = said.trim().trim('.', '!', '?', ',').replace(Regex("\\s+"), " ")
+        val inIt = HISTORY.find(whole)
+        val begun = BEGUN.find(whole)
+        val seen = begun ?: WATCHED.find(whole)
+        if (inIt == null && seen == null) return null
+        var rest = whole
+        inIt?.let { rest = rest.removeRange(it.range) }
+        var part: OwnSearch.Past? = null
+        for ((words, p) in WHENS) { val m = words.find(rest) ?: continue; part = p; rest = rest.replaceRange(m.range, " "); break }
+        // (("recently", "once" and their like say too little to tell it from a title)
+        if (inIt == null && (part == null || part == OwnSearch.Past.All) && !POINTS.containsMatchIn(whole)) return null
+        (BEGUN.find(rest) ?: WATCHED.find(rest))?.let { rest = rest.replaceRange(it.range, " ") }
+        val left = rest.split(' ').map { it.trim(',', '.', '!', '?', '"', '\u201C', '\u201D') }.filter { it.isNotEmpty() && it.lowercase() !in POINTING }
+        val long = left.filter { it.lowercase() in LONGS }
+        val words = if (left.size == long.size || (part == null && long.isNotEmpty())) left - long.toSet() else left
+        return Before(words.joinToString(" "), part?.takeIf { it != OwnSearch.Past.All } ?: if (begun != null) OwnSearch.Past.Half else if (long.isNotEmpty() && words.size < left.size) OwnSearch.Past.Long else OwnSearch.Past.All)
+    }
+    private val LONGS = setOf("long", "longer", "l\u00E5ng", "l\u00E5nga", "l\u00E5ngt")
+
     /** A YouTube link typed, pasted or sent into the search: what to open instead of searching for it. */
     sealed interface Link {
-        data class Video(val id: String, val music: Boolean) : Link
+        /** [startS]: the second its link says it is to start at (0: none). */
+        data class Video(val id: String, val music: Boolean, val startS: Int = 0) : Link
         data class Playlist(val id: String, val music: Boolean) : Link
         data class Channel(val id: String) : Link
-        /** A channel by its "@name", which only a search can find. */
+        /** A channel by its "@name", or the name of an old link of its ("/c/", "/user/"), which only a search can find. */
         data class Handle(val name: String) : Link
     }
 
@@ -172,7 +230,9 @@ internal object YtAsk {
         val rest = m.groupValues[2].trimEnd('.', ',', ')', '!', '"', '\u201D')
         val path = rest.substringBefore('?').substringBefore('#').trim('/').split('/')
         val query = rest.substringAfter('?', "").substringBefore('#').split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
-        fun video(s: String?) = s?.takeIf { Regex("[A-Za-z0-9_-]{11}").matches(it) }?.let { Link.Video(it, music) }
+        // (its place too, "?t=95" or "#t=1m35s": shared from the middle, a link opened from the start)
+        val from = com.lumera.app.os.SentLink.seconds(query["t"] ?: query["start"] ?: rest.substringAfter('#', "").split('&').firstOrNull { it.startsWith("t=") }?.drop(2))
+        fun video(s: String?) = s?.takeIf { Regex("[A-Za-z0-9_-]{11}").matches(it) }?.let { Link.Video(it, music, from) }
         val first = path.firstOrNull().orEmpty()
         // (a list whole, but a video opened in one is that video)
         val list = query["list"]?.takeIf { it.length in 13..64 && it.all { c -> c.isLetterOrDigit() || c == '_' || c == '-' } }
@@ -183,6 +243,7 @@ internal object YtAsk {
             first in setOf("shorts", "live", "embed", "v") -> video(path.getOrNull(1))
             first == "channel" -> path.getOrNull(1)?.takeIf { it.startsWith("UC") && it.length == 24 }?.let { Link.Channel(it) }
             first.startsWith("@") && first.length > 3 -> Link.Handle(first)
+            first == "c" || first == "user" -> path.getOrNull(1)?.takeIf { it.length >= 2 }?.let { n -> Link.Handle(runCatching { java.net.URLDecoder.decode(n, "UTF-8") }.getOrDefault(n)) }
             else -> null
         }
     }

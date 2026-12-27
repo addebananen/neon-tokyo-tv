@@ -313,7 +313,14 @@ private fun actionsFor(
     if (video.id.startsWith(com.lumera.app.youtube.YtShows.CARD)) {
         if (video.subtitle != com.lumera.app.youtube.YtShows.UP_TO_DATE) add(CardAction.Play to if (video.watchedPercent > 0) "Continue watching" else "Play the next one")
         add(CardAction.Episodes to "All episodes")
-        add(CardAction.Forget to "Remove from Your series")
+        // (one only found by a search is in no row to leave)
+        if (!com.lumera.app.youtube.YtShows.offered.containsKey(video.id) || com.lumera.app.youtube.YtShows.now().any { it.id == video.id }) add(CardAction.Forget to "Remove from Your series")
+        return@buildList
+    }
+    // (a channel's new videos in one card: [com.lumera.app.youtube.YtWhen.fold])
+    if (video.id.startsWith(com.lumera.app.youtube.YtWhen.FOLD)) {
+        add(CardAction.Open to "Open them all")
+        artistOf(video)?.let { add(CardAction.Channel to "Go to ${nameCut(it.second)}") }
         return@buildList
     }
     // (the way back to the music: gone on with, or let go)

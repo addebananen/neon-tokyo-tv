@@ -109,4 +109,41 @@ class YtAskTest {
         assertNull(YtAsk.link("youtube music"))
         assertNull(YtAsk.link("https://example.com/watch?v=abcdefghijk"))
     }
+
+    private fun past(said: String, words: String, part: OwnSearch.Past) = assertEquals(said, YtAsk.Before(words, part), YtAsk.past(said))
+
+    @Test fun `what was watched before is asked for in words`() {
+        past("the one about the lighthouse we watched last week", "lighthouse", OwnSearch.Past.LastWeek)
+        past("What did we watch yesterday?", "", OwnSearch.Past.Yesterday)
+        past("that video about trains I didn\u2019t finish", "trains", OwnSearch.Past.Half)
+        past("the film we fell asleep to last night", "", OwnSearch.Past.Yesterday)
+        past("find the long video about canals that we saw", "canals", OwnSearch.Past.Long)
+        past("trains in my history", "trains", OwnSearch.Past.All)
+        past("what have I watched about boats", "boats", OwnSearch.Past.All)
+        past("the documentary about bees we've seen", "bees", OwnSearch.Past.All)
+        past("den om fyren som vi s\u00E5g f\u00F6rra veckan", "fyren", OwnSearch.Past.LastWeek)
+        past("vad s\u00E5g vi i g\u00E5r", "", OwnSearch.Past.Yesterday)
+        past("videon om t\u00E5g vi b\u00F6rjade p\u00E5", "t\u00E5g", OwnSearch.Past.Half)
+        past("den d\u00E4r videon om b\u00E5tar som jag aldrig s\u00E5g klart", "b\u00E5tar", OwnSearch.Past.Half)
+        past("vi s\u00E5g en video om fyrar i helgen", "fyrar", OwnSearch.Past.Week)
+        past("b\u00E5tar i historiken", "b\u00E5tar", OwnSearch.Past.All)
+        past("visa mig filmen vi tittade p\u00E5 h\u00E4romdagen", "", OwnSearch.Past.Week)
+    }
+
+    @Test fun `names and plain searches are not the history's`() {
+        for (said in listOf("the way we saw it", "we saw the light before dawn", "yesterday", "long videos about trains", "history of canals", "what is a lighthouse", "den gamla fyren",
+            "det var en g\u00E5ng", "how trains started", "last week tonight", "news from yesterday", "the history of the harbour",
+            "biggest storms in history", "how the war we started ended", "songs we once saw"))
+            assertNull(said, YtAsk.past(said))
+    }
+
+    @Test fun `a link keeps its place, and an old channel link its name`() {
+        assertEquals(YtAsk.Link.Video("abcdefghijk", false, 95), YtAsk.link("https://youtu.be/abcdefghijk?t=95"))
+        assertEquals(YtAsk.Link.Video("abcdefghijk", false, 95), YtAsk.link("https://www.youtube.com/watch?v=abcdefghijk&t=1m35s"))
+        assertEquals(YtAsk.Link.Video("abcdefghijk", false, 95), YtAsk.link("youtube.com/watch?v=abcdefghijk#t=95"))
+        assertEquals(YtAsk.Link.Video("abcdefghijk", false), YtAsk.link("youtube.com/watch?v=abcdefghijk"))
+        assertEquals(YtAsk.Link.Handle("HarbourDays"), YtAsk.link("https://www.youtube.com/c/HarbourDays"))
+        assertEquals(YtAsk.Link.Handle("harbourdays"), YtAsk.link("youtube.com/user/harbourdays/videos"))
+        assertNull(YtAsk.link("youtube.com/c/"))
+    }
 }

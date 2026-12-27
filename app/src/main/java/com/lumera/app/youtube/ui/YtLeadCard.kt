@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
@@ -73,9 +74,13 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
     // (three buttons reach past the words: the picture comes clear of them further on; critics, round 47, m-139)
     val far = if (goOn != null && onSomething != null) 0.17f else 0f
     LeadFrame(lead, v.title.let { playerTitle(it) }, picture = {
-        // (its large still, then the ones every video has, as the card's own do)
-        val stills = remember(v.id) { listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
-        var tried by remember(v.id) { mutableIntStateOf(0) }
+        // (a frame of the video itself before its card's picture, whose lettering the title lay over: [frameFor];
+        // then its large still, and the ones every video has, as the card's own do)
+        val frame = frameFor(v.id, large = true)
+        var late by remember(v.id) { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(1_200); late = true }
+        val stills = remember(v.id, frame) { listOfNotNull(frame?.takeIf { it.isNotEmpty() }) + listOf("https://i.ytimg.com/vi/${v.id}/maxresdefault.jpg", "https://i.ytimg.com/vi/${v.id}/hq720.jpg", "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg") }
+        var tried by remember(v.id, frame) { mutableIntStateOf(0) }
         val picKey = remember(v.id) { arrayOfNulls<coil.memory.MemoryCache.Key>(1) }
         Box(
             Modifier
@@ -94,12 +99,13 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
         ) {
             // (its card's small still first: on a slow line, or first after a start, the large one took
             // so long that the card stood with no picture at all; run 766's m-71 and m-153)
-            v.thumb?.takeIf { it.isNotBlank() && it !in stills }?.let { u -> AsyncImage(remember(u) { coil.request.ImageRequest.Builder(context).data(u).noBars().build() }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-            AsyncImage(
+            // (where a frame is on its way, only once that has taken its time: two pictures in a second is a blink)
+            if (late || frame?.isEmpty() == true) v.thumb?.takeIf { it.isNotBlank() && (frame == null || it !in stills) }?.let { u -> AsyncImage(remember(u) { coil.request.ImageRequest.Builder(context).data(u).noBars().build() }, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            if (frame != null) AsyncImage(
                 // (its card's small still at once where it is in memory, the large one over it)
-                remember(v.id, tried) {
+                remember(v.id, tried, frame) {
                     coil.request.ImageRequest.Builder(context).data(stills[tried]).noBars()
-                        .apply { v.thumb?.takeIf { it.isNotBlank() }?.let { placeholderMemoryCacheKey(it) } }.crossfade(260).build()
+                        .apply { v.thumb?.takeIf { it.isNotBlank() && frame.isEmpty() }?.let { placeholderMemoryCacheKey(it) } }.crossfade(260).build()
                 },
                 null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                 onError = { if (tried < stills.lastIndex) tried++ },
@@ -135,7 +141,17 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
         }
         if (song != null) com.lumera.app.youtube.YtPlayback.warm(song)
     }
-    val covers = remember(lead.video.id, lead.row) {
+    // (a shelf's own playlist leads: its songs' sleeves, once its page is read; Play is quick then too)
+    val shelf = lead.kind == HomeLead.Kind.Shelf
+    val songsOf by androidx.compose.runtime.produceState<List<com.lumera.app.youtube.YtVideo>>(emptyList(), lead.video.id, shelf) {
+        value = emptyList()
+        if (!shelf) return@produceState
+        kotlinx.coroutines.delay(500)
+        value = (com.lumera.app.youtube.YtPagesKept.musicPage(lead.video.id)?.page as? com.lumera.app.youtube.YtMusicApi.MusicPage ?: runCatching { com.lumera.app.youtube.YtPagesKept.read(lead.video.id) }.getOrNull())?.songs.orEmpty()
+    }
+    val busy = YtCardMenu.working.collectAsState().value == lead.video.id
+    val covers = remember(lead.video.id, lead.row, songsOf) {
+        if (shelf) return@remember (listOfNotNull(lead.video.thumb?.takeIf { it.isNotBlank() }) + songsOf.take(24).mapNotNull { it.thumb?.takeIf { t -> t.isNotBlank() } }).distinct().take(4)
         val songs = if (session) com.lumera.app.youtube.YtSession.now()?.let { listOf(it.song) + it.upNext }.orEmpty() else lead.row?.items.orEmpty().filter { it.id != lead.video.id }
         songs.take(24).mapNotNull { s -> com.lumera.app.youtube.CoverArt.known(s) ?: s.thumb?.takeIf { it.isNotBlank() } }.distinct().take(4)
     }
@@ -155,10 +171,11 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
             ) {
                 AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { val z = barsZoom(url); scaleX = z; scaleY = z })
                 if (i > 0) Box(Modifier.fillMaxSize().background(Yt.Night.copy(alpha = 0.12f * i)))
+                else if (busy) Box(Modifier.fillMaxSize().background(Yt.Night.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { NeonSpinner(size = 34.dp) }
             }
         }
     }, words = 0.44f) {
-        LeadChip(if (session) "Continue" else "Play", Icons.Rounded.PlayArrow, first, onFocused, last = onOther == null && onGoOn == null, onClick = onPlay)
+        LeadChip(if (session) "Continue" else "Play", Icons.Rounded.PlayArrow, first, onFocused, last = onOther == null && onGoOn == null, onHold = if (shelf) ({ YtCardMenu.ask(lead.video) }) else null, onClick = onPlay)
         if (onGoOn != null) LeadChip(if (com.lumera.app.youtube.YtSession.slept()) "Where you fell asleep" else "Where you left off", Icons.AutoMirrored.Rounded.PlaylistPlay, null, onFocused, last = onOther == null, onClick = onGoOn)
         if (onOther != null) LeadChip(if (session) "Your mix" else "Shuffle", Icons.Rounded.Shuffle, null, onFocused, last = true, folds = onGoOn != null, onClick = onOther)
     }
@@ -286,8 +303,11 @@ internal fun YtTopResult(v: com.lumera.app.youtube.YtVideo, first: FocusRequeste
     }
 }
 
-/** How many of its songs stand under the large answer, in two columns. */
-private const val TOP_SONGS = 8
+/** How many of its songs stand under the large answer, in two columns, each as long as the other. */
+private const val TOP_SONGS = 6
+private val TOP_SONG = 48.dp
+/** An artist's song's plays, among its facts. */
+private val PLAYS = Regex("[\\d.,]+\\s?[KMB]? plays", RegexOption.IGNORE_CASE)
 
 /**
  * Neon Tokyo OS: the record's first songs, or what its artist is best known for, right under the large
@@ -302,12 +322,13 @@ internal fun YtTopSongs(v: com.lumera.app.youtube.YtVideo, onOpen: (com.lumera.a
         if (value == null) { kotlinx.coroutines.delay(600); value = runCatching { com.lumera.app.youtube.YtPagesKept.read(v.id) }.getOrNull() }
         asked = true
     }
-    val songs = page?.songs.orEmpty().filter { it.playable }.take(TOP_SONGS)
+    // (an even count: five of them left a hole in the second column)
+    val songs = page?.songs.orEmpty().filter { it.playable }.take(TOP_SONGS).let { if (it.size > 1) it.dropLast(it.size % 2) else it }
     if (songs.isEmpty() && asked) return
     val rows = if (songs.isEmpty()) TOP_SONGS / 2 else (songs.size + 1) / 2
     val artist = v.kind == com.lumera.app.youtube.YtVideo.Kind.Channel
     val all = remember(page) { page?.let { com.lumera.app.youtube.YtRow(it.title, it.songs, null, com.lumera.app.youtube.YtRow.WHOLE) } }
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(40.dp * rows), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(TOP_SONG * rows), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         for (side in 0..1) Column(Modifier.weight(1f)) {
             for (i in side * rows until minOf((side + 1) * rows, songs.size)) TopSong(songs[i], if (artist) 0 else i + 1, onFocused) { all?.let { onOpen(songs[i], it) } }
         }
@@ -322,18 +343,22 @@ private fun TopSong(v: com.lumera.app.youtube.YtVideo, nr: Int, onFocused: (com.
     val sink = LocalFocusSink.current
     val self = remember { FocusRequester() }
     Row(
-        Modifier.fillMaxWidth().height(40.dp)
+        Modifier.fillMaxWidth().height(TOP_SONG)
             .drawBehind { if (f > 0.01f) drawRoundRect(Color(0xFFF5F5F7), cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()), alpha = f) }
             .focusRequester(self)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) { sink(self); onFocused(v) } }
             .ytFocusSpot(focused)
             .holdForMenu { YtCardMenu.ask(v) }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(start = if (nr > 0) 12.dp else 6.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // (a record's songs by their number, its sleeve is the answer over them; an artist's each by its own)
+        if (nr == 0) { SongSquare(v, 36.dp); Spacer(Modifier.width(12.dp)) }
         if (nr > 0) Text("$nr", style = Yt.body(13.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum"), textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, modifier = Modifier.padding(end = 12.dp).width(20.dp))
         CutText(playerTitle(v.title), style = Yt.body(15.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum"), maxLines = 1, modifier = Modifier.padding(start = 12.dp))
+        val plays = remember(v.subtitle) { PLAYS.find(v.subtitle)?.value }
+        if (plays != null) Text(plays, style = Yt.body(12.sp, plateInk(Yt.Muted, f)), maxLines = 1, modifier = Modifier.padding(start = 12.dp))
+        else if (v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum"), maxLines = 1, modifier = Modifier.padding(start = 12.dp))
     }
 }

@@ -547,7 +547,7 @@ class YouTubeActivity : ComponentActivity() {
                     val foot = NeonOs.active && !overFilm && !overSong && !partyOpen
                     QueueToast(
                         toast,
-                        if (foot) Modifier.align(Alignment.BottomStart).padding(start = 124.dp, bottom = 14.dp)
+                        if (foot) Modifier.align(Alignment.BottomStart).padding(start = if (stack.isEmpty()) 124.dp else 55.dp, bottom = 14.dp)
                         else Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 112.dp else 28.dp, end = if (overSong) 340.dp else 0.dp)
                     )
                 }
@@ -732,7 +732,7 @@ class YouTubeActivity : ComponentActivity() {
         if (action == com.lumera.app.youtube.ui.CardAction.RenameList) com.lumera.app.youtube.ui.YtCardMenu.close() else closeCardMenu()
         // (Neon Tokyo OS: a show followed here, from its card in Your series)
         if (NeonOs.active && video.id.startsWith(YtShows.CARD)) {
-            val show = YtShows.now().firstOrNull { it.id == video.id }
+            val show = YtShows.now().firstOrNull { it.id == video.id } ?: YtShows.offered[video.id]
             when (action) {
                 com.lumera.app.youtube.ui.CardAction.Play -> show?.on?.let { openCard(it, null, false) }
                 com.lumera.app.youtube.ui.CardAction.Forget -> model.toast("${video.title.take(40)} is out of Your series until you watch it again")
@@ -1474,9 +1474,11 @@ class YouTubeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS: a show followed here opens its page of episodes ([YtShows])
         if (NeonOs.active && video.id.startsWith(YtShows.CARD)) {
-            YtShows.now().firstOrNull { it.id == video.id }?.let { openShow(it) } ?: model.toast("That show is no longer in this TV\u2019s history")
+            (YtShows.now().firstOrNull { it.id == video.id } ?: YtShows.offered[video.id])?.let { openShow(it) } ?: model.toast("That show is no longer in this TV\u2019s history")
             return
         }
+        // Neon Tokyo OS: a channel's new videos in one card ([YtWhen.fold])
+        if (NeonOs.active && video.id.startsWith(YtWhen.FOLD)) { model.openFold(video); return }
         // Neon Tokyo OS: an evening dealt from Home, one video after another ([HomeLead])
         if (NeonOs.active && video.id == HomeLead.SOMETHING) {
             // (three of it to choose from first: critic, 26 Dec, round 2)

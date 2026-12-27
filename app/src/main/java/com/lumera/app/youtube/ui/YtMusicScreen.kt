@@ -722,7 +722,7 @@ fun YtMusicScreen(
                         // (with the played songs above it, only while a row is really cut there)
                         val fade = !relatedOn && !lyricsOn && queueCut(queueList, queueTop() > 0)
                         if (fade) drawRect(
-                            Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 24.dp.toPx()),
+                            Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = 28.dp.toPx()),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     } else Modifier
@@ -1192,39 +1192,31 @@ private fun PartyCard(info: YtParty.Info, compact: Boolean = false, onOpen: () -
 }
 
 /**
- * Neon Tokyo OS: the party card folded to a band in the queue pane once guests are in: the open
- * dot, the code, who is here, and the party's news under them for a moment.
+ * Neon Tokyo OS: the party card folded to a band in the queue pane once guests are in: one line, the
+ * open dot and the code, and the guests' own letters at its end; the party's news has the line for
+ * its seconds (looks critic round 69: two lines of small words). It takes the focus, OK opening the
+ * party's own sheet, on the queue rows' own white plate (function critic 36, looks critic 37).
  */
 @Composable
 private fun PartyBand(info: YtParty.Info, onOpen: () -> Unit = {}) {
-    // (looks critic round 36, m-138: the guests were cut to one name beside the code; the code and
-    // the count on the first line, the names under it, the night's news in their place for its
-    // seconds; the dot and the code say party without the word. And it takes the focus, OK opening
-    // the party's own sheet: function critic round 36)
-    // (in focus the queue rows' own white plate with dark words, not a fourth focus style: looks
-    // critic round 37)
     var focused by remember { mutableStateOf(false) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "band")
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
             // (10 dp under the tab's dot, as the queue's first row keeps: looks critic round 38, m-138)
             .padding(top = 10.dp, bottom = 14.dp)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onOpen)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = 0.07f))
             .drawBehind { drawRect(Color(0xFFF5F5F7), alpha = f) }
-            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .height(48.dp)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val g = info.guests
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(if (info.online) Color(0xFF3EF0FF) else Yt.Sun, if (info.online) Color(0xFF00838F) else Color(0xFF7A4E00), f)))
-            Spacer(Modifier.width(10.dp))
-            Text(info.pretty, style = YtType.display(20.sp, plateInk(Yt.Text, f)), maxLines = 1, softWrap = false)
-            Spacer(Modifier.width(12.dp))
-            Text(if (!info.online) "Connecting\u2026" else if (g.size == 1) "1 here" else "${g.size} here", style = Yt.body(13.sp, plateInk(Yt.Muted, f), FontWeight.Medium), maxLines = 1)
-        }
+        Box(Modifier.size(8.dp).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(if (info.online) Color(0xFF3EF0FF) else Yt.Sun, if (info.online) Color(0xFF00838F) else Color(0xFF7A4E00), f)))
+        Spacer(Modifier.width(10.dp))
         val newsAt = info.lastEventAt
         val newsOn by androidx.compose.runtime.produceState(true, newsAt) {
             value = true
@@ -1234,9 +1226,20 @@ private fun PartyBand(info: YtParty.Info, onOpen: () -> Unit = {}) {
             value = false
         }
         val news = info.lastEvent?.takeIf { newsOn }
-        AnimatedContent(news, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "bandLine") { n ->
-            if (n != null) CutText(partyNews(n), style = Yt.body(13.sp, androidx.compose.ui.graphics.lerp(if (partyAdds(n)) Yt.Sun else Yt.Text, if (partyAdds(n)) Color(0xFF7A4E00) else Color.Black, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-            else CutText(g.joinToString(", "), style = Yt.body(13.sp, plateInk(Yt.Muted, f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        AnimatedContent(news, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "bandLine", modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { n ->
+            if (n != null) CutText(partyNews(n), style = Yt.body(14.sp, androidx.compose.ui.graphics.lerp(if (partyAdds(n)) Yt.Sun else Yt.Text, if (partyAdds(n)) Color(0xFF7A4E00) else Color.Black, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+            else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(info.pretty, style = YtType.display(20.sp, plateInk(Yt.Text, f)), maxLines = 1, softWrap = false)
+                Spacer(Modifier.weight(1f))
+                if (!info.online) Text("Connecting\u2026", style = Yt.body(13.sp, plateInk(Yt.Muted, f), FontWeight.Medium), maxLines = 1)
+                else {
+                    val here = info.people
+                    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                        here.take(5).forEach { InitialDisc(it.name, 26.dp, Modifier.border(1.5.dp, androidx.compose.ui.graphics.lerp(Yt.Night, Color(0xFFF5F5F7), f), CircleShape)) }
+                    }
+                    if (here.size > 5) Text("+${here.size - 5}", style = Yt.body(13.sp, plateInk(Yt.Muted, f), FontWeight.Medium), maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
         }
     }
 }
@@ -1530,7 +1533,7 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                     val info = relatedList.layoutInfo
                     val last = info.visibleItemsInfo.lastOrNull()
                     relatedList.canScrollForward && last != null && last.offset + last.size > info.viewportEndOffset - info.afterContentPadding
-                }.osTopFade(36.dp, clear = 0.2f) { relatedList.canScrollBackward }
+                }.osTopFade(36.dp, clear = 0.55f) { relatedList.canScrollBackward }
                     .onFocusChanged { if (it.hasFocus) inside[0] = 1L else if (inside[0] == 1L) { inside[0] = 0L; inside[1] = android.os.SystemClock.uptimeMillis() } }
             ) {
                 if (fromTv) item(key = "fromTv") {
@@ -2021,19 +2024,21 @@ private fun LyricLine(text: String, synced: Boolean, marked: () -> Boolean = { f
     }
     // (Neon Tokyo OS: a long line breaks into even halves, no single word left on a line of its
     // own: looks critic round 11)
-    val style = if (synced) Yt.body(21.sp, Yt.Text, FontWeight.Bold) else Yt.body(17.sp, Yt.Text, FontWeight.Medium)
+    // (the line the remote stands on: the white plate and dark words of every row in the pane; looks critics 66 and 69)
+    val ink = plateInk(Yt.Text, plate)
+    val style = if (synced) Yt.body(21.sp, ink, FontWeight.Bold) else Yt.body(17.sp, ink, FontWeight.Medium)
     Text(
         text,
         style = if (NeonOs.active) style.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading) else style,
         modifier = Modifier
             .fillMaxWidth()
-            // (a soft plate under the line the remote stands on, out into the pane's own margin)
+            // (the plate reaches out into the pane's own margin)
             .drawBehind {
-                if (plate > 0.01f) drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(-12.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(size.width + 24.dp.toPx(), size.height), CornerRadius(12.dp.toPx()), alpha = 0.14f * plate)
+                if (plate > 0.01f) drawRoundRect(Color(0xFFF5F5F7), androidx.compose.ui.geometry.Offset(-12.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(size.width + 24.dp.toPx(), size.height), CornerRadius(12.dp.toPx()), alpha = plate)
             }
             .padding(vertical = if (synced) 7.dp else 3.dp)
             .graphicsLayer {
-                alpha = shown
+                alpha = maxOf(shown, plate)
                 // the sung line leans in a little, from its left edge
                 // (Neon Tokyo OS: 7 % larger than the lines round it, not 4 %: looks critic round 13)
                 val s = if (!synced) 1f else if (NeonOs.active) 0.93f + 0.07f * ((shown - 0.36f) / 0.64f).coerceIn(0f, 1f) else 0.96f + 0.04f * ((shown - 0.55f) / 0.45f).coerceIn(0f, 1f)
@@ -2119,7 +2124,7 @@ private fun QueueList(
         // (the last song of a record says what comes: critic of an evening with music, 26 Dec)
         val news by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
         val ends = NeonOs.active && !round && remember(now.video?.id, now.upNext.size, news) { now.video?.let { com.lumera.app.youtube.YtRecord.known(it) }?.last == true && com.lumera.app.youtube.YtRecord.playing(now) }
-        if (NeonOs.active) CutText(if (round) "Last round: one more song each" else if (ends) "The album ends here, then a radio from it" else "Add songs with Search & queue", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
+        if (NeonOs.active) CutText(if (round) "Last round: one more song each" else if (ends) "The album ends here, then a radio from it" else "Add songs with Search & queue", style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
         else Text(osEn("Tryck på Sök & köa för att lägga till låtar medan musiken spelar", "Press Search & queue to add songs while the music plays"), style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(bottom = 8.dp))
     }
     // (Neon Tokyo OS: with Repeat all, the songs queued go round and YouTube's never come: they
@@ -2190,7 +2195,8 @@ private fun QueueList(
             // (and only when the last row shown really runs past the list's foot: one whole on
             // screen with the next out of sight was dimmed too; looks critic round 20, m-132)
             list.canScrollForward && last != null && last.offset + last.size > info.viewportEndOffset - info.afterContentPadding
-        }.osTopFade(36.dp, clear = 0.2f) { queueCut(list, past.isNotEmpty()) }
+        // (a row's facts stood as a ghost under the tabs: wholly gone there; looks critic round 69)
+        }.osTopFade(36.dp, clear = 0.55f) { queueCut(list, past.isNotEmpty()) }
     ) {
         if (past.isNotEmpty() && !pastOpen) item(key = "played") { PlayedLine(past.size, onPast) }
         if (pastOpen) itemsIndexed(past, key = { _, v -> "p-" + v.id }) { i, v -> Column {
@@ -2317,7 +2323,7 @@ private fun QueueRow(
             // critic round 41 found 68 dp rows here beside Related's 76)
             // (a record's songs closer, as they are printed on its sleeve)
             .then(if (NeonOs.active) Modifier.height(if (nr > 0) 52.dp else 76.dp) else Modifier)
-            .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * lit; translationX = 28.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * f + 0.03f * lift; scaleX = s; scaleY = s }
+            .graphicsLayer { alpha = enter.value.coerceIn(0f, 1f) * lit; translationX = 28.dp.toPx() * (1 - enter.value); val s = 1f + 0.03f * f * (1f - lift.coerceIn(0f, 1f)); scaleX = s; scaleY = s }
             .then(if (moves) Modifier.bringIntoViewRequester(seen).onPreviewKeyEvent { e ->
                 val down = e.type == KeyEventType.KeyDown
                 if (!carried) false
@@ -2332,8 +2338,6 @@ private fun QueueRow(
             } else Modifier)
             // In focus the row lights up like the buttons: a bright glass plate in a neon rim
             .drawBehind {
-                // (in the hand: the rim of YouTube's red round it, so a song carried isn't a song lit)
-                if (lift > 0.01f) drawRoundRect(Yt.Glow, topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()), size = Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()), cornerRadius = CornerRadius(15.dp.toPx()), alpha = 0.9f * lift.coerceAtMost(1f), style = Stroke(2.5.dp.toPx()))
                 if (f > 0.01f) {
                     val r = CornerRadius(12.dp.toPx())
                     // (Neon Tokyo OS: the white plate with dark words of the album's rows and the
@@ -2344,6 +2348,9 @@ private fun QueueRow(
                         drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.75f * f, style = Stroke(2.dp.toPx()))
                     }
                 }
+                // (in the hand: YouTube's red round it, inside the row, where the pane's edges don't cut it;
+                // looks critic round 69)
+                if (lift > 0.01f) { val w = 3.dp.toPx(); drawRoundRect(Yt.Red, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius(12.dp.toPx() - w / 2), alpha = lift.coerceIn(0f, 1f), style = Stroke(w)) }
             }
             .clip(RoundedCornerShape(12.dp))
             .then(if (requester != null) Modifier.focusRequester(requester) else Modifier)
@@ -2382,7 +2389,7 @@ private fun QueueRow(
             // (a short last word is kept with the one before it: round 45 saw "Vol." end a line, "9" alone under it)
             val name = song?.second ?: v.title
             CutText(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(name) else name, style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty() && nr == 0 && !carried) 2 else 1, overflow = TextOverflow.Ellipsis)
-            if (carried) CutText("Up and down moves it  \u00B7  OK puts it down", style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.7f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (carried) CutText("Up/Down moves  \u00B7  OK drops", style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.7f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             else if (NeonOs.active) {
                 // (only the guest's name in the party's amber, the singer as on every row: critic round 6)
                 if (second.isNotEmpty()) Text(

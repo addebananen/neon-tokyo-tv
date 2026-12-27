@@ -146,6 +146,8 @@ internal fun YtSubjectScreen(model: YtModel, screen: YtScreen.SubjectPage, open:
         if (!chipsHeld && rowsHeld.not()) { delay(60); runCatching { first.requestFocus() } }
     }
     LaunchedEffect(rows.isNotEmpty()) { if (rows.isNotEmpty()) place.settle(first, 60) { list.scrollToItem(0) } }
+    /** Whether the first shelf has the focus: the page stands at its top then. */
+    val onFirst = remember { booleanArrayOf(true) }
     val dim by animateFloatAsState(if (busy && rows.isNotEmpty() && kind != shown) 0.4f else 1f, tween(200), label = "turning")
     CompositionLocalProvider(LocalYtGutter provides YtPageGutter) {
         Box(Modifier.fillMaxSize()) {
@@ -159,13 +161,15 @@ internal fun YtSubjectScreen(model: YtModel, screen: YtScreen.SubjectPage, open:
                         .focusProperties { enter = { spots.getOrNull(kind) ?: FocusRequester.Default } }.focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    KINDS.forEachIndexed { k, (name, _) -> TextChip(name, chosen = k == kind, modifier = Modifier.focusRequester(spots[k])) { kind = k } }
+                    KINDS.forEachIndexed { k, (name, _) -> TextChip(name, chosen = k == kind, filter = true, modifier = Modifier.focusRequester(spots[k])) { kind = k } }
                 }
                 when {
                     rows.isEmpty() && busy -> YtSkeletonRows()
                     rows.isEmpty() && lost -> RetryNote("Couldn\u2019t load this right now") { attempt++ }
                     rows.isEmpty() -> EmptyNote("Nothing here under \u201C${KINDS[kind].first}\u201D just now")
-                    else -> YtRowsPivot(at = 40.dp) {
+                    // (the row in focus with its name whole under the top's fade, and from the first of them the page at
+                    // its very top; looks critic, 27 Dec: every row's name but the first's stood half faded)
+                    else -> YtRowsPivot(at = 68.dp, skip = { onFirst[0] }) {
                         LazyColumn(
                             state = list,
                             modifier = Modifier.graphicsLayer { alpha = dim }.onFocusChanged { rowsHeld = it.hasFocus }
@@ -177,7 +181,12 @@ internal fun YtSubjectScreen(model: YtModel, screen: YtScreen.SubjectPage, open:
                                 YtRowView(
                                     row,
                                     onOpen = { v, r -> open(v, r, false) },
-                                    onFocused = { v -> model.focused.value = v; if (v.id != rows.firstOrNull()?.items?.firstOrNull()?.id) walked = true },
+                                    onFocused = { v ->
+                                        model.focused.value = v
+                                        if (v.id != rows.firstOrNull()?.items?.firstOrNull()?.id) walked = true
+                                        onFirst[0] = row === rows.firstOrNull()
+                                        if (onFirst[0] && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.animateScrollToItem(0) }
+                                    },
                                     onNeedMore = { r ->
                                         val at = r.raw?.nextPageKey
                                         val from = "${screen.name}|$shown"

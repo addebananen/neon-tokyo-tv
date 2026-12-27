@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -2491,6 +2492,8 @@ fun TextChip(
     danger: Boolean = false,
     /** Neon Tokyo OS: a chip that opens to its words in focus: true, its [icon] alone now; null: always open */
     folded: Boolean? = null,
+    /** Neon Tokyo OS: one of a line of choices over a list (a mood, an order, a season), lower and with no edge: what does something keeps its rim (looks critic round 69) */
+    filter: Boolean = false,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -2501,13 +2504,14 @@ fun TextChip(
     // words and a dot under it, the bright rim left to the focus alone; the lit chip of the moment
     // keeps its dark glass with a fine edge: looks critic round 17 read a rim at rest as focus, m-103)
     val picked = os && chosen
+    val low = os && filter
     val ink = if (os && danger) (if (focused) Color(0xFFB3261E) else Color(0xFFFF7A7A)) else if (focused) Yt.Night else Yt.Text
     Text(
         if (icon != null) androidx.compose.ui.text.buildAnnotatedString { appendInlineContent("mark", "\u25B8"); if (folded != true) { append("  "); append(text) } } else androidx.compose.ui.text.AnnotatedString(text),
         inlineContent = if (icon != null) mapOf("mark" to androidx.compose.foundation.text.InlineTextContent(
             androidx.compose.ui.text.Placeholder(17.sp, 17.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter)
         ) { Icon(icon, null, tint = ink, modifier = Modifier.fillMaxSize()) }) else emptyMap(),
-        style = Yt.body(15.sp, ink, if (picked) FontWeight.Bold else if (lit && os) FontWeight.SemiBold else FontWeight.Medium),
+        style = Yt.body(if (low) 14.sp else 15.sp, ink, if (picked) FontWeight.Bold else if (lit && os) FontWeight.SemiBold else FontWeight.Medium),
         // (one line always: a chip squeezed by its row wrapped into a two-line pill; looks critic round 35)
         maxLines = 1, softWrap = !os,
         modifier = modifier
@@ -2522,15 +2526,18 @@ fun TextChip(
             // (Neon Tokyo OS: a chip of the moment ("Play next now", "Skip intro") on the same dark
             // glass as the others, set apart by a brighter rim and bolder words: a pale see-through
             // fill was the weakest thing in the deck over a bright picture; looks critic round 14, m-97)
-            .background(if (focused) Yt.GlowCore else if (picked) Color(0x4DFFFFFF) else if (os) Color(if (lit) 0xB3101318 else 0x99101318) else if (lit) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
+            .background(if (focused) Yt.GlowCore else if (picked) Color(0x4DFFFFFF) else if (low) Color.White.copy(alpha = 0.08f) else if (os) Color(if (lit) 0xB3101318 else 0x99101318) else if (lit) Yt.Glow.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.12f))
             // (in the OS a fine light edge at rest, as the buttons have; a lit one a little brighter,
             // never the focus's bright rim)
-            .then(if (os && !focused) Modifier.border(1.dp, Color.White.copy(alpha = if (picked) 0.26f else if (lit) 0.34f else 0.18f), RoundedCornerShape(26.dp)) else Modifier)
+            .then(if (os && !focused && !low) Modifier.border(1.dp, Color.White.copy(alpha = if (picked) 0.26f else if (lit) 0.34f else 0.18f), RoundedCornerShape(26.dp)) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = if (folded == true) 13.5.dp else 20.dp, vertical = 12.dp)
+            .then(if (low) Modifier.height(FILTER_H).padding(horizontal = 16.dp).wrapContentHeight(Alignment.CenterVertically) else Modifier.padding(horizontal = if (folded == true) 13.5.dp else 20.dp, vertical = 12.dp))
     )
 }
+
+/** Neon Tokyo OS: how high a line's choices stand, here, in the search and in the music's pane. */
+internal val FILTER_H = 36.dp
 
 /** Neon Tokyo OS: how an offered segment is named on its chip: "Skip intro", "Skip credits". */
 internal fun askName(category: String): String = when (category) {

@@ -408,7 +408,7 @@ private fun SleeveBack(of: com.lumera.app.youtube.YtRecord.Of, modifier: Modifie
             CutText(of.page.title.uppercase(), style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.6f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(26.dp))
             for (i in from until minOf(from + fit, songs.size)) {
                 val here = i == of.at - 1
-                val ink = Color.White.copy(alpha = if (here) 1f else if (i < of.at - 1) 0.4f else 0.6f)
+                val ink = Color.White.copy(alpha = if (here) 1f else if (i < of.at - 1) 0.5f else 0.7f)
                 Row(Modifier.fillMaxWidth().height(row), verticalAlignment = Alignment.CenterVertically) {
                     Text("${i + 1}", style = Yt.body(14.sp, ink, FontWeight.Medium).copy(fontFeatureSettings = "tnum"), textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, modifier = Modifier.width(24.dp))
                     Spacer(Modifier.width(14.dp))
@@ -510,9 +510,9 @@ private fun SungWords(l: YtLyrics, at: Int) {
 private val NIGHT_PRINT = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToScale(0.58f, 0.58f, 0.6f, 1f) })
 
 /**
- * Neon Tokyo OS: [artist]'s wide picture behind Now Playing's cover, melting into the night to the
- * left, under the song's name and before the queue's pane. Asked for a moment into their song, once
- * an artist. [shown]: whether it has room (a video's wide picture fills it).
+ * Neon Tokyo OS: [artist]'s wide picture behind the whole of Now Playing, dim, as at rest and on the
+ * party's wall: held between the cover and the queue's pane it was a wedge that cut faces in half
+ * (looks critic round 69). Asked for a moment into their song, once an artist. [shown]: whether it has room (a video's wide picture fills it).
  */
 @Composable
 internal fun ArtistBehind(artist: String?, name: String, active: Boolean, shown: Boolean, /** the cover's own light, which the picture takes on */ tone: () -> Color = { Color.Transparent }) {
@@ -529,21 +529,20 @@ internal fun ArtistBehind(artist: String?, name: String, active: Boolean, shown:
         val shownBy by androidx.compose.animation.core.animateFloatAsState(if (came) 1f else 0f, tween(1_100), label = "artistBehindIn")
         Box(Modifier.fillMaxSize()) {
             Box(
-                Modifier.padding(start = 176.dp).width(528.dp).height(344.dp)
-                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; alpha = 0.78f * shownBy }
+                Modifier.fillMaxSize()
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; alpha = 0.36f * shownBy }
                     .drawWithContent {
                         drawContent()
                         // (in the cover's own light: a bright studio wall stood there as grey)
                         drawRect(tone().copy(alpha = 0.34f), blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop)
-                        // (clear of the pane, whose glass begins at 576 dp)
+                        // (night under the song's words at the left and under the pane, whose glass begins at 576 dp;
+                        // the face stands between them, right of the sleeve)
                         drawRect(
-                            Brush.horizontalGradient(0f to Color.Transparent, 0.2f to Color.Black.copy(alpha = 0.7f), 0.32f to Color.Black, 0.44f to Color.Black, 0.57f to Color.Black.copy(alpha = 0.4f), 0.68f to Color.Transparent),
+                            Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.26f to Color.Black.copy(alpha = 0.85f), 0.36f to Color.Black, 0.56f to Color.Black, 0.66f to Color.Black.copy(alpha = 0.42f), 1f to Color.Black.copy(alpha = 0.3f)),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                         drawRect(
-                            // (from nothing at the screen's top: begun at three quarters it was a slab
-                            // with a straight edge; looks critic round 66, m-211)
-                            Brush.verticalGradient(0f to Color.Transparent, 0.2f to Color.Black, 0.52f to Color.Black, 0.84f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent),
+                            Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.16f to Color.Black, 0.52f to Color.Black, 0.72f to Color.Black.copy(alpha = 0.34f), 1f to Color.Black.copy(alpha = 0.12f)),
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     }

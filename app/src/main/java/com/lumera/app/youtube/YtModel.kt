@@ -554,7 +554,7 @@ class YtModel(private val scope: CoroutineScope) {
     internal fun musicLeadNow(rows: List<YtRow>): HomeLead.Lead? {
         if (!com.lumera.app.os.NeonOs.active || rows.isEmpty()) return null
         val mood = musicMood.value?.name.orEmpty()
-        val fresh = HomeLead.music(rows, MusicListens.hourLine(), YtSession.fresh())
+        val fresh = HomeLead.music(rows, MusicListens.hourLine(), YtSession.fresh(), shelf = mood.isEmpty())
         val next = if (fresh != null && musicLead == null && touched && musicLeadMood == mood) null else fresh
         if (next?.video?.id != musicLead?.video?.id) Log.i("NeonYouTube", "music leads with ${next?.kind ?: "nothing"}")
         musicLead = next
@@ -609,7 +609,22 @@ class YtModel(private val scope: CoroutineScope) {
         val up: List<YtVideo> = run.drop(from).take(UP)
         /** The one that was picked: Back from it lands there. */
         @Volatile var picked: String? = null
-        companion object { const val UP = 3 }
+        companion object {
+            const val UP = 3
+
+            /**
+             * [run] with the card [id], one of the three from [from], thrown away and another in its
+             * place out of those not laid out yet, one there for the same reason if there is one (null:
+             * none is left).
+             */
+            fun swapped(run: List<YtVideo>, from: Int, id: String, why: Map<String, String>): List<YtVideo>? {
+                val at = run.indexOfFirst { it.id == id }
+                if (at !in from until from + UP) return null
+                val rest = run.drop(from + UP)
+                val next = rest.firstOrNull { why[it.id] != null && why[it.id] == why[id] } ?: rest.firstOrNull() ?: return null
+                return run.filterNot { it.id == next.id }.map { if (it.id == id) next else it }
+            }
+        }
     }
     internal val hand = MutableStateFlow<Hand?>(null)
 
@@ -632,6 +647,24 @@ class YtModel(private val scope: CoroutineScope) {
     }
 
     private fun lay(h: Hand) { laid += h.up.map { it.id }; hand.value = h }
+
+    /** The card [id] thrown away, another of the evening in its place; false: there is none. */
+    internal fun swap(id: String): Boolean {
+        val h = hand.value ?: return false
+        var why = h.why
+        // (the last of them laid out: one more dealt, not one of these)
+        val run = Hand.swapped(h.run, h.from, id, why) ?: run {
+            val there = h.run.mapTo(HashSet()) { it.id }
+            val more = (if (h.later) waiting() else something()).filterNot { it.id in there || it.id in laid }.take(6)
+            if (more.isEmpty()) return false
+            val (rows, extras) = homeFits()
+            why = why + more.associate { it.id to if (h.later) "In your Watch later" else HomeLead.because(it, rows, extras) }
+            Hand.swapped(h.run + more, h.from, id, why) ?: return false
+        }
+        Log.i("NeonYouTube", "play something: $id thrown away, ${run.size} left")
+        lay(Hand(run, h.from, why, h.deal, h.later).also { it.picked = h.picked })
+        return true
+    }
 
     /** The next three of the evening dealt, or of a new one ([anew], or that one out); false: Home has too little for it. */
     internal fun deal(anew: Boolean = false): Boolean {
@@ -1065,6 +1098,8 @@ class YtModel(private val scope: CoroutineScope) {
         // (a video's link is opened by the search page itself, from its field, and is no word to look for)
         if (link is YtAsk.Link.Video) { searchFilter.value = 0; searchQuery.value = said.trim(); return }
         if (link != null) { openLink(link); return }
+        // (something watched here before: looked for in the history, not in all of YouTube)
+        if (!music) YtAsk.past(said)?.let { askPast(it); return }
         if (inFront && narrow(said)) { landAsked.value = System.nanoTime(); return }
         val asked = YtAsk.read(said, music)
         searchFilter.value = asked.filters.fold(0) { all, one -> com.lumera.app.youtube.ui.mixFilter(all, one) }
@@ -1464,6 +1499,19 @@ class YtModel(private val scope: CoroutineScope) {
     /** Taken out of the history: gone from the search in it too. */
     internal fun forgotten(id: String) = past.update { l -> if (l.none { it.id == id }) l else l.filterNot { it.id == id } }
 
+    /** What was asked for of the history in words ([YtAsk.past]), until its page has taken it up. */
+    internal val pastAsked = MutableStateFlow<YtAsk.Before?>(null)
+
+    /** The history opened on what [b] asks for of it. */
+    internal fun askPast(b: YtAsk.Before) {
+        Log.i("NeonYouTube", "find: \"${b.words.take(40)}\" in the history (${b.past.word})")
+        pastAsked.value = b
+        fun its(s: YtScreen?) = (s as? YtScreen.ChannelSearch)?.channelId == OwnSearch.IN_HISTORY
+        if (its(stack.value.lastOrNull())) return
+        popTo { its(it) }
+        push(YtScreen.ChannelSearch(OwnSearch.IN_HISTORY, "History"))
+    }
+
     /** The words looked for in the history, asked of all of YouTube. */
     internal fun searchEverywhere(words: String) {
         popTo { true }
@@ -1620,7 +1668,10 @@ class YtModel(private val scope: CoroutineScope) {
                 // on a row's next page; only in the recommending feeds, as the first page: the
                 // channel's own page, search and Subscriptions keep it; function critic round 41)
                 ?.let { m -> if (com.lumera.app.os.NeonOs.active && (feed === home || feed === explore || feed === music) && m.items.any { YtLocalLists.channelTurnedDown(it) }) m.copy(items = m.items.filterNot { YtLocalLists.channelTurnedDown(it) }) else m }
-            feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(page) else it }) }
+            // (what the channels put up goes on in rows of six, as the page began: [YtWhen.grown])
+            if (com.lumera.app.os.NeonOs.active && feed === subscriptions && page != null && row.items.none { it.kind == YtVideo.Kind.Channel })
+                feed.update { f -> f.copy(rows = YtWhen.grown(f.rows, row.raw, page) { v -> (v.watchedPercent > 0 && YtLists.over(v.watchedPercent, v.durationMs)) || LocalResume.done(v.id) }) }
+            else feed.update { f -> f.copy(rows = f.rows.map { if (it.raw === row.raw) it.grownBy(page) else it }) }
             // The Shorts fetched beside the home feed grow in their own place
             if (feed === home) homeExtras.update { x -> if (x.shorts?.raw === row.raw) x.copy(shorts = x.shorts!!.grownBy(page)) else x }
             growing -= key
@@ -2522,10 +2573,20 @@ class YtModel(private val scope: CoroutineScope) {
      */
     private fun paper(items: List<YtVideo>, raw: com.liskovsoft.mediaserviceinterfaces.data.MediaGroup?, type: Int): List<YtRow> {
         val now = System.currentTimeMillis()
-        val parts = YtWhen.paper(items, YtLooked.since(whoLooks(), now), now,
+        val who = whoLooks()
+        val parts = YtWhen.paper(items, YtLooked.since(who, now), now,
             seen = { v -> v.watchedPercent > 0 && YtLists.over(v.watchedPercent, v.durationMs) || LocalResume.done(v.id) },
             came = { v -> YtEngine.publishedAt[v.id] ?: YtWhen.ago(v)?.let { now - it } },
-            earliest = { v -> YtEngine.publishedAt[v.id] ?: YtWhen.atMost(v)?.let { now - it } })
+            earliest = { v -> YtEngine.publishedAt[v.id] ?: YtWhen.atMost(v)?.let { now - it } },
+            opened = { v -> YtLooked.openedAt(who, v.channelId) })
+            // (a channel's many new ones as one card, opening on all of them)
+            .map { (name, list) ->
+                if (name == YtWhen.LIVE || name == YtWhen.EARLIER || name == YtWhen.LATEST || name == YtWhen.SHORTS) name to list
+                else YtWhen.fold(list).let { (cards, held) ->
+                    if (held.isNotEmpty() && held.keys != folds.keys) Log.i("NeonYouTube", "subscriptions: a pile of ${held.values.joinToString { it.size.toString() }}")
+                    folds = held; name to cards
+                }
+            }
         val on = parts.indexOfLast { it.first != YtWhen.SHORTS && it.first != YtWhen.LIVE }.takeIf { it >= 0 } ?: parts.lastIndex
         Log.i("NeonYouTube", "subscriptions: ${parts.joinToString { "${it.first} ${it.second.size}" }}")
         return parts.flatMapIndexed { p, (name, list) ->
@@ -2533,6 +2594,20 @@ class YtModel(private val scope: CoroutineScope) {
             val cut = if (name == YtWhen.SHORTS) listOf(list) else list.chunked(6)
             cut.mapIndexed { i, part -> YtRow(if (i == 0) name else "", part, if (p == on && i == cut.lastIndex) raw else null, type) }
         }
+    }
+
+    /** What the paper's piles hold, by their cards' ids ([YtWhen.fold]). */
+    @Volatile private var folds: Map<String, List<YtVideo>> = emptyMap()
+
+    /** A channel's new videos opened from their one card, the oldest first, with Play all; from then on they are no longer new. */
+    internal fun openFold(card: YtVideo) {
+        val channel = card.channelId ?: card.id.removePrefix(YtWhen.FOLD)
+        // (a paper read from the disk knows only the card: then the channel's own page)
+        val items = folds[card.id] ?: run { push(YtScreen.Channel(channel, card.channel)); return }
+        Log.i("NeonYouTube", "subscriptions: ${items.size} new from ${card.channel.take(30)} opened")
+        // (as of when the paper was fetched: what came since then is still new)
+        YtLooked.opened(whoLooks(), channel, subscriptions.value.let { if (it.from > 0L) it.from else it.loadedAt }.takeIf { it > 0L } ?: System.currentTimeMillis())
+        push(YtScreen.Grid(card.channel.ifBlank { card.title }, "NEW, THE OLDEST FIRST") { YtRow(card.channel, items, null, 0) })
     }
 
     private fun loadSubscriptions() {

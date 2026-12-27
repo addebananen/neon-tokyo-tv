@@ -158,7 +158,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         parts.forEach { p ->
-            TextChip(p.title, lit = p == part, chosen = p == part,
+            TextChip(p.title, lit = p == part, chosen = p == part, filter = true,
                 modifier = Modifier.focusRequester(chips.getValue(p)).onFocusChanged { if (it.isFocused && partName != p.name) partName = p.name }) {
                 focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
             }

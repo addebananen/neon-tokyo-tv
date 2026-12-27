@@ -47,7 +47,7 @@ class YtWhenTest {
         assertEquals(listOf("Live and soon", "New since Wednesday", "Earlier", "Shorts from your channels"), paper.map { it.first })
         assertEquals(listOf("live", "soon"), paper[0].second.map { it.id })
         assertEquals(listOf("new1", "new2"), paper[1].second.map { it.id })
-        assertEquals(listOf("late", "old", "seen"), paper[2].second.map { it.id })
+        assertEquals(listOf("old", "late", "seen"), paper[2].second.map { it.id })
         assertEquals(3, paper[3].second.size)
         // (never opened before: the last week's)
         assertEquals("New this week", YtWhen.paper(items, 0L, now, { false }, zone = zone)[1].first)
@@ -118,5 +118,50 @@ class YtWhenTest {
         look = YtLooked.after(look, next + 2 * hour)
         assertEquals(now + hour, YtLooked.line(look, next + 4 * hour))
         assertEquals(next + 2 * hour, YtLooked.line(look, next + 6 * hour))
+    }
+
+    private fun of(channel: String, id: String, sub: String = "2 hours ago") = v(id, sub).copy(channel = channel, channelId = "UC$channel", thumb = "https://example.org/$id.jpg")
+
+    @Test fun `a channel with many new ones is one card`() {
+        val fresh = listOf(of("Paper", "p1"), of("Harbour", "h5"), of("Harbour", "h4"), of("Paper", "p0"), of("Harbour", "h3"), of("Harbour", "h2"))
+        val (cards, held) = YtWhen.fold(fresh)
+        assertEquals(listOf("p1", YtWhen.FOLD + "UCHarbour", "p0"), cards.map { it.id })
+        assertEquals("4 new videos", cards[1].title)
+        assertEquals(false, cards[1].playable)
+        assertEquals(listOf("h2", "h3", "h4", "h5"), held.getValue(YtWhen.FOLD + "UCHarbour").map { it.id })
+        // (three are three cards, and a paper of one channel alone stays as it is)
+        assertEquals(6, YtWhen.fold(fresh, most = 4).first.size)
+        assertEquals(4, YtWhen.fold(fresh.filter { it.channelId == "UCHarbour" }).first.size)
+    }
+
+    @Test fun `what was opened as one card is no longer new`() {
+        val items = listOf(of("Harbour", "h1", "2 hours ago"), of("Harbour", "h2", "5 hours ago"), of("Paper", "p1", "5 hours ago"))
+        val since = now - 3 * 24 * hour
+        fun new(at: Long) = YtWhen.paper(items, since, now, { false }, opened = { if (it.channelId == "UCHarbour") at else 0L }, zone = zone).first { it.first.startsWith("New") }.second.map { it.id }
+        assertEquals(setOf("h1", "h2", "p1"), new(0L).toSet())
+        assertEquals(setOf("h1", "p1"), new(now - 4 * hour).toSet())
+        assertEquals(setOf("p1"), new(now - hour / 2).toSet())
+    }
+
+    @Test fun `the next page goes on in rows of six`() {
+        fun group() = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(com.liskovsoft.mediaserviceinterfaces.data.MediaGroup::class.java)) { self, m, args ->
+            when (m.name) { "equals" -> self === args?.get(0); "hashCode" -> System.identityHashCode(self); "toString" -> "group"; else -> if (m.returnType == Boolean::class.javaPrimitiveType) false else if (m.returnType == Int::class.javaPrimitiveType) 0 else null }
+        } as com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
+        val first = group(); val next = group()
+        val rows = listOf(
+            YtRow("New", listOf(of("A", "a1")), null, 0), YtRow("Earlier", listOf(of("A", "a2"), of("B", "b2"), of("C", "c2"), of("D", "d2")), first, 0),
+            YtRow(YtWhen.SHORTS, listOf(v("s1", short = true)), null, 0)
+        )
+        val page = YtRow("", (1..9).map { of("Z$it", "z$it") } + of("A", "a1") + v("s2", short = true), next, 0)
+        val out = YtWhen.grown(rows, first, page) { it.id == "z1" }
+        assertEquals(listOf(1, 6, 6, 1, 2), out.map { it.items.size })
+        // (what was there keeps its place, no card twice, what is seen goes last, and the list goes on from the last row)
+        assertEquals(listOf("a2", "b2", "c2", "d2", "z2", "z3"), out[1].items.map { it.id })
+        assertEquals("z1", out[3].items.single().id)
+        assertNull(out[1].raw)
+        assertEquals(true, out[3].raw === next)
+        assertEquals(listOf("s1", "s2"), out[4].items.map { it.id })
+        // (a page of something else leaves them alone)
+        assertEquals(rows, YtWhen.grown(rows, next, page) { false })
     }
 }

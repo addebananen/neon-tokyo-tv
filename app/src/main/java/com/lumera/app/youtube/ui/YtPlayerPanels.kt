@@ -659,6 +659,46 @@ internal fun UpNextCountdown(countdown: YtCountdown, onPlay: () -> Unit, onCance
     }
     val channel = v.channel.ifBlank { asked?.first.orEmpty() }
     val length = v.durationMs.takeIf { it > 0 } ?: asked?.second?.takeIf { it > 0 }
+    // (over a video still playing: a low strip at its corner, its still, the seconds and its name; the card
+    // hid two thirds of the picture's height; looks critic round 69)
+    if (small) {
+        val strip = kotlin.math.ceil(left * countdown.lengthMs / 1000f).toInt().coerceAtLeast(1)
+        Row(
+            modifier.graphicsLayer { alpha = cardIn.value }.padding(end = 40.dp, bottom = 34.dp).width(384.dp).height(108.dp)
+                .clip(RoundedCornerShape(20.dp)).background(Yt.Panel.copy(alpha = 0.985f)).border(1.dp, Yt.Glow.copy(alpha = 0.18f), RoundedCornerShape(20.dp)).padding(9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AsyncImage(
+                stills.getOrNull(tried), null, contentScale = ContentScale.Crop, modifier = Modifier.size(160.dp, 90.dp).clip(RoundedCornerShape(12.dp)).background(Yt.Raised),
+                onError = { if (tried < stills.size - 1) tried++ }
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f).height(90.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                            val w = 2.5.dp.toPx()
+                            val box = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
+                            val at = androidx.compose.ui.geometry.Offset(w / 2, w / 2)
+                            drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, at, box, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+                            drawArc(Yt.Red, -90f, 360f * left, false, at, box, style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        }
+                        Text("$strip", style = Yt.body(12.sp, Yt.Text, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"))
+                    }
+                    Spacer(Modifier.width(9.dp))
+                    Text(nextWord(countdown.next), style = Yt.body(14.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                CutText(playerTitle(v.title), style = Yt.body(14.sp, Yt.Text, FontWeight.Medium).copy(lineHeight = 17.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+                Spacer(Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Back", style = Yt.body(10.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Stay on this video", style = Yt.body(12.sp, Yt.Muted), maxLines = 1)
+                }
+            }
+        }
+        return
+    }
     val facts = if (com.lumera.app.os.NeonOs.active) listOfNotNull(channel.takeIf { it.isNotBlank() }, length?.let { formatDuration(it) }).joinToString("  \u00B7  ") else v.channel
     Column(
         modifier
