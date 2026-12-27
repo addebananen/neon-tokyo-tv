@@ -3205,7 +3205,8 @@ for i in 1 2 3; do
   yt_log | grep -E "gapless|join: " | tail -n 4 > "$OUT/ytm-join.txt" 2>&1 || true
   grep -qE "join: ([23][0-9.]* s over each other|it fades by itself)" "$OUT/ytm-join.txt" && break
 done
-grep -qE "join: ([23][0-9.]* s over each other|it fades by itself)" "$OUT/ytm-join.txt" || echo "::warning::With the fade at 3 s two songs were not heard at once ($(grep join "$OUT/ytm-join.txt" | tail -n 1 | cut -c1-120))"
+grep -q "join: two of one record" "$OUT/ytm-join.txt" && echo "::notice::Three pairs of songs in a row were each of one record, so none was laid over another"
+grep -qE "join: ([23][0-9.]* s over each other|it fades by itself|two of one record)" "$OUT/ytm-join.txt" || echo "::warning::With the fade at 3 s two songs were not heard at once ($(grep join "$OUT/ytm-join.txt" | tail -n 1 | cut -c1-120))"
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei song_fade 0 > /dev/null 2>&1; sleep 1
 # One song giving way to the next, slowed for a shot of the turn: the old sleeve going left, the new
 # one coming from the right, its name behind it

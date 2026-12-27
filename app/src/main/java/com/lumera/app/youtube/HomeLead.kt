@@ -123,8 +123,13 @@ internal object HomeLead {
     /** The name alone, without the "@handle" some cards carry after it. */
     private fun named(channel: String): String = channel.unmarked().split(Regex("\\s*[\u2022\u00B7]\\s*")).map { it.trim() }.let { l -> l.filterNot { it.startsWith("@") }.ifEmpty { l } }.filter { it.isNotEmpty() }.joinToString(" \u2022 ")
 
+    /** Some lists give a line's parts apart by wide spaces, not dots: "Red Arcade   139K   12d ago" was read out so (run 857). */
+    private val APART = Regex("\\s*\u2022\\s*|[\\s\\u00A0]{2,}|\\n")
+    /** What marks a video, no part of what is said of it. */
+    private val MARKS = setOf("CC", "4K", "8K", "HD", "HDR", "4K HDR", "8K HDR", "VR180", "360\u00B0")
+
     /** "Red Arcade · 1.8M views · 2y ago", as the cards under it say it. */
-    internal fun line(v: YtVideo): String = HomeRows.cardLine(named(v.channel), v.subtitle.trim()).split(" \u2022 ").filter { it.isNotBlank() }
+    internal fun line(v: YtVideo): String = HomeRows.cardLine(named(v.channel), v.subtitle.trim()).split(APART).map { it.trim() }.filter { it.isNotEmpty() && it.uppercase() !in MARKS }
         .mapIndexed { i, p -> HomeRows.shortAge(p).let { if (it != p) "$it ago" else if (i > 0 && COUNT.matches(p)) "$p views" else p } }.joinToString("  \u00B7  ")
 
     /** [line] with how long it is, or what is left of it, or when it begins: a card's facts said whole, over the rows. */

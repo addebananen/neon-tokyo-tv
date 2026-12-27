@@ -311,4 +311,10 @@ class HomeLeadTest {
         assertNull(YtModel.Hand.swapped(run.take(3), 0, id("a"), why))
         assertNull(YtModel.Hand.swapped(run, 0, id("e"), why))
     }
+
+    @Test fun aLineApartByWideSpacesIsReadAsOneApartByDots() {
+        val v = YtVideo.bare("abcdefghijk", "Harbour Days").copy(channel = "Mira Vale", subtitle = "139K\u00A0\u00A0 12 days ago")
+        assertEquals("Mira Vale  \u00B7  139K views  \u00B7  12d ago", HomeLead.line(v))
+        assertEquals("Mira Vale  \u00B7  4.6M views", HomeLead.line(v.copy(subtitle = "CC \u2022 4.6M views")))
+    }
 }

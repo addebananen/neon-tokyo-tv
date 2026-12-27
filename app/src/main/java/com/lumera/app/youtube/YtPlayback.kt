@@ -5824,6 +5824,9 @@ object YtPlayback {
         }
     }
 
+    /** The song whose end was told of as running into the next of its own record. */
+    private var joinToldOf: String? = null
+
     /**
      * The song behind this one is of another record: the two are laid over each other for the seconds
      * chosen, or, with none, the silence between them is cut to a breath ([SongJoin]).
@@ -5836,7 +5839,11 @@ object YtPlayback {
         // (gone back in it: its end is a while off again)
         if (join.want != null) { if (left > _songFadeSeconds.value * 1000L + 25_000L) join.want = null; return }
         // (nor once its volume is on its way down, the old way: the next song came late)
-        if ((sleep.value?.minutes ?: 1) <= 0 || !otherRecord(s) || fadedOutOf == s.video?.id) return
+        if ((sleep.value?.minutes ?: 1) <= 0 || fadedOutOf == s.video?.id) return
+        if (!otherRecord(s)) {
+            if (left <= 12_000L && joinToldOf != s.video?.id) { joinToldOf = s.video?.id; Log.i("NeonYouTube", "join: two of one record, left as they were made") }
+            return
+        }
         val fade = if (dur < 60_000L || next.durationMs in 1L until 60_000L) 0L else _songFadeSeconds.value * 1000L
         // (held from a little before it, for the silence a song may end in; not earlier, as what is held
         // of the next song has the end of this one read anew if the queue changes)
