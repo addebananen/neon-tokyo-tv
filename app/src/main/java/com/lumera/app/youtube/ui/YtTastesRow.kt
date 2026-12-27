@@ -104,22 +104,24 @@ private fun Face(a: YtVideo, chosen: Boolean, making: Boolean, modifier: Modifie
     // (the mix on its way: those it is made from stay lit)
     val back by animateFloatAsState(if (making && !chosen) 0.35f else 1f, tween(300), label = "faceBack")
     Column(Modifier.width(FACE).graphicsLayer { alpha = back }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier
-                .size(FACE)
-                .graphicsLayer { val z = 1f + 0.06f * lit; scaleX = z; scaleY = z }
-                .ytFocusRing(Color.White, FACE / 2) { lit }
-                .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-        ) {
-            AsyncImage(a.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape).background(Yt.Raised))
-            // (chosen: a white ring inside the picture's edge, clear of the focus's own round it, and a tick)
-            Box(Modifier.fillMaxSize().drawBehind {
-                if (ring <= 0.01f) return@drawBehind
-                val w = 4.dp.toPx()
-                drawCircle(Color.Black, size.minDimension / 2, alpha = 0.22f * ring.coerceIn(0f, 1f))
-                drawCircle(Color.White, size.minDimension / 2 - w / 2, style = Stroke(w), alpha = ring.coerceIn(0f, 1f))
-            })
+        // (the tick beside the focus's ring, not under it: it was drawn over; run 856, m-248)
+        Box(Modifier.size(FACE).graphicsLayer { val z = 1f + 0.06f * lit; scaleX = z; scaleY = z }) {
+            Box(
+                modifier
+                    .fillMaxSize()
+                    .ytFocusRing(Color.White, FACE / 2) { lit }
+                    .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
+                    .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            ) {
+                AsyncImage(a.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape).background(Yt.Raised))
+                // (chosen: a white ring inside the picture's edge, clear of the focus's own round it, and a tick)
+                Box(Modifier.fillMaxSize().drawBehind {
+                    if (ring <= 0.01f) return@drawBehind
+                    val w = 4.dp.toPx()
+                    drawCircle(Color.Black, size.minDimension / 2, alpha = 0.22f * ring.coerceIn(0f, 1f))
+                    drawCircle(Color.White, size.minDimension / 2 - w / 2, style = Stroke(w), alpha = ring.coerceIn(0f, 1f))
+                })
+            }
             Box(
                 Modifier.align(Alignment.BottomEnd).size(28.dp).graphicsLayer { scaleX = ring; scaleY = ring; alpha = ring.coerceIn(0f, 1f) }.clip(CircleShape).background(Color.White),
                 contentAlignment = Alignment.Center

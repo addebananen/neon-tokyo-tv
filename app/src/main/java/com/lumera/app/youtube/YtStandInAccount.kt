@@ -20,6 +20,8 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
     private companion object {
         /** The fewest videos its lists can be told apart with. */
         const val ENOUGH = 24
+        /** What the last one was made of, for the next where no search answers. */
+        @Volatile var before = emptyList<YtVideo>()
     }
 
     private class Listed(var title: String, val own: Boolean, val items: MutableList<YtVideo>)
@@ -63,7 +65,7 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
         Log.i("NeonYouTube", "stand-in account: ${found.size} videos found")
         // (no search answered at all in runs 853 and 855, music's neither, though its pages stood full)
         if (found.size < ENOUGH) {
-            atHand.filter { it.id.length == 11 && it.title.isNotBlank() && !it.isShorts && !it.isLive && !it.isUpcoming }.take(60)
+            (atHand + before).filter { it.id.length == 11 && it.title.isNotBlank() && !it.isShorts && !it.isLive && !it.isUpcoming }.take(60)
                 .forEach { v -> found.putIfAbsent(v.id, v.copy(kind = YtVideo.Kind.Video, raw = null, watchedPercent = 0, playlistId = null)) }
             Log.i("NeonYouTube", "stand-in account: ${found.size} with what was at hand")
         }
@@ -75,6 +77,7 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
         }.mapNotNull { (name, m) -> m?.channelId?.takeIf { it.startsWith("UC") }?.let { id -> m?.authorImageUrl?.let { faces[id] = it }; name to id } }.toMap()
         val all = found.values.map { v -> whose[v.channel]?.let { v.copy(channelId = it) } ?: v }
         everything = all
+        if (all.size >= ENOUGH) before = all
         if (all.size < ENOUGH) { Log.w("NeonYouTube", "stand-in account: only ${all.size} videos found"); return false }
         // (every fourth of them for each, so no two rows are the same)
         fun every(n: Int, max: Int) = all.filterIndexed { i, _ -> i % 4 == n }.take(max).toMutableList()

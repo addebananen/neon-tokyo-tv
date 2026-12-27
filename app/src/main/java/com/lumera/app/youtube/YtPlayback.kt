@@ -5666,6 +5666,11 @@ object YtPlayback {
                 _state.value.video?.id?.let { id -> if (playedFor != id) { playedFor = id; playedMs = 0L } else playedMs += since }
                 val now = System.currentTimeMillis()
                 if (now - lastSaveAt > SAVE_EVERY_MS) saveNow()
+                // (Neon Tokyo OS: and the moment half a minute of it has played, when it first counts: a save
+                // a second too early was put off a whole half minute, and a box turned off meanwhile knew
+                // nothing of the video; runs 853 and 856)
+                else if (com.lumera.app.os.NeonOs.active && playedMs >= 30_000L && countedFor != playedFor) saveNow()
+                if (playedMs >= 30_000L) countedFor = playedFor
                 delay(250)
             }
         }
@@ -5891,6 +5896,8 @@ object YtPlayback {
 
     /** How long the video [playedFor] has played here, by the tick (History on this TV goes by it). */
     private var playedFor: String? = null
+    /** The one saved since it had played for half a minute. */
+    private var countedFor: String? = null
     private var playedMs = 0L
     private var playedTickAt = 0L
 

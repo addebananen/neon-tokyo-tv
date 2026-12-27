@@ -3514,7 +3514,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     echo "::warning::The library's own playlist offered no Delete ($(menu_rows | cut -c1-200))"
   fi
   # (Watch later: a card's menu, then Clear watched, asked twice)
-  if card_menu "Remove from Watch later" 5; then
+  if card_menu "Remove from Watch later" 9; then
     sleep 0.6; yshot yt-in-later-menu
     if menu_pick "Clear watched"; then
       key DPAD_CENTER; sleep 1
@@ -3612,9 +3612,9 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   yta --es account_lost "''"; sleep 1
 else
   echo "::warning::The account made for the test never came ($(yt_log | grep "stand-in account" | tail -n 1 | cut -c1-200))"
-  # (why nothing answered: YouTube Music's own words for it)
-  adb logcat -d -s NeonYtMusic:I | tail -n 30 > "$OUT/yt-in-why.txt" 2>&1 || true
 fi
+# (what YouTube Music refused this machine, and in what words)
+adb logcat -d -s NeonYtMusic:W | tail -n 40 > "$OUT/ytm-refused.txt" 2>&1 || true
 yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched|move in: |new playlist |has another name" | tail -n 90 > "$OUT/yt-in.txt" 2>&1 || true
 fi
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
