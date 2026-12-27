@@ -50,6 +50,27 @@ class MusicDiaryTest {
     }
 
     @Test
+    fun aSongsStoryIsToldFromItsThirdTime() {
+        val now = at(2026, 12, 26, 21)
+        fun heard(vararg at: Long, weight: Int = 1) = at.map { MusicDiary.Play(song(1), it, weight) }
+        val march = at(2026, 3, 5, 20)
+        assertNull(MusicDiary.story(song(1).id, now, heard(march, now - 26 * hour), zone))
+        assertEquals("Heard 3 times, last yesterday" to "First in March, you put it on", MusicDiary.story(song(1).id, now, heard(march, weight = 2) + heard(march + hour, now - 26 * hour), zone))
+        // (what plays now is counted, and the last time is the one before it)
+        assertEquals("Heard 3 times, last on Tuesday" to "First in March 2025, it came by itself", MusicDiary.story(song(1).id, now, heard(at(2025, 3, 5, 20), at(2026, 12, 22, 20), now - 2 * min), zone))
+        assertEquals("Heard 3 times, last earlier today" to "First this week, it came by itself", MusicDiary.story(song(1).id, now, heard(now - 50 * hour, now - 30 * hour, now - 3 * hour), zone))
+        assertEquals("Heard 3 times, last on 1 December", MusicDiary.story(song(1).id, now, heard(march, march + hour, at(2026, 12, 1, 20)), zone)?.first)
+    }
+
+    @Test
+    fun aPagesSongsHeardHereAreKnownByIdOrByName() {
+        val all = sitting(at(2026, 12, 11, 20), 3)
+        // (the second under another id, by the same artist; the same name by another is another song)
+        val page = listOf(song(0), song(1).copy(id = "otherupload"), song(2).copy(id = "elsewhere00", channel = "Ola Berg"), song(9))
+        assertEquals(setOf(0, 1), MusicDiary.heardOf(page, all))
+    }
+
+    @Test
     fun anEveningIsASittingWithMusicEnough() {
         val fri = at(2026, 12, 11, 20)
         val sat = at(2026, 12, 12, 19)

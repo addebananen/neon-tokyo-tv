@@ -24,6 +24,19 @@ class CoverRulesTest {
     }
 
     @Test
+    fun oneSongInTwoUploadsIsOneSong() {
+        assertTrue(CoverRules.sameSong("Paper Lanterns", "Mira Vale", "Mira Vale - Paper Lanterns (Official Video)", "MiraValeVEVO"))
+        assertTrue(CoverRules.sameSong("Paper Lanterns", "Mira Vale - Topic", "Mira Vale & Ola Berg - Paper Lanterns", "Harbour Records"))
+        // another take of it, another's song of that name, or words nobody can place: not the same
+        assertFalse(CoverRules.sameSong("Paper Lanterns", "Mira Vale", "Mira Vale - Paper Lanterns (Live in Oslo)", "MiraValeVEVO"))
+        assertFalse(CoverRules.sameSong("Paper Lanterns (Night Remix)", "Mira Vale", "Paper Lanterns", "Mira Vale"))
+        assertFalse(CoverRules.sameSong("Paper Lanterns", "Mira Vale", "Paper Lanterns", "Ola Berg"))
+        assertFalse(CoverRules.sameSong("Paper Lanterns", "", "Paper Lanterns", ""))
+        // a song with such a word for its name is itself in both
+        assertTrue(CoverRules.sameSong("Live Wires", "Mira Vale", "Mira Vale - Live Wires (Official Audio)", "Mira Vale"))
+    }
+
+    @Test
     fun aDuetLooksUpItsLeadArtistOnly() {
         assertEquals("Queen" to "Under Pressure", CoverRules.query("Queen and David Bowie - Under Pressure (Official Video)", "Queen Official"))
         assertEquals("Queen", CoverRules.lead("Queen & David Bowie"))

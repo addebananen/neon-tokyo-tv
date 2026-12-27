@@ -70,6 +70,7 @@
   </section>
 
   <div id="lock" class="lock" hidden data-t="lockBanner">Värden har pausat nya låtar en stund</div>
+  <button id="pass" class="pass" data-t="passBtn" hidden>Inget mer från mig</button>
 
   <!-- What became of a song of one's own -->
   <div id="news" class="news" hidden role="status"><span id="newsText"></span><button id="newsFind" class="find" data-t="findOther" hidden>Hitta en annan version</button><button id="newsClose" class="x" aria-label="Stäng" data-ta="close">×</button></div>
@@ -120,6 +121,9 @@
     <button data-pane="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span data-t="tabLink">Länk</span></button>
   </nav>
 </main>
+
+<!-- What was just done, for as long as it can be undone -->
+<div id="undo" class="undo" hidden role="status"><span id="undoText"></span><button id="undoBtn" data-t="undo">Ångra</button></div>
 
 <!-- Add: next or last -->
 <div id="sheet" class="sheet" hidden>

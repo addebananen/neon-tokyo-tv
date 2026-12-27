@@ -176,6 +176,8 @@ enum class CardAction {
      * opening its page (function critic round 7 found Open its menu's one choice).
      */
     PagePlay, PageShuffle, PagePlayNext, PageAddToQueue, PageRadio,
+    /** Neon Tokyo OS: a record left partway goes on from there, or shows where it plays ([com.lumera.app.youtube.YtMarks]). */
+    PageGoOn,
     /** Neon Tokyo OS: the song's artist rests a month from the picks and the radios, or is let back ([com.lumera.app.youtube.MusicListens.rest]). */
     LessOf,
     /** Neon Tokyo OS: what has been seen to its end taken out of this TV's own Watch later. */
@@ -397,6 +399,8 @@ private fun actionsFor(
             if (own && at < now.queued - 1) add(CardAction.MoveDown to "Move down")
         }
         if (at >= 0) add(CardAction.Remove to "Remove from queue")
+        // (the radio's own songs are weeded here: the artist too, for a month)
+        if (at >= now.queued && !party) lessOf()
         likeIt()
         add(CardAction.StartRadio to "Start radio from this song")
         if (signedIn || com.lumera.app.os.NeonOs.active) add(CardAction.SaveToPlaylist to if (signedIn) "Save to playlist" else "Save to a playlist on this TV")

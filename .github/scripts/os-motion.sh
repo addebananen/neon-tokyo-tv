@@ -2276,8 +2276,9 @@ adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei opening
 key DPAD_CENTER
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 4; else sleep 12; fi
 yshot yt-play-something
-# (long enough into it to be begun, its place written down at 35 s: Home then offers to go on with the evening)
-sleep 34
+# (long enough into it to be begun, its place written down at 35 s: Home then offers to go on with the evening;
+# with 34 s here it was a second or two short of it in run 853)
+sleep 44
 yt_log | grep -E "home leads with|play something: " | tail -n 6 > "$OUT/yt-lead.txt" 2>&1 || true
 grep -qE "home leads with (Resume|Next|Live|New|Pick)" "$OUT/yt-lead.txt" || echo "::warning::Nothing led YouTube's Home"
 grep -qE "play something: [0-9]+ videos dealt" "$OUT/yt-lead.txt" || echo "::warning::Play something dealt no videos"
@@ -2716,6 +2717,14 @@ shot ytm-no-words; ycrash ytm-no-words
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez no_words false --ez lyrics false > /dev/null 2>&1; sleep 1
 key BACK; sleep 2
 shot ytm-album-marked; ycrash ytm-album-marked
+# (the record plays: its page's first button says so and leads there; and what is written about it
+# opens whole from its two lines, over the buttons; critic of an evening with music, round 5)
+key DPAD_UP DPAD_UP DPAD_UP DPAD_UP; sleep 0.6; key DPAD_UP; sleep 0.8
+shot ytm-album-plays; ycrash ytm-album-plays
+key DPAD_CENTER; sleep 1.8
+if yt_log | grep -q "its notes, [1-9]"; then shot ytm-album-notes; ycrash ytm-album-notes; key DPAD_DOWN; sleep 0.8; key BACK; sleep 1.2
+elif yt_log | grep -q "to what plays, song [1-9]"; then echo "::notice::The album's page had no notes to open"; key BACK; sleep 1.5
+else echo "::warning::Up from an album's songs reached neither its notes nor the way to what plays"; fi
 key BACK; sleep 1.5
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytm_artist "'queen'" > /dev/null 2>&1
 sleep 9
@@ -3049,6 +3058,15 @@ yt_log | grep -q "the hour planned for the last round has come" || echo "::warni
 # (OK on the same line opens the party again: the host's phone has a last round of its own to call below)
 key DPAD_CENTER; sleep 1
 yt_log | grep "party adding" | tail -n 1 | grep -q "adding open" || echo "::warning::OK on the last round did not open the party again"
+# (the ways a party takes songs, each told before it is chosen, on a list of their own; looking at them
+# changes nothing: party critic, 27 Dec)
+pab=$(yt_log | grep -c "party adding" || true)
+key DPAD_UP; sleep 0.8; key DPAD_CENTER; sleep 1.2; key DPAD_DOWN; sleep 0.4; key DPAD_DOWN; sleep 1.8
+yshot ytm-party-adding
+screen_has "ADDING SONGS" || echo "::warning::The ways a party takes songs did not open"
+key BACK; sleep 1
+[ "$(yt_log | grep -c "party adding" || true)" = "$pab" ] || echo "::warning::Looking at the ways a party takes songs changed how it takes them"
+screen_has "PARTY RULES" || echo "::warning::Back from the ways a party takes songs did not come back to its rules"
 # Back puts the host's sheet away (counted from here: run 387's Back was taken by the music tab's
 # rows under Now Playing, and the sheet stayed over the skip and the words)
 # (the first Back folds the rules, the second is the sheet's)
@@ -3179,11 +3197,15 @@ yshot ytm-gapless
 yt_log | grep -E "gapless|stand-in for|join: " | tail -n 6 > "$OUT/ytm-gapless.txt" 2>&1 || true
 # (two records' songs: the silence their files end and begin with is cut to a breath, and with the fade
 # on they are heard at once; critic of an evening with music, 26 Dec, round 2)
-grep -qE "join: [0-9.]+ s of silence cut" "$OUT/ytm-gapless.txt" || echo "::warning::The silence between two songs was not cut ($(grep join "$OUT/ytm-gapless.txt" | tail -n 1 | cut -c1-120))"
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei song_fade 3 --ez seek_end true --ei seek_left 14000 > /dev/null 2>&1
-sleep 16
-yt_log | grep -E "gapless|join: " | tail -n 4 > "$OUT/ytm-join.txt" 2>&1 || true
-grep -qE "join: [23][0-9.]* s over each other" "$OUT/ytm-join.txt" || echo "::warning::With the fade at 3 s two songs were not heard at once ($(grep join "$OUT/ytm-join.txt" | tail -n 1 | cut -c1-120))"
+grep -qE "join: ([0-9.]+ s of silence cut|it fades by itself)" "$OUT/ytm-gapless.txt" || echo "::warning::The silence between two songs was not cut ($(grep join "$OUT/ytm-gapless.txt" | tail -n 1 | cut -c1-120))"
+# (two songs of the same record run into each other as they were made, with no fade: then the next two; run 853)
+for i in 1 2 3; do
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei song_fade 3 --ez seek_end true --ei seek_left 14000 > /dev/null 2>&1
+  sleep 16
+  yt_log | grep -E "gapless|join: " | tail -n 4 > "$OUT/ytm-join.txt" 2>&1 || true
+  grep -qE "join: ([23][0-9.]* s over each other|it fades by itself)" "$OUT/ytm-join.txt" && break
+done
+grep -qE "join: ([23][0-9.]* s over each other|it fades by itself)" "$OUT/ytm-join.txt" || echo "::warning::With the fade at 3 s two songs were not heard at once ($(grep join "$OUT/ytm-join.txt" | tail -n 1 | cut -c1-120))"
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei song_fade 0 > /dev/null 2>&1; sleep 1
 # One song giving way to the next, slowed for a shot of the turn: the old sleeve going left, the new
 # one coming from the right, its name behind it
@@ -3343,6 +3365,33 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
     yshot ytm-your-artists
     yt_log | grep "card menu rows: " | tail -n 1 | grep -q "Forget what was played" || echo "::warning::An artist played most has no menu of its own in the Library"
     key BACK; sleep 1
+    # (the songs skipped at once twice, each with its way back in; critic of an evening with music, round 5)
+    orow=$(yt_log | grep "library: signed out" | tail -n 1 | sed 's/.*own: //' | tr ',' '\n' | grep -n "Left out for now" | head -n 1 | cut -d: -f1)
+    if [ -n "$orow" ]; then
+      while [ "$lrow" -lt "$orow" ]; do key DPAD_DOWN; sleep 0.4; lrow=$((lrow + 1)); done
+      while [ "$lrow" -gt "$orow" ]; do key DPAD_UP; sleep 0.4; lrow=$((lrow - 1)); done
+      sleep 1.4; yshot ytm-left-out
+    else echo "::warning::The Library has no row of the songs left out for now"; fi
+    # The first evening's question on the music tab, asked here though much has been heard: three
+    # faces, and the mix they make comes to lead with the focus on its Play (critic of an evening with
+    # music, round 5)
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es tab music > /dev/null 2>&1; sleep 3
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez tastes_test true > /dev/null 2>&1
+    for _ in $(seq 1 20); do yt_log | grep -q "tastes: asked under" && break; sleep 0.5; done
+    if yt_log | grep -q "tastes: asked under"; then
+      # (from the menu into the page: what leads, then down to the faces)
+      key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1.2
+      key DPAD_CENTER; sleep 0.5; key DPAD_RIGHT; sleep 0.5; key DPAD_CENTER; sleep 0.8
+      yshot ytm-who
+      key DPAD_RIGHT; sleep 0.5; key DPAD_CENTER; sleep 0.4
+      for _ in $(seq 1 30); do yt_log | grep -qE "tastes: (the mix is made|no mix)" && break; sleep 0.5; done
+      sleep 1.5; yshot ytm-who-mix
+      yt_log | grep "tastes: " | tail -n 8 > "$OUT/ytm-who.txt" 2>&1 || true
+      grep -q "tastes: the mix is made" "$OUT/ytm-who.txt" || echo "::warning::Three artists said to be liked did not make a mix ($(tail -n 1 "$OUT/ytm-who.txt" | cut -c1-140))"
+    else
+      yt_log | grep "tastes: " | tail -n 4 > "$OUT/ytm-who.txt" 2>&1 || true
+      echo "::warning::Who do you like? was not asked on the music tab ($(tail -n 1 "$OUT/ytm-who.txt" | cut -c1-140))"
+    fi
   else echo "::warning::The Library has no row of the artists played most"; fi
   # The night over the box: music left playing behind Home asks, and with no answer it fades out
   # (what asks is the box's own overlay, which these parts run without: runs 771 and 774 never asked)

@@ -97,8 +97,9 @@ internal object MusicListens {
         heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
         MusicDiary.clear()
         YtMarks.clear()
-        runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(KEY).remove(PLAYS).remove(TASTE).remove(PICKS).remove(PAGES).remove(SKIPS).apply() }
-        skipCache = null
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(KEY).remove(PLAYS).remove(TASTE).remove(PICKS).remove(PAGES).remove(SKIPS).remove(OUT).remove(CHOSEN).apply() }
+        chosenCache = null
+        skipCache = null; outCache = null
         version++
         changes.value = version
         Log.i("NeonYouTube", "listen again: all heard songs let go")
@@ -107,7 +108,7 @@ internal object MusicListens {
     /** Another's songs from now on, read when next asked for ([YtGuest]). */
     @Synchronized fun turned() {
         cache = null; savedCache = null; videoLists = emptySet(); nopeCache = null; likedCache = null; seedsCache = null
-        playsCache = null; pagesCache = null; picksRow = null; picksFor = null; picksAt = 0L; mixShown = emptyList(); restCache = null; skipCache = null; gone = null; pickedHour = null
+        playsCache = null; pagesCache = null; picksRow = null; picksFor = null; picksAt = 0L; mixShown = emptyList(); restCache = null; skipCache = null; outCache = null; chosenCache = null; gone = null; pickedHour = null
         heardAt.clear(); heardFrom.clear(); pageKnown.clear(); playingPage = null
         version++
         changes.value = version
@@ -477,7 +478,7 @@ internal object MusicListens {
     fun skippedEarly(v: YtVideo) {
         val ctx = app ?: return
         if (com.lumera.app.os.NeonOs.active && !YtSettings.get(ctx).keepHistory) return
-        if (com.lumera.app.os.NeonOs.active) skippedOnce(v.id)
+        if (com.lumera.app.os.NeonOs.active) skippedOnce(v)
         if (taste()[v.channel.ifBlank { v.id }] == null) return
         count(v, -DEALT)
         runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(TASTE, tasteJson()).apply() }
@@ -504,15 +505,57 @@ internal object MusicListens {
         runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(SKIPS, JSONObject().apply { kept.forEach { (k, l) -> put(k, JSONArray().apply { l.forEach { put(it) } }) } }.toString()).apply() }
     }
 
-    @Synchronized private fun skippedOnce(id: String) {
+    @Synchronized private fun skippedOnce(v: YtVideo) {
+        val id = v.id
         val now = System.currentTimeMillis()
         val had = skips()[id].orEmpty().filter { now - it < SKIP_MS }
         keepSkips(skips() + (id to (had + now).takeLast(3)))
-        if (had.isNotEmpty()) Log.i("NeonYouTube", "taste: $id skipped again, left out for a month")
+        if (had.isEmpty()) return
+        Log.i("NeonYouTube", "taste: $id skipped again, left out for a month")
+        keepOut(listOf(v) + outSongs().filter { it.id != id })
+        version++
+        changes.value = version
+    }
+
+    private const val OUT = "left-out"
+    @Volatile private var outCache: List<YtVideo>? = null
+
+    /** The songs skipped at once twice, as they were then: only their ids were kept, and nobody could be shown them. */
+    @Synchronized private fun outSongs(): List<YtVideo> = outCache ?: runCatching {
+        val arr = JSONArray(app?.let { YtGuest.prefs(it, PREFS) }?.getString(OUT, "[]") ?: "[]")
+        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.takeIf { it.optString("id").isNotBlank() } }.map { o ->
+            YtVideo(
+                id = o.optString("id"), title = o.optString("t"), subtitle = "", channel = o.optString("c"), channelId = o.optString("ci").ifBlank { null }, thumb = o.optString("th").ifBlank { null },
+                durationMs = o.optLong("d"), badge = null, watchedPercent = 0, isLive = false, isUpcoming = false, isShorts = false, kind = YtVideo.Kind.Music, playlistId = null, playlistIndex = -1, raw = null
+            )
+        }
+    }.getOrDefault(emptyList()).also { outCache = it }
+
+    @Synchronized private fun keepOut(songs: List<YtVideo>) {
+        val ctx = app ?: return
+        val now = songs.filter { skippedOut(it.id) }.take(60)
+        outCache = now
+        val arr = JSONArray()
+        now.forEach { v -> arr.put(JSONObject().put("id", v.id).put("t", v.title).put("c", v.channel).put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs)) }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(OUT, arr.toString()).apply() }
+    }
+
+    /**
+     * The Library's row of the songs that sit out for having been skipped at once twice, each with the
+     * day it may come up again (null: none). Played, or let back from its menu, it leaves the row
+     * (critic of an evening with music, round 5: the TV did it, and told nobody).
+     */
+    fun outRow(): YtRow? = outSongs().filter { skippedOut(it.id) }.takeIf { it.isNotEmpty() }?.let { l ->
+        val said = java.text.SimpleDateFormat("d MMMM", java.util.Locale.ENGLISH)
+        YtRow("Left out for now", l.map { v ->
+            // (back when the older of its last two skips is a month old)
+            val back = skips()[v.id].orEmpty().takeLast(2).firstOrNull()?.let { "Back on ${said.format(java.util.Date(it + SKIP_MS))}" }.orEmpty()
+            v.copy(subtitle = listOf(back, leadArtist(v.channel)).filter { it.isNotBlank() }.joinToString(" \u00B7 "))
+        }, null, YtLocalLists.OUT_TYPE)
     }
 
     /** The song [id] may come up in the mixes and the radios again: its skips are forgotten. */
-    fun letBack(id: String) { heardOut(id); Log.i("NeonYouTube", "taste: $id let back in") }
+    fun letBack(id: String) { heardOut(id); version++; changes.value = version; Log.i("NeonYouTube", "taste: $id let back in") }
 
     /** [id] was heard: whatever skips it had are forgotten. */
     @Synchronized private fun heardOut(id: String) { if (id in skips()) keepSkips(skips() - id) }
@@ -916,6 +959,41 @@ internal object MusicListens {
 
     internal fun sameArtist(a: String, b: String): Boolean = artistNames(a).let { x -> x.isNotEmpty() && artistNames(b).any { it in x } }
 
+    private const val CHOSEN = "chosen"
+    @Volatile private var chosenCache: List<YtVideo>? = null
+
+    /** A song of each artist said to be liked on the first evening ([YtTastes]): the picks' seeds until the box has heard enough to know. */
+    @Synchronized private fun chosen(): List<YtVideo> = chosenCache ?: runCatching {
+        val arr = JSONArray(app?.let { YtGuest.prefs(it, PREFS) }?.getString(CHOSEN, "[]") ?: "[]")
+        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { song(it) } }
+    }.getOrDefault(emptyList()).also { if (app != null) chosenCache = it }
+
+    /** [songs], one of each artist named: they count as three songs chosen each, and the picks are made from them. */
+    @Synchronized fun choose(songs: List<YtVideo>) {
+        val ctx = app ?: return
+        chosenCache = songs
+        val arr = JSONArray()
+        songs.forEach { v -> arr.put(JSONObject().put("id", v.id).put("t", v.title).put("c", v.channel).put("ci", v.channelId.orEmpty()).put("th", v.thumb.orEmpty()).put("d", v.durationMs)) }
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(CHOSEN, arr.toString()).apply() }
+        songs.forEach { count(it, 3 * PICKED) }
+        told("${songs.size} artists said to be liked")
+    }
+
+    /** [choose], taken back: no mix came of it. */
+    @Synchronized fun unchoose(songs: List<YtVideo>) {
+        val ctx = app ?: return
+        chosenCache = emptyList()
+        runCatching { YtGuest.prefs(ctx, PREFS).edit().remove(CHOSEN).apply() }
+        songs.forEach { count(it, -3 * PICKED) }
+        told("the artists said to be liked taken back")
+    }
+
+    /** Whether nothing at all is known of what is liked here: nothing heard, liked, saved, followed or said. */
+    fun nothingYet(): Boolean = all().isEmpty() && liked().isEmpty() && saved().isEmpty() && chosen().isEmpty() && MusicDiary.known().isEmpty() && YtFollows.artistsRow() == null
+
+    /** So many songs heard say more than the three named on the first evening. */
+    private const val KNOWN_AT = 30
+
     suspend fun picks(): YtRow? {
         // (all the diary knows, the newest first: forty songs were one evening's)
         val diary = if (com.lumera.app.os.NeonOs.active) MusicDiary.plays() else emptyList()
@@ -929,7 +1007,8 @@ internal object MusicListens {
             HomeRows.likedSongsFor(key).ifEmpty { accountSeeds(key) }.filter { it.playable && it.id !in disliked() && !rests(it) }
                 .distinctBy { artistKey(it) }.take(2)
         }.getOrDefault(emptyList()) else emptyList()
-        if (heardAll.size < ROW_AT && accountLoved.isEmpty()) return null
+        val named = if (com.lumera.app.os.NeonOs.active && heardAll.size < KNOWN_AT) chosen().filter { it.id !in disliked() && !rests(it) } else emptyList()
+        if (heardAll.size < ROW_AT && accountLoved.isEmpty() && named.isEmpty()) return null
         // the two most heard artists first (a tie goes to the one heard last), one seed song each,
         // then the last two songs heard by others, so one artist heard most doesn't fill the row
         // (function critic round 14: run 570's row came from Queen's radio alone)
@@ -948,7 +1027,7 @@ internal object MusicListens {
         val picked = (top + lately).map { artistKey(it) }.toSet()
         val loved = liked().filter { artistKey(it) !in picked && it.id !in disliked() && !rests(it) }.distinctBy { artistKey(it) }.take(2)
         val lovedWho = (picked + loved.map { artistKey(it) }).toSet()
-        val seeds = top + lately + loved + accountLoved.filter { artistKey(it) !in lovedWho }
+        val seeds = (top + lately + loved + accountLoved.filter { artistKey(it) !in lovedWho }).let { l -> l + named.filter { n -> l.none { artistKey(it) == artistKey(n) } } }
         if (picksRow == null) loadPicks()
         val key = seeds.joinToString(",") { artistKey(it) }
         val fresh = System.currentTimeMillis() - picksAt < 6 * 3_600_000L
@@ -1142,6 +1221,9 @@ internal object MusicListens {
         runCatching { YtGuest.prefs(ctx, PREFS).edit().putString(PAGES, arr.toString()).apply() }
         Log.i("NeonYouTube", "listen again: ${page.type.name.lowercase()} ${page.title.take(40)} kept, ${now.size} pages")
     }
+
+    /** The albums and playlists played here, newest first, each with when: for the search of what is one's own ([OwnSearch]). */
+    fun playedPages(): List<Pair<YtVideo, Long>> = pages().filter { it.card.kind == YtVideo.Kind.Playlist }.map { it.card to it.at }
 
     private fun pages(): List<Heard> {
         pagesCache?.let { return it }

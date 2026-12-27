@@ -234,7 +234,7 @@ private fun WallJoin(p: YtParty.Info) {
             Spacer(Modifier.height(6.dp))
             // (a party only the QR lets in names no code to type)
             if (!p.scanOnly) Text(p.pretty, style = YtType.display(29.sp), maxLines = 1, softWrap = false)
-            val here = p.people.count { !it.away }
+            val here = p.people.size
             val ends = partyEnds(p)
             val context = androidx.compose.ui.platform.LocalContext.current
             // (looked at again as the hour comes near)

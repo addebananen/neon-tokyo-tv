@@ -132,6 +132,40 @@ class SongJoinTest {
         assertEquals((tone(12.0, 9_000) + tone(20.0, 9_000)).toList(), plain.heard.toList())
     }
 
+    /** [seconds] of a tone that goes down evenly to nothing (sixty decibels) over its last [out]. */
+    private fun fading(seconds: Double, out: Double, level: Int) = tone(seconds, level).also { a ->
+        val n = (out * rate).toInt()
+        for (i in 0 until n) a[a.size - n + i] = (a[a.size - n + i] * Math.pow(10.0, -3.0 * i / n)).toInt().toShort()
+    }
+
+    @Test fun oneThatFadesByItselfIsNotFadedOnceMore() {
+        val a = fading(16.0, 8.0, 12_000)
+        val b = tone(20.0, 9_000, 0.37)
+        val tv = joined(3_000, a, b)
+        assertTrue(tv.said.toString(), tv.said.single().startsWith("join: it fades by itself"))
+        // the next comes in as it was made, at once at its own level, and the first is as it was until then
+        val turn = tv.turns.single().first
+        assertTrue("turn at ${turn / rate.toDouble()}", turn / rate.toDouble() in 9.5..11.0)
+        assertEquals(a.toList().subList(0, turn), tv.heard.subList(0, turn).toList())
+        assertTrue(tv.heard.subList(turn, turn + rate / 10).maxOf { abs(it.toInt()) } >= 8_900)
+        assertEquals(turn + b.size, tv.heard.size)
+        // six seconds of it at the most, however long it takes to go
+        val slow = joined(3_000, fading(30.0, 24.0, 12_000), b)
+        assertTrue(slow.said.toString(), slow.said.single().contains("the next over its last 6.0 s"))
+    }
+
+    @Test fun withTheFadeOffOnlyWhatIsNextToNothingIsPassedOver() {
+        val a = fading(16.0, 12.0, 12_000)
+        val tv = joined(0, a, tone(15.0, 9_000))
+        val turn = tv.turns.single().first
+        // (what is under the next song's first note is less than a fiftieth of the song's own level)
+        assertTrue(tv.said.toString(), tv.said.single().startsWith("join: it fades by itself"))
+        assertTrue(a.toList().subList(turn, a.size).maxOf { abs(it.toInt()) } < 12_000 / 50)
+        // and a song that ends on a chord that rings for a second is heard to its end
+        val rings = joined(0, fading(12.0, 1.0, 12_000), tone(15.0, 9_000))
+        assertEquals(rings.said.toString(), 12.0 + 15.0, rings.heard.size / rate.toDouble(), 0.01)
+    }
+
     @Test fun withNothingAskedForItAllGoesStraightThrough() {
         val tv = Tv()
         val join = SongJoin(tv)

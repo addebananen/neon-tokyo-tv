@@ -543,6 +543,9 @@ class YtModel(private val scope: CoroutineScope) {
     private var lead: HomeLead.Lead? = null
     private var leadSince = 0L
     private var musicLead: HomeLead.Lead? = null
+    private var musicLeadSince = 0L
+    /** A mix was asked for on the page itself ([likes]): it leads as it comes, though the page is in use. */
+    private var mixAsked = false
     /** The mood the music tab's rows were last looked at in, and whether they stood without a lead then. */
     private var musicLeadMood: String? = "-"
 
@@ -555,8 +558,15 @@ class YtModel(private val scope: CoroutineScope) {
         if (!com.lumera.app.os.NeonOs.active || rows.isEmpty()) return null
         val mood = musicMood.value?.name.orEmpty()
         val fresh = HomeLead.music(rows, MusicListens.hourLine(), YtSession.fresh(), shelf = mood.isEmpty())
-        val next = if (fresh != null && musicLead == null && touched && musicLeadMood == mood) null else fresh
-        if (next?.video?.id != musicLead?.video?.id) Log.i("NeonYouTube", "music leads with ${next?.kind ?: "nothing"}")
+        val was = musicLead
+        val now = android.os.SystemClock.uptimeMillis()
+        // (a shelf that leads stays while the page fills in round it: "Your mix" came in its place with
+        // the thumb on Play; critic of an evening with music, round 5)
+        val stays = was != null && fresh != null && touched && !mixAsked && musicLeadMood == mood && was.kind == HomeLead.Kind.Shelf && fresh.video.id != was.video.id &&
+            now - musicLeadSince < 90_000L && rows.any { r -> r.items.any { it.id == was.video.id } }
+        val next = if (stays) was else if (fresh != null && was == null && touched && !mixAsked && musicLeadMood == mood) null else fresh
+        if (next?.kind == HomeLead.Kind.Mix) mixAsked = false
+        if (next?.video?.id != was?.video?.id) { musicLeadSince = now; Log.i("NeonYouTube", "music leads with ${next?.kind ?: "nothing"}") }
         musicLead = next
         musicLeadMood = mood
         return next
@@ -1402,6 +1412,7 @@ class YtModel(private val scope: CoroutineScope) {
         renaming.value = null
         lead = null
         musicLead = null
+        tastesJob?.cancel(); mixAsked = false; YtTastes.over()
         YtPagesKept.clear()
         // (another account's pages are never shown to this one: gone from the disk too)
         // (but only set aside for a guest, and back at once after one)
@@ -2055,6 +2066,45 @@ class YtModel(private val scope: CoroutineScope) {
         loadMusic()
     }
 
+    private var tastesJob: Job? = null
+
+    /** Neon Tokyo OS: a face of "Who do you like?" pressed ([YtTastes]); with the third of them, their mix comes to lead the tab. */
+    fun likes(face: YtVideo) {
+        YtPagesKept.warm(face)
+        if (tastesJob?.isActive == true) return
+        val asked = YtTastes.toggle(face)?.takeIf { it.making } ?: return
+        tastesJob = scope.launch {
+            val songs = runCatching { YtTastes.songs(asked) }.getOrDefault(emptyList())
+            ensureActive()
+            // (a guest came in, or someone signed in: it is not asked any more)
+            if (YtTastes.now.value == null) return@launch
+            val picks = if (songs.size < 2) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { MusicListens.choose(songs); runCatching { MusicListens.picks() }.getOrNull() }
+            ensureActive()
+            if (YtTastes.now.value == null) return@launch
+            if (picks == null || picks.items.size < 6) {
+                if (songs.size >= 2) MusicListens.unchoose(songs)
+                Log.w("NeonYouTube", "tastes: no mix from ${songs.size} songs")
+                YtTastes.again()
+                YtPlayback.say("YouTube Music didn\u2019t answer, try again")
+                return@launch
+            }
+            Log.i("NeonYouTube", "tastes: the mix is made, ${picks.items.size} songs from ${songs.size} artists")
+            // (a mood picked meanwhile keeps its page: the mix is there when it is left)
+            if (musicMood.value != null) { YtTastes.over(); return@launch }
+            mixAsked = true
+            if (music.value.loading) loadMusic() else music.update { f ->
+                val named = if (f.rows.any { it.title.equals(picks.title, true) }) picks.copy(title = osEn("Valt \u00E5t dig", "Picked for you")) else picks
+                f.copy(rows = listOf(named.copy(items = listOf(MusicListens.mixCard(named)) + named.items)) + f.rows)
+            }
+            kotlinx.coroutines.withTimeoutOrNull(40_000) { music.first { f -> f.rows.any { r -> r.items.any { it.id == MusicListens.MIX_ID } } } }
+            YtTastes.made()
+            // (the row folds itself as the mix takes the focus: [FeedScreen]; with the tab left meanwhile, here)
+            delay(4_000)
+            mixAsked = false
+            YtTastes.over()
+        }
+    }
+
     private fun loadMusic() {
         jobs[music]?.cancel()
         // (Neon Tokyo OS: a mood's shelves take the place of the rows on screen once they come,
@@ -2336,6 +2386,8 @@ class YtModel(private val scope: CoroutineScope) {
             if (held && musicHome.isEmpty() && rows.isEmpty()) { landed = true; stays(music); return@launch }
             publish(false)
             Log.i("NeonYouTube", "music rows=${music.value.rows.size} (YouTube Music ${musicHome.size})")
+            // (nothing heard here and no one signed in: who they like is asked, under what leads)
+            if (com.lumera.app.os.NeonOs.active && mood == null && !signedIn && !YtGuest.has()) scope.launch { runCatching { YtTastes.ask() } }
             if (music.value.rows.isEmpty()) music.update { it.copy(error = osEn("Ingen musik kunde hämtas just nu", "Couldn't load music right now")) }
             moreLiked?.let { more -> launch { more() } }
             if (com.lumera.app.os.NeonOs.active && mood == null) lookForNew()
@@ -2406,6 +2458,7 @@ class YtModel(private val scope: CoroutineScope) {
                 turnedDownChannelsRow()?.let { down -> rows.add(afterPlaylists(rows), down) }
                 // (and the videos turned down here, to be let back: critic, 26 Dec, round 2)
                 turnedDownRow()?.let { down -> rows.add(afterPlaylists(rows), down) }
+                MusicListens.outRow()?.let { out -> rows.add(afterPlaylists(rows), out) }
                 MusicListens.artistsRow()?.let { artists -> rows.add(afterPlaylists(rows), artists) }
             }
             // (Neon Tokyo OS: signed out, the library is what this TV kept: the lists saved here and
@@ -2439,6 +2492,8 @@ class YtModel(private val scope: CoroutineScope) {
         MusicListens.likedRow(Int.MAX_VALUE)?.let { add(it) }
         MusicListens.row(Int.MAX_VALUE)?.let { add(it.copy(title = osEn("Spelat på TV:n", "Played on this TV"))) }
         artists?.let { add(it) }
+        // (the songs that sit out for having been skipped twice: critic of an evening with music, round 5)
+        MusicListens.outRow()?.let { add(it) }
         // (what was turned down or disliked here, last, to be let back from its card's menu:
         // function critic round 22)
         turnedDownRow()?.let { add(it) }
@@ -2478,6 +2533,7 @@ class YtModel(private val scope: CoroutineScope) {
         if (type == YtLocalLists.RESTING_TYPE) turnedDownChannelsRow()
         else if (type == YtLocalLists.DOWN_TYPE) turnedDownRow()
         else if (type == YtLocalLists.ARTISTS_TYPE) MusicListens.artistsRow()
+        else if (type == YtLocalLists.OUT_TYPE) MusicListens.outRow()
         else if (YtEngine.account.value == null) localRows().firstOrNull { it.title == title && it.type == type }
         else YtLocalLists.cardsRow()?.takeIf { it.title == title && it.type == type }
             // (two of the account's lists may share a name: the one asked for)
@@ -2543,6 +2599,13 @@ class YtModel(private val scope: CoroutineScope) {
                 n >= 0 && no != null -> rows[n] = no
                 n >= 0 -> rows.removeAt(n)
                 no != null -> rows.add(afterPlaylists(rows), no)
+            }
+            val out = MusicListens.outRow()
+            val o = rows.indexOfFirst { it.type == YtLocalLists.OUT_TYPE }
+            when {
+                o >= 0 && out != null -> rows[o] = out
+                o >= 0 -> rows.removeAt(o)
+                out != null -> rows.add(afterPlaylists(rows), out)
             }
             val a = rows.indexOfFirst { it.type == YtLocalLists.ARTISTS_TYPE }
             when {

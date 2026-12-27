@@ -190,6 +190,10 @@ internal suspend fun frameOf(context: android.content.Context, id: String, large
     val found = withContext(Dispatchers.Default) {
         val loader = coil.Coil.imageLoader(context)
         var answered = false
+        // (some videos' "frames" are their card's own picture: its lettering stood, faint, behind the title
+        // read out over it; run 851)
+        val own = runCatching { loader.execute(coil.request.ImageRequest.Builder(context).data("https://i.ytimg.com/vi/$id/mqdefault.jpg").size(320, 180).allowHardware(false).build()) }.getOrNull()
+            .let { ((it as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap }?.let { b -> lightsOf(b.width, b.height) { x, y -> lightOf(b.getPixel(x, y)) } }
         // (half way in first: a video's first quarter is often its title still)
         for (name in listOf("maxres2", "maxres1", "maxres3") + if (large) emptyList() else listOf("hq2", "hq1")) {
             val url = "https://i.ytimg.com/vi/$id/$name.jpg"
@@ -198,6 +202,7 @@ internal suspend fun frameOf(context: android.content.Context, id: String, large
             if (r is coil.request.SuccessResult || (r as? coil.request.ErrorResult)?.throwable is coil.network.HttpException) answered = true
             val b = ((r as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.takeIf { it.width > 120 } ?: continue
             if (stillBars(b.width, b.height) { x, y -> lightOf(b.getPixel(x, y)) } == null || !litEnough(b.width, b.height) { x, y -> lightOf(b.getPixel(x, y)) }) continue
+            if (own != null && samePicture(own, lightsOf(b.width, b.height) { x, y -> lightOf(b.getPixel(x, y)) })) continue
             return@withContext url
         }
         if (answered) "" else null
@@ -209,6 +214,16 @@ internal suspend fun frameOf(context: android.content.Context, id: String, large
 /** Whether a picture has light enough in it to be seen at all behind words: never the black between two scenes. */
 internal fun litEnough(w: Int, h: Int, light: (Int, Int) -> Int): Boolean =
     (0 until 12).sumOf { y -> (0 until 20).sumOf { x -> light((2 * x + 1) * w / 40, (2 * y + 1) * h / 24) } } / 240 >= 24
+
+/** A picture's light, twenty across and twelve down, of its middle sixteen by nine: enough to know it again by. */
+internal fun lightsOf(w: Int, h: Int, light: (Int, Int) -> Int): IntArray {
+    val high = minOf(h, w * 9 / 16)
+    val top = (h - high) / 2
+    return IntArray(240) { i -> light((2 * (i % 20) + 1) * w / 40, (top + (2 * (i / 20) + 1) * high / 24).coerceAtMost(h - 1)) }
+}
+
+/** Whether the two are one picture in two sizes: hardly any of it further off than the packing makes it. */
+internal fun samePicture(a: IntArray, b: IntArray): Boolean = a.size == b.size && a.indices.count { kotlin.math.abs(a[it] - b[it]) > 24 } < a.size / 6
 
 /** [frameOf] for a page: null until it is known. */
 @Composable

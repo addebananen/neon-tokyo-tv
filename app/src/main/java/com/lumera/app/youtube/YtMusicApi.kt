@@ -408,6 +408,11 @@ object YtMusicApi {
             banner = page.banner?.takeIf { com.lumera.app.os.NeonOs.active && type == YtMusicParse.Type.Artist })
     }
 
+    /** Neon Tokyo OS: the artists most listened to now, as the Charts page lists them, each with their picture ([YtTastes]). */
+    suspend fun chartArtists(): List<YtVideo> = withContext(Dispatchers.IO) {
+        post("browse", "\"browseId\":\"FEmusic_charts\"")?.let { page -> rowsOf(YtMusicParse.shelves(page)).flatMap { it.items }.filter { it.kind == YtVideo.Kind.Channel } }.orEmpty()
+    }
+
     /** Neon Tokyo OS: the page of the artist called just [name], found by a search of the artists. */
     suspend fun artistNamed(name: String): String? = kotlinx.coroutines.withTimeoutOrNull(8_000) { searchKind(name, -4) }.orEmpty()
         .flatMap { it.items }.firstOrNull { it.kind == YtVideo.Kind.Channel && it.title.trim().equals(name.trim(), ignoreCase = true) }?.id

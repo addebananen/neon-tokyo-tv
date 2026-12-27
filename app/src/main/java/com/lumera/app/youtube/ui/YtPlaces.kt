@@ -43,6 +43,9 @@ internal class YtPlace(private val kept: MutableState<String?>) {
     var first: FocusRequester? = null
 
     fun at(spot: String) { kept.value = spot }
+
+    /** What was pressed won't be what one comes back to: the page's first button has the focus then, as on a page just opened. */
+    fun forget() { kept.value = null }
 }
 
 internal val LocalYtPlace = compositionLocalOf<YtPlace?> { null }

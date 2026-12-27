@@ -121,6 +121,23 @@ object CoverRules {
     /** A song's name bare, for comparing: its upload's words ("(Official Video)") and featured artists gone, letters and digits only. */
     fun plainTitle(title: String): String = norm(FEAT.replace(NOISE.replace(title, ""), ""))
 
+    /** The words that make a song another take of itself: those two are not the same song to a guest who wants one of them. */
+    private val OTHER_TAKE = Regex("""\b(live|acoustic|akustisk|remix|instrumental|karaoke|cover|demo|unplugged|session|reprise|nightcore|slowed|sped)\b""", RegexOption.IGNORE_CASE)
+
+    /** A song by what it is, whichever upload: its bare name with the take it says it is, and its first artist (null: neither can be told). */
+    fun songKey(title: String, channel: String): Pair<String, String>? {
+        val (artist, song) = query(title, channel) ?: return null
+        val bare = plainTitle(song).ifEmpty { return null }
+        return (bare + OTHER_TAKE.findAll(title).map { it.value.lowercase() }.toSortedSet().joinToString("") { "|$it" }) to artist
+    }
+
+    /** Whether the two are one song, a video of it and the record's own for one: the same name and take, by the same artist. */
+    fun sameSong(title: String, channel: String, other: String, otherChannel: String): Boolean {
+        val a = songKey(title, channel) ?: return false
+        val b = songKey(other, otherChannel) ?: return false
+        return a.first == b.first && (namesLead(b.second, a.second) || namesLead(a.second, b.second))
+    }
+
     /**
      * Whether a catalogue's artist is the song's [lead] artist: the same, or a name that begins
      * with it ("Simon & Garfunkel" for "Simon"). Not the other way round: "Queen and David Bowie"

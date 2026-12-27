@@ -113,7 +113,7 @@ input { font: inherit; color: inherit; }
 /* While one types: what is found stands between the box and the keyboard. The song playing, the host's
    row and the tabs stood there, and the hits came under the keys (party critic, 26 Dec) */
 #party.typing { bottom: auto; height: var(--seen, 100%); transform: translateY(var(--seenTop, 0px)); background: var(--night); }
-#party.typing .now, #party.typing .host, #party.typing .lock, #party.typing .news, #party.typing .tabs, #party.typing .chips, #party.typing .top, #party.typing::after { display: none; }
+#party.typing .now, #party.typing .host, #party.typing .lock, #party.typing .pass, #party.typing .news, #party.typing .tabs, #party.typing .chips, #party.typing .top, #party.typing::after { display: none; }
 #party.typing .panes { margin-top: 0; }
 #party.typing .pane { padding-bottom: 12px; }
 h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex; align-items: center; gap: 10px; }
@@ -212,6 +212,10 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 
 .lock { margin: 10px 16px 0; padding: 10px 14px; border-radius: 16px; background: rgba(255,196,107,.12); border: 1px solid rgba(255,196,107,.3); color: var(--sun); font-size: 14px; text-align: center; }
 .add:disabled { opacity: .35; }
+.pass { display: block; margin: 8px auto 0; padding: 10px 18px; border-radius: 99px; border: 1px solid rgba(255,196,107,.35); color: var(--sun); font-size: 14px; }
+.undo { position: fixed; left: 16px; right: 16px; bottom: calc(92px + var(--safe-b)); z-index: 19; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 18px; border-radius: 99px; background: #fff; color: var(--night); font-size: 15px; box-shadow: 0 10px 30px rgba(0,0,0,.35); animation: rise .3s var(--spring) both; }
+.undo span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.undo button { flex: none; padding: 10px 16px; border-radius: 99px; font-weight: 700; color: #C4001D; }
 
 /* The host's phone: one row under what plays */
 .host { margin: 10px 16px 0; display: flex; align-items: center; gap: 8px; }
@@ -242,7 +246,7 @@ h2 { font: italic 600 22px Kanit, sans-serif; margin: 6px 0 12px; display: flex;
 #menuTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* What became of a song of one's own */
 .news { margin: 10px 16px 0; padding: 10px 6px 10px 14px; border-radius: 16px; background: rgba(62,240,255,.10); border: 1px solid rgba(62,240,255,.3); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; animation: rise .4s var(--spring) both; }
-.news span { flex: 1; min-width: 0; }
+.news span { flex: 1; min-width: 0; white-space: pre-line; }
 .news .x { flex: none; width: 40px; height: 36px; font-size: 20px; color: var(--muted); }
 .news .find { order: 3; flex: 1 0 calc(100% - 8px); margin: 4px 8px 2px 0; padding: 10px 14px; border-radius: 99px; background: rgba(62,240,255,.16); color: var(--cyan); font-weight: 600; }
 /* Two or more of one's own songs, at the top of the queue */

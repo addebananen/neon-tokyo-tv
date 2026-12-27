@@ -291,7 +291,7 @@ internal object YtNight {
     fun timerOver(atEnd: Boolean = false, played: Boolean = true) {
         if (_card.value?.kind == Kind.Timer) _card.value = null
         // (one set at a party stops its music, and that is all: a room full of guests isn't sent to bed)
-        if (YtParty.info.value != null) return
+        if (YtParty.info.value != null) { if (played) YtParty.timerRanOut(); return }
         // (set to fall asleep by, it is where a key was last pressed that one goes on from, as when
         // the question went unanswered; function critic round 45. Not one set to the end of this
         // video: that is for seeing it whole)

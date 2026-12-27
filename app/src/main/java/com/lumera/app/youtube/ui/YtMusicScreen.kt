@@ -202,6 +202,11 @@ fun YtMusicScreen(
     var pastOpen by remember { mutableStateOf(false) }
     val pastRequester = remember { FocusRequester() }
     var returnTo by remember { mutableStateOf<FocusRequester?>(null) }
+    // Neon Tokyo OS: the name gone through to its page, and the song it stood under: Back from there
+    // stands on it again (it stood on Pause, and an OK stopped the music; critic of an evening with music, round 5)
+    val doors = remember { mapOf("artist" to FocusRequester(), "record" to FocusRequester()) }
+    // (kept outside: this screen is let go of whole while a page stands over it)
+    val throughNow = remember { mutableStateOf(through.takeIf { it.isNotEmpty() && it.substringAfter(' ') == YtPlayback.state.value.video?.id }?.substringBefore(' ')).also { through = "" } }
     // Neon Tokyo OS: the pane's row last in focus, in Related and beside a song with no words: what a
     // sheet or a menu opened from it gives the focus back to (it went to the tab, and the next song to
     // queue was six presses down again; critics of an evening with music, rounds 2 to 4)
@@ -288,6 +293,7 @@ fun YtMusicScreen(
     LaunchedEffect(inside, active) {
         // (back in, the way back from a menu is spent)
         if (inside) returnTo = null
+        if (inside && throughNow.value != null) { delay(200); throughNow.value = null }
         if (inside || !active) return@LaunchedEffect
         delay(80)
         // a few tries: the screen may still be coming in, or the queue still settling
@@ -295,6 +301,7 @@ fun YtMusicScreen(
             if (inside) return@LaunchedEffect
             val target = when {
                 returnTo != null && attempt < 4 -> returnTo!!
+                throughNow.value != null && attempt < 6 -> doors.getValue(throughNow.value!!)
                 attempt < 2 && namesLeft[0] > 0L && android.os.SystemClock.uptimeMillis() - namesLeft[0] < 700L -> barRequester
                 attempt >= 4 -> playRequester
                 inPane && attempt < 2 && paneRow[0] != null -> paneRow[0]!!
@@ -312,13 +319,13 @@ fun YtMusicScreen(
     }
     // The clock moves only while the song plays and the screen shows: read once more on a pause
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(playing, lifecycle, lyricsOn) {
+    LaunchedEffect(playing, lifecycle, lyricsOn, resting) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             do {
                 pos.longValue = player.currentPosition.coerceAtLeast(0)
                 dur.longValue = player.duration.takeIf { it > 0 } ?: YtPlayback.state.value.video?.durationMs ?: 0
                 // timed words follow the song closely; the bar alone needs less
-                delay(if (lyricsOn) 200 else 500)
+                delay(if (lyricsOn || (NeonOs.active && resting)) 200 else 500)
             } while (playing)
         }
     }
@@ -451,7 +458,7 @@ fun YtMusicScreen(
                 var onBar by remember { mutableStateOf(false) }
                 var onNames by remember { mutableStateOf(false) }
                 // (the artist's name takes Up from the bar, whichever name stands nearer its middle)
-                val artistDoor = remember { FocusRequester() }
+                val artistDoor = doors.getValue("artist")
                 var artistOpen by remember { mutableStateOf(false) }
                 // (a song that can't play says so where the artist stands, and the next one comes by itself)
                 val artist = now.problem?.let { p -> if (now.upNext.isNotEmpty()) "Can't play this song · the next one is coming" else p }
@@ -502,7 +509,7 @@ fun YtMusicScreen(
                                     if (v.raw == null && v.kind == YtVideo.Kind.Music) com.lumera.app.youtube.YtScreen.MusicPage(id, name) else com.lumera.app.youtube.YtScreen.Channel(id, name)
                                 } }
                                 if (face.id == now.video?.id) androidx.compose.runtime.SideEffect { artistOpen = NeonOs.active && whose != null }
-                                NameDoor(artist, Color.White.copy(alpha = 0.7f), Modifier.weight(1f, fill = false), "artist", open = { onBar || onNames }, requester = artistDoor, onClick = whose?.let { { onPage(it) } })
+                                NameDoor(artist, Color.White.copy(alpha = 0.7f), Modifier.weight(1f, fill = false), "artist", open = { onBar || onNames || throughNow.value != null }, requester = artistDoor, onClick = whose?.let { { through = "artist ${now.video?.id}"; onPage(it) } })
                                 // (the record it is on, quieter, where YouTube Music names it and the
                                 // line has the room; looks critic round 44)
                                 val albumNews by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
@@ -529,7 +536,7 @@ fun YtMusicScreen(
                                 {
                                     Text("  \u00B7  ", style = Yt.body(16.sp, Color.White.copy(alpha = 0.5f), FontWeight.Medium), maxLines = 1)
                                     val on = video?.id?.takeIf { it == now.video?.id }?.let { com.lumera.app.youtube.YtMusicApi.albumOf(it) }
-                                    NameDoor(said, Color.White.copy(alpha = 0.5f), Modifier, "record", open = { onBar || onNames }, onClick = on?.let { { onPage(com.lumera.app.youtube.YtScreen.MusicPage(it, "")) } })
+                                    NameDoor(said, Color.White.copy(alpha = 0.5f), Modifier, "record", open = { onBar || onNames || throughNow.value != null }, requester = doors.getValue("record"), onClick = on?.let { { through = "record ${now.video?.id}"; onPage(com.lumera.app.youtube.YtScreen.MusicPage(it, "")) } })
                                 }
                                 face.guest?.let { by ->
                                     // (Neon Tokyo OS: who picked it in the party's amber words, as the
@@ -1519,6 +1526,14 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
             // (the song in focus: kept there when the new rows still hold it, the first row only
             // when it went; function critic round 39)
             val focusedKey = remember { arrayOfNulls<String>(1) }
+            // Neon Tokyo OS: what this TV has lived through with the song, over what goes with it ([com.lumera.app.youtube.MusicDiary.story])
+            val story by androidx.compose.runtime.produceState<Pair<String, String>?>(null, video?.id) {
+                value = null
+                if (NeonOs.active && video != null && YtParty.info.value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.MusicDiary.story(YtPlayback.songId() ?: video.id, System.currentTimeMillis()) }
+                    ?.also { android.util.Log.i("NeonYouTube", "related for ${video.id}: ${it.first}") }
+            }
+            // (it comes a moment after the rows, over them: the list held on to its first row and it stood out of sight)
+            LaunchedEffect(story != null) { if (story != null && relatedList.firstVisibleItemIndex <= 1) relatedList.scrollToItem(0) }
             LaunchedEffect(songIds) {
                 if (!NeonOs.active) return@LaunchedEffect
                 kotlinx.coroutines.delay(60)
@@ -1554,6 +1569,14 @@ private fun RelatedPane(video: YtVideo?, onOpen: (YtVideo) -> Unit) {
                             style = Yt.body(14.sp, Yt.Muted)
                         )
                         if (failed) { Spacer(Modifier.height(10.dp)); TextChip("Try again") { tries++ } }
+                    }
+                }
+                story?.let { (heard, began) ->
+                    item(key = "story") {
+                        Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 16.dp)) {
+                            Text(heard, style = Yt.body(15.sp, Color.White.copy(alpha = 0.92f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(began, style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        }
                     }
                 }
                 record?.let { rec ->
@@ -1778,12 +1801,12 @@ private fun RecordSongs(video: YtVideo, channelId: String?, onRecord: (YtVideo, 
     val context = LocalContext.current
     val albumNews by com.lumera.app.youtube.YtMusicApi.albumNews.collectAsState()
     // (a single's record is the song itself: what its artist is best known for then; round 4)
-    val beside by androidx.compose.runtime.produceState(com.lumera.app.youtube.YtRecord.known(video)?.takeIf { it.songs > 2 }?.let { Beside(it.page.title, it.page.songs, it.at, it.page.artist, true) }, video.id, channelId, albumNews) {
+    val beside by androidx.compose.runtime.produceState(com.lumera.app.youtube.YtRecord.known(video)?.takeIf { it.songs > 2 }?.let { Beside(it.page.title, it.page.songs, it.at, it.page.artist, true, it.page.id) }, video.id, channelId, albumNews) {
         val record = com.lumera.app.youtube.YtRecord.find(video)
-        value = if (record != null && record.songs > 2) Beside(record.page.title, record.page.songs, record.at, record.page.artist, true)
+        value = if (record != null && record.songs > 2) Beside(record.page.title, record.page.songs, record.at, record.page.artist, true, record.page.id)
             else (video.channelId ?: channelId)?.takeIf { it.startsWith("UC") }
                 ?.let { id -> (com.lumera.app.youtube.YtPagesKept.musicPage(id)?.page as? com.lumera.app.youtube.YtMusicApi.MusicPage) ?: com.lumera.app.youtube.YtPagesKept.read(id) }
-                ?.takeIf { it.songs.size > 1 }?.let { a -> Beside("Top songs", a.songs, a.songs.indexOfFirst { it.id == video.id } + 1, a.title, false) }
+                ?.takeIf { it.songs.size > 1 }?.let { a -> Beside("Top songs", a.songs, a.songs.indexOfFirst { it.id == video.id } + 1, a.title, false, a.id) }
     }
     val rec = beside ?: return
     val list = androidx.compose.foundation.lazy.rememberLazyListState((rec.at - 2).coerceAtLeast(0))
@@ -1799,14 +1822,17 @@ private fun RecordSongs(video: YtVideo, channelId: String?, onRecord: (YtVideo, 
                 // picked alone, the rest of the album was gone; round 4)
                 val s = YtPlayback.state.value
                 if (s.upNext.take(s.queued).any { it.id == v.id }) YtPlayback.pickFromQueue(context, v)
-                else onRecord(v, com.lumera.app.youtube.YtRow(rec.title, rec.songs, null, com.lumera.app.youtube.YtRow.WHOLE))
+                else onRecord(v, com.lumera.app.youtube.YtRow(rec.title, rec.songs, null, com.lumera.app.youtube.YtRow.WHOLE, page = rec.page))
             })
         }
     }
 }
 
+/** The name under the title gone through to its page, and the song it stood under: "artist <id>" ([NameDoor]). */
+private var through = ""
+
 /** What stands beside a song with no words: its record's songs, or its artist's best known. */
-private class Beside(val title: String, val songs: List<YtVideo>, val at: Int, val artist: String, val record: Boolean)
+private class Beside(val title: String, val songs: List<YtVideo>, val at: Int, val artist: String, val record: Boolean, val page: String)
 
 @Composable
 private fun LyricsLines(lyrics: com.lumera.app.youtube.YtLyrics, pos: () -> Long, onSeek: (Long) -> Unit) {
@@ -2139,7 +2165,13 @@ private fun QueueList(
     val record = if (NeonOs.active && !round && now.queued > 0) remember(now.video?.id, now.upNext.firstOrNull()?.id, recordNews) { now.video?.takeIf { com.lumera.app.youtube.YtRecord.playing(now) }?.let { com.lumera.app.youtube.YtRecord.known(it) } } else null
     val numbers = remember(record) { HashMap<String, Int>().apply { record?.page?.songs.orEmpty().forEachIndexed { i, s -> putIfAbsent(s.id, i + 1) } } }
     // (as far as the queue goes: one of its songs dealt later by the radio is one of the radio's)
-    val then = if (shown.getOrNull(now.queued - 1)?.let { it.id in numbers } == true) "AFTER THE ALBUM" else osEn("Sen spelar YouTube", "THEN YOUTUBE PLAYS")
+    val radioOf = remember(now.video?.id, now.upNext.size, now.queued) { YtPlayback.radioName() }
+    val then = if (shown.getOrNull(now.queued - 1)?.let { it.id in numbers } == true) "AFTER THE ALBUM" else if (NeonOs.active && radioOf != null) "THEN " + radioOf.uppercase() else osEn("Sen spelar YouTube", "THEN YOUTUBE PLAYS")
+    // (and which of its songs were never heard here)
+    val heardOnce by androidx.compose.runtime.produceState<Set<String>?>(null, now.video?.id, now.upNext.size) {
+        if (!NeonOs.active || YtParty.info.value != null) { value = null; return@produceState }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.MusicDiary.known().takeIf { it.size >= 60 }?.mapTo(HashSet()) { it.song.id } }
+    }
     // Neon Tokyo OS: what has been played stands above the queue: one line, or its songs
     val top = if (pastOpen) past.size else past.size.coerceAtMost(1)
     // (Back folds them again, the queue's first song next in line for the focus: [NowPlaying]'s own watch)
@@ -2215,7 +2247,7 @@ private fun QueueList(
                     Text(then, style = YtType.eyebrow(if (NeonOs.active) 11.sp else 10.sp, Yt.Muted), modifier = Modifier.padding(start = if (NeonOs.active) 8.dp else 0.dp, top = 12.dp, bottom = 4.dp)) // (on the covers' line, as Related's headings: looks critic round 17, m-121)
                 }
                 // (the network away: the songs not on this TV's disk stand dimmed)
-                QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, dim = away != null && v.id !in has, moves = NeonOs.active && i < now.queued, nr = if (now.addedBy[v.id] != null || i >= now.queued) 0 else numbers[v.id] ?: 0, artist = record?.page?.artist.orEmpty(), onPick = onPick)
+                QueueRow(v, now.addedBy[v.id], i, if (i == 0) first else null, dim = away != null && v.id !in has, moves = NeonOs.active && i < now.queued, nr = if (now.addedBy[v.id] != null || i >= now.queued) 0 else numbers[v.id] ?: 0, unheard = i >= now.queued && now.addedBy[v.id] == null && heardOnce?.let { v.id !in it } == true, artist = record?.page?.artist.orEmpty(), onPick = onPick)
             }
         }
         // (Neon Tokyo OS: with nothing yet after the queue, what will come after it said under it,
@@ -2297,6 +2329,8 @@ private fun QueueRow(
     moves: Boolean = false,
     /** Neon Tokyo OS: its number on the record that plays (0: it is a song on its own, with its cover), whether it is the one playing, and whose record it is. */
     nr: Int = 0, on: Boolean = false, artist: String = "",
+    /** Neon Tokyo OS: a song the radio dealt that was never heard on this TV: said so beside who sings it. */
+    unheard: Boolean = false,
     place: YtCardMenu.Place = YtCardMenu.Place.Queue, onPick: (YtVideo) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -2389,13 +2423,14 @@ private fun QueueRow(
             // (a short last word is kept with the one before it: round 45 saw "Vol." end a line, "9" alone under it)
             val name = song?.second ?: v.title
             CutText(if (NeonOs.active) com.lumera.app.launcher.keepLastWord(name) else name, style = Yt.body(14.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = if (NeonOs.active && second.isEmpty() && nr == 0 && !carried) 2 else 1, overflow = TextOverflow.Ellipsis)
-            if (carried) CutText("Up/Down moves  \u00B7  OK drops", style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.7f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (carried) CutText("OK puts it here", style = Yt.body(12.sp, plateInk(Color.White.copy(alpha = 0.7f), f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             else if (NeonOs.active) {
                 // (only the guest's name in the party's amber, the singer as on every row: critic round 6)
                 if (second.isNotEmpty()) Text(
                     androidx.compose.ui.text.buildAnnotatedString {
                         val singer = song?.first ?: v.channel.ifBlank { null }
                         if (singer != null) append(singer)
+                        if (unheard) append(if (singer != null) "  \u00B7  New here" else "New here")
                         if (by != null) {
                             if (singer != null) append("  ·  ")
                             // (darker on the white plate and there early in its lift, in a firmer weight:

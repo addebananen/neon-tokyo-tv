@@ -45,8 +45,12 @@ internal class YtStandInAccount(name: String, @Volatile var refuses: Boolean = f
                     } ?: Log.w("NeonYouTube", "stand-in account: '$q' not through in time, ${mine.size} found")
                     // (YouTube answers some of the test's machines nothing at all, run 851: then the videos
                     // YouTube Music knows, which every one of them has been given)
-                    if (mine.size < 8) kotlinx.coroutines.withTimeoutOrNull(20_000) { runCatching { YtMusicApi.searchKind(q, -2) }.getOrNull() }.orEmpty().flatMap { it.items }
-                        .filter { it.id.length == 11 && !it.isShorts }.forEach { v -> mine.putIfAbsent(v.id, v.copy(kind = YtVideo.Kind.Video, raw = null, watchedPercent = 0)) }
+                    // (its songs where its videos bring nothing either, run 853)
+                    for (kind in listOf(-2, -1)) if (mine.size < 8) {
+                        val rows = kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { YtMusicApi.searchKind(q, kind) }.onFailure { e -> Log.w("NeonYouTube", "stand-in account: '$q' of YouTube Music failed: $e") }.getOrNull() }
+                        rows.orEmpty().flatMap { it.items }.filter { it.id.length == 11 && !it.isShorts }.forEach { v -> mine.putIfAbsent(v.id, v.copy(kind = YtVideo.Kind.Video, raw = null, watchedPercent = 0)) }
+                        Log.i("NeonYouTube", "stand-in account: '$q' of YouTube Music: ${rows?.sumOf { it.items.size } ?: "no answer"}, ${mine.size} kept")
+                    }
                     mine
                 }
             }.forEach { found.putAll(it.await()) }

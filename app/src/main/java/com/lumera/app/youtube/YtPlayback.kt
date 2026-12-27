@@ -3159,6 +3159,8 @@ object YtPlayback {
                 val fresh = leaning(came, video)
                 val list = (keep + fresh).distinctBy { it.id }
                 if (!stand) { musicRadio = listOf(video) + list; radioRaw = (keep + came).distinctBy { it.id } }
+                // (what follows a record or a list one chose says where it comes from too: critic of an evening with music, round 5)
+                if (dealtBy == null && video.title.isNotBlank()) dealtBy = "Radio from ${CoverRules.query(video.title, video.channel)?.second ?: video.title}"
                 var used = false
                 _state.update { s ->
                     if (s.video?.id != video.id || !s.songMode) return@update s
@@ -3542,7 +3544,7 @@ object YtPlayback {
             song = v.copy(title = v.title.ifBlank { s.title }, channel = v.channel.ifBlank { s.channel }, durationMs = if (v.durationMs > 0) v.durationMs else exo?.duration?.takeIf { it > 0 } ?: 0L),
             upNext = s.upNext.take(100), queued = s.queued.coerceAtMost(100), hand = synchronized(byHand) { byHand.toSet() }, addedBy = s.addedBy,
             radio = musicRadio.take(100), radioFor = musicRadioFor, heard = synchronized(radioHeard) { radioHeard.toList() }.takeLast(300), mix = mixSeedsNow,
-            repeat = s.repeat, shuffled = s.shuffled, order = unshuffled?.take(300), party = YtParty.info.value?.code, at = System.currentTimeMillis()
+            repeat = s.repeat, shuffled = s.shuffled, order = unshuffled?.take(300), party = YtParty.info.value?.code, at = System.currentTimeMillis(), dealt = dealtBy
         )
     }
 
@@ -3570,10 +3572,10 @@ object YtPlayback {
         if (place > 0L) startAt(k.song.id, place)
         play(context, k.song, k.upNext.take(k.queued), music = true, fresh = false)
         unshuffled = k.order
-        // (the song gone back to and those queued were one's own choice; what dealt the rest isn't kept)
+        // (the song gone back to and those queued were one's own choice)
         handed = k.upNext.take(k.queued).mapTo(HashSet()) { it.id }.also { it += k.song.id }
         chosen = handed
-        dealtBy = null
+        dealtBy = k.dealt
         _state.update { s ->
             if (s.video?.id != k.song.id) s
             else s.copy(upNext = k.upNext, queued = k.queued, addedBy = if (party) k.addedBy else emptyMap())
@@ -3722,6 +3724,17 @@ object YtPlayback {
             return
         }
         val idx = s.upNext.indexOfFirst { it.id == video.id }
+        // Neon Tokyo OS: at a party that takes turns the host's own song takes its turn too, as any
+        // guest's: added with the remote it went last, behind the thirty of one guest (party critic,
+        // 27 Dec). One a guest has waiting stays theirs, where it is.
+        if (com.lumera.app.os.NeonOs.active && by == null && !next) {
+            if (idx in 0 until s.queued && YtParty.guestKeyOf(video.id) != null) return
+            YtParty.hostSlot(video.id)?.let { at ->
+                _state.update { it.copy(addedBy = it.addedBy - video.id) }
+                enqueueAt(context, video, at, null)
+                return
+            }
+        }
         val rest = s.upNext.filterIndexed { i, _ -> i != idx }
         val queued = (if (idx in 0 until s.queued) s.queued - 1 else s.queued).coerceAtMost(rest.size)
         // (while the evening "Play something" dealt runs, one's own goes after what one queued before,
@@ -3737,6 +3750,9 @@ object YtPlayback {
         if (by != null) partySongCame(video, by)
         startIfStopped(context)
     }
+
+    /** Neon Tokyo OS: where [id] waits among the songs put in, from 1 (0: it doesn't). */
+    fun placeOf(id: String): Int = _state.value.let { s -> s.upNext.take(s.queued).indexOfFirst { it.id == id } + 1 }
 
     /** Neon Tokyo OS: a guest's whole list started, when nothing plays; false when something does ([enqueue] is for that). */
     fun startAll(context: Context, songs: List<YtVideo>, by: String): Boolean {
@@ -4317,6 +4333,23 @@ object YtPlayback {
         if (idx < 0) s else s.copy(upNext = s.upNext.filterIndexed { i, _ -> i != idx }, queued = if (idx < s.queued) s.queued - 1 else s.queued)
     }
 
+    /**
+     * Neon Tokyo OS: a song taken out by hand. One the radio had dealt goes out of the radio itself, or
+     * it was laid in again with the next song's details ("Removed from the queue", and there it played;
+     * critic of an evening with music, round 5), and counts as passed over once.
+     */
+    fun weedFromQueue(videoId: String) {
+        val s = _state.value
+        val at = s.upNext.indexOfFirst { it.id == videoId }
+        removeFromQueue(videoId)
+        if (at < s.queued || !s.songMode || !com.lumera.app.os.NeonOs.active) return
+        musicRadio = musicRadio.filterNot { it.id == videoId }
+        radioRaw = radioRaw.filterNot { it.id == videoId }
+        unshuffled = unshuffled?.filterNot { it == videoId }
+        if (videoId !in chosen && YtParty.info.value == null) MusicListens.skippedEarly(s.upNext[at])
+        Log.i("NeonYouTube", "radio: $videoId weeded out, ${musicRadio.size} left in it")
+    }
+
     /** Neon Tokyo OS: a live video back to its live edge. */
     fun goLive() {
         exo?.seekToDefaultPosition()
@@ -4534,6 +4567,33 @@ object YtPlayback {
             alsoChosen(more)
             Log.i("NeonYouTube", "went on with ${more.size} more behind the ${started.size} started")
         }
+    }
+
+    /**
+     * Neon Tokyo OS: [songs] dealt behind [seed], which plays already, in place of its own radio: a mix
+     * by its name waited eight seconds for its list with nothing to see or hear (critic of an evening
+     * with music, round 5).
+     */
+    fun dealBehind(seed: YtVideo, songs: List<YtVideo>, by: String) {
+        val s0 = _state.value
+        // (as the song it is, with its video shown too)
+        if (songOf(s0)?.id != seed.id || !s0.songMode) { Log.i("NeonYouTube", "radio list behind ${seed.id}: something else plays, left"); return }
+        val nope = MusicListens.disliked()
+        val list = songs.distinctBy { it.id }.filterNot { it.id == seed.id || it.id in nope || MusicListens.skippedOut(it.id) }
+        if (list.size < 3) return
+        musicRadioJob?.cancel()
+        musicRadioFor = seed.id
+        musicRadio = listOf(seed) + list
+        radioRaw = list
+        dealtBy = by
+        _state.update { s ->
+            if (songOf(s)?.id != seed.id) return@update s
+            val own = s.upNext.take(s.queued)
+            val rest = list.filterNot { r -> own.any { it.id == r.id } }
+            s.copy(upNext = (own + if (s.shuffled) rest.shuffled() else rest).take(60))
+        }
+        unshuffled = if (_state.value.shuffled) musicRadio.map { it.id } else null
+        Log.i("NeonYouTube", "radio list behind ${seed.id}: ${list.size} songs, $by")
     }
 
     /** Neon Tokyo OS: the song now playing was stepped back to: its sleeve comes in from the other side. */
@@ -5341,6 +5401,16 @@ object YtPlayback {
         if (s.songMode && !s.music) watch()
     }
 
+    /** Neon Tokyo OS: whether [songs], a page's own, are what plays: the song that does is one of them, and so is the one before it or after it. */
+    fun plays(songs: List<YtVideo>): Boolean {
+        val s = _state.value
+        val id = songId() ?: return false
+        if (!s.songMode || songs.size < 2) return false
+        val ids = songs.mapTo(HashSet()) { it.id }
+        fun on(v: YtVideo?) = v != null && ((recordOf[v.id] ?: v).id in ids)
+        return id in ids && (on(s.upNext.firstOrNull()) || on(s.history.firstOrNull()))
+    }
+
     /** Whether something plays, or is about to (buffering on its way to play). */
     fun isPlaying(): Boolean = exo?.let { it.isPlaying || (it.playWhenReady && (it.playbackState == Player.STATE_BUFFERING || opening())) } == true
 
@@ -5612,6 +5682,9 @@ object YtPlayback {
     /** What deals the songs after them: "Your mix", "Radio from ...". */
     @Volatile private var dealtBy: String? = null
 
+    /** Neon Tokyo OS: what the songs after those chosen come from ("Radio from ...", "Your mix"), null: YouTube's own up next. */
+    fun radioName(): String? = dealtBy?.takeIf { com.lumera.app.os.NeonOs.active && _state.value.songMode && YtParty.info.value == null && musicRadio.size >= 3 }
+
     /** Neon Tokyo OS: who dealt the song that plays, null: it was picked, queued by hand, or on a list one chose. */
     fun dealer(): String? {
         val s = _state.value
@@ -5630,7 +5703,8 @@ object YtPlayback {
         // (its video shown in its place, the song is the one chosen or not: with "Show video" on, songs of a
         // chosen album counted as passed over; code critic round 68)
         val own = songOf(s)?.id ?: v.id
-        if (v.id == next || !s.songMode || s.problem != null || v.id == pickedSong || own == pickedSong || v.id == listenKept || next == songSwap || roomsChoice(s, v.id)) return
+        // (stepped back from, it was one press too many, not a song one didn't want)
+        if (steppingBack || v.id == next || !s.songMode || s.problem != null || v.id == pickedSong || own == pickedSong || v.id == listenKept || next == songSwap || roomsChoice(s, v.id)) return
         // (nor does a song passed over on an album, a playlist or an artist's songs one chose, or in a queue one made)
         if (v.id in chosen || own in chosen) return
         val album = YtMusicApi.albumOf(own)
@@ -5761,7 +5835,8 @@ object YtPlayback {
         val fade = if (dur < 60_000L || next.durationMs in 1L until 60_000L) 0L else _songFadeSeconds.value * 1000L
         // (held from a little before it, for the silence a song may end in; not earlier, as what is held
         // of the next song has the end of this one read anew if the queue changes)
-        if (left <= fade + 6_000L) join.want = SongJoin.Want(fade)
+        // (and long enough to hear how it ends: one that fades out by itself isn't faded once more)
+        if (left <= maxOf(fade + 6_000L, 12_000L)) join.want = SongJoin.Want(fade)
     }
 
     /** The song coming is laid over this one's end by the sound itself: its volume isn't turned down for it. */
@@ -5933,6 +6008,10 @@ object YtPlayback {
 
     /** A video left with Home, standing paused behind it. */
     fun behindHome(): Boolean = inBackground && (suspended || hasEnded()) && _state.value.video != null && !_state.value.songMode
+
+    /** Neon Tokyo OS: the music stands paused behind another app that has the sound now: Play from a phone would sound over its film. */
+    fun behindAnother(context: Context): Boolean =
+        inBackground && !isPlaying() && (context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager)?.isMusicActive == true
 
     /** Whether YouTube comes forward because Play was asked for behind Home, a few seconds ago at the most (a TV that doesn't let it come forward says nothing of it). */
     fun askedBack(): Boolean = askedBackAt > 0L && android.os.SystemClock.elapsedRealtime() - askedBackAt < 10_000L

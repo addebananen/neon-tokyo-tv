@@ -683,6 +683,11 @@ fun FeedScreen(
         listOfNotNull(onDisk) + if (timed) com.lumera.app.youtube.YtWhen.fitting(page + forTime.rows, forTime.time) else page
     }
     val watchedNow = if (isHome) com.lumera.app.youtube.LocalResume.version.collectAsState().value else 0
+    // (the first evening's question: under what leads, never pushed in over a row someone is in)
+    val asked by com.lumera.app.youtube.YtTastes.now.collectAsState()
+    val signedOut = com.lumera.app.youtube.YtEngine.account.collectAsState().value == null
+    val moodNow by model.musicMood.collectAsState()
+    val whoNow = asked?.takeIf { music && com.lumera.app.os.NeonOs.active && signedOut && moodNow == null && !offline && onDisk == null }
     val lead = remember(arranged, watchedNow) { onDisk?.let { d -> com.lumera.app.youtube.HomeLead.onDisk(d, if (music) model.musicLeadNow(arranged) else null) { com.lumera.app.youtube.YtAhead.ready(it) } } ?: if (isHome) model.leadNow(arranged) else if (music) model.musicLeadNow(arranged) else null }
     // (the evening "Play something" dealt, still to go on with: [YtEvening])
     val evening by androidx.compose.runtime.produceState<com.lumera.app.youtube.YtEvening.Left?>(null, isHome, watchedNow, com.lumera.app.youtube.YtGuest.on.collectAsState().value) {
@@ -706,7 +711,11 @@ fun FeedScreen(
     // (Explore opens with a door to each subject: [SubjectDoors])
     val doors = com.lumera.app.os.NeonOs.active && feed === model.explore
     // The list's items before its rows: the tab's name, and what leads
-    val before = (if (hero) 1 else 0) + (if (lead != null || doors) 1 else 0)
+    // (the faces too, and the moods: with them the row brought back into sight was the one over it)
+    var whoIn by remember { mutableStateOf(false) }
+    val who = if (whoIn) whoNow else null
+    val before = (if (hero) 1 else 0) + (if (lead != null || doors) 1 else 0) + (if (who != null) 1 else 0) +
+        (if (music && com.lumera.app.os.NeonOs.active && model.musicMoods.collectAsState().value.isNotEmpty()) 1 else 0)
     val rowKeys = remember(keyed) { keyed.map { it.first } }
     // Home waits a moment for "Fortsätt titta" before it shows, so that row is there from the
     // start instead of arriving above the rows you are already looking at
@@ -888,6 +897,28 @@ fun FeedScreen(
         if (another && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) { list.scrollToItem(0); delay(40) }
         runCatching { first.requestFocus() }
     }
+    LaunchedEffect(whoNow == null) {
+        whoIn = false
+        if (whoNow == null) return@LaunchedEffect
+        while (feedFocused && focusedKey != null && list.firstVisibleItemIndex < 3) delay(300)
+        whoIn = true
+        android.util.Log.i("NeonYouTube", "tastes: asked under what leads")
+    }
+    // (something was put on and heard instead: that says it, and the page is come back to without the question)
+    if (whoNow != null) LaunchedEffect(tabsShown) {
+        if (tabsShown && whoNow.chosen.isEmpty() && whoIn && !kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.lumera.app.youtube.MusicListens.nothingYet() } && !com.lumera.app.youtube.YtTastes.testing) com.lumera.app.youtube.YtTastes.over()
+    }
+    // (the mix has come to lead: on to its Play, and the row folds away behind)
+    LaunchedEffect(who?.made, lead?.kind) {
+        if (who?.made != true || (lead?.kind != com.lumera.app.youtube.HomeLead.Kind.Mix && lead?.kind != com.lumera.app.youtube.HomeLead.Kind.Session)) return@LaunchedEffect
+        if (feedFocused && focusedKey == "who") {
+            delay(80)
+            list.animateScrollToItem(0)
+            for (n in 1..10) { if (runCatching { first.requestFocus() }.isSuccess) break; delay(40) }
+            delay(260)
+        }
+        com.lumera.app.youtube.YtTastes.over()
+    }
     val title = model.tab.collectAsState().value.label
     // Neon Tokyo OS: YouTube Music's moods over the music tab (Relax, Workout, Energize...)
     val moods by model.musicMoods.collectAsState()
@@ -998,6 +1029,9 @@ fun FeedScreen(
                         }
                     )
                 }
+                if (who != null) item(key = "who") {
+                    TastesRow(who, onFocused = { model.focused.value = it; focusedKey = "who"; model.focusedRow = "who"; rowZero[0] = false; onTile = false }, onPick = { model.likes(it) })
+                }
                 if (doors) item(key = "doors") {
                     SubjectDoors(doorsAt, first, onFocused = {
                         model.focused.value = null; focusedKey = null; model.focusedRow = "lead"
@@ -1024,7 +1058,7 @@ fun FeedScreen(
                     // brought to its top first: run 387 and 395 found Up there did nothing once the
                     // chips had scrolled away above it, and the moods could not be reached)
                     // (with a card leading, Up goes to that; and from it to the moods)
-                    Box(if (moodsShown && i == 0 && lead == null) Modifier.onPreviewKeyEvent { e ->
+                    Box(if (moodsShown && i == 0 && lead == null && who == null) Modifier.onPreviewKeyEvent { e ->
                         if (e.key != androidx.compose.ui.input.key.Key.DirectionUp) return@onPreviewKeyEvent false
                         if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) scope.launch {
                             list.animateScrollToItem(0)

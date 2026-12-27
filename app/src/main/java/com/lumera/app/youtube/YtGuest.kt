@@ -152,6 +152,7 @@ internal object YtGuest {
         YtSeries.turned()
         YtShortsSeen.turned()
         MusicListens.turned()
+        YtTastes.over()
         YtNewMusic.turned()
         YtMarks.turned()
         YtSession.turned()

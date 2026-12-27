@@ -149,6 +149,7 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
         kotlinx.coroutines.delay(500)
         value = (com.lumera.app.youtube.YtPagesKept.musicPage(lead.video.id)?.page as? com.lumera.app.youtube.YtMusicApi.MusicPage ?: runCatching { com.lumera.app.youtube.YtPagesKept.read(lead.video.id) }.getOrNull())?.songs.orEmpty()
     }
+    androidx.compose.runtime.LaunchedEffect(songsOf) { songsOf.firstOrNull { it.playable }?.let { kotlinx.coroutines.delay(500); com.lumera.app.youtube.YtPlayback.warm(it) } }
     val busy = YtCardMenu.working.collectAsState().value == lead.video.id
     val covers = remember(lead.video.id, lead.row, songsOf) {
         if (shelf) return@remember (listOfNotNull(lead.video.thumb?.takeIf { it.isNotBlank() }) + songsOf.take(24).mapNotNull { it.thumb?.takeIf { t -> t.isNotBlank() } }).distinct().take(4)
@@ -270,6 +271,19 @@ internal fun YtTopResult(v: com.lumera.app.youtube.YtVideo, first: FocusRequeste
     else androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(500); com.lumera.app.youtube.YtPagesKept.warm(v) }
     val busy = YtCardMenu.working.collectAsState().value == v.id
     val here = remember { FocusRequester() }
+    // (a record one is in the middle of says where, and goes on from there with one press: it was begun
+    // from its first song again; critic of an evening with music, round 5. Held while a button is stood
+    // on: the first of them moved from under the focus as its song changed)
+    val marks by com.lumera.app.youtube.YtMarks.news.collectAsState()
+    var onIt by remember(v.id) { mutableStateOf(false) }
+    var mark by remember(v.id) { mutableStateOf(if (song || artist) null else com.lumera.app.youtube.YtMarks.of(v.id)) }
+    androidx.compose.runtime.LaunchedEffect(v.id, marks, onIt) {
+        if (onIt || song || artist) return@LaunchedEffect
+        // (between two of the buttons the focus is on neither for a moment)
+        kotlinx.coroutines.delay(150)
+        mark = com.lumera.app.youtube.YtMarks.of(v.id)
+    }
+    val left = mark
     Row(
         modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.07f)).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -285,13 +299,14 @@ internal fun YtTopResult(v: com.lumera.app.youtube.YtVideo, first: FocusRequeste
         Column(Modifier.padding(start = 18.dp).weight(1f)) {
             Text(v.title, style = Yt.body(22.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                remember(v) { HomeLead.facts(v).ifBlank { if (artist) "Artist" else if (song) "Song" else "Album" } },
+                remember(v) { HomeLead.facts(v).ifBlank { if (artist) "Artist" else if (song) "Song" else "Album" } } + (left?.let { "  \u00B7  ${it.at} of ${it.of}" } ?: ""),
                 style = Yt.body(13.5.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp)
             )
             // (the chips carry air under them for a chosen one's dot, which none here has)
-            Row(Modifier.padding(top = 10.dp).height(44.dp).wrapContentHeight(Alignment.Top, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.onFocusChanged { onIt = it.hasFocus }.padding(top = 10.dp).height(44.dp).wrapContentHeight(Alignment.Top, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val hold = { YtCardMenu.ask(v) }
-                LeadChip("Play", Icons.Rounded.PlayArrow, first ?: here, onFocused, last = false, onHold = hold) { if (song) onOpen() else does(CardAction.PagePlay) }
+                if (left != null) LeadChip("Go on from ${left.at}", Icons.Rounded.PlayArrow, first ?: here, onFocused, last = false, onHold = hold) { does(CardAction.PageGoOn) }
+                LeadChip("Play", if (left != null) null else Icons.Rounded.PlayArrow, if (left != null) null else first ?: here, onFocused, last = false, onHold = hold) { if (song) onOpen() else does(CardAction.PagePlay) }
                 if (song) LeadChip("Radio", Icons.Rounded.Radio, null, onFocused, last = true, onHold = hold) { does(CardAction.StartRadio) }
                 else {
                     if (artist) LeadChip("Radio", Icons.Rounded.Radio, null, onFocused, last = false, onHold = hold) { does(CardAction.PageRadio) }
@@ -327,7 +342,7 @@ internal fun YtTopSongs(v: com.lumera.app.youtube.YtVideo, onOpen: (com.lumera.a
     if (songs.isEmpty() && asked) return
     val rows = if (songs.isEmpty()) TOP_SONGS / 2 else (songs.size + 1) / 2
     val artist = v.kind == com.lumera.app.youtube.YtVideo.Kind.Channel
-    val all = remember(page) { page?.let { com.lumera.app.youtube.YtRow(it.title, it.songs, null, com.lumera.app.youtube.YtRow.WHOLE) } }
+    val all = remember(page) { page?.let { com.lumera.app.youtube.YtRow(it.title, it.songs, null, com.lumera.app.youtube.YtRow.WHOLE, page = it.id) } }
     Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(TOP_SONG * rows), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         for (side in 0..1) Column(Modifier.weight(1f)) {
             for (i in side * rows until minOf((side + 1) * rows, songs.size)) TopSong(songs[i], if (artist) 0 else i + 1, onFocused) { all?.let { onOpen(songs[i], it) } }
@@ -356,9 +371,12 @@ private fun TopSong(v: com.lumera.app.youtube.YtVideo, nr: Int, onFocused: (com.
         // (a record's songs by their number, its sleeve is the answer over them; an artist's each by its own)
         if (nr == 0) { SongSquare(v, 36.dp); Spacer(Modifier.width(12.dp)) }
         if (nr > 0) Text("$nr", style = Yt.body(13.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum"), textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, modifier = Modifier.padding(end = 12.dp).width(20.dp))
-        CutText(playerTitle(v.title), style = Yt.body(15.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        // (how often an artist's is played under its name: beside it the name was cut after a word, run 853)
         val plays = remember(v.subtitle) { PLAYS.find(v.subtitle)?.value }
-        if (plays != null) Text(plays, style = Yt.body(12.sp, plateInk(Yt.Muted, f)), maxLines = 1, modifier = Modifier.padding(start = 12.dp))
-        else if (v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum"), maxLines = 1, modifier = Modifier.padding(start = 12.dp))
+        Column(Modifier.weight(1f)) {
+            CutText(playerTitle(v.title), style = Yt.body(15.sp, plateInk(Yt.Text, f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (plays != null) Text(plays, style = Yt.body(12.sp, plateInk(Yt.Muted, f)), maxLines = 1)
+        }
+        if (plays == null && v.durationMs > 0) Text(formatDuration(v.durationMs), style = Yt.body(12.sp, plateInk(Yt.Muted, f)).copy(fontFeatureSettings = "tnum"), maxLines = 1, modifier = Modifier.padding(start = 12.dp))
     }
 }

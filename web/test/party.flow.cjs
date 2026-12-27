@@ -128,7 +128,10 @@ let ok = 0, bad = 0; const check = (n, c, extra = '') => { c ? ok++ : bad++; con
   await state({ q: [{ id: 'eeeeeeeeeee', t: 'Tide', c: 'X', by: 'Moa', m: 1, d: 200 }, { id: 'fffffffffff', t: 'Glow', c: 'Y', by: 'Erik', m: 1, d: 200 }, { id: 'lllllllllll', t: 'Harbour Days', c: 'Ola Berg', by: 'Moa', m: 1, d: 200 }] });
   await p.evaluate(() => 0); await tell('out/' + g, { op: 'added', id: 'eeeeeeeeeee', t: 'Tide', pos: 1 }); await tell('out/' + g, { op: 'added', id: 'lllllllllll', t: 'Harbour Days', pos: 3 }); await sleep(300);
   await p.click('button[data-pane="queue"]'); await sleep(500); check('one\'s own at the top', (await p.locator('.yoursRow').count()) === 2); await p.click('.yoursRow .up'); await sleep(200); check('swap asked', said.some((m) => m.op === 'swap' && m.id === 'lllllllllll'));
-  await p.click('.yoursHead button'); await sleep(200); check('take all back asked', said.some((m) => m.op === 'unqueueall'));
+  // (done, and undone for four seconds)
+  await p.click('.yoursHead button'); await sleep(200); check('take all back can be undone', (await vis('#undo')) && (await p.locator('#queue li.row.going').count()) === 2 && !said.some((m) => m.op === 'unqueueall'));
+  await p.click('#undoBtn'); await sleep(200); check('and is', !(await vis('#undo')) && (await p.locator('#queue li.row.going').count()) === 0);
+  await p.click('.yoursHead button'); await sleep(4300); check('take all back asked', said.filter((m) => m.op === 'unqueueall').length === 1);
   check('host takes out another\'s', (await p.locator('#queue .rm').count()) === 3, String(await p.locator('#queue .rm').count()));
   await p.locator('#queue li.row').nth(2).locator('.txt').click(); await sleep(150); await p.locator('#menuList button').first().click(); await sleep(150); check('the host puts a song next', said.some((m) => m.op === 'host' && m.do === 'first' && m.id === 'lllllllllll'));
   // what has played tonight: at the queue's foot, on a hit, asked about before it goes in again
@@ -205,6 +208,32 @@ let ok = 0, bad = 0; const check = (n, c, extra = '') => { c ? ok++ : bad++; con
   await p.fill('#q', 'harb'); await p.press('#q', 'Enter'); await sleep(500); await p.locator('#results .add').last().click(); await sleep(300);
   await p.click('button[data-pane="link"]'); await p.fill('#link', 'https://youtu.be/ddddddddddd'); await p.click('#linkForm button'); await sleep(300);
   check('an older TV\'s answers settle both', (await p.evaluate(() => localStorage.getItem('np_out'))).includes('"items":[]'), await p.evaluate(() => localStorage.getItem('np_out')));
+  // a phone taken out of a pocket: what became of its songs, once, and which ones are its own
+  { const g = 'out/' + said.at(-1).g, words = [{ k: 'skipped', t: 'Harbour Days', id: 'lllllllllll', w: 'w1' }, { k: 'nottonight', ids: ['ggggggggggg'], n: 1, w: 'w2' }, { k: 'backin', ids: ['ggggggggggg'], w: 'w3' }, { k: 'cantplay', t: 'Night Ferry', c: 'Ola Berg', id: 'mmmmmmmmmmm', w: 'w4' }];
+    await state({ v2: 5, rule: 'any', np: { id: 'aaaaaaaaaaa', t: 'Paper Lanterns', c: 'Mira Vale', p: 1000, dur: 200000, pl: true }, q: [{ id: 'eeeeeeeeeee', t: 'Tide', c: 'X', by: 'Moa', m: 1, d: 200 }, { id: 'zzzzzzzzzzz', t: 'Ola Berg - Glow (Official Video)', c: 'OlaBergVEVO', by: 'Erik', m: 1, d: 200 }] });
+    await tell(g, { op: 'welcome', n: 'Moa', own: ['eeeeeeeeeee'], w: words }); await sleep(300);
+    const told = await txt('#newsText'); check('what a phone in a pocket missed is told', /in your pocket/.test(told) && /Harbour Days/.test(told) && /Night Ferry/.test(told) && told.split('\n').length === 3 && (await vis('#newsFind')), told);
+    await p.click('#newsClose'); await tell(g, { op: 'welcome', n: 'Moa', own: [], w: words }); await sleep(300); check('and told once', !(await vis('#news')));
+    await p.click('button[data-pane="queue"]'); await sleep(200); check('its songs are its own again', (await p.locator('#queue li.mine').count()) === 1);
+    // one song in two uploads is one song, and whose it is stands on it; another take of it is another
+    const glows = [{ id: 'yyyyyyyyyyy', t: 'Glow', c: 'Ola Berg' }, { id: 'xxxxxxxxxxx', t: 'Glow (Live in Oslo)', c: 'Ola Berg' }, { id: 'wwwwwwwwwww', t: 'Glow', c: 'Mira Vale' }, { id: 'vvvvvvvvvvv', t: 'Glow (Official Live Video)', c: 'Ola Berg' }];
+    onSaid = async (m) => { if (m.op === 'search') await tell('out/' + m.g, { op: 'results', r: m.r, items: glows }); };
+    await p.click('button[data-pane="search"]'); await p.fill('#q', 'glow'); await p.press('#q', 'Enter'); await sleep(900);
+    const marks = await p.evaluate(() => [...document.querySelectorAll('#results li.row')].map((li) => li.querySelector('.inq')?.textContent || ''));
+    check('the same song in another upload is known', marks[0] === 'Erik · 2nd in line' && marks.length === 4 && !marks[1] && !marks[2] && !marks[3], marks.join('|'));
+    await p.click('button[data-pane="queue"]'); await sleep(200);
+    // (one known only by what a phone called it takes no other's place)
+    await state({ q: S.q.map((x) => (x.by === 'Erik' ? { ...x, u: 1 } : x)) }); await p.click('button[data-pane="search"]'); await sleep(300);
+    check('a song named by a phone hides no other', !(await p.evaluate(() => document.querySelector('#results li.row .inq')?.textContent || '')));
+    await p.click('button[data-pane="queue"]'); await state({ sla: true }); await sleep(200);
+    check('after the album: said, and no times', /after this album/.test(await txt('#lock')) && !/Plays/.test(await txt('#queue li.mine')), await txt('#lock')); await state({ sla: undefined });
+    // the host's sleep timer: said, and no time promised past it
+    await state({ sl: Date.now() + 5 * 60000 }); await sleep(200); check('the sleep timer is told', /The music stops at/.test(await txt('#lock')), await txt('#lock'));
+    await state({ sl: Date.now() + 60000 }); await sleep(200); check('no time past it', !/Plays/.test(await txt('#queue li.mine')), await txt('#queue li.mine'));
+    await state({ sl: undefined, slo: true, np: { ...S.np, pl: false } }); await sleep(200); check('and whose doing the silence is', /timer stopped/.test(await txt('#lock')), await txt('#lock'));
+    // the last round: one who wants no more says so
+    await state({ slo: undefined, last: true, q: [], np: { ...S.np, pl: true } }); await sleep(200); check('the last round can be passed on', await vis('#pass')); await p.click('#pass'); await sleep(200); check('and is', said.at(-1).op === 'done' && !(await vis('#pass')));
+    await state({ last: undefined }); }
   // gone home with songs still waiting: they are asked about, and go along
   await state({ v2: 4, q: [{ id: 'lllllllllll', t: 'Harbour Days', c: 'Ola Berg', by: 'Moa', m: 1, d: 200 }] }); await tell('out/' + said.at(-1).g, { op: 'added', id: 'lllllllllll', t: 'Harbour Days', pos: 1 }); await sleep(300);
   await p.click('#roomPill'); await sleep(200); await p.click('#inLeave'); await sleep(200); await state(); await sleep(200); check('and the question stands as the room speaks', await vis('#menu')); check('leaving asks about the songs that wait', /One of your songs/.test(await txt('#menuSub')) && !(await vis('#invite')), await txt('#menuSub'));

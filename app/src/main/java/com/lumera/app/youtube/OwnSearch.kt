@@ -92,7 +92,7 @@ internal object OwnSearch {
         r.items.filter { (it.playable || it.kind == YtVideo.Kind.Playlist) && (!music || HomeRows.looksLikeMusic(it)) }.map { Kept(it, 0L, word, account = true) }
     }
 
-    private val SAID = Regex("^(?:(?:Watched|Heard) (?:here|today|yesterday|before|[A-Z]|\\d)|(?:Liked|In Watch later)(?: \u00B7|$))")
+    private val SAID = Regex("^(?:(?:Watched|Heard|Played) (?:here|today|yesterday|before|[A-Z]|\\d)|(?:Liked|In Watch later)(?: \u00B7|$))")
 
     /**
      * [v] without what a card of these says under its name ("Watched Tuesday \u00B7 Harbour Days"),
@@ -137,6 +137,9 @@ internal object OwnSearch {
     /** The albums and playlists of songs saved on this TV: named, they come first, not YouTube's look at the name. */
     private fun shelf(): List<Kept> = MusicListens.saved().filter { !MusicListens.isVideoList(it.id) }
         .map { Kept(it, 0L, if (YtMusicApi.pageTypeOf(it.id) == YtMusicParse.Type.Album) "Album saved here" else "Playlist saved here") }
+
+    /** The albums and playlists played here, saved or not: "Played yesterday" (critic of an evening with music, round 5: an album heard to its middle was found only among all there are). */
+    private fun played(but: List<Kept>): List<Kept> = but.mapTo(HashSet()) { it.video.id }.let { ids -> MusicListens.playedPages().filter { it.first.id !in ids }.map { Kept(it.first, it.second, "Played") } }
 
     private fun later(but: Set<String>): List<Kept> =
         (YtLocalLists.items(YtLocalLists.WATCH_LATER).map { Kept(it, 0L, "In Watch later") } + YtLocalLists.items(YtLocalLists.LIKED).map { Kept(it, 0L, "Liked") })
@@ -211,7 +214,7 @@ internal object OwnSearch {
         if (!enough(plain(q))) return null
         val passes = passes(filter) ?: return null
         val songs = heard()
-        val all = ((if (music) songs else { val w = watched(); w + songs + later(w.mapTo(HashSet()) { it.video.id }) }) + shelf() + theirs(music)).filter { passes(it.video) }
+        val all = ((if (music) songs else { val w = watched(); w + songs + later(w.mapTo(HashSet()) { it.video.id }) }) + shelf().let { s -> s + played(s) } + theirs(music)).filter { passes(it.video) }
         // (and what it nearly says, when nothing here says it)
         fun hits(loose: Boolean) = all.mapNotNull { k -> finds(q, k.video.title, k.video.channel, loose).takeIf { it > 0 }?.let { it to k } }
         val found = hits(false).ifEmpty { hits(true) }

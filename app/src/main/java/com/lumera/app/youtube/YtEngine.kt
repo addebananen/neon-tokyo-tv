@@ -853,7 +853,9 @@ data class YtRow(
     /** Neon Tokyo OS: the row's place on the page, kept as a fresh answer takes over from the last one ([HomeRows.freshen]) */
     val seat: String? = null,
     /** Neon Tokyo OS, signed in: the account's playlist whose videos these are ([YtLists]); null: none, or not known */
-    val list: String? = null
+    val list: String? = null,
+    /** Neon Tokyo OS, a [WHOLE] row: the record's or the artist's page whose songs these are */
+    val page: String? = null
 ) {
     val canGrow: Boolean get() = raw?.nextPageKey != null
 

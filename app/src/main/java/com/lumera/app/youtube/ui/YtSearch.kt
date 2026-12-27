@@ -386,10 +386,11 @@ fun YtSearch(
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.let { said(it) }
     }
-    val voiceIntent = remember {
+    val voiceMusic = model.searchMusic.collectAsState().value && com.lumera.app.os.NeonOs.active && channel == null
+    val voiceIntent = remember(voiceMusic) {
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, osEn("Säg vad du vill se", "Say what you want to watch"))
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, if (voiceMusic) "Say what you want to hear" else osEn("Säg vad du vill se", "Say what you want to watch"))
             // (Neon Tokyo OS: Swedish and English both: with no language named it listened in the box's
             // own, English, and Swedish words came out as nonsense; critic, 26 Dec)
             .apply {
@@ -1467,7 +1468,8 @@ private fun SeriesHit(video: YtVideo, show: com.lumera.app.youtube.YtShows.Show,
         }
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            CutText(show.name, style = Yt.body(19.sp, Yt.Text, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // (a series of a channel's often begins with the channel's own name: what tells it apart comes last, run 853)
+            CutText(show.name, style = Yt.body(17.sp, Yt.Text, FontWeight.Bold).copy(lineHeight = 21.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
             val on = show.on
             val where = if (on == null) null else com.lumera.app.youtube.YtSeries.label(on.title)?.let { l -> if (show.begun) "Go on with $l" else if (on.id == show.known.first().id) "Begins with $l" else "$l is next" }
             CutText(listOfNotNull(where, com.lumera.app.youtube.bylineName(show.channel).ifBlank { null }).joinToString("  \u00B7  "), style = Yt.body(13.sp, Yt.Muted), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))

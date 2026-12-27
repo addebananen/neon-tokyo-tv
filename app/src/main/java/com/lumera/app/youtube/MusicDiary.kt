@@ -66,6 +66,43 @@ internal object MusicDiary {
         return "Last heard in $month" + if (then.get(Calendar.YEAR) == of(now).get(Calendar.YEAR) || now - last.at < 300L * 24 * 3_600_000) "" else " ${then.get(Calendar.YEAR)}"
     }
 
+    /** Which of [songs], a page's own (by their places on it), were ever heard here: by their ids, or by their names and whose they are, as the same song goes under several. Reads the file: not from the main thread. */
+    fun heardOf(songs: List<YtVideo>, all: List<Play> = plays()): Set<Int> {
+        val ids = all.mapTo(HashSet()) { it.song.id }
+        val names = all.asSequence().map { it.song }.distinctBy { it.id }.mapTo(HashSet()) { name(it) }
+        return songs.indices.filterTo(LinkedHashSet()) { songs[it].id in ids || name(songs[it]) in names }
+    }
+
+    private fun name(v: YtVideo): String = CoverRules.plainTitle(v.title) + "\n" + MusicListens.artistKeyOf(v.channel)
+
+    /**
+     * What this TV has lived through with the song [id]: "Heard 14 times, last on Friday" and "First in
+     * March, you put it on". Null before its third time: then there is no story yet (critic of an evening
+     * with music, round 5: the diary knew it all, and nobody was told).
+     */
+    fun story(id: String, now: Long, all: List<Play> = known(), zone: TimeZone = TimeZone.getDefault()): Pair<String, String>? {
+        val own = all.filter { it.song.id == id && it.weight > 0 }
+        // (what plays now is in it already once it has played half a minute: the last time is the one before)
+        val before = own.filter { now - it.at > 20 * 60_000L }
+        if (own.size < 3 || before.isEmpty()) return null
+        fun of(at: Long) = Calendar.getInstance(zone).apply { timeInMillis = at }
+        fun day(at: Long): Long = (at + zone.getOffset(at)) / DAY_MS
+        fun said(at: Long, how: String) = java.text.SimpleDateFormat(how, Locale.ENGLISH).apply { timeZone = zone }.format(java.util.Date(at))
+        val last = before.last().at
+        val days = day(now) - day(last)
+        val when0 = when {
+            days <= 0L -> "earlier today"
+            days == 1L -> "yesterday"
+            days < 7L -> "on " + said(last, "EEEE")
+            of(last).get(Calendar.YEAR) == of(now).get(Calendar.YEAR) -> "on " + said(last, "d MMMM")
+            else -> "in " + said(last, "MMMM yyyy")
+        }
+        val first = own.first()
+        val since = day(now) - day(first.at)
+        val began = if (since < 7L) "First this week" else if (of(first.at).get(Calendar.YEAR) == of(now).get(Calendar.YEAR)) "First in " + said(first.at, "MMMM") else "First in " + said(first.at, "MMMM yyyy")
+        return "Heard ${own.size} times, last $when0" to began + if (first.weight >= 2) ", you put it on" else ", it came by itself"
+    }
+
     private fun load(): ArrayList<Play> {
         kept?.let { return it }
         val began = android.os.SystemClock.uptimeMillis()

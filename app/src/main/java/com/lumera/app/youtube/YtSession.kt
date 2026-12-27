@@ -31,7 +31,9 @@ internal object YtSession {
     class Kept(
         val song: YtVideo, val upNext: List<YtVideo>, val queued: Int, val hand: Set<String>, val addedBy: Map<String, String>,
         val radio: List<YtVideo>, val radioFor: String?, val heard: List<String>, val mix: List<String>,
-        val repeat: YtRepeat, val shuffled: Boolean, val order: List<String>?, val party: String?, val at: Long, val placeMs: Long = 0L
+        val repeat: YtRepeat, val shuffled: Boolean, val order: List<String>?, val party: String?, val at: Long, val placeMs: Long = 0L,
+        /** what deals the songs after those chosen ([YtPlayback.dealer]) */
+        val dealt: String? = null
     )
 
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -80,7 +82,7 @@ internal object YtSession {
         }
     }
 
-    private fun Kept.at(ms: Long) = Kept(song, upNext, queued, hand, addedBy, radio, radioFor, heard, mix, repeat, shuffled, order, party, at, ms)
+    private fun Kept.at(ms: Long) = Kept(song, upNext, queued, hand, addedBy, radio, radioFor, heard, mix, repeat, shuffled, order, party, at, ms, dealt)
 
     /**
      * The night was slept through: [k], the music where a key was last pressed ([ms] into its song), is
@@ -214,7 +216,7 @@ internal object YtSession {
         .put("hand", ids(k.hand)).put("by", JSONObject().apply { k.addedBy.forEach { (id, n) -> put(id, n) } })
         .put("radio", songs(k.radio)).put("radioFor", k.radioFor.orEmpty()).put("heard", ids(k.heard)).put("mix", ids(k.mix))
         .put("repeat", k.repeat.name).put("shuffled", k.shuffled).apply { k.order?.let { put("order", ids(it)) } }
-        .put("party", k.party.orEmpty()).put("at", k.at)
+        .put("party", k.party.orEmpty()).put("at", k.at).put("dealt", k.dealt.orEmpty())
 
     private fun read(o: JSONObject): Kept? {
         fun songs(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { KeptPages.fromJson(a.getJSONObject(it)) } }.orEmpty()
@@ -226,7 +228,7 @@ internal object YtSession {
             by?.keys()?.asSequence()?.associateWith { by.getString(it) }.orEmpty(),
             songs("radio"), o.optString("radioFor").ifEmpty { null }, ids("heard").orEmpty(), ids("mix").orEmpty(),
             runCatching { YtRepeat.valueOf(o.optString("repeat")) }.getOrDefault(YtRepeat.Off), o.optBoolean("shuffled"), ids("order"),
-            o.optString("party").ifEmpty { null }, o.optLong("at")
+            o.optString("party").ifEmpty { null }, o.optLong("at"), dealt = o.optString("dealt").ifEmpty { null }
         )
     }
 }

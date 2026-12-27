@@ -399,6 +399,9 @@ internal object YtLocalLists {
     /** The Library's row of the artists played most here ([MusicListens.artistsRow]). */
     const val ARTISTS_TYPE = 9_099_003
 
+    /** The Library's row of the songs skipped at once twice, which sit out a month ([MusicListens.outRow]). */
+    const val OUT_TYPE = 9_099_005
+
     /** The type of [row]'s Watch later, whose cards' menu clears the watched ones. */
     const val LATER_TYPE = 9_099_001
 

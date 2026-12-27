@@ -94,16 +94,16 @@ class PartyTurnsTest {
     }
 
     @Test
-    fun theLastRoundIsPlannedByWholeHours() {
+    fun theLastRoundIsPlannedByHalfHoursThenWhole() {
         val zone = java.time.ZoneId.of("Europe/Stockholm")
         fun at(h: Int, m: Int, day: Int = 26) = java.time.ZonedDateTime.of(2026, 12, day, h, m, 0, 0, zone).toInstant().toEpochMilli()
         val now = at(21, 30)
-        assertEquals(listOf(at(22, 0), at(23, 0), at(0, 0, 27), at(1, 0, 27), at(2, 0, 27), at(3, 0, 27), at(4, 0, 27), at(5, 0, 27)), PartyPlan.hours(now, zone))
+        assertEquals(listOf(at(22, 0), at(22, 30), at(23, 0), at(23, 30), at(0, 0, 27), at(0, 30, 27), at(1, 0, 27), at(2, 0, 27), at(3, 0, 27), at(4, 0, 27), at(5, 0, 27)), PartyPlan.hours(now, zone))
         // ten to ten: ten o'clock is too near to plan for
-        assertEquals(at(23, 0), PartyPlan.hours(at(21, 50), zone).first())
+        assertEquals(at(22, 30), PartyPlan.hours(at(21, 50), zone).first())
         // OK steps through them, then none again
         assertEquals(at(22, 0), PartyPlan.next(0L, now, zone))
-        assertEquals(at(23, 0), PartyPlan.next(at(22, 0), now, zone))
+        assertEquals(at(22, 30), PartyPlan.next(at(22, 0), now, zone))
         assertEquals(0L, PartyPlan.next(at(5, 0, 27), now, zone))
     }
 

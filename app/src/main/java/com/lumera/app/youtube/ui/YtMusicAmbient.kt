@@ -136,9 +136,14 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             // its small sleeve grows into the large one as it begins; critic of an evening with music, round 4)
             val told = remember { Foretold() }
             // The sleeve, a square one [square] on a side, a video's own picture [wideBy] across
+            // (the next song in the same sleeve leaves it where it is: it turned over onto its own twin at
+            // every song of a record; critic of an evening with music, round 5)
+            // (asked of the sleeve, not the song: the new song's stands a moment after its name does)
+            val sleeveOf = remember { arrayOf(video?.id, cover) } // the song it came in with, and which it is
+            if (cover != sleeveOf[1]) { sleeveOf[0] = video?.id; sleeveOf[1] = cover }
             val sleeve: @Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit = { square, wideBy ->
                 androidx.compose.animation.AnimatedContent(
-                    SongFace(video?.id, cover), contentKey = { it.id }, contentAlignment = Alignment.CenterStart,
+                    SongFace(sleeveOf[0], cover), contentKey = { it.id }, contentAlignment = Alignment.CenterStart,
                     transitionSpec = { told.at?.takeIf { targetState.id != null && targetState.id == told.id && place != null }?.let { songGrows(it, place!!) } ?: songTurn(step) }, label = "restSleeve",
                     modifier = Modifier
                         .onGloballyPositioned { c -> c.boundsInRoot().let { r -> if (r.width > 1f && r != place) place = r } }
@@ -292,8 +297,10 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
                             maxLines = if (os) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
                     if (back != null && !sing) {
+                        val after = back.page.songs.getOrNull(back.at)?.id
+                        androidx.compose.runtime.DisposableEffect(after) { told.onBack = after; onDispose { told.onBack = null } }
                         Spacer(Modifier.height(20.dp))
-                        SleeveBack(back, Modifier.weight(1f))
+                        SleeveBack(back, told, Modifier.weight(1f))
                     } else if (tall && !sing) {
                         Spacer(Modifier.weight(1f))
                         // (a song with no words to sing: what comes after it stands over its line)
@@ -353,6 +360,10 @@ private class Foretold {
     var id: String? = null
     var at: androidx.compose.ui.geometry.Rect? = null
     var shows by androidx.compose.runtime.mutableStateOf(false)
+    /** The song that stands next on the back of the sleeve, while that is shown: it is lit there instead of told of twice. */
+    var onBack by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** ... and it is time to light it. */
+    var due by androidx.compose.runtime.mutableStateOf(false)
 }
 
 /** How long before a song's end the next one is told of. */
@@ -365,8 +376,13 @@ private fun NextForetold(now: YtNowPlaying, told: Foretold, pos: () -> Long, dur
     val last by remember(now.video?.id) { derivedStateOf { val d = dur(); d > 45_000L && d - pos() < FORETOLD_MS } }
     // (not where it comes back to itself, nor where the music stops here)
     val next = now.upNext.firstOrNull()?.takeIf { it.title.isNotBlank() && !now.loading && now.repeat != com.lumera.app.youtube.YtRepeat.One && sleep?.endOfSong != true && !(sleep?.endOfAlbum == true && com.lumera.app.youtube.YtMusicApi.albumOf(it.id) != sleep?.album) }
-    val shows = last && next != null
+    // (nor where a timer stops the music before it)
+    val stops = last && sleep?.let { it.minutes > 0 && it.at - System.currentTimeMillis() < dur() - pos() } == true
+    val listed = next != null && next.id == told.onBack
+    val shows = last && next != null && !listed && !stops
+    val due = last && listed && !stops
     androidx.compose.runtime.SideEffect {
+        if (told.due != due) { told.due = due; if (due) android.util.Log.i("NeonYouTube", "rest: the next song foretold on the sleeve, ${next?.id}") }
         if (shows != told.shows) { told.shows = shows; if (shows) android.util.Log.i("NeonYouTube", "rest: the next song foretold, ${next?.id}") }
         if (shows) told.id = next?.id
     }
@@ -397,7 +413,8 @@ private fun NextForetold(now: YtNowPlaying, told: Foretold, pos: () -> Long, dur
  * one playing lit and never at the edge while more stand past it, as many as there is room for.
  */
 @Composable
-private fun SleeveBack(of: com.lumera.app.youtube.YtRecord.Of, modifier: Modifier) {
+private fun SleeveBack(of: com.lumera.app.youtube.YtRecord.Of, told: Foretold, modifier: Modifier) {
+    val due by androidx.compose.animation.core.animateFloatAsState(if (told.due) 1f else 0f, tween(900), label = "nextOnBack")
     androidx.compose.runtime.LaunchedEffect(of.id, of.at) { android.util.Log.i("NeonYouTube", "rest: the back of the sleeve, song ${of.at} of ${of.songs}") }
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
         val row = 30.dp
@@ -408,7 +425,7 @@ private fun SleeveBack(of: com.lumera.app.youtube.YtRecord.Of, modifier: Modifie
             CutText(of.page.title.uppercase(), style = YtType.eyebrow(11.sp, Color.White.copy(alpha = 0.6f)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(26.dp))
             for (i in from until minOf(from + fit, songs.size)) {
                 val here = i == of.at - 1
-                val ink = Color.White.copy(alpha = if (here) 1f else if (i < of.at - 1) 0.5f else 0.7f)
+                val ink = Color.White.copy(alpha = if (here) 1f else if (i < of.at - 1) 0.5f else if (i == of.at) 0.7f + 0.3f * due else 0.7f)
                 Row(Modifier.fillMaxWidth().height(row), verticalAlignment = Alignment.CenterVertically) {
                     Text("${i + 1}", style = Yt.body(14.sp, ink, FontWeight.Medium).copy(fontFeatureSettings = "tnum"), textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, modifier = Modifier.width(24.dp))
                     Spacer(Modifier.width(14.dp))

@@ -7,6 +7,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /**
@@ -14,7 +15,9 @@ import kotlin.math.tanh
  * last seconds and the next one's first are held here a moment before they go to the TV, so that the
  * two can be heard at once ("Fade between songs"), and the silence most files end and begin with is cut
  * to a breath: a radio had holes of three, four seconds in it (critic of an evening with music, 26 Dec,
- * round 2). A record's own songs never come here: they run into each other as they were made.
+ * round 2). A song that fades out by itself isn't faded a second time: the next one comes in as it was
+ * made, over what is left of it ([ebbs]; round 5). A record's own songs never come here: they run into
+ * each other as they were made.
  *
  * It gathers from when it is asked to ([want]) until the two songs' join is found and made, handing on
  * what it holds all the while, and then lets everything straight through again. Used on the player's
@@ -86,7 +89,7 @@ internal class SongJoin(private val out: Out) {
             if (leadAt < 0) firstSound(own, f.channels, f.rate).let { if (it < frames) leadAt = came + it }
             came += frames
             // (once its first sound is here, and the fade's length of it after that)
-            if (came >= minOf(if (leadAt < 0) Int.MAX_VALUE else leadAt, f.rate * MOST_LEAD_MS / 1000) + (want?.fadeMs ?: 0L) * f.rate / 1000 + f.rate / 10) join()
+            if (came >= minOf(if (leadAt < 0) Int.MAX_VALUE else leadAt, f.rate * MOST_LEAD_MS / 1000) + maxOf(want?.fadeMs ?: 0L, ebbMs) * f.rate / 1000 + f.rate / 10) join()
         }
         pump()
         return true
@@ -113,6 +116,21 @@ internal class SongJoin(private val out: Out) {
         turned = true
         came = 0
         leadAt = -1
+        ebbMs = 0L
+        // (how this one ends says how much of the next is needed for the join)
+        val w = want ?: return
+        val f = begunIn?.takeIf { it.plain } ?: return
+        if (w === made || steps.any { it is Config }) return
+        ebbMs = try { samples(steps.filterIsInstance<Sound>()).let { a -> ebb(a, lastSound(a, f.channels, f.rate), f, w) * 1000L / f.rate } } catch (e: OutOfMemoryError) { 0L }
+    }
+
+    /** How many frames of [a], which ends at [end], the next song can come in over without either being turned down (0: it doesn't fade by itself). */
+    private fun ebb(a: ShortArray, end: Int, f: Format, w: Want): Int {
+        // (with a fade asked for: from where it has gone down well under its own level. With none only
+        // over what is next to nothing, a breath after it: that song is to be heard to its end)
+        val gone = ebbs(a, end, f.channels, f.rate, if (w.fadeMs > 0) EBB else EBB_OUT)
+        val lap = if (w.fadeMs > 0) gone else gone - f.rate * (GAP_MS + LEAD_MS) / 1000
+        return if (lap >= f.rate * LEAST_EBB_MS / 1000) minOf(lap, f.rate * MOST_EBB_MS / 1000) else 0
     }
 
     /** No more comes: what is held goes out as it is. */
@@ -138,6 +156,8 @@ internal class SongJoin(private val out: Out) {
     /** How much of the next song has come, and where in it its first sound is (-1: none yet). */
     private var came = 0
     private var leadAt = -1
+    /** How long the song before goes on fading by itself where the next can come in over it. */
+    private var ebbMs = 0L
 
     /** Makes the join of the two songs held, with what there is of them. */
     private fun join() {
@@ -172,7 +192,8 @@ internal class SongJoin(private val out: Out) {
         made = w
         val end = lastSound(a, was.channels, was.rate).coerceAtLeast(aFrames - was.rate * MOST_TAIL_MS / 1000)
         val same = was.rate == now.rate && was.channels == now.channels
-        val lap = if (same) minOf(fade, end, bFrames - lead).coerceAtLeast(0) else 0
+        val ebb = if (same) ebb(a, end, was, w) else 0
+        val lap = if (same) minOf(if (ebb > 0) ebb else fade, end, bFrames - lead).coerceAtLeast(0) else 0
         val fresh = ArrayList<Step>(before.take(if (first < 0) before.size else first))
         val aAt = tail.firstOrNull()?.timeUs ?: 0L
         val bAt = head.firstOrNull()?.timeUs ?: 0L
@@ -183,11 +204,11 @@ internal class SongJoin(private val out: Out) {
             pieces(a, 0, from, was, aAt, fresh)
             fresh += Turn
             to?.let { fresh += it }
-            val mixed = over(a, from, b, lead, lap, now.channels)
+            val mixed = over(a, from, b, lead, lap, now.channels, asMade = ebb > 0)
             pieces(mixed, 0, lap, now, bAt + lead * 1_000_000L / now.rate, fresh)
             pieces(b, lead + lap, bFrames, now, bAt + (lead + lap) * 1_000_000L / now.rate, fresh)
             laidMs = lap * 1000L / now.rate
-            out.say("join: %.1f s over each other, %.1f s of silence left out".format(java.util.Locale.US, lap / now.rate.toFloat(), silence / 1000f))
+            out.say((if (ebb > 0) "join: it fades by itself, the next over its last %.1f s, %.1f s of silence left out" else "join: %.1f s over each other, %.1f s of silence left out").format(java.util.Locale.US, lap / now.rate.toFloat(), silence / 1000f))
         } else {
             val cut = silence > GAP_MS + LEAD_MS
             val keep = if (cut) minOf(aFrames, end + was.rate * GAP_MS / 1000) else aFrames
@@ -244,6 +265,32 @@ internal class SongJoin(private val out: Out) {
         private const val MOST_TAIL_MS = 12_000
         /** Softer than some 52 dB under full: nothing one hears in a room. */
         private const val QUIET = 80
+        /** Fifteen dB under a song's own level: on its way out. Thirty-five: gone, but for one who listens for it. */
+        private const val EBB = 0.178f
+        private const val EBB_OUT = 0.0178f
+        private const val LEAST_EBB_MS = 1_000
+        private const val MOST_EBB_MS = 6_000
+
+        /**
+         * How many frames before [end] the song's sound went under [share] of its own level for good, a
+         * tenth of a second at a time: 0 for one that ends on the note. Its level: that of the loudest
+         * tenth of what is held of it, so a single drum isn't taken for it.
+         */
+        fun ebbs(pcm: ShortArray, end: Int, channels: Int, rate: Int, share: Float): Int {
+            val block = rate / 10
+            val n = end / block
+            if (block == 0 || n < 20) return 0
+            // (counted from its end, so the last of them is whole)
+            val level = FloatArray(n) { k ->
+                val from = (end - (n - k) * block) * channels
+                var sum = 0.0
+                for (i in from until from + block * channels) { val v = pcm[i].toDouble(); sum += v * v }
+                sqrt(sum / (block * channels)).toFloat()
+            }
+            val own = level.sortedArray()[n - 1 - n / 10]
+            val last = level.indexOfLast { it >= own * share }
+            return (n - 1 - last) * block
+        }
 
         /** The frame after the last one that is heard (0: none is), found ten milliseconds at a time. */
         fun lastSound(pcm: ShortArray, channels: Int, rate: Int): Int {
@@ -270,9 +317,16 @@ internal class SongJoin(private val out: Out) {
             return frames
         }
 
-        /** [n] frames of [a] from [aFrom] going down as those of [b] from [bFrom] come up, as loud together as each alone. */
-        fun over(a: ShortArray, aFrom: Int, b: ShortArray, bFrom: Int, n: Int, channels: Int): ShortArray {
+        /**
+         * [n] frames of [a] from [aFrom] going down as those of [b] from [bFrom] come up, as loud together
+         * as each alone. [asMade]: neither turned down, [a] is on its way out by itself.
+         */
+        fun over(a: ShortArray, aFrom: Int, b: ShortArray, bFrom: Int, n: Int, channels: Int, asMade: Boolean = false): ShortArray {
             val mixed = ShortArray(n * channels)
+            if (asMade) {
+                for (i in 0 until n * channels) mixed[i] = soft(a[aFrom * channels + i].toFloat() + b[bFrom * channels + i])
+                return mixed
+            }
             // (a quarter turn, a little further for each frame: asked for anew by sine and cosine for each
             // of half a million frames, the TV's own buffer could run dry meanwhile)
             val step = PI / 2 / n
