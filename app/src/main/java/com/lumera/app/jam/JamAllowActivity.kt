@@ -35,6 +35,7 @@ class JamAllowActivity : Activity() {
         val unasked = SystemClock.uptimeMillis() - askedAt < 350L
         if (!yes && grantResults.isNotEmpty() && unasked && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
             JamWidgets.banner("Allow the cable input", "Permissions › Microphone, then play again", holdMs = 6_000L)
+            back = false
             runCatching {
                 startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
@@ -49,10 +50,17 @@ class JamAllowActivity : Activity() {
         if (yes) Jam.start(applicationContext, "allowed")
         finish()
         overridePendingTransition(0, 0)
+        // the panel it was asked from comes back with the answer
+        if (back) { back = false; JamPanel.open(applicationContext) }
     }
 
     companion object {
+        /** The panel was open: it covers every window and takes every key, so it steps aside for the question. */
+        private var back = false
+
         fun ask(context: Context) {
+            back = JamPanel.isOpen
+            if (back) JamPanel.close()
             runCatching {
                 context.startActivity(Intent(context, JamAllowActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
             }

@@ -253,6 +253,11 @@ impl Duplex {
             }
             if total > 0 {
                 self.drain -= 1;
+                self.starved = 0;
+            } else {
+                // (an input that never sends its first block: it was drained for, "Live" and
+                // silent, for as long as the card stayed in; a slow adapter gets 2 s to begin)
+                self.starve(k, 2.0);
             }
             return 0;
         }
@@ -314,11 +319,7 @@ impl Duplex {
         }
         // nothing at all for 300 ms: the input stalled (an adapter that stopped sending)
         if got == 0 {
-            self.starved += k;
-            if self.starved as f32 > self.engine.sample_rate() * 0.3 && !self.failing {
-                self.shared.set_state(S_ERROR, true);
-                self.fail();
-            }
+            self.starve(k, 0.3);
             return 0;
         }
         self.starved = 0;
@@ -363,6 +364,15 @@ impl Duplex {
             self.ramp_in = 0;
         }
         got
+    }
+
+    /// A block with nothing from the input: after `limit` seconds of them the input has stalled.
+    fn starve(&mut self, k: usize, limit: f32) {
+        self.starved += k;
+        if self.starved as f32 > self.engine.sample_rate() * limit && !self.failing {
+            self.shared.set_state(S_ERROR, true);
+            self.fail();
+        }
     }
 
     /// The input failed: fade out (the callback stops once faded), the app restarts it.

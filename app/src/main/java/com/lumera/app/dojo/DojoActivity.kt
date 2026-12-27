@@ -143,6 +143,8 @@ class DojoActivity : ComponentActivity() {
         super.onDestroy()
         if (current === this) current = null
         if (startedSim && Jam.simulated) Jam.stop("Bass Dojo closed")
+        // (closed for good: its recorded notes, decoded in memory, go with it)
+        if (isFinishing && current == null) DojoSound.forget()
     }
 
     /**
@@ -375,10 +377,13 @@ private fun LessonLoop(lesson: Lesson) {
         val notes = ArrayList<Heard>()
         lesson.start()
         ear.reset()
-        while (!lesson.done) {
+        while (!lesson.done && !lesson.stopped) {
             withFrameMillis { }
-            // a sound card came while the demo played: the lesson starts again, for real
-            if (lesson.demo && Jam.live && !Jam.simulated) {
+            // (left while this waited for the frame)
+            if (lesson.stopped) break
+            // a sound card came while the demo played, or came back in the middle of a groove:
+            // the lesson starts again, for real
+            if ((lesson.demo || (lesson as? GrooveLesson)?.lost == true) && Jam.live && !Jam.simulated) {
                 lesson.stop()
                 DojoActivity.current?.play(lesson.skill, lesson.index)
                 break
@@ -398,8 +403,9 @@ private fun SyncLoop(t: DojoSync) {
         val notes = ArrayList<Heard>()
         t.start()
         ear.reset()
-        while (t.doneAt == 0L) {
+        while (t.doneAt == 0L && !t.stopped) {
             withFrameMillis { }
+            if (t.stopped) break
             if (t.demo && Jam.live && !Jam.simulated) { t.stop(); DojoActivity.current?.sync(); break }
             onsets.clear(); notes.clear()
             ear.poll(onsets, notes)

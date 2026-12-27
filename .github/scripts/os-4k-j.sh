@@ -286,6 +286,25 @@ adb logcat -d -s BassDojo:I | grep -q "play notes 3" || fail "Bass Dojo: the not
 grep -q "BassDojo.*result" "$j_log" || fail "Bass Dojo: no lesson reached its result"
 grep -q "BassDojo.*sync" "$j_log" || fail "Bass Dojo: Play in sync never opened"
 
+# A groove left in the middle is silent: its page's last frames started the click again, and it
+# ticked on through every app until the bass was stopped (speed critic, round 23)
+c0=$(d_count "groove bar 1")
+dojo --es open lesson --es skill groove --ei level 0
+if d_wait "groove bar 1" 40 "$c0"; then
+  # (past the 1.5 s after which a groove with no click starts it again)
+  sleep 2
+  adb shell input keyevent KEYCODE_BACK
+  sleep 6
+  jam --es ask click
+  sleep 2
+  said=$(adb logcat -d -s JamDebug:I | grep -o "click o[nf]*" | tail -1)
+  echo "left a groove: ${said:-no answer}" >> "$j_log"
+  [ "$said" = "click on" ] && fail "Bass Dojo: the click went on after the groove was left"
+  [ -z "$said" ] && echo "::warning::the engine never said whether its click is on"
+else
+  echo "::warning::the groove to leave never came to its first bar"
+fi
+
 adb logcat -d -s NeonJam:* JamPanel:* JamWidgets:* JamDebug:* | tail -n 60 >> "$j_log"
 tail -n 24 "$OUT/jam-song.txt" >> "$j_log"
 grep -q "JamPanel.*open" "$j_log" || fail "bass mode: the panel never opened"
@@ -296,4 +315,31 @@ for want in "chord C" "chord Am" "chord F" "chord G"; do
 done
 grep -q "JamSong.*chords off" "$OUT/jam-song.txt" || fail "song chords: the switch never turned them off"
 grep -q "JamSongHud.*shown" "$OUT/jam-song.txt" || fail "song chords: the corner card never showed"
+
+# The first play on a new box: Android asks for the cable input (to it a microphone). The panel
+# covers every window and takes every key, so it steps aside for the question and comes back with
+# the answer. (Last: taking the permission away ends the app.)
+adb shell pm revoke "$PKG" android.permission.RECORD_AUDIO > /dev/null 2>&1
+sleep 3
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 16
+for _ in $(seq 1 30); do [ -n "$(adb shell pidof "$PKG" | tr -d '\r')" ] && adb logcat -d --pid="$(adb shell pidof "$PKG" | tr -d '\r')" -s NeonOverlay:I | grep -q Connected && break; sleep 1; done
+sleep 3
+j_open
+p_open() { adb logcat -d -s JamPanel:I | grep -c ": open"; }
+j_focus() { adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r'; }
+o0=$(p_open)
+jam --es jam start
+for _ in $(seq 1 20); do j_focus | grep -qi "permission" && break; sleep 1; done
+sleep 4
+j_shot jam-permission
+if j_focus | grep -qi "permission"; then
+  # Back is no for now: the question goes, the panel is there again
+  adb shell input keyevent KEYCODE_BACK
+  for _ in $(seq 1 20); do [ "$(p_open)" -gt "$o0" ] && break; sleep 1; done
+  echo "permission asked, then $(j_focus)" >> "$j_log"
+  [ "$(p_open)" -gt "$o0" ] || fail "bass mode: the panel never came back after the question about the cable input"
+else
+  echo "::warning::the question about the cable input never showed: $(j_focus)"
+fi
 cat "$j_log" | tail -n 30

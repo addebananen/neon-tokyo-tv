@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,9 @@ internal fun clockMs(): () -> Long {
     LaunchedEffect(Unit) { while (true) withFrameMillis { now = SystemClock.uptimeMillis() } }
     return { now }
 }
+
+/** How much is left of the beat [b] is in: 1 as it lands, 0 as the next one does. */
+internal fun beatLeft(b: Float): Float = if (b < 0f) 0f else 1f - (b - b.toInt())
 
 // ==================================================================== the lesson's frame
 
@@ -138,11 +142,14 @@ private fun LessonHeader(lesson: Lesson) {
             val inQ = if (lesson.phase == NoteLesson.Phase.Between) 1f else lesson.t.toFloat() / n
             (lesson.q + inQ) / lesson.questions.size.coerceAtLeast(1)
         }
-        is GrooveLesson -> ((lesson.beatNow - 4f) / (lesson.lastBeat - 4f)).coerceIn(0f, 1f)
+        // (a groove's moves with its beat, every frame: read where it is drawn, never here)
         else -> 0f
     }
     val p by animateFloatAsState(progress, tween(500, easing = FastOutSlowInEasing), label = "DojoProgress")
-    Box(Modifier.fillMaxWidth().height(5.dp).drawBehind { bar(p, accent) })
+    val groove = lesson as? GrooveLesson
+    Box(Modifier.fillMaxWidth().height(5.dp).drawBehind {
+        bar(if (groove != null) ((groove.beatNow - 4f) / (groove.lastBeat - 4f)).coerceIn(0f, 1f) else p, accent)
+    })
 }
 
 /** The run of right notes, growing and burning brighter the longer it goes. */
@@ -193,6 +200,9 @@ private fun NoteLessonUi(l: NoteLesson) {
     val q = l.question
     val accent = l.skill.color
     val now = clockMs()
+    // (whether a wrong note is still being said: the clock itself is never read in the page's
+    // body, which built it all again on every frame)
+    val slip by remember(l) { derivedStateOf { l.wrong != null && now() - l.wrongAt < l.wrongMs } }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // (the question high, the neck and its fret numbers whole under it on a 540 dp screen)
         Spacer(Modifier.height(if (l.phase == NoteLesson.Phase.Ready) 40.dp else 14.dp))
@@ -224,9 +234,8 @@ private fun NoteLessonUi(l: NoteLesson) {
                 Spacer(Modifier.height(8.dp))
                 // a wrong note, said kindly
                 val w = l.wrong
-                val showWrong = w != null && now() - l.wrongAt < l.wrongMs
                 Box(Modifier.height(24.dp)) {
-                    if (showWrong && w != null) Say("That was ${Theory.pcName(w.midi)}. Try again.", 15.sp, color = Color(0xFFFF8FA8), font = Heavy)
+                    if (slip && w != null) Say("That was ${Theory.pcName(w.midi)}. Try again.", 15.sp, color = Color(0xFFFF8FA8), font = Heavy)
                     else if (q.seconds > 0f && l.phase == NoteLesson.Phase.Play) Box(Modifier.width(220.dp).height(6.dp).offset(y = 9.dp).drawBehind { bar(l.clock, if (l.clock > 0.35f) accent else Pink) })
                     else if (l.phase == NoteLesson.Phase.Play && q.play.isNotEmpty()) Say("▲ hear it again", 12.sp, color = Faint)
                 }
@@ -244,12 +253,12 @@ private fun NoteLessonUi(l: NoteLesson) {
                 l.phase == NoteLesson.Phase.Listen -> "Playing the phrase · listen"
                 l.showMap && l.question?.map != null -> "The neck shows where · play it on your bass"
                 // (the answer is on the neck for a moment after a wrong note: say it in words too)
-                l.wrong != null && now() - l.wrongAt < l.wrongMs && q != null && answerPlace(l, q) != null ->
+                slip && q != null && answerPlace(l, q) != null ->
                     answerPlace(l, q)!!.let { (s, f) -> "Here it is · ${if (f == 0) "open" else Theory.ordinal(f) + " fret"}, ${Theory.STRING_NAMES[s]} string" }
                 else -> "From memory · play it on your bass"
             },
             14.sp,
-            color = if (deaf) Amber else if (l.wrong != null && now() - l.wrongAt < l.wrongMs && !l.showMap) Mint else Soft,
+            color = if (deaf) Amber else if (slip && !l.showMap) Mint else Soft,
             font = if (deaf || l.wrong != null) Heavy else Text,
             modifier = Modifier.underPill()
         )
@@ -582,16 +591,18 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
 @Composable
 private fun GrooveLessonUi(l: GrooveLesson) {
     val accent = l.skill.color
-    val b = l.beatNow
+    // (the beat as a whole number here, its fraction read where it is drawn: sixty rebuilds of the
+    // page a second for as long as a groove played)
+    val beat by remember(l) { derivedStateOf { if (l.beatNow < 0f) -1 else l.beatNow.toInt() } }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // (tighter above, so the beat row sits higher and the verdict has its own line under it:
         // "PERFECT" beside "BEAT 1 2 3 4" read as one phrase, round 14)
         Spacer(Modifier.height(36.dp))
         // the count-in, then the bar and beat
-        val counting = b < 4f
-        val beatInBar = if (b >= 0f) ((b % 4f).toInt() + 1) else 0
+        val counting = beat < 4
+        val beatInBar = if (beat >= 0) beat % 4 + 1 else 0
         Box(Modifier.height(84.dp), contentAlignment = Alignment.Center) {
-            if (!l.started && l.waiting) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (l.waiting && (!l.started || l.lost)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // the engine isn't playing: what is wrong, and what to do
                 val p = com.lumera.app.jam.Jam.problem
                 Say(p?.title ?: "Waiting for the bass…", 30.sp, font = Display, color = Amber)
@@ -600,13 +611,12 @@ private fun GrooveLessonUi(l: GrooveLesson) {
             }
             else if (!l.started) Say("Ready…", 40.sp, font = Display, color = Soft)
             else if (counting) {
-                val pulse = 1f - (b - b.toInt())
-                Box(Modifier.graphicsLayer { val s = 1f + 0.35f * pulse * pulse; scaleX = s; scaleY = s }) {
+                Box(Modifier.graphicsLayer { val pulse = beatLeft(l.beatNow); val s = 1f + 0.35f * pulse * pulse; scaleX = s; scaleY = s }) {
                     // (counting up, with the beat dots under it: 1 2 3 4, the first dot with the 1)
-                    Say("${b.toInt() + 1}", 76.sp, font = Display, glow = accent)
+                    Say("${beat.coerceAtLeast(0) + 1}", 76.sp, font = Display, glow = accent)
                 }
             } else {
-                val bar = ((b - 4f) / 4f).toInt() + 1
+                val bar = (beat - 4) / 4 + 1
                 val chord = l.chart?.getOrNull(bar - 1)
                 if (chord != null) {
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -623,12 +633,12 @@ private fun GrooveLessonUi(l: GrooveLesson) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Say("BEAT", 10.sp, color = Faint, font = Heavy, spacing = 2.sp)
             for (i in 1..4) {
-                val on = beatInBar == i && b >= 0f
-                val frac = if (on) 1f - (b - b.toInt()) else 0f
+                val on = beatInBar == i
                 // (each beat numbered: unnumbered dots under "Bar 2 of 4" read as the bars)
                 Box(Modifier.size(24.dp).drawBehind {
                     // (the beat now plainly lit all through it, not only as it lands)
                     // (lit in the skill's own colour all through the beat, brighter as it lands)
+                    val frac = if (on) beatLeft(l.beatNow) else 0f
                     drawCircle(if (on) lerp(accent, Color.White, 0.35f * frac) else Color.White.copy(alpha = 0.12f), size.minDimension / 2 * (1f + 0.2f * frac))
                 }, contentAlignment = Alignment.Center) {
                     Say("$i", 12.sp, font = Digits, color = if (on) Ink else Faint)
@@ -901,11 +911,11 @@ private fun ResultsCard(lesson: Lesson, r: DojoProgress.Result) {
                     next?.let { Spacer(Modifier.width(10.dp)); Say("${(it.from - xpTo).coerceAtLeast(0)} XP to ${it.name.substringBefore(" ")}", 13.sp, color = Soft, font = Heavy) }
                 }
                 if (b > 0f) {
-                    val t = now() / 1000f
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.wrapContentHeight(unbounded = true).graphicsLayer {
                             alpha = b.coerceIn(0f, 1f)
+                            val t = now() / 1000f
                             val s = (0.6f + 0.4f * b) * (1f + 0.025f * sin(t * 4f) * b.coerceIn(0f, 1f))
                             scaleX = s; scaleY = s
                         }
@@ -1155,8 +1165,7 @@ internal fun TunerScreen(t: Tuner) {
             }
             Spacer(Modifier.weight(1f))
             if (t.allAt > 0) {
-                val p = ((now() - t.allAt) / 900f).coerceIn(0f, 1f)
-                Column(Modifier.graphicsLayer { val k = 0.7f + 0.3f * p; scaleX = k; scaleY = k; alpha = p }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.graphicsLayer { val p = ((now() - t.allAt) / 900f).coerceIn(0f, 1f); val k = 0.7f + 0.3f * p; scaleX = k; scaleY = k; alpha = p }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Say("ALL IN TUNE · LET’S PLAY", 26.sp, font = Display, color = Mint, glow = Mint)
                     // what OK does now: the lesson Continue would play
                     val go = remember { DojoProgress.continueAt() }

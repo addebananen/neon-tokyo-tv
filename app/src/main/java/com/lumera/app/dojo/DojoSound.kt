@@ -33,11 +33,12 @@ internal object DojoSound {
     private val main = Handler(Looper.getMainLooper())
     private const val TOKEN = "dojo-play"
     @Volatile private var loaded = false
-    private var loader: Thread? = null
+    @Volatile private var loader: Thread? = null
 
     /** Decodes the sounds once (on their own thread: a second or two) and starts the mixer. */
     fun init(context: Context) {
         val assets = context.applicationContext.assets
+        main.removeCallbacks(forgetting)
         if (!loaded && loader == null) {
             loader = Thread({
                 fun load(path: String): DojoMixer.Clip? = runCatching { assets.openFd(path).use { DojoMixer.decode(it) } }
@@ -60,10 +61,27 @@ internal object DojoSound {
         DojoMixer.ceiling = 10f.pow(com.lumera.app.jam.Jam.ceilingNow / 20f)
     }
 
-    /** The mixer stops (the Dojo left); the decoded sounds stay for the next time. */
+    /** The mixer stops (the Dojo left); the decoded sounds stay a while, for coming straight back. */
     fun release() {
         main.removeCallbacksAndMessages(TOKEN)
         DojoMixer.stop()
+        main.removeCallbacks(forgetting)
+        main.postDelayed(forgetting, 3 * 60_000L)
+    }
+
+    private val forgetting = Runnable { forget() }
+
+    /** The decoded sounds go (44 clips, some 20 MB in a process that lives as long as the box is on). */
+    fun forget() {
+        main.removeCallbacks(forgetting)
+        // (still decoding: asked again once it is through)
+        if (loader != null) { main.postDelayed(forgetting, 5_000L); return }
+        if (!loaded) return
+        loaded = false
+        fx.clear()
+        bass.clear()
+        piano.clear()
+        Log.i("DojoSound", "sounds let go")
     }
 
     fun play(f: Fx, gain: Float = 1f, rate: Float = 1f) {

@@ -1274,6 +1274,25 @@ class YouTubeActivity : ComponentActivity() {
         pageJob = lifecycleScope.launch { block(was) }
     }
 
+    /** What is on its way into the queue: each waits for the one before, none takes another's place. */
+    private var queueJob: kotlinx.coroutines.Job? = null
+    private val queuing = HashSet<String>()
+
+    /**
+     * Neon Tokyo OS: [what]'s songs into the queue, after what was asked in before it. Two albums
+     * added one after the other shared [pageAsk]'s one place: the second ask ended the first, and
+     * only the last album was in the queue (the speed critic, round 23).
+     */
+    private fun queueAsk(what: String, block: suspend kotlinx.coroutines.CoroutineScope.(Asked) -> Unit): kotlinx.coroutines.Job? {
+        if (!queuing.add(what)) return null
+        val before = queueJob
+        val was = Asked()
+        return lifecycleScope.launch { before?.join(); block(was) }.also { job ->
+            queueJob = job
+            job.invokeOnCompletion { runOnUiThread { queuing.remove(what) } }
+        }
+    }
+
     /**
      * Neon Tokyo OS: a YouTube Music album's, playlist's or artist's songs played, mixed, queued or
      * made a radio from its card's menu, as its page's own buttons would, without opening the page.
@@ -1281,7 +1300,8 @@ class YouTubeActivity : ComponentActivity() {
     private fun playPageFromCard(video: YtVideo, action: com.lumera.app.youtube.ui.CardAction) {
         // (what was pressed says it is on its way: [YtTopResult])
         com.lumera.app.youtube.ui.YtCardMenu.working.value = video.id
-        pageAsk("$action ${video.id}") { was ->
+        val plays = action != com.lumera.app.youtube.ui.CardAction.PagePlayNext && action != com.lumera.app.youtube.ui.CardAction.PageAddToQueue
+        val work: suspend kotlinx.coroutines.CoroutineScope.(Asked) -> Unit = pageAsk@{ was ->
             // (its page as it was read ahead, when it was rested on)
             val page = (YtPagesKept.musicPage(video.id)?.takeIf { YtPagesKept.fresh(it, back = false, list = video.id.startsWith("VL")) }?.page as? YtMusicApi.MusicPage)
                 ?: runCatching { YtPagesKept.read(video.id) }.getOrNull()
@@ -1293,7 +1313,6 @@ class YouTubeActivity : ComponentActivity() {
                 return@pageAsk
             }
             // (what only joins the queue does so whatever plays by now)
-            val plays = action != com.lumera.app.youtube.ui.CardAction.PagePlayNext && action != com.lumera.app.youtube.ui.CardAction.PageAddToQueue
             if (plays && !was.still()) {
                 android.util.Log.i("NeonYouTube", "card menu: $action ${video.id} came after another pick, left")
                 return@pageAsk
@@ -1369,7 +1388,8 @@ class YouTubeActivity : ComponentActivity() {
                 }
             }
         }
-        pageJob?.invokeOnCompletion { com.lumera.app.youtube.ui.YtCardMenu.working.compareAndSet(video.id, null) }
+        val job = if (plays) { pageAsk("$action ${video.id}", work); pageJob } else queueAsk("$action ${video.id}", work)
+        job?.invokeOnCompletion { com.lumera.app.youtube.ui.YtCardMenu.working.compareAndSet(video.id, null) }
     }
 
     private fun closeAddSheet() {

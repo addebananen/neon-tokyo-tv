@@ -298,8 +298,6 @@ internal object JamSongHud {
         val w = OverlayWindow(service, OverlayWindow.TOP_LEFT, exitMs = 220L, align = Alignment.TopStart) { shown -> HudCard(shown) }
         if (w.show()) {
             window = w
-            // (the tuner runs while it shows: a note of the chord played lights its places)
-            Jam.watching++
             Log.i(TAG, "shown")
         }
     }
@@ -308,7 +306,6 @@ internal object JamSongHud {
         val w = window ?: return
         window = null
         w.hide()
-        Jam.watching = (Jam.watching - 1).coerceAtLeast(0)
         Log.i(TAG, "hidden")
     }
 }
@@ -326,6 +323,13 @@ private fun HudCard(shown: Boolean) {
     )
     val away = JamSongHud.covered || (JamSongHud.browsing && !JamSongHud.overPages)
     val aside by animateFloatAsState(if (away) 1f else 0f, tween(if (away) 160 else 320), label = "SongHudAside")
+    // (the tuner runs while it is seen, a note of the chord played lights its places; faded aside,
+    // over an evening in YouTube's pages, it searched for a pitch 30 times a second for no one)
+    val seen = shown && !away
+    androidx.compose.runtime.DisposableEffect(seen) {
+        if (seen) Jam.watching++
+        onDispose { if (seen) Jam.watching = (Jam.watching - 1).coerceAtLeast(0) }
+    }
     val guitar = Jam.guitar
     val accent = accentOf(guitar)
     val chord = JamSong.chord ?: JamSong.held

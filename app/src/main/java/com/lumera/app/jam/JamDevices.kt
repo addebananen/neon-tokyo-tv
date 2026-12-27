@@ -31,6 +31,27 @@ internal enum class OutKind(val label: String) {
     val tooSlow: Boolean get() = this == Bluetooth
 }
 
+/**
+ * Which of the USB inputs is the instrument's. To Android everything with a microphone is the
+ * same: a DualSense on its cable, a webcam, a voice remote's dongle and a Scarlett. Picking the
+ * first of them put a game pad's microphone through the bass amp, live, the moment it was plugged in.
+ */
+internal object JamPick {
+    /** A USB input as [JamDevices] sees it: [out] the card has a way out too, the rest what else the same USB device is. */
+    data class In(val name: String, val out: Boolean, val camera: Boolean = false, val pad: Boolean = false, val keys: Boolean = false)
+
+    private val INSTRUMENT = Regex("guitar|bass|rocksmith|irig|scarlett|focusrite|line ?6|instrument|jamman|hi-?z", RegexOption.IGNORE_CASE)
+
+    /** May be an instrument's way in: not a game pad's, a camera's or (keys, and no way out) a voice remote's. */
+    fun may(d: In): Boolean = !d.camera && !d.pad && !(d.keys && !d.out)
+
+    /** Surely one, to play by itself when plugged in: a sound card with a way out, or a cable that says so. */
+    fun sure(d: In): Boolean = may(d) && (d.out || INSTRUMENT.containsMatchIn(d.name))
+
+    /** The one to play, or null: a sure one before a maybe, in the order they were plugged in. */
+    fun <T> of(all: List<Pair<T, In>>): Pair<T, In>? = all.firstOrNull { sure(it.second) } ?: all.firstOrNull { may(it.second) }
+}
+
 internal object JamDevices {
     private val CARD_IN = setOf(AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_ACCESSORY)
     private val WIRED_IN = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_LINE_ANALOG)
@@ -49,11 +70,48 @@ internal object JamDevices {
         }
     }
 
-    /** The cable's way in, if one is plugged: a USB card or adapter first, a wired jack after. */
-    fun input(context: Context): AudioDeviceInfo? {
+    /** The cable's way in, if one is plugged: a USB card or adapter first ([JamPick]), a wired jack after. */
+    fun input(context: Context): AudioDeviceInfo? = pick(context)?.first
+
+    /** What is plugged in is an instrument's way in for sure (it may play by itself). */
+    fun surelyInstrument(context: Context): Boolean = pick(context)?.second?.let { JamPick.sure(it) } ?: false
+
+    private fun pick(context: Context): Pair<AudioDeviceInfo, JamPick.In>? {
         val ins = runCatching { audio(context).getDevices(AudioManager.GET_DEVICES_INPUTS).toList() }.getOrDefault(emptyList())
-        return ins.firstOrNull { it.type in CARD_IN } ?: ins.firstOrNull { it.type in WIRED_IN }
+        val usb = ins.filter { it.type in CARD_IN }
+        return (if (usb.isEmpty()) null else JamPick.of(describe(context, usb)))
+            ?: ins.firstOrNull { it.type in WIRED_IN }?.let { it to JamPick.In(nameOf(it), out = true) }
     }
+
+    /** The USB inputs with what else each one's device is, as the USB bus and the input devices know it. */
+    private fun describe(context: Context, ins: List<AudioDeviceInfo>): List<Pair<AudioDeviceInfo, JamPick.In>> {
+        val outs = runCatching { audio(context).getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.type in CARD_IN } }.getOrDefault(emptyList())
+        val bus = runCatching { context.getSystemService(android.hardware.usb.UsbManager::class.java).deviceList.values.toList() }.getOrDefault(emptyList())
+        val keys = runCatching { android.view.InputDevice.getDeviceIds().toList().mapNotNull { android.view.InputDevice.getDevice(it) } }.getOrDefault(emptyList())
+        return ins.map { d ->
+            val name = d.productName?.toString()?.trim().orEmpty()
+            // (the same card shows the same address, or at least the same name, both ways)
+            val out = outs.any { (card(d).isNotEmpty() && card(it) == card(d)) || (name.isNotEmpty() && it.productName?.toString()?.trim() == name) }
+            // (Android puts "USB-Audio - " before the name the device gives itself)
+            val usb = bus.firstOrNull { u -> u.productName?.trim()?.let { it.isNotEmpty() && name.contains(it, true) } == true }
+            val same = keys.filter { k ->
+                if (usb != null) k.vendorId == usb.vendorId && k.productId == usb.productId
+                else name.isNotEmpty() && k.name.contains(name.substringAfter("USB-Audio - "), true)
+            }
+            d to JamPick.In(
+                name, out,
+                camera = usb != null && (0 until usb.interfaceCount).any { usb.getInterface(it).interfaceClass == android.hardware.usb.UsbConstants.USB_CLASS_VIDEO },
+                pad = usb?.vendorId in PAD_MAKERS || same.any { it.supportsSource(android.view.InputDevice.SOURCE_GAMEPAD) || it.supportsSource(android.view.InputDevice.SOURCE_JOYSTICK) },
+                keys = same.isNotEmpty(),
+            )
+        }
+    }
+
+    /** Sony, Microsoft, Nintendo, 8BitDo: known as pads before Android has their buttons ready. */
+    private val PAD_MAKERS = setOf(0x054C, 0x045E, 0x057E, 0x2DC8)
+
+    /** Which sound card it is, of "card=1;device=0;" ("" when Android doesn't say). */
+    private fun card(d: AudioDeviceInfo): String = if (android.os.Build.VERSION.SDK_INT >= 28) d.address.substringBefore(";") else ""
 
     /** The output that belongs to the same USB card as [input] (its headphone or line out). */
     private fun cardOutput(context: Context, input: AudioDeviceInfo?): AudioDeviceInfo? {

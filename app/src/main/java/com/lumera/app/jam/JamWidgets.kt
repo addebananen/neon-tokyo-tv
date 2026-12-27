@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.control.CcExtra
@@ -180,8 +181,14 @@ private fun TodayCard(modifier: Modifier) {
     ) { focused ->
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val live = Jam.live
-            val level = ((Jam.meters.outRmsDb + 48f) / 40f).coerceIn(0f, 1f)
-            val ring by animateFloatAsState(if (live) level else 0f, spring(stiffness = 900f), label = "JamCardRing")
+            // (the level read beside the drawing, never in the card's body: eight readings a
+            // second built the whole card again each time, with the bass only plugged in)
+            val ring = remember { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(live) {
+                if (!live) { ring.animateTo(0f, spring(stiffness = 900f)); return@LaunchedEffect }
+                androidx.compose.runtime.snapshotFlow { ((Jam.meters.outRmsDb + 48f) / 40f).coerceIn(0f, 1f) }
+                    .collectLatest { ring.animateTo(it, spring(stiffness = 900f)) }
+            }
             Box(
                 Modifier.size(58.dp).drawBehind {
                     drawCircle(accent.copy(alpha = 0.16f))
@@ -190,7 +197,7 @@ private fun TodayCard(modifier: Modifier) {
                     if (live) {
                         val w = 3f * density
                         drawCircle(accent.copy(alpha = 0.2f), size.minDimension / 2f - w / 2f, style = Stroke(w))
-                        drawArc(accent, -90f, 360f * ring, false, androidx.compose.ui.geometry.Offset(w / 2f, w / 2f), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        drawArc(accent, -90f, 360f * ring.value, false, androidx.compose.ui.geometry.Offset(w / 2f, w / 2f), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                     }
                 },
                 contentAlignment = Alignment.Center
@@ -206,7 +213,7 @@ private fun TodayCard(modifier: Modifier) {
                     // (with no song the mode is the large word under it: the row says Live and the
                     // delay, never the mode twice)
                     LiveRow(
-                        level, accent, title = if (Jam.guitar) "Guitar" else "Bass",
+                        title = if (Jam.guitar) "Guitar" else "Bass",
                         words = if (chord == null) listOfNotNull("Live", Jam.latencyMs?.let { "${it.roundToInt()} ms" }).joinToString(" · ") else null
                     )
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -248,7 +255,7 @@ private fun TodayCard(modifier: Modifier) {
  * a green dot, "Live · Warm", and the level as a thin bar after it.
  */
 @Composable
-private fun LiveRow(level: Float, accent: Color, title: String? = null, words: String? = null) {
+private fun LiveRow(title: String? = null, words: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // (the card's title kept where the chord takes the card: Bass or Guitar, then its state)
         if (title != null) { CardWords(title, 11.sp, bold = true); Spacer(Modifier.width(7.dp)) }

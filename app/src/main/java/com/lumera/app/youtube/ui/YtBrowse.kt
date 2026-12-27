@@ -1378,7 +1378,7 @@ private fun PlayingCover(now: com.lumera.app.youtube.YtNowPlaying, onClick: () -
             val long = player?.duration ?: 0L
             done = if (player != null && long > 0L) (player.currentPosition.toFloat() / long).coerceIn(0f, 1f) else 0f
             playing = com.lumera.app.youtube.YtPlayback.isPlaying()
-            delay(1_000)
+            com.lumera.app.youtube.delayInFront(1_000)
         }
     }
     Row(

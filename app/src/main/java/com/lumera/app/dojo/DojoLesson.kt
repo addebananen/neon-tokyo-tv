@@ -44,7 +44,14 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
     abstract fun start()
     abstract fun tick(onsets: List<Onset>, notes: List<Heard>)
     open fun key(code: Int): Boolean = false
-    open fun stop() {}
+    /**
+     * Left for good. Its page is still on the screen while it fades out, and its loop with it:
+     * a tick more there started the click again, and it ticked on through the speakers in every
+     * app until the bass was stopped.
+     */
+    @Volatile var stopped = false
+        private set
+    open fun stop() { stopped = true }
 
     protected fun judged(j: Judge) {
         judge = j
@@ -294,7 +301,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         return false
     }
 
-    override fun stop() { DojoSound.stop(); if (demo) Jam.testClear() }
+    override fun stop() { super.stop(); DojoSound.stop(); if (demo) Jam.testClear() }
 }
 
 /**
@@ -328,6 +335,9 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
 
     /** The lesson can't start: the engine isn't playing (the screen says why). */
     var waiting by mutableStateOf(false)
+        private set
+    /** The sound card went part way through (a cable pulled): the groove is played anew once it is back. */
+    var lost by mutableStateOf(false)
         private set
     private val leak = ClickLeak()
     /** The sound card's adapter leaks the click into its input (left out; the screen says so). */
@@ -408,6 +418,11 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
     }
 
     override fun tick(onsets: List<Onset>, notes: List<Heard>) {
+        if (stopped) return
+        // (the engine stopped under it: the click's clock stands still, and so did the lane, with
+        // no word of why)
+        if (started && !Jam.live) { lost = true; waiting = true; return }
+        if (lost) return
         val b = DojoClick.beatNow()
         if (b == null) {
             // no click yet: the engine isn't playing (no card, a card still starting, a failure).
@@ -496,7 +511,7 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
         }
     }
 
-    override fun stop() { DojoClick.stop(); if (demo) Jam.testClear() }
+    override fun stop() { super.stop(); DojoClick.stop(); if (demo) Jam.testClear() }
 }
 
 /**

@@ -171,12 +171,43 @@ internal object Jam {
         JamDevices.watch(c) { added ->
             // (the callback first lists what is already there: not a plug)
             if (first) { first = false; return@watch }
-            onDevices(added)
+            // (a moment for what else was plugged in with it: a voice remote's dongle has its keys
+            // a little after its microphone, and is known by them)
+            main.removeCallbacks(cameIn)
+            if (added) main.postDelayed(cameIn, 600L) else onDevices(false)
         }
         main.postDelayed({ first = false }, 1_500L)
         JamDebug.register(c)
+        watchScreen(c)
         JamSong.init(c, handle)
         JamWidgets.publish()
+    }
+
+    /** The bass stopped with the TV: it starts again with it (the card still plugged in). */
+    private var backWithScreen = false
+    private val screenBack = Runnable {
+        val c = app ?: return@Runnable
+        if (!backWithScreen) return@Runnable
+        backWithScreen = false
+        if (cardIn && !live) start(c, "the TV is on again")
+    }
+
+    /**
+     * The TV off ends the playing (the card, the amp and the microphone service ran all night,
+     * hum and all); on again it comes back, once the sound's way out has woken too.
+     */
+    private fun watchScreen(c: Context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: android.content.Intent) {
+                main.removeCallbacks(screenBack)
+                if (intent.action == android.content.Intent.ACTION_SCREEN_OFF) {
+                    if (live && !simulated || starting) { backWithScreen = true; stop("the TV went off") }
+                } else if (backWithScreen) main.postDelayed(screenBack, 1_500L)
+            }
+        }
+        runCatching {
+            c.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF).apply { addAction(android.content.Intent.ACTION_SCREEN_ON) }, null, main)
+        }.onFailure { Log.w(TAG, "screen", it) }
     }
 
     /** Runs [block] on the engine's own thread (heavy reads off the main thread). */
@@ -186,6 +217,8 @@ internal object Jam {
 
     /** A card's stream is being opened (on the engine's thread); each open has its token. */
     private var starting = false
+    /** The opening is on the engine's thread now ([starting] is also the wait for the service). */
+    private var opening = false
     private var startToken = 0
     /** A lost stream is being opened again (the service and the "Live" stay). */
     private var recovering = false
@@ -208,6 +241,7 @@ internal object Jam {
             JamAllowActivity.ask(c)
             return
         }
+        backWithScreen = false
         val r = JamDevices.route(c, outPick)
         route = r
         if (r.input == null) {
@@ -215,6 +249,8 @@ internal object Jam {
             return
         }
         Log.i(TAG, "start ($why): ${r.inName} -> ${r.outName}")
+        // (never into a click left on by whoever played before)
+        set(JamP.METRO_ON, 0f)
         // (until the service has opened it: a second start, a second plug event, waits)
         starting = true
         JamService.start(c)
@@ -222,7 +258,8 @@ internal object Jam {
 
     /**
      * Called by [JamService] once it is in the foreground: opens the card (on the engine's own
-     * thread), then [done] on the main thread with whether it plays.
+     * thread), then [done] on the main thread with whether it plays. An opening that a stop or a
+     * newer opening overtook never answers: its "no" would stop the one that took its place.
      */
     internal fun engineUp(done: (Boolean) -> Unit = {}) {
         val c = app ?: return done(false)
@@ -235,6 +272,7 @@ internal object Jam {
         // (a stop while it opens wins: the stream it opened is closed again)
         val token = ++startToken
         starting = true
+        opening = true
         work.execute {
             val code = JamNative.nativeStart(h, r.input?.id ?: 0, r.output?.id ?: 0, 48_000, true)
             val err = if (code != 0) JamNative.nativeLastError(h) else null
@@ -246,20 +284,23 @@ internal object Jam {
                     // (that one closed this stream itself: nothing to do)
                     Log.i(TAG, "stopped while it started")
                     if (code == 0 && !starting) work.execute { JamNative.nativeStop(h) }
-                    done(false)
                     return@post
                 }
                 starting = false
+                opening = false
                 recovering = false
                 if (code != 0) {
                     Log.w(TAG, "the card didn't start: $err")
                     problem = JamProblem.Failed
                     JamWidgets.publish()
+                    // (nothing plays: no microphone service left in the front for it)
+                    if (!live) JamService.stop(c)
                     done(false)
                     return@post
                 }
                 live = true
                 simulated = false
+                playedAt = SystemClock.uptimeMillis()
                 // the card's own inputs (a shared stream always opens two, even on a mono adapter)
                 val hw = r.input?.channelCounts?.maxOrNull() ?: 0
                 inputs = if (hw >= 2 || (hw == 0 && info[1] >= 2 && r.input?.productName?.toString()?.contains("2i2", true) == true)) 2 else if (hw == 0) info[1].coerceIn(1, 2) else 1
@@ -279,6 +320,10 @@ internal object Jam {
     /** The service could not come to the front (Android can refuse a microphone service): said. */
     internal fun serviceFailed() {
         starting = false
+        opening = false
+        // (an older stream still open with nothing to play it for)
+        val h = handle
+        if (!live) work.execute { JamNative.nativeStop(h) }
         problem = JamProblem.Failed
         JamWidgets.banner("Bass couldn’t start", "Open Bass in Control Center to start it")
         JamWidgets.publish()
@@ -313,6 +358,7 @@ internal object Jam {
         Log.i(TAG, "stop ($why)")
         startToken++
         starting = false
+        opening = false
         recovering = false
         val h = handle
         // (the engine fades out over a few ms before the stream ends: no step, no pop)
@@ -330,15 +376,20 @@ internal object Jam {
         JamWidgets.publish()
     }
 
+    private val cameIn = Runnable { onDevices(true) }
+
     private fun onDevices(added: Boolean) {
         val c = app ?: return
         val had = cardIn
         cardIn = JamDevices.input(c) != null
         if (added && cardIn && !had) {
-            Log.i(TAG, "a sound card came")
-            if (prefs()?.getBoolean("auto", true) != false && (!live || simulated)) start(c, "plugged in")
+            // (a USB microphone with no way out may be anything: offered, never live by itself)
+            val sure = JamDevices.surelyInstrument(c)
+            Log.i(TAG, "a sound card came${if (sure) "" else ", maybe a plain microphone"}")
+            if (auto && sure && (!live || simulated)) start(c, "plugged in")
             else JamWidgets.banner("Sound card connected", "Open Bass in Control Center to play")
         }
+        if (!cardIn) backWithScreen = false
         if (!added && !cardIn && live && !simulated) {
             stop("unplugged")
             problem = JamProblem.Unplugged
@@ -350,6 +401,14 @@ internal object Jam {
     }
 
     // ---------------------------------------------------------------- modes and settings
+
+    /** Plays by itself when a sound card is plugged in (the panel's Output page turns it off). */
+    val auto: Boolean get() { version; return prefs()?.getBoolean("auto", true) != false }
+
+    fun pickAuto(on: Boolean) {
+        prefs()?.edit()?.putBoolean("auto", on)?.apply()
+        version++
+    }
 
     fun pickInstrument(g: Boolean) {
         if (g == guitar) return
@@ -528,10 +587,14 @@ internal object Jam {
     )
 
     fun pickOutput(context: Context, k: OutKind) {
+        // (OK pressed twice on the one it plays on already: nothing to open again)
+        if (outPick == k && (live || starting) && !simulated && route?.outKind == k) return
         outPick = k
         prefs()?.edit()?.putString("out", k.name)?.apply()
         // (a new output means a new stream: the sound fades and comes back on the new one)
-        if (live && !simulated) {
+        // (picked while the first stream still opens: that one is overtaken, this one plays; still
+        // waiting for the service, it opens on the new one by itself)
+        if ((live || opening) && !simulated) {
             val h = handle
             work.execute { JamNative.nativeStop(h) }
             route = JamDevices.route(context, k)
@@ -657,6 +720,13 @@ internal object Jam {
     private var polling = false
     /** The panel or the practice app is watching: the meters run at 30 a second, otherwise 8. */
     @Volatile var watching = 0
+    /** When a note was last heard (or the playing began), and how many there were. */
+    private var playedAt = 0L
+    private var seenOnsets = -1L
+    private const val REST_AFTER_MS = 30 * 60_000L
+
+    /** Someone plays: a note within the last [ms] (Home's quiet clock waits for that, not for a card left in). */
+    fun playedWithin(ms: Long): Boolean = live && (simulated || SystemClock.uptimeMillis() - playedAt < ms)
 
     private fun poll() {
         if (polling) return
@@ -714,6 +784,15 @@ internal object Jam {
         }
         seenClip = clip
         val now = SystemClock.uptimeMillis()
+        // put down and forgotten: half an hour without a note and the card rests (it said how to
+        // play on), instead of an open amp in an empty room
+        val plucks = counters[JamP.C_ONSETS]
+        if (plucks != seenOnsets) { seenOnsets = plucks; playedAt = now }
+        if (!simulated && now - playedAt > REST_AFTER_MS) {
+            stop("no note for half an hour")
+            JamWidgets.banner("${if (guitar) "Guitar" else "Bass"} rests", "No note for half an hour · play again in Control Center", holdMs = 6_000L)
+            return
+        }
         // (the stream's troubles in the log as they grow, at most every 5 s: what a crackle was)
         if (now - loggedAt > 5_000L) {
             val t = longArrayOf(counters[JamP.C_XRUNS], counters[JamP.C_DRIFT], counters[JamP.C_BAD], counters[JamP.C_CLAMPED])

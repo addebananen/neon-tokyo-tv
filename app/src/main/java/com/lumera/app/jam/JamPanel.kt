@@ -400,7 +400,13 @@ internal object JamPanel {
     private fun listOk() {
         when (val l = linesOf(page).getOrNull(line)) {
             is JLine.Pick -> { l.pick(); snd(OsSounds.Kind.Select) }
-            is JLine.Action -> { l.act(); snd(OsSounds.Kind.Select) }
+            is JLine.Action -> {
+                l.act()
+                snd(OsSounds.Kind.Select)
+                // (Reset takes its own line away: the focus on the one now last, never on nothing)
+                val lines = linesOf(page)
+                if (lines.getOrNull(line)?.focusable != true) line = lines.indexOfLast { it.focusable }.coerceAtLeast(0)
+            }
             else -> {}
         }
     }
@@ -483,6 +489,9 @@ internal object JamPanel {
         out += JLine.Head("h-lvl", "Input level")
         out += JLine.Action("autolevel", if (Jam.leveling) "Listening… play your loudest" else "Set it for me", if (Jam.leveling) "5 seconds" else "Play for 5 seconds: the input finds its level") { Jam.autoLevel() }
         out += JLine.Slider("ingain", "Input", { Jam.inGainDb }, -12f, 24f, 1f, { signed(it.roundToInt().toFloat(), "dB") }, { Jam.setInGain(it) }, 0f)
+        out += JLine.Head("h-auto", "When a sound card is plugged in")
+        out += JLine.Pick("auto-1", "Play at once", null, { Jam.auto }) { Jam.pickAuto(true) }
+        out += JLine.Pick("auto-0", "Wait for me", "Press play here or in Control Center", { !Jam.auto }) { Jam.pickAuto(false) }
         return out
     }
 }

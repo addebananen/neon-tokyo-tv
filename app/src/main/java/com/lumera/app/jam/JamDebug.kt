@@ -50,6 +50,8 @@ internal object JamDebug {
             "panel" -> JamPanel.open(c)
             "close" -> JamPanel.close()
         }
+        // whether the engine's click is on, for the test that a groove left is silent
+        if (intent.getStringExtra("ask") == "click") Log.i("JamDebug", "click ${if (Jam.on(JamP.METRO_ON)) "on" else "off"}")
         intent.getStringExtra("page")?.let { p ->
             val page = when (p) { "amp" -> JamPage.Amp; "output" -> JamPage.Output; else -> JamPage.Main }
             JamPanel.show(page, intent.getIntExtra("focus", if (page == JamPage.Main) JamRow.Modes.ordinal else 0))

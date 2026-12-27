@@ -639,7 +639,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             // through the overlay service, and Home never hears those keys)
             // (nor while the bass plays: hands on strings press no keys, and the quiet clock came
             // up over Home with the bass live, run 445)
-            if (!homeView.hasWindowFocus() || com.lumera.app.jam.JamPanel.isOpen || com.lumera.app.jam.Jam.live) {
+            if (!homeView.hasWindowFocus() || com.lumera.app.jam.JamPanel.isOpen || com.lumera.app.jam.Jam.playedWithin(5 * 60_000L)) {
                 HomeAmbient.lastKey = android.os.SystemClock.uptimeMillis()
                 continue
             }

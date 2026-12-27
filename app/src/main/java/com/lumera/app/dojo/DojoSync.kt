@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -79,8 +80,12 @@ internal class DojoSync(val demo: Boolean) {
         DojoClick.start(bpm, -6f)
     }
 
+    /** Left part way ([Lesson.stopped]: its page fades out with its loop still going). */
+    @Volatile var stopped = false
+        private set
+
     fun tick(onsets: List<Onset>) {
-        if (doneAt > 0L) return
+        if (doneAt > 0L || stopped) return
         val b = DojoClick.beatNow()
         if (b == null) {
             val now = SystemClock.uptimeMillis()
@@ -142,7 +147,10 @@ internal class DojoSync(val demo: Boolean) {
         }
     }
 
-    fun stop() = DojoClick.stop()
+    fun stop() {
+        stopped = true
+        DojoClick.stop()
+    }
 
     companion object {
         private fun outNow(): OutKind = Jam.route?.outKind ?: Jam.outPick ?: OutKind.Card
@@ -184,33 +192,33 @@ internal fun SyncScreen(t: DojoSync) {
                 }
             }
             Spacer(Modifier.height(18.dp))
-            val b = t.beatNow
+            // (the beat as whole numbers here, its fraction read where it is drawn: the page was
+            // built again sixty times a second for as long as the test ran)
+            val beat by remember(t) { derivedStateOf { if (t.beatNow < 0f) -1 else t.beatNow.toInt() } }
             // the middle: the count-in, the beat ringing, then what was measured
             Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
                 when {
                     t.doneAt > 0L -> SyncResult(t, accent, now)
-                    t.waiting && b < 0f -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    t.waiting && beat < 0 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         val p = Jam.problem
                         Say(p?.title ?: "Waiting for the bass…", 30.sp, font = Display, color = Amber)
                         Spacer(Modifier.height(6.dp))
                         Say(p?.detail ?: "Plug the sound card in, or start Bass in Control Center", 15.sp, color = Soft)
                     }
-                    b < 0f -> Say("Ready…", 40.sp, font = Display, color = Soft)
-                    b < 4f -> {
-                        val pulse = 1f - (b - b.toInt())
+                    beat < 0 -> Say("Ready…", 40.sp, font = Display, color = Soft)
+                    beat < 4 -> {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.graphicsLayer { val s = 1f + 0.35f * pulse * pulse; scaleX = s; scaleY = s }) {
-                                Say("${4 - b.toInt()}", 76.sp, font = Display, glow = accent)
+                            Box(Modifier.graphicsLayer { val pulse = beatLeft(t.beatNow); val s = 1f + 0.35f * pulse * pulse; scaleX = s; scaleY = s }) {
+                                Say("${4 - beat}", 76.sp, font = Display, glow = accent)
                             }
                             Say("Listen to the click", 15.sp, color = Soft, font = Heavy)
                         }
                     }
                     else -> {
                         // a ring flashing with each click, the beat's number in it
-                        val frac = 1f - (b - b.toInt())
-                        val beat = (b.toInt() - 4).coerceIn(0, t.beats - 1)
                         Box(
                             Modifier.size(150.dp).drawBehind {
+                                val frac = beatLeft(t.beatNow)
                                 val r = size.minDimension * 0.42f
                                 drawCircle(accent.copy(alpha = 0.08f + 0.22f * frac * frac), r * (1f + 0.12f * frac))
                                 drawCircle(lerpTo(accent, frac), r, style = Stroke((2f + 4f * frac).dp.toPx()))
@@ -218,7 +226,7 @@ internal fun SyncScreen(t: DojoSync) {
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Say("${beat + 1}", 56.sp, font = Display, glow = accent)
+                                Say("${(beat - 4).coerceIn(0, t.beats - 1) + 1}", 56.sp, font = Display, glow = accent)
                                 Say("of ${t.beats}", 13.sp, color = Soft, font = Heavy)
                             }
                         }
@@ -230,7 +238,7 @@ internal fun SyncScreen(t: DojoSync) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (i in 0 until t.beats) {
                     val e = t.errs[i]
-                    val on = t.doneAt == 0L && b >= 4f && (b.toInt() - 4) == i
+                    val on = t.doneAt == 0L && beat - 4 == i
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(40.dp).drawBehind {
                             val r = size.minDimension / 2f

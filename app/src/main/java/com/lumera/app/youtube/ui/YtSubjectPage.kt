@@ -39,6 +39,7 @@ import com.lumera.app.youtube.YtScreen
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -55,6 +56,8 @@ private object SubjectShelves {
         kept[key] = System.currentTimeMillis() to rows
         while (kept.size > 12) kept.remove(kept.keys.first())
     }
+    /** More of a row, into what is kept: as old as it was. */
+    fun grow(key: String, change: (List<YtRow>) -> List<YtRow>) { kept[key]?.let { (at, rows) -> kept[key] = at to change(rows) } }
 }
 
 /** What YouTube has for [query]; an empty row when it has none, null when it didn't answer. */
@@ -177,11 +180,22 @@ internal fun YtSubjectScreen(model: YtModel, screen: YtScreen.SubjectPage, open:
                                     onFocused = { v -> model.focused.value = v; if (v.id != rows.firstOrNull()?.items?.firstOrNull()?.id) walked = true },
                                     onNeedMore = { r ->
                                         val at = r.raw?.nextPageKey
+                                        val from = "${screen.name}|$shown"
                                         if (at != null && growing.add(at)) scope.launch {
-                                            val more = runCatching { YtEngine.more(r) }.getOrNull()
-                                            if (more != null) rows = rows.map { x -> if (x.raw?.nextPageKey == at) x.grownBy(onSubject(more)) else x }
-                                            else delay(5_000)
-                                            growing.remove(at)
+                                            // (the page left while it was on its way: the key let go of
+                                            // too, or the shelf never grew again; and what came kept with
+                                            // the rest, for Back to land on the card opened far along it)
+                                            try {
+                                                val more = runCatching { YtEngine.more(r) }.getOrNull()
+                                                ensureActive()
+                                                if (more != null) {
+                                                    val grown = { all: List<YtRow> -> all.map { x -> if (x.raw?.nextPageKey == at) x.grownBy(onSubject(more)) else x } }
+                                                    rows = grown(rows)
+                                                    SubjectShelves.grow(from, grown)
+                                                } else delay(5_000)
+                                            } finally {
+                                                growing.remove(at)
+                                            }
                                         }
                                     },
                                     firstRequester = if (row === rows.first()) first else null
