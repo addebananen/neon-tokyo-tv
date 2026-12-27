@@ -411,7 +411,18 @@ private fun BoxScope.DialFace(time: String, date: String, line: String?, layer: 
 
 @Composable
 private fun BoxScope.ClassicFace(time: String, date: String, line: String?, layer: GraphicsLayerScope.() -> Unit) {
-    Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer).then(calmsMotes())) {
+    Column(
+        Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = LINE_FOOT).graphicsLayer(layer).then(calmsMotes())
+            // (a soft pool of night under the figures and their lines, as the stacked face has: round
+            // t8 read Classic's digits at about 3.5:1 where the sea is mid-blue)
+            .drawBehind {
+                val c = Offset(size.width * 0.4f, size.height * 0.5f)
+                val r = size.width * 0.85f
+                scale(1f, (size.height * 0.95f) / r, c) {
+                    drawCircle(Brush.radialGradient(0f to Night.copy(alpha = 0.34f), 0.55f to Night.copy(alpha = 0.18f), 1f to Color.Transparent, center = c, radius = r), r, c)
+                }
+            }
+    ) {
         BasicText(time, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 76.sp, letterSpacing = (-1.5).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 28f)))
         BasicText(
             date.uppercase(),
@@ -428,7 +439,8 @@ private fun DayLine(line: String, modifier: Modifier, align: TextAlign = TextAli
     BasicText(
         line,
         // (brighter, on a closer shadow: round 23 found it weak over the bright looks)
-        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = size.sp, letterSpacing = 0.5.sp, color = Color.White.copy(alpha = 0.74f), shadow = Shadow(Night.copy(alpha = 0.9f), blurRadius = 8f), textAlign = align),
+        // (and a step brighter and larger again, round t8: about 16 px grey on the sea)
+        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (size + 1f).sp, letterSpacing = 0.5.sp, color = Color.White.copy(alpha = 0.84f), shadow = Shadow(Night.copy(alpha = 0.9f), blurRadius = 8f), textAlign = align),
         modifier = modifier
     )
 }
@@ -475,7 +487,8 @@ private fun BoxScope.NeonFace(time: String, date: String, line: String?, layer: 
             buildAnnotatedString {
                 append(date.uppercase())
                 append("  ·  ")
-                withStyle(SpanStyle(fontFamily = NeonJp, letterSpacing = 1.sp, color = Color(0xFFFF5FB8))) { append("ネオン東京") }
+                // (lighter pink: round t8 measured the darker one at about 2.5:1 on the sea)
+                withStyle(SpanStyle(fontFamily = NeonJp, letterSpacing = 1.sp, color = Color(0xFFFF9BD0))) { append("ネオン東京") }
             }
         }
         BasicText(

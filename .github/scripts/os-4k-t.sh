@@ -472,7 +472,8 @@ if t_up_to undo; then
   n0=$(t_count OsSettings "undid")
   key DPAD_CENTER
   t_wait OsSettings "undid" "$n0" 10 || echo "::warning::Undo put nothing back"
-  sleep 4
+  # (shot while the undone row still says so: it goes six seconds after)
+  sleep 2.5
   shot settings-main-undone
 else
   echo "::warning::the main list had no Undo row in focus ($(adb logcat -d -s OsSettings:I | grep 'in focus' | tail -n 1))"

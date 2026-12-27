@@ -516,7 +516,9 @@ internal fun OsSettingsSheet(
                         val target = when {
                             w.choosing != null -> rows.indexOfFirst { it.on }
                             // (the main list opens on its first page, past Find and Undo: never one press from undoing)
-                            else -> rows.indexOfFirst { it.key == cameFromRow }.let { if (it < 0) rows.indexOfFirst { r -> r.key != FIND && r.key != "undo" } else it }
+                            // (and a page on its first row that does something, past rows that only tell:
+                            // round 60 found System opening on its version)
+                            else -> rows.indexOfFirst { it.key == cameFromRow }.let { if (it < 0) rows.indexOfFirst { r -> r.key != FIND && r.key != "undo" && r.kind != RowKind.Info }.let { a -> if (a < 0) 0 else a } else it }
                         }.coerceAtLeast(0)
                         // The picture on the left says the row the focus is going to from the start
                         // (round 32: a gear and "Neon Tokyo OS" stood there until the focus arrived)
@@ -677,6 +679,15 @@ private fun rowsOf(
     @Suppress("UNUSED_VARIABLE") val t = tick
     // Forget all phones asks twice: the first OK says what it does, the second does it
     var forgetArmed by remember(page) { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // (an undone Undo row says so for a few seconds, then goes: round t8 found it standing in the
+    // list for good, every row under it 77 px lower; the focus has gone on to the row under it)
+    val undone = OsSetUndo.now()?.undone == true
+    LaunchedEffect(undone) {
+        if (!undone) return@LaunchedEffect
+        kotlinx.coroutines.delay(6_000)
+        if (OsSetUndo.now()?.undone == true) { OsSetUndo.last = null; changed() }
+    }
     val still = OsAccess.reduceMotion
     val contrast = OsAccess.moreContrast
     val gameMode = OsGames.modeNow
@@ -720,6 +731,9 @@ private fun rowsOf(
                 u.undo()
                 OsSetUndo.last = OsSetUndo.Last(u.row, u.was, u.now, u.at, undone = true, undo = {})
                 changed()
+                // (undone, the row only tells: the focus goes on to the row under it, round t7 found
+                // it left on a row OK did nothing on)
+                runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
             }
         }) + OsSetPage.entries.filter { it.parent == null && (com.lumera.app.os.NeonOs.box || it !in OsSetPage.boxOnly) }.map { p ->
             val value = when (p) {
@@ -1228,7 +1242,9 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
                 if (it.isFocused) onFocus()
             },
         shape = ClickableSurfaceDefaults.shape(shape = RowShape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still || info) 1f else 1.025f, pressedScale = if (info) 1f else 0.98f),
+        // (one width for every row in focus, a row that only tells too: round 60 and t7 found its
+        // plate narrower than the rest, the list's edge jumping as the focus passed)
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.025f, pressedScale = if (info) 1f else 0.98f),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent, contentColor = Color.White,
             focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
@@ -1244,7 +1260,16 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
                     // Bare at rest, as Apple's are (a white wash read grey over Home's light);
                     // Increase contrast lays a little night under the words instead
                     if (OsAccess.contrast && lit < 1f) drawRoundRect(Night.copy(alpha = 0.42f * (1f - lit)), cornerRadius = r)
-                    if (lit > 0f) drawRoundRect(Color.White.copy(alpha = (if (info) 0.14f else 0.95f) * lit), cornerRadius = r)
+                    if (lit > 0f) drawRoundRect(Color.White.copy(alpha = (if (info) 0.2f else 0.95f) * lit), cornerRadius = r)
+                    // (a row that only tells: a clear plate with a white rim, the same size as OK's white one)
+                    if (info && lit > 0f) {
+                        val w = 1.dp.toPx()
+                        drawRoundRect(
+                            Color.White.copy(alpha = 0.42f * lit), topLeft = Offset(w / 2, w / 2),
+                            size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), cornerRadius = r,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(w)
+                        )
+                    }
                 }
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically

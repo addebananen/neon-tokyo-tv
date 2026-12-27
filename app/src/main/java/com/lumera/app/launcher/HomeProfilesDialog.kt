@@ -359,9 +359,9 @@ private fun ProfileCard(
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
                             )
                         }
-                        // (the faces not in focus step back to 0.84, not 0.7: round t4 read their initials as
-                        // grey, under 3:1 on Sara's red)
-                        .graphicsLayer { alpha = 0.84f + 0.16f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
+                        // (the faces not in focus step back to 0.92, not 0.7: round t4 read their initials as
+                        // grey, under 3:1 on Sara's red; round t8 still read Sara as dimmed)
+                        .graphicsLayer { alpha = 0.92f + 0.08f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
                     else Modifier
                 ),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
@@ -381,7 +381,7 @@ private fun ProfileCard(
         Spacer(Modifier.height(if (OsPicker) 20.dp else 10.dp))
         BasicText(
             profile.name,
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.66f + 0.34f * osLift) else if (focused || active) look.text else look.dim),
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.85f + 0.15f * osLift) else if (focused || active) look.text else look.dim),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -418,9 +418,10 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
             modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focusedHere = it.hasFocus },
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
-            colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.07f), contentColor = Color.White.copy(alpha = 0.7f), focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))
+            colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.1f), contentColor = Color.White.copy(alpha = 0.88f), focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))
             else ClickableSurfaceDefaults.colors(containerColor = look.text.copy(alpha = 0.06f), focusedContainerColor = look.accent.copy(alpha = 0.18f)),
-            border = if (OsPicker) ClickableSurfaceDefaults.border() else ClickableSurfaceDefaults.border(
+            // (a fine glass rim at rest, so it reads as a place to press, not a greyed one: round t7)
+            border = if (OsPicker) ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)), shape = CircleShape)) else ClickableSurfaceDefaults.border(
                 border = Border(BorderStroke(1.dp, look.text.copy(alpha = 0.25f)), shape = CircleShape),
                 focusedBorder = Border(BorderStroke(2.5.dp, look.accent), shape = CircleShape)
             )
@@ -430,7 +431,7 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
             }
         }
         Spacer(Modifier.height(if (OsPicker) 20.dp else 10.dp))
-        BasicText(if (OsPicker) "Add a profile" else "New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = if (focused) 1f else 0.6f) else look.dim))
+        BasicText(if (OsPicker) "Add a profile" else "New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = if (focused) 1f else 0.7f) else look.dim))
     }
 }
 
