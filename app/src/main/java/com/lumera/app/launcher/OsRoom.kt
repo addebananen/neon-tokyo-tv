@@ -76,7 +76,7 @@ internal enum class RoomAct(
     val lift: Boolean = false
 ) {
     Home, Text(rest = 2.9f), Bold(rest = 2.6f), Contrast(rest = 2.6f), Still(rest = 0f),
-    Looks(0xFFFF7AC0.toInt(), rest = 2.4f), Glass, Icons, Tiles, Undo(rest = 2.6f), Star,
+    Looks(0xFFFF7AC0.toInt(), rest = 2.4f), Glass, Icons(rest = 0.6f), Tiles, Undo(rest = 2.6f), Star,
     Quiet(rest = 3f), Saver(0xFFFF7D73.toInt(), rest = 2f, dark = 0.4f, asleep = true),
     Sleep(rest = 4.4f, dark = 0.9f, asleep = true, hour = 1f), Clocks(rest = 2.2f),
     Banner(rest = 1.2f), People(0xFF3F78F0.toInt(), rest = 0.2f), Greet(0xFF3EF0FF.toInt(), rest = 2.6f),
@@ -84,7 +84,7 @@ internal enum class RoomAct(
     Notes(0xFF7FB8FF.toInt(), rest = 0.9f, sound = true),
     Share(0xFFC77BFF.toInt(), rest = 2.1f, phone = true), Code(0xFFBFD6FF.toInt(), rest = 1f, phone = true),
     Digits(0xFFFF5B6E.toInt(), rest = 2.4f, phone = true), Swipe(0xFFFF9AD0.toInt(), rest = 1.1f, phone = true),
-    Typing(rest = 2.4f, phone = true), Forget(rest = 2.6f, phone = true),
+    Typing(rest = 2.4f, phone = true), Forget(rest = 1.25f, phone = true),
     Pads(0xFF3EF0FF.toInt(), rest = 1.2f, pad = true), Play(0xFFD8478F.toInt(), rest = 1.3f, pad = true),
     Find(rest = 3.4f), Words(rest = 1.9f), Net(rest = 1.4f), Box(0xFF3EF0FF.toInt(), rest = 1.6f, lift = true),
     Update(0xFF3EF0FF.toInt(), rest = 2.4f, lift = true), Store(rest = 1.6f, lift = true),

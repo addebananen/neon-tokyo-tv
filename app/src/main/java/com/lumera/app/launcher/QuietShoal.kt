@@ -74,7 +74,7 @@ internal fun BoxScope.HourSchool(time: String, shown: () -> Float) {
     }
     val now = hour ?: return
     remember { QuietShoal.ready(context) }
-    val school = remember { QuietShoal(210) }
+    val school = remember { QuietShoal(260) }
     val kind = remember(now) { QuietShoal.kindFor(runCatching { roomWallpaper(HomeProfiles.get(context).active()) }.getOrDefault("deepblue")) }
     LaunchedEffect(now) {
         android.util.Log.i("HourShow", "gathers into $now")
@@ -216,7 +216,7 @@ internal class QuietShoal(private val most: Int) {
 
     companion object {
         /** The small school on the room's TV in Settings. */
-        val small by lazy { QuietShoal(74) }
+        val small by lazy { QuietShoal(120) }
 
         /** How much the figure stands at [q]. */
         fun stands(q: Float): Float {
@@ -245,19 +245,20 @@ internal class QuietShoal(private val most: Int) {
             }
         }
 
-        /** One fish, nose to the right, its tail swung [tail]. */
+        /** One fish, nose to the right, its tail swung [tail]: slim and silver, as the film's own are, lit from above. */
         private fun fish(tail: Float): Bitmap {
-            val b = Bitmap.createBitmap(96, 56, Bitmap.Config.ARGB_8888); val c = Pad(b)
+            val b = Bitmap.createBitmap(120, 52, Bitmap.Config.ARGB_8888); val c = Pad(b)
             val body = Path().apply {
-                moveTo(86f, 28f); cubicTo(72f, 13f, 44f, 12f, 24f, 26f + tail * 3f)
-                lineTo(8f, 14f + tail * 7f); quadTo(14f, 28f + tail * 6f, 8f, 42f + tail * 7f); lineTo(24f, 30f + tail * 3f)
-                cubicTo(44f, 44f, 72f, 43f, 86f, 28f); close()
+                moveTo(112f, 26f); cubicTo(94f, 16f, 62f, 14.5f, 27f, 24.5f + tail * 3f)
+                quadTo(16f, 20f + tail * 6f, 7f, 12.5f + tail * 8f); quadTo(14f, 26f + tail * 7f, 7f, 39.5f + tail * 8f); quadTo(16f, 32f + tail * 6f, 27f, 27.5f + tail * 3f)
+                cubicTo(62f, 38.5f, 94f, 36f, 112f, 26f); close()
             }
+            val fin = Path().apply { moveTo(74f, 17f); quadTo(62f, 8f, 50f, 9f); lineTo(56f, 18f); close(); moveTo(72f, 34f); quadTo(62f, 42f, 54f, 42f); lineTo(58f, 34f); close() }
             val q = Paint(Paint.ANTI_ALIAS_FLAG)
-            q.color = 0xFFBFE9FF.toInt(); q.setShadowLayer(7f, 0f, 0f, 0xB03AA8FF.toInt()); c.drawPath(body, q); q.clearShadowLayer()
-            q.shader = LinearGradient(0f, 12f, 0f, 44f, intArrayOf(0xFFFFFFFF.toInt(), 0xFFD3F0FF.toInt(), 0xFF6FB6EE.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-            c.drawPath(body, q); q.shader = null
-            q.color = 0xFF0A1C4A.toInt(); c.drawCircle(74f, 25f, 2.4f, q)
+            q.color = 0xFF7FC4F2.toInt(); q.setShadowLayer(6f, 0f, 0f, 0x9A2F9CFF.toInt()); c.drawPath(body, q); q.clearShadowLayer()
+            q.color = 0xB08CCBF2.toInt(); c.drawPath(fin, q)
+            q.shader = LinearGradient(0f, 14f, 0f, 38f, intArrayOf(0xFFFFFFFF.toInt(), 0xFFDDF3FF.toInt(), 0xFF7DB9E6.toInt(), 0xFF3F7DBE.toInt()), floatArrayOf(0f, 0.38f, 0.66f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(body, q)
             return b
         }
 
