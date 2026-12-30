@@ -2178,7 +2178,8 @@ class YouTubeActivity : ComponentActivity() {
             val bare = YtVideo.bare(id)
             if (!com.lumera.app.os.NeonOs.active) return bare
             val title = intent?.getStringExtra("title")?.takeIf { it.isNotBlank() } ?: return bare
-            return bare.copy(title = title, channel = intent?.getStringExtra("channel").orEmpty())
+            val still = intent?.getStringExtra("thumb")?.takeIf { it.isNotBlank() }
+            return bare.copy(title = title, channel = intent?.getStringExtra("channel").orEmpty()).let { if (still != null) it.copy(thumb = still) else it }
         }
         intent?.getStringExtra(EXTRA_VIDEO)?.let { id ->
             android.util.Log.i("NeonYouTube", "opened with a video: $id")
