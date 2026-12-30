@@ -1,0 +1,15 @@
+12-30 15:56:13.742 I/NeonYouTube( 3327): reminders: none left, the look stops
+12-30 15:58:21.406 I/NeonYouTube( 3520): chunk groups=3 kept=2 items=14
+12-30 15:58:22.011 I/NeonYouTube( 3520): feed rows=9
+12-30 15:58:38.532 I/NeonYouTube( 3520): asking again as another client for E8gmARGvPlI (Sign in to confirm you’re not a bot)
+12-30 15:58:41.030 I/NeonYouTube( 3520): asking again as another client for E8gmARGvPlI (Sign in to confirm you’re not a bot)
+12-30 15:58:43.542 W/NeonYouTube( 3520): problem E8gmARGvPlI: Sign in to confirm you’re not a bot
+12-30 15:58:48.497 I/NeonYouTube( 3520): asking again as another client for E8gmARGvPlI (Sign in to confirm you’re not a bot)
+12-30 15:58:54.915 I/NeonYouTube( 3520): chunk groups=3 kept=2 items=14
+12-30 15:58:56.023 I/NeonYouTube( 3520): music rows=10 (YouTube Music 0)
+12-30 15:59:05.932 I/NeonYouTube( 3520): asking again as another client for aAkMkVFwAoo (Sign in to confirm you’re not a bot)
+12-30 15:59:08.477 I/NeonYouTube( 3520): asking again as another client for aAkMkVFwAoo (Sign in to confirm you’re not a bot)
+12-30 15:59:11.034 W/NeonYouTube( 3520): problem aAkMkVFwAoo: Sign in to confirm you’re not a bot
+12-30 16:01:18.928 I/NeonYouTube( 3520): asking again as another client for aAkMkVFwAoo (Sign in to confirm you’re not a bot)
+12-30 16:01:21.560 I/NeonYouTube( 3520): asking again as another client for aAkMkVFwAoo (Sign in to confirm you’re not a bot)
+12-30 16:01:24.167 W/NeonYouTube( 3520): problem aAkMkVFwAoo: Sign in to confirm you’re not a bot

@@ -1,0 +1,23 @@
+--------- beginning of main
+12-30 16:06:08.190  3559  3559 I PlaneSurface: let go
+12-30 16:06:08.393  3559  3559 I PlaneSurface: let go
+--------- beginning of system
+12-30 16:06:12.390  3559  3559 I PlaneSurface: showing 2131755026
+12-30 16:06:18.994  3559  3559 I PlaneSurface: let go
+12-30 16:06:20.974  3559  3559 I PlaneSurface: let go
+12-30 16:06:21.565  3559  3559 I PlaneSurface: let go
+12-30 16:06:23.344  3559  3559 I PlaneSurface: showing 2131755026
+12-30 16:06:25.672  3559  3559 I PlaneSurface: let go
+12-30 16:06:25.887  3559  3559 I PlaneSurface: let go
+12-30 16:06:30.326  3559  3559 I PlaneSurface: let go
+12-30 16:06:32.284  3559  3559 I PlaneSurface: showing 2131755026
+12-30 16:06:34.787  3559  3559 I PlaneSurface: let go
+12-30 16:06:34.875  3559  3559 I PlaneSurface: let go
+12-30 16:06:36.267  3559  3559 I PlaneSurface: let go
+12-30 16:06:36.718  3559  3559 I PlaneSurface: let go
+12-30 16:06:41.318  3559  3559 I PlaneSurface: showing 2131755026
+12-30 16:06:44.026  3559  3559 I PlaneSurface: let go
+12-30 16:06:44.294  3559  3559 I PlaneSurface: let go
+12-30 16:06:45.875  3559  3559 I PlaneSurface: let go
+12-30 16:06:46.405  3559  3559 I PlaneSurface: let go
+12-30 16:06:47.752  3559  3559 I PlaneSurface: showing 2131755026

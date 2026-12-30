@@ -1,0 +1,9 @@
+big provider: list shown after 7 s
+--------- beginning of main
+--------- beginning of system
+12-30 16:04:22.103  3604  4587 I LiveTv  : 40000 channels in 600 groups, ready in 3079 ms
+12-30 16:04:34.109  3604  4587 I LiveTv  : Guide for 15000 channels, 240000 programmes, in 11992 ms
+focus moved from '★  Favourites' to 'SE | Group 0'
+        TOTAL   394857   377740     1684        0   394857   391308   123030   259037
+           Java Heap:    77736                          94756
+           TOTAL PSS:   394857            TOTAL RSS:   532216      TOTAL SWAP (KB):        0

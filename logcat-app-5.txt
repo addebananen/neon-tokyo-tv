@@ -1,0 +1,856 @@
+12-30 15:55:42.952 D/AndroidRuntime(  285): >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+12-30 15:55:42.975 I/AndroidRuntime(  285): Using default boot image
+12-30 15:55:42.975 I/AndroidRuntime(  285): Leaving lock profiling enabled
+12-30 15:55:45.116 W/FileUtils(  499): Failed to chmod(/data/system/packages.list): android.system.ErrnoException: chmod failed: ENOENT (No such file or directory)
+12-30 15:55:52.484 E/AppIdleHistory(  499): Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+12-30 15:55:52.511 W/FileUtils(  499): android.system.ErrnoException: chmod failed: ENOENT (No such file or directory)
+12-30 15:55:52.855 I/AndroidRuntime(  857): VM exiting with result code 0, cleanup skipped.
+12-30 15:55:54.012 W/FileUtils(  499): android.system.ErrnoException: chmod failed: ENOENT (No such file or directory)
+12-30 15:55:54.156 W/DataFileManager( 1073): Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+12-30 15:55:55.789 D/AndroidRuntime( 1631): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:55:55.818 I/AndroidRuntime( 1631): Using default boot image
+12-30 15:55:55.818 I/AndroidRuntime( 1631): Leaving lock profiling enabled
+12-30 15:55:55.993 D/AndroidRuntime( 1631): Calling main entry com.android.commands.input.Input
+12-30 15:55:56.321 D/AndroidRuntime( 1631): Shutting down VM
+12-30 15:56:00.508 W/SnapshotHandler( 1044): Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+12-30 15:56:09.485 D/AndroidRuntime( 3050): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:09.487 I/AndroidRuntime( 3050): Using default boot image
+12-30 15:56:09.487 I/AndroidRuntime( 3050): Leaving lock profiling enabled
+12-30 15:56:09.552 D/AndroidRuntime( 3050): Calling main entry UiDump
+12-30 15:56:09.917 I/AndroidRuntime( 3050): VM exiting with result code 0.
+12-30 15:56:10.105 D/AndroidRuntime( 3081): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:10.108 I/AndroidRuntime( 3081): Using default boot image
+12-30 15:56:10.108 I/AndroidRuntime( 3081): Leaving lock profiling enabled
+12-30 15:56:10.266 D/AndroidRuntime( 3081): Calling main entry com.android.commands.input.Input
+12-30 15:56:10.271 D/AndroidRuntime( 3081): Shutting down VM
+12-30 15:56:11.147 W/PackageParsing(  499): Ignoring duplicate uses-permissions/uses-permissions-sdk-m: android.permission.WRITE_SECURE_SETTINGS in package: com.neontokyo.tv at: Binary XML file line #55
+12-30 15:56:11.178 W/PackageParsing(  499): Ignoring duplicate uses-permissions/uses-permissions-sdk-m: android.permission.WRITE_SECURE_SETTINGS in package: com.neontokyo.tv at: Binary XML file line #55
+12-30 15:56:11.808 E/BackupHelper(  765): Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+12-30 15:56:11.838 I/MediaProvider( 1218): Invalidating LocalCallingIdentity cache for package com.neontokyo.tv. Reason: package android.intent.action.PACKAGE_ADDED
+12-30 15:56:11.852 I/Finsky  ( 2301): [2] kwn.n(8): Invalidating cached PackageState for com.neontokyo.tv
+12-30 15:56:11.855 D/AvrcpMediaPlayerList(  726): Name of package changed: com.neontokyo.tv
+12-30 15:56:11.878 I/Finsky  ( 2301): [324] euw.accept(35): Asset module storage cleared for package com.neontokyo.tv.
+12-30 15:56:11.925 W/GCM     ( 1095): Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.tv flg=0x4000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-30 15:56:11.926 W/GCM     ( 1095): Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.tv flg=0x4000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-30 15:56:12.651 W/BroadcastQueue(  499): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.tv flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+12-30 15:56:12.652 W/BroadcastQueue(  499): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.tv flg=0x4000010 (has extras) } to com.android.vending/com.google.android.finsky.packagemanager.impl.PackageMonitorReceiverImpl$RegisteredReceiver
+12-30 15:56:12.652 W/BroadcastQueue(  499): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.tv flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-30 15:56:12.652 W/BroadcastQueue(  499): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.tv flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-30 15:56:12.652 W/BroadcastQueue(  499): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.tv flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-30 15:56:12.652 W/BroadcastQueue(  499): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.neontokyo.tv flg=0x4000010 (has extras) } to com.google.android.tv/com.android.tv.receiver.PackageIntentsReceiver
+12-30 15:56:12.664 I/ActivityManager(  499): Start proc 3327:com.neontokyo.tv/u0a76 for broadcast {com.neontokyo.tv/com.lumera.app.os.NeonOsLookReceiver}
+12-30 15:56:12.669 W/om.neontokyo.t( 3327): Unexpected CPU variant for X86 using defaults: x86
+12-30 15:56:12.672 E/om.neontokyo.t( 3327): Not starting debugger since process cannot load the jdwp agent.
+12-30 15:56:12.681 I/om.neontokyo.t( 3327): The ClassLoaderContext is a special shared library.
+12-30 15:56:12.681 D/nativeloader( 3327): classloader namespace configured for unbundled vendor apk. library_path=/data/app/~~7EgE2WUZe3TBcu_X-KY5hA==/com.neontokyo.tv-x1oeiTZgupav4G2mk7EhNQ==/lib/x86:/data/app/~~7EgE2WUZe3TBcu_X-KY5hA==/com.neontokyo.tv-x1oeiTZgupav4G2mk7EhNQ==/base.apk!/lib/x86:/vendor/lib
+12-30 15:56:13.352 I/ACRA    ( 3327): ACRA is enabled for com.neontokyo.tv, initializing...
+12-30 15:56:13.741 I/TetheringManager( 3327): registerTetheringEventCallback:com.neontokyo.tv
+12-30 15:56:13.766 D/ConnectivityService(  499): requestNetwork for uid/pid:10076/3327 NetworkRequest [ TRACK_DEFAULT id=29, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ]
+12-30 15:56:13.767 D/Ethernet(  499): got request NetworkRequest [ TRACK_DEFAULT id=29, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:56:13.767 D/WifiNetworkFactory(  499): got request NetworkRequest [ TRACK_DEFAULT id=29, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:56:13.767 D/UntrustedWifiNetworkFactory(  499): got request NetworkRequest [ TRACK_DEFAULT id=29, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:56:13.965 D/ConnectivityService(  499): ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ LISTEN id=28, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&FOREGROUND Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ], android.os.BinderProxy@62f3bfd)
+12-30 15:56:13.965 I/ActivityManager(  499): Process com.neontokyo.tv (pid 3327) has died: cch+5 CEM 
+12-30 15:56:13.965 D/ConnectivityService(  499): ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ TRACK_DEFAULT id=29, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ], android.os.BinderProxy@9009054)
+12-30 15:56:13.968 D/ConnectivityService(  499): releasing NetworkRequest [ TRACK_DEFAULT id=29, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] (release request)
+12-30 15:56:15.794 I/ActivityTaskManager(  499): START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.MainActivity (has extras)} from uid 2000
+12-30 15:56:15.863 I/ActivityManager(  499): Start proc 3520:com.neontokyo.tv/u0a76 for pre-top-activity {com.neontokyo.tv/com.lumera.app.MainActivity}
+12-30 15:56:15.875 W/om.neontokyo.t( 3520): Unexpected CPU variant for X86 using defaults: x86
+12-30 15:56:15.973 D/AndroidRuntime( 3531): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:15.989 I/AndroidRuntime( 3531): Using default boot image
+12-30 15:56:15.989 I/AndroidRuntime( 3531): Leaving lock profiling enabled
+12-30 15:56:16.018 E/om.neontokyo.t( 3520): Not starting debugger since process cannot load the jdwp agent.
+12-30 15:56:16.096 I/om.neontokyo.t( 3520): The ClassLoaderContext is a special shared library.
+12-30 15:56:16.096 D/nativeloader( 3520): classloader namespace configured for unbundled vendor apk. library_path=/data/app/~~7EgE2WUZe3TBcu_X-KY5hA==/com.neontokyo.tv-x1oeiTZgupav4G2mk7EhNQ==/lib/x86:/data/app/~~7EgE2WUZe3TBcu_X-KY5hA==/com.neontokyo.tv-x1oeiTZgupav4G2mk7EhNQ==/base.apk!/lib/x86:/vendor/lib
+12-30 15:56:16.132 D/AndroidRuntime( 3531): Calling main entry UiDump
+12-30 15:56:16.907 I/ACRA    ( 3520): ACRA is enabled for com.neontokyo.tv, initializing...
+12-30 15:56:17.670 D/ArtManagerInternalImpl(  499): /data/misc/iorapd/com.neontokyo.tv/4770/com.lumera.app.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-30 15:56:17.673 I/ActivityTaskManager(  499): Displayed com.neontokyo.tv/com.lumera.app.MainActivity: +1s874ms
+12-30 15:56:17.682 I/TetheringManager( 3520): registerTetheringEventCallback:com.neontokyo.tv
+12-30 15:56:17.777 I/AndroidRuntime( 3531): VM exiting with result code 0.
+12-30 15:56:19.082 D/AndroidRuntime( 3602): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:19.084 I/AndroidRuntime( 3602): Using default boot image
+12-30 15:56:19.084 I/AndroidRuntime( 3602): Leaving lock profiling enabled
+12-30 15:56:19.274 D/AndroidRuntime( 3602): Calling main entry UiDump
+12-30 15:56:19.686 I/AndroidRuntime( 3602): VM exiting with result code 0.
+12-30 15:56:20.065 D/AndroidRuntime( 3626): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:20.066 I/AndroidRuntime( 3626): Using default boot image
+12-30 15:56:20.069 I/AndroidRuntime( 3626): Leaving lock profiling enabled
+12-30 15:56:20.136 D/AndroidRuntime( 3626): Calling main entry UiDump
+12-30 15:56:20.461 I/AndroidRuntime( 3626): VM exiting with result code 0.
+12-30 15:56:20.588 D/AndroidRuntime( 3646): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:20.589 I/AndroidRuntime( 3646): Using default boot image
+12-30 15:56:20.590 I/AndroidRuntime( 3646): Leaving lock profiling enabled
+12-30 15:56:20.657 D/AndroidRuntime( 3646): Calling main entry com.android.commands.input.Input
+12-30 15:56:20.663 D/AndroidRuntime( 3646): Shutting down VM
+12-30 15:56:21.194 I/AndroidIME( 1073): AbstractIme.onActivate():86 LatinTVIme.onActivate() : EditorInfo = inputType=Text imeActionName=DONE dump=[inputType=0xc001 imeOptions=0x2000006 privateImeOptions=null actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.neontokyo.tv autofillId=1073741824 fieldId=-1 fieldName=null extras=Bundle[{android.support.text.emoji.emojiCompat_metadataVersion=8, androidx.core.view.inputmethod.EditorInfoCompat.STYLUS_HANDWRITING_ENABLED=false, android.support.text.emoji.emojiCompat_replaceAll=false}] hintLocales=null contentMimeTypes=null ], IncognitoMode = false, DeviceLocked = false
+12-30 15:56:22.860 D/ProfileInstaller( 3520): Installing profile for com.neontokyo.tv
+12-30 15:56:24.899 D/AndroidRuntime( 3731): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:24.901 I/AndroidRuntime( 3731): Using default boot image
+12-30 15:56:24.901 I/AndroidRuntime( 3731): Leaving lock profiling enabled
+12-30 15:56:24.969 D/AndroidRuntime( 3731): Calling main entry UiDump
+12-30 15:56:25.333 I/AndroidRuntime( 3731): VM exiting with result code 0.
+12-30 15:56:25.590 D/AndroidRuntime( 3783): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:25.608 I/AndroidRuntime( 3783): Using default boot image
+12-30 15:56:25.608 I/AndroidRuntime( 3783): Leaving lock profiling enabled
+12-30 15:56:25.729 D/AndroidRuntime( 3783): Calling main entry com.android.commands.input.Input
+12-30 15:56:26.396 D/AndroidRuntime( 3783): Shutting down VM
+12-30 15:56:28.231 D/AndroidRuntime( 3860): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:28.253 I/AndroidRuntime( 3860): Using default boot image
+12-30 15:56:28.253 I/AndroidRuntime( 3860): Leaving lock profiling enabled
+12-30 15:56:28.411 D/AndroidRuntime( 3860): Calling main entry com.android.commands.input.Input
+12-30 15:56:28.422 D/AndroidRuntime( 3860): Shutting down VM
+12-30 15:56:28.607 W/System.err( 3520): java.io.InterruptedIOException: interrupted
+12-30 15:56:28.617 W/System.err( 3520): 	at q5.Q.throwIfReached(Unknown Source:41)
+12-30 15:56:28.617 W/System.err( 3520): 	at q5.f.read(Unknown Source:23)
+12-30 15:56:28.617 W/System.err( 3520): 	at q5.H.read(SourceFile:6)
+12-30 15:56:28.617 W/System.err( 3520): 	at q5.u.read(Unknown Source:7)
+12-30 15:56:28.617 W/System.err( 3520): 	at B2.b.read(Unknown Source:0)
+12-30 15:56:28.617 W/System.err( 3520): 	at q5.j.read(SourceFile:13)
+12-30 15:56:28.617 W/System.err( 3520): 	at android.graphics.BitmapFactory.nativeDecodeStream(Native Method)
+12-30 15:56:28.617 W/System.err( 3520): 	at android.graphics.BitmapFactory.decodeStreamInternal(BitmapFactory.java:790)
+12-30 15:56:28.617 W/System.err( 3520): 	at android.graphics.BitmapFactory.decodeStream(BitmapFactory.java:765)
+12-30 15:56:28.617 W/System.err( 3520): 	at A2.k.invoke(Unknown Source:1345)
+12-30 15:56:28.617 W/System.err( 3520): 	at V4.e0.invokeSuspend(Unknown Source:58)
+12-30 15:56:28.617 W/System.err( 3520): 	at V4.e0.invoke(Unknown Source:12)
+12-30 15:56:28.617 W/System.err( 3520): 	at a0.b.s(Unknown Source:15)
+12-30 15:56:28.617 W/System.err( 3520): 	at V4.C.N(Unknown Source:45)
+12-30 15:56:28.617 W/System.err( 3520): 	at B2.e.a(Unknown Source:108)
+12-30 15:56:28.617 W/System.err( 3520): 	at F2.i.a(Unknown Source:179)
+12-30 15:56:28.617 W/System.err( 3520): 	at F2.d.invokeSuspend(Unknown Source:56)
+12-30 15:56:28.617 W/System.err( 3520): 	at F2.d.invoke(Unknown Source:12)
+12-30 15:56:28.617 W/System.err( 3520): 	at a0.b.s(Unknown Source:15)
+12-30 15:56:28.617 W/System.err( 3520): 	at V4.C.N(Unknown Source:78)
+12-30 15:56:28.617 W/System.err( 3520): 	at F2.i.b(Unknown Source:368)
+12-30 15:56:28.617 W/System.err( 3520): 	at F2.g.invokeSuspend(Unknown Source:37)
+12-30 15:56:28.617 W/System.err( 3520): 	at C4.a.resumeWith(Unknown Source:8)
+12-30 15:56:28.617 W/System.err( 3520): 	at V4.K.run(Unknown Source:106)
+12-30 15:56:28.617 W/System.err( 3520): 	at com.google.common.util.concurrent.J.run(Unknown Source:82)
+12-30 15:56:28.617 W/System.err( 3520): 	at e5.j.run(Unknown Source:2)
+12-30 15:56:28.617 W/System.err( 3520): 	at e5.a.run(Unknown Source:92)
+12-30 15:56:28.617 W/System.err( 3520): java.io.InterruptedIOException: interrupted
+12-30 15:56:28.617 W/System.err( 3520): 	at q5.Q.throwIfReached(Unknown Source:41)
+12-30 15:56:28.617 W/System.err( 3520): 	at q5.f.read(Unknown Source:23)
+12-30 15:56:28.617 W/System.err( 3520): 	at q5.H.read(SourceFile:6)
+12-30 15:56:28.617 W/System.err( 3520): 	at q5.u.read(Unknown Source:7)
+12-30 15:56:28.617 W/System.err( 3520): 	at B2.b.read(Unknown Source:0)
+12-30 15:56:28.617 W/System.err( 3520): 	at q5.j.read(SourceFile:13)
+12-30 15:56:28.618 W/System.err( 3520): 	at android.graphics.BitmapFactory.nativeDecodeStream(Native Method)
+12-30 15:56:28.618 W/System.err( 3520): 	at android.graphics.BitmapFactory.decodeStreamInternal(BitmapFactory.java:790)
+12-30 15:56:28.618 W/System.err( 3520): 	at android.graphics.BitmapFactory.decodeStream(BitmapFactory.java:765)
+12-30 15:56:28.618 W/System.err( 3520): 	at A2.k.invoke(Unknown Source:1345)
+12-30 15:56:28.618 W/System.err( 3520): 	at V4.e0.invokeSuspend(Unknown Source:58)
+12-30 15:56:28.618 W/System.err( 3520): 	at V4.e0.invoke(Unknown Source:12)
+12-30 15:56:28.618 W/System.err( 3520): 	at a0.b.s(Unknown Source:15)
+12-30 15:56:28.618 W/System.err( 3520): 	at V4.C.N(Unknown Source:45)
+12-30 15:56:28.618 W/System.err( 3520): 	at B2.e.a(Unknown Source:108)
+12-30 15:56:28.618 W/System.err( 3520): 	at F2.i.a(Unknown Source:179)
+12-30 15:56:28.618 W/System.err( 3520): 	at F2.d.invokeSuspend(Unknown Source:56)
+12-30 15:56:28.618 W/System.err( 3520): 	at F2.d.invoke(Unknown Source:12)
+12-30 15:56:28.618 W/System.err( 3520): 	at a0.b.s(Unknown Source:15)
+12-30 15:56:28.618 W/System.err( 3520): 	at V4.C.N(Unknown Source:78)
+12-30 15:56:28.618 W/System.err( 3520): 	at F2.i.b(Unknown Source:368)
+12-30 15:56:28.618 W/System.err( 3520): 	at F2.g.invokeSuspend(Unknown Source:37)
+12-30 15:56:28.618 W/System.err( 3520): 	at C4.a.resumeWith(Unknown Source:8)
+12-30 15:56:28.618 W/System.err( 3520): 	at V4.K.run(Unknown Source:106)
+12-30 15:56:28.629 W/System.err( 3520): 	at com.google.common.util.concurrent.J.run(Unknown Source:82)
+12-30 15:56:28.629 W/System.err( 3520): 	at e5.j.run(Unknown Source:2)
+12-30 15:56:28.629 W/System.err( 3520): 	at e5.a.run(Unknown Source:92)
+12-30 15:56:28.629 W/System.err( 3520): java.io.InterruptedIOException: interrupted
+12-30 15:56:28.629 W/System.err( 3520): 	at q5.Q.throwIfReached(Unknown Source:41)
+12-30 15:56:28.629 W/System.err( 3520): 	at q5.f.read(Unknown Source:23)
+12-30 15:56:28.629 W/System.err( 3520): 	at q5.H.read(SourceFile:6)
+12-30 15:56:28.629 W/System.err( 3520): 	at q5.u.read(Unknown Source:7)
+12-30 15:56:28.629 W/System.err( 3520): 	at B2.b.read(Unknown Source:0)
+12-30 15:56:28.629 W/System.err( 3520): 	at q5.j.read(SourceFile:13)
+12-30 15:56:28.629 W/System.err( 3520): 	at android.graphics.BitmapFactory.nativeDecodeStream(Native Method)
+12-30 15:56:28.629 W/System.err( 3520): 	at android.graphics.BitmapFactory.decodeStreamInternal(BitmapFactory.java:790)
+12-30 15:56:28.629 W/System.err( 3520): 	at android.graphics.BitmapFactory.decodeStream(BitmapFactory.java:765)
+12-30 15:56:28.629 W/System.err( 3520): 	at A2.k.invoke(Unknown Source:1345)
+12-30 15:56:28.629 W/System.err( 3520): 	at V4.e0.invokeSuspend(Unknown Source:58)
+12-30 15:56:28.629 W/System.err( 3520): 	at V4.e0.invoke(Unknown Source:12)
+12-30 15:56:28.629 W/System.err( 3520): 	at a0.b.s(Unknown Source:15)
+12-30 15:56:28.629 W/System.err( 3520): 	at V4.C.N(Unknown Source:45)
+12-30 15:56:28.629 W/System.err( 3520): 	at B2.e.a(Unknown Source:108)
+12-30 15:56:28.629 W/System.err( 3520): 	at F2.i.a(Unknown Source:179)
+12-30 15:56:28.629 W/System.err( 3520): 	at F2.d.invokeSuspend(Unknown Source:56)
+12-30 15:56:28.629 W/System.err( 3520): 	at F2.d.invoke(Unknown Source:12)
+12-30 15:56:28.629 W/System.err( 3520): 	at a0.b.s(Unknown Source:15)
+12-30 15:56:28.629 W/System.err( 3520): 	at V4.C.N(Unknown Source:78)
+12-30 15:56:28.636 W/System.err( 3520): 	at F2.i.b(Unknown Source:368)
+12-30 15:56:28.636 W/System.err( 3520): 	at F2.g.invokeSuspend(Unknown Source:37)
+12-30 15:56:28.636 W/System.err( 3520): 	at C4.a.resumeWith(Unknown Source:8)
+12-30 15:56:28.636 W/System.err( 3520): 	at V4.K.run(Unknown Source:106)
+12-30 15:56:28.636 W/System.err( 3520): 	at com.google.common.util.concurrent.J.run(Unknown Source:82)
+12-30 15:56:28.636 W/System.err( 3520): 	at e5.j.run(Unknown Source:2)
+12-30 15:56:28.636 W/System.err( 3520): 	at e5.a.run(Unknown Source:92)
+12-30 15:56:28.636 W/System.err( 3520): java.io.InterruptedIOException: interrupted
+12-30 15:56:28.637 W/System.err( 3520): 	at q5.Q.throwIfReached(Unknown Source:41)
+12-30 15:56:28.637 W/System.err( 3520): 	at q5.f.read(Unknown Source:23)
+12-30 15:56:28.637 W/System.err( 3520): 	at q5.H.read(SourceFile:6)
+12-30 15:56:28.637 W/System.err( 3520): 	at q5.u.read(Unknown Source:7)
+12-30 15:56:28.639 W/System.err( 3520): 	at B2.b.read(Unknown Source:0)
+12-30 15:56:28.639 W/System.err( 3520): 	at q5.j.read(SourceFile:13)
+12-30 15:56:28.639 W/System.err( 3520): 	at android.graphics.BitmapFactory.nativeDecodeStream(Native Method)
+12-30 15:56:28.639 W/System.err( 3520): 	at android.graphics.BitmapFactory.decodeStreamInternal(BitmapFactory.java:790)
+12-30 15:56:28.639 W/System.err( 3520): 	at android.graphics.BitmapFactory.decodeStream(BitmapFactory.java:765)
+12-30 15:56:28.639 W/System.err( 3520): 	at A2.k.invoke(Unknown Source:1345)
+12-30 15:56:28.642 W/System.err( 3520): 	at V4.e0.invokeSuspend(Unknown Source:58)
+12-30 15:56:28.642 W/System.err( 3520): 	at V4.e0.invoke(Unknown Source:12)
+12-30 15:56:28.642 W/System.err( 3520): 	at a0.b.s(Unknown Source:15)
+12-30 15:56:28.642 W/System.err( 3520): 	at V4.C.N(Unknown Source:45)
+12-30 15:56:28.642 W/System.err( 3520): 	at B2.e.a(Unknown Source:108)
+12-30 15:56:28.642 W/System.err( 3520): 	at F2.i.a(Unknown Source:179)
+12-30 15:56:28.642 W/System.err( 3520): 	at F2.d.invokeSuspend(Unknown Source:56)
+12-30 15:56:28.642 W/System.err( 3520): 	at F2.d.invoke(Unknown Source:12)
+12-30 15:56:28.643 W/System.err( 3520): 	at a0.b.s(Unknown Source:15)
+12-30 15:56:28.643 W/System.err( 3520): 	at V4.C.N(Unknown Source:78)
+12-30 15:56:28.643 W/System.err( 3520): 	at F2.i.b(Unknown Source:368)
+12-30 15:56:28.643 W/System.err( 3520): 	at F2.g.invokeSuspend(Unknown Source:37)
+12-30 15:56:28.643 W/System.err( 3520): 	at C4.a.resumeWith(Unknown Source:8)
+12-30 15:56:28.643 W/System.err( 3520): 	at V4.K.run(Unknown Source:106)
+12-30 15:56:28.643 W/System.err( 3520): 	at com.google.common.util.concurrent.J.run(Unknown Source:82)
+12-30 15:56:28.643 W/System.err( 3520): 	at e5.j.run(Unknown Source:2)
+12-30 15:56:28.656 W/System.err( 3520): 	at e5.a.run(Unknown Source:92)
+12-30 15:56:31.843 D/AndroidRuntime( 3911): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:31.845 I/AndroidRuntime( 3911): Using default boot image
+12-30 15:56:31.845 I/AndroidRuntime( 3911): Leaving lock profiling enabled
+12-30 15:56:31.909 D/AndroidRuntime( 3911): Calling main entry UiDump
+12-30 15:56:32.242 I/AndroidRuntime( 3911): VM exiting with result code 0.
+12-30 15:56:33.050 D/AndroidRuntime( 3941): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:33.051 I/AndroidRuntime( 3941): Using default boot image
+12-30 15:56:33.051 I/AndroidRuntime( 3941): Leaving lock profiling enabled
+12-30 15:56:33.115 D/AndroidRuntime( 3941): Calling main entry UiDump
+12-30 15:56:33.448 I/AndroidRuntime( 3941): VM exiting with result code 0.
+12-30 15:56:33.615 D/AndroidRuntime( 3965): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:33.617 I/AndroidRuntime( 3965): Using default boot image
+12-30 15:56:33.617 I/AndroidRuntime( 3965): Leaving lock profiling enabled
+12-30 15:56:33.701 D/AndroidRuntime( 3965): Calling main entry com.android.commands.input.Input
+12-30 15:56:33.705 D/AndroidRuntime( 3965): Shutting down VM
+12-30 15:56:36.135 W/xli     ( 2301): Caused by: android.system.ErrnoException: write failed: EBADF (Bad file descriptor)
+12-30 15:56:37.644 D/AndroidRuntime( 4031): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:37.645 I/AndroidRuntime( 4031): Using default boot image
+12-30 15:56:37.646 I/AndroidRuntime( 4031): Leaving lock profiling enabled
+12-30 15:56:37.714 D/AndroidRuntime( 4031): Calling main entry UiDump
+12-30 15:56:38.069 I/AndroidRuntime( 4031): VM exiting with result code 0.
+12-30 15:56:38.396 D/AndroidRuntime( 4111): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:38.414 I/AndroidRuntime( 4111): Using default boot image
+12-30 15:56:38.414 I/AndroidRuntime( 4111): Leaving lock profiling enabled
+12-30 15:56:38.494 D/AndroidRuntime( 4111): Calling main entry com.android.commands.input.Input
+12-30 15:56:38.507 D/AndroidRuntime( 4111): Shutting down VM
+12-30 15:56:44.412 D/AndroidRuntime( 4448): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:44.414 I/AndroidRuntime( 4448): Using default boot image
+12-30 15:56:44.414 I/AndroidRuntime( 4448): Leaving lock profiling enabled
+12-30 15:56:44.492 D/AndroidRuntime( 4448): Calling main entry UiDump
+12-30 15:56:44.826 I/AndroidRuntime( 4448): VM exiting with result code 0.
+12-30 15:56:45.003 D/AndroidRuntime( 4472): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:45.008 I/AndroidRuntime( 4472): Using default boot image
+12-30 15:56:45.008 I/AndroidRuntime( 4472): Leaving lock profiling enabled
+12-30 15:56:45.078 D/AndroidRuntime( 4472): Calling main entry com.android.commands.input.Input
+12-30 15:56:45.086 D/AndroidRuntime( 4472): Shutting down VM
+12-30 15:56:45.112 I/NeonTokyoStarter( 3520): Profiles split: 1 profiles, 0 addons shared, 0 history rows, 0 watchlist rows
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top  'Popular movies' home=true
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top  'Popular series' home=true
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/imdbRating  'Highly rated movies' home=true
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/imdbRating  'Highly rated series' home=true
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs movie/netflix-top10-SE  'Top 10 films on Netflix in Sweden' home=true
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs series/netflix-top10-SE  'Top 10 series on Netflix in Sweden' home=true
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs movie/nfx  'Netflix films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs series/nfx  'Netflix series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs movie/hbm  'HBO Max films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs series/hbm  'HBO Max series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs movie/dnp  'Disney+ films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs series/dnp  'Disney+ series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs movie/amp  'Prime Video films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs series/amp  'Prime Video series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs movie/atp  'Apple TV+ films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs series/atp  'Apple TV+ series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs movie/sst  'SkyShowtime films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs series/sst  'SkyShowtime series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs movie/pmp  'Paramount+ films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs series/pmp  'Paramount+ series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs movie/cru  'Crunchyroll films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Streaming Catalogs series/cru  'Crunchyroll series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Action 'Action films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Action 'Action series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Comedy 'Comedy films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Comedy 'Comedy series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Sci-Fi 'Sci-Fi films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Sci-Fi 'Sci-Fi series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Horror 'Horror films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Horror 'Horror series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Thriller 'Thriller films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Thriller 'Thriller series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Drama 'Drama films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Drama 'Drama series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Animation 'Animation films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Animation 'Animation series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Crime 'Crime films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Crime 'Crime series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Adventure 'Adventure films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Adventure 'Adventure series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Fantasy 'Fantasy films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Fantasy 'Fantasy series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Romance 'Romance films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Romance 'Romance series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Mystery 'Mystery films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Mystery 'Mystery series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Family 'Family films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Family 'Family series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta movie/top genre=Documentary 'Documentary films' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Cinemeta series/top genre=Documentary 'Documentary series' home=false
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Anime Catalogs anime/myanimelist_top-all-time  'Best anime of all time' home=true
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Anime Catalogs anime/myanimelist_top-airing  'Airing now: top anime' home=true
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Anime Catalogs anime/anilist_trending-now  'Trending anime' home=true
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Anime Catalogs anime/anilist_top-anime  'Top rated anime' home=true
+12-30 15:56:45.449 I/NeonTokyoStarter( 3520): Starter catalog Anime Catalogs anime/kitsu_most-popular  'Most popular anime' home=true
+12-30 15:56:46.389 I/om.neontokyo.t( 3520): Background concurrent copying GC freed 665401(18MB) AllocSpace objects, 56(2352KB) LOS objects, 49% free, 12MB/25MB, paused 147us total 208.623ms
+12-30 15:56:46.417 D/AndroidRuntime( 4535): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:56:46.418 I/AndroidRuntime( 4535): Using default boot image
+12-30 15:56:46.418 I/AndroidRuntime( 4535): Leaving lock profiling enabled
+12-30 15:56:46.485 D/AndroidRuntime( 4535): Calling main entry UiDump
+12-30 15:56:47.303 W/om.neontokyo.t( 3520): Verification of void C2.h.<init>(long, e5.d, q5.z, q5.E) took 175.749ms (500.71 bytecodes/s) (1952B approximate peak alloc)
+12-30 15:56:49.685 I/om.neontokyo.t( 3520): NativeAlloc concurrent copying GC freed 370921(17MB) AllocSpace objects, 51(2308KB) LOS objects, 49% free, 16MB/33MB, paused 27us total 2.183s
+12-30 15:56:52.624 I/AndroidRuntime( 4535): VM exiting with result code 0.
+12-30 15:56:59.506 I/PackageDexOptimizer(  499): Running dexopt (dexoptNeeded=1) on: /data/app/~~7EgE2WUZe3TBcu_X-KY5hA==/com.neontokyo.tv-x1oeiTZgupav4G2mk7EhNQ==/base.apk pkg=com.neontokyo.tv isa=x86 dexoptFlags=boot_complete,public,enable_hidden_api_checks targetFilter=verify oatDir=null classLoaderContext=PCL[]{PCL[/vendor/framework/androidx.window.sidecar.jar]}
+12-30 15:56:59.508 V/installd(  403): DexInv: --- BEGIN '/data/app/~~7EgE2WUZe3TBcu_X-KY5hA==/com.neontokyo.tv-x1oeiTZgupav4G2mk7EhNQ==/base.apk' ---
+12-30 15:56:59.543 W/dex2oat32( 4628): /apex/com.android.art/bin/dex2oat32 --zip-fd=7 --zip-location=base.apk --input-vdex-fd=-1 --output-vdex-fd=9 --oat-fd=8 --oat-location=/data/dalvik-cache/x86/data@app@~~7EgE2WUZe3TBcu_X-KY5hA==@com.neontokyo.tv-x1oeiTZgupav4G2mk7EhNQ==@base.apk@classes.dex --instruction-set=x86 --instruction-set-variant=x86 --instruction-set-features=default --runtime-arg -Xbootclasspath:/apex/com.android.art/javalib/core-oj.jar:/apex/com.android.art/javalib/core-libart.jar:/apex/com.android.art/javalib/core-icu4j.jar:/apex/com.android.art/javalib/okhttp.jar:/apex/com.android.art/javalib/bouncycastle.jar:/apex/com.android.art/javalib/apache-xml.jar:/system/framework/framework.jar:/system/framework/ext.jar:/system/framework/telephony-common.jar:/system/framework/voip-common.jar:/system/framework/ims-common.jar:/system/framework/framework-atb-backward-compatibility.jar --runtime-arg -Xms64m --runtime-arg -Xmx512m --updatable-bcp-packages-file=/system/etc/updatable-bcp-packages.txt --resolve-startup-const-strings=true --max-image-block-size=524288 --compiler-filter=verify --swap-fd=10 --classpath-dir=/data/app/~~7EgE2WUZe3TBcu_X-KY5hA==/com.neontokyo.tv-x1oeiTZgupav4G2mk7EhNQ== --class-loader-context=PCL[]{PCL[/vendor/framework/androidx.window.sidecar.jar]} --generate-mini-debug-info --compact-dex-level=none --runtime-arg -Xtarget-sdk-version:34 --runtime-arg -Xhidden-api-policy:enabled --compilation-reason=boot
+12-30 15:56:59.543 I/dex2oat32( 4628): /apex/com.android.art/bin/dex2oat32 --input-vdex-fd=-1 --output-vdex-fd=9 --updatable-bcp-packages-file=/system/etc/updatable-bcp-packages.txt --resolve-startup-const-strings=true --max-image-block-size=524288 --compiler-filter=verify --classpath-dir=/data/app/~~7EgE2WUZe3TBcu_X-KY5hA==/com.neontokyo.tv-x1oeiTZgupav4G2mk7EhNQ== --class-loader-context=PCL[]{PCL[/vendor/framework/androidx.window.sidecar.jar]} --generate-mini-debug-info --compact-dex-level=none --compilation-reason=boot
+12-30 15:57:01.061 W/dex2oat32( 4628): Verification of void com.lumera.app.ui.player.base.BasePlayerScaffoldKt.BasePlayerScaffold-yokkBng(com.lumera.app.ui.player.base.PlayerPlaybackController, com.lumera.app.ui.player.base.PlayerRenderSurface, java.lang.String, java.lang.String, java.lang.String, java.lang.String, K4.a, com.lumera.app.ui.player.base.SkipSegmentInfo, com.lumera.app.ui.player.base.NextEpisodeInfo, K4.d, boolean, java.lang.String, int, int, java.util.List, java.lang.String, K4.f, K4.d, K4.a, java.util.List, boolean, java.lang.String, K4.d, K4.a, com.lumera.app.data.torrent.TorrentProgress, boolean, com.lumera.app.ui.player.base.PauseInfo, A0.z, java.lang.String, java.lang.String, boolean, boolean, K4.d, K4.a, long, java.util.List, java.lang.String, K4.d, int, K4.d, boolean, K4.a, t0.s, f0.m, int, int, int, int, int, int, int) took 253.307ms (large method) (71430.88 bytecodes/s) (858144B approximate peak alloc)
+12-30 15:57:01.616 V/installd(  403): DexInv: --- END '/data/app/~~7EgE2WUZe3TBcu_X-KY5hA==/com.neontokyo.tv-x1oeiTZgupav4G2mk7EhNQ==/base.apk' (success) ---
+12-30 15:57:01.696 I/BackgroundDexOptService(  499): Pinning optimized code {com.neontokyo.tv, android}
+12-30 15:57:01.953 W/aadg    ( 4165): Caused by: android.system.ErrnoException: write failed: EBADF (Bad file descriptor)
+12-30 15:57:01.960 W/aadg    ( 4165): Caused by: android.system.ErrnoException: write failed: EBADF (Bad file descriptor)
+12-30 15:57:02.030 W/aadg    ( 4165): Caused by: android.system.ErrnoException: write failed: EBADF (Bad file descriptor)
+12-30 15:57:02.460 D/AndroidRuntime( 4689): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:02.462 I/AndroidRuntime( 4689): Using default boot image
+12-30 15:57:02.462 I/AndroidRuntime( 4689): Leaving lock profiling enabled
+12-30 15:57:02.511 D/AndroidRuntime( 4689): Calling main entry UiDump
+12-30 15:57:02.897 I/AndroidRuntime( 4689): VM exiting with result code 0.
+12-30 15:57:11.058 I/katniss_interactor_UiActionExecutor( 1230): Foreground app = com.neontokyo.tv
+12-30 15:57:12.339 I/Dumps   ( 3520): Saved the report to /storage/emulated/0/Android/data/com.neontokyo.tv/files/diagnostics/latest.txt
+12-30 15:57:13.172 I/katniss_interactor_UiActionExecutor( 1230): Foreground app = com.neontokyo.tv
+12-30 15:57:20.864 I/Finsky  ( 4875): [316] ItemStore: Not cached: com.neontokyo.tv
+12-30 15:57:23.054 E/Finsky  ( 4875): [316] ItemStore: getItems RPC failed for item com.neontokyo.tv
+12-30 15:57:29.897 I/ActivityTaskManager(  499): START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.control.ControlSetupActivity} from uid 2000
+12-30 15:57:30.087 I/ActivityTaskManager(  499): Displayed com.neontokyo.tv/com.lumera.app.control.ControlSetupActivity: +188ms
+12-30 15:57:33.107 D/AndroidRuntime( 5304): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:33.109 I/AndroidRuntime( 5304): Using default boot image
+12-30 15:57:33.109 I/AndroidRuntime( 5304): Leaving lock profiling enabled
+12-30 15:57:33.166 D/AndroidRuntime( 5304): Calling main entry com.android.commands.input.Input
+12-30 15:57:33.172 D/AndroidRuntime( 5304): Shutting down VM
+12-30 15:57:34.633 I/ActivityTaskManager(  499): START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.tvtune.TvTuneActivity} from uid 2000
+12-30 15:57:34.783 D/AndroidRuntime( 5329): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:34.784 I/AndroidRuntime( 5329): Using default boot image
+12-30 15:57:34.785 I/AndroidRuntime( 5329): Leaving lock profiling enabled
+12-30 15:57:34.867 D/AndroidRuntime( 5329): Calling main entry UiDump
+12-30 15:57:34.876 I/ActivityTaskManager(  499): Displayed com.neontokyo.tv/com.lumera.app.tvtune.TvTuneActivity: +242ms
+12-30 15:57:35.517 I/AndroidRuntime( 5329): VM exiting with result code 0.
+12-30 15:57:35.688 D/AndroidRuntime( 5352): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:35.692 I/AndroidRuntime( 5352): Using default boot image
+12-30 15:57:35.692 I/AndroidRuntime( 5352): Leaving lock profiling enabled
+12-30 15:57:35.755 D/AndroidRuntime( 5352): Calling main entry UiDump
+12-30 15:57:36.085 I/AndroidRuntime( 5352): VM exiting with result code 0.
+12-30 15:57:36.258 D/AndroidRuntime( 5374): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:36.260 I/AndroidRuntime( 5374): Using default boot image
+12-30 15:57:36.260 I/AndroidRuntime( 5374): Leaving lock profiling enabled
+12-30 15:57:36.313 D/AndroidRuntime( 5374): Calling main entry UiDump
+12-30 15:57:36.642 I/AndroidRuntime( 5374): VM exiting with result code 0.
+12-30 15:57:36.784 D/AndroidRuntime( 5396): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:36.789 I/AndroidRuntime( 5396): Using default boot image
+12-30 15:57:36.789 I/AndroidRuntime( 5396): Leaving lock profiling enabled
+12-30 15:57:36.851 D/AndroidRuntime( 5396): Calling main entry UiDump
+12-30 15:57:37.193 I/AndroidRuntime( 5396): VM exiting with result code 0.
+12-30 15:57:37.655 D/AndroidRuntime( 5424): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:37.657 I/AndroidRuntime( 5424): Using default boot image
+12-30 15:57:37.657 I/AndroidRuntime( 5424): Leaving lock profiling enabled
+12-30 15:57:37.705 D/AndroidRuntime( 5424): Calling main entry UiDump
+12-30 15:57:38.057 I/AndroidRuntime( 5424): VM exiting with result code 0.
+12-30 15:57:38.241 D/AndroidRuntime( 5448): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:38.253 I/AndroidRuntime( 5448): Using default boot image
+12-30 15:57:38.253 I/AndroidRuntime( 5448): Leaving lock profiling enabled
+12-30 15:57:38.302 D/AndroidRuntime( 5448): Calling main entry com.android.commands.input.Input
+12-30 15:57:38.308 D/AndroidRuntime( 5448): Shutting down VM
+12-30 15:57:40.876 D/AndroidRuntime( 5472): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:40.878 I/AndroidRuntime( 5472): Using default boot image
+12-30 15:57:40.878 I/AndroidRuntime( 5472): Leaving lock profiling enabled
+12-30 15:57:40.927 D/AndroidRuntime( 5472): Calling main entry UiDump
+12-30 15:57:41.259 I/AndroidRuntime( 5472): VM exiting with result code 0.
+12-30 15:57:41.454 D/AndroidRuntime( 5495): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:41.468 I/AndroidRuntime( 5495): Using default boot image
+12-30 15:57:41.468 I/AndroidRuntime( 5495): Leaving lock profiling enabled
+12-30 15:57:41.516 D/AndroidRuntime( 5495): Calling main entry com.android.commands.input.Input
+12-30 15:57:41.520 D/AndroidRuntime( 5495): Shutting down VM
+12-30 15:57:44.774 I/ActivityTaskManager(  499): START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.tvtune.TvTuneActivity (has extras)} from uid 2000
+12-30 15:57:44.893 D/AndroidRuntime( 5522): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:44.917 I/AndroidRuntime( 5522): Using default boot image
+12-30 15:57:44.918 I/AndroidRuntime( 5522): Leaving lock profiling enabled
+12-30 15:57:44.964 I/ActivityTaskManager(  499): Displayed com.neontokyo.tv/com.lumera.app.tvtune.TvTuneActivity: +186ms
+12-30 15:57:45.063 D/AndroidRuntime( 5522): Calling main entry UiDump
+12-30 15:57:45.751 I/AndroidRuntime( 5522): VM exiting with result code 0.
+12-30 15:57:45.881 D/AndroidRuntime( 5546): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:45.889 I/AndroidRuntime( 5546): Using default boot image
+12-30 15:57:45.889 I/AndroidRuntime( 5546): Leaving lock profiling enabled
+12-30 15:57:45.956 D/AndroidRuntime( 5546): Calling main entry UiDump
+12-30 15:57:46.289 I/AndroidRuntime( 5546): VM exiting with result code 0.
+12-30 15:57:46.746 D/AndroidRuntime( 5574): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:46.748 I/AndroidRuntime( 5574): Using default boot image
+12-30 15:57:46.748 I/AndroidRuntime( 5574): Leaving lock profiling enabled
+12-30 15:57:46.806 D/AndroidRuntime( 5574): Calling main entry UiDump
+12-30 15:57:47.140 I/AndroidRuntime( 5574): VM exiting with result code 0.
+12-30 15:57:47.332 D/AndroidRuntime( 5597): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:47.336 I/AndroidRuntime( 5597): Using default boot image
+12-30 15:57:47.336 I/AndroidRuntime( 5597): Leaving lock profiling enabled
+12-30 15:57:47.385 D/AndroidRuntime( 5597): Calling main entry com.android.commands.input.Input
+12-30 15:57:47.392 D/AndroidRuntime( 5597): Shutting down VM
+12-30 15:57:48.706 D/AndroidRuntime( 5612): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:48.707 I/AndroidRuntime( 5612): Using default boot image
+12-30 15:57:48.707 I/AndroidRuntime( 5612): Leaving lock profiling enabled
+12-30 15:57:48.756 D/AndroidRuntime( 5612): Calling main entry com.android.commands.input.Input
+12-30 15:57:48.761 D/AndroidRuntime( 5612): Shutting down VM
+12-30 15:57:51.365 D/AndroidRuntime( 5637): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:51.367 I/AndroidRuntime( 5637): Using default boot image
+12-30 15:57:51.367 I/AndroidRuntime( 5637): Leaving lock profiling enabled
+12-30 15:57:51.431 D/AndroidRuntime( 5637): Calling main entry UiDump
+12-30 15:57:51.764 I/AndroidRuntime( 5637): VM exiting with result code 0.
+12-30 15:57:51.951 D/AndroidRuntime( 5660): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:57:51.953 I/AndroidRuntime( 5660): Using default boot image
+12-30 15:57:51.955 I/AndroidRuntime( 5660): Leaving lock profiling enabled
+12-30 15:57:52.010 D/AndroidRuntime( 5660): Calling main entry com.android.commands.input.Input
+12-30 15:57:52.014 D/AndroidRuntime( 5660): Shutting down VM
+12-30 15:58:01.905 I/om.neontokyo.t( 3520): Background young concurrent copying GC freed 321261(11MB) AllocSpace objects, 122(3184KB) LOS objects, 45% free, 18MB/33MB, paused 29us total 101.166ms
+12-30 15:58:16.749 I/ActivityTaskManager(  499): START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.youtube.YouTubeActivity} from uid 2000
+12-30 15:58:17.041 I/om.neontokyo.t( 3520): Compiler allocated 4744KB to compile void com.lumera.app.youtube.ui.YtBrowseKt.FeedScreen(com.lumera.app.youtube.YtModel, Y4.U, K4.g, boolean, boolean, java.lang.String, K4.a, f0.m, int, int)
+12-30 15:58:17.203 I/ActivityTaskManager(  499): Displayed com.neontokyo.tv/com.lumera.app.youtube.YouTubeActivity: +454ms
+12-30 15:58:17.678 I/om.neontokyo.t( 3520): Background young concurrent copying GC freed 107458(4382KB) AllocSpace objects, 24(3816KB) LOS objects, 0% free, 33MB/33MB, paused 84us total 474.116ms
+12-30 15:58:17.929 I/om.neontokyo.t( 3520): Background concurrent copying GC freed 117664(5925KB) AllocSpace objects, 96(11MB) LOS objects, 50% free, 17MB/35MB, paused 14us total 238.152ms
+12-30 15:58:19.644 W/System.err( 3520): SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
+12-30 15:58:19.644 W/System.err( 3520): SLF4J: Defaulting to no-operation (NOP) logger implementation
+12-30 15:58:19.644 W/System.err( 3520): SLF4J: See http://www.slf4j.org/codes.html#StaticLoggerBinder for further details.
+12-30 15:58:20.395 I/ActivityManager(  499): Start proc 5957:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.neontokyo.tv/org.chromium.content.app.SandboxedProcessService0:0}
+12-30 15:58:20.428 D/ConnectivityService(  499): requestNetwork for uid/pid:10076/3520 NetworkRequest [ TRACK_DEFAULT id=35, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ]
+12-30 15:58:20.429 D/Ethernet(  499): got request NetworkRequest [ TRACK_DEFAULT id=35, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:58:20.429 D/WifiNetworkFactory(  499): got request NetworkRequest [ TRACK_DEFAULT id=35, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:58:20.429 D/UntrustedWifiNetworkFactory(  499): got request NetworkRequest [ TRACK_DEFAULT id=35, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:58:21.147 I/om.neontokyo.t( 3520): Compiler allocated 8252KB to compile void com.lumera.app.youtube.ui.YtUiKt.YtCard(com.lumera.app.youtube.YtVideo, K4.a, K4.a, t0.s, boolean, boolean, boolean, f0.m, int, int)
+12-30 15:58:21.611 I/om.neontokyo.t( 3520): JIT allocated 83KB for compiled code of void com.lumera.app.youtube.ui.YtUiKt.YtCard(com.lumera.app.youtube.YtVideo, K4.a, K4.a, t0.s, boolean, boolean, boolean, f0.m, int, int)
+12-30 15:58:21.636 I/om.neontokyo.t( 3520): Compiler allocated 9210KB to compile void com.lumera.app.youtube.ui.YtUiKt.YtCard(com.lumera.app.youtube.YtVideo, K4.a, K4.a, t0.s, boolean, boolean, boolean, f0.m, int, int)
+12-30 15:58:21.976 I/om.neontokyo.t( 3520): Compiler allocated 8252KB to compile void com.lumera.app.youtube.ui.YtUiKt.YtCard(com.lumera.app.youtube.YtVideo, K4.a, K4.a, t0.s, boolean, boolean, boolean, f0.m, int, int)
+12-30 15:58:23.562 D/ConnectivityService(  499): releasing NetworkRequest [ TRACK_DEFAULT id=35, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] (release request)
+12-30 15:58:27.351 D/AndroidRuntime( 6071): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:58:27.352 I/AndroidRuntime( 6071): Using default boot image
+12-30 15:58:27.352 I/AndroidRuntime( 6071): Leaving lock profiling enabled
+12-30 15:58:27.414 D/AndroidRuntime( 6071): Calling main entry UiDump
+12-30 15:58:27.834 I/AndroidRuntime( 6071): VM exiting with result code 0.
+12-30 15:58:28.042 D/AndroidRuntime( 6094): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:58:28.043 I/AndroidRuntime( 6094): Using default boot image
+12-30 15:58:28.043 I/AndroidRuntime( 6094): Leaving lock profiling enabled
+12-30 15:58:28.101 D/AndroidRuntime( 6094): Calling main entry com.android.commands.input.Input
+12-30 15:58:28.106 D/AndroidRuntime( 6094): Shutting down VM
+12-30 15:58:31.863 D/AndroidRuntime( 6118): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:58:31.865 I/AndroidRuntime( 6118): Using default boot image
+12-30 15:58:31.865 I/AndroidRuntime( 6118): Leaving lock profiling enabled
+12-30 15:58:31.914 D/AndroidRuntime( 6118): Calling main entry UiDump
+12-30 15:58:32.255 I/AndroidRuntime( 6118): VM exiting with result code 0.
+12-30 15:58:32.389 D/AndroidRuntime( 6142): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:58:32.404 I/AndroidRuntime( 6142): Using default boot image
+12-30 15:58:32.404 I/AndroidRuntime( 6142): Leaving lock profiling enabled
+12-30 15:58:32.450 D/AndroidRuntime( 6142): Calling main entry com.android.commands.input.Input
+12-30 15:58:32.521 D/AndroidRuntime( 6142): Shutting down VM
+12-30 15:58:32.736 D/MediaSessionService(  499): Media button session is changed to com.neontokyo.tv/androidx.media3.session.id.neon-youtube (userId=0)
+12-30 15:58:32.739 I/AvrcpMediaPlayerList(  726): Adding wrapped media player: com.neontokyo.tv at key: 1
+12-30 15:58:32.739 I/AvrcpMediaPlayerList(  726): onMediaKeyEventSessionChanged: token=com.neontokyo.tv
+12-30 15:58:32.743 D/AvrcpMediaPlayerList(  726): setActivePlayer(): setting player to com.neontokyo.tv
+12-30 15:58:32.781 V/AvrcpMediaPlayerWrapper(  726): onQueueChanged(): com.neontokyo.tv tried to update with no queue
+12-30 15:58:32.795 D/NowPlayingListener( 1332): MediaController {packageName = com.neontokyo.tv, state = 0}
+12-30 15:58:32.796 D/WargMsAppMgr( 2585): A new media session detected: com.neontokyo.tv
+12-30 15:58:32.808 D/AvrcpMediaPlayerList(  726): onActiveSessionsChanged: controller: com.neontokyo.tv
+12-30 15:58:32.808 D/AvrcpMediaPlayerList(  726): Already have a controller for the player: com.neontokyo.tv, updating instead
+12-30 15:58:32.809 D/WargMsAppMgr( 2585): Creating media session app info for package name: com.neontokyo.tv
+12-30 15:58:32.864 W/BasicMediaStatusFactory( 2585): com.neontokyo.tv's media session has no metadata
+12-30 15:58:33.059 V/AvrcpMediaPlayerWrapper(  726): onPlaybackStateChanged(): com.neontokyo.tv : PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=182480, actions=7339701, custom actions=[], active item id=0, error=null}
+12-30 15:58:33.059 W/AvrcpMediaPlayerWrapper(  726): onPlaybackStateChanged(): com.neontokyo.tv tried to update with no new data
+12-30 15:58:33.064 W/BasicMediaStatusFactory( 2585): com.neontokyo.tv's media session has no metadata
+12-30 15:58:35.730 D/ConnectivityService(  499): requestNetwork for uid/pid:10076/3520 NetworkRequest [ TRACK_DEFAULT id=37, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ]
+12-30 15:58:35.730 D/Ethernet(  499): got request NetworkRequest [ TRACK_DEFAULT id=37, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:58:35.730 D/WifiNetworkFactory(  499): got request NetworkRequest [ TRACK_DEFAULT id=37, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:58:35.731 D/UntrustedWifiNetworkFactory(  499): got request NetworkRequest [ TRACK_DEFAULT id=37, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:58:35.747 I/ActivityManager(  499): Start proc 6163:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:1/u0i1 for  {com.neontokyo.tv/org.chromium.content.app.SandboxedProcessService0:1}
+12-30 15:58:37.223 D/ConnectivityService(  499): releasing NetworkRequest [ TRACK_DEFAULT id=37, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] (release request)
+12-30 15:58:45.869 D/AndroidRuntime( 6192): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:58:45.870 I/AndroidRuntime( 6192): Using default boot image
+12-30 15:58:45.870 I/AndroidRuntime( 6192): Leaving lock profiling enabled
+12-30 15:58:45.917 D/AndroidRuntime( 6192): Calling main entry com.android.commands.input.Input
+12-30 15:58:45.926 D/AndroidRuntime( 6192): Shutting down VM
+12-30 15:58:48.602 D/AndroidRuntime( 6216): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:58:48.603 I/AndroidRuntime( 6216): Using default boot image
+12-30 15:58:48.603 I/AndroidRuntime( 6216): Leaving lock profiling enabled
+12-30 15:58:48.657 D/AndroidRuntime( 6216): Calling main entry UiDump
+12-30 15:58:48.995 I/AndroidRuntime( 6216): VM exiting with result code 0.
+12-30 15:58:49.158 D/AndroidRuntime( 6239): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:58:49.160 I/AndroidRuntime( 6239): Using default boot image
+12-30 15:58:49.160 I/AndroidRuntime( 6239): Leaving lock profiling enabled
+12-30 15:58:49.226 D/AndroidRuntime( 6239): Calling main entry com.android.commands.input.Input
+12-30 15:58:49.230 D/AndroidRuntime( 6239): Shutting down VM
+12-30 15:58:49.248 W/System.err( 3520): java.io.InterruptedIOException: interrupted
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.Q.throwIfReached(Unknown Source:41)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.f.read(Unknown Source:23)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.f.read(Unknown Source:135)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.H.read(SourceFile:6)
+12-30 15:58:49.248 W/System.err( 3520): 	at okhttp3.internal.http1.Http1ExchangeCodec$AbstractSource.read(Unknown Source:11)
+12-30 15:58:49.248 W/System.err( 3520): 	at okhttp3.internal.http1.Http1ExchangeCodec$ChunkedSource.read(Unknown Source:48)
+12-30 15:58:49.248 W/System.err( 3520): 	at okhttp3.internal.connection.Exchange$ResponseBodySource.read(Unknown Source:15)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.H.read(SourceFile:6)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.H.q(Unknown Source:16)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.x.d(Unknown Source:44)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.x.read(Unknown Source:5)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.w.read(Unknown Source:279)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.H.read(SourceFile:6)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.u.read(Unknown Source:7)
+12-30 15:58:49.248 W/System.err( 3520): 	at retrofit2.OkHttpCall$ExceptionCatchingResponseBody$1.read(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at q5.j.read(SourceFile:13)
+12-30 15:58:49.248 W/System.err( 3520): 	at sun.nio.cs.StreamDecoder.readBytes(StreamDecoder.java:291)
+12-30 15:58:49.248 W/System.err( 3520): 	at sun.nio.cs.StreamDecoder.implRead(StreamDecoder.java:355)
+12-30 15:58:49.248 W/System.err( 3520): 	at sun.nio.cs.StreamDecoder.read(StreamDecoder.java:181)
+12-30 15:58:49.248 W/System.err( 3520): 	at java.io.InputStreamReader.read(InputStreamReader.java:184)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.sharedutils.helpers.FileHelpers.toString(Unknown Source:17)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.sharedutils.helpers.Helpers.toString(SourceFile:17)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.converters.jsonpath.typeadapter.JsonPathTypeAdapter.read(Unknown Source:55)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.converters.jsonpath.converter.JsonPathResponseBodyConverter.convert(SourceFile:2)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.converters.jsonpath.converter.JsonPathResponseBodyConverter.convert(SourceFile:1)
+12-30 15:58:49.248 W/System.err( 3520): 	at retrofit2.OkHttpCall.parseResponse(Unknown Source:58)
+12-30 15:58:49.248 W/System.err( 3520): 	at retrofit2.OkHttpCall.execute(Unknown Source:24)
+12-30 15:58:49.248 W/System.err( 3520): 	at retrofit2.DefaultCallAdapterFactory$ExecutorCallbackCall.execute(Unknown Source:2)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitHelper.getResponse(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitHelper.get(SourceFile:4)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitHelper.get(SourceFile:2)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfo(SourceFile:16)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfo(SourceFile:15)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfoReal(Unknown Source:26)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfoWithRentFix(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfo(SourceFile:2)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.getFormatInfoLegacy(Unknown Source:4)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.mLegacyProvider$lambda$1(Unknown Source:13)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.c(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at K.e.invoke(Unknown Source:154)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.firstInfoWith(Unknown Source:18)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.firstPlayable(Unknown Source:7)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.getFormatInfo(Unknown Source:25)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.getFormatInfo(SourceFile:3)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.getFormatInfo(SourceFile:2)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.lambda$getFormatInfoObserve$1(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.H(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.o.call(Unknown Source:27)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.lambda$fromNullable$14(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.o(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at I1.b.a(Unknown Source:25)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.lambda$wrapOnSubscribe$16(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.q(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at I1.b.a(Unknown Source:33)
+12-30 15:58:49.248 W/System.err( 3520): 	at p4.c.e(Unknown Source:138)
+12-30 15:58:49.248 W/System.err( 3520): 	at f4.c.d(Unknown Source:0)
+12-30 15:58:49.248 W/System.err( 3520): 	at com.google.common.util.concurrent.J.run(Unknown Source:57)
+12-30 15:58:49.248 W/System.err( 3520): 	at r4.t.call(Unknown Source:11)
+12-30 15:58:49.248 W/System.err( 3520): 	at java.util.concurrent.FutureTask.run(FutureTask.java:266)
+12-30 15:58:49.248 W/System.err( 3520): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-30 15:58:49.248 W/System.err( 3520): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-30 15:58:49.248 W/System.err( 3520): 	at java.lang.Thread.run(Thread.java:923)
+12-30 15:58:49.255 W/System.err( 3520): java.io.InterruptedIOException: interrupted
+12-30 15:58:49.255 W/System.err( 3520): 	at q5.Q.throwIfReached(Unknown Source:41)
+12-30 15:58:49.255 W/System.err( 3520): 	at q5.e.write(Unknown Source:28)
+12-30 15:58:49.255 W/System.err( 3520): 	at q5.e.write(Unknown Source:146)
+12-30 15:58:49.255 W/System.err( 3520): 	at q5.G.flush(Unknown Source:16)
+12-30 15:58:49.255 W/System.err( 3520): 	at okhttp3.internal.http1.Http1ExchangeCodec.finishRequest(Unknown Source:2)
+12-30 15:58:49.255 W/System.err( 3520): 	at okhttp3.internal.connection.Exchange.finishRequest(Unknown Source:2)
+12-30 15:58:49.255 W/System.err( 3520): 	at okhttp3.internal.http.CallServerInterceptor.intercept(Unknown Source:154)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.connection.ConnectInterceptor.intercept(Unknown Source:32)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.cache.CacheInterceptor.intercept(Unknown Source:189)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.http.BridgeInterceptor.intercept(Unknown Source:170)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.http.RetryAndFollowUpInterceptor.intercept(Unknown Source:32)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper$addCommonHeaders$$inlined$-addInterceptor$1.intercept(Unknown Source:248)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.sharedutils.okhttp.interceptors.UnzippingInterceptor.intercept(Unknown Source:4)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp(Unknown Source:117)
+12-30 15:58:49.256 W/System.err( 3520): 	at okhttp3.internal.connection.RealCall.execute(Unknown Source:27)
+12-30 15:58:49.256 W/System.err( 3520): 	at retrofit2.OkHttpCall.execute(Unknown Source:20)
+12-30 15:58:49.256 W/System.err( 3520): 	at retrofit2.DefaultCallAdapterFactory$ExecutorCallbackCall.execute(Unknown Source:2)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitHelper.getResponse(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitHelper.get(SourceFile:4)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitHelper.get(SourceFile:2)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfo(SourceFile:16)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfo(SourceFile:15)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfoReal(Unknown Source:26)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfoWithRentFix(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfo(SourceFile:2)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.getFormatInfoLegacy(Unknown Source:4)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.mLegacyProvider$lambda$1(Unknown Source:13)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.c(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at K.e.invoke(Unknown Source:154)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.firstInfoWith(Unknown Source:18)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.firstPlayable(Unknown Source:7)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.getFormatInfo(Unknown Source:25)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.getFormatInfo(SourceFile:3)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.getFormatInfo(SourceFile:2)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.lambda$getFormatInfoObserve$1(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.H(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.o.call(Unknown Source:27)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.lambda$fromNullable$14(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.o(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at I1.b.a(Unknown Source:25)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.lambda$wrapOnSubscribe$16(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.q(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at I1.b.a(Unknown Source:33)
+12-30 15:58:49.256 W/System.err( 3520): 	at p4.c.e(Unknown Source:138)
+12-30 15:58:49.256 W/System.err( 3520): 	at f4.c.d(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.google.common.util.concurrent.J.run(Unknown Source:57)
+12-30 15:58:49.256 W/System.err( 3520): 	at r4.t.call(Unknown Source:11)
+12-30 15:58:49.256 W/System.err( 3520): 	at java.util.concurrent.FutureTask.run(FutureTask.java:266)
+12-30 15:58:49.256 W/System.err( 3520): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-30 15:58:49.256 W/System.err( 3520): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-30 15:58:49.256 W/System.err( 3520): 	at java.lang.Thread.run(Thread.java:923)
+12-30 15:58:49.256 W/System.err( 3520): 	Suppressed: java.io.InterruptedIOException: interrupted
+12-30 15:58:49.256 W/System.err( 3520): 		at q5.Q.throwIfReached(Unknown Source:41)
+12-30 15:58:49.256 W/System.err( 3520): 		at q5.f.read(Unknown Source:23)
+12-30 15:58:49.256 W/System.err( 3520): 		at q5.f.read(Unknown Source:135)
+12-30 15:58:49.256 W/System.err( 3520): 		at q5.H.v(Unknown Source:46)
+12-30 15:58:49.256 W/System.err( 3520): 		at q5.H.A(Unknown Source:33)
+12-30 15:58:49.256 W/System.err( 3520): 		at okhttp3.internal.http1.HeadersReader.readLine(Unknown Source:4)
+12-30 15:58:49.256 W/System.err( 3520): 		at okhttp3.internal.http1.Http1ExchangeCodec.readResponseHeaders(Unknown Source:42)
+12-30 15:58:49.256 W/System.err( 3520): 		at okhttp3.internal.connection.Exchange.readResponseHeaders(Unknown Source:2)
+12-30 15:58:49.256 W/System.err( 3520): 		at okhttp3.internal.http.CallServerInterceptor.intercept(Unknown Source:171)
+12-30 15:58:49.256 W/System.err( 3520): 		... 51 more
+12-30 15:58:49.256 W/System.err( 3520): java.lang.IllegalStateException: java.io.InterruptedIOException: interrupted
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitHelper.getResponse(Unknown Source:11)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitHelper.get(SourceFile:4)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitHelper.get(SourceFile:2)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfo(SourceFile:16)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfo(SourceFile:15)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfoReal(Unknown Source:26)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfoWithRentFix(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.getVideoInfo(SourceFile:2)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.getFormatInfoLegacy(Unknown Source:4)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.mLegacyProvider$lambda$1(Unknown Source:13)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.c(Unknown Source:0)
+12-30 15:58:49.256 W/System.err( 3520): 	at K.e.invoke(Unknown Source:154)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.firstInfoWith(Unknown Source:18)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.firstPlayable(Unknown Source:7)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.getFormatInfo(Unknown Source:25)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.getFormatInfo(SourceFile:3)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.getFormatInfo(SourceFile:2)
+12-30 15:58:49.256 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.lambda$getFormatInfoObserve$1(Unknown Source:0)
+12-30 15:58:49.257 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.H(Unknown Source:0)
+12-30 15:58:49.257 W/System.err( 3520): 	at com.liskovsoft.youtubeapi.service.o.call(Unknown Source:27)
+12-30 15:58:49.257 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.lambda$fromNullable$14(Unknown Source:0)
+12-30 15:58:49.257 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.o(Unknown Source:0)
+12-30 15:58:49.257 W/System.err( 3520): 	at I1.b.a(Unknown Source:25)
+12-30 15:58:49.257 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.lambda$wrapOnSubscribe$16(Unknown Source:0)
+12-30 15:58:49.257 W/System.err( 3520): 	at com.liskovsoft.sharedutils.rx.RxHelper.q(Unknown Source:0)
+12-30 15:58:49.257 W/System.err( 3520): 	at I1.b.a(Unknown Source:33)
+12-30 15:58:49.257 W/System.err( 3520): 	at p4.c.e(Unknown Source:138)
+12-30 15:58:49.257 W/System.err( 3520): 	at f4.c.d(Unknown Source:0)
+12-30 15:58:49.257 W/System.err( 3520): 	at com.google.common.util.concurrent.J.run(Unknown Source:57)
+12-30 15:58:49.257 W/System.err( 3520): 	at r4.t.call(Unknown Source:11)
+12-30 15:58:49.257 W/System.err( 3520): 	at java.util.concurrent.FutureTask.run(FutureTask.java:266)
+12-30 15:58:49.257 W/System.err( 3520): 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1167)
+12-30 15:58:49.257 W/System.err( 3520): 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:641)
+12-30 15:58:49.257 W/System.err( 3520): 	at java.lang.Thread.run(Thread.java:923)
+12-30 15:58:49.257 W/System.err( 3520): Caused by: java.io.InterruptedIOException: interrupted
+12-30 15:58:49.257 W/System.err( 3520): 	at q5.Q.throwIfReached(Unknown Source:41)
+12-30 15:58:49.257 W/System.err( 3520): 	at q5.e.write(Unknown Source:28)
+12-30 15:58:49.257 W/System.err( 3520): 	at q5.e.write(Unknown Source:146)
+12-30 15:58:49.257 W/System.err( 3520): 	at q5.G.flush(Unknown Source:16)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http1.Http1ExchangeCodec.finishRequest(Unknown Source:2)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.connection.Exchange.finishRequest(Unknown Source:2)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http.CallServerInterceptor.intercept(Unknown Source:154)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.connection.ConnectInterceptor.intercept(Unknown Source:32)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.cache.CacheInterceptor.intercept(Unknown Source:189)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http.BridgeInterceptor.intercept(Unknown Source:170)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http.RetryAndFollowUpInterceptor.intercept(Unknown Source:32)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.257 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper$addCommonHeaders$$inlined$-addInterceptor$1.intercept(Unknown Source:248)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.257 W/System.err( 3520): 	at com.liskovsoft.sharedutils.okhttp.interceptors.UnzippingInterceptor.intercept(Unknown Source:4)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.http.RealInterceptorChain.proceed(Unknown Source:145)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.connection.RealCall.getResponseWithInterceptorChain$okhttp(Unknown Source:117)
+12-30 15:58:49.257 W/System.err( 3520): 	at okhttp3.internal.connection.RealCall.execute(Unknown Source:27)
+12-30 15:58:49.257 W/System.err( 3520): 	at retrofit2.OkHttpCall.execute(Unknown Source:20)
+12-30 15:58:49.257 W/System.err( 3520): 	at retrofit2.DefaultCallAdapterFactory$ExecutorCallbackCall.execute(Unknown Source:2)
+12-30 15:58:49.257 W/System.err( 3520): 	at com.liskovsoft.googlecommon.common.helpers.RetrofitHelper.getResponse(Unknown Source:0)
+12-30 15:58:49.257 W/System.err( 3520): 	... 33 more
+12-30 15:58:49.257 W/System.err( 3520): 	Suppressed: java.io.InterruptedIOException: interrupted
+12-30 15:58:49.257 W/System.err( 3520): 		at q5.Q.throwIfReached(Unknown Source:41)
+12-30 15:58:49.257 W/System.err( 3520): 		at q5.f.read(Unknown Source:23)
+12-30 15:58:49.257 W/System.err( 3520): 		at q5.f.read(Unknown Source:135)
+12-30 15:58:49.257 W/System.err( 3520): 		at q5.H.v(Unknown Source:46)
+12-30 15:58:49.257 W/System.err( 3520): 		at q5.H.A(Unknown Source:33)
+12-30 15:58:49.257 W/System.err( 3520): 		at okhttp3.internal.http1.HeadersReader.readLine(Unknown Source:4)
+12-30 15:58:49.257 W/System.err( 3520): 		at okhttp3.internal.http1.Http1ExchangeCodec.readResponseHeaders(Unknown Source:42)
+12-30 15:58:49.257 W/System.err( 3520): 		at okhttp3.internal.connection.Exchange.readResponseHeaders(Unknown Source:2)
+12-30 15:58:49.257 W/System.err( 3520): 		at okhttp3.internal.http.CallServerInterceptor.intercept(Unknown Source:171)
+12-30 15:58:49.257 W/System.err( 3520): 		... 51 more
+12-30 15:58:50.524 D/AndroidRuntime( 6254): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:58:50.525 I/AndroidRuntime( 6254): Using default boot image
+12-30 15:58:50.525 I/AndroidRuntime( 6254): Leaving lock profiling enabled
+12-30 15:58:50.573 D/AndroidRuntime( 6254): Calling main entry com.android.commands.input.Input
+12-30 15:58:50.610 D/AndroidRuntime( 6254): Shutting down VM
+12-30 15:58:53.992 I/ActivityTaskManager(  499): START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.youtube.YouTubeActivity (has extras)} from uid 2000
+12-30 15:58:54.347 I/ActivityTaskManager(  499): Displayed com.neontokyo.tv/com.lumera.app.youtube.YouTubeActivity: +352ms
+12-30 15:58:54.868 I/om.neontokyo.t( 3520): Compiler allocated 4845KB to compile void com.lumera.app.youtube.ui.YtBrowseKt.FeedScreen(com.lumera.app.youtube.YtModel, Y4.U, K4.g, boolean, boolean, java.lang.String, K4.a, f0.m, int, int)
+12-30 15:58:55.019 I/om.neontokyo.t( 3520): Compiler allocated 5083KB to compile void com.lumera.app.youtube.ui.YtBrowseKt.FeedScreen(com.lumera.app.youtube.YtModel, Y4.U, K4.g, boolean, boolean, java.lang.String, K4.a, f0.m, int, int)
+12-30 15:58:58.881 I/om.neontokyo.t( 3520): Background young concurrent copying GC freed 253191(16MB) AllocSpace objects, 153(3164KB) LOS objects, 34% free, 36MB/55MB, paused 29us total 108.088ms
+12-30 15:59:01.578 D/AndroidRuntime( 6292): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:59:01.580 I/AndroidRuntime( 6292): Using default boot image
+12-30 15:59:01.580 I/AndroidRuntime( 6292): Leaving lock profiling enabled
+12-30 15:59:01.628 D/AndroidRuntime( 6292): Calling main entry UiDump
+12-30 15:59:02.046 I/AndroidRuntime( 6292): VM exiting with result code 0.
+12-30 15:59:02.221 D/AndroidRuntime( 6316): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:59:02.223 I/AndroidRuntime( 6316): Using default boot image
+12-30 15:59:02.223 I/AndroidRuntime( 6316): Leaving lock profiling enabled
+12-30 15:59:02.280 D/AndroidRuntime( 6316): Calling main entry com.android.commands.input.Input
+12-30 15:59:02.287 D/AndroidRuntime( 6316): Shutting down VM
+12-30 15:59:02.333 I/om.neontokyo.t( 3520): Compiler allocated 4271KB to compile void com.lumera.app.youtube.ui.YtMusicScreenKt.YtMusicScreen(boolean, K4.a, K4.a, K4.a, K4.a, K4.f, K4.d, K4.d, f0.m, int, int)
+12-30 15:59:03.039 D/ConnectivityService(  499): requestNetwork for uid/pid:10076/3520 NetworkRequest [ TRACK_DEFAULT id=39, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ]
+12-30 15:59:03.039 D/WifiNetworkFactory(  499): got request NetworkRequest [ TRACK_DEFAULT id=39, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:59:03.039 D/UntrustedWifiNetworkFactory(  499): got request NetworkRequest [ TRACK_DEFAULT id=39, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:59:03.040 D/Ethernet(  499): got request NetworkRequest [ TRACK_DEFAULT id=39, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] with score 60 and providerId 2
+12-30 15:59:03.084 I/ActivityManager(  499): Start proc 6331:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:2/u0i2 for  {com.neontokyo.tv/org.chromium.content.app.SandboxedProcessService0:2}
+12-30 15:59:04.599 D/ConnectivityService(  499): releasing NetworkRequest [ TRACK_DEFAULT id=39, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ] (release request)
+12-30 16:00:15.835 D/AndroidRuntime( 6366): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:00:15.836 I/AndroidRuntime( 6366): Using default boot image
+12-30 16:00:15.836 I/AndroidRuntime( 6366): Leaving lock profiling enabled
+12-30 16:00:15.889 D/AndroidRuntime( 6366): Calling main entry com.android.commands.input.Input
+12-30 16:00:15.893 D/AndroidRuntime( 6366): Shutting down VM
+12-30 16:00:17.186 I/ActivityTaskManager(  499): START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.youtube.YouTubeActivity} from uid 2000
+12-30 16:00:20.256 D/AndroidRuntime( 6402): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:00:20.258 I/AndroidRuntime( 6402): Using default boot image
+12-30 16:00:20.258 I/AndroidRuntime( 6402): Leaving lock profiling enabled
+12-30 16:00:20.304 D/AndroidRuntime( 6402): Calling main entry com.android.commands.input.Input
+12-30 16:00:20.310 D/AndroidRuntime( 6402): Shutting down VM
+12-30 16:00:22.818 D/AndroidRuntime( 6443): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:00:22.820 I/AndroidRuntime( 6443): Using default boot image
+12-30 16:00:22.820 I/AndroidRuntime( 6443): Leaving lock profiling enabled
+12-30 16:00:22.878 D/AndroidRuntime( 6443): Calling main entry com.android.commands.input.Input
+12-30 16:00:22.883 D/AndroidRuntime( 6443): Shutting down VM
+12-30 16:00:25.376 D/AndroidRuntime( 6470): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:00:25.378 I/AndroidRuntime( 6470): Using default boot image
+12-30 16:00:25.378 I/AndroidRuntime( 6470): Leaving lock profiling enabled
+12-30 16:00:25.425 D/AndroidRuntime( 6470): Calling main entry com.android.commands.input.Input
+12-30 16:00:25.431 D/AndroidRuntime( 6470): Shutting down VM
+12-30 16:00:28.311 D/AndroidRuntime( 6521): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:00:28.313 I/AndroidRuntime( 6521): Using default boot image
+12-30 16:00:28.313 I/AndroidRuntime( 6521): Leaving lock profiling enabled
+12-30 16:00:28.372 D/AndroidRuntime( 6521): Calling main entry com.android.commands.input.Input
+12-30 16:00:28.385 D/AndroidRuntime( 6521): Shutting down VM
+12-30 16:00:30.952 D/AndroidRuntime( 6551): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:00:30.953 I/AndroidRuntime( 6551): Using default boot image
+12-30 16:00:30.953 I/AndroidRuntime( 6551): Leaving lock profiling enabled
+12-30 16:00:31.013 D/AndroidRuntime( 6551): Calling main entry com.android.commands.input.Input
+12-30 16:00:31.016 D/AndroidRuntime( 6551): Shutting down VM
+12-30 16:00:46.321 D/AndroidRuntime( 6578): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:00:46.322 I/AndroidRuntime( 6578): Using default boot image
+12-30 16:00:46.322 I/AndroidRuntime( 6578): Leaving lock profiling enabled
+12-30 16:00:46.370 D/AndroidRuntime( 6578): Calling main entry com.android.commands.input.Input
+12-30 16:00:46.374 D/AndroidRuntime( 6578): Shutting down VM
+12-30 16:00:49.664 D/AndroidRuntime( 6599): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:00:49.665 I/AndroidRuntime( 6599): Using default boot image
+12-30 16:00:49.665 I/AndroidRuntime( 6599): Leaving lock profiling enabled
+12-30 16:00:49.727 D/AndroidRuntime( 6599): Calling main entry com.android.commands.input.Input
+12-30 16:00:49.730 D/AndroidRuntime( 6599): Shutting down VM
+12-30 16:00:55.998 D/AndroidRuntime( 6614): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:00:56.000 I/AndroidRuntime( 6614): Using default boot image
+12-30 16:00:56.000 I/AndroidRuntime( 6614): Leaving lock profiling enabled
+12-30 16:00:56.047 D/AndroidRuntime( 6614): Calling main entry com.android.commands.input.Input
+12-30 16:00:56.051 D/AndroidRuntime( 6614): Shutting down VM
+12-30 16:01:02.314 D/AndroidRuntime( 6632): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:02.316 I/AndroidRuntime( 6632): Using default boot image
+12-30 16:01:02.316 I/AndroidRuntime( 6632): Leaving lock profiling enabled
+12-30 16:01:02.365 D/AndroidRuntime( 6632): Calling main entry com.android.commands.input.Input
+12-30 16:01:02.368 D/AndroidRuntime( 6632): Shutting down VM
+12-30 16:01:04.666 D/AndroidRuntime( 6662): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:04.667 I/AndroidRuntime( 6662): Using default boot image
+12-30 16:01:04.667 I/AndroidRuntime( 6662): Leaving lock profiling enabled
+12-30 16:01:04.722 D/AndroidRuntime( 6662): Calling main entry com.android.commands.input.Input
+12-30 16:01:04.725 D/AndroidRuntime( 6662): Shutting down VM
+12-30 16:01:09.008 I/ActivityTaskManager(  499): START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.youtube.YouTubeActivity (has extras)} from uid 2000
+12-30 16:01:13.075 D/AndroidRuntime( 6758): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:13.077 I/AndroidRuntime( 6758): Using default boot image
+12-30 16:01:13.077 I/AndroidRuntime( 6758): Leaving lock profiling enabled
+12-30 16:01:13.134 D/AndroidRuntime( 6758): Calling main entry com.android.commands.input.Input
+12-30 16:01:13.139 D/AndroidRuntime( 6758): Shutting down VM
+12-30 16:01:15.804 D/AndroidRuntime( 6783): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:15.806 I/AndroidRuntime( 6783): Using default boot image
+12-30 16:01:15.806 I/AndroidRuntime( 6783): Leaving lock profiling enabled
+12-30 16:01:15.865 D/AndroidRuntime( 6783): Calling main entry com.android.commands.input.Input
+12-30 16:01:15.870 D/AndroidRuntime( 6783): Shutting down VM
+12-30 16:01:31.268 D/AndroidRuntime( 6818): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:31.270 I/AndroidRuntime( 6818): Using default boot image
+12-30 16:01:31.270 I/AndroidRuntime( 6818): Leaving lock profiling enabled
+12-30 16:01:31.323 D/AndroidRuntime( 6818): Calling main entry com.android.commands.input.Input
+12-30 16:01:31.328 D/AndroidRuntime( 6818): Shutting down VM
+12-30 16:01:33.796 D/AndroidRuntime( 6836): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:33.797 I/AndroidRuntime( 6836): Using default boot image
+12-30 16:01:33.797 I/AndroidRuntime( 6836): Leaving lock profiling enabled
+12-30 16:01:33.847 D/AndroidRuntime( 6836): Calling main entry com.android.commands.input.Input
+12-30 16:01:33.851 D/AndroidRuntime( 6836): Shutting down VM
+12-30 16:01:36.315 D/AndroidRuntime( 6854): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:36.317 I/AndroidRuntime( 6854): Using default boot image
+12-30 16:01:36.317 I/AndroidRuntime( 6854): Leaving lock profiling enabled
+12-30 16:01:36.370 D/AndroidRuntime( 6854): Calling main entry com.android.commands.input.Input
+12-30 16:01:36.373 D/AndroidRuntime( 6854): Shutting down VM
+12-30 16:01:40.636 D/AndroidRuntime( 6873): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:40.638 I/AndroidRuntime( 6873): Using default boot image
+12-30 16:01:40.638 I/AndroidRuntime( 6873): Leaving lock profiling enabled
+12-30 16:01:40.690 D/AndroidRuntime( 6873): Calling main entry com.android.commands.input.Input
+12-30 16:01:40.693 D/AndroidRuntime( 6873): Shutting down VM
+12-30 16:01:57.692 D/AndroidRuntime( 6932): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:57.693 I/AndroidRuntime( 6932): Using default boot image
+12-30 16:01:57.693 I/AndroidRuntime( 6932): Leaving lock profiling enabled
+12-30 16:01:57.741 D/AndroidRuntime( 6932): Calling main entry UiDump
+12-30 16:01:58.071 I/AndroidRuntime( 6932): VM exiting with result code 0.
+12-30 16:01:58.204 D/AndroidRuntime( 6956): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:58.205 I/AndroidRuntime( 6956): Using default boot image
+12-30 16:01:58.216 I/AndroidRuntime( 6956): Leaving lock profiling enabled
+12-30 16:01:58.264 D/AndroidRuntime( 6956): Calling main entry com.android.commands.input.Input
+12-30 16:01:58.268 D/AndroidRuntime( 6956): Shutting down VM
+12-30 16:01:59.527 D/AndroidRuntime( 6971): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:01:59.529 I/AndroidRuntime( 6971): Using default boot image
+12-30 16:01:59.529 I/AndroidRuntime( 6971): Leaving lock profiling enabled
+12-30 16:01:59.582 D/AndroidRuntime( 6971): Calling main entry com.android.commands.input.Input
+12-30 16:01:59.586 D/AndroidRuntime( 6971): Shutting down VM
+12-30 16:02:01.096 D/AndroidRuntime( 6986): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:02:01.126 I/AndroidRuntime( 6986): Using default boot image
+12-30 16:02:01.126 I/AndroidRuntime( 6986): Leaving lock profiling enabled
+12-30 16:02:01.262 D/AndroidRuntime( 6986): Calling main entry com.android.commands.input.Input
+12-30 16:02:01.778 D/AndroidRuntime( 6986): Shutting down VM
+12-30 16:02:03.245 I/ActivityManager(  499): Force stopping com.neontokyo.tv appid=10076 user=0: from pid 7003
+12-30 16:02:03.246 I/ActivityManager(  499): Killing 3520:com.neontokyo.tv/u0a76 (adj 0): stop com.neontokyo.tv due to from pid 7003
+12-30 16:02:03.246 W/ActivityTaskManager(  499): Force removing ActivityRecord{864233c u0 com.neontokyo.tv/com.lumera.app.MainActivity t5 f}}: app died, no saved state
+12-30 16:02:03.259 W/ActivityTaskManager(  499): Force removing ActivityRecord{4d9c60a u0 com.neontokyo.tv/com.lumera.app.youtube.YouTubeActivity t10 f}}: app died, no saved state
+12-30 16:02:03.403 D/ConnectivityService(  499): ConnectivityService NetworkRequestInfo binderDied(NetworkRequest [ LISTEN id=30, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VPN&FOREGROUND Uid: 10076 AdministratorUids: [] RequestorUid: 10076 RequestorPackageName: com.neontokyo.tv] ], android.os.BinderProxy@45f727c)
+12-30 16:02:03.405 I/AvrcpMediaPlayerList(  726): onMediaKeyEventSessionChanged: packageName=com.neontokyo.tv
+12-30 16:02:03.405 W/AvrcpMediaPlayerList(  726): com.neontokyo.tv is already the active player
+12-30 16:02:03.406 D/NowPlayingListener( 1332): onActiveSessionsChanged() called with: controllers = [[]], lastActiveMediaController = null, lastUpdatedAppPackageName = com.neontokyo.tv
+12-30 16:02:03.406 W/AvrcpMediaPlayerWrapper(  726): The session was destroyed com.neontokyo.tv
+12-30 16:02:03.406 D/AvrcpMediaPlayerList(  726): sessionUpdatedCallback(): packageName: com.neontokyo.tv
+12-30 16:02:03.406 D/AvrcpMediaPlayerList(  726): Removing media player com.neontokyo.tv
+12-30 16:02:03.406 D/AvrcpMediaPlayerList(  726): com.neontokyo.tv doesn't have a browse service. Recycle player ID.
+12-30 16:02:03.645 D/AndroidRuntime( 7018): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:02:03.667 I/AndroidRuntime( 7018): Using default boot image
+12-30 16:02:03.667 I/AndroidRuntime( 7018): Leaving lock profiling enabled
+12-30 16:02:03.811 D/AndroidRuntime( 7018): Calling main entry com.lumera.app.siri.SiriBridge
+12-30 16:02:03.900 I/AndroidRuntime( 7018): VM exiting with result code 0.
+12-30 16:02:04.078 D/AndroidRuntime( 7038): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 16:02:04.095 I/AndroidRuntime( 7038): Using default boot image
+12-30 16:02:04.142 I/AndroidRuntime( 7038): Leaving lock profiling enabled
+12-30 16:02:04.225 D/AndroidRuntime( 7038): Calling main entry com.lumera.app.siri.SiriBridge
+12-30 16:02:08.101 I/AndroidRuntime( 7038): VM exiting with result code 4.
