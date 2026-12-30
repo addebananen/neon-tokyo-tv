@@ -126,6 +126,10 @@ class GameThemeMatchTest {
         assertEquals(null, picked("GoldenEye 007", "N64", video("GoldenEye 007 (Wii) OST - Main Theme")))
         assertEquals(null, picked("Super Mario Bros.", "NES", video("New Super Mario Bros. OST - Overworld Theme")))
         assertEquals(null, picked("Donkey Kong Country", "SNES", video("Donkey Kong Country Returns OST - DK Island Swing")))
+        // (a sister game's own take on it, named beside it)
+        assertEquals(null, picked("Mario Kart 64", "N64", video("Title Theme (Mario Kart 64) - Mario Kart World (OST)")))
+        for ((g, t) in listOf("Super Mario 64" to "Super Mario 64 OST - Super Mario 64 Main Theme", "Mario Kart 64" to "Title Screen - Mario Kart 64 OST", "Final Fantasy VII" to "Final Fantasy VII OST - Final Fantasy Opening Theme"))
+            assertEquals(t, picked(g, null, video(t)))
         assertTrue(!GameThemeMatch.maker("Nintendo Metalheads") && GameThemeMatch.maker("Nintendo Music") && GameThemeMatch.maker("C418"))
         assertTrue(GameThemeMatch.asks("Legend of Zelda, The - Ocarina of Time", "N64").first().contains("title theme"))
     }

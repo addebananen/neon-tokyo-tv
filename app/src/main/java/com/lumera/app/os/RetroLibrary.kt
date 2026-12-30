@@ -1253,7 +1253,7 @@ object RetroLibrary {
             val found = RetroCovers.find(context, g.db, listOf(g.label, g.name, g.path.substringAfterLast('/').substringBeforeLast('.')).distinct(), crcs)
             if (found == null) {
                 // (nowhere to ask just now: asked again in a while, not given up on)
-                if (!RetroCovers.reachable) later[g.path] = System.currentTimeMillis() + 10 * 60_000L
+                if (!RetroCovers.reachable) later[g.path] = RetroCovers.againAt
                 continue
             }
             missing -= g.path

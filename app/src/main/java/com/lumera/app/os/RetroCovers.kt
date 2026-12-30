@@ -30,6 +30,8 @@ object RetroCovers {
     private const val LIST_FRESH_MS = 30L * 24 * 3_600_000
     private const val NONE_FRESH_MS = 7L * 24 * 3_600_000
     private const val AWAY_MS = 10 * 60_000L
+    /** The box had no network just then (it woke a moment ago, Wi-Fi came back): asked again soon. */
+    private const val BLIP_MS = 40_000L
 
     /** A console's games by name, each with the [key] it is compared by. */
     internal class Names(val names: List<String>, val crcs: Map<String, String> = emptyMap()) {
@@ -38,14 +40,18 @@ object RetroCovers {
 
     private val lists = ConcurrentHashMap<String, Names>()
     private val noList = ConcurrentHashMap<String, Long>()
+    /** Until when each place is left alone. */
     private val away = ConcurrentHashMap<String, Long>()
 
     /** False while neither place the pictures are kept answered: a game not found then is asked for again later. */
     val reachable: Boolean
         get() {
             val now = System.currentTimeMillis()
-            return listOf(SERVER, KEPT).any { u -> away[URL(u).host]?.let { now - it >= AWAY_MS } ?: true }
+            return listOf(SERVER, KEPT).any { u -> away[URL(u).host]?.let { now >= it } ?: true }
         }
+
+    /** When it is worth asking again. */
+    val againAt: Long get() = listOf(SERVER, KEPT).minOf { u -> away[URL(u).host] ?: 0L }.coerceAtLeast(System.currentTimeMillis() + 5_000L)
 
     /** The box kept under the very name [name], or null: one small ask, with no list of the console's games read. */
     fun byName(db: String, name: String): ByteArray? = if (db.isBlank() || name.isBlank()) null else picture(db, "Named_Boxarts", name)
@@ -268,9 +274,9 @@ object RetroCovers {
             Log.i(TAG, "$db: ${names.size} games, ${crcs.size} dumps in libretro's list")
             return Names(names, crcs).also { lists[db] = it }
         }
-        noList[db] = now
+        noList[db] = if (answered) now else now - AWAY_MS + BLIP_MS
         // (no list of this console anywhere: not asked for again this week; one that couldn't be
-        // reached is asked for again in ten minutes)
+        // reached is asked for again in a moment)
         if (answered) runCatching { dir.mkdirs(); none.writeText("") }
         return null
     }
@@ -330,15 +336,15 @@ object RetroCovers {
 
     /**
      * What [url] holds, no more than [most] bytes. A place that doesn't answer (or answers with
-     * anything but the file or "not there") is left alone for ten minutes, and said once.
+     * anything but the file or "not there") is left alone for ten minutes (less where it was the box that had no network), and said once.
      */
     private fun get(url: String, most: Int): Got {
         val host = runCatching { URL(url).host }.getOrNull() ?: return Got(null, false)
         val now = System.currentTimeMillis()
-        away[host]?.let { if (now - it < AWAY_MS) return Got(null, false) }
-        fun left(why: String): Got {
-            away[host] = System.currentTimeMillis()
-            Log.w(TAG, "$host $why: left for ten minutes")
+        away[host]?.let { if (now < it) return Got(null, false) }
+        fun left(why: String, ms: Long = AWAY_MS): Got {
+            away[host] = System.currentTimeMillis() + ms
+            Log.w(TAG, "$host $why: left for ${ms / 1000} s")
             return Got(null, false)
         }
         return try {
@@ -355,7 +361,8 @@ object RetroCovers {
                 }
             } finally { c.disconnect() }
         } catch (e: Exception) {
-            left("didn't answer (${e.javaClass.simpleName}: ${e.message})")
+            val blip = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException
+            left("didn't answer (${e.javaClass.simpleName}: ${e.message})", if (blip) BLIP_MS else AWAY_MS)
         }
     }
 }
