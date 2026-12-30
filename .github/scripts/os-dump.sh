@@ -38,4 +38,5 @@ missed() {
   echo "missed at $1, the quick look says: $(ui_dump /sdcard/ui-a.xml 2>&1 | tr '\n' ' ' | cut -c1-200) $(words_of /sdcard/ui-a.xml)"
   timeout 25 adb shell "rm -f /sdcard/ui-b.xml; timeout 20 uiautomator dump /sdcard/ui-b.xml" > /dev/null 2>&1
   echo "missed at $1, uiautomator says: $(words_of /sdcard/ui-b.xml)"
+  echo "missed at $1, the app's last words: $(adb logcat -d -t 400 2>/dev/null | grep -E " Neon[A-Za-z]*[ :]| HandoffOpen" | tail -n 8 | cut -c34-170 | tr '\n' '|')"
 }

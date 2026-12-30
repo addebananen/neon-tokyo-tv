@@ -2281,7 +2281,7 @@ class YouTubeActivity : ComponentActivity() {
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) {
+        com.lumera.app.os.OneBack.begins(this, event) || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) {
             // (the dark screen's first key, or the answer to "Still watching?": theirs before anyone's)
             if (NeonOs.active && YtNight.key(it, this)) return@around true
             if (NeonOs.active && ::model.isInitialized && playKey(it)) return@around true
