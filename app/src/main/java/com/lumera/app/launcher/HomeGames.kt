@@ -214,6 +214,16 @@ internal fun GamesTab(
     (kept ?: streamed.firstOrNull()?.takeIf { HomeGamesHook.pcOptions })?.let { e ->
         ShortcutOptions(e, onDone = { kept = null; HomeGamesHook.pcOptions = false })
     }
+    // A classic game's or a PC's game's: OK held on its card, as in the view of every game
+    // (function critic 14: held here it did nothing)
+    var classicHeld by remember { mutableStateOf<com.lumera.app.os.RetroLibrary.Game?>(null) }
+    classicHeld?.let { g ->
+        ClassicOptions(g, onPlay = { classicHeld = null; com.lumera.app.os.RetroLibrary.play(context, g) }, onDone = { classicHeld = null })
+    }
+    var pcHeld by remember { mutableStateOf<com.lumera.app.os.PcLibrary.Game?>(null) }
+    pcHeld?.let { g ->
+        PcGameOptions(g, onPlay = { pcHeld = null; com.lumera.app.os.PcLibrary.play(context, g) }, onDone = { pcHeld = null })
+    }
     // A game's own options: OK held on its card
     var options by remember { mutableStateOf<InstalledApp?>(null) }
     (options ?: last?.takeIf { HomeGamesHook.gameOptions })?.let { app ->
@@ -296,14 +306,14 @@ internal fun GamesTab(
                 Section("From your PC") {
                     // The PCs' own games (Moonlight's lists): OK starts one on its PC
                     itemsIndexed(pcRow, key = { _, g -> "pcgame:${g.key}" }) { i, g ->
-                        PcGameTile(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot)
+                        PcGameTile(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { pcHeld = g })
                     }
                     itemsIndexed(streamedShown, key = { _, e -> "pc:${e.key}" }) { i, e ->
                         StreamTile(e, shape, focus = if (i == 0 && pcRow.isEmpty()) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { kept = e })
                     }
                     if (pcLibrary.games.size > pcRow.size || pcRow.size >= 4) item(key = "pc:all") {
                         InfoTile(
-                            glyph = Glyph.Grid,
+                            glyph = Glyph.Gamepad,
                             title = "All PC games",
                             detail = "${pcLibrary.games.count { !it.isFrontEnd }} games · ${pcLibrary.pcs.size} PC" + if (pcLibrary.pcs.size == 1) "" else "s",
                             brand = Color(0xFF8AB4FF),
@@ -316,8 +326,8 @@ internal fun GamesTab(
                     item(key = "pc:setup") {
                         InfoTile(
                             glyph = Glyph.Pc,
-                            title = if (streamed.isEmpty() && pcRow.isEmpty()) "Play from your PC" else "Your PCs",
-                            detail = if (streamed.isEmpty() && pcRow.isEmpty()) "Set up in four steps" else "Find, pair and play",
+                            title = if (streamed.isEmpty() && pcRow.isEmpty()) "Play from your PC" else "Manage PCs",
+                            detail = if (streamed.isEmpty() && pcRow.isEmpty()) "Set up in four steps" else "Find and pair",
                             brand = Color(0xFF8AB4FF),
                             shape = shape,
                             focus = if (streamedShown.isEmpty() && pcRow.isEmpty()) lead else null,
@@ -336,7 +346,7 @@ internal fun GamesTab(
             item(key = "classic") {
                 Section("Classic games") {
                     itemsIndexed(classicRow, key = { _, g -> "classic:${g.path}" }) { i, g ->
-                        ClassicCard(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot) {
+                        ClassicCard(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { classicHeld = g }) {
                             com.lumera.app.os.RetroLibrary.play(context, g)
                         }
                     }
@@ -919,18 +929,21 @@ private fun PcGameTile(
     shape: RoundedCornerShape,
     focus: FocusRequester?,
     onFocusColor: (String?, String, Color) -> Unit,
-    onSpot: (Spot) -> Unit
+    onSpot: (Spot) -> Unit,
+    onHold: () -> Unit
 ) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val brand = Color(0xFF8AB4FF)
     val cover = rememberPcCover(g)
+    val onePc = com.lumera.app.os.PcLibrary.now.pcs.size <= 1
     NeonTile(
         width = BigTile.first,
         height = BigTile.second,
         shape = shape,
         color = look.tint(brand),
         onClick = { com.lumera.app.os.PcLibrary.play(context, g) },
+        onHold = onHold,
         onFocus = { onFocusColor(null, g.title, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
         focusRequester = focus
@@ -951,8 +964,16 @@ private fun PcGameTile(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(3.dp))
+                // (which PC only where there are several to tell apart: the row is called "From your
+                // PC", and "On Gaming PC" under every card said nothing; with one, when it was last
+                // played from here; visual critic 9)
+                val line = remember(g.key, onePc, com.lumera.app.os.PcLibrary.now.at) {
+                    if (!onePc) "On ${g.pcName}"
+                    // (always when, and HDR beside it: one card said "In HDR" where the next said when)
+                    else listOfNotNull(playedWords(com.lumera.app.os.PcLibrary.playedAt(context, g)) ?: "Not played yet", "HDR".takeIf { g.hdr }).joinToString(" · ")
+                }
                 BasicText(
-                    "On ${g.pcName}",
+                    line,
                     style = TextStyle(fontFamily = look.font, fontSize = 11.5.sp, color = look.text.copy(alpha = 0.72f)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1159,7 +1180,7 @@ private fun openStore(context: Context, pkg: String) {
  */
 @Composable
 internal fun BatteryMark(level: Int, charging: Boolean, modifier: Modifier = Modifier) {
-    val low = level <= 15 && !charging
+    val low = level < 20 && !charging
     val colour = when { charging -> Color(0xFF5CF29A); low -> Color(0xFFFF6B6B); else -> Color.White.copy(alpha = 0.88f) }
     androidx.compose.foundation.Canvas(modifier.size(26.dp, 10.dp)) {
         val r = androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx())

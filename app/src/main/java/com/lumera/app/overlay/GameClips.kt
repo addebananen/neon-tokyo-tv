@@ -146,7 +146,9 @@ internal object GameClips {
                 override fun onStop() { main.post { if (projection === mp) lost(context) } }
             }, main)
             Log.i(TAG, "allowed${if (test) " (test)" else ""}")
-            if (test || com.lumera.app.os.OsGames.inFront != null) start(context)
+            val front = com.lumera.app.os.OsGames.inFront
+            // (as light as the game in front needs, as when it came to the front; function critic 14)
+            if (test || front != null) start(context, heavy = front != null && heavyGame(context, front))
         }
     }
 

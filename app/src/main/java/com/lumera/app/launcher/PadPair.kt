@@ -542,10 +542,13 @@ private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
 
     // The parts every pad has, faint: the sticks, the D-pad, the face buttons
     val idle = Color.White.copy(alpha = 0.16f)
-    drawCircle(idle, 34f * u, p(262f, 246f), style = Stroke(2f * u))
+    // (the left stick over the D-pad on every pad but Sony's, as they are made; visual critic 10)
+    val stick = if (how == PairHow.DualSense) p(262f, 246f) else p(200f, 160f)
+    val cross = if (how == PairHow.DualSense) p(200f, 160f) else p(262f, 246f)
+    drawCircle(idle, 34f * u, stick, style = Stroke(2f * u))
     drawCircle(idle, 34f * u, p(458f, 246f), style = Stroke(2f * u))
     for ((dx, dy) in listOf(0f to -26f, 0f to 26f, -26f to 0f, 26f to 0f)) {
-        drawRoundRect(idle, p(200f + dx - 11f, 160f + dy - 11f), Size(22f * u, 22f * u), CornerRadius(5f * u))
+        drawRoundRect(idle, Offset(cross.x + (dx - 11f) * u, cross.y + (dy - 11f) * u), Size(22f * u, 22f * u), CornerRadius(5f * u))
     }
     for ((dx, dy) in listOf(0f to -28f, 0f to 28f, -28f to 0f, 28f to 0f)) drawCircle(idle, 12f * u, p(520f + dx, 160f + dy))
 
@@ -587,13 +590,14 @@ private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
             pressPill(r(222f, 44f, 270f, 58f))
             label("Pair (on top)", p(246f, 22f), Color.White)
             drawCircle(Color.White.copy(alpha = 0.22f), 11f * u, p(396f, 140f))
-            label("Start", p(396f, 114f))
+            label("Start", p(396f, 104f))
             val lit = (t * 8f).toInt() % 4
             for (i in 0 until 4) {
                 val on = i == lit
                 drawCircle(if (on) brand else Color.White.copy(alpha = 0.16f), 6f * u, p(330f + i * 20f, 290f))
             }
-            label("Lights", p(360f, 318f))
+            // (over its dots, on the body: under them it crossed the body's foot)
+            label("Lights", p(360f, 262f))
         }
         PairHow.Xbox -> {
             // The Xbox button flashing; the pair button on the top edge
@@ -613,7 +617,7 @@ private fun DrawScope.drawHow(how: PairHow, t: Float, measurer: TextMeasurer) {
             for (i in 0 until 4) {
                 drawCircle(if (i == lit) Color(0xFF86FF6A) else Color.White.copy(alpha = 0.16f), 6f * u, p(330f + i * 20f, 290f))
             }
-            label("Player lights", p(360f, 318f))
+            label("Lights", p(360f, 262f))
         }
     }
 }

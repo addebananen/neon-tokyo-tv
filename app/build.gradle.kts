@@ -215,7 +215,7 @@ abstract class OsLiteAssets : DefaultTask() {
     fun copy() {
         files.sync {
             from(osAssets) {
-                exclude("tide/depth.bin*", "game_drop.html")
+                exclude("tide/depth.bin*", "game_drop.html", "capture_share.html")
             }
             into(outputDir)
         }

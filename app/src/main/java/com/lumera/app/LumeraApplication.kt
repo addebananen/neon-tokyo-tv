@@ -58,6 +58,8 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // none of the app's warm-up, servers or polling
         if (com.lumera.app.os.NeonOs.active && org.acra.ACRA.isACRASenderServiceProcess()) return
         // Neon Tokyo OS: settings read in off the main thread before Home asks for them
+        // Neon Tokyo OS on the box: the games' shared state, made here and never by a worker mid-frame
+        if (com.lumera.app.os.NeonOs.box) com.lumera.app.os.OsGames.states()
         com.lumera.app.os.OsWarm.start(this)
         com.lumera.app.os.OsScreen.init(this)
         startupOptimizer.warmup()
