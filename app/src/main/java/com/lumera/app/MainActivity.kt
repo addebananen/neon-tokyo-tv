@@ -2950,7 +2950,8 @@ class MainActivity : ComponentActivity() {
                     // Update dialogs (auto-shown after splash)
                     if (_splashFinished.value && !updateDismissed && appUpdateManager.isPopupEnabled) {
                         when (val state = updateState) {
-                            is UpdateState.UpdateAvailable -> {
+                            // (one that was tried and left for an earlier version isn't put forward again)
+                            is UpdateState.UpdateAvailable -> if (!com.lumera.app.os.OsVersions.wasLeft(this@MainActivity, state.info.versionName)) {
                                 UpdateAvailableDialog(
                                     info = state.info,
                                     onUpdate = {

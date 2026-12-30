@@ -19,6 +19,10 @@ on:
       health:
         description: "Health pass (starts, soak, leaks, idle CPU, StrictMode): yes, no, or auto (the OS and speed branches)"
         default: auto
+      release:
+        description: "Publish this version (tag os-v...): it stays in the box's Earlier versions for good"
+        type: boolean
+        default: false
   # (on a push, the head commit's message may pick the parts: "[os-ci 4k:a,t motion:none module:yes]";
   # no tag runs every part, as before; see the plan job)
   push:
@@ -68,6 +72,7 @@ jobs:
       motion: ${{ steps.p.outputs.motion }}
       module: ${{ steps.p.outputs.module }}
       health: ${{ steps.p.outputs.health }}
+      release: ${{ steps.p.outputs.release }}
     steps:
       - id: p
         env:
@@ -77,6 +82,8 @@ jobs:
           IN_MOTION: ${{ inputs.motion }}
           IN_MODULE: ${{ inputs.module }}
           IN_HEALTH: ${{ inputs.health }}
+          IN_RELEASE: ${{ inputs.release }}
+          GH_TOKEN: ${{ github.token }}
           MSG: ${{ github.event.head_commit.message }}
         run: |
           # "a,b, t" -> ["a","b","t"]; none / empty -> []
@@ -93,9 +100,17 @@ jobs:
           # with health:yes in the tag (or the dispatch's input)
           h=false
           case "$BRANCH" in claude/project-thread-a33w5v|claude/project-thread-m8yh7o) h=true ;; esac
+          # Published, so the box can always go back to it (the publish job): on the OS branch the first
+          # good build of a day by itself, else when asked for (release:yes in the tag)
+          rel=false; asked=false
+          if [ "$BRANCH" = claude/project-thread-a33w5v ]; then
+            newest=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select(.tag_name | startswith("os-v")) | .created_at] | max // ""' 2>/dev/null || true)
+            [ -z "$newest" ] || [ $(( $(date +%s) - $(date -d "$newest" +%s) )) -gt 72000 ] && rel=true
+          fi
           if [ "$EVENT" = workflow_dispatch ]; then
             k="${IN_4K:-a,b,c}"; m="${IN_MOTION:-a,b,c,m}"; mod="${IN_MODULE:-true}"
             case "${IN_HEALTH:-auto}" in yes|true) h=true ;; no|false) h=false ;; esac
+            rel="${IN_RELEASE:-false}"; asked="$rel"
           else
             tag=$(printf '%s' "$MSG" | grep -o '\[os-ci [^]]*\]' | head -n 1 | tr -d '[]' || true)
             for w in $tag; do
@@ -106,14 +121,21 @@ jobs:
                 module:no) mod=false ;;
                 health:yes) h=true ;;
                 health:no) h=false ;;
+                release:yes) rel=true; asked=true ;;
+                release:no) rel=false ;;
               esac
             done
           fi
           echo "four_k=$(tojson "$k")" >> "$GITHUB_OUTPUT"
           echo "motion=$(tojson "$m")" >> "$GITHUB_OUTPUT"
-          echo "module=$mod" >> "$GITHUB_OUTPUT"
           echo "health=$h" >> "$GITHUB_OUTPUT"
-          echo "4K parts: $(tojson "$k") · motion parts: $(tojson "$m") · module: $mod · health: $h" | tee -a "$GITHUB_STEP_SUMMARY"
+          # (what is published has its module and has been through the boot and the way back)
+          if [ "$rel" = true ] && [ "$mod" != true ]; then
+            if [ "$asked" = true ]; then mod=true; else rel=false; fi
+          fi
+          echo "module=$mod" >> "$GITHUB_OUTPUT"
+          echo "release=$rel" >> "$GITHUB_OUTPUT"
+          echo "4K parts: $(tojson "$k") · motion parts: $(tojson "$m") · module: $mod · health: $h · published: $rel" | tee -a "$GITHUB_STEP_SUMMARY"
 
   apk:
     runs-on: ubuntu-latest
@@ -434,6 +456,125 @@ jobs:
           while IFS= read -r l; do echo "::error::$l"; done < priv-out/FAILURES.txt || true
           tail -n 40 priv-out/privboot.txt || true
 
+  # The way back to an earlier version, and the box's own way back from one that won't start
+  versions:
+    needs: [plan, module]
+    if: needs.plan.outputs.module == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-magisk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: This version as four (two before it, itself, and one after it that dies at every start)
+        run: |
+          APK=$(ls neon-tokyo-os-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp "$APK" stripped.apk
+          zip -q -d stripped.apk 'lib/*' 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.MF' || true
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
+          mkdir -p four
+          N=${{ github.run_number }}
+          one() { # <name> <number> [broken]
+            python3 .github/scripts/apk-version.py stripped.apk "$1.raw" "${2}0" "$(printf "0.2.0-nt.%0${#N}d" "$2")" $3 \
+              && "$BT/zipalign" -f 4 "$1.raw" "$1.al" \
+              && "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out "four/$1.apk" "$1.al" \
+              && echo "${2}0" > "four/$1.code"; rm -f "$1.raw" "$1.al"
+          }
+          one older $((N - 2)) & one old $((N - 1)) & one new "$N" & one broken $((N + 1)) broken & wait
+          ls -la four; [ "$(ls four/*.code | wc -l)" = 4 ]
+          for f in four/*.apk; do "$BT/aapt" dump badging "$f" | grep "^package:"; done
+      - name: Back, forward, and away from a broken one
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 42
+        with:
+          api-level: 31
+          target: default
+          arch: x86_64
+          profile: tv_1080p
+          ram-size: 4096M
+          disk-size: 6144M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none -writable-system -no-snapshot
+          disable-animations: true
+          script: bash .github/scripts/os-versions.sh four neon-tokyo-os-magisk.zip versions-out
+      # (its pictures go with the 4K pass's, os-4k-v)
+      - name: Keep its pictures
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p shots
+          for f in versions-out/*; do b=$(basename "$f"); cp "$f" "shots/v-$b"; done
+          [ -s versions-out/FAILURES.txt ] && mv shots/v-FAILURES.txt shots/FAILURES-v.txt || rm -f shots/v-FAILURES.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: os-4k-v
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: What failed
+        if: failure()
+        run: |
+          while IFS= read -r l; do echo "::error::$l"; done < versions-out/FAILURES.txt || true
+          tail -n 40 versions-out/versions.txt || true
+
+  # The version in the library for good: a release of its own at the commit it was built from
+  # (tag os-v..., a pre-release, so the Google TV app's updater never sees it), with the app and its
+  # module. The box's updater takes the newest, and Settings › System › Earlier versions lists them
+  # all. Nothing here ever takes one down.
+  publish:
+    needs: [plan, apk, context-guard, module, priv-boot, versions]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-apk
+          path: rel
+      - uses: actions/download-artifact@v4
+        with:
+          name: neon-tokyo-os-magisk
+          path: rel
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
+        run: |
+          # (signed with the debug key, the box could never go between it and the others)
+          [ "$HAS_KEY" = true ] || { echo "::error::no signing key: not published"; exit 1; }
+          V="os-v$VERSION_NAME"
+          mv rel/neon-tokyo-os-magisk.zip "rel/neon-tokyo-os-magisk-$VERSION_NAME.zip"
+          APK="rel/neon-tokyo-os-$VERSION_NAME.apk"
+          before=$(git tag --list 'os-v*' --sort=-creatordate | head -n 1)
+          {
+            echo "Neon Tokyo OS $VERSION_NAME"
+            echo
+            # what it brought: the commits' own words since the version before it
+            git log --no-merges --format='- %s' ${before:+"$before..HEAD"} -n 12 | sed 's/ *\[\(os\|tv\)-ci[^]]*\]//g'
+            echo
+            echo "SHA-256: $(sha256sum "$APK" | cut -d' ' -f1)"
+            echo "Commit $GITHUB_SHA"
+          } > notes.md
+          cat notes.md
+          gh release create "$V" "$APK" "rel/neon-tokyo-os-magisk-$VERSION_NAME.zip" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Neon Tokyo OS $VERSION_NAME" --notes-file notes.md --prerelease --latest=false
+
   # The OS app in the SK3's 4K UI on an emulator: screenshots to the os-4k-screens branch.
   # In two parts side by side (Home, Today, the sea and the themes; then the quiet Home, waking,
   # the Control Center and YouTube), each on an emulator of its own
@@ -728,9 +869,9 @@ jobs:
 
   # All the parts' screenshots and clips together on their branches, as one pass gave them before
   screens:
-    needs: [four-k, motion, health]
+    needs: [four-k, motion, health, versions]
     # Publish whatever parts ran, but not when the build failed and both were skipped
-    if: always() && (needs.four-k.result != 'skipped' || needs.motion.result != 'skipped' || needs.health.result != 'skipped')
+    if: always() && (needs.four-k.result != 'skipped' || needs.motion.result != 'skipped' || needs.health.result != 'skipped' || needs.versions.result != 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

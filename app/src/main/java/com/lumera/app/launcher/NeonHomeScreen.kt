@@ -1217,7 +1217,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             ButtonGlyph(Glyph.Bluetooth, ink)
                         }
                         // A newer version says so in words, whatever the profile's buttons show
-                        val newer = updateState is UpdateState.UpdateAvailable || (updateState as? UpdateState.ReadyToInstall)?.waits == true
+                        val newer = (updateState as? UpdateState.UpdateAvailable)?.let { !com.lumera.app.os.OsVersions.wasLeft(appContext, it.info.versionName) } == true || (updateState as? UpdateState.ReadyToInstall)?.waits == true
                         RoundButton(
                             if (newer) "Update" else if (com.lumera.app.os.NeonOs.active) "Updates" else shortVersion(),
                             namesAlways || newer,
@@ -1627,7 +1627,17 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             if (com.lumera.app.os.NeonOs.active) OsWelcomeSheet(homeProfiles, profile, start = at, onDone = { OsWelcome.step = null })
         }
         if (showUpdates) {
-            HomeUpdatesDialog(updates, onDismiss = { showUpdates = false })
+            HomeUpdatesDialog(
+                updates,
+                onDismiss = { showUpdates = false },
+                // Neon Tokyo OS on the box: every version before this one, and the way back to it
+                onEarlier = if (com.lumera.app.os.NeonOs.box) ({
+                    settingsReturning = false
+                    settingsAt = OsSetPage.Versions
+                    showUpdates = false
+                    showSettings = true
+                }) else null
+            )
         }
         if (showBluetooth) {
             HomeBluetoothDialog(bt, profile, profileList, onConnect = { connectBluetooth(it) }, onDismiss = { showBluetooth = false }, preview = previewCorner)

@@ -367,6 +367,8 @@ class NeonHomeActivity : ComponentActivity() {
                 if (com.lumera.app.overlay.OverlayPrefs.keepOn(app)) android.util.Log.i("NeonHome", "overlay service switched back on")
                 // Just updated: the TV compiles the new version now rather than overnight, where it can
                 com.lumera.app.siri.SpeedCompile.maybeRun(app)
+                // Neon Tokyo OS on the box: this version kept, for the way back to it from the next
+                com.lumera.app.os.OsVersions.start(app)
             }
             // (Neon Tokyo OS: Android's settings and the package manager asked off main, not
             // before Home's first frame: the speed critic, round 12)

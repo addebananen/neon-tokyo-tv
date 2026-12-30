@@ -175,6 +175,8 @@ class AppUpdateManager @Inject constructor(
                 return
             }
             _state.value = UpdateState.ReadyToInstall(apkFile)
+            // (the box: this version and its data kept first, so there is a way back from the new one)
+            com.lumera.app.os.OsVersions.beforeUpdate(context)
             installApk(apkFile)
         } catch (e: Exception) {
             // (half an update is of no use, and it is well over a hundred megabytes)
@@ -197,6 +199,7 @@ class AppUpdateManager @Inject constructor(
         _state.value = UpdateState.ReadyToInstall(file)
         download = scope.launch {
             try {
+                com.lumera.app.os.OsVersions.beforeUpdate(context)
                 installApk(file)
             } catch (e: Exception) {
                 runCatching { updateDir().deleteRecursively() }
@@ -230,6 +233,7 @@ class AppUpdateManager @Inject constructor(
 
     /** Android put the update on, or it was turned down there: the next look starts over. */
     fun installEnded() {
+        com.lumera.app.os.OsVersions.stayed()
         if (_state.value is UpdateState.ReadyToInstall) _state.value = UpdateState.Idle
     }
 
@@ -238,7 +242,7 @@ class AppUpdateManager @Inject constructor(
     private fun fetchLatestRelease(): GitHubRelease? {
         // Neon Tokyo OS has its own channel: pre-releases tagged os-v..., which GitHub never
         // counts as "latest", so the Google TV app (which asks for latest) never sees them
-        val url = if (NeonOs.box) "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases?per_page=30"
+        val url = if (NeonOs.box) "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases?per_page=100"
         else "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases/latest"
         val request = Request.Builder()
             .url(url)

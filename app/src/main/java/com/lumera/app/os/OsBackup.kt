@@ -15,7 +15,7 @@ object OsBackup {
     const val FORMAT = "neon-tokyo-os-backup"
 
     /** The settings files kept, as the app names them. */
-    private val FILES = listOf(
+    internal val FILES = listOf(
         "neon_home", "neon_home_profiles", "neon_home_widgets", "neon_home_today", "ui_look",
         "os_quiet_clock", "deep_blue_tide", "app_switcher", "cinema_lights", "neon_control",
         "neon_overlay", "neon_eq", "neon_os_sounds", "neon_os_games", "neon_os_app_looks",

@@ -215,12 +215,44 @@ abstract class OsLiteAssets : DefaultTask() {
     fun copy() {
         files.sync {
             from(osAssets) {
-                exclude("tide/depth.bin*", "game_drop.html", "capture_share.html")
+                exclude("tide/depth.bin*", "game_drop.html", "capture_share.html", "os/version.sh")
             }
             into(outputDir)
         }
     }
 }
+
+/**
+ * Neon Tokyo OS: the film app's database as this version knows it (Room's own description, written
+ * by its compiler), in the APK as assets/db-schema.json: a newer version reads it to hand its
+ * database over when the box goes back to this one (OsDowngrade).
+ */
+abstract class OsDbSchema : DefaultTask() {
+    @get:InputDirectory
+    abstract val schemas: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val json = schemas.get().asFile.walkTopDown().filter { it.extension == "json" }.maxByOrNull { it.nameWithoutExtension.toIntOrNull() ?: 0 }
+            ?: error("Room wrote no schema: a version without one can't be gone back to with its data")
+        val out = outputDir.get().asFile.apply { deleteRecursively(); mkdirs() }
+        json.copyTo(File(out, "db-schema.json"))
+    }
+}
+
+val roomSchemas = layout.buildDirectory.dir("roomSchemas")
+val osDbSchema = tasks.register<OsDbSchema>("osDbSchema") {
+    schemas.set(roomSchemas)
+    dependsOn("kaptReleaseKotlin")
+}
+kapt {
+    arguments { arg("room.schemaLocation", roomSchemas.get().asFile.path) }
+}
+// (told of as the compiler's own output, so a build that takes the compiler's work from the cache has it too)
+tasks.matching { it.name == "kaptReleaseKotlin" }.configureEach { outputs.dir(roomSchemas) }
 
 val osLiteAssets = tasks.register<OsLiteAssets>("osLiteAssets") {
     osAssets.set(layout.projectDirectory.dir("src/os/assets"))
@@ -407,6 +439,7 @@ androidComponents {
             variant.sources.assets?.addGeneratedSourceDirectory(osLiteAssets, OsLiteAssets::outputDir)
         }
         if ((project.findProperty("ntEdition") as String?) == "os") {
+            if (variant.name == "release") variant.sources.assets?.addGeneratedSourceDirectory(osDbSchema, OsDbSchema::outputDir)
             variant.instrumentation.transformClassesWith(FocusGuard::class.java, com.android.build.api.instrumentation.InstrumentationScope.PROJECT) {}
             variant.instrumentation.setAsmFramesComputationMode(com.android.build.api.instrumentation.FramesComputationMode.COPY_FRAMES)
             val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
@@ -496,6 +529,8 @@ dependencies {
 
     // 8. Testing & Debugging
     testImplementation("junit:junit:4.13.2")
+    // (the database handed to an older version, written and read by a real SQLite)
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     implementation("androidx.compose.material3:material3:1.2.0")

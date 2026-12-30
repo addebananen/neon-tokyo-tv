@@ -1479,6 +1479,13 @@ class NeonOverlayService : AccessibilityService() {
             return true
         }
 
+        /** Neon Tokyo OS: the box came back to an earlier version (its notice is kept already); false when the service is off. */
+        fun versionBanner(title: String, words: String): Boolean {
+            val service = instance ?: return false
+            service.handler.post { service.showBanner(BannerNote(com.lumera.app.launcher.Glyph.Restart, title, words), holdMs = 7_000L, notice = false) }
+            return true
+        }
+
         /** For Settings' buttons: shows it now, false when the service is off. */
         fun show(action: ChordAction): Boolean {
             val service = instance ?: return false

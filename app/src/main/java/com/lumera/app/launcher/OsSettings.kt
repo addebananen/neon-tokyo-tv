@@ -120,6 +120,8 @@ internal enum class OsSetPage(val title: String, val glyph: Glyph, val blurb: St
 
     // Pages opened from a row of another page, not on the main list
     Rest("Screensaver & sleep", Glyph.Dream, osTv("When Home goes quiet, the screensaver starts and the box sleeps"), parent = General),
+    // The box alone: every version before this one, each a press from being the box's again
+    Versions("Earlier versions", Glyph.Restart, "Every version before this one. Choose one and the whole box goes back to it", parent = System),
     // (one profile's own page, titled by its name: round t1 found the old chip editor unlike the rest of Settings)
     Profile("Profile", Glyph.Person, "Their name, their photo and their own Home", parent = Profiles);
 
@@ -463,7 +465,7 @@ internal fun OsSettingsSheet(
                             // Every row on every page whose words have what was typed, each opening
                             // its page on it (the profile's own page is reached from Profiles)
                             val q = found.lowercase()
-                            val hits = OsSetPage.entries.filter { it != OsSetPage.Profile }.flatMap { pg ->
+                            val hits = OsSetPage.entries.filter { it != OsSetPage.Profile && it != OsSetPage.Versions }.flatMap { pg ->
                                 rowsFor(pg).filter { r ->
                                     r.kind != RowKind.Info && r.key != "undo" && r.key != FIND &&
                                         (r.title.lowercase().contains(q) || r.note?.lowercase()?.contains(q) == true || r.value?.lowercase()?.contains(q) == true)
@@ -757,7 +759,7 @@ private fun rowsOf(
                 }
                 OsSetPage.Notices -> if (unread > 0) "$unread new" else "Nothing new"
                 OsSetPage.System -> "Neon Tokyo ${BuildConfig.VERSION_NAME}"
-                OsSetPage.Rest, OsSetPage.Profile -> null
+                OsSetPage.Rest, OsSetPage.Profile, OsSetPage.Versions -> null
             }
             OsSetRow("page:${p.name}", p.title, value, glyph = p.glyph, note = p.blurb, act = { open(p) })
         }
@@ -1172,11 +1174,14 @@ private fun rowsOf(
                 OsNotices.clear(context); changed()
             }
         )
-        OsSetPage.System -> listOf(
+        OsSetPage.Versions -> versionRows(context)
+        OsSetPage.System -> listOfNotNull(
             OsSetRow("system:os", if (com.lumera.app.os.NeonOs.lite) "Neon Tokyo" else "Neon Tokyo OS", BuildConfig.VERSION_NAME, kind = RowKind.Info, glyph = Glyph.NeonTokyo, note = osTv("The version running on this box")),
             OsSetRow("system:model", "Model", "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}", kind = RowKind.Info, glyph = Glyph.Tv, note = "Android ${Build.VERSION.RELEASE}"),
             OsSetRow("system:storage", "Storage", storageOf(), kind = RowKind.Info, glyph = Glyph.Folder, note = "Room left for apps, saved films and captures"),
             OsSetRow("system:updates", "Updates", null, glyph = Glyph.Update, note = "New versions of Neon Tokyo, and what each brings") { panel("updates") },
+            if (com.lumera.app.os.NeonOs.box) OsSetRow("system:versions", "Earlier versions", null, glyph = Glyph.Restart,
+                note = "Go back to the whole box as it was before an update. Your profiles and history come along") { open(OsSetPage.Versions) } else null,
             OsSetRow("system:backup", "Back up & restore", null, glyph = Glyph.Archive, note = osTv("This box’s settings as one file on your phone, and back again")) { backup() },
             OsSetRow("system:welcome", "Show the welcome again", null, kind = RowKind.Act, glyph = Glyph.Welcome, note = "The first-start steps: network, controllers, a look") { welcome() },
             // The TCL edition: the way back to the classic Neon Tokyo (and on again from its Settings)
@@ -1202,6 +1207,45 @@ private fun rowsOf(
             OsSetRow("system:android", "All Android settings", null, glyph = Glyph.Gear, note = "Android’s own pages, for anything not here") { openAndroid(Settings.ACTION_SETTINGS) }
         )
     }
+}
+
+/**
+ * Settings › System › Earlier versions: the version in use, then every one before it, newest first,
+ * with when it came and whether it is on the box. OK on one asks how to go back; while the box is
+ * on its way the row says where that stands.
+ */
+@Composable
+private fun versionRows(context: Context): List<OsSetRow> {
+    val v = com.lumera.app.os.OsVersions
+    LaunchedEffect(Unit) { v.look(context) }
+    val going = v.going
+    val here = OsSetRow("versions:now", BuildConfig.VERSION_NAME.substringAfterLast('-'), "In use", kind = RowKind.Info, glyph = Glyph.NeonTokyo,
+        note = v.short ?: "The version running on this box")
+    val rows = v.list.map { one ->
+        val day = if (one.at > 0L) java.text.SimpleDateFormat("d MMM", Locale.ENGLISH).format(java.util.Date(one.at)) else null
+        val value = when {
+            going is com.lumera.app.os.OsVersions.Going.Fetching && going.code == one.code -> "Fetching ${(going.part * 100).toInt()} %"
+            going is com.lumera.app.os.OsVersions.Going.Readying && going.code == one.code -> "Going back\u2026"
+            going is com.lumera.app.os.OsVersions.Going.No && going.code == one.code -> "Didn\u2019t go back"
+            one.kept -> listOfNotNull(day, "On the box").joinToString(" \u00b7 ")
+            else -> listOfNotNull(day, "${((one.zip.takeIf { one.apk == null } ?: one.apk)?.size ?: 0L) / 1_000_000} MB to fetch").joinToString(" \u00b7 ")
+        }
+        val note = (going as? com.lumera.app.os.OsVersions.Going.No)?.takeIf { it.code == one.code }?.why
+            ?: one.brought ?: if (one.kept) "Kept on the box, so going back takes about half a minute" else "Fetched from GitHub first"
+        val busy = going is com.lumera.app.os.OsVersions.Going.Fetching || going is com.lumera.app.os.OsVersions.Going.Readying
+        if (busy) OsSetRow("version:${one.code}", one.short, value, kind = RowKind.Info, glyph = Glyph.Restart, note = "The box starts again by itself when it is ready. Leave it on")
+        else OsSetRow(
+            "version:${one.code}", one.short, value, glyph = Glyph.Restart, note = note,
+            choices = listOfNotNull(
+                SetChoice("now", "Go back to ${one.short}", "Your profiles, history and settings come along. If it doesn\u2019t start, the box returns to this version by itself"),
+                if (one.settings) SetChoice("then", "Go back, with Home as it was then", "The looks, Home and settings as they were ${day?.let { "on $it" } ?: "then"}. Profiles and history come along as they are now") else null
+            ),
+            choose = { how -> v.back(context, one, asThen = how == "then") }
+        )
+    }
+    if (rows.isNotEmpty()) return listOf(here) + rows
+    return listOf(here, OsSetRow("versions:none", if (v.looking) "Looking for earlier versions\u2026" else "No earlier version yet", null, kind = RowKind.Info, glyph = Glyph.Restart,
+        note = if (v.looking) null else v.short ?: "From the next update on, the version before it is kept here"))
 }
 
 /** The Phone page's rows only the SK3 box has (its own screen-sharing and YouTube Cast receivers). */
