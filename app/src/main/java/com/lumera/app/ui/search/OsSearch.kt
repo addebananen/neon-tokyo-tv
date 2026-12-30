@@ -1664,27 +1664,27 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             val age = com.lumera.app.ui.home.OsHomeSeasons.ages[item.id]?.takeIf { it.isNotBlank() }
             val imdb = item.imdbRating?.trim()?.takeIf { r -> r.isNotEmpty() && r != "0" && r != "0.0" }
             Row(Modifier.height(21.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(head.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(head.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (age != null) {
-                    Text("  ·  ", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                    Text("  ·  ", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 20.sp)
                     Text(
                         // (the line's own grey at medium weight, critic film round 27)
-                        age, color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                        age, color = Color.White.copy(alpha = 0.78f), fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                         modifier = Modifier
                             .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
-                if (length != null) Text("  ·  $length", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1)
+                if (length != null) Text("  ·  $length", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1)
                 if (imdb != null) {
-                    Text("  ·  ", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
+                    Text("  ·  ", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 20.sp)
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(com.lumera.app.R.drawable.imdb_logo),
                         contentDescription = "IMDb",
                         modifier = Modifier.height(15.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(imdb, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(imdb, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
             item.description?.trim()?.takeIf { it.isNotEmpty() }?.let {

@@ -983,7 +983,7 @@ fun CinematicLayout(
                                     onTune = { l -> com.lumera.app.livetv.LiveTv.want(l.channel.id) }
                                 )
                                 // (the next row's head where every row's stands at the foot: under this
-                                // short one it came 45 px early, over nothing, critic film round 66)
+                                // short one it came 120 px early, over nothing, critic film round 66)
                                 Spacer(Modifier.height(34.dp))
                             }
                             itemsIndexed(
