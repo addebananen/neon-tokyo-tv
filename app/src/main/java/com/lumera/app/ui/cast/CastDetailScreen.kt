@@ -450,7 +450,7 @@ private fun FilmographySection(
                             restoreFocusRequester != null && index == restoreIndex -> Modifier.focusRequester(restoreFocusRequester)
                             initialFocusRequester != null && index == 0 -> Modifier.focusRequester(initialFocusRequester)
                             else -> Modifier
-                        }.osAhead { title(if (item.type == "tv") "series" else item.type, "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) }
+                        }.osAhead { this.title(if (item.type == "tv") "series" else item.type, "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) }
                     ) {
                         val stremioType = if (item.type == "tv") "series" else item.type
                         onNavigateToDetails(stremioType, "tmdb:${item.tmdbId}", index)

@@ -387,7 +387,7 @@ private fun DiscoverRailSection(
                                 restoreFocusRequester != null && index == restoreIndex -> Modifier.focusRequester(restoreFocusRequester)
                                 initialFocusRequester != null && index == 0 -> Modifier.focusRequester(initialFocusRequester)
                                 else -> Modifier
-                            }.osAhead { title(if (item.type == "series") "series" else "movie", "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) }
+                            }.osAhead { this.title(if (item.type == "series") "series" else "movie", "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) }
                         ) {
                             val stremioType = if (item.type == "series") "series" else "movie"
                             onItemClick(stremioType, "tmdb:${item.tmdbId}", index)

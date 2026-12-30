@@ -2420,7 +2420,7 @@ private fun CastRow(
                 }) {
                     CastCard(
                         member, accentColor, textColor,
-                        modifier = (if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { person(member.tmdbId) },
+                        modifier = (if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { this.person(member.tmdbId) },
                         twoLines = namesWrap, onWraps = { namesWrap = true },
                         pinLeft = index == 0
                     ) {
@@ -2456,7 +2456,7 @@ private fun CastRow(
                 }) {
                     CastCard(
                         member, accentColor, textColor,
-                        modifier = (if (restoreFocusRequester != null && flatIndex == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { person(member.tmdbId) },
+                        modifier = (if (restoreFocusRequester != null && flatIndex == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { this.person(member.tmdbId) },
                         twoLines = namesWrap, onWraps = { namesWrap = true },
                         pinLeft = isFirstOverall
                     ) {
@@ -2821,7 +2821,7 @@ private fun RecommendationRow(
                                 modifier = (if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier)
                                     .then(if (index == 0) Modifier.focusRequester(firstCard) else Modifier)
                                     .onFocusChanged { f -> if (f.isFocused) focusedAt = index else if (focusedAt == index) focusedAt = -1 }
-                                    .osAhead { title(if (item.type == "tv") "series" else item.type, "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) },
+                                    .osAhead { this.title(if (item.type == "tv") "series" else item.type, "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) },
                                 onClick = {
                                     val stremioType = if (item.type == "tv") "series" else item.type
                                     onItemClick(stremioType, "tmdb:${item.tmdbId}", rowKey, index)

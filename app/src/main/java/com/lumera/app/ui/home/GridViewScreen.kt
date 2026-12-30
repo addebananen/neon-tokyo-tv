@@ -31,6 +31,7 @@ import com.lumera.app.ui.components.BrowsePill
 import com.lumera.app.ui.components.BrowsePrefs
 import com.lumera.app.ui.components.BrowseSort
 import com.lumera.app.ui.components.filteredFor
+import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.components.minRatingLabel
 import com.lumera.app.ui.components.sortedFor
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -418,6 +419,7 @@ fun GridViewScreen(
                                     }
                                 }
                             }
+                            .osAhead { this.title(item.type, item.id, item.addonBaseUrl, item.name, item.background, item.poster) }
                             .focusRequester(effectiveRequester)
                     )
                 }

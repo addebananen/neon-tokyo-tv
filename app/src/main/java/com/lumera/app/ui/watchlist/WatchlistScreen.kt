@@ -54,6 +54,7 @@ import com.lumera.app.data.model.ProfileEntity
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.InfiniteLoopRow
+import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.home.UpKeyDebouncer
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonText
@@ -662,6 +663,7 @@ private fun OsWatchedRow(
                             .then(if (i == 0 && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                             .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
                             .onFocusChanged { f -> if (f.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 }
+                            .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster) }
                             .onPreviewKeyEvent { e ->
                                 val n = e.nativeKeyEvent
                                 val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER
