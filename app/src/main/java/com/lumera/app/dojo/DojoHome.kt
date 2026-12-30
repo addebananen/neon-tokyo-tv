@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +50,7 @@ internal fun DojoHomeScreen() {
     Box(Modifier.fillMaxSize()) {
         DojoBackdrop(focused.color)
         // (all of it on a 540 dp screen: two rows of five cards and the line under them)
-        Column(Modifier.fillMaxSize().padding(horizontal = 42.dp, vertical = 24.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 24.dp)) {
             TopLine()
             Spacer(Modifier.height(12.dp))
             BeltLine(go, onGo)
@@ -70,7 +73,8 @@ internal fun DojoHomeScreen() {
 @Composable
 private fun TopLine() {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        BassMark(Cyan, Modifier.size(46.dp))
+        // (its drawing sits a little in from its box: moved out to the tiles' own edge, round 16)
+        BassMark(Cyan, Modifier.offset(x = (-4).dp).size(46.dp))
         Spacer(Modifier.width(10.dp))
         Say("BASS DOJO", 30.sp, font = Display, glow = Cyan, spacing = 1.sp)
         Spacer(Modifier.weight(1f))
@@ -265,7 +269,8 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
     val max = s.levels.size * 3
     Box(
         Modifier
-            .size(162.dp, 136.dp)
+            // (five and their gaps are the page's width: tiles, chip and hint end on one line, round 16)
+            .size(161.6.dp, 136.dp)
             .graphicsLayer {
                 val k = 1f + (if (col == 0 || col == 4) 0.05f else 0.07f) * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.55f + 0.3f * lit
                 // (the edge columns grow inwards, a little less: the last one's focus ran past the
@@ -287,7 +292,9 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
             })
             Spacer(Modifier.weight(1f))
             Say(s.name, 16.sp, font = Heavy)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(3.dp))
+            // (one height for every line under the name: the names stood at two heights, round 16)
+            Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.CenterStart) {
             if (s.id == "tune") Say("Before you play", 12.sp, color = Soft)
             else if (s.id == "sync") {
                 val ms = DojoProgress.syncMs(DojoSync.kindNow())
@@ -306,6 +313,7 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
                 Say("$stars / $max", 11.sp, color = if (stars > 0) Gold else Soft, font = Digits)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f).height(4.dp).drawBehind { bar(stars / max.toFloat(), s.color) })
+            }
             }
         }
     }
@@ -366,7 +374,21 @@ internal fun LevelsScreen(s: Skill) {
                 Box(Modifier.width(220.dp).height(6.dp).drawBehind { bar(stars / (s.levels.size * 3f).coerceAtLeast(1f), Gold) })
                 Spacer(Modifier.height(14.dp))
                 val lv = s.levels.getOrNull(DojoNav.levelFocus)
-                lv?.tip?.let { Say(it, 13.sp, color = Faint, lines = 4) }
+                // what the level's stars take (the column under the bar stood empty, rounds 15 and 16)
+                if (lv != null) {
+                    val groove = lv.game is Game.Groove || lv.game is Game.Roots
+                    val at = if (groove) listOf(55, 75, 90) else listOf(60, 80, 95)
+                    val got = DojoProgress.stars(s.id, DojoNav.levelFocus)
+                    Say("LEVEL ${DojoNav.levelFocus + 1} · STARS", 11.sp, color = s.color, font = Heavy, spacing = 2.sp)
+                    Spacer(Modifier.height(6.dp))
+                    for (k in 1..3) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(22.dp)) {
+                        Stars(if (k <= got) k else 0, Modifier.width((16 * k + 3 * (k - 1)).dp).height(16.dp), of = k)
+                        Spacer(Modifier.width((72 - 16 * k - 3 * (k - 1)).dp))
+                        Say("${at[k - 1]}% accuracy", 13.sp, color = if (k <= got) Color.White else Soft, font = Heavy)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+                lv?.tip?.let { Say(it, 13.sp, color = Soft, lines = 3) }
                 Spacer(Modifier.weight(1f))
                 Say("OK to play · Back to the skills", 12.sp, color = Faint)
             }
@@ -395,9 +417,15 @@ internal fun LevelsScreen(s: Skill) {
 @Composable
 private fun LevelPreview(s: Skill, i: Int, lv: Level) {
     val g = lv.game
+    val words = androidx.compose.ui.text.rememberTextMeasurer()
+    val laid = remember { HashMap<String, androidx.compose.ui.text.TextLayoutResult>() }
     Column(
         Modifier.fillMaxWidth()
-            .drawBehind { drawRoundRect(Color.White.copy(alpha = 0.05f), cornerRadius = CornerRadius(18.dp.toPx())) }
+            // (nearly solid: the floor's grid ran through the neck's frets, round 16)
+            .drawBehind {
+                drawRoundRect(Night.copy(alpha = 0.92f), cornerRadius = CornerRadius(18.dp.toPx()))
+                drawRoundRect(Color.White.copy(alpha = 0.07f), cornerRadius = CornerRadius(18.dp.toPx()))
+            }
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         Say("LEVEL ${i + 1} · WHAT YOU PLAY", 11.sp, color = s.color, font = Heavy, spacing = 2.sp)
@@ -422,7 +450,17 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
                 for (f in 0..Theory.FRETS + 1) drawLine(Color.White.copy(alpha = if (f == 1) 0.45f else 0.12f), Offset(left + f * fw, 4.dp.toPx()), Offset(left + f * fw, size.height - 4.dp.toPx()), (if (f == 1) 3f else 1f).dp.toPx())
                 for (st in 0 until 4) {
                     val on = st in strings
-                    drawLine(if (on) s.color else Color.White.copy(alpha = 0.2f), Offset(left, y(st)), Offset(size.width, y(st)), (if (on) 3f else 1.5f).dp.toPx())
+                    drawLine(Color.White.copy(alpha = if (on) 0.4f else 0.16f), Offset(left, y(st)), Offset(size.width, y(st)), 1.5.dp.toPx())
+                }
+                // the very notes it asks for, as the lesson rings them (four thick lines said
+                // "everything" and showed nothing to learn, round 16)
+                val all = (g as? Game.Fret)?.naturals == false || (g as? Game.Neck)?.all == true
+                for (st in strings) for (f in frets) {
+                    if (!all && Theory.pc(Theory.STRING_MIDI[st] + f) !in setOf(0, 2, 4, 5, 7, 9, 11)) continue
+                    val c = Offset(left + (f + 0.5f) * fw, y(st))
+                    drawCircle(Night, 6.dp.toPx(), c)
+                    drawCircle(s.color.copy(alpha = 0.35f), 6.dp.toPx(), c)
+                    drawCircle(s.color, 6.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))
                 }
             }) {
                 Column(Modifier.height(70.dp).padding(vertical = 2.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -445,10 +483,15 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
                     val pad = 22.dp.toPx()
                     val bw = (size.width - 2 * pad) / 4f
                     for (b in 0..4) drawLine(Color.White.copy(alpha = if (b % 4 == 0) 0.35f else 0.15f), Offset(pad + b * bw, cy - 14.dp.toPx()), Offset(pad + b * bw, cy + 14.dp.toPx()), 1.5.dp.toPx())
+                    // (each with its count, as the lane writes it)
                     for (h in hits) {
                         val c = Offset(pad + h * bw, cy)
-                        drawCircle(s.color.copy(alpha = 0.3f), 11.dp.toPx(), c)
-                        drawCircle(s.color, 11.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                        drawCircle(Night, 12.dp.toPx(), c)
+                        drawCircle(s.color.copy(alpha = 0.3f), 12.dp.toPx(), c)
+                        drawCircle(s.color, 12.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                        val n = Theory.countOf(h)
+                        val tl = laid.getOrPut(n) { words.measure(n, androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 12.sp, fontFamily = Heavy)) }
+                        drawText(tl, topLeft = Offset(c.x - tl.size.width / 2f, c.y - tl.size.height / 2f))
                     }
                 })
                 Spacer(Modifier.width(16.dp))
@@ -479,7 +522,7 @@ private fun LevelRow(s: Skill, i: Int, lv: Level, focused: Boolean) {
             .fillMaxWidth()
             .height(54.dp)
             .graphicsLayer {
-                val k = 1f + 0.025f * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.5f + 0.3f * lit
+                val k = 1f + 0.025f * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.66f + 0.2f * lit
                 // (grows inwards from the list's right edge: it ran past the safe edge, round 10)
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 0.5f)
             }

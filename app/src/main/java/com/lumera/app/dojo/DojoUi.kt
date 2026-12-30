@@ -88,7 +88,10 @@ internal fun Say(
     // (dark words, on a white plate in focus, carry no shadow: it would smear them)
     val dark = glow == null && (color.red + color.green + color.blue) / 3f < 0.45f && color.alpha > 0.5f
     BasicText(
-        text, modifier, maxLines = lines, overflow = TextOverflow.Ellipsis,
+        text, modifier, maxLines = lines,
+        // (the italic display words lean and glow past their own measure: clipped to it, a big C
+        // ended in a straight cut, round 16)
+        overflow = if (font === Display) TextOverflow.Visible else TextOverflow.Ellipsis,
         style = TextStyle(
             color = color, fontSize = size, fontFamily = font, textAlign = align, letterSpacing = spacing,
             lineHeight = if (lines > 1) size * 1.3f else TextUnit.Unspecified,

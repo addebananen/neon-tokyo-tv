@@ -44,7 +44,7 @@ internal fun TonePill() {
         if (DojoNav.tone === t) DojoNav.tone = null
     }
     // (at the top, in the header's free middle: low down it covered the neck's fret numbers, round 13)
-    Box(Modifier.fillMaxSize().padding(top = 26.dp), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().padding(top = 36.dp), contentAlignment = Alignment.TopCenter) {
         Row(
             Modifier
                 // (a little left of the middle: clear of a demo's pill by the combo)

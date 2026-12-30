@@ -72,7 +72,7 @@ private val GUITAR_NAMES = arrayOf("E", "A", "D", "G", "B", "e")
 internal fun SongNeck(
     chord: SongChord?, guitar: Boolean, accent: Color, changedAt: Long, modifier: Modifier,
     frets: Int = 7, ink: Color = Color.White, played: Int? = null, labels: Boolean = false,
-    playedMidi: Int? = null,
+    playedMidi: Int? = null, next: SongChord? = null,
 ) {
     var now by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     val fresh = SystemClock.uptimeMillis() - changedAt < 700
@@ -136,6 +136,17 @@ internal fun SongNeck(
         val r = minOf((if (labels) (if (guitar) 8f else 11f) else 4.6f).dp.toPx(), gap * 0.46f)
         // (a ring as large as the root's dot where it is labelled: "♭3" needs the room)
         val ring = if (labels) 0.92f else 0.8f
+        // (the letters on a dark note of their own: the string ran through them as a strike, round 16)
+        val noteBack = Color(0xFF14233F)
+        // (the chord to come: its root in a dashed ring, where the hand goes next)
+        if (labels && next != null) {
+            val dash = Stroke(1.6.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.5.dp.toPx())))
+            for (s in 0 until n) for (f in 0..frets) if ((open[s] + f) % 12 == next.root && next.root !in tones) {
+                val at = Offset(x(f), y(s))
+                drawCircle(noteBack.copy(alpha = 0.6f * shown), r * ring, at)
+                drawCircle(accent.copy(alpha = 0.75f * shown), r * ring, at, style = dash)
+            }
+        }
         for (s in 0 until n) for (f in 0..frets) {
             val pc = (open[s] + f) % 12
             val i = tones.indexOf(pc)
@@ -149,9 +160,11 @@ internal fun SongNeck(
                 drawCircle(accent.copy(alpha = shown), r * pop, at)
                 // (played: a white ring round it, as everywhere a chord's note is played; the fill kept)
                 if (lit > 0f) drawCircle(Color.White.copy(alpha = 0.9f * lit * shown), r * pop + 2.5.dp.toPx(), at, style = Stroke((if (labels) 2f else 1.5f).dp.toPx()))
-                if (labels && r > 4.dp.toPx() && f > 0) word(c.rootName, if (guitar) 9f else 12f, Color.White, at, shown)
+                if (labels && r > 4.dp.toPx() && f > 0) word(c.rootName, if (guitar) 9.5f else 13f, Color.White, at, shown)
             } else {
-                if (lit > 0f) drawCircle(Color.White.copy(alpha = 0.9f * lit * shown), r * ring + 2.5.dp.toPx(), at, style = Stroke((if (labels) 2f else 1.5f).dp.toPx()))
+                if (labels && f > 0) drawCircle(noteBack.copy(alpha = shown), r * ring, at)
+                // (close in: further out it touched the ring on the string below, round 16)
+                if (lit > 0f) drawCircle(Color.White.copy(alpha = 0.9f * lit * shown), r * ring + 1.7.dp.toPx(), at, style = Stroke((if (labels) 1.8f else 1.5f).dp.toPx()))
                 // (the third, what makes it major or minor, tinted in the instrument's colour; the
                 // fifth a plain ring)
                 if (labels && i == 1) {
@@ -162,7 +175,7 @@ internal fun SongNeck(
                 // (its note's name, as the panel's discs say it: on a neck a bassist reads notes,
                 // and a "3" over the fret numbers read as a fret)
                 val nm = JamSong.noteName(pc, JamSong.key)
-                if (labels && r > 4.dp.toPx() && f > 0) word(nm, (if (guitar) 8.5f else 11.5f) - (if (nm.length > 1) 1.5f else 0f), ink, at, 0.95f * shown)
+                if (labels && r > 4.dp.toPx() && f > 0) word(nm, (if (guitar) 9f else 13f) - (if (nm.length > 1) 2f else 0f), ink, at, shown)
             }
         }
     }
@@ -217,7 +230,8 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
             val lit by animateFloatAsState(if (played == pc) 1f else 0f, if (played == pc) tween(90) else tween(480), label = "ChordTone")
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    Modifier.size(26.dp).drawBehind {
+                    // (a touch smaller: the row's top edge had no air over them, round 16)
+                    Modifier.size(24.dp).drawBehind {
                         val r = size.minDimension / 2f
                         if (i == 0) drawCircle(accent, r)
                         // (the third in the instrument's colour, as the corner card rings it)
@@ -238,7 +252,7 @@ internal fun ChordTones(chord: SongChord, accent: Color, ink: Color, modifier: M
                         style = TextStyle(color = if (i == 0) Ink0 else ink, fontSize = 12.sp, fontFamily = Body)
                     )
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.dp))
                 BasicText(
                     if (i == 0) "1" else intervalOf(chord.q, i), maxLines = 1,
                     style = TextStyle(color = ink.copy(alpha = 0.7f), fontSize = 10.5.sp, fontFamily = Body)
@@ -362,10 +376,16 @@ private fun HudCard(shown: Boolean) {
                 ChordName(chord, if ((chord?.name?.length ?: 0) > 3) 38.sp else 54.sp, accent, tight = true)
                 // (in time order, up to the chord now: "C · Am · F → G" reads as what led here,
                 // never as chords to come; the last three)
-                HudWords(songPath(chord), 13.sp, Color.White.copy(alpha = 0.72f))
+                // (once the song goes round in the same few, the one to come instead: what a player
+                // needs before the change, round 16)
+                val next = JamSong.next.takeIf { chord != null }
+                if (next != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    HudWords("then ", 13.sp, Color.White.copy(alpha = 0.72f))
+                    HudWords(next.name, 17.sp, Color.White)
+                } else HudWords(songPath(chord), 13.sp, Color.White.copy(alpha = 0.72f))
             }
             Spacer(Modifier.width(10.dp))
-            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(244.dp, if (guitar) 108.dp else 100.dp), played = playedPc(), labels = true, playedMidi = Jam.note?.midi?.roundToInt())
+            SongNeck(chord, guitar, accent, JamSong.changedAt, Modifier.size(244.dp, if (guitar) 108.dp else 100.dp), played = playedPc(), labels = true, playedMidi = Jam.note?.midi?.roundToInt(), next = JamSong.next)
         }
     }
 }

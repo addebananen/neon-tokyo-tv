@@ -39,6 +39,10 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
         protected set
 
     abstract val accuracy: Float
+    /** One note of the run, in order, for the result's strip: how it went, where it lay in time, its name. */
+    class Mark(val judge: Judge, val errMs: Float?, val name: String?)
+    /** The run note by note, oldest first. */
+    open val marks: List<Mark> get() = emptyList()
     /** What the run says to practise (the notes missed most, the bar furthest off the beat), or null. */
     open val practise: String? get() = null
     abstract fun start()
@@ -124,6 +128,10 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     var phaseAt = 0L
         private set
     private var missedThis = false
+    /** This very note was missed once already (its mark on the result's strip). */
+    private var slipped = false
+    private val log = ArrayList<Mark>()
+    override val marks: List<Mark> get() = log
     private var demoQueued = -1
     val game = level.game
     val bpm = 92f
@@ -210,6 +218,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         played.clear()
         wrong = null
         missedThis = false
+        slipped = false
         if (qq.play.isNotEmpty()) {
             phase = Phase.Listen
             phaseAt = SystemClock.uptimeMillis()
@@ -244,6 +253,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
                         // out of time: a miss, and on to the next
                         misses++
                         missedNow()
+                        log += Mark(Judge.Miss, null, target?.name)
                         judged(Judge.Miss)
                         phase = Phase.Between
                         phaseAt = now
@@ -259,7 +269,10 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
             played += n.midi
             hits++
             val fast = SystemClock.uptimeMillis() - askedAt < 3_000
-            judged(if (!missedThis && fast) Judge.Perfect else Judge.Nice)
+            val how = if (!missedThis && fast) Judge.Perfect else Judge.Nice
+            log += Mark(if (slipped) Judge.Wrong else how, null, tg.name)
+            slipped = false
+            judged(how)
             wrong = null
             askedAt = SystemClock.uptimeMillis()
             if (t + 1 >= (question?.targets?.size ?: 0)) {
@@ -272,6 +285,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
             misses++
             missedNow()
             missedThis = true
+            slipped = true
             wrong = n
             wrongAt = SystemClock.uptimeMillis()
             judged(Judge.Wrong)
@@ -375,6 +389,8 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
     }
 
     val lastBeat: Float get() = 4f + bars * 4
+
+    override val marks: List<Mark> get() = hits.map { h -> Mark(h.judge ?: Judge.Miss, if (h.onset >= 0) h.errMs else null, null) }
 
     override val practise: String?
         get() {

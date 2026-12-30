@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -468,7 +469,9 @@ internal object JamPanel {
                 // (as Play in sync measured it, where it has)
                 OutKind.Tv -> com.lumera.app.dojo.DojoProgress.syncMs(OutKind.Tv.name)?.let { "Adds $it ms, measured · the TV’s Game mode cuts it" } ?: "Adds the TV’s own delay · Bass Dojo measures it"
                 OutKind.Bluetooth -> "Too slow to play along"
-                else -> null
+                OutKind.Analog -> "The box’s 3.5 mm jack"
+                OutKind.Optical -> "The box’s optical out"
+                OutKind.Other -> "What the box itself picks"
             }
             out += JLine.Pick("out-${k.name}", k.label, detail, { now == k }, warn = k.tooSlow) { ctx?.let { Jam.pickOutput(it, k) } }
         }
@@ -641,6 +644,8 @@ private fun Header(accent: Color) {
                 Spacer(Modifier.width(6.dp))
                 val status = when {
                     p != null && !live -> p.title
+                    // (the guard at work said here too: a plain "Live" stood over the warning, round 16)
+                    live && p == JamProblem.Feedback -> listOfNotNull("Held down", Jam.current?.name).joinToString(" · ")
                     live -> listOfNotNull("Live", Jam.current?.name, Jam.latencyMs?.let { "${it.roundToInt()} ms" }).joinToString(" · ")
                     else -> "Ready · ${Jam.current?.name ?: ""}"
                 }
@@ -732,8 +737,8 @@ private fun Meter(accent: Color) {
                     clipPath(Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, r)) }) {
                         // (quiet at rest: a faint amber glow into the end, no block (a tan stub read as
                         // dirt, round 9); only the guard's own amber is loud)
-                        if (guarding) drawRect(WarnAmber.copy(alpha = 0.6f), Offset(size.width * hot, 0f), Size(size.width * (1f - hot), size.height))
-                        else {
+                        // (nor a block while it guards: the hatch below runs all the way to the ceiling)
+                        if (!guarding) {
                             val from = size.width * minOf(hot, 0.92f)
                             drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to WarnAmber.copy(alpha = 0.25f), startX = from, endX = size.width), Offset(from, 0f), Size(size.width - from, size.height))
                         }
@@ -743,8 +748,9 @@ private fun Meter(accent: Color) {
                     // does: amber, and what it cut drawn after it, hatched)
                     if (guarding) {
                         if (w > 0f) drawRoundRect(WarnAmber.copy(alpha = 0.85f), size = Size(w, size.height), cornerRadius = r)
-                        val cut = size.width * (maxOf(m.duckDb, 12f) / 48f)
-                        val to = minOf(size.width, w + cut)
+                        // (one stretch from the sound to the ceiling, shrinking as the guard lets go: a
+                        // hatch, a gap and a block at the end were three things to decode, round 16)
+                        val to = size.width
                         clipPath(Path().apply { addRect(androidx.compose.ui.geometry.Rect(w, 0f, to, size.height)) }) {
                             drawRect(WarnAmber.copy(alpha = 0.18f), Offset(w, 0f), Size(to - w, size.height))
                             var hx = w - size.height
@@ -855,7 +861,11 @@ private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
             Box(Modifier.widthIn(min = 46.dp)) { ChordName(chord, when { chord.name.length > 4 -> 17.sp; chord.name.length > 3 -> 20.sp; else -> 28.sp }, accent, ink = ink, glow = !plate, tight = true) }
             Spacer(Modifier.width(4.dp))
             // (one line, as the corner card and Today say it)
-            JamSong.key?.let { k -> Words("Key ${k.name}", 11.sp, ink.copy(alpha = 0.8f), shade = !plate) }
+            // (and under it the chord to come, once the song goes round in the same few, round 16)
+            Column {
+                JamSong.key?.let { k -> Words("Key ${k.name}", 11.sp, ink.copy(alpha = 0.8f), shade = !plate) }
+                JamSong.next?.let { n -> Words("then ${n.name}", 12.sp, ink, shade = !plate) }
+            }
         }
         ChordTones(chord, accent, ink)
         Spacer(Modifier.weight(1f))
@@ -987,8 +997,9 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
         val dark = lit > 0.5f
         // its number key, as a keycap: the remote's digits pick the sound from anywhere
         Box(
-            Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 5.dp).size(15.dp).drawBehind {
-                drawRoundRect(if (dark) Ink.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.3f), cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(1.dp.toPx()))
+            // (five to a row for the guitar: the bare digit, its cap's rim ran into the names, round 16)
+            Modifier.align(Alignment.TopStart).padding(start = 5.dp, top = 4.dp).size(if (Jam.guitar) 13.dp else 15.dp).drawBehind {
+                if (!Jam.guitar) drawRoundRect(if (dark) Ink.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.3f), cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(1.dp.toPx()))
             },
             contentAlignment = Alignment.Center
         ) {
@@ -998,7 +1009,7 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
         // (its dot at rest too: one mark for "playing", with focus or without)
         if (on > 0f) Box(Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 7.dp).size(7.dp).drawBehind { drawCircle(accent.copy(alpha = on)) })
         // (five to a row for the guitar: a little smaller, so "Acoustic" keeps air at its sides)
-        Words(m.name, if (Jam.guitar) 11.5.sp else 12.5.sp, if (dark) Ink else Color.White, Modifier.align(Alignment.Center).padding(top = 6.dp, start = 6.dp, end = 6.dp), align = TextAlign.Center, shade = !dark)
+        Words(m.name, if (Jam.guitar) 11.5.sp else 12.5.sp, if (dark) Ink else Color.White, Modifier.align(Alignment.Center).padding(top = 14.dp, start = 6.dp, end = 6.dp), align = TextAlign.Center, shade = !dark)
     }
 }
 
@@ -1292,8 +1303,8 @@ private fun LineUi(l: JLine, focused: Boolean) {
     Column(
         Modifier
             .padding(vertical = 2.dp)
+            // (no growth in focus: the list's edge cut the wider row's round ends flat, round 16)
             .fillMaxWidth()
-            .graphicsLayer { val s = 1f + 0.03f * lit; scaleX = s; scaleY = s }
             .ccPane(RoundedCornerShape(14.dp), { lit })
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
@@ -1329,7 +1340,12 @@ private fun LineUi(l: JLine, focused: Boolean) {
                             val k = ((at - l.min) / (l.max - l.min)).coerceIn(0f, 1f)
                             Words(
                                 say, 9.5.sp, soft.copy(alpha = 0.8f),
-                                Modifier.align(androidx.compose.ui.BiasAlignment(k * 2f - 1f, 0f)),
+                                // (its middle under the very place on the bar, the ends kept inside: a
+                                // bias put "−6 dB" 7 dp short of the bar's own −6, round 16)
+                                Modifier.layout { m, c ->
+                                    val pl = m.measure(c.copy(minWidth = 0))
+                                    layout(c.maxWidth, pl.height) { pl.place((c.maxWidth * k - pl.width / 2f).roundToInt().coerceIn(0, (c.maxWidth - pl.width).coerceAtLeast(0)), 0) }
+                                },
                                 // (the body font: its minus is a true one, the digits' face drew a hyphen)
                                 shade = lit < 0.5f
                             )

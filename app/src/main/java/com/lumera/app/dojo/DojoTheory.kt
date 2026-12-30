@@ -329,6 +329,13 @@ internal object Theory {
         "rootfive" to listOf(0f, 2f),
     )
 
+    /** How a hit [beat] beats into its bar is counted: "1", "&", "e" and "a". */
+    fun countOf(beat: Float): String {
+        val b = beat - 4f * kotlin.math.floor(beat / 4f)
+        val n = b.toInt()
+        return when (((b - n) * 4f + 0.5f).toInt()) { 0 -> "${n + 1}"; 1 -> "e"; 2 -> "&"; else -> "a" }
+    }
+
     /** A groove's chords (roots on the bass), per bar. */
     class GrooveBar(val name: String, val pcs: List<Int>, val labels: List<String>)
 

@@ -336,8 +336,10 @@ class DojoActivity : ComponentActivity() {
             }
             is DojoNav.Screen.Sync -> {
                 if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) { s.test.stop(); DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back); return true }
-                // OK once it is done: measure again
-                if (ok && repeat == 0 && s.test.doneAt > 0L) { sync(); snd(OsSounds.Kind.Select); return true }
+                // OK once it is done: a steady figure is kept and the Dojo's home comes back, an uneven
+                // run is measured again; Left measures again either way
+                if (ok && repeat == 0 && s.test.sure) { s.test.stop(); DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Select); return true }
+                if ((ok || code == KeyEvent.KEYCODE_DPAD_LEFT) && repeat == 0 && s.test.doneAt > 0L) { sync(); snd(OsSounds.Kind.Select); return true }
                 return code in taken
             }
         }
