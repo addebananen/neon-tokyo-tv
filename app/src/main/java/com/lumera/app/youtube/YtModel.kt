@@ -534,7 +534,10 @@ class YtModel(private val scope: CoroutineScope) {
     /** Neon Tokyo OS: the row the focus is in, by its key ([HomeRows.keys]); the card is [focused]. */
     var focusedRow: String? = null
     /** The menu down the side has the focus. */
-    var railOpen = false
+    private val railNow = androidx.compose.runtime.mutableStateOf(false)
+    var railOpen: Boolean
+        get() = railNow.value
+        set(v) { railNow.value = v }
     /** Neon Tokyo OS: a key has been pressed since the page opened: what is in focus was chosen, and stays. */
     private val touchedNow = androidx.compose.runtime.mutableStateOf(false)
     var touched: Boolean
