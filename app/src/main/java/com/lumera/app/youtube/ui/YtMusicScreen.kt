@@ -101,6 +101,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -186,9 +187,15 @@ fun YtMusicScreen(
     // then keeps it from starting; code critic, 25 Dec)
     var going by remember { mutableStateOf(YtPlayback.isPlaying()) }
     LaunchedEffect(now.loading, now.video?.id, now.problem) { going = YtPlayback.isPlaying() }
+    // (on its way down to a pause it says Play already: critic round 72)
+    val pausing by YtPlayback.pausing.collectAsState()
     // Read only by the progress bar and its times, so the clock never recomposes the whole screen
     val pos = remember { mutableLongStateOf(0L) }
     val dur = remember { mutableLongStateOf(0L) }
+    // (Neon Tokyo OS: where the bar is being wound to: the presses add up, and the song jumps once)
+    val seekScope = rememberCoroutineScope()
+    val seekTo = remember { longArrayOf(-1L) }
+    val seekJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val playRequester = remember { FocusRequester() }
     // Neon Tokyo OS: More, and where the focus goes back to when its menu closes
     val moreRequester = remember { FocusRequester() }
@@ -322,7 +329,7 @@ fun YtMusicScreen(
     LaunchedEffect(playing, lifecycle, lyricsOn, resting) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             do {
-                pos.longValue = player.currentPosition.coerceAtLeast(0)
+                pos.longValue = if (seekTo[0] >= 0) seekTo[0] else player.currentPosition.coerceAtLeast(0)
                 dur.longValue = player.duration.takeIf { it > 0 } ?: YtPlayback.state.value.video?.durationMs ?: 0
                 // timed words follow the song closely; the bar alone needs less
                 delay(if (lyricsOn || (NeonOs.active && resting)) 200 else 500)
@@ -557,9 +564,24 @@ fun YtMusicScreen(
                     Box(Modifier.width(rowWidth).onFocusChanged { onBar = it.hasFocus }) {
                         MusicProgress({ pos.longValue }, { dur.longValue }, downTo = playRequester, upTo = if (artistOpen) artistDoor else null, self = barRequester, onSeekBy = { d ->
                             val end = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
-                            val t = (player.currentPosition + d).coerceIn(0, end)
-                            player.seekTo(t)
-                            pos.longValue = t
+                            if (NeonOs.active) {
+                                // (the place moves with the press, the song once the presses rest, as the
+                                // video player's: every step held was a seek, heard as a stutter; critic round 72)
+                                val t = ((if (seekTo[0] >= 0) seekTo[0] else player.currentPosition) + d).coerceIn(0, end)
+                                seekTo[0] = t
+                                pos.longValue = t
+                                val on = now.video?.id
+                                seekJob[0]?.cancel()
+                                seekJob[0] = seekScope.launch {
+                                    delay(320)
+                                    if (YtPlayback.state.value.video?.id == on) player.seekTo(seekTo[0])
+                                    seekTo[0] = -1L
+                                }
+                            } else {
+                                val t = (player.currentPosition + d).coerceIn(0, end)
+                                player.seekTo(t)
+                                pos.longValue = t
+                            }
                         })
                     }
                     Spacer(Modifier.height(10.dp))
@@ -578,7 +600,7 @@ fun YtMusicScreen(
                         DeckSlot(disc) { DeckButton(Icons.Rounded.SkipPrevious, "Previous", compact = true, tight = true, disc = disc) { YtPlayback.previous(context) } }
                         Spacer(Modifier.width(inner))
                         DeckSlot(56.dp) {
-                            val pauses = if (NeonOs.active) going else playing
+                            val pauses = if (NeonOs.active) going && !pausing else playing
                             DeckButton(if (pauses) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (pauses) "Pause" else "Play", big = true, requester = playRequester, compact = true, tight = true, disc = 56.dp) {
                                 YtPlayback.togglePause(byHand = true)
                             }
@@ -733,7 +755,7 @@ fun YtMusicScreen(
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     } else Modifier
-                AnimatedContent(if (relatedOn) 2 else if (lyricsOn) 1 else 0, modifier = paneFade, transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(140)) }, label = "pane") { pane ->
+                AnimatedContent(if (relatedOn) 2 else if (lyricsOn) 1 else 0, modifier = paneFade, transitionSpec = { if (NeonOs.active) (fadeIn(tween(160)) + androidx.compose.animation.slideInHorizontally(tween(160)) { (if (targetState > initialState) 1 else -1) * it / 26 }) togetherWith fadeOut(tween(90)) else fadeIn(tween(220, 60)) togetherWith fadeOut(tween(140)) }, label = "pane") { pane ->
                     if (pane == 2) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalPaneRow provides paneRow) { RelatedPane(now.video, onOpen) }
                     } else if (pane == 1) {
@@ -1769,15 +1791,18 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onRecord: (YtVideo, c
     // critic round 5)
     var tries by remember(video?.id) { mutableIntStateOf(0) }
     var unreached by remember(video?.id) { mutableStateOf(false) }
-    val load by androidx.compose.runtime.produceState<LyricsLoad>(LyricsLoad.Looking, video?.id, tries) {
-        value = LyricsLoad.Looking
+    // (words read ahead stand there with the pane, no look for them first)
+    val ready = remember(video?.id) { if (NeonOs.active) video?.id?.let { com.lumera.app.youtube.LyricsFinder.ready(it) } else null }
+    val load by androidx.compose.runtime.produceState<LyricsLoad>(ready?.let { LyricsLoad.Found(it) } ?: LyricsLoad.Looking, video?.id, tries) {
+        value = ready?.let { LyricsLoad.Found(it) } ?: LyricsLoad.Looking
+        if (ready != null) return@produceState
         unreached = false
         val v = video ?: run { value = LyricsLoad.Missing; return@produceState }
         value = com.lumera.app.youtube.LyricsFinder.find(v, now.title, now.channel)?.let { LyricsLoad.Found(it) } ?: LyricsLoad.Missing
         unreached = NeonOs.active && value == LyricsLoad.Missing && com.lumera.app.youtube.LyricsFinder.lastUnreached == v.id
     }
     when (val l = load) {
-        LyricsLoad.Looking -> Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        LyricsLoad.Looking -> if (NeonOs.active) WordsComing() else Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             NeonSpinner(size = 34.dp)
             Text(osEn("Letar efter texten…", "Looking for lyrics…"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
         }
@@ -1793,6 +1818,16 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onRecord: (YtVideo, c
             if (NeonOs.active && video != null) androidx.compose.runtime.key(video.id) { RecordSongs(video, now.channelId, onRecord) }
         }
         is LyricsLoad.Found -> LyricsLines(l.lyrics, pos, onSeek)
+    }
+}
+
+/** Neon Tokyo OS: words on their way: lines where the words will stand, as large as they will be, rather than a ring in the middle. */
+@Composable
+private fun WordsComing() {
+    if (!com.lumera.app.os.rememberOsWait(true)) return
+    val breath = com.lumera.app.os.rememberOsBreath()
+    Column(Modifier.fillMaxWidth().padding(start = 8.dp, top = 22.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        listOf(212.dp, 164.dp, 236.dp, 132.dp, 196.dp, 150.dp, 220.dp).forEach { w -> com.lumera.app.os.OsGhostLine(breath, w, 15.dp) }
     }
 }
 

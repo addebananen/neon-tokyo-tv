@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
@@ -91,7 +92,24 @@ internal object YtFlight {
     fun land(f: Flight) { if (flight === f) flight = null }
 }
 
-private const val GROW_MS = 360
+private const val GROW_MS = 320
+
+/** The red thread: how thick, how wide under a card and how far under its picture, and how high over the screen's foot it lands. */
+internal val THREAD = 2.dp
+private val THREAD_SHORT = 26.dp
+private val THREAD_UNDER = 6.dp
+internal val THREAD_FOOT = 46.dp
+/** How strong it stands along the foot while the video waits. */
+private const val THREAD_REST = 0.55f
+
+/** Neon Tokyo OS: the short red line under a video's card in focus, drawn out from its middle as the focus comes: YouTube's one mark in a calm page. */
+internal fun Modifier.ytThread(lit: () -> Float): Modifier = if (!NeonOs.active) this else drawBehind {
+    val a = lit().coerceIn(0f, 1f)
+    if (a < 0.02f) return@drawBehind
+    val h = THREAD.toPx()
+    val w = THREAD_SHORT.toPx() * a
+    drawRoundRect(LitRed, Offset((size.width - w) / 2f, size.height + THREAD_UNDER.toPx()), Size(w, h), CornerRadius(h / 2f), alpha = a)
+}
 
 /** The picture on its way, over the page it leaves and the player it becomes. */
 @Composable
@@ -135,6 +153,20 @@ internal fun YtFlightLayer() {
                     clip = true
                 }
         ) { OpeningStill(f.id, f.upright) }
+        // The red thread: the short line under the card in focus ([ytThread]) runs out to the video's
+        // own line at the foot of the screen, while the picture grows (round 72: "one thin red line")
+        if (!f.upright) Box(Modifier.fillMaxSize().drawBehind {
+            val at = p.value
+            val h = THREAD.toPx()
+            val inset = 56.dp.toPx()
+            val short = THREAD_SHORT.toPx()
+            val left = lerp(f.from.center.x - short / 2f, inset, at)
+            val right = lerp(f.from.center.x + short / 2f, size.width - inset, at)
+            // (hung under the picture until that has come down to the video's line, where it stays: it never
+            // runs across the picture on its way)
+            val top = minOf(lerp(f.from.bottom, size.height, at) + THREAD_UNDER.toPx(), size.height - THREAD_FOOT.toPx() - h)
+            drawRoundRect(LitRed, Offset(left, top), Size(right - left, h), CornerRadius(h / 2f), alpha = lerp(1f, THREAD_REST, at))
+        })
     }
 }
 
@@ -150,6 +182,8 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
     // (a Short that came with no picture: the upright middle of the still every video has)
     val small = card?.url ?: thumb?.takeIf { it.isNotBlank() } ?: if (upright) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
     Box(Modifier.fillMaxSize()) {
+        // (nothing known of its picture yet, opened by voice or from a phone: the night, never black)
+        if (small == null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Yt.Raised, Yt.Night))))
         if (small != null) {
             // (a Short's own upright still isn't there for every one: then the one every video has,
             // where the band turned through black; run 766's m-115)
@@ -184,12 +218,13 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
  * only, from the frame's clock.
  */
 @Composable
-internal fun OpeningLine(modifier: Modifier) {
+internal fun OpeningLine(modifier: Modifier, going: Boolean = true) {
     val still = com.lumera.app.os.OsAccess.still
+    if (!going) { Box(modifier.drawBehind { drawRoundRect(LitRed, cornerRadius = CornerRadius(size.height / 2f), alpha = THREAD_REST) }); return }
     val run by rememberInfiniteTransition(label = "openingLine").animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Restart), label = "openingRun")
     Box(modifier.drawBehind {
         val r = CornerRadius(size.height / 2f)
-        drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = r)
+        drawRoundRect(LitRed, cornerRadius = r, alpha = THREAD_REST)
         // (with Reduce motion the line breathes where it is)
         if (still) { drawRoundRect(Color.White.copy(alpha = 0.6f * (1f - abs(run * 2f - 1f))), cornerRadius = r); return@drawBehind }
         val w = size.width * 0.24f

@@ -549,7 +549,8 @@ class YouTubeActivity : ComponentActivity() {
                     val foot = NeonOs.active && !overFilm && !overSong && !partyOpen
                     QueueToast(
                         toast,
-                        if (foot) Modifier.align(Alignment.BottomStart).padding(start = if (stack.isEmpty()) 124.dp else 55.dp, bottom = 14.dp)
+                        // (clear of the menu's names while it is open: it lay over the one in focus)
+                        if (foot) Modifier.align(Alignment.BottomStart).padding(start = if (stack.isEmpty()) (if (model.railOpen) 246.dp else 124.dp) else 55.dp, bottom = 14.dp)
                         else Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 112.dp else 28.dp, end = if (overSong) 340.dp else 0.dp)
                     )
                 }
@@ -1240,6 +1241,8 @@ class YouTubeActivity : ComponentActivity() {
         val whose = YtEngine.account.value?.key ?: return
         clearJob = saveScope.launch {
             val gone = LinkedHashMap<String, YtVideo>()
+            // (those in sight are out at the press; one YouTube keeps comes back by [YtAtOnce])
+            com.lumera.app.youtube.YtLists.watched(row).forEach { YtEngine.changes.tryEmit(com.lumera.app.youtube.YtChange.Listed(com.lumera.app.youtube.YtLists.LATER, it.id, false)) }
             var page: YtRow? = row
             var pages = 0
             while (page != null) {
@@ -1254,7 +1257,7 @@ class YouTubeActivity : ComponentActivity() {
             for (v in gone.values) {
                 // (another account, or a guest, since: what is left is not theirs to have changed)
                 if (YtEngine.account.value?.key != whose || YtGuest.has()) return@launch
-                if (YtEngine.keepIn(com.lumera.app.youtube.YtLists.LATER, v.id, false)) out++ else if (++refused >= 3) break
+                if (com.lumera.app.youtube.YtAtOnce.keepIn(com.lumera.app.youtube.YtLists.LATER, v.id, false)) out++ else if (++refused >= 3) break
             }
             android.util.Log.i("NeonYouTube", "watch later: $out of ${gone.size} watched taken out in ${pages + 1} pages")
             model.toast(if (out == 0) "YouTube didn\u2019t take it, try again" else "${if (out == 1) "1 watched video" else "$out watched videos"} out of Watch later${if (refused > 0) ". YouTube kept the rest" else ""}")
@@ -1608,7 +1611,7 @@ class YouTubeActivity : ComponentActivity() {
             }
             YtVideo.Kind.Playlist -> {
                 val list = if (NeonOs.active) com.lumera.app.youtube.YtLists.idOf(video) else null
-                model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST"), keep = (list ?: video.playlistId ?: video.id).takeIf { NeonOs.active && it.isNotBlank() }) { YtEngine.open(video)?.let { if (list != null) it.copy(list = list) else it } })
+                model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST"), keep = (list ?: video.playlistId ?: video.id).takeIf { NeonOs.active && it.isNotBlank() }) { if (NeonOs.active) YtPagesKept.readList(video) else YtEngine.open(video) })
             }
             else -> {
                 if (!video.playable) {
@@ -1678,7 +1681,10 @@ class YouTubeActivity : ComponentActivity() {
     /** ... from its card's menu, its page never opened. */
     private fun playListCard(card: YtVideo, shuffle: Boolean) {
         pageAsk("list ${card.id} $shuffle") { was ->
-            val row = runCatching { YtEngine.open(card) }.getOrNull()
+            // (as it was read ahead while its card was rested on; else said at the press, not after it; critic round 72)
+            val ready = YtPagesKept.listKey(card)?.let { YtPagesKept.list(it) }?.takeIf { YtPagesKept.fresh(it, back = false, list = false) }?.page as? YtRow
+            if (ready == null) model.toast("Starting \u201C${card.title.take(40)}\u201D")
+            val row = ready ?: runCatching { YtPagesKept.readList(card) }.getOrNull()
             ensureActive()
             // (something else picked while the list was on its way: that is what plays. The next in
             // the queue coming on by itself is no pick)
@@ -1911,6 +1917,7 @@ class YouTubeActivity : ComponentActivity() {
         }
         // (and Shorts' band stops part of the way: `--ei band_hold 45`)
         if (intent?.hasExtra("band_hold") == true && ciBox) {
+            // (the videos' reel is held by the same word)
             com.lumera.app.youtube.ui.ShortsBand.holdAt = intent.getIntExtra("band_hold", 100).coerceIn(1, 100) / 100f
             intent.removeExtra("band_hold")
         }

@@ -113,7 +113,8 @@ fun YtMusicPageScreen(
     val stub = remember(screen) { if (os) stubOf(screen) else null }
     val page = came ?: stub.takeIf { loading }
     val first = remember { FocusRequester() }
-    LaunchedEffect(came != null) { if (came != null) place.settle(first) }
+    // (Neon Tokyo OS: its buttons stand from the first frame, so the first of them has the focus then)
+    LaunchedEffect(came != null, stub != null && loading) { if (came != null || (stub != null && loading && place?.back != true)) place.settle(first) }
     val artist = (page?.type ?: YtMusicApi.pageTypeOf(screen.id)) == YtMusicParse.Type.Artist
     Box(Modifier.fillMaxSize()) {
         YtBackground()
@@ -211,11 +212,17 @@ private fun WaitingTracks(rows: Int, covers: Boolean, columns: Int = 1) {
     val breath = loadingBreath()
     Row(Modifier.fillMaxWidth().padding(horizontal = LocalYtGutter.current), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         repeat(columns) { c ->
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (covers) 6.dp else 4.dp)) {
                 repeat(rows) { r ->
                     Row(
-                        Modifier.widthIn(max = 640.dp).fillMaxWidth().height(54.dp).drawBehind {
+                        // (an album's own are one line each, a playlist's have the singer under the name)
+                        Modifier.widthIn(max = 640.dp).fillMaxWidth().height(if (covers) 54.dp else 36.dp).drawBehind {
                             val a = 0.5f + 0.5f * breath.value
+                            if (!covers) {
+                                drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(24.dp.toPx(), 13.dp.toPx()), androidx.compose.ui.geometry.Size(12.dp.toPx(), 10.dp.toPx()), CornerRadius(3.dp.toPx()), alpha = 0.08f * a)
+                                drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(54.dp.toPx(), 12.5.dp.toPx()), androidx.compose.ui.geometry.Size((size.width - 54.dp.toPx()) * floatArrayOf(0.42f, 0.56f, 0.34f, 0.48f, 0.38f)[r % 5], 11.dp.toPx()), CornerRadius(5.5.dp.toPx()), alpha = 0.11f * a)
+                                return@drawBehind
+                            }
                             val x = if (covers) 58.dp.toPx() else 46.dp.toPx()
                             if (covers) drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(0f, 7.dp.toPx()), androidx.compose.ui.geometry.Size(40.dp.toPx(), 40.dp.toPx()), CornerRadius(6.dp.toPx()), alpha = 0.1f * a)
                             else drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(16.dp.toPx(), 22.dp.toPx()), androidx.compose.ui.geometry.Size(12.dp.toPx(), 10.dp.toPx()), CornerRadius(3.dp.toPx()), alpha = 0.08f * a)
@@ -229,6 +236,18 @@ private fun WaitingTracks(rows: Int, covers: Boolean, columns: Int = 1) {
             }
         }
     }
+}
+
+/**
+ * Neon Tokyo OS: [page]'s own radio: one of its songs plays at the press, the radio comes behind it. A
+ * song never turned down here, and not always the first of them.
+ */
+private fun radioFrom(page: YtMusicApi.MusicPage, onRadio: (YtVideo) -> Unit) {
+    val nope = com.lumera.app.youtube.MusicListens.disliked()
+    val seed = page.songs.filter { it.playable && it.id !in nope }.take(5).randomOrNull() ?: page.songs.firstOrNull() ?: return
+    android.util.Log.i("NeonYouTube", "page radio ${page.id}: ${seed.id} first")
+    onRadio(seed)
+    page.radioId?.let { com.lumera.app.youtube.YtPlayback.radioBehind(seed, it, "Radio from ${page.title}") }
 }
 
 private fun eyebrowOf(id: String, page: YtMusicApi.MusicPage?): String = when (page?.type ?: YtMusicApi.pageTypeOf(id)) {
@@ -252,7 +271,7 @@ private fun factsOf(page: YtMusicApi.MusicPage): String {
 private fun WarmFirst(page: YtMusicApi.MusicPage, waiting: Boolean, from: Int = 0) {
     if (com.lumera.app.os.NeonOs.active) LaunchedEffect(page.id, waiting, from) {
         if (waiting) return@LaunchedEffect
-        kotlinx.coroutines.delay(700)
+        kotlinx.coroutines.delay(YT_REST)
         page.songs.drop(from).firstOrNull { it.playable }?.let { com.lumera.app.youtube.YtPlayback.warm(it) }
     }
 }
@@ -291,6 +310,27 @@ private fun AlbumPage(
     // began the record anew)
     val spot = LocalYtPlace.current
     if (!onHead || (hereHeld[0] >= 0 && here >= 0)) hereHeld[0] = here
+    // Neon Tokyo OS: the buttons stand before the songs do. One pressed meanwhile is carried out as they
+    // come; and what the songs then say, that one was partway or that it plays, is taken in once,
+    // though one stands on them (critic round 72)
+    var wish by remember(page.id) { mutableStateOf(0) }
+    val cameNow = remember(page.id) { booleanArrayOf(!waiting) }
+    val turns = !cameNow[0] && !waiting
+    if (turns) { cameNow[0] = true; markHeld[0] = markNow; hereHeld[0] = here }
+    var onPlayChip by remember(page.id) { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        if (waiting || (markHeld[0] <= 0 && hereHeld[0] < 0) || wish != 0 || !onPlayChip) return@LaunchedEffect
+        kotlinx.coroutines.delay(40)
+        runCatching { first.requestFocus() }
+    }
+    LaunchedEffect(waiting, wish) {
+        if (waiting || wish == 0) return@LaunchedEffect
+        val does = wish
+        wish = 0
+        if (page.songs.isEmpty()) return@LaunchedEffect
+        spot?.forget()
+        if (does == 3) radioFrom(page, onRadio) else onPlay(page.songs, does == 2)
+    }
     val onIt = hereHeld[0] >= 0
     val markAt = if (onIt) -1 else markHeld[0]
     // (and Down from the buttons goes to that song, not to the first)
@@ -359,7 +399,7 @@ private fun AlbumPage(
                         Spacer(Modifier.height(16.dp))
                         // (the room the cover leaves under the words, so the buttons end on its foot)
                         if (osHead) Spacer(Modifier.weight(1f))
-                        if (page.songs.isNotEmpty()) Row(
+                        if (page.songs.isNotEmpty() || (osPage && waiting)) Row(
                             Modifier.onFocusChanged { onHead = it.hasFocus }.then(if (goal > 1) Modifier.onPreviewKeyEvent { e ->
                                 if (e.key != androidx.compose.ui.input.key.Key.DirectionDown) return@onPreviewKeyEvent false
                                 if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) pinScope.launch {
@@ -385,26 +425,17 @@ private fun AlbumPage(
                                 onPlay(page.songs.drop(markAt), false)
                             }
                             TextChip(
-                                if (osHead) "Play" else "\u25B6  Play", lit = markAt <= 0 && !onIt, icon = if (osHead && markAt <= 0 && !onIt) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null,
-                                modifier = if (markAt > 0 || onIt) Modifier else Modifier.focusRequester(first)
-                            ) { spot?.forget(); onPlay(page.songs, false) }
-                            TextChip("Shuffle") { spot?.forget(); onPlay(page.songs, true) }
+                                if (wish == 1) "Starting\u2026" else if (osHead) "Play" else "\u25B6  Play", lit = markAt <= 0 && !onIt, icon = if (osHead && markAt <= 0 && !onIt) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null,
+                                modifier = (if (markAt > 0 || onIt) Modifier else Modifier.focusRequester(first)).onFocusChanged { onPlayChip = it.isFocused }
+                            ) { if (page.songs.isEmpty()) wish = 1 else { spot?.forget(); onPlay(page.songs, false) } }
+                            TextChip(if (wish == 2) "Starting\u2026" else "Shuffle") { if (page.songs.isEmpty()) wish = 2 else { spot?.forget(); onPlay(page.songs, true) } }
                             // (Neon Tokyo OS: the album's or playlist's own radio, and Save, as YouTube
                             // Music's header has them: function critic round 9 found Play and Shuffle alone)
                             if (com.lumera.app.os.NeonOs.active) {
                                 // (with the way on from where it was left, the row is full: the radio is in
                                 // the page's own menu too)
-                                if (markAt <= 0 && !onIt) TextChip("Radio") {
-                                    if (busy) return@TextChip
-                                    val radio = page.radioId
-                                    if (radio == null) { onRadio(page.songs.first()); return@TextChip }
-                                    busy = true
-                                    scope.launch {
-                                        val songs = runCatching { com.lumera.app.youtube.YtMusicApi.watchList(radio) }.getOrNull().orEmpty()
-                                        busy = false
-                                        android.util.Log.i("NeonYouTube", "page radio ${page.id}: ${songs.size} songs")
-                                        if (songs.size >= 3) onRadioList(songs) else onRadio(page.songs.first())
-                                    }
+                                if (markAt <= 0 && !onIt) TextChip(if (wish == 3) "Starting\u2026" else "Radio") {
+                                    if (page.songs.isEmpty()) wish = 3 else radioFrom(page, onRadio)
                                 }
                                 // (signed out, the chip says when the page is kept on this TV, as a
                                 // button that is on: function critic round 17 found it always "Save",
@@ -413,8 +444,31 @@ private fun AlbumPage(
                                 val keptHere = remember(savedTick, page.id) {
                                     com.lumera.app.youtube.YtEngine.account.value == null && com.lumera.app.youtube.MusicListens.isSaved(page.id)
                                 }
-                                TextChip(if (keptHere) "Saved" else "Save", lit = keptHere, chosen = keptHere) {
+                                // (signed in, what the account's library holds: set at the press, YouTube told
+                                // behind it; it said Save for ever and a second press saved it again; critic round 72)
+                                val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
+                                val listId = (page.shuffleId ?: page.id).removePrefix("VL")
+                                var saved by remember(listId, account == null) { mutableStateOf(account != null && listId in com.lumera.app.youtube.YtEngine.savedLists) }
+                                var chose by remember(page.id) { mutableStateOf(false) }
+                                if (account != null) LaunchedEffect(listId) {
+                                    if (com.lumera.app.youtube.YtEngine.savedLists.isEmpty()) runCatching { com.lumera.app.youtube.YtEngine.playlists() }
+                                    if (!chose) saved = listId in com.lumera.app.youtube.YtEngine.savedLists
+                                    com.lumera.app.youtube.YtEngine.changes.collect { c -> if (!chose && c == com.lumera.app.youtube.YtChange.Lists) saved = listId in com.lumera.app.youtube.YtEngine.savedLists }
+                                }
+                                val isKept = keptHere || saved
+                                TextChip(if (isKept) "Saved" else "Save", lit = isKept, chosen = isKept) {
+                                    if (account != null && saved) {
+                                        if (listId in com.lumera.app.youtube.YtEngine.ownLists) { model.toast("This is your own playlist"); return@TextChip }
+                                        chose = true
+                                        saved = false
+                                        model.toast("Taken out of your library")
+                                        scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                                            if (!com.lumera.app.youtube.YtAtOnce.dropList(listId, false)) { saved = true; model.toast("YouTube didn\u2019t take it, try again") }
+                                        } }
+                                        return@TextChip
+                                    }
                                     if (busy) return@TextChip
+                                    if (account != null) { chose = true; saved = true; model.toast("Saved to your library") }
                                     busy = true
                                     scope.launch {
                                         val card = YtVideo(
@@ -433,8 +487,10 @@ private fun AlbumPage(
                                             })
                                             return@launch
                                         }
-                                        val ok = signedIn && com.lumera.app.youtube.YtEngine.savePlaylist(card)
+                                        val ok = signedIn && kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { com.lumera.app.youtube.YtEngine.savePlaylist(card) }
                                         busy = false
+                                        if (ok && com.lumera.app.os.NeonOs.active) return@launch
+                                        if (!ok) saved = false
                                         model.toast(when { ok -> "Saved to your library"; !signedIn -> "Sign in to save to your library"; page.shuffleId == null && page.id.startsWith("MPRE") -> "YouTube Music gives this album no list to save"; else -> "YouTube didn't save it, try again" })
                                     }
                                 }
@@ -466,7 +522,7 @@ private fun AlbumPage(
                     }
                 }
             }
-            if (waiting) item(key = "waiting") { WaitingTracks(6, covers = page.type == YtMusicParse.Type.Playlist) }
+            if (waiting) item(key = "waiting") { WaitingTracks(if (page.type == YtMusicParse.Type.Playlist) 5 else 7, covers = page.type == YtMusicParse.Type.Playlist) }
             else if (page.songs.isEmpty()) item(key = "none") { EmptyNote("No songs here that play on YouTube Music") }
             // (an album's songs carry their place on it; a playlist's are counted as they come)
             itemsIndexed(page.songs, key = { i, v -> "song:${v.id}#$i" }) { i, v ->
@@ -654,16 +710,36 @@ private fun ArtistPage(
                         // Music gives neither)
                         val scope = androidx.compose.runtime.rememberCoroutineScope()
                         var busy by remember { mutableStateOf(false) }
-                        if (page.songs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // (Neon Tokyo OS: they stand before the songs do, and one pressed meanwhile is
+                        // carried out as they come; critic round 72)
+                        var wish by remember(page.id) { mutableStateOf(0) }
+                        fun play(how: Int) {
+                            if (page.songs.isEmpty()) { wish = how; return }
+                            wish = 0
+                            when (how) {
+                                1 -> {
+                                    android.util.Log.i("NeonYouTube", "artist play ${page.id}: ${page.songs.size} songs")
+                                    onPlay(page.songs, false)
+                                    com.lumera.app.youtube.YtPlayback.goOnWith(page.songs) { YtMusicApi.allSongs(page) }
+                                }
+                                2 -> {
+                                    // (one of their top songs at the press, all the rest mixed in behind it: nothing
+                                    // happened for as long as YouTube Music took over the whole list; critic round 72)
+                                    android.util.Log.i("NeonYouTube", "artist shuffle ${page.id}: ${page.songs.size} songs first")
+                                    onPlay(page.songs, true)
+                                    com.lumera.app.youtube.YtPlayback.goOnWith(page.songs) { YtMusicApi.allSongs(page).shuffled() }
+                                }
+                                else -> radioFrom(page, onRadio)
+                            }
+                        }
+                        LaunchedEffect(waiting) { if (!waiting && wish != 0) { val does = wish; wish = 0; if (page.songs.isNotEmpty()) play(does) } }
+                        if (page.songs.isNotEmpty() || (com.lumera.app.os.NeonOs.active && waiting)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             // (Neon Tokyo OS: Play plays the artist's top songs in their order, and All
                             // songs opens every one of them: function critic round 6 found Shuffle and
                             // Radio the only ways to play an artist, and the five songs the end of it)
-                            if (com.lumera.app.os.NeonOs.active) TextChip("Play", lit = true, icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow, modifier = Modifier.focusRequester(first)) {
-                                android.util.Log.i("NeonYouTube", "artist play ${page.id}: ${page.songs.size} songs")
-                                onPlay(page.songs, false)
-                                com.lumera.app.youtube.YtPlayback.goOnWith(page.songs) { YtMusicApi.allSongs(page) }
-                            }
-                            TextChip("Shuffle", lit = !com.lumera.app.os.NeonOs.active, modifier = if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.focusRequester(first)) {
+                            if (com.lumera.app.os.NeonOs.active) TextChip(if (wish == 1) "Starting\u2026" else "Play", lit = true, icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow, modifier = Modifier.focusRequester(first)) { play(1) }
+                            TextChip(if (wish == 2) "Starting\u2026" else "Shuffle", lit = !com.lumera.app.os.NeonOs.active, modifier = if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.focusRequester(first)) {
+                                if (com.lumera.app.os.NeonOs.active) { play(2); return@TextChip }
                                 if (busy) return@TextChip
                                 busy = true
                                 scope.launch {
@@ -673,7 +749,8 @@ private fun ArtistPage(
                                     onPlay(all, true)
                                 }
                             }
-                            TextChip("Radio") {
+                            TextChip(if (wish == 3) "Starting\u2026" else "Radio") {
+                                if (com.lumera.app.os.NeonOs.active) { play(3); return@TextChip }
                                 val radio = page.radioId
                                 if (radio == null) { onRadio(page.songs.first()); return@TextChip }
                                 if (busy) return@TextChip
@@ -695,11 +772,15 @@ private fun ArtistPage(
                                 // (the artist's YouTube channel, which their videos name: function critic round 19)
                                 val channel = page.channelId ?: page.id
                                 val account by com.lumera.app.youtube.YtEngine.account.collectAsState()
-                                var subscribed by remember(channel) { mutableStateOf(false) }
+                                // (from what is known of the account's channels, and never put back by a late answer
+                                // once it was pressed; critic round 72)
+                                fun mine() = com.lumera.app.youtube.YtEngine.subscribedTo?.let { channel in it || page.id in it }
+                                var chose by remember(page.id) { mutableStateOf(false) }
+                                var subscribed by remember(page.id) { mutableStateOf(mine() == true) }
                                 LaunchedEffect(channel, account != null) {
                                     if (account == null) return@LaunchedEffect
-                                    val mine = runCatching { com.lumera.app.youtube.YtEngine.subscribedChannels() }.getOrNull()
-                                    subscribed = mine?.items?.any { it.id == channel || it.channelId == channel || it.id == page.id } == true
+                                    if (mine() == null) runCatching { com.lumera.app.youtube.YtEngine.subscribedChannels() }
+                                    if (!chose) subscribed = mine() == true
                                 }
                                 // (signed out, followed on this TV as a channel's page does, its new
                                 // videos in Subscriptions: function critic round 18 found the artist's
@@ -719,6 +800,7 @@ private fun ArtistPage(
                                         return@TextChip
                                     }
                                     val was = subscribed
+                                    chose = true
                                     subscribed = !was
                                     scope.launch {
                                         val ok = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtAtOnce.subscribe(channel, !was) else com.lumera.app.youtube.YtEngine.subscribe(channel, !was)
@@ -876,10 +958,14 @@ private fun squareFor(row: YtRow): Boolean {
 internal fun playsHere(): Pair<String?, Boolean> {
     if (!com.lumera.app.os.NeonOs.active) return null to false
     val plays by androidx.compose.runtime.produceState<Pair<String?, Boolean>>(null to false) {
-        // (looked at twice a second: the player's own state says nothing of a pause)
-        while (true) {
+        fun look() {
             // (as the song it is, with its video shown too)
             value = com.lumera.app.youtube.YtPlayback.state.value.let { com.lumera.app.youtube.YtPlayback.songId()?.takeIf { _ -> it.songMode } } to com.lumera.app.youtube.YtPlayback.isPlaying()
+        }
+        // (at the press, and twice a second: the player's own state says nothing of a pause)
+        launch { com.lumera.app.youtube.YtPlayback.pressed.collect { look() } }
+        while (true) {
+            look()
             com.lumera.app.youtube.delayInFront(500)
         }
     }
@@ -919,7 +1005,7 @@ private fun TrackRow(
     var focused by remember { mutableStateOf(false) }
     PlaysOnPlay(focused)
     // (rested on, its streams are asked for: OK is heard at once)
-    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(focused, v.id) { if (focused) { kotlinx.coroutines.delay(700); com.lumera.app.youtube.YtPlayback.warm(v) } }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(focused, v.id) { if (focused) { kotlinx.coroutines.delay(YT_REST); com.lumera.app.youtube.YtPlayback.warm(v) } }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "track")
     // (Neon Tokyo OS: a numbered list with no lengths, the artist's top songs, as wide as its words
     // need, not the page's whole width: looks critic round 14 found a white plate to the screen's

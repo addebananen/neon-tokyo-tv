@@ -351,7 +351,8 @@ fun YtPlayerScreen(
             // (Neon Tokyo OS: a video loading on its way to play counts as playing: Pause on the deck,
             // the ring round it; looks critic round 7 read Play over a loading video as paused)
             // (and one whose streams are still being fetched)
-            player.isPlaying || (os && player.playWhenReady && (player.playbackState == Player.STATE_BUFFERING || (player.playbackState == Player.STATE_IDLE && now.loading && now.problem == null))),
+            // (and none on its way down to a pause: the button turned once the sound had fallen; critic round 72)
+            if (os && YtPlayback.pausing.value) false else player.isPlaying || (os && player.playWhenReady && (player.playbackState == Player.STATE_BUFFERING || (player.playbackState == Player.STATE_IDLE && now.loading && now.problem == null))),
             player.playbackState == Player.STATE_BUFFERING,
             // (Neon Tokyo OS: how far behind a live video's edge it plays, 0 at the edge or not live)
             if (player.isCurrentMediaItemLive) player.currentLiveOffset.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.coerceAtLeast(0) ?: 0 else 0
@@ -389,6 +390,7 @@ fun YtPlayerScreen(
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
+    if (os) LaunchedEffect(player) { YtPlayback.pausing.collect { readClock() } }
     // Controls fade away a few quiet seconds after the last button while playing; paused, or with
     // a panel open, they stay until Back or a choice
     // (Neon Tokyo OS: buffering counts as playing, so a stream that rebuffers doesn't hold the
@@ -667,8 +669,8 @@ fun YtPlayerScreen(
                         else player.playWhenReady = !player.playWhenReady
                         if (!sheet && !(os && now.problem != null)) show(); true
                     }
-                    Key.MediaNext -> { YtPlayback.next(context); true }
-                    Key.MediaPrevious -> { YtPlayback.previous(context); true }
+                    Key.MediaNext -> { YtPlayback.nextOnScreen(context); true }
+                    Key.MediaPrevious -> { YtPlayback.previousOnScreen(context); true }
                     Key.MediaFastForward -> { seekBy(10_000); if (!sheet) show(onBar = true); true }
                     Key.MediaRewind -> { seekBy(-10_000); if (!sheet) show(onBar = true); true }
                     // Back takes away the top layer, one per press, as in YouTube's TV app: a
@@ -818,6 +820,21 @@ fun YtPlayerScreen(
             val turn: (Int, YtVideo, () -> Unit) -> Unit = { way, to, go -> band.turn(way, YtPlayback.state.value.video, to, YtPicture.surface, go) }
             YtPlayback.shortsTurn = turn
             onDispose { if (YtPlayback.shortsTurn === turn) YtPlayback.shortsTurn = null }
+        }
+        // (and videos on one that runs sideways: Next and Previous. Not while the video stands small over the
+        // rows, or the card's picture is on its way)
+        val reel = remember { ShortsBand(bandScope, wide = true) }
+        val reelFits = androidx.compose.runtime.rememberUpdatedState(!browseShown && !now.shorts && now.problem == null)
+        if (os) androidx.compose.runtime.DisposableEffect(reel) {
+            val turn: (Int, YtVideo, () -> Unit) -> Unit = { way, to, go -> if (reelFits.value && YtFlight.flight == null) reel.turn(way, YtPlayback.state.value.video, to, YtPicture.surface, go) else go() }
+            YtPlayback.reelTurn = turn
+            onDispose { if (YtPlayback.reelTurn === turn) YtPlayback.reelTurn = null }
+        }
+        // (the next one's still in memory once the controls are up)
+        if (os && !now.shorts && controls) {
+            val nextCtx = LocalContext.current
+            val soon = now.upNext.firstOrNull()?.id
+            LaunchedEffect(soon) { if (soon != null) { delay(500); coil.Coil.imageLoader(nextCtx).enqueue(coil.request.ImageRequest.Builder(nextCtx).data("https://i.ytimg.com/vi/$soon/hq720.jpg").build()) } }
         }
         // (what the band brings in, the next Short's own still, in memory before Down is pressed, and
         // the still of the one playing, for a TV too slow to take its last picture)
@@ -1064,8 +1081,10 @@ fun YtPlayerScreen(
                     // (a light along the place of the seek line once the wait is one; with the deck up
                     // the ring goes round Play)
                     val slow by androidx.compose.runtime.produceState(false, v?.id) { value = false; delay(700); value = true }
-                    androidx.compose.animation.AnimatedVisibility(slow && !controls && !browseShown && !now.shorts, enter = fadeIn(tween(240)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomCenter)) {
-                        OpeningLine(Modifier.padding(start = 56.dp, end = 56.dp, bottom = 46.dp).fillMaxWidth().height(3.dp))
+                    // (the red thread from under the card has just landed here: it stands from the first moment,
+                    // the light runs in it once the wait is one)
+                    androidx.compose.animation.AnimatedVisibility(YtFlight.flight == null && !controls && !browseShown && !now.shorts, enter = fadeIn(tween(if (YtFlight.last?.id == v?.id) 0 else 240)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomCenter)) {
+                        OpeningLine(Modifier.padding(start = 56.dp, end = 56.dp, bottom = THREAD_FOOT).fillMaxWidth().height(THREAD), going = slow)
                     }
                     // (a Short, and the small frame over the rows, wait with the ring)
                     if (slow && (now.shorts || browseShown) && !controls) NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
@@ -1080,6 +1099,7 @@ fun YtPlayerScreen(
                 }
             }
         }
+        if (os && !now.shorts) ShortsBandLayer(reel)
         // Neon Tokyo OS: with the controls up, the ring goes round Play instead of over it
         // (and only for a stall that lasts: a moment's refill no longer flashes a ring over a
         // video that plays on, looks critic round 12 found one over a playing Short, m-98/99)
@@ -1298,6 +1318,9 @@ fun YtPlayerScreen(
                 }
             }
         }
+        // (Neon Tokyo OS: More opened, or a Short's own buttons: the first comments are asked for)
+        val commentsSoon = os && now.commentsKey != null && (menu == Menu.More || shortsActs)
+        LaunchedEffect(commentsSoon, now.commentsKey) { if (commentsSoon) { delay(200); now.commentsKey?.let { CommentsAhead.want(it) } } }
         SidePanel(menu == Menu.Playlists && now.video != null) {
             now.video?.let { v -> PlaylistsSheet(v.id, active = menu == Menu.Playlists, back = viaSettings, video = v) { id, on -> if (id == "WL") YtPlayback.markWatchLater(on) } }
         }
@@ -1827,9 +1850,9 @@ private fun ControlDeck(
                     if (!apart) moments()
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }
+                    DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previousOnScreen(context) }
                     DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playButton, busy = buffering && osDeck, onClick = onPlayPause)
-                    DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next")) { YtPlayback.next(context) }
+                    DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next")) { YtPlayback.nextOnScreen(context) }
                 }
                 // (Neon Tokyo OS: what you do with the video on slightly smaller discs, so a clear gap
                 // keeps them apart from Previous/Play/Next: run 375 had Like 12 px from Next)
@@ -2326,13 +2349,18 @@ private fun ScrubPreview(board: com.lumera.app.youtube.YtStoryboard, atMs: Long,
         (s.second to spot).also { last[0] = it }
     } else last[0]
     Column(modifier.width(ScrubW), horizontalAlignment = Alignment.CenterHorizontally) {
+        // (Neon Tokyo OS: no frame before there is a picture for it: a black box lay over the buttons.
+        // It grows up from the line then, in a quiet rim, white being the focus's; looks critic round 72)
+        val calm = com.lumera.app.os.NeonOs.active
+        val came by animateFloatAsState(if (pic != null || !calm) 1f else 0f, tween(140), label = "scrubPic")
         Box(
             Modifier.size(ScrubW, ScrubH)
+                .graphicsLayer { alpha = came; scaleX = 0.9f + 0.1f * came; scaleY = scaleX; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.Black)
-                .border(2.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
+                .border(if (calm) 1.dp else 2.dp, Color.White.copy(alpha = if (calm) 0.25f else 0.92f), RoundedCornerShape(10.dp))
         ) {
-            if (pic != null) Canvas(Modifier.fillMaxSize().padding(2.dp)) {
+            if (pic != null) Canvas(Modifier.fillMaxSize().padding(if (calm) 0.dp else 2.dp)) {
                 drawImage(
                     pic.first,
                     srcOffset = androidx.compose.ui.unit.IntOffset(pic.second.x, pic.second.y),
@@ -2945,7 +2973,11 @@ internal fun PickSheet(
     // Focus into the sheet as it opens, and back into it whenever it has none: the list may not
     // be laid out yet, and after a touch (a phone remote) rows take focus only once a key is pressed.
     // Only while it is the panel in use: one sliding away must not pull the focus back to itself.
-    LaunchedEffect(active) { while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { start.requestFocus() } } }
+    LaunchedEffect(active) {
+        // (Neon Tokyo OS: in the first frame it stands: a panel opened with nothing lit; critic round 72)
+        if (active && com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsFocus.whenThere(start, 5)
+        while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { start.requestFocus() } }
+    }
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }

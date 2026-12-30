@@ -48,7 +48,10 @@ import kotlin.math.abs
  * plays where it lands. Pressed again on the way, the band simply goes on to the one after that
  * (gap critic 2's seventh move, 25 Dec).
  */
-internal class ShortsBand(private val scope: CoroutineScope) {
+internal class ShortsBand(private val scope: CoroutineScope, /** Sideways, for videos as wide as the screen: Next and Previous ([com.lumera.app.youtube.YtPlayback.reelTurn]). */ val wide: Boolean = false) {
+    /** A still's shape on this band. */
+    private val still = if (wide) 16f / 9f else UPRIGHT
+
     /** One Short on the band: the last picture it showed ([frame], [shape] wide for its height), else its still. */
     class Picture(val video: YtVideo?, val frame: ImageBitmap?, val shape: Float)
 
@@ -77,7 +80,7 @@ internal class ShortsBand(private val scope: CoroutineScope) {
             // on its way already: what comes in now is a still, so there is nothing to take
             goal += dir
             // (turned back on the way, the one that was leaving comes back as it left)
-            if (pictures[goal]?.video?.id != to.id) pictures[goal] = Picture(to, null, UPRIGHT)
+            if (pictures[goal]?.video?.id != to.id) pictures[goal] = Picture(to, null, still)
             pictures.keys.filter { abs(it - goal) > 2 }.forEach { pictures.remove(it) }
             cover = 1f
             go()
@@ -88,7 +91,7 @@ internal class ShortsBand(private val scope: CoroutineScope) {
             pictures.clear()
             pictures[goal] = Picture(from, frame, shape)
             goal += dir
-            pictures[goal] = Picture(to, null, UPRIGHT)
+            pictures[goal] = Picture(to, null, still)
             // (over the player before it lets go of its picture, so no dark frame shows between)
             cover = 1f
             go()
@@ -103,7 +106,7 @@ internal class ShortsBand(private val scope: CoroutineScope) {
             if (stop < 1f) {
                 val from = at.value
                 at.animateTo(from + (goal - from) * stop, tween(200, easing = LinearEasing))
-                Log.i("NeonYouTube", "shorts: band held at $stop")
+                Log.i("NeonYouTube", "${if (wide) "reel" else "shorts: band"} held at $stop")
                 repeat(600) { if (holdAt < 1f) delay(50) }
             }
             // (a spring with no bounce: it keeps its speed when a second press sends it further)
@@ -111,14 +114,14 @@ internal class ShortsBand(private val scope: CoroutineScope) {
             animate(1f, 0f, animationSpec = tween(140)) { v, _ -> cover = v }
             pictures.clear()
         }
-        Log.i("NeonYouTube", "shorts: the band turns to $id")
+        Log.i("NeonYouTube", if (wide) "reel: turns to $id" else "shorts: the band turns to $id")
     }
 
     /** The picture in [surface] now, half its size, taken by the GPU; none if it takes longer than a few frames. */
     private fun take(surface: SurfaceView?, then: (ImageBitmap?, Float) -> Unit) {
         val w = surface?.width ?: 0
         val h = surface?.height ?: 0
-        if (surface == null || w < 2 || h < 2 || !surface.holder.surface.isValid) { then(null, UPRIGHT); return }
+        if (surface == null || w < 2 || h < 2 || !surface.holder.surface.isValid) { then(null, still); return }
         val shape = w.toFloat() / h
         val handler = Handler(Looper.getMainLooper())
         var done = false
@@ -126,7 +129,7 @@ internal class ShortsBand(private val scope: CoroutineScope) {
             if (done) return
             done = true
             taking = null
-            then(frame, if (frame == null) UPRIGHT else shape)
+            then(frame, if (frame == null) still else shape)
         }
         taking = { once(null) }
         handler.postDelayed({ once(null) }, 70)
@@ -149,13 +152,14 @@ internal fun ShortsBandLayer(band: ShortsBand) {
     if (band.pictures.isEmpty()) return
     Box(Modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = band.cover }, contentAlignment = Alignment.Center) {
         // (the dark between two of them; the video's own frame, never the light at its sides)
-        Box(Modifier.fillMaxHeight().aspectRatio(ShortsBand.UPRIGHT, matchHeightConstraintsFirst = true).background(Color.Black))
+        Box((if (band.wide) Modifier.fillMaxSize() else Modifier.fillMaxHeight().aspectRatio(ShortsBand.UPRIGHT, matchHeightConstraintsFirst = true)).background(Color.Black))
         for ((place, picture) in band.pictures.toList()) key(place) {
             Box(
                 // (one wider than the screen's own shape fills it from side to side)
                 (if (picture.shape > 16f / 9f) Modifier.fillMaxWidth().aspectRatio(picture.shape) else Modifier.fillMaxHeight().aspectRatio(picture.shape, matchHeightConstraintsFirst = true)).graphicsLayer {
                     val away = place - band.at.value
-                    translationY = away * (size.height + 20.dp.toPx())
+                    // (sideways by the whole screen, however wide each picture is: two of them never meet)
+                    if (band.wide) translationX = away * (size.height * 16f / 9f + 20.dp.toPx()) else translationY = away * (size.height + 20.dp.toPx())
                     // (rounded on its way, the frame's own square corners where it stands)
                     val round = (abs(away) * 8f).coerceIn(0f, 1f)
                     shape = RoundedCornerShape(16.dp * round)
@@ -166,7 +170,7 @@ internal fun ShortsBandLayer(band: ShortsBand) {
                 val frame = picture.frame
                 val v = picture.video
                 if (frame != null) Image(frame, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
-                else if (v != null) OpeningStill(v.id, upright = true, thumb = v.thumb)
+                else if (v != null) OpeningStill(v.id, upright = !band.wide, thumb = v.thumb)
             }
         }
     }

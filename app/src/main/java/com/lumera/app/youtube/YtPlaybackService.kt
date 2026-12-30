@@ -69,10 +69,10 @@ class YtPlaybackService : MediaSessionService() {
         override fun hasNextMediaItem(): Boolean = YtPlayback.state.value.upNext.isNotEmpty()
         override fun hasPreviousMediaItem(): Boolean = YtPlayback.state.value.history.isNotEmpty()
 
-        override fun seekToNext() = YtPlayback.next(applicationContext)
-        override fun seekToNextMediaItem() = YtPlayback.next(applicationContext)
-        override fun seekToPrevious() = YtPlayback.previous(applicationContext)
-        override fun seekToPreviousMediaItem() = YtPlayback.previous(applicationContext)
+        override fun seekToNext() = YtPlayback.nextOnScreen(applicationContext)
+        override fun seekToNextMediaItem() = YtPlayback.nextOnScreen(applicationContext)
+        override fun seekToPrevious() = YtPlayback.previousOnScreen(applicationContext)
+        override fun seekToPreviousMediaItem() = YtPlayback.previousOnScreen(applicationContext)
 
         // Neon Tokyo OS: Play from a headset, Bluetooth or the TV's media controls at a video's end
         // does what the remote's Play does there (the countdown's video, the replay, what is next),

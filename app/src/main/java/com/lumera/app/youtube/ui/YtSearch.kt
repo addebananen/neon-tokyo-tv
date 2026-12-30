@@ -1,7 +1,10 @@
 package com.lumera.app.youtube.ui
 
 import android.content.Intent
+import com.lumera.app.os.OsGhostLine
 import com.lumera.app.os.osEn
+import com.lumera.app.os.osGhost
+import com.lumera.app.os.rememberOsBreath
 import com.lumera.app.ui.motion.osTrailingFade
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -209,8 +213,11 @@ fun YtSearch(
         // (many letters at once were pasted, or sent whole from a phone)
         val typing = q.length - lengthWas[0] < 5
         lengthWas[0] = q.length
-        if (q.length < 2) return@LaunchedEffect
-        delay(650)
+        // (Neon Tokyo OS: from the first letter, as on YouTube: with one of them the page still said
+        // "Type with the remote"; SK3's critic round 61)
+        val os = com.lumera.app.os.NeonOs.active
+        if (q.length < (if (os) 1 else 2)) return@LaunchedEffect
+        delay(if (!os) 650 else if (q.length == 1) 900 else 500)
         if (follow(q, typing)) return@LaunchedEffect
         runSearch(q)
     }
@@ -449,7 +456,7 @@ fun YtSearch(
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = panelDim }) {
             QueryBox(
                 // (one ring for one search: with nothing on the page yet its own turns in the middle; looks critic round 69)
-                query, editing, results.loading && (!com.lumera.app.os.NeonOs.active || results.rows.isNotEmpty()), field,
+                query, editing, results.loading && !com.lumera.app.os.NeonOs.active, field,
                 // (Neon Tokyo OS: opened from the music, it says YouTube Music: looks critic round 7
                 // read "Search YouTube" inside the music)
                 hint = if (inPast) "Search your history" else if (channel != null) "Search ${channel.title}" else if (forMusic) "Search YouTube Music" else osEn("Sök på YouTube", "Search YouTube"),
@@ -476,7 +483,8 @@ fun YtSearch(
             val guestNow by com.lumera.app.youtube.YtGuest.on.collectAsState()
             // (a channel's own titles only until its results stand at the right, where the same ones are
             // whole: looks critic round 44, m-112)
-            val lines = if (showingHistory) history.take(6) else if (com.lumera.app.os.NeonOs.active && channel != null && results.rows.isNotEmpty()) emptyList() else suggestions
+            // (five whole ones: the sixth stood cut through at the screen's foot under the taller keys; round 72)
+            val lines = (if (showingHistory) history.take(6) else if (com.lumera.app.os.NeonOs.active && channel != null && results.rows.isNotEmpty()) emptyList() else suggestions).let { if (com.lumera.app.os.NeonOs.active) it.take(5) else it }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().graphicsLayer { alpha = linesLit }, contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (showingHistory && lines.isNotEmpty()) item(key = "h") {
                     Text(osEn("SENASTE SÖKNINGAR", "RECENT SEARCHES"), style = YtType.eyebrow(10.sp), modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
@@ -555,6 +563,8 @@ fun YtSearch(
             if (com.lumera.app.os.NeonOs.active && channel == null && !forMusic) {
                 val filterNow by model.searchFilter.collectAsState()
                 LaunchedEffect(results.rows, query, filterNow) {
+                    // (what stands back until the new answer comes stands as it was)
+                    if (results.old) return@LaunchedEffect
                     // (one letter of it wrong is still its name, where YouTube has it among its first ten)
                     val hits = results.rows.flatMap { it.items }
                     val channels = hits.filter { it.kind == YtVideo.Kind.Channel && it.channelId != null }
@@ -562,11 +572,14 @@ fun YtSearch(
                     val who = if (filterNow != 0) null else channels.getOrNull(com.lumera.app.youtube.OwnSearch.named(query, channels.map { it.title }, near))
                     if (who == null) { named = null; return@LaunchedEffect }
                     // (asked again where the last ask was cut off by the answer's next part)
-                    if (named?.first?.channelId != who.channelId) named = who to emptyList()
-                    else if (named?.second?.isNotEmpty() == true) return@LaunchedEffect
+                    // (their places are kept meanwhile: they pushed down what one was already looking at;
+                    // critic round 72)
+                    val before = named?.second?.firstOrNull()?.id
+                    if (named?.first?.channelId != who.channelId) named = who to List(3) { YtVideo.bare("$COMING$it") }
+                    else if (before != null && !before.startsWith(COMING)) return@LaunchedEffect
                     val new = com.lumera.app.youtube.YtEngine.channelUploads(who.channelId!!)?.items.orEmpty().filter { it.playable && !it.isUpcoming && it.id !in com.lumera.app.youtube.HomeRows.dropped }.take(3)
                     android.util.Log.i("NeonYouTube", "search: the channel ${who.title.take(30)} first, ${new.size} new from it")
-                    if (new.size == 3) named = who to new
+                    named = who to (if (new.size == 3) new else emptyList())
                 }
             }
             // (a channel's: the videos named by the words first, its Shorts in a row of their own under them)
@@ -581,7 +594,7 @@ fun YtSearch(
                     onNeedMore = { model.more(feed, it) },
                     onRetry = if (com.lumera.app.os.NeonOs.active) ({ runSearch(query) }) else null,
                     own = if (inPast && query.isNotBlank()) emptyList() else own,
-                    songs = if (channel == null) songs?.takeIf { it.first == query.trim() }?.second else null,
+                    songs = if (channel == null) songs?.takeIf { it.first == query.trim() && (results.old || model.searchFilter.value == 0) }?.second else null,
                     shorts = if (channel != null) shorts else null,
                     asked = !com.lumera.app.os.NeonOs.active || (if (inPast) pastLooked && ownFor.isBlank() == query.isBlank() else if (channel != null) model.askedIn(channel.channelId, query) else model.searchedFor == query.trim()),
                     music = forMusic,
@@ -589,6 +602,7 @@ fun YtSearch(
                     past = if (inPast) (if (pastPick == com.lumera.app.youtube.OwnSearch.Past.All) "" else pastPick.word) else null,
                     pastSize = pastSize,
                     lead = named,
+                    top = com.lumera.app.os.NeonOs.active && channel == null && !forMusic,
                     onUnfiltered = {
                         if (inPast) { model.searchEverywhere(query.trim()); return@SearchResults }
                         android.util.Log.i("NeonYouTube", "search: without filters")
@@ -610,7 +624,7 @@ fun YtSearch(
 private val PANEL = 300.dp
 
 /** Neon Tokyo OS: where the result in focus is read out: under the field and the keys. */
-private val READING_AT = 272.dp
+private val READING_AT = 326.dp
 
 /** Neon Tokyo OS: how many days of the history stand under each other before a letter is typed. */
 private const val PAST_DAYS = 30
@@ -778,6 +792,9 @@ private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
 }
 private const val KEY_COUNT = 32 + 6
 
+/** Neon Tokyo OS: the id a card's kept place has until its video comes. */
+private const val COMING = "coming:"
+
 /** Neon Tokyo OS: the search page's own end line, off the screen's right edge. */
 private val SEARCH_END = 45.dp
 /** Neon Tokyo OS: how far in the results stand, on both sides, for the ring round the card in focus. */
@@ -868,6 +885,19 @@ private fun SearchKeyboard(
     onVoice: (() -> Unit)?,
     onSystemKeyboard: () -> Unit
 ) {
+    // (Neon Tokyo OS: six to a line, as every search in the OS has them: SK3's critic round 61)
+    if (com.lumera.app.os.NeonOs.active) {
+        KeysOfSix(symbols, requesters, onFocusKey, onChar) {
+            KbKey(if (symbols) "ABC" else "&123", requesters[32], { onFocusKey(32) }, small = true, tall = SIX_TALL, onClick = onSymbols)
+            KbKey(null, requesters[33], { onFocusKey(33) }, icon = Icons.Rounded.SpaceBar, label = "Space", weight = 2f, tall = SIX_TALL, onClick = onSpace)
+            KbKey(null, requesters[34], { onFocusKey(34) }, icon = Icons.AutoMirrored.Rounded.Backspace, label = "Delete", tall = SIX_TALL, onClick = onBackspace)
+            KbKey(null, requesters[35], { onFocusKey(35) }, icon = Icons.Rounded.Clear, label = "Clear", tall = SIX_TALL, onClick = onClear)
+            // (the box's own keyboard is behind the signs, the voice in front)
+            if (onVoice != null && !symbols) KbKey(null, requesters[36], { onFocusKey(36) }, icon = Icons.Rounded.Mic, label = "Voice search", tall = SIX_TALL, onClick = onVoice)
+            else KbKey(null, requesters[37], { onFocusKey(37) }, icon = Icons.Rounded.Keyboard, label = "Keyboard", tall = SIX_TALL, onClick = onSystemKeyboard)
+        }
+        return
+    }
     val keys = if (symbols) SYMBOLS else LETTERS
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         keys.chunked(8).forEachIndexed { r, row ->
@@ -888,6 +918,40 @@ private fun SearchKeyboard(
         }
     }
 }
+
+/** Neon Tokyo OS: the letters, or the signs, six to a line, and the [last] line under them on the same six columns. */
+@Composable
+private fun KeysOfSix(signs: Boolean, requesters: List<FocusRequester>, onFocusKey: (Int) -> Unit, onChar: (String) -> Unit, last: @Composable RowScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        (if (signs) SYMBOLS_OF_SIX else LETTERS_OF_SIX).chunked(6).forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                row.forEachIndexed { c, k ->
+                    val i = r * 6 + c
+                    KbKey(k, requesters[i], { onFocusKey(i) }, tall = SIX_TALL) { onChar(k) }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), content = last)
+    }
+}
+private val SIX_TALL = 37.dp
+/** Between a card's facts: the first gives way to a new line, whose it is over what is known of it. */
+private const val FACT_DOT = "  \u00B7  "
+
+internal val LETTERS_OF_SIX = listOf(
+    "a", "b", "c", "d", "e", "f",
+    "g", "h", "i", "j", "k", "l",
+    "m", "n", "o", "p", "q", "r",
+    "s", "t", "u", "v", "w", "x",
+    "y", "z", "å", "ä", "ö", "-"
+)
+internal val SYMBOLS_OF_SIX = listOf(
+    "1", "2", "3", "4", "5", "6",
+    "7", "8", "9", "0", ".", ",",
+    "?", "!", "'", "&", ":", "/",
+    "(", ")", "#", "@", "+", "\"",
+    "é", "ü", "ø", "æ", "%", "*"
+)
 
 internal val LETTERS = listOf(
     "a", "b", "c", "d", "e", "f", "g", "h",
@@ -915,6 +979,7 @@ internal fun RowScope.KbKey(
     lit: Boolean = false,
     /** Neon Tokyo OS: where the arrows stop (focusProperties) */
     edge: Modifier = Modifier,
+    tall: androidx.compose.ui.unit.Dp = 33.dp,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -922,7 +987,7 @@ internal fun RowScope.KbKey(
     Box(
         Modifier
             .weight(weight)
-            .height(33.dp)
+            .height(tall)
             .graphicsLayer { val s = 1f + 0.10f * f; scaleX = s; scaleY = s }
             // white-hot in focus with the red halo, like the player's buttons
             .drawBehind {
@@ -1030,6 +1095,8 @@ private sealed interface Hit {
     val row: YtRow
     data class Card(override val video: YtVideo, override val row: YtRow) : Hit
     data class Channel(override val video: YtVideo, override val row: YtRow) : Hit
+    /** Neon Tokyo OS: the likeliest answer, one wide plate over the rest ([TopHit]). */
+    data class Top(override val video: YtVideo, override val row: YtRow) : Hit
     /** Neon Tokyo OS: the show most of the answer is episodes of, across the grid: [com.lumera.app.youtube.YtShows.among]. */
     data class Series(override val video: YtVideo, override val row: YtRow, val show: com.lumera.app.youtube.YtShows.Show) : Hit
     /** Across the whole grid. */
@@ -1170,7 +1237,9 @@ private fun SearchResults(
     /** Neon Tokyo OS: ... and how many it holds */
     pastSize: Int = 0,
     /** Neon Tokyo OS: the channel whose name the words are, and its newest: first in the answer */
-    lead: Pair<YtVideo, List<YtVideo>>? = null
+    lead: Pair<YtVideo, List<YtVideo>>? = null,
+    /** Neon Tokyo OS: the first find stands wide over the rest */
+    top: Boolean = false
 ) {
     // (never "No results on YouTube" for "Live" of today: the filters are what is in the way)
     val filtered = under.isNotEmpty() && !results.unanswered
@@ -1182,7 +1251,13 @@ private fun SearchResults(
             android.util.Log.i("NeonYouTube", "search: a show, \"${s.name.take(30)}\", ${s.known.size} episodes of it in the answer")
         }
     }
-    val hits = remember(results.rows, lead, query, shorts, show) { hits(results.rows, shorts != null).let { if (com.lumera.app.os.NeonOs.active && past == null) ordered(it, query, lead, show) else it } }
+    // (the likeliest of them stands wide over the rest, as the music's does; not under a filter, where one
+    // looks through a list, nor in a channel's own search)
+    val topped = remember(results.rows) { top && under.isEmpty() }
+    val hits = remember(results.rows, lead, query, shorts, show, topped) {
+        hits(results.rows, shorts != null).let { if (com.lumera.app.os.NeonOs.active && past == null) ordered(it, query, lead, show) else it }
+            .let { l -> val f = l.firstOrNull(); if (topped && f is Hit.Card && f.video.kind == YtVideo.Kind.Video && f.video.playable && !f.video.isShorts && l.size > 3) listOf(Hit.Top(f.video, f.row)) + l.drop(1) else l }
+    }
     // (each its own key wherever it stands: the channel's newest come in over what is in focus)
     val hitKeys = remember(hits) {
         if (com.lumera.app.os.NeonOs.active) countedKeys(hits.map { it.video.key }) else hits.mapIndexed { i, h -> "${h.video.key}#$i" }
@@ -1233,7 +1308,7 @@ private fun SearchResults(
         if (grid.firstVisibleItemIndex > 0 && grid.layoutInfo.visibleItemsInfo.firstOrNull()?.key == was) grid.scrollToItem(0)
     }
     // (words typed and not asked for yet are waited for, not said to have found nothing)
-    val waiting = results.loading || (!asked && (past != null || query.trim().length >= 2))
+    val waiting = results.loading || (!asked && (past != null || query.trim().length >= (if (com.lumera.app.os.NeonOs.active) 1 else 2)))
     val state = when {
         hits.isNotEmpty() || shorts != null || (own.isNotEmpty() && query.isNotBlank()) -> 0
         waiting -> 1
@@ -1244,7 +1319,8 @@ private fun SearchResults(
     }
     // Under this TV's own finds: the answer on its way, or none
     val rest: @Composable () -> Unit = {
-        if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
+        if (waiting && com.lumera.app.os.NeonOs.active) HitsComing(lines = 2)
+        else if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
         // (this TV's own finds stay, YouTube's answer said under them: they came and went
         // again when YouTube failed or found nothing; function critic round 44)
         else if (asked) Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1253,9 +1329,13 @@ private fun SearchResults(
             else if (results.error != null && onRetry != null) TextChip("Try again", lit = false, modifier = Modifier.padding(top = 14.dp)) { onRetry() }
         }
     }
+    // (the last filter's cards, until this one's come)
+    val standsBack = animateFloatAsState(if (results.old) 0.42f else 1f, tween(if (results.old) 120 else 200), label = "old")
     AnimatedContent(state, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "results") { s ->
         when (s) {
-            1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
+            // (Neon Tokyo OS: the answer's own shape from the first letter, the wide one and three to a line)
+            1 -> if (com.lumera.app.os.NeonOs.active) HitsComing(Modifier.padding(top = 20.dp, start = inset, end = inset), wide = (top || inShelves) && under.isEmpty(), square = inShelves, lines = 3)
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
             // (the history, nothing typed: its days under each other, three to a line. A row for each day
             // was one picture wide on most of them; critic, 26 Dec, round 3)
             4 -> if (past != null) {
@@ -1350,7 +1430,7 @@ private fun SearchResults(
                     state = grid,
                     // (always: its room under the last row keeps the end clear of the fade, and run 643's
                     // channel and music answers showed none; looks critic round 24, m-106/m-109)
-                    modifier = if (com.lumera.app.os.NeonOs.active) Modifier.ytFootFade { true } else Modifier,
+                    modifier = if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = standsBack.value; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }.ytFootFade { true } else Modifier,
                     // room under the last row for the mini player
                     contentPadding = PaddingValues(top = if (com.lumera.app.os.NeonOs.active) 20.dp else 8.dp, bottom = 150.dp, start = inset, end = inset),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1390,8 +1470,9 @@ private fun SearchResults(
                         // (whose list they are, for a card's own menu: the history's say "Remove from History")
                         androidx.compose.runtime.CompositionLocalProvider(LocalYtAccountRow provides h.row.takeIf { it.list != null }) { when (h) {
                             is Hit.Channel -> ChannelHit(h.video, m, onFocused = { onFocused(h.video) }) { open(h.video, h.row, false) }
+                            is Hit.Top -> TopHit(h.video, m, onFocused = { onFocused(h.video) }) { open(h.video, h.row, false) }
                             is Hit.Series -> SeriesHit(h.video, h.show, m, onFocused = { onFocused(h.video) }) { open(h.video, h.row, false) }
-                            is Hit.Card -> YtCard(
+                            is Hit.Card -> if (h.video.id.startsWith(COMING)) CardComing(rememberOsBreath()) else YtCard(
                                 h.video,
                                 onClick = { open(h.video, h.row, h.video.kind == YtVideo.Kind.Music) },
                                 onFocused = { onFocused(h.video) },
@@ -1421,6 +1502,80 @@ private fun SearchResults(
                     part(shortsAt, hits.size)
                 }
             }
+        }
+    }
+}
+
+/** A card's place in the grid until it comes: its picture and its two lines. */
+@Composable
+private fun CardComing(breath: androidx.compose.runtime.State<Float>, modifier: Modifier = Modifier, square: Boolean = false) = Column(modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 16f / 9f).osGhost(breath, Yt.CardCorner))
+    Box(Modifier.padding(top = 10.dp).fillMaxWidth(0.85f).height(11.dp).osGhost(breath, 6.dp))
+    Box(Modifier.padding(top = 7.dp).fillMaxWidth(0.5f).height(9.dp).osGhost(breath, 5.dp))
+}
+
+/** Neon Tokyo OS: a search's answer on its way, in its own shape: the likeliest wide when [wide], the rest three to a line. */
+@Composable
+private fun HitsComing(modifier: Modifier = Modifier, wide: Boolean = false, square: Boolean = false, lines: Int) {
+    val breath = rememberOsBreath()
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (wide) Row(Modifier.fillMaxWidth().height(TOP_HIT).osGhost(breath, 18.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.fillMaxHeight().aspectRatio(if (square) 1f else 16f / 9f).osGhost(breath, 12.dp))
+            Column(Modifier.padding(start = 18.dp)) {
+                OsGhostLine(breath, 220.dp, 18.dp)
+                OsGhostLine(breath, 140.dp, 11.dp, Modifier.padding(top = 12.dp))
+            }
+        }
+        repeat(lines) { Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { repeat(if (square) 4 else 3) { CardComing(breath, Modifier.weight(1f), square) } } }
+    }
+}
+private val TOP_HIT = 132.dp
+
+/**
+ * Neon Tokyo OS: the likeliest answer to the words, one wide plate over the rest: its picture large, its
+ * whole name, whose it is, and OK plays it. It was the first of three equal cards.
+ */
+@Composable
+private fun TopHit(video: YtVideo, modifier: Modifier, onFocused: () -> Unit, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "top")
+    val self = remember { FocusRequester() }
+    val sink = LocalFocusSink.current
+    val context = LocalContext.current
+    val memory = remember(video.id) { arrayOfNulls<coil.memory.MemoryCache.Key>(1) }
+    LaunchedEffect(focused, video.id) { if (focused) { delay(YT_REST); com.lumera.app.youtube.YtPlayback.warm(video) } }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(TOP_HIT)
+            .graphicsLayer { val s = 1f + 0.02f * f; scaleX = s; scaleY = s }
+            .drawBehind {
+                val r = CornerRadius(18.dp.toPx())
+                drawRoundRect(Color.White, cornerRadius = r, alpha = 0.05f + 0.06f * f)
+                if (f > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.7f * f, style = Stroke(2.dp.toPx()))
+            }
+            .focusRequester(self)
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) { sink(self); onFocused() } }
+            .holdForMenu { YtCardMenu.ask(video) }
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.fillMaxHeight().aspectRatio(16f / 9f).ytPictureSpot(focused, 12.dp, id = video.id, url = video.thumb, key = { memory[0] }, lift = 1.02f).clip(RoundedCornerShape(12.dp)).background(Yt.Raised)) {
+            AsyncImage(
+                remember(video.thumb) { ImageRequest.Builder(context).data(video.thumb).noBars().crossfade(180).build() }, null,
+                onSuccess = { memory[0] = it.result.memoryCacheKey },
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+            )
+            if (video.watchedPercent in 1..99) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).drawBehind {
+                drawRect(Color.White.copy(alpha = 0.2f))
+                drawRect(Yt.Red, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Size(size.width * video.watchedPercent / 100f, size.height))
+            })
+        }
+        Column(Modifier.padding(start = 18.dp, end = 10.dp).weight(1f)) {
+            CutText(remember(video.title) { playerTitle(video.title) }, style = Yt.body(20.sp, Yt.Text, FontWeight.Bold).copy(lineHeight = 25.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val facts = remember(video) { com.lumera.app.youtube.HomeLead.facts(video).replace(WHOLE, "\u00A0").replaceFirst(FACT_DOT, "\n") }
+            if (facts.isNotBlank()) Text(facts, style = Yt.body(13.5.sp, Yt.Muted).copy(lineHeight = 19.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }

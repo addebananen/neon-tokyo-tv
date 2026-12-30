@@ -2412,6 +2412,18 @@ if [ ${#YTS[@]} -gt 0 ]; then
   grep -q "opening: .* grows from its card" "$OUT/yt-opening.txt" || echo "::warning::The picked card's picture did not grow into the player ($(tr '\n' ' ' < "$OUT/yt-opening.txt" | cut -c1-200))"
   grep -q "opening: first frame of" "$OUT/yt-opening.txt" || echo "::warning::A video's first frame was never told of ($(tr '\n' ' ' < "$OUT/yt-opening.txt" | cut -c1-200))"
   grep -q "warm: " "$OUT/yt-opening.txt" || echo "::warning::A card rested on never asked for its streams"
+  # Next on a video that fills the screen: the two on one film strip (critic round 72), held part of the
+  # way for the shot
+  sleep 6; ytn=$(yt_seen)
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei band_hold 45 > /dev/null 2>&1; sleep 1.5
+  key MEDIA_NEXT
+  for i in $(seq 1 20); do yt_log | grep -q "reel held at" && break; sleep 0.4; done
+  sleep 0.4
+  yshot yt-reel
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei band_hold 100 > /dev/null 2>&1
+  standin_wait "$((ytn + 1))" 4
+  yshot yt-reel-next
+  yt_log | grep -q "reel held at" || echo "::warning::Next on a video did not run the reel ($(yt_log | grep -E "reel|video |next" | tail -n 3 | tr '\n' ' ' | cut -c1-200))"
 fi
 fi
 
@@ -3600,8 +3612,8 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
       yshot yt-in-rename
       [ "$(yt_log | grep -c "focus: nothing had it" || true)" -gt "$n" ] && echo "::warning::The page under it took the focus from the playlist's new name"
       key 66; sleep 2.5
-      # (a real keyboard's Enter is Done; and Done itself, under the five rows of keys)
-      yt_log | grep -q "has another name" || { for i in 1 2 3 4 5; do quick DPAD_DOWN; done; key DPAD_CENTER; sleep 2; }
+      # (a real keyboard's Enter is Done; and Done itself, under the six rows of keys)
+      yt_log | grep -q "has another name" || { for i in 1 2 3 4 5 6; do quick DPAD_DOWN; done; key DPAD_CENTER; sleep 2; }
       yt_log | grep -q "has another name" || echo "::warning::A playlist could not be given another name from its card"
       yshot yt-in-renamed
       card_menu "Delete the playlist" 3 DPAD_RIGHT || echo "::warning::The playlist's card had not the focus after its new name"
