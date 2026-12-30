@@ -88,7 +88,7 @@ class WatchlistViewModel @Inject constructor(
      * Neon Tokyo OS: this profile's year (in January the one just ended), for the card in "Watched
      * lately" and its page; null with little in it.
      */
-    val yearSeen: StateFlow<OsYear?> = dao.getRecentHistory(4000)
+    internal val yearSeen: StateFlow<OsYear?> = dao.getRecentHistory(4000)
         .map { rows -> osYearOf(rows, System.currentTimeMillis()) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
