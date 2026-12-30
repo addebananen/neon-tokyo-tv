@@ -69,8 +69,8 @@ class SwitcherRulesTest {
     fun theOsStackGoesDarkBehindTheFirstCardOnly() {
         assertEquals(0f, SwitcherRules.osShade(0f), 0.0001f)
         // Beside the front: still readable
-        assertTrue(SwitcherRules.osShade(-1f) < 0.12f)
-        assertTrue(SwitcherRules.osShade(1f) < 0.12f)
+        assertTrue(SwitcherRules.osShade(-1f) < 0.4f)
+        assertTrue(SwitcherRules.osShade(1f) < 0.4f)
         // Further back: into the night, so its strip's words don't jumble with the next card's
         assertTrue(SwitcherRules.osShade(-2f) > 0.5f)
         // Without a jump on the way

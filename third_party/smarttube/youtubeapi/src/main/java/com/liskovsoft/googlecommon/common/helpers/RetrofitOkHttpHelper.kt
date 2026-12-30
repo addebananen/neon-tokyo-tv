@@ -30,6 +30,14 @@ internal object RetrofitOkHttpHelper {
             authSkipList.add(request)
     }
 
+    // Neon Tokyo OS: what this thread asks for now is asked as nobody (a game's theme looked for behind)
+    private val asNobody = ThreadLocal<Boolean>()
+
+    fun <T> nobody(ask: () -> T): T {
+        asNobody.set(true)
+        try { return ask() } finally { asNobody.remove() }
+    }
+
     private val commonHeaders = mapOf(
         // Enable compression in production
         "Accept-Encoding" to DefaultHeaders.ACCEPT_ENCODING,
@@ -82,7 +90,7 @@ internal object RetrofitOkHttpHelper {
             val url = request.url().toString()
 
             if (apiPrefixes.any { url.startsWith(it) }) {
-                val doSkipAuth = authSkipList.remove(request)
+                val doSkipAuth = authSkipList.remove(request) || asNobody.get() == true
 
                 // Empty Home fix (anonymous user) and improve Recommendations for everyone
                 if (visitorApiSuffixes.any { url.contains(it) })

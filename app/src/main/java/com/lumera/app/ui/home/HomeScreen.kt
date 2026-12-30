@@ -204,13 +204,17 @@ fun HomeScreen(
         CompositionLocalProvider(com.lumera.app.ui.components.LocalWatchedIds provides state.watchedIds) {
         // LOGIC: If we are just starting OR the ViewModel is loading, show the Loading Box.
         // This box accepts focus immediately, which forces the NavDrawer to collapse.
-        if (state.isLoading || state.loadedScreen != screenName || state.loadedProfileId != currentProfile?.id) {
+        val loading = state.isLoading || state.loadedScreen != screenName || state.loadedProfileId != currentProfile?.id
+        // (Neon Tokyo OS: the page's own shape once it takes longer than a moment, critic round 25)
+        val ghosts = com.lumera.app.os.rememberOsWait(loading && com.lumera.app.os.NeonOs.active)
+        if (loading || ghosts) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .focusRequester(entryRequester)
                     .focusable()
             ) {
+                if (ghosts) OsRowsComing(startPadding = startPadding, top = infoTopPadding, words = layoutMode == "cinematic")
             }
         } else {
             // DATA IS READY: Show Content
@@ -225,6 +229,8 @@ fun HomeScreen(
                     state = state,
                     onMovieClick = onMovieClick,
                     onViewMore = onViewMore,
+                    onTitleFocus = { viewModel.aheadOf(it) },
+                    onHubFocus = { viewModel.hubAhead(it) },
                     onHubClick = { hubItem ->
                         viewModel.openHub(hubItem) { title, items ->
                             onViewMore(title, items, hubItem.categoryId)
@@ -260,6 +266,8 @@ fun HomeScreen(
                     heroAutoScrollSeconds = heroConfig.autoScrollSeconds,
                     onMovieClick = onMovieClick,
                     onViewMore = onViewMore,
+                    onTitleFocus = { viewModel.aheadOf(it) },
+                    onHubFocus = { viewModel.hubAhead(it) },
                     onHubClick = { hubItem ->
                         viewModel.openHub(hubItem) { title, items ->
                             onViewMore(title, items, hubItem.categoryId)
@@ -301,6 +309,33 @@ fun HomeScreen(
 }
 }
 
+/** Neon Tokyo OS: a page of rows on its way: the words of its first title, then its posters, each where it will stand. */
+@Composable
+private fun OsRowsComing(startPadding: androidx.compose.ui.unit.Dp, top: androidx.compose.ui.unit.Dp, words: Boolean) {
+    val breath = com.lumera.app.os.rememberOsBreath()
+    Column(Modifier.fillMaxSize()) {
+        if (words) Column(Modifier.weight(0.45f).padding(start = startPadding, top = top)) {
+            Spacer(Modifier.height(34.dp))
+            com.lumera.app.os.OsGhostLine(breath, 330.dp, 44.dp)
+            Spacer(Modifier.height(24.dp))
+            com.lumera.app.os.OsGhostLine(breath, 220.dp, 12.dp)
+            Spacer(Modifier.height(20.dp))
+            repeat(3) {
+                com.lumera.app.os.OsGhostLine(breath, if (it == 2) 250.dp else 400.dp, 10.dp)
+                Spacer(Modifier.height(8.dp))
+            }
+        } else Spacer(Modifier.height(if (top > 30.dp) 91.dp else 71.dp))
+        Column(Modifier.weight(0.55f).padding(start = startPadding)) {
+            repeat(2) {
+                com.lumera.app.os.OsGhostLine(breath, 180.dp, 14.dp)
+                Spacer(Modifier.height(22.dp))
+                com.lumera.app.os.OsGhostPosters(breath, count = 8, gap = 20.dp, width = 140.dp, tall = 210.dp, captions = false, modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true))
+                Spacer(Modifier.height(36.dp))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun CinematicLayout(
@@ -311,6 +346,9 @@ fun CinematicLayout(
     onMovieClick: (MetaItem) -> Unit,
     onViewMore: (String, List<MetaItem>, String) -> Unit,
     onHubClick: (com.lumera.app.domain.HubItem) -> Unit,
+    /** The title in focus, for what is read ahead of OK (the shown ones, fifteen at a time, are not it). */
+    onTitleFocus: (MetaItem) -> Unit,
+    onHubFocus: (com.lumera.app.domain.HubItem) -> Unit,
     onLoadMore: (String) -> Unit,
     entryRequester: FocusRequester,
     drawerRequester: FocusRequester,
@@ -406,8 +444,10 @@ fun CinematicLayout(
         // SMART FOCUS:
         // We are now safe to request focus because HomeScreen ensures we only reach here when data is ready.
         if (!hasRequestedFocus && (historyItems.isNotEmpty() || state.mixedRows.isNotEmpty())) {
-            delay(100)
-            entryRequester.requestFocus()
+            if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsFocus.whenThere(entryRequester) else {
+                delay(100)
+                entryRequester.requestFocus()
+            }
             hasRequestedFocus = true
         }
     }
@@ -459,6 +499,7 @@ fun CinematicLayout(
         // Neon Tokyo OS: a service's hero stays until the title's own picture is ready (below)
         if (!com.lumera.app.ui.motion.NeonMotion.enabled) focusedHub = null
         if (item == null) return
+        onTitleFocus(item)
         onPreviewItemVisible(item)
         val now = System.currentTimeMillis()
         val isRapid = verticalFocusTiming.isRapid(RAPID_VERTICAL_NAV_WINDOW_MS)
@@ -712,6 +753,7 @@ fun CinematicLayout(
                                         onHubClick = onHubClick,
                                         onFocused = { hubItem, focusKey ->
                                             OsTitleMenu.focused = null
+                                            onHubFocus(hubItem)
                                             instantFocusItem = null
                                             displayedItem = null
                                             focusedHub = FocusedHub(
@@ -1102,6 +1144,9 @@ fun SimpleLayout(
     onMovieClick: (MetaItem) -> Unit,
     onViewMore: (String, List<MetaItem>, String) -> Unit,
     onHubClick: (com.lumera.app.domain.HubItem) -> Unit,
+    /** The title in focus, for what is read ahead of OK (the shown ones, fifteen at a time, are not it). */
+    onTitleFocus: (MetaItem) -> Unit,
+    onHubFocus: (com.lumera.app.domain.HubItem) -> Unit,
     onLoadMore: (String) -> Unit,
     entryRequester: FocusRequester,
     drawerRequester: FocusRequester,
@@ -1151,8 +1196,10 @@ fun SimpleLayout(
 
     LaunchedEffect(state.rows, historyItems) {
         if (!hasRequestedFocus && (state.rows.isNotEmpty() || historyItems.isNotEmpty())) {
-            delay(100)
-            entryRequester.requestFocus()
+            if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsFocus.whenThere(entryRequester) else {
+                delay(100)
+                entryRequester.requestFocus()
+            }
             hasRequestedFocus = true
         }
     }
@@ -1271,6 +1318,7 @@ fun SimpleLayout(
                         onFocused = remember(wrappedOnFocusChange) {
                             { item: MetaItem?, key: String ->
                                 OsTitleMenu.focused = item
+                                item?.let(onTitleFocus)
                                 OsTitleMenu.focusedContinues = true
                                 wrappedOnFocusChange(key)
                             }
@@ -1335,8 +1383,9 @@ fun SimpleLayout(
                             hubGroup = item,
                             startPadding = startPadding,
                             onHubClick = onHubClick,
-                            onFocused = { _, focusKey ->
+                            onFocused = { hubItem, focusKey ->
                                 OsTitleMenu.focused = null
+                                onHubFocus(hubItem)
                                 wrappedOnFocusChange("hub_$focusKey")
                             },
                             entryRequester = entryRequester,
@@ -1402,6 +1451,7 @@ fun SimpleLayout(
                         val onRowFocused = remember(wrappedOnFocusChange) {
                             { item: MetaItem?, key: String ->
                                 OsTitleMenu.focused = item
+                                item?.let(onTitleFocus)
                                 OsTitleMenu.focusedContinues = false
                                 wrappedOnFocusChange(key)
                             }

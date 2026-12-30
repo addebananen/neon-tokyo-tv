@@ -5,23 +5,23 @@
 set -u
 APK="$1"
 OUT="$2"
+. "$(dirname "$0")/os-clock.sh"
 PKG=${NT_PKG:-com.neontokyo.os}
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c (YouTube),
 # m (YouTube Music and the party; until run 766 the end of c, which ran past its forty minutes)
 PART="${3:-all}"
-want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
+# (a letter may be in pieces, b1, b2, b3, b4, each on a runner of its own: "b" runs them all in one go)
+want() { [ "$PART" = all ] || [ "${PART%%[0-9]*}" = "$1" ]; }
+piece() { [ "$PART" = all ] || [ "$PART" = "$1" ] || [ "$PART" = "${1%%[0-9]*}" ]; }
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
-case "$PART" in b) step=20 ;; c) step=70 ;; m) step=179 ;; esac
+case "$PART" in b) step=20 ;; c) step=70 ;; m|m1) step=179 ;; m2) step=250 ;; l) step=290 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
-# One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
-# crashed the first ("already registered", the speed critic, round 7)
-# (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
-# and the screen before was then read as the one now)
-ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; }
+# (ui_dump, the look at the screen: os-dump.sh)
+. "$(dirname "$0")/os-dump.sh"
 shot() {
   step=$((step + 1))
   local name w; name=$(printf "%02d-%s" "$step" "$1")
@@ -45,7 +45,8 @@ key() { for k in "$@"; do
   timeout 20 adb shell input keyevent "$k"; sleep 0.8; done; }
 quick() { anr_wait; for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qi "$1"; }
-wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# (a look at the screen is quick now: the seconds are three to a try, what a try used to take)
+wait_for() { local end=$((SECONDS + $2 * 3)); while :; do screen_has "$1" && return 0; [ "$SECONDS" -ge "$end" ] && return 1; sleep 0.7; done; }
 # A line on the screen tapped by its words (a uiautomator dump: only what is on the screen)
 tap_text() {
   ui_dump /sdcard/ui.xml >/dev/null 2>&1
@@ -111,6 +112,8 @@ hold_keys() {
 record() { adb shell screenrecord --time-limit "$2" --size 1920x1080 --bit-rate 10000000 "/sdcard/$1.mp4" > /dev/null 2>&1 & REC=$!; sleep 1; }
 record_end() { adb shell pkill -INT screenrecord > /dev/null 2>&1; sleep 1; wait "$REC" 2>/dev/null; adb pull "/sdcard/$1.mp4" "$OUT/$1.mp4" > /dev/null 2>&1 || fail "no clip $1"; }
 
+# (piece l: every press timed by the app itself, asked for before it first starts)
+if want l; then adb shell setprop debug.neon.health answers > /dev/null 2>&1 || true; fi
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$OUT/install.txt")"; exit 1; }
 # The slow software-drawn emulator now and then holds the main thread past Android's limit, and
 # the "isn't responding" dialog then stayed over every shot after it (run 145); hiding error dialogs
@@ -133,9 +136,11 @@ anr_watch() {
     fi
   done
 }
-anr_watch &
+CLOCK_OFF=1 anr_watch &
 ANR_WATCH=$!
-trap 'kill $ANR_WATCH ${FAULTS_PID:-} 2>/dev/null' EXIT
+# (all of them: one server's shell left behind held the runner's own pipe, and the step hung for
+# twelve minutes after its walk was done, run 877's b3)
+trap 'kill $ANR_WATCH ${FAULTS_PID:-} $(jobs -p) 2>/dev/null' EXIT
 . "$(dirname "$0")/os-faults.sh"
 faults_follow
 
@@ -356,6 +361,167 @@ key DPAD_CENTER
 wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
 sleep 8
 shot film-home
+# --- Film and series pages ---------------------------------------------------------------------
+# A film's page, the rows under it, a series' page with its seasons and episodes, and the sources
+# a held OK on Play opens. Opened the way Neon Home's Continue watching opens them (the profile
+# made above is the first, id 1)
+open_title() {
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ei nt_open_profile 1 \
+    --es nt_open_type "$1" --es nt_open_id "$2" --es nt_open_name "'$3'" > /dev/null 2>&1
+}
+# A made-up sources addon on the runner (its sources the test film, named as a service's are),
+# so the page shows its best source under Play and a held Play the whole list. (Sizes in GiB as
+# the services count them: "62.4 GB" in the text is 62.4 x 1024^3 bytes, as in videoSize)
+mkdir -p /tmp/addon/stream/movie /tmp/addon/stream/series
+python3 - /tmp/addon <<'PY'
+import json, sys
+out = sys.argv[1]
+json.dump({"id": "neon.ci.sources", "version": "1.0.0", "name": "Neon CI Sources", "description": "Made-up sources for the OS test",
+           "resources": ["stream"], "types": ["movie", "series"], "idPrefixes": ["tt"], "catalogs": []}, open(out + "/manifest.json", "w"))
+url = "http://localhost:8090/Tokyo%20Nights.mp4"
+rows = [("4K", "Dune Part Two 2024 2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1", 62.4),
+        ("4K", "Dune Part Two 2024 2160p WEB-DL DV HDR DDP5.1 Atmos H.265 MULTi SDH", 18.1),
+        ("1080p", "Dune Part Two 2024 1080p Remux AVC DTS-HD MA 7.1", 31.7),
+        ("1080p", "Dune Part Two 2024 1080p WEB-DL DDP5.1 Atmos H.264 NORDiC", 7.9),
+        ("720p", "Dune Part Two 2024 720p WEB-DL AAC2.0 H.264", 2.3)]
+streams = [{"name": "Neon CI\n" + q, "title": "%s\n\U0001F4BE %.1f GB" % (t, gb), "url": url,
+            "behaviorHints": {"filename": t.replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in rows]
+json.dump({"streams": streams}, open(out + "/stream/movie/tt15239678.json", "w"))
+# (and the series' first season, so its page names the best source of the episode Play starts,
+# as the film's does: the critic read the missing line as a gap of the series page)
+eps = [("4K", "Shogun 2024 S01E%02d 2160p DSNP WEB-DL DV HDR10 DDP5.1 Atmos H.265", 9.6),
+       ("1080p", "Shogun 2024 S01E%02d 1080p DSNP WEB-DL DDP5.1 Atmos H.264", 3.4),
+       ("720p", "Shogun 2024 S01E%02d 720p DSNP WEB-DL DDP5.1 H.264", 1.2)]
+for e in range(1, 11):
+    rows_e = [{"name": "Neon CI\n" + q, "title": "%s\n\U0001F4BE %.1f GB" % (t % e, gb), "url": url,
+               "behaviorHints": {"filename": (t % e).replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in eps]
+    json.dump({"streams": rows_e}, open(out + "/stream/series/tt2788316:1:%d.json" % e, "w"))
+PY
+if [ -f "film/Tokyo Nights.mp4" ]; then
+  # A file server that answers byte ranges, so the player can seek in the film as from any server
+  cat > /tmp/rangeserve.py <<'PY'
+import http.server, os, re, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def send_head(self):
+        path = self.translate_path(self.path)
+        rng = self.headers.get("Range")
+        if not rng or not os.path.isfile(path):
+            return super().send_head()
+        size = os.path.getsize(path)
+        m = re.match(r"bytes=(\d*)-(\d*)", rng)
+        start = int(m.group(1) or 0); end = int(m.group(2)) if m.group(2) else size - 1
+        end = min(end, size - 1)
+        f = open(path, "rb"); f.seek(start)
+        self.send_response(206)
+        self.send_header("Content-Type", self.guess_type(path))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        self.left = end - start + 1
+        return f
+    def copyfile(self, src, dst):
+        left = getattr(self, "left", None)
+        if left is None: return super().copyfile(src, dst)
+        while left > 0:
+            b = src.read(min(65536, left))
+            if not b: break
+            try: dst.write(b)
+            except (BrokenPipeError, ConnectionResetError): break
+            left -= len(b)
+os.chdir(sys.argv[1])
+http.server.ThreadingHTTPServer(("127.0.0.1", 8090), H).serve_forever()
+PY
+  python3 /tmp/rangeserve.py film > /dev/null 2>&1 & SRV=$!
+  adb reverse tcp:8090 tcp:8090 > /dev/null
+  # (the player's shots: plain screencaps, in the clip's own pace)
+  pshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
+fi
+(cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1) > /dev/null 2>&1 & ADDON=$!
+adb reverse tcp:8092 tcp:8092 > /dev/null
+sleep 1
+adb logcat -c
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_addon "http://localhost:8092/manifest.json" > /dev/null 2>&1
+for i in $(seq 1 15); do adb logcat -d -s NeonTokyoCI:I | grep -q "addon " && break; sleep 1; done
+adb logcat -d -s NeonTokyoCI:I | grep "addon " | tail -n 1 > "$OUT/addon-log.txt"
+grep -q "addon installed" "$OUT/addon-log.txt" || echo "::warning::the made-up sources addon never installed"
+# Live TV as a guide: made-up channels and programmes around now, served from the runner
+iptv_make() {
+mkdir -p /tmp/iptv
+python3 - /tmp/iptv <<'PY'
+import sys, time, random
+out = sys.argv[1]
+random.seed(7)
+chans = [("neon1", "Neon One", "Entertainment"), ("tokyo", "Tokyo Nights", "Entertainment"), ("sport", "Nordic Sport", "Sport"),
+         ("hockey", "Hockey Live", "Sport"), ("cinema", "Cinema Blue", "Film"), ("kids", "Kids Wave", "Kids"),
+         ("news", "News 24", "News"), ("docs", "Deep Docs", "Documentary"), ("music", "Music Neon", "Music"), ("retro", "Retro TV", "Entertainment")]
+shows = {"neon1": ["Night Kitchen", "City Lights Quiz", "The Late Desk", "Neon Stories"], "tokyo": ["Shibuya After Dark", "Ramen Roads", "Tokyo Drift Talk", "Midnight Trains"],
+         "sport": ["Football Tonight", "Studio: Matchday", "Ski Jumping World Cup", "Sport News"], "hockey": ["SHL: Luleå – Frölunda", "SHL Studio", "Hockey Highlights", "Overtime"],
+         "cinema": ["Blue Harbour", "The Long Winter", "Paper Moons", "Silent Coast"], "kids": ["Wave Pals", "Robot Garden", "Tiny Explorers", "Story Time"],
+         "news": ["News at Eight", "World Today", "Weather", "Night News"], "docs": ["Ocean Deep", "Northern Lights", "Machines of Tokyo", "Wild Sweden"],
+         "music": ["City Pop Hour", "Synthwave Live", "Charts", "Night Drive Mix"], "retro": ["Retro Sitcom", "Arcade Legends", "80s Video Hits", "Classic Cartoons"]}
+with open(out + "/demo.m3u", "w") as f:
+    f.write("#EXTM3U\n")
+    # (the hockey channel keeps three days of its past, as a provider with catch-up does: its
+    # archive address is the same test stream, the times in its query)
+    extra = {"hockey": ' catchup="default" catchup-days="3" catchup-source="http://localhost:8091/hockey.ts?utc={utc}&lutc={lutc}"'}
+    for n, (cid, name, group) in enumerate(chans, 1):
+        f.write('#EXTINF:-1 tvg-id="%s" tvg-name="%s" tvg-chno="%d" group-title="%s"%s,%s\nhttp://localhost:8091/%s.ts\n' % (cid, name, n, group, extra.get(cid, ""), name, cid))
+now = int(time.time())
+def t(s): return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(s))
+with open(out + "/guide.xml", "w") as f:
+    f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
+    for cid, name, _ in chans:
+        f.write('<channel id="%s"><display-name>%s</display-name></channel>\n' % (cid, name))
+    for cid, _, _ in chans:
+        at = now - random.choice([10, 25, 40, 55]) * 60
+        if cid == "hockey":
+            # (what it showed before, which its archive keeps: "Earlier on Hockey Live")
+            for back, title in ((100, "Morning Skate"), (50, "SHL Classics")):
+                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at - back * 60), t(at - (back - 50) * 60), cid, title))
+        i = 0
+        while at < now + 5 * 3600:
+            length = random.choice([30, 45, 60, 60, 90, 120]) * 60
+            # (the hockey match is on for the whole Live TV walk, its score on the banner: a
+            # short draw ended it before the walk began, run 652; the draw itself still made, so
+            # no other channel's times move)
+            if cid == "hockey" and i == 0: length = max(length, now - at + 40 * 60)
+            title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
+            # (what comes next on Cinema Blue is a film of the catalog, so the channel menu offers
+            # its page, "About the film · Dune: Part Two"; the title alone, no time moves)
+            if cid == "cinema" and i == 1: title = "Dune: Part Two"
+            f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + length), cid, title))
+            at += length; i += 1
+        if cid == "hockey":
+            # (each of its shows once more after that, as a channel repeats them: whatever is on
+            # when the walk opens its menu airs again, for "Also on"; no random draw, so the other
+            # channels' times stay as they were)
+            for title in shows[cid]:
+                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 1800), cid, title.replace("&", "&amp;")))
+                at += 1800
+        if cid == "cinema":
+            # (a film of the catalog later on, so its title page says "On TV ... · Cinema Blue";
+            # after the drawn hours, so no other channel's times move)
+            f.write('<programme start="%s" stop="%s" channel="%s"><title>Dune: Part Two</title><desc>A made-up airing for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 166 * 60), cid))
+    f.write("</tv>\n")
+PY
+# A channel that really plays: a minute and a half of the test film as a transport stream
+if command -v ffmpeg > /dev/null && [ -f "film/Tokyo Nights.mp4" ]; then
+  for c in hockey sport; do
+    ffmpeg -hide_banner -loglevel error -y -i "film/Tokyo Nights.mp4" -t 90 -c copy -bsf:v h264_mp4toannexb -f mpegts "/tmp/iptv/$c.ts" || true
+  done
+fi
+}
+iptv_up() {
+(cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1) > /dev/null 2>&1 & IPTV=$!
+adb reverse tcp:8091 tcp:8091 > /dev/null
+sleep 1
+adb logcat -c
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 --es nt_score "'Lulea 2-1 Frolunda'" > /dev/null 2>&1
+sleep 14
+}
+
+if piece b1; then
 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
 record film-focus 30
 # Down to the first poster row, a calm walk along it (each poster tips in from the side the
@@ -423,50 +589,6 @@ if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
   [ -f "$OUT/home-coming-soon.png" ] || { echo "::warning::walked down the film home and never reached Coming soon"; adb exec-out screencap -p > "$OUT/home-coming-miss.png"; adb shell cat /sdcard/ui.xml > "$OUT/home-coming-miss.xml" 2>/dev/null; }
 else echo "::warning::no Coming soon row was built (see coming-log.txt)"; fi
 
-# --- Film and series pages ---------------------------------------------------------------------
-# A film's page, the rows under it, a series' page with its seasons and episodes, and the sources
-# a held OK on Play opens. Opened the way Neon Home's Continue watching opens them (the profile
-# made above is the first, id 1)
-open_title() {
-  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --ei nt_open_profile 1 \
-    --es nt_open_type "$1" --es nt_open_id "$2" --es nt_open_name "'$3'" > /dev/null 2>&1
-}
-# A made-up sources addon on the runner (its sources the test film, named as a service's are),
-# so the page shows its best source under Play and a held Play the whole list. (Sizes in GiB as
-# the services count them: "62.4 GB" in the text is 62.4 x 1024^3 bytes, as in videoSize)
-mkdir -p /tmp/addon/stream/movie /tmp/addon/stream/series
-python3 - /tmp/addon <<'PY'
-import json, sys
-out = sys.argv[1]
-json.dump({"id": "neon.ci.sources", "version": "1.0.0", "name": "Neon CI Sources", "description": "Made-up sources for the OS test",
-           "resources": ["stream"], "types": ["movie", "series"], "idPrefixes": ["tt"], "catalogs": []}, open(out + "/manifest.json", "w"))
-url = "http://localhost:8090/Tokyo%20Nights.mp4"
-rows = [("4K", "Dune Part Two 2024 2160p UHD Remux DV HDR10 HEVC TrueHD Atmos 7.1", 62.4),
-        ("4K", "Dune Part Two 2024 2160p WEB-DL DV HDR DDP5.1 Atmos H.265 MULTi SDH", 18.1),
-        ("1080p", "Dune Part Two 2024 1080p Remux AVC DTS-HD MA 7.1", 31.7),
-        ("1080p", "Dune Part Two 2024 1080p WEB-DL DDP5.1 Atmos H.264 NORDiC", 7.9),
-        ("720p", "Dune Part Two 2024 720p WEB-DL AAC2.0 H.264", 2.3)]
-streams = [{"name": "Neon CI\n" + q, "title": "%s\n\U0001F4BE %.1f GB" % (t, gb), "url": url,
-            "behaviorHints": {"filename": t.replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in rows]
-json.dump({"streams": streams}, open(out + "/stream/movie/tt15239678.json", "w"))
-# (and the series' first season, so its page names the best source of the episode Play starts,
-# as the film's does: the critic read the missing line as a gap of the series page)
-eps = [("4K", "Shogun 2024 S01E%02d 2160p DSNP WEB-DL DV HDR10 DDP5.1 Atmos H.265", 9.6),
-       ("1080p", "Shogun 2024 S01E%02d 1080p DSNP WEB-DL DDP5.1 Atmos H.264", 3.4),
-       ("720p", "Shogun 2024 S01E%02d 720p DSNP WEB-DL DDP5.1 H.264", 1.2)]
-for e in range(1, 11):
-    rows_e = [{"name": "Neon CI\n" + q, "title": "%s\n\U0001F4BE %.1f GB" % (t % e, gb), "url": url,
-               "behaviorHints": {"filename": (t % e).replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in eps]
-    json.dump({"streams": rows_e}, open(out + "/stream/series/tt2788316:1:%d.json" % e, "w"))
-PY
-(cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
-adb reverse tcp:8092 tcp:8092 > /dev/null
-sleep 1
-adb logcat -c
-adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_addon "http://localhost:8092/manifest.json" > /dev/null 2>&1
-for i in $(seq 1 15); do adb logcat -d -s NeonTokyoCI:I | grep -q "addon " && break; sleep 1; done
-adb logcat -d -s NeonTokyoCI:I | grep "addon " | tail -n 1 > "$OUT/addon-log.txt"
-grep -q "addon installed" "$OUT/addon-log.txt" || echo "::warning::the made-up sources addon never installed"
 open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
 sleep 6
@@ -538,6 +660,58 @@ sleep 1
 hold_keys 23 1.4; sleep 6
 shot page-film-sources
 key BACK; sleep 1.5
+# OK on Play and out of the film again, twice: the lights go down before it (NeonMotion's veil)
+# and must be off when the page comes back, and the page must answer the remote. 2026-12-30 the
+# Google TV app's page came back black after every film until a force stop (the veil's effect
+# cancelled itself before it lifted). Only at a real animation speed: at 0, as the emulator runs,
+# the lift was done in the one frame it had, so no walk before this one ever saw it
+focus_at() { ui_dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep 'focused="true"' | grep -o 'bounds="[^"]*"' | tail -n 1; }
+light_of() { python3 - "$1" <<'PY'
+import struct, sys
+b = open(sys.argv[1], "rb").read()
+w, h = struct.unpack("<II", b[:8])
+px = b[len(b) - w * h * 4:]
+t = n = 0
+for i in range(0, len(px) - 3, 4 * 97):
+    t += (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) // 1000; n += 1
+print(t // max(n, 1))
+PY
+}
+: > "$OUT/after-film-log.txt"
+adb shell settings put global animator_duration_scale 1
+for n in 1 2; do
+  adb logcat -c
+  # (round 1 also says that the sources closed back onto Play: faf344f1's run opened the story)
+  key DPAD_CENTER
+  for _ in $(seq 1 30); do adb logcat -d -s NeonStart:I | grep -q "done" && break; sleep 1; done
+  sleep 5
+  adb exec-out screencap -p > "$OUT/film-from-page-$n.png"
+  adb logcat -d -s NeonStart:I | grep -q "done" || fail "OK on Play did not start the film from its page (round $n)"
+  # (the picture itself: run 39 walked in and out on "This source didn't play", mean light 2)
+  adb exec-out screencap > /tmp/film.raw
+  [ "$(light_of /tmp/film.raw)" -ge 20 ] || fail "the film opened from its page shows no picture (round $n)"
+  # (Back puts the film's controls away first when they are up)
+  back=""
+  for b in 1 2 3; do
+    key BACK; sleep 2
+    # (some seconds for the page to come: a look is quick now, and the next Back left the page itself, run 877)
+    for _ in 1 2 3 4 5 6; do screen_has "Play\\|Resume" && ! adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Pause"' && { back=1; break; }; sleep 1; done
+    [ -n "$back" ] && break
+    missed "Back $b from the film (round $n)"
+  done
+  [ -n "$back" ] || echo "::warning::Back from the film never came to its page (round $n)"
+  sleep 1
+  adb exec-out screencap > /tmp/after-film.raw
+  adb exec-out screencap -p > "$OUT/page-after-film-$n.png"
+  light=$(light_of /tmp/after-film.raw)
+  at=$(focus_at); key DPAD_RIGHT; sleep 1; to=$(focus_at); key DPAD_LEFT; sleep 1
+  down=$(adb logcat -d -s NeonMotion:I | grep -c "lights out"); up=$(adb logcat -d -s NeonMotion:I | grep -c "lights up")
+  echo "round $n: page after the film mean light $light of 255, lights out $down, up again $up, focus $at -> $to" | tee -a "$OUT/after-film-log.txt"
+  [ "${light:-0}" -ge 6 ] || fail "the film's page came back black after the film (round $n, mean light $light of 255): the lights-out veil stayed down"
+  [ "$down" -eq "$up" ] || fail "the lights went down $down time(s) before the film and came up $up (round $n)"
+  { [ -n "$to" ] && [ "$at" != "$to" ]; } || fail "the film's page did not answer the remote after the film (round $n, focus ${at:-nowhere} -> ${to:-nowhere})"
+done
+adb shell settings put global animator_duration_scale 0
 key BACK; sleep 2
 open_title series tt2788316 "Shogun"
 wait_for "Play\\|Resume" 30 || echo "::warning::the series' page never showed its Play button"
@@ -740,77 +914,13 @@ key BACK; sleep 2
 adb logcat -d -s OsSearch:I | grep "back to Home" | tail -n 1 >> "$OUT/search-home.txt"
 grep -q "back to Home" "$OUT/search-home.txt" || echo "::warning::Back in a search from Home didn't go back to Home"
 
-# Live TV as a guide: made-up channels and programmes around now, served from the runner
-mkdir -p /tmp/iptv
-python3 - /tmp/iptv <<'PY'
-import sys, time, random
-out = sys.argv[1]
-random.seed(7)
-chans = [("neon1", "Neon One", "Entertainment"), ("tokyo", "Tokyo Nights", "Entertainment"), ("sport", "Nordic Sport", "Sport"),
-         ("hockey", "Hockey Live", "Sport"), ("cinema", "Cinema Blue", "Film"), ("kids", "Kids Wave", "Kids"),
-         ("news", "News 24", "News"), ("docs", "Deep Docs", "Documentary"), ("music", "Music Neon", "Music"), ("retro", "Retro TV", "Entertainment")]
-shows = {"neon1": ["Night Kitchen", "City Lights Quiz", "The Late Desk", "Neon Stories"], "tokyo": ["Shibuya After Dark", "Ramen Roads", "Tokyo Drift Talk", "Midnight Trains"],
-         "sport": ["Football Tonight", "Studio: Matchday", "Ski Jumping World Cup", "Sport News"], "hockey": ["SHL: Luleå – Frölunda", "SHL Studio", "Hockey Highlights", "Overtime"],
-         "cinema": ["Blue Harbour", "The Long Winter", "Paper Moons", "Silent Coast"], "kids": ["Wave Pals", "Robot Garden", "Tiny Explorers", "Story Time"],
-         "news": ["News at Eight", "World Today", "Weather", "Night News"], "docs": ["Ocean Deep", "Northern Lights", "Machines of Tokyo", "Wild Sweden"],
-         "music": ["City Pop Hour", "Synthwave Live", "Charts", "Night Drive Mix"], "retro": ["Retro Sitcom", "Arcade Legends", "80s Video Hits", "Classic Cartoons"]}
-with open(out + "/demo.m3u", "w") as f:
-    f.write("#EXTM3U\n")
-    # (the hockey channel keeps three days of its past, as a provider with catch-up does: its
-    # archive address is the same test stream, the times in its query)
-    extra = {"hockey": ' catchup="default" catchup-days="3" catchup-source="http://localhost:8091/hockey.ts?utc={utc}&lutc={lutc}"'}
-    for n, (cid, name, group) in enumerate(chans, 1):
-        f.write('#EXTINF:-1 tvg-id="%s" tvg-name="%s" tvg-chno="%d" group-title="%s"%s,%s\nhttp://localhost:8091/%s.ts\n' % (cid, name, n, group, extra.get(cid, ""), name, cid))
-now = int(time.time())
-def t(s): return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(s))
-with open(out + "/guide.xml", "w") as f:
-    f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
-    for cid, name, _ in chans:
-        f.write('<channel id="%s"><display-name>%s</display-name></channel>\n' % (cid, name))
-    for cid, _, _ in chans:
-        at = now - random.choice([10, 25, 40, 55]) * 60
-        if cid == "hockey":
-            # (what it showed before, which its archive keeps: "Earlier on Hockey Live")
-            for back, title in ((100, "Morning Skate"), (50, "SHL Classics")):
-                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at - back * 60), t(at - (back - 50) * 60), cid, title))
-        i = 0
-        while at < now + 5 * 3600:
-            length = random.choice([30, 45, 60, 60, 90, 120]) * 60
-            # (the hockey match is on for the whole Live TV walk, its score on the banner: a
-            # short draw ended it before the walk began, run 652; the draw itself still made, so
-            # no other channel's times move)
-            if cid == "hockey" and i == 0: length = max(length, now - at + 40 * 60)
-            title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
-            # (what comes next on Cinema Blue is a film of the catalog, so the channel menu offers
-            # its page, "About the film · Dune: Part Two"; the title alone, no time moves)
-            if cid == "cinema" and i == 1: title = "Dune: Part Two"
-            f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + length), cid, title))
-            at += length; i += 1
-        if cid == "hockey":
-            # (each of its shows once more after that, as a channel repeats them: whatever is on
-            # when the walk opens its menu airs again, for "Also on"; no random draw, so the other
-            # channels' times stay as they were)
-            for title in shows[cid]:
-                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 1800), cid, title.replace("&", "&amp;")))
-                at += 1800
-        if cid == "cinema":
-            # (a film of the catalog later on, so its title page says "On TV ... · Cinema Blue";
-            # after the drawn hours, so no other channel's times move)
-            f.write('<programme start="%s" stop="%s" channel="%s"><title>Dune: Part Two</title><desc>A made-up airing for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 166 * 60), cid))
-    f.write("</tv>\n")
-PY
-# A channel that really plays: a minute and a half of the test film as a transport stream
-if command -v ffmpeg > /dev/null && [ -f "film/Tokyo Nights.mp4" ]; then
-  for c in hockey sport; do
-    ffmpeg -hide_banner -loglevel error -y -i "film/Tokyo Nights.mp4" -t 90 -c copy -bsf:v h264_mp4toannexb -f mpegts "/tmp/iptv/$c.ts" || true
-  done
 fi
-(cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
-adb reverse tcp:8091 tcp:8091 > /dev/null
-sleep 1
-adb logcat -c
-adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 --es nt_score "'Lulea 2-1 Frolunda'" > /dev/null 2>&1
-sleep 14
+
+if piece b2; then
+# Live TV as a guide, its channels made up on the runner (iptv_make, above)
+[ "$PART" = b2 ] && step=47
+iptv_make
+iptv_up
 adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
 # The guide and the playlist read by the Rust core (native/neon-jni) where its library loaded
@@ -1177,7 +1287,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   fi
   # (the made-up sources addon again from here to the On TV page: killed after the series' page,
   # the pages opened from Live TV and On TV had no source line, critic film rounds 40-42)
-  (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
+  (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1) > /dev/null 2>&1 & ADDON=$!
   adb reverse tcp:8092 tcp:8092 > /dev/null
   # The guide to the catalog: into the channels, up to the top and down to Cinema Blue (next on it,
   # "Dune: Part Two"), OK held, the focus down to "About the film · Dune: Part Two" (a bare cap),
@@ -1239,48 +1349,13 @@ key BACK; sleep 1.5
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
 
+fi
+
+if piece b3; then
+[ "$PART" = b3 ] && step=57
 # The film player as Neon Tokyo OS draws it (tvOS 26): a test film from the runner, the controls
 # coming up, the glass buttons, a scrub with its picture, and the subtitle and audio panels.
-# Plain screencaps: a uiautomator dump waits for an idle screen that a playing film never gives
-pshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
 if [ -f "film/Tokyo Nights.mp4" ]; then
-  # A file server that answers byte ranges, so the player can seek in the film as from any server
-  cat > /tmp/rangeserve.py <<'PY'
-import http.server, os, re, sys
-class H(http.server.SimpleHTTPRequestHandler):
-    def send_head(self):
-        path = self.translate_path(self.path)
-        rng = self.headers.get("Range")
-        if not rng or not os.path.isfile(path):
-            return super().send_head()
-        size = os.path.getsize(path)
-        m = re.match(r"bytes=(\d*)-(\d*)", rng)
-        start = int(m.group(1) or 0); end = int(m.group(2)) if m.group(2) else size - 1
-        end = min(end, size - 1)
-        f = open(path, "rb"); f.seek(start)
-        self.send_response(206)
-        self.send_header("Content-Type", self.guess_type(path))
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
-        self.send_header("Content-Length", str(end - start + 1))
-        self.end_headers()
-        self.left = end - start + 1
-        return f
-    def copyfile(self, src, dst):
-        left = getattr(self, "left", None)
-        if left is None: return super().copyfile(src, dst)
-        while left > 0:
-            b = src.read(min(65536, left))
-            if not b: break
-            try: dst.write(b)
-            except (BrokenPipeError, ConnectionResetError): break
-            left -= len(b)
-os.chdir(sys.argv[1])
-http.server.ThreadingHTTPServer(("127.0.0.1", 8090), H).serve_forever()
-PY
-  python3 /tmp/rangeserve.py film > /dev/null 2>&1 & SRV=$!
-  adb reverse tcp:8090 tcp:8090 > /dev/null
-  sleep 1
   # One clip from the opening (the neon film start tears open on the first frame) through the
   # walk: ending a screenrecord on the emulator takes its media.codec down, and with it the
   # film's decoder, so it is only stopped once the film is done with
@@ -1460,6 +1535,18 @@ PY
   grep -q "rated movie .*: Love it" "$OUT/film-end-log.txt" || echo "::warning::the film's end never took a rating"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
+else
+  echo "no test film" > "$OUT/player-log.txt"
+fi
+fi
+if piece b4; then
+[ "$PART" = b4 ] && step=85
+# (on a runner of its own: the channels for the film home's "On TV now", which part b2 leaves behind)
+if [ "$PART" = b4 ]; then
+  iptv_make; iptv_up
+  kill "$IPTV" 2> /dev/null; adb reverse --remove tcp:8091 > /dev/null 2>&1
+fi
+if [ -f "film/Tokyo Nights.mp4" ]; then
   # Back into the app after a film (Adrian 26 Dec, the TCL: a film played, Home, the app opened
   # again from its tile, and the screen stayed dark): a film playing, Home, then the app's own
   # launcher intent as a tile sends it, twice (a few seconds later, and past the 2 min that bring the intro back)
@@ -1481,7 +1568,7 @@ PY
     sleep 8
     pshot "reenter-$1-back"
     [ "${3:-}" = kill ] && adb shell settings put global always_finish_activities 0
-    timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
+    ui_dump /sdcard/re.xml > /dev/null 2>&1
     adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-back.xml"
     adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity|ResumedActivity" | head -n 3 > "$OUT/reenter-$1.txt"
     local texts; texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-back.xml" | head -n 12 | tr '\n' ' ')
@@ -1492,7 +1579,7 @@ PY
     if grep -q "Who.s watching" "$OUT/reenter-$1-back.xml"; then
       adb shell input keyevent DPAD_CENTER; sleep 6
       pshot "reenter-$1-picked"
-      timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
+      ui_dump /sdcard/re.xml > /dev/null 2>&1
       adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-picked.xml"
       texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-picked.xml" | head -n 12 | tr '\n' ' ')
       echo "after the pick: $texts" >> "$OUT/reenter-$1.txt"
@@ -1527,7 +1614,10 @@ PY
   # Dune set on its page, the record-every rule's next airing), the first tile in focus
   adb exec-out screencap -p > "$OUT/film-coming-up.png"
   adb logcat -d -s NeonFilm:* | grep "coming up:" | tail -n 2 > "$OUT/coming-up-log.txt"
-  grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
+  # (what is to come was set in part b2, so only a walk of both can tell)
+  [ "$PART" = b4 ] || grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
+  # (with nothing coming up the page leaves the remote in the menu: Right is into the page)
+  [ "$PART" = b4 ] && { key DPAD_RIGHT; sleep 0.7; }
   for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
   sleep 1.2
   adb exec-out screencap -p > "$OUT/film-watched.png"
@@ -1545,7 +1635,7 @@ PY
   # caps, and the log). Down from the first row, or Up from a row further down
   # (the test channels' streams again for this step, so the hero's live window has a picture:
   # the server stopped after the Live TV steps, and run 684's window said No picture)
-  (cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
+  (cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1) > /dev/null 2>&1 & IPTV=$!
   adb reverse tcp:8091 tcp:8091 > /dev/null
   adb logcat -c
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home > /dev/null 2>&1
@@ -1599,11 +1689,9 @@ PY
   grep -q "stopped (Back held)" "$OUT/corner-log.txt" || echo "::warning::Back held never stopped the corner film"
   grep -q "notice stopped at" "$OUT/corner-log.txt" || echo "::warning::the stopped corner film said nothing of where it stood"
   key BACK; sleep 1
-  adb reverse --remove tcp:8090 > /dev/null 2>&1
-  kill "$SRV" 2> /dev/null
-else
-  echo "no test film" > "$OUT/player-log.txt"
 fi
+fi
+[ -n "${SRV:-}" ] && { adb reverse --remove tcp:8090 > /dev/null 2>&1; kill "$SRV" 2> /dev/null; }
 key HOME; sleep 2
 fi
 
@@ -1695,6 +1783,19 @@ standin_wait() { local i; yt_wire wait; for i in $(seq 1 40); do [ "$(yt_seen)" 
 ytn=$(yt_seen)
 
 if want c; then
+# (a piece on a runner of its own: YouTube opened with the stand-in, and two videos seen long
+# enough to be in this box's history, which the pages after them list)
+if [ "$PART" = c2 ] || [ "$PART" = c3 ]; then
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  sleep 12
+  for v in dQw4w9WgXcQ 9bZkp7q19f0; do
+    ytn=$(yt_seen)
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video "$v" > /dev/null 2>&1
+    [ ${#YTS[@]} -gt 0 ] && standin_wait "$((ytn + 1))" 34
+  done
+  key BACK; sleep 1; key BACK; sleep 1
+fi
+if piece c1; then
 # YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
 # while you browse (Back), then growing back (Up from the top of the page)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
@@ -2056,7 +2157,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez autoplay true > /dev/null 2>&1
 fi
 record_end yt-motion
+fi
 
+if piece c2; then
 # A series: an episode opened by its link alone is followed by the next one, found among its
 # channel's own videos, and the countdown says so (gap critic, 25 Dec). A numbered public course.
 if [ ${#YTS[@]} -gt 0 ]; then
@@ -2310,6 +2413,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   grep -q "opening: first frame of" "$OUT/yt-opening.txt" || echo "::warning::A video's first frame was never told of ($(tr '\n' ' ' < "$OUT/yt-opening.txt" | cut -c1-200))"
   grep -q "warm: " "$OUT/yt-opening.txt" || echo "::warning::A card rested on never asked for its streams"
 fi
+fi
+
+if piece c3; then
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
 ytn=$(yt_seen)
 sleep 9
@@ -2634,10 +2740,12 @@ yshot yt-reading-line
 key BACK; sleep 1
 
 fi
+fi
 
 if want m; then
+if piece m1; then
 # (on a runner of its own: Home seen once first, for its page on the disk and the stand-in's first play)
-if [ "$PART" = m ]; then
+if [ "$PART" = m ] || [ "$PART" = m1 ]; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
   for i in $(seq 1 20); do yt_log | grep -q "home leads with" && break; sleep 1; done
   sleep 6
@@ -3410,6 +3518,8 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
 else
   echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"
 fi
+fi
+if piece m2; then
 # An evening signed in, which no run had seen (critic of the signed-in evening, 25 Dec: 5.5, all of it
 # read out of the code): an account made for the test alone, from what a signed-out search finds and
 # kept in memory ([YtStandInAccount]). What can be done to its lists is done, once refused too, and
@@ -3500,7 +3610,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     fi
     key BACK; sleep 0.8; key DPAD_CENTER; sleep 5
     yshot yt-in-playlist-page
-    { screen_has "Delete playlist" && screen_has "Rename"; } || echo "::warning::A playlist of the account's own had no Rename or Delete on its page"
+    { screen_has "Delete playlist" && screen_has "Rename"; } || { missed "the playlist's page"; false; } || echo "::warning::A playlist of the account's own had no Rename or Delete on its page"
     # (one of its videos taken out: the focus on the one that came into its place)
     n=$(yt_log | grep -c "account: " || true)
     if card_menu "Remove from" 2 && menu_pick "Remove from"; then
@@ -3614,6 +3724,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
 else
   echo "::warning::The account made for the test never came ($(yt_log | grep "stand-in account" | tail -n 1 | cut -c1-200))"
 fi
+fi
 # (what YouTube Music refused this machine, and in what words)
 adb logcat -d -s NeonYtMusic:W | tail -n 40 > "$OUT/ytm-refused.txt" 2>&1 || true
 yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched|move in: |new playlist |has another name" | tail -n 90 > "$OUT/yt-in.txt" 2>&1 || true
@@ -3631,6 +3742,101 @@ adb logcat -d -b events 2>/dev/null | grep -E "am_anr|am_proc_died|am_kill|am_cr
 if [ -s "$OUT/yt-process.txt" ]; then echo "::warning::The OS app's process was stopped during the YouTube steps: $(head -2 "$OUT/yt-process.txt" | tr '\n' ' ' | cut -c1-220)"; fi
 fi
 
+# --- How fast it answers (piece l) --------------------------------------------------------------
+# Every press timed by the app itself (OsAnswer: from the key to the first frame that changed
+# anything after it, and how many changed nothing at all), over Home, the Control Center, the settings, the film app, a title's and a person's
+# page and YouTube, one after another and each said by itself; then what a page takes to stand when
+# its card was rested on (read ahead) and when OK came at once. ANSWERS-l.md is the summary.
+if want l; then
+answers() {
+  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label "$1" > /dev/null 2>&1; sleep 1
+  adb logcat -d -s NeonHealth:I | tr -d '\r' | grep "answers $1:" | sed 's/.*answers [^:]*: //' > "$OUT/answers-$1.txt"
+  { echo; echo "### $2"; echo; sed 's/^/- /' "$OUT/answers-$1.txt"; } >> "$OUT/ANSWERS-l.md"
+  [ -s "$OUT/answers-$1.txt" ] || echo "::warning::the app said nothing of how fast it answered on $2"
+  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 0.5
+}
+# (keys from adb never reach the overlay's own filter: the Control Center's come as its own words)
+over_keys() { for k in "$@"; do adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:key --es key "$k" > /dev/null 2>&1; sleep 0.7; done; }
+over() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" > /dev/null 2>&1; }
+walk() { for k in "$@"; do timeout 20 adb shell input keyevent "$k"; sleep 0.6; done; }
+echo "# How fast Neon Tokyo OS answers the remote (emulator, software graphics)" > "$OUT/ANSWERS-l.md"
+adb logcat -G 16M > /dev/null 2>&1 || true
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 25
+adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
+record answer-home 25
+walk DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_UP DPAD_UP
+record_end answer-home
+answers home "Home"
+over control:main; sleep 5
+over_keys DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_UP DPAD_DOWN DPAD_CENTER; sleep 1; over_keys DPAD_CENTER; sleep 1
+step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d" "$step")-answer-control.png"
+over_keys BACK; over off; sleep 2
+answers control "The Control Center"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings > /dev/null 2>&1; sleep 6
+walk DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_CENTER; sleep 1; walk DPAD_DOWN DPAD_DOWN DPAD_UP BACK; sleep 1; walk DPAD_DOWN BACK; sleep 2
+answers settings "Settings"
+# The film app, its first profile made
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1; sleep 10
+if screen_has "Create First Profile\\|Create profile"; then
+  key DPAD_CENTER; wait_for "call you" 15; sleep 3
+  for i in 1 2 3; do adb shell input text "Adrian"; sleep 2; screen_has 'text="Adrian"' && break; sleep 2; done
+  key ENTER; sleep 2; screen_has "Enter Name" && { key ENTER; sleep 2; }
+  key DPAD_CENTER; sleep 2; key DPAD_CENTER; sleep 4
+fi
+key DPAD_CENTER
+wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
+sleep 8
+adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
+walk DPAD_DOWN DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_UP DPAD_LEFT DPAD_RIGHT
+answers films "The film app's rows"
+# (a first page opened and left, so what is timed is the page and not the app's code being read in)
+key DPAD_CENTER; sleep 8; key BACK; sleep 3; walk DPAD_RIGHT
+# A title rested on for four seconds, then OK; then one more to the right and OK at once
+adb logcat -c
+sleep 4
+record answer-title 14
+key DPAD_CENTER; sleep 6
+record_end answer-title
+shot answer-title
+walk DPAD_RIGHT DPAD_LEFT; key BACK; sleep 3
+# (both in one go, some milliseconds apart: a thumb that never rested)
+adb shell input keyevent DPAD_RIGHT DPAD_CENTER
+sleep 8
+shot answer-title-at-once
+# Down to the faces, the second one rested on, its page; Back, and the next one at once
+key DPAD_DOWN DPAD_DOWN; sleep 1.5; key DPAD_RIGHT; sleep 3
+key DPAD_CENTER; sleep 4
+shot answer-person
+key BACK; sleep 3
+adb logcat -d -s NeonAhead:I | tr -d '\r' | grep -v "^-" | sed 's/.*NeonAhead: //' > "$OUT/answers-pages.txt"
+answers title "A title's page and a person's"
+{ echo; echo "### Pages: read ahead, and how long each took to stand"; echo; sed 's/^/- /' "$OUT/answers-pages.txt"; } >> "$OUT/ANSWERS-l.md"
+grep -q "read ahead" "$OUT/answers-pages.txt" || echo "::warning::no title was read ahead while its card had the focus"
+grep -q "stood after" "$OUT/answers-pages.txt" || echo "::warning::no title's page said how long it took to stand"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1; sleep 14
+adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
+walk DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_UP DPAD_RIGHT DPAD_CENTER; sleep 3
+shot answer-youtube
+walk BACK
+answers youtube "YouTube"
+# (each press by itself, for the slowest)
+adb logcat -d -s NeonAnswer:I | tr -d '\r' | grep -v "^-" > "$OUT/answers-each.txt" || true
+# (this machine draws in software, half a second a frame: judged by when the frame was begun, which
+# is the app's own share, and only what is far off: half the presses of a screen later than 400 ms)
+for f in "$OUT"/answers-*.txt; do
+  grep "frame begun: half" "$f" 2>/dev/null | while read -r line; do
+    n=$(echo "$line" | grep -oE "[0-9]+ presses" | head -n 1 | cut -d' ' -f1); h=$(echo "$line" | grep -oE "begun: half [0-9]+" | grep -oE "[0-9]+")
+    [ "$n" -ge 4 ] && [ "$h" -gt 400 ] && echo "::warning::slow to answer, $(basename "$f" .txt | sed 's/answers-//'): $line"
+  done
+done
+cat "$OUT/answers-title.txt" "$OUT/answers-youtube.txt" | grep -q "^[1-9][0-9]* buttons gave" || fail "no button gave under a press: Compose's clickable has another name now (FocusGuard in app/build.gradle.kts)"
+cat "$OUT/ANSWERS-l.md" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
+cat "$OUT/ANSWERS-l.md"
+fi
+
+# --- shared: what every part ends with
 faults_judge
 
 # The OS app's own journal (OsHealth: its crashes and ends, which a step's logcat -c can't clear)
@@ -3645,4 +3851,5 @@ if adb logcat -d | grep -q "AndroidRuntime: Process: $PKG"; then
   adb logcat -d | grep -B1 -A20 "AndroidRuntime: Process: $PKG" | head -40 > "$OUT/crash.txt"
   fail "the OS app crashed: $(head -3 "$OUT/crash.txt" | tr '\n' ' ')"
 fi
+clock_told "$OUT/clock.txt"
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

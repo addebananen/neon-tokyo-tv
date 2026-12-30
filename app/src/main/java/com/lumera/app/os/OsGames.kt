@@ -248,6 +248,20 @@ object OsGames {
 
     /** Shown instead of the real ones for the CI's screenshots (`--es games demo`): no controller there. */
     var demo by mutableStateOf(false)
+
+    /**
+     * The games' shared state made on the main thread before anything is drawn. Such an object
+     * first touched by a worker while a screen was being composed crashed Home ("reading a state
+     * that was created after the snapshot was taken": a PC game's cover, CI run 52708183155).
+     */
+    fun states() {
+        SteamArt.came
+        PcLibrary.now
+        RetroLibrary.now
+        RetroCores.getting
+        OsShortcuts.changed
+        com.lumera.app.overlay.GameClips.changed
+    }
     /** The game the CI's demo plays (not on the emulator: the Games tab shows it as played last). */
     const val DEMO_GAME = "com.retroarch"
 
@@ -276,6 +290,20 @@ object OsGames {
         val s = device.sources
         return (s and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
             (s and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+    }
+
+    /**
+     * Whether [device] is a part of a connected controller though not the one with its sticks: an
+     * 8BitDo's Home may come from a keyboard-like part of its own (function critic 14), the same
+     * maker and model as the pad beside it. Asked only of a Home press, never of every key.
+     */
+    fun isPadsOwn(device: InputDevice?): Boolean {
+        device ?: return false
+        if (isPad(device)) return true
+        if (device.isVirtual || device.vendorId == 0) return false
+        return InputDevice.getDeviceIds().any { id ->
+            id != device.id && InputDevice.getDevice(id)?.let { it.vendorId == device.vendorId && it.productId == device.productId && isPad(it) } == true
+        }
     }
 
     /** The battery a controller reports, where Android 12 and later can read it. */

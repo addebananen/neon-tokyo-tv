@@ -765,6 +765,9 @@ class YouTubeActivity : ComponentActivity() {
                 val on = YtLocalLists.toggle(YtLocalLists.WATCH_LATER, video)
                 if (YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(on)
                 model.toast(if (on) "Saved to Watch later on this TV" else "Taken out of Watch later on this TV")
+            } else if (NeonOs.active) {
+                val on = !YtLists.has(YtLists.LATER, video.id)
+                saidAtOnce(if (on) "Saved to Watch later" else "Removed from Watch later") { YtAtOnce.keepIn(YtLists.LATER, video.id, on) }
             } else lifecycleScope.launch {
                 val on = !(NeonOs.active && YtLists.has(YtLists.LATER, video.id))
                 val ok = YtEngine.keepIn("WL", video.id, on)
@@ -844,6 +847,17 @@ class YouTubeActivity : ComponentActivity() {
                 // (signed out, kept out on this TV too, whatever YouTube makes of its token: it
                 // came back on the next reload; function critic round 21)
                 if (NeonOs.active && YtEngine.account.value == null) com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, true)
+                // (the card goes and it is said at the press, YouTube told behind it: brought back if
+                // YouTube says no; perceived latency, 30 Dec)
+                if (NeonOs.active && YtEngine.account.value != null) {
+                    model.dropCard(video.id)
+                    saidAtOnce("Got it: fewer videos like this") {
+                        YtEngine.notInterested(video).also { took ->
+                            if (took) com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, true) else model.undropCard(video.id)
+                        }
+                    }
+                    return@launch
+                }
                 val ok = YtEngine.notInterested(video)
                 // (Neon Tokyo OS: and the card goes from its row: function critic round 17)
                 if ((ok || (NeonOs.active && YtEngine.account.value == null)) && NeonOs.active) model.dropCard(video.id)
@@ -851,7 +865,7 @@ class YouTubeActivity : ComponentActivity() {
                 if (ok && NeonOs.active && YtEngine.account.value != null) com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, true)
                 model.toast(if (ok) "Got it: fewer videos like this" else if (NeonOs.active && YtEngine.account.value == null) "Got it: it won't show on this TV again" else "YouTube didn't take it, try again")
             }
-            com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> lifecycleScope.launch {
+            com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> if (NeonOs.active && YtEngine.account.value != null) saidAtOnce("Saved to your library") { YtEngine.savePlaylist(video) } else lifecycleScope.launch {
                 // (signed out, said at once, before any ask of YouTube that can only fail)
                 // (Neon Tokyo OS: signed out, an album or playlist is kept on this TV, in the music
                 // tab's "Saved on this TV": function critic round 16)
@@ -1002,16 +1016,12 @@ class YouTubeActivity : ComponentActivity() {
                 model.toast("Marked as not watched")
             }
             // (signed in, YouTube's own likes; signed out, this TV's)
-            com.lumera.app.youtube.ui.CardAction.Like -> if (YtEngine.account.value != null) lifecycleScope.launch {
-                model.toast(if (YtPlayback.likeFromCard(video, true)) "Liked" else "YouTube didn\u2019t take it, try again")
-            } else {
+            com.lumera.app.youtube.ui.CardAction.Like -> if (YtEngine.account.value != null) saidAtOnce("Liked") { YtPlayback.likeFromCard(video, true) } else {
                 MusicListens.like(video, true)
                 YtPlayback.likedChanged(video.id, true)
                 model.toast("Liked on this TV")
             }
-            com.lumera.app.youtube.ui.CardAction.Unlike -> if (YtEngine.account.value != null) lifecycleScope.launch {
-                model.toast(if (YtPlayback.likeFromCard(video, false)) "Like removed" else "YouTube didn\u2019t take it, try again")
-            } else {
+            com.lumera.app.youtube.ui.CardAction.Unlike -> if (YtEngine.account.value != null) saidAtOnce("Like removed") { YtPlayback.likeFromCard(video, false) } else {
                 if (MusicListens.isLiked(video.id)) MusicListens.like(video, false)
                 com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.LIKED, video, false)
                 YtPlayback.likedChanged(video.id, false)
@@ -1093,28 +1103,27 @@ class YouTubeActivity : ComponentActivity() {
             }
             com.lumera.app.youtube.ui.CardAction.CardPlay -> playListCard(video, shuffle = false)
             com.lumera.app.youtube.ui.CardAction.CardShuffle -> playListCard(video, shuffle = true)
-            com.lumera.app.youtube.ui.CardAction.Subscribe -> lifecycleScope.launch {
+            com.lumera.app.youtube.ui.CardAction.Subscribe -> {
                 val id = video.channelId ?: video.id
                 val on = com.lumera.app.youtube.ui.YtCardMenu.follows != true
                 val name = com.lumera.app.youtube.ui.nameCut(video.title)
-                model.toast(if (!YtEngine.subscribe(id, on)) "YouTube didn\u2019t take it, try again" else if (on) "Subscribed to $name" else "No longer subscribed to $name")
+                saidAtOnce(if (on) "Subscribed to $name" else "No longer subscribed to $name") { YtAtOnce.subscribe(id, on) }
             }
             com.lumera.app.youtube.ui.CardAction.RenameList -> model.renaming.value = video
             com.lumera.app.youtube.ui.CardAction.DropAccount -> com.lumera.app.youtube.YtLists.idOf(video)?.let { id -> dropAccountList(id, video.title, own = id in YtEngine.ownLists) }
             com.lumera.app.youtube.ui.CardAction.LeaveAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { row -> row.list?.let { list ->
-                lifecycleScope.launch {
-                    val lists = com.lumera.app.youtube.YtLists
-                    val ok = when (list) {
-                        lists.HISTORY -> YtEngine.forgetWatched(video).also { if (it) { LocalResume.remove(video.id); model.forgotten(video.id) } }
-                        lists.LIKES -> YtEngine.like(video, false)
-                        else -> YtEngine.keepIn(list, video.id, false)
+                val lists = com.lumera.app.youtube.YtLists
+                saidAtOnce(when (list) {
+                    lists.HISTORY -> "Removed from your YouTube history"
+                    lists.LIKES -> "No longer liked"
+                    lists.LATER -> "Removed from Watch later"
+                    else -> "Taken out of “${(YtEngine.ownLists[list] ?: row.title).take(40)}”"
+                }) {
+                    when (list) {
+                        lists.HISTORY -> YtAtOnce.forgetWatched(video).also { if (it) { LocalResume.remove(video.id); model.forgotten(video.id) } }
+                        lists.LIKES -> YtAtOnce.like(video, false)
+                        else -> YtAtOnce.keepIn(list, video.id, false)
                     }
-                    model.toast(if (!ok) "YouTube didn\u2019t take it, try again" else when (list) {
-                        lists.HISTORY -> "Removed from your YouTube history"
-                        lists.LIKES -> "No longer liked"
-                        lists.LATER -> "Removed from Watch later"
-                        else -> "Taken out of “${(YtEngine.ownLists[list] ?: row.title).take(40)}”"
-                    })
                 }
             } }
             com.lumera.app.youtube.ui.CardAction.ClearAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { clearWatched(it) }
@@ -1147,6 +1156,17 @@ class YouTubeActivity : ComponentActivity() {
                 keepAsPlaylist(songs, "Queue", "queue")
             }
         }
+    }
+
+    /**
+     * Said and shown at the press, YouTube asked behind it, and corrected only when it says no:
+     * the word came after YouTube's answer, half a second to several seconds later (perceived
+     * latency, 30 Dec). [ask] puts back what it showed itself.
+     */
+    private fun saidAtOnce(said: String, ask: suspend () -> Boolean) {
+        model.toast(said)
+        // (on the app's own scope: leaving YouTube meanwhile neither stops it nor loses the putting back)
+        saveScope.launch { if (!ask()) model.toast("YouTube didn\u2019t take it, try again") }
     }
 
     /**
@@ -1203,10 +1223,10 @@ class YouTubeActivity : ComponentActivity() {
 
     /** Neon Tokyo OS, signed in: the playlist [id], called [title], deleted or let out of the library (asked twice where it was picked). */
     private fun dropAccountList(id: String, title: String, own: Boolean) {
-        lifecycleScope.launch {
-            val ok = YtEngine.dropList(id, own)
-            android.util.Log.i("NeonYouTube", "playlist ${if (own) "deleted" else "let out of the library"}: ${if (ok) "taken" else "refused"}")
-            model.toast(if (!ok) "YouTube didn\u2019t take it, try again" else if (own) "“${title.take(40)}” deleted" else "“${title.take(40)}” is out of your library")
+        saidAtOnce(if (own) "“${title.take(40)}” deleted" else "“${title.take(40)}” is out of your library") {
+            YtAtOnce.dropList(id, own).also { ok ->
+                android.util.Log.i("NeonYouTube", "playlist ${if (own) "deleted" else "let out of the library"}: ${if (ok) "taken" else "refused"}")
+            }
         }
     }
 
@@ -2261,7 +2281,7 @@ class YouTubeActivity : ComponentActivity() {
 
     // A held arrow moves at a steady pace instead of 20 cards a second (see KeyPace)
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) {
+        com.lumera.app.os.OneBack.begins(this, event) || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) {
             // (the dark screen's first key, or the answer to "Still watching?": theirs before anyone's)
             if (NeonOs.active && YtNight.key(it, this)) return@around true
             if (NeonOs.active && ::model.isInitialized && playKey(it)) return@around true

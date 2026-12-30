@@ -74,6 +74,10 @@ esac
   boot="$(cat /proc/sys/kernel/random/boot_id)"
   waited=0
   up=""
+  # A version put on just before this boot is on trial; one put on later has its own watch
+  # (version.sh), and this one leaves it alone
+  trial="$(cat "$state/trial" 2>/dev/null)"
+  on_trial() { [ -n "$trial" ] && [ "$(cat "$state/trial" 2>/dev/null)" = "$trial" ]; }
   while [ "$waited" -lt 600 ]; do
     if [ -z "$up" ] && [ "$(cat "$data/files/home-ok" 2>/dev/null)" = "$boot" ]; then
       up=$waited
@@ -89,6 +93,15 @@ esac
     # minutes share the box with the speed compile below, and a Wait answered is no loop)
     [ -n "$up" ] && anr=0
     crashes=$((java + native + anr))
+    # A version put on just before this boot (an update, or an earlier one gone back to) is on
+    # trial: when it is the one crashing, the version before it comes back instead
+    if [ "$crashes" -ge 3 ] && on_trial && sh "$state/version.sh" undo; then
+      echo 0 > "$state/boots"
+      log "the version on trial crashed $crashes times (java $java, native $native): the one before it is back"
+      exit 0
+    fi
+    # (one that died is started again at once rather than when "keeps stopping" is answered)
+    on_trial && sh "$state/version.sh" nudge > /dev/null 2>&1
     if [ "$waited" -ge 90 ] && [ "$crashes" -ge 3 ]; then
       pm disable "$pkg/$pkg.NeonHome" > /dev/null 2>&1
       cmd role remove-role-holder android.app.role.HOME "$pkg" > /dev/null 2>&1
@@ -110,6 +123,8 @@ esac
     sleep "$step"
     waited=$((waited + step))
   done
+  # (ten minutes without a crash loop: a version on trial has passed it)
+  on_trial && rm -f "$state/trial"
   [ -n "$up" ] && exit 0
   echo 0 > "$state/boots"
   log "Neon Home not seen in 10 min, but no crash: boot counted as good"

@@ -118,7 +118,13 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         // the art's foot still in the tabs' band: 18 dp more)
                         // (critic h1: one art box with the Top Shelf's standing poster, the same top
                         // and the same height, so the cover and a poster never stand at two heights)
-                        .padding(end = Side, top = if (com.lumera.app.os.NeonOs.active) (tabsTop - 230.dp).coerceAtLeast(84.dp) else (tabsTop - 106.dp).coerceAtLeast(104.dp)),
+                        // (h11: 20 px under the buttons still: the cover a size smaller, clear of
+                        // them and of the tabs' line, its foot on the line the song's time stands on)
+                        .then(
+                            // (standing on that line, so a title of two lines grows upwards)
+                            if (com.lumera.app.os.NeonOs.active) Modifier.padding(end = Side).height(tabsTop - 9.dp)
+                            else Modifier.padding(end = Side, top = (tabsTop - 106.dp).coerceAtLeast(104.dp))
+                        ),
                     verticalAlignment = Alignment.Bottom
                 ) {
                     // A narrow column (a long title takes two lines) so the words stay right of the
@@ -127,7 +133,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                         Modifier
                             // (wide enough that a usual song name stands on one line, so the
                             // block stays clear of the tile row: round 22 saw it crowd the tiles)
-                            .widthIn(max = if (com.lumera.app.os.NeonOs.active) 300.dp else 220.dp)
+                            .widthIn(max = if (com.lumera.app.os.NeonOs.active) 330.dp else 220.dp)
                             // a soft pool of night under the words, so a title over the brightest
                             // cloud of the picture still reads
                             // (Neon Tokyo OS, round 47: a circle of night is deepest in its middle
@@ -174,13 +180,17 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             // shelf's accent, and how long is left in a slot of one width
                             // (round 44: no meter in it: a violet meter beside the cyan bar was two
                             // accents in one row, and it stood on the picture's subject)
-                            if (song.duration > 0 && song.position >= 0) {
-                                Spacer(Modifier.height(12.dp))
-                                // (the time first and the bar last, so the bar ends on the title's
-                                // right edge, as the film and YouTube shelves have it: h8 found it
-                                // 93 px short of the title, ending on nothing)
-                                Row(Modifier.riseIn(260, key), verticalAlignment = Alignment.CenterVertically) {
-                                    Left(song, Modifier.widthIn(min = 56.dp))
+                            Spacer(Modifier.height(14.dp))
+                            // (the time first and the bar last, so the bar ends on the title's
+                            // right edge, as the film and YouTube shelves have it: h8 found it
+                            // 93 px short of the title, ending on nothing)
+                            // (and what the remote's play key does here first of all on the same
+                            // line, the cover's foot: h11 found it alone under the cover)
+                            Row(Modifier.height(20.dp).riseIn(260, key), verticalAlignment = Alignment.CenterVertically) {
+                                PlayKeyHint(Modifier, label = if (song.playing) "Pause" else "Play")
+                                if (song.duration > 0 && song.position >= 0) {
+                                    Spacer(Modifier.width(20.dp))
+                                    Left(song, Modifier)
                                     Spacer(Modifier.width(14.dp))
                                     // (white, as the shelf's words are: h9 read the theme's steel
                                     // blue here as a colour of its own that belonged to nothing)
@@ -200,7 +210,7 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             .riseIn(0, key)
                             // (Neon Tokyo OS: a little smaller and lower, its foot where it was, so
                             // the top buttons keep air above it: round 46 found it 22 px under them)
-                            .size(if (com.lumera.app.os.NeonOs.active) 123.dp else 138.dp)
+                            .size(if (com.lumera.app.os.NeonOs.active) OsCover else 138.dp)
                             .drawBehind {
                                 // Neon light under the cover, in the theme's colour: close round it, not a wash over the tiles
                                 drawRoundRect(
@@ -218,14 +228,11 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                 }
             }
         }
-        // Neon Tokyo OS: what the remote's play key does here, said on the line the Top Shelf says
-        // it on: the key goes to the song's own app (h9: the film shelf said it, this one nothing)
-        if (com.lumera.app.os.NeonOs.active) PlayKeyHint(
-            Modifier.align(Alignment.TopEnd).padding(end = Side, top = tabsTop + 2.dp),
-            label = if (song.playing) "Pause" else "Play"
-        )
     }
 }
+
+/** Neon Tokyo OS: the cover's side on the shelf. */
+private val OsCover = 105.dp
 
 @Composable
 private fun Cover(song: Track, modifier: Modifier) {
@@ -326,7 +333,10 @@ private fun Progress(song: Track, accent: Color, modifier: Modifier) {
     )
 }
 
-/** How long is left of the song ("2:41 left"), as the film shelf says it; runs on by itself. */
+/**
+ * How long is left of the song, in the words the film and YouTube shelves say it with ("2 min
+ * left"); runs on by itself. (h11: "1:52 left" ticked beside shelves that said "6 min left")
+ */
 @Composable
 private fun Left(song: Track, modifier: Modifier) {
     var left by remember(song) { androidx.compose.runtime.mutableLongStateOf(song.duration - song.positionNow()) }
@@ -337,16 +347,21 @@ private fun Left(song: Track, modifier: Modifier) {
             delay(1_000)
         }
     }
-    val s = left / 1000
     BasicText(
-        "%d:%02d left".format(s / 60, s % 60),
+        MusicShelfRules.left(left),
         modifier = modifier,
         style = TextStyle(
-            fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f),
+            fontFamily = LocalHomeLook.current.font, fontSize = 16.sp, fontWeight = FontWeight.Normal, color = Color.White.copy(alpha = 0.76f),
             textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f)
         ),
         maxLines = 1
     )
+}
+
+/** Neon Tokyo OS: the music shelf's words. */
+internal object MusicShelfRules {
+    /** "2 min left", in whole minutes, the last one said as such until the song is over. */
+    fun left(ms: Long): String = "${((ms + 59_999L) / 60_000L).coerceAtLeast(1L)} min left"
 }
 
 /** The CI's preview: a painted cover and a made-up song, since the emulator plays no music. */

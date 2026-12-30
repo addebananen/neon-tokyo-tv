@@ -257,6 +257,12 @@ internal fun BoxScope.GlassFace(
                     .clip(RoundedCornerShape(size * 0.22f))
             )
             art.done -> glyph(ink)
+            // (Neon Tokyo OS: the icon still being read: its place on the glass, so a tile never
+            // stands as a bare pane: 4k-181's third app)
+            osGlassIcon -> Box(
+                Modifier.align(Alignment.Center).size(size * 1.45f)
+                    .background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(size * 1.45f * 0.24f))
+            )
         }
     }
     when {

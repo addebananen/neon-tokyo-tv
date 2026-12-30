@@ -34,5 +34,9 @@ fi
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
+set_perm "$MODPATH/action.sh" 0 0 0755
+set_perm "$MODPATH/version.sh" 0 0 0755
 mkdir -p /data/adb/neon-os
+# (the way back to an earlier version; the app puts its own newer copy over it)
+cp "$MODPATH/version.sh" /data/adb/neon-os/version.sh && chmod 755 /data/adb/neon-os/version.sh
 ui_print "- Done. Reboot. Remove the module in Magisk to undo everything."

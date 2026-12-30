@@ -47,6 +47,9 @@ object RetroCovers {
             return listOf(SERVER, KEPT).any { u -> away[URL(u).host]?.let { now - it >= AWAY_MS } ?: true }
         }
 
+    /** The box kept under the very name [name], or null: one small ask, with no list of the console's games read. */
+    fun byName(db: String, name: String): ByteArray? = if (db.isBlank() || name.isBlank()) null else picture(db, "Named_Boxarts", name)
+
     /**
      * The box (else the title screen) of the game called [names] (the best name first) on the
      * console whose playlist is [db], or null. Never on the main thread.

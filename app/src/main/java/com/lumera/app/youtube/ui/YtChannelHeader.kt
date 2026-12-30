@@ -252,7 +252,7 @@ internal fun ChannelHeader(
                         Log.i("NeonYouTube", "channel ${if (on) "unsubscribe" else "subscribe"} ${screen.channelId}")
                         scope.launch {
                             // What YouTube didn't take goes back on screen, with a word why
-                            if (!YtEngine.subscribe(screen.channelId, !on)) { subscribed = on; YtPlayback.say("YouTube didn\u2019t take it, try again") }
+                            if (!(if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtAtOnce.subscribe(screen.channelId, !on) else YtEngine.subscribe(screen.channelId, !on))) { subscribed = on; YtPlayback.say("YouTube didn\u2019t take it, try again") }
                         }
                     }
                     // Neon Tokyo OS: told when a channel one follows goes live ([YtBells])

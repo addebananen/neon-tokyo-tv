@@ -80,6 +80,8 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        // (its picture is kept with this version on the box, for the list of earlier ones)
+        com.lumera.app.os.OsVersions.homeClear = hasFocus && !preview
         // Neon Tokyo OS: the system's bars kept away whenever Home has the screen again (round 28:
         // the first shot still had the emulator's status bar over the clock)
         // Only when a bar actually shows: asked again each time a panel or sheet closed, it laid the
@@ -299,7 +301,7 @@ class NeonHomeActivity : ComponentActivity() {
             true
         }) ||
         (com.lumera.app.os.NeonOs.active && HomeAmbient.key(event)) ||
-            com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(event) }.also { handled ->
+            com.lumera.app.os.OneBack.begins(this, event) || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(event) }.also { handled ->
                 // Neon Tokyo OS: an arrow that found nowhere to go bumps the tile in focus that way
                 if (!handled && com.lumera.app.os.NeonOs.active) HomeEdge.missed(event)
             }
@@ -367,6 +369,8 @@ class NeonHomeActivity : ComponentActivity() {
                 if (com.lumera.app.overlay.OverlayPrefs.keepOn(app)) android.util.Log.i("NeonHome", "overlay service switched back on")
                 // Just updated: the TV compiles the new version now rather than overnight, where it can
                 com.lumera.app.siri.SpeedCompile.maybeRun(app)
+                // Neon Tokyo OS on the box: this version kept, for the way back to it from the next
+                com.lumera.app.os.OsVersions.start(app)
             }
             // (Neon Tokyo OS: Android's settings and the package manager asked off main, not
             // before Home's first frame: the speed critic, round 12)
@@ -508,6 +512,11 @@ class NeonHomeActivity : ComponentActivity() {
             HomeGamesHook.classic = intent.hasExtra("classic")
             HomeGamesHook.allGames = intent.getStringExtra("allgames")
             HomeGamesHook.gameDrop = intent.hasExtra("gamedrop")
+            HomeGamesHook.channelAt = intent.getFloatExtra("channelat", -1f).takeIf { it > 0f }
+            HomeGamesHook.channelLift = intent.getFloatExtra("channellift", -1f).takeIf { it > 0f }
+            HomeGamesHook.channel = intent.getStringExtra("channel")
+            // (which theme is found for each of these games, said in the log)
+            intent.getStringExtra("themes")?.let { GameThemes.probe(this, it) }
             // (a USB stick stand-in for Add games: the emulator has no USB)
             com.lumera.app.os.GameUsb.demo = com.lumera.app.os.OsGames.demo
             HomeGamesHook.pcSetup = intent.hasExtra("pcsetup")

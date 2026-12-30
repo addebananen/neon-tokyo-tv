@@ -29,6 +29,9 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // Which edition this process is (the Google TV app with the OS look on or off), before
         // anything, Hilt's graph and the content providers included, asks
         com.lumera.app.os.NeonOs.load(base)
+        // Neon Tokyo OS: come back to from a newer version, what that one laid ready for this one
+        // is taken before anything reads a setting or opens the database
+        com.lumera.app.os.OsHandover.take(base)
         // Neon Tokyo OS: newer emoji from the app's own font (a stand-in that does nothing in the
         // Google TV app); set before the content providers start, so androidx.startup keeps it
         com.lumera.app.os.emoji.OsEmoji.init(base)
@@ -57,6 +60,8 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // Neon Tokyo OS: ACRA's report sender runs in a process of its own after a crash; it needs
         // none of the app's warm-up, servers or polling
         if (com.lumera.app.os.NeonOs.active && org.acra.ACRA.isACRASenderServiceProcess()) return
+        // Neon Tokyo OS: the shared state workers write, made here and never by one of them mid-frame
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsStates.make()
         // Neon Tokyo OS: settings read in off the main thread before Home asks for them
         com.lumera.app.os.OsWarm.start(this)
         com.lumera.app.os.OsScreen.init(this)

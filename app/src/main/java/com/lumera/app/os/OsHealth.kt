@@ -122,6 +122,10 @@ object OsHealth {
     @Volatile var testing = false
         private set
 
+    /** Only the presses are timed and told of (debug.neon.health "answers"): nothing else is on that would slow them. */
+    @Volatile var timing = false
+        private set
+
     /** The CI's health pass asks the glass to relight the film at this size (debug.neon.tidescale). */
     @Volatile var tideScaleTest: Float? = null
         private set
@@ -162,6 +166,8 @@ object OsHealth {
             if (Build.VERSION.SDK_INT >= 30) runCatching { exits() }.onFailure { Log.w(TAG, "exit reasons: ${it.message}") }
             if (emulator()) patience = prop("ro.hw_timeout_multiplier").toIntOrNull()?.coerceIn(1, 10) ?: 1
             testing = prop("debug.neon.health") == "1"
+            timing = prop("debug.neon.health") == "answers"
+            if (timing) probe()
             if (testing) {
                 tideScaleTest = prop("debug.neon.tidescale").toFloatOrNull()?.takeIf { it > 0f && it < 1f }
                 tideScaleTest?.let { Log.i(TAG, "the glass relights the film at $it of the screen") }
@@ -196,6 +202,13 @@ object OsHealth {
         Log.w(TAG, text)
         io.execute { write(text) }
     }
+
+    /** A press the box took too long to answer (OsAnswer): the first forty of a session. */
+    fun lateAnswer(text: String) {
+        if (started && lateAnswers.incrementAndGet() <= 40) note(text)
+    }
+
+    private val lateAnswers = AtomicInteger()
 
     private val focusMisses = HashSet<String>()
 
@@ -484,6 +497,7 @@ object OsHealth {
 
             override fun onActivityResumed(activity: Activity) {
                 lastActiveAt = SystemClock.uptimeMillis()
+                OsAnswer.frontIs(activity.javaClass.simpleName, activity.window?.decorView)
                 if (!homeMarked && activity.javaClass.name == HOME) {
                     homeMarked = true
                     // The module's boot guard (service.sh): Home really came up on this boot, marked
@@ -567,6 +581,8 @@ object OsHealth {
                 when (intent.getStringExtra("do")) {
                     "sample" -> io.execute { sample(label) }
                     "strict" -> io.execute { strictSummary() }
+                    // (how fast every press so far was answered; "from" starts the count again)
+                    "answers" -> io.execute { OsAnswer.summary().forEach { Log.i(TAG, "answers $label: $it") }; if (label == "from") OsAnswer.again() }
                     "heap" -> io.execute { heap() }
                     "slowglass" -> slowGlass.set(8_000L)
                     // (a light hub that doesn't answer: Home asks it every 15 s)
@@ -653,6 +669,8 @@ object OsHealth {
         // What the PSS is made of, so growth can be told apart (run 784: 31 MB, none of it Java or native)
         Log.i(TAG, "parts $label: " + mi.memoryStats.entries.filter { it.key.startsWith("summary.") }
             .joinToString(" ") { "${it.key.removePrefix("summary.")}=${it.value}" } + " shared=${mi.totalSharedClean + mi.totalSharedDirty}")
+        // How fast it answers the remote, over every press so far
+        OsAnswer.summary().forEach { Log.i(TAG, "answers $label: $it") }
         // Threads by name (numbers dropped): a name that keeps growing is a thread leak
         val names = tasks.mapNotNull { runCatching { File(it, "comm").readText().trim() }.getOrNull() }
             .groupingBy { it.replace(Regex("[-_ #]*\\d+$"), "").ifBlank { "?" } }.eachCount()

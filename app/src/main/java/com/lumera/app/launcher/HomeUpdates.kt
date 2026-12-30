@@ -69,7 +69,7 @@ internal fun shortVersion(name: String = BuildConfig.VERSION_NAME): String = nam
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun HomeUpdatesDialog(updates: AppUpdateManager, onDismiss: () -> Unit) {
+internal fun HomeUpdatesDialog(updates: AppUpdateManager, onDismiss: () -> Unit, onEarlier: (() -> Unit)? = null) {
     val look = LocalHomeLook.current
     val state by updates.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -154,6 +154,7 @@ internal fun HomeUpdatesDialog(updates: AppUpdateManager, onDismiss: () -> Unit)
                             scope.launch { updates.checkForUpdate() }
                         }
                     }
+                    if (onEarlier != null && state !is UpdateState.Downloading) UpdateButton("Earlier versions", onClick = onEarlier)
                     UpdateButton("Close", if (state is UpdateState.Checking || state is UpdateState.Downloading) Modifier.focusRequester(first) else Modifier, onClick = onDismiss)
                 }
             }

@@ -131,16 +131,18 @@ fun androidx.compose.ui.Modifier.entranceStep(
     played: androidx.compose.runtime.State<Boolean>
 ): androidx.compose.ui.Modifier = composed {
     val progress = androidx.compose.runtime.remember {
-        androidx.compose.animation.core.Animatable(if (played.value) 1f else 0f)
+        // (the OS: the name is there from the page's first frame, and stays: it stood on the page's
+        // way in already, went out and rose again; the speed critic, round 25)
+        androidx.compose.animation.core.Animatable(if (played.value || (com.lumera.app.os.NeonOs.active && step == 0)) 1f else 0f)
     }
     LaunchedEffect(Unit) {
         if (progress.value < 1f) {
-            kotlinx.coroutines.delay(step * 90L)
+            kotlinx.coroutines.delay(step * (if (com.lumera.app.os.NeonOs.active) 30L else 90L))
             progress.animateTo(
                 1f,
                 androidx.compose.animation.core.spring(
                     dampingRatio = 0.86f,
-                    stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+                    stiffness = if (com.lumera.app.os.NeonOs.active) androidx.compose.animation.core.Spring.StiffnessMediumLow else androidx.compose.animation.core.Spring.StiffnessLow
                 )
             )
         }
@@ -148,6 +150,6 @@ fun androidx.compose.ui.Modifier.entranceStep(
     graphicsLayer {
         val p = progress.value
         alpha = p.coerceIn(0f, 1f)
-        translationY = (1f - p) * 26.dp.toPx()
+        translationY = (1f - p) * (if (com.lumera.app.os.NeonOs.active) 14.dp else 26.dp).toPx()
     }
 }

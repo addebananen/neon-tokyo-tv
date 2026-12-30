@@ -175,6 +175,11 @@ class AppUpdateManager @Inject constructor(
                 return
             }
             _state.value = UpdateState.ReadyToInstall(apkFile)
+            // (the box: this version and its data kept first, so there is a way back from the new one)
+            com.lumera.app.os.OsVersions.beforeUpdate(context)?.let { why ->
+                _state.value = UpdateState.ReadyToInstall(apkFile, waits = true, why = why)
+                return
+            }
             installApk(apkFile)
         } catch (e: Exception) {
             // (half an update is of no use, and it is well over a hundred megabytes)
@@ -197,6 +202,11 @@ class AppUpdateManager @Inject constructor(
         _state.value = UpdateState.ReadyToInstall(file)
         download = scope.launch {
             try {
+                // (no room to keep this version is asked about once: the button pressed again goes on)
+                com.lumera.app.os.OsVersions.beforeUpdate(context, anyway = kept.why != null && kept.why != RECORDING)?.let { why ->
+                    _state.value = UpdateState.ReadyToInstall(file, waits = true, why = why)
+                    return@launch
+                }
                 installApk(file)
             } catch (e: Exception) {
                 runCatching { updateDir().deleteRecursively() }
@@ -206,7 +216,7 @@ class AppUpdateManager @Inject constructor(
     }
 
     /** A film, a channel, a video, a game or another app is on the screen. */
-    private fun watching(): Boolean {
+    internal fun watching(): Boolean {
         val video = com.lumera.app.youtube.YtPlayback.state.value.let { it.video != null && !it.songMode }
         val service = com.lumera.app.overlay.NeonOverlayService
         return coversSomething(
@@ -230,6 +240,7 @@ class AppUpdateManager @Inject constructor(
 
     /** Android put the update on, or it was turned down there: the next look starts over. */
     fun installEnded() {
+        com.lumera.app.os.OsVersions.stayed()
         if (_state.value is UpdateState.ReadyToInstall) _state.value = UpdateState.Idle
     }
 
@@ -238,7 +249,7 @@ class AppUpdateManager @Inject constructor(
     private fun fetchLatestRelease(): GitHubRelease? {
         // Neon Tokyo OS has its own channel: pre-releases tagged os-v..., which GitHub never
         // counts as "latest", so the Google TV app (which asks for latest) never sees them
-        val url = if (NeonOs.box) "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases?per_page=30"
+        val url = if (NeonOs.box) "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases?per_page=100"
         else "https://api.github.com/repos/${BuildConfig.GITHUB_OWNER}/${BuildConfig.GITHUB_REPO}/releases/latest"
         val request = Request.Builder()
             .url(url)
@@ -257,7 +268,8 @@ class AppUpdateManager @Inject constructor(
         if (NeonOs.box) {
             return gson.fromJson(body, Array<GitHubRelease>::class.java).firstOrNull { it.tagName.startsWith(OS_TAG) }
         }
-        return gson.fromJson(body, GitHubRelease::class.java)
+        // (never an OS version, should one ever stand as GitHub's latest: it is another app)
+        return gson.fromJson(body, GitHubRelease::class.java)?.takeUnless { it.tagName.startsWith(OS_TAG) }
     }
 
     private fun downloadApk(apkUrl: String): File {

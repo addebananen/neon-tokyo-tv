@@ -129,6 +129,8 @@ android {
             // (the app's own code: kept whole for the Google TV app, names and fields kept but
             // optimised for the OS; see proguard-tv.pro and proguard-os.pro)
             if ((project.findProperty("ntEdition") as String?) == "os") proguardFile("proguard-os.pro") else proguardFile("proguard-tv.pro")
+            // (a build only the CI's emulators walk: see proguard-quick.pro)
+            if ((project.findProperty("ntQuick") as String?) == "true") proguardFile("proguard-quick.pro")
         }
     }
 
@@ -215,12 +217,44 @@ abstract class OsLiteAssets : DefaultTask() {
     fun copy() {
         files.sync {
             from(osAssets) {
-                exclude("tide/depth.bin*", "game_drop.html")
+                exclude("tide/depth.bin*", "game_drop.html", "capture_share.html", "os/version.sh")
             }
             into(outputDir)
         }
     }
 }
+
+/**
+ * Neon Tokyo OS: the film app's database as this version knows it (Room's own description, written
+ * by its compiler), in the APK as assets/db-schema.json: a newer version reads it to hand its
+ * database over when the box goes back to this one (OsDowngrade).
+ */
+abstract class OsDbSchema : DefaultTask() {
+    @get:InputDirectory
+    abstract val schemas: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val json = schemas.get().asFile.walkTopDown().filter { it.extension == "json" }.maxByOrNull { it.nameWithoutExtension.toIntOrNull() ?: 0 }
+            ?: error("Room wrote no schema: a version without one can't be gone back to with its data")
+        val out = outputDir.get().asFile.apply { deleteRecursively(); mkdirs() }
+        json.copyTo(File(out, "db-schema.json"))
+    }
+}
+
+val roomSchemas = layout.buildDirectory.dir("roomSchemas")
+val osDbSchema = tasks.register<OsDbSchema>("osDbSchema") {
+    schemas.set(roomSchemas)
+    dependsOn("kaptReleaseKotlin")
+}
+kapt {
+    arguments { arg("room.schemaLocation", roomSchemas.get().asFile.path) }
+}
+// (told of as the compiler's own output, so a build that takes the compiler's work from the cache has it too)
+tasks.matching { it.name == "kaptReleaseKotlin" }.configureEach { outputs.dir(roomSchemas) }
 
 val osLiteAssets = tasks.register<OsLiteAssets>("osLiteAssets") {
     osAssets.set(layout.projectDirectory.dir("src/os/assets"))
@@ -355,7 +389,7 @@ abstract class OsManifestPermissions : DefaultTask() {
 abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisitorFactory<com.android.build.api.instrumentation.InstrumentationParameters.None> {
     override fun isInstrumentable(classData: com.android.build.api.instrumentation.ClassData): Boolean =
         classData.className.startsWith("com.lumera.app.") && classData.className != "com.lumera.app.os.OsFocus" &&
-            !classData.className.startsWith("com.lumera.app.os.OsDialog")
+            !classData.className.startsWith("com.lumera.app.os.OsDialog") && !classData.className.startsWith("com.lumera.app.os.OsPress")
 
     override fun createClassVisitor(
         classContext: com.android.build.api.instrumentation.ClassContext,
@@ -369,6 +403,17 @@ abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisito
 
     class Calls(next: org.objectweb.asm.MethodVisitor) : org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
         private companion object {
+            const val CLICKABLE = "androidx/compose/foundation/ClickableKt"
+            const val M = "Landroidx/compose/ui/Modifier;"
+            const val SOURCED = "(${M}Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/foundation/Indication;ZLjava/lang/String;Landroidx/compose/ui/semantics/Role;Lkotlin/jvm/functions/Function0;"
+            const val PLAIN = "(${M}ZLjava/lang/String;Landroidx/compose/ui/semantics/Role;Landroidx/compose/foundation/interaction/MutableInteractionSource;Lkotlin/jvm/functions/Function0;"
+            /** Every `clickable` of the app gives under the thumb as OK goes down (os/OsPress.kt), by its name and parameters. */
+            val PRESSES = mapOf(
+                "clickable-O2vRcR0" + SOURCED + ")" + M to ("clickable" to SOURCED + ")" + M),
+                "clickable-O2vRcR0\$default" + SOURCED + "ILjava/lang/Object;)" + M to ("clickableDefault" to SOURCED + "ILjava/lang/Object;)" + M),
+                "clickable-oSLSa3U" + PLAIN + ")" + M to ("clickablePlain" to PLAIN + ")" + M),
+                "clickable-oSLSa3U\$default" + PLAIN + "ILjava/lang/Object;)" + M to ("clickablePlainDefault" to PLAIN + "ILjava/lang/Object;)" + M),
+            )
             const val DIALOG = "(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V"
         }
 
@@ -394,7 +439,11 @@ abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisito
             } else if (owner == "androidx/compose/ui/window/AndroidDialog_androidKt" && name == "Dialog" && descriptor == DIALOG) {
                 // (a sheet's window has its own way for the keys, past the activity's: OsDialog guards it)
                 super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsDialogKt", "OsDialog", DIALOG, false)
-            } else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+            } else {
+                val press = if (owner == CLICKABLE) PRESSES[name + descriptor] else null
+                if (press != null) super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsPressKt", press.first, press.second, false)
+                else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+            }
         }
     }
 }
@@ -407,6 +456,7 @@ androidComponents {
             variant.sources.assets?.addGeneratedSourceDirectory(osLiteAssets, OsLiteAssets::outputDir)
         }
         if ((project.findProperty("ntEdition") as String?) == "os") {
+            if (variant.name == "release") variant.sources.assets?.addGeneratedSourceDirectory(osDbSchema, OsDbSchema::outputDir)
             variant.instrumentation.transformClassesWith(FocusGuard::class.java, com.android.build.api.instrumentation.InstrumentationScope.PROJECT) {}
             variant.instrumentation.setAsmFramesComputationMode(com.android.build.api.instrumentation.FramesComputationMode.COPY_FRAMES)
             val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
@@ -496,6 +546,8 @@ dependencies {
 
     // 8. Testing & Debugging
     testImplementation("junit:junit:4.13.2")
+    // (the database handed to an older version, written and read by a real SQLite)
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     implementation("androidx.compose.material3:material3:1.2.0")

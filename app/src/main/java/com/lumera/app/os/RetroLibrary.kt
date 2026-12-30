@@ -324,6 +324,15 @@ object RetroLibrary {
     /** How many games were sent to the box last time the library was read. */
     @Volatile private var sentSeen = -1
 
+    /** Whether [game] is still in the lists. */
+    fun has(game: Game): Boolean = now.games.any { it.path == game.path }
+
+    /** [game] out of the lists at once, as it is asked to go ([dropped] then reads what is really there). */
+    fun takenOff(game: Game) {
+        val l = now
+        now = Library(l.games.filter { it.path != game.path }, l.recent.filter { it.path != game.path }, l.consoles.filter { c -> l.games.any { it.path != game.path && it.console.short == c.short } })
+    }
+
     /**
      * A game has just arrived from a phone or a computer: the library is read again behind, and the
      * new game's art fetched, so it shows on the Games tab while the page is still open.
@@ -413,6 +422,7 @@ object RetroLibrary {
     }
 
     private fun againKey(pkg: String, console: String) = "core_again_${pkg}_$console"
+    private fun beforeKey(pkg: String, console: String) = "core_before_${pkg}_$console"
 
     /**
      * The player RetroArch [w] has for [console]: in its own cores folder (what its menu fetched),
@@ -460,12 +470,68 @@ object RetroLibrary {
      */
     fun playerAgain(context: Context, game: Game): Boolean {
         if (ownEngine(game.console.short) != null) return false
+        val was = places.firstOrNull { it.pkg == game.pkg }?.let { coreFor(context, game, it) }
         val path = RetroCores.fetch(context, game.console.short, game.pkg, force = true)
         val ok = path != null
-        if (path != null) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(againKey(game.pkg, game.console.short), path).apply()
+        if (path != null) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+            putString(againKey(game.pkg, game.console.short), path)
+            // (what it played in before, to go back to: RetroArch's own player where that was it,
+            // else the build kept beside the new one)
+            if (was != null && was != path) putString(beforeKey(game.pkg, game.console.short), was)
+            else if (RetroCores.hasBefore(context, game.console.short, game.pkg)) remove(beforeKey(game.pkg, game.console.short))
+        }.apply()
         forgetCores(game.pkg)
         Log.i(TAG, "player for ${game.console.short} fetched again: $ok")
         return ok
+    }
+
+    /** Whether [game]'s console has the player it had before the newest fetched, to go back to. */
+    fun hasPlayerBefore(context: Context, game: Game): Boolean =
+        ownEngine(game.console.short) == null && (RetroCores.hasBefore(context, game.console.short, game.pkg) ||
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(beforeKey(game.pkg, game.console.short)))
+
+    /**
+     * [game]'s player as it was before the newest was fetched, the two changing places: libretro's
+     * newest is a nightly build, and one that broke a console had no way back (function critic 13).
+     * Whether it was. Never on the main thread.
+     */
+    fun playerBefore(context: Context, game: Game): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val before = prefs.getString(beforeKey(game.pkg, game.console.short), null)
+        val ok = if (before != null) {
+            val latest = prefs.getString(againKey(game.pkg, game.console.short), null)
+            prefs.edit().putString(againKey(game.pkg, game.console.short), before)
+                .apply { if (latest != null) putString(beforeKey(game.pkg, game.console.short), latest) else remove(beforeKey(game.pkg, game.console.short)) }
+                .apply()
+            true
+        } else RetroCores.back(game.console.short, game.pkg)
+        forgetCores(game.pkg)
+        Log.i(TAG, "player for ${game.console.short} as it was before: $ok")
+        return ok
+    }
+
+    /**
+     * [game] from its beginning: the moment it was left at is taken off first (its slots and its
+     * own battery save stay), then it starts. Where the box can't take it off, the game starts
+     * there and is started over at once.
+     */
+    fun playFromStart(context: Context, game: Game) {
+        val app = context.applicationContext
+        kotlin.concurrent.thread(name = "retro-from-start") {
+            val clean = RetroSaves.forget(app, game, listOf(RetroSaveFiles.AUTO), stop = true)
+            Log.i(TAG, "play ${game.name} from its beginning (${if (clean) "where it was left is gone" else "started over once it runs"})")
+            play(app, game)
+            if (clean) return@thread
+            repeat(50) {
+                Thread.sleep(500L)
+                val s = RetroCommand.status() ?: return@repeat
+                if (s.game != null && !s.paused) {
+                    Thread.sleep(500L)
+                    RetroCommand.send("RESET")
+                    return@thread
+                }
+            }
+        }
     }
 
     private fun has(context: Context, pkg: String): Boolean =
@@ -495,7 +561,7 @@ object RetroLibrary {
         if (!RootShell.possible) RootShell.askAgain()
         val own = ownEngine(game.console.short)
         if (own != null && has(app, own)) {
-            kotlin.concurrent.thread(name = "retro-play") { startOwn(app, game, own) }
+            starting { startOwn(app, game, own) }
             return
         }
         if (game.pkg.isEmpty()) {
@@ -505,7 +571,35 @@ object RetroLibrary {
             store(app, wanted)
             return
         }
-        kotlin.concurrent.thread(name = "retro-play") { start(app, game) }
+        starting { start(app, game) }
+    }
+
+    private val under = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** A game is on its way: its disc copied, its player fetched, Magisk asking (minutes at the worst). */
+    val underWay: Boolean get() = under.get()
+
+    /** How the last start went: false where no game was opened (a banner has said why). */
+    @Volatile var opened = true
+        private set
+
+    /**
+     * One start at a time: a second press while a disc is still copied began it all again, and
+     * restarted the game the first had just opened (function critic 15).
+     */
+    private fun starting(work: () -> Boolean) {
+        // (asked by a continue already under way: part of it)
+        if (Thread.currentThread().name == "retro-continue") { opened = runCatching(work).getOrDefault(false); return }
+        if (!under.compareAndSet(false, true)) { Log.i(TAG, "a game is on its way already"); return }
+        kotlin.concurrent.thread(name = "retro-play") {
+            try { opened = runCatching(work).onFailure { Log.w(TAG, "start: ${it.message}") }.getOrDefault(false) } finally { under.set(false) }
+        }
+    }
+
+    private fun continuing(work: () -> Unit) {
+        if (!under.compareAndSet(false, true)) { Log.i(TAG, "a game is on its way already"); return }
+        opened = true
+        kotlin.concurrent.thread(name = "retro-continue") { try { work() } finally { under.set(false) } }
     }
 
     /**
@@ -525,7 +619,7 @@ object RetroLibrary {
             // with, so Android put a new game list on top of the running game; the same intent
             // again, without clearing the task, brings that task forward as it is, and where
             // Dolphin isn't running it starts the game, so it needs no root to tell)
-            kotlin.concurrent.thread(name = "retro-continue") {
+            continuing {
                 val down = RootShell.possible && RootShell.run("pidof ${RootShell.quote(engine)} >/dev/null && echo up || echo down", 3_000)?.contains("down") == true
                 if (down) play(app, game)
                 else {
@@ -536,7 +630,7 @@ object RetroLibrary {
             }
             return
         }
-        kotlin.concurrent.thread(name = "retro-continue") {
+        continuing {
             val status = RetroCommand.status()
             // (RetroArch left in the background stops its loop and answers no command: still
             // running, it is brought back as it is, never started over; function critic 4)
@@ -662,7 +756,7 @@ object RetroLibrary {
         // where it can't read the Download folder, so the game menu's commands and the box's keys
         // hold for it too; function critic 5)
         val ownData = core != null && staged == null && RootShell.possible && !readsSharedStorage(context, game.pkg) &&
-            RootShell.run(RetroStage.settingsScript(game.pkg, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), picture(context, game)), picture(context, game)), 10_000)?.contains("set") == true
+            RootShell.run(RetroStage.settingsScript(game.pkg, game.console.short, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg, game.console.short), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), picture(context, game)), picture(context, game)), 10_000)?.contains("set") == true
         // (its saves then go into RetroArch's own data too: the game menu reads its slots there;
         // function critic 9 found them looked for beside the games until a staged game had run)
         if (ownData) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("saves_in_${game.pkg}", RetroStage.saves(game.pkg)).apply()
@@ -731,7 +825,7 @@ object RetroLibrary {
         // (a big disc copied for the first time takes a few seconds: said on the screen)
         if (size > 48L * 1024 * 1024 && prefs.getLong(key, -1L) != size) gettingReady(context, game, "Getting ${game.name} ready", "Once · then it starts")
         val look = picture(context, game)
-        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), look)
+        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg, game.console.short), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), look)
         // (the saves' copy beside the games: made by the box itself, so it is the box's to fill)
         RetroCommand.savesFolder(context)
         // (a disc sheet's own named files, whatever they are called: a .cue's "track01.bin")
@@ -769,8 +863,11 @@ object RetroLibrary {
 
     /** The folder [game]'s saves and save states are in: RetroArch's own data where the box put games there, else beside the games. */
     fun savesFolder(context: Context, game: Game): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("saves_in_${game.pkg}", null)
-            ?: "${GameDrop.ROOT_PATH}/${RetroCommand.SAVES_FOLDER}"
+        (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("saves_in_${game.pkg}", null) ?: SAVES_COPY) +
+            "/" + RetroStage.folderOf(game.console.short)
+
+    /** The folder the copies of [game]'s saves are in, beside the games. */
+    fun savesCopy(game: Game): String = "$SAVES_COPY/${RetroStage.folderOf(game.console.short)}"
 
     /**
      * Whether RetroArch [pkg] reads shared storage by a path itself (a build with all-files access
@@ -807,7 +904,48 @@ object RetroLibrary {
      * The name of the classic game playing in [pkg] (RetroArch), when it was started from Home:
      * the game bar says it, and captures and clips are kept under it, as a console's would be.
      */
-    fun playingIn(pkg: String): String? = started?.takeIf { it.first == pkg }?.second
+    fun playingIn(pkg: String): String? = inside?.takeIf { it.pkg == pkg }?.let { it.game?.name ?: it.said } ?: started?.takeIf { it.first == pkg }?.second
+
+    /**
+     * The game RetroArch itself said it plays, where it isn't the one started from Home (another
+     * opened in RetroArch's own menu): the library's, or null in the pair for one it doesn't have.
+     * Its saves, its name and its play time are its own then, never the other's (function critic 13).
+     */
+    @Volatile private var inside: Inside? = null
+
+    /** A game opened inside RetroArch [pkg]: [said] RetroArch's name for it, [game] the library's (null: not in it). */
+    private data class Inside(val pkg: String, val said: String, val game: Game?)
+
+    /**
+     * RetroArch says it plays the game called [said] (its file's name) on [system] (its name for
+     * the console, or the player's): what the library has for it. Of two consoles' games with one
+     * name, the one [system] plays; of two it can't tell apart, [knew] (the one known to play).
+     */
+    fun found(said: String, system: String?, knew: Game?): Game? =
+        (listOfNotNull(knew) + now.games + now.recent).distinctBy { it.path }
+            .filter { RetroSaveFiles.base(it.path).equals(said, ignoreCase = true) }
+            .let { same -> same.firstOrNull { RetroCommand.playedOn(it.console.short, system) } ?: same.firstOrNull() }
+
+    /** From now on [pkg] plays [game] (null: one the library doesn't have, called [said]), until the next start from Home. */
+    fun turnedTo(pkg: String, said: String, game: Game?) { inside = Inside(pkg, said, game) }
+
+    /**
+     * RetroArch [pkg] was asked what it plays and said [said] on [system]: whether that is another
+     * game than the box took it for, which it is from now on. [before]: run just before the turn,
+     * while the game before is still the one known (its play time is put down to it).
+     */
+    fun heard(context: Context, pkg: String, said: String, system: String?, before: () -> Unit = {}): Boolean {
+        val knew = playing(context, pkg)
+        val real = found(said, system, knew)
+        if (if (real != null) real.path == knew?.path else inside?.let { it.pkg == pkg && it.said == said } == true || (knew != null && RetroCommand.sameName(listOf(knew.name, RetroSaveFiles.base(knew.path)), said))) return false
+        Log.i(TAG, "RetroArch plays $said, not ${knew?.name ?: "a game from Home"}")
+        before()
+        turnedTo(pkg, said, real)
+        return true
+    }
+
+    /** The classic game [pkg]'s play time is added to: the one it plays now, as far as the box knows. */
+    fun timed(context: Context, pkg: String): Game? = inside?.let { if (it.pkg == pkg) return it.game else null } ?: lastIn(context, pkg)
 
     /** [inPkg]: the app it plays in, where that is not RetroArch (a console's own emulator). */
     /** The classic game last started from Home itself (see [playing]). */
@@ -825,13 +963,14 @@ object RetroLibrary {
     }
 
     /** The classic game playing in [pkg] (started from Home, nothing else started there since), or null. */
-    fun playing(pkg: String): Game? = startedGame?.takeIf { started?.first == pkg }
+    fun playing(pkg: String): Game? = inside?.let { if (it.pkg == pkg) return it.game else null } ?: startedGame?.takeIf { started?.first == pkg }
 
     /**
      * As [playing], and after the OS app itself started again (the game still in RetroArch): the
      * game started last in [pkg] from Home, within the last few hours, where the library has it.
      */
     fun playing(context: Context, pkg: String): Game? = playing(pkg) ?: run {
+        if (inside?.pkg == pkg) return@run null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString("retro_last_pkg", null) != pkg) return@run null
         if (System.currentTimeMillis() - prefs.getLong("retro_last_at", 0L) > 8 * 3_600_000L) return@run null
@@ -843,6 +982,7 @@ object RetroLibrary {
 
     private fun remember(context: Context, game: Game, inPkg: String = game.pkg) {
         startedGame = game
+        inside = null
         started = (if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg) to game.name
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("retro_last", game.path)
@@ -1085,7 +1225,29 @@ object RetroLibrary {
         absent.drop(online.size).forEach { missing -= it.path }
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var named = false
+        // First every game kept under the very name it has, four at a time: most are, and one box
+        // is a moment's download. Only then the ones to be looked up in libretro's list of their
+        // console, megabytes long to read: Mario Kart 64's box waited minutes behind three
+        // consoles' lists for home-made games
+        val quick = java.util.Collections.synchronizedSet(HashSet<String>())
+        fun quickly(g: Game) {
+            // (a file named without its region: libretro's names always say it, and most games' are one of these)
+            val names = if ('(' in g.label) listOf(g.label) else listOf(g.label) + listOf("USA", "USA, Europe", "World", "Europe", "Japan, USA").map { "${g.label} ($it)" }
+            val (name, bytes) = names.firstNotNullOfOrNull { n -> runCatching { RetroCovers.byName(g.db, n) }.getOrNull()?.let { n to it } } ?: return
+            synchronized(quick) { missing -= g.path; later.remove(g.path); keep(g, bytes); quick += g.path }
+            main.post { artCame++ }
+            runCatching { RetroCovers.scene(g.db, name) }.getOrNull()?.let { keepScene(context, g, it); main.post { artCame++ } }
+        }
+        // (the first alone: it settles which of libretro's two places answers)
+        online.firstOrNull()?.let(::quickly)
+        if (online.size > 1) {
+            val hands = java.util.concurrent.Executors.newFixedThreadPool(4) { r -> Thread(r, "retro-covers").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 } }
+            online.drop(1).map { g -> hands.submit { quickly(g) } }.forEach { runCatching { it.get(60, java.util.concurrent.TimeUnit.SECONDS) } }
+            hands.shutdown()
+        }
+        Log.i(TAG, "boxes by their own names: ${quick.size} of ${online.size}")
         for (g in online) {
+            if (g.path in quick) continue
             // (a game sent to the box is called what its owner called it: its bytes say which it is)
             val crcs = if (g.path.startsWith(GameDrop.ROOT_PATH + "/")) GameDrop.crcsOf(context, g.path) else emptyList()
             val found = RetroCovers.find(context, g.db, listOf(g.label, g.name, g.path.substringAfterLast('/').substringBeforeLast('.')).distinct(), crcs)

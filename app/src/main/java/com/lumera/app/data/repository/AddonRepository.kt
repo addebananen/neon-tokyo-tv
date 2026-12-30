@@ -506,6 +506,7 @@ class AddonRepository @Inject constructor(
             )
         }
         dao.saveCatalogConfigs(newConfigs)
+        forgetMetas()
     }
 
     suspend fun installAddon(url: String) = installAddonWithConfig(url, true, true, true)
@@ -519,12 +520,13 @@ class AddonRepository @Inject constructor(
     suspend fun deleteAddon(transportUrl: String) = withContext(Dispatchers.IO) {
         dao.deleteCatalogConfigs(transportUrl)
         dao.deleteAddonByUrl(transportUrl)
+        forgetMetas()
     }
 
     suspend fun fetchManifest(url: String) = withContext(Dispatchers.IO) { api.getManifest(url) }
 
     fun getAddons() = dao.getAllAddons()
-    suspend fun updateAddons(addons: List<AddonEntity>) = withContext(Dispatchers.IO) { dao.insertAddons(addons) }
+    suspend fun updateAddons(addons: List<AddonEntity>) = withContext(Dispatchers.IO) { dao.insertAddons(addons); forgetMetas() }
 
     suspend fun getMetaDetails(url: String) = withContext(Dispatchers.IO) { api.getMeta(url).meta.sanitize() }
 
@@ -538,6 +540,28 @@ class AddonRepository @Inject constructor(
         type: String,
         id: String,
         preferredAddonBaseUrl: String? = null
+    ): MetaItem? =
+        if (com.lumera.app.os.NeonOs.active) metas.get(MetaKey(type, id, preferredAddonBaseUrl?.trimEnd('/').orEmpty()))
+        else askMetaDetails(type, id, preferredAddonBaseUrl)
+
+    private data class MetaKey(val type: String, val id: String, val preferred: String)
+
+    /**
+     * Neon Tokyo OS: the pages read lately, for ten minutes: what Home, the search or a row of
+     * posters read as the focus rested on a title is what its page opens with, and a page opened
+     * while that reading is under way waits for it (see [com.lumera.app.ui.details.TitleAhead]).
+     */
+    private val metas = com.lumera.app.os.OsAhead<MetaKey, MetaItem>(
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO), most = 32
+    ) { askMetaDetails(it.type, it.id, it.preferred.ifEmpty { null }) }
+
+    /** Neon Tokyo OS: the add-ons changed, so a title's page may come from another one now. */
+    fun forgetMetas() = metas.clear()
+
+    private suspend fun askMetaDetails(
+        type: String,
+        id: String,
+        preferredAddonBaseUrl: String?
     ): MetaItem? = withContext(Dispatchers.IO) {
         val allAddons = dao.getAllAddons().firstOrNull()?.filter { it.isEnabled } ?: emptyList()
         val preferredTimeout = 5_000L
@@ -593,7 +617,7 @@ class AddonRepository @Inject constructor(
         // meta with a different ID (e.g. tmdb:12345 instead of tt1234567), which causes
         // the details screen to appear stuck since it checks movie.id == requestedId.
         for ((addon, candidateType) in candidates) {
-            if (addon.transportUrl == preferredAddonBaseUrl) continue
+            if (addon.transportUrl.trimEnd('/') == preferredAddonBaseUrl?.trimEnd('/')) continue
             try {
                 val url = "${addon.transportUrl}/meta/$candidateType/$id.json"
                 val meta = withTimeout(CATALOG_TIMEOUT_MS) { api.getMeta(url) }.meta.sanitize()

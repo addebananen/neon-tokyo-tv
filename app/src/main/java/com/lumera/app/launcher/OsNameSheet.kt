@@ -55,6 +55,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.lumera.app.os.OsAccess
+import com.lumera.app.os.osPress
 
 /**
  * Neon Tokyo OS: a name typed with the remote, laid over Settings as its own page (Settings ›
@@ -253,6 +254,7 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 120 else 200), label = "key")
     Box(
         modifier
+            .osPress()
             .graphicsLayer {
                 val grow = if (OsAccess.still) 1f else 1f + 0.06f * lit
                 scaleX = grow; scaleY = grow

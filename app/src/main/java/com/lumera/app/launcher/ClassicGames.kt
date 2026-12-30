@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -59,6 +58,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -159,10 +160,10 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
         if (art != null && art.width > art.height * 1.1f) {
             // A wide box (Super Nintendo's) whole in the upright slot, on a soft field of itself,
             // never cut to "RIO WORLD" (games critic 4)
-            Image(
-                art, null, contentScale = ContentScale.Crop, alpha = 0.38f,
-                modifier = Modifier.fillMaxSize().blur(8.dp)
-            )
+            // (the same field as the game view's covers, [CoverFace]: a dim blurred copy read as two
+            // dark bands here; visual critic 10)
+            val field = remember(art) { runCatching { coloursOf(art) }.getOrNull() }
+            if (field != null) Image(field, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
             Image(art, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         } else if (art != null) {
             Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -199,6 +200,7 @@ internal fun ClassicCard(
     focus: FocusRequester?,
     onFocusColor: (String?, String, Color) -> Unit,
     onSpot: (Spot) -> Unit,
+    onHold: () -> Unit,
     onPlay: () -> Unit
 ) {
     val look = LocalHomeLook.current
@@ -212,8 +214,10 @@ internal fun ClassicCard(
         onClick = onPlay,
         onFocus = { onFocusColor(null, game.name, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
-        focusRequester = focus
-    ) { _ ->
+        focusRequester = focus,
+        onHold = onHold
+    ) { focused ->
+        GameAhead(focused, game.name, game.console.short)
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BoxFace(game, art, RoundedCornerShape(7.dp), modifier = Modifier.size(width = 50.dp, height = 64.dp))
             Spacer(Modifier.width(11.dp))
@@ -260,6 +264,14 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
         com.lumera.app.os.OsHealth.behind("the classics' boxes", Unit) { RetroLibrary.fetchArt(context, shown) }
     }
     VeilsHome()
+    // OK held on a box: that game's own options, over the library (function critic 14: held here it did nothing)
+    var held by remember { mutableStateOf<RetroLibrary.Game?>(null) }
+    held?.let { g ->
+        ClassicOptions(g, onPlay = { held = null; RetroLibrary.play(context, g); onDone() }, onDone = { held = null })
+    }
+    // A box pressed: the game's channel, grown out of it
+    var channel by remember { mutableStateOf<ChannelAsk?>(null) }
+    channel?.let { c -> GameChannel(c, onStarted = { channel = null; onDone() }, onDone = { channel = null }) }
 
     Dialog(
         onDismissRequest = onDone,
@@ -276,7 +288,9 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing)) }
         val told = remember { booleanArrayOf(false) }
-        Box(Modifier.fillMaxSize().drawBehind {
+        // (the library steps back while a game's options stand over it, as the view of every game does)
+        val away by animateFloatAsState(if (held != null) 0f else 1f, tween(if (held != null) 120 else 260), label = "ClassicAway")
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = away }.drawBehind {
             sheetNight(rise.value)
             if (!told[0] && rise.value >= 1f) { told[0] = true; Log.i("ClassicGames", "drawn") }
         }) {
@@ -328,9 +342,12 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(26.dp), modifier = Modifier.padding(start = 16.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(start = 16.dp)) {
                         // (in the list OK shows a console's games; in the boxes it plays: round 41)
-                        SheetHint("OK", if (inList) "Show" else "Play")
+                        // (two at most: a third had no room in this column and stood on end, a
+                        // letter a line; that OK plays a game needs no saying, that holding it
+                        // opens its options does)
+                        if (inList) SheetHint("OK", "Show") else SheetHint("Hold OK", "Options")
                         SheetHint("Back", "Close")
                     }
                 }
@@ -395,9 +412,9 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                             onFocus = {
                                 if (!landed) { landed = true; Log.i("ClassicGames", "in focus ${g.name}") }
                             },
-                            onPlay = {
-                                RetroLibrary.play(context, g)
-                                onDone()
+                            onHold = { held = g },
+                            onPlay = { at ->
+                                if (channel != null) channel?.again = true else channel = ChannelAsk(anyGameOf(g), shown.map(::anyGameOf), at, cover = true)
                             }
                         )
                     }
@@ -500,9 +517,12 @@ private fun BoxCard(
     modifier: Modifier,
     waiting: Boolean,
     onFocus: () -> Unit,
-    onPlay: () -> Unit
+    onHold: () -> Unit,
+    onPlay: (androidx.compose.ui.geometry.Rect?) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    val place = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    GameAhead(focused, game.name, game.console.short)
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "BoxCardLit")
     val art = rememberArt(game)
     val shape = RoundedCornerShape(10.dp)
@@ -511,8 +531,10 @@ private fun BoxCard(
     var cellShape by remember { mutableStateOf(CoverShape) }
     Column(modifier.fillMaxWidth()) {
         Surface(
-            onClick = onPlay,
+            onClick = { onPlay(place[0]?.takeIf { it.isAttached }?.boundsInWindow()) },
+            onLongClick = onHold,
             modifier = Modifier
+                .onPlaced { place[0] = it }
                 .fillMaxWidth()
                 .then(
                     if (!wide) Modifier.aspectRatio(CoverShape)

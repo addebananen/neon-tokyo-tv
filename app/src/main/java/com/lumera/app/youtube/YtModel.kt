@@ -920,7 +920,9 @@ class YtModel(private val scope: CoroutineScope) {
     }
 
     /** The cards [out] says go out of the rows [of] of [f]; a row left with nothing goes with them. */
-    private fun takeOut(f: MutableStateFlow<Feed>, of: (YtRow) -> Boolean, out: (YtVideo) -> Boolean) = f.update { feed ->
+    private fun takeOut(f: MutableStateFlow<Feed>, of: (YtRow) -> Boolean, c: YtChange? = null, out: (YtVideo) -> Boolean) = f.update { feed ->
+        // (where it stood is kept, should YouTube say no)
+        if (c != null) feed.rows.forEach { if (of(it)) YtLists.after(it, c) }
         if (feed.rows.none { r -> of(r) && r.items.any(out) }) feed
         else feed.copy(rows = feed.rows.map { r -> if (of(r) && r.items.any(out)) r.copy(items = r.items.filterNot(out)) else r }.filter { it.items.isNotEmpty() })
     }
@@ -944,21 +946,21 @@ class YtModel(private val scope: CoroutineScope) {
         when (c) {
             is YtChange.Listed -> {
                 if (!c.on) {
-                    takeOut(library, { it.list == c.list }) { it.id == c.videoId }
+                    takeOut(library, { it.list == c.list }, c) { it.id == c.videoId }
                     if (c.list == YtLists.HISTORY) homeExtras.update { x -> x.copy(resume = x.resume?.let { r -> r.copy(items = r.items.filterNot { it.id == c.videoId }) }?.takeIf { it.items.isNotEmpty() }) }
                 }
                 // (the history follows what is watched by itself)
                 if (c.list != YtLists.HISTORY) askAgain(library)
             }
             is YtChange.Liked -> {
-                if (!c.on) listOf(library, music).forEach { f -> takeOut(f, { it.list == YtLists.LIKES }) { it.id == c.video.id } }
+                if (!c.on) listOf(library, music).forEach { f -> takeOut(f, { it.list == YtLists.LIKES }, c) { it.id == c.video.id } }
                 askAgain(library)
                 likedHere(c.video, c.on)
             }
             is YtChange.Subscribed -> {
                 if (!c.on) {
                     val its = { v: YtVideo -> (v.channelId ?: v.id) == c.channelId }
-                    takeOut(subscriptions, { true }, its)
+                    takeOut(subscriptions, { true }, c, its)
                     homeExtras.update { x -> x.copy(subs = x.subs?.let { r -> r.copy(items = r.items.filterNot(its)) }?.takeIf { it.items.isNotEmpty() }) }
                 }
                 askAgain(subscriptions)
@@ -971,6 +973,18 @@ class YtModel(private val scope: CoroutineScope) {
                 askAgain(library)
             }
             YtChange.Lists -> askAgain(library)
+            // (back where it stood in the rows still there, and all of it at the tab's next look)
+            is YtChange.Undone -> {
+                val was = c.of
+                if (was is YtChange.Liked && was.on) {
+                    listOf(library, music).forEach { f -> takeOut(f, { it.list == YtLists.LIKES }) { it.id == was.video.id } }
+                    likedHere(was.video, false)
+                } else listOf(library, music, subscriptions).forEach { f ->
+                    f.update { x -> x.copy(rows = x.rows.map { YtLists.after(it, c) ?: it }) }
+                }
+                askAgain(library)
+                if (was is YtChange.Subscribed) askAgain(subscriptions)
+            }
             // (its row and its card, in the Library and on the music tab)
             is YtChange.Renamed -> {
                 listOf(library, music).forEach { f -> f.update { x -> x.copy(rows = x.rows.map { YtLists.after(it, c) ?: it }) } }
@@ -1188,11 +1202,9 @@ class YtModel(private val scope: CoroutineScope) {
     val renaming = MutableStateFlow<YtVideo?>(null)
 
     /** Neon Tokyo OS: the account's own playlist [id] called [name] from now on, its card and its row at once. */
-    fun rename(id: String, name: String) {
-        scope.launch {
-            val ok = YtEngine.renameList(id, name)
-            toast(if (ok) "Renamed" else "YouTube didn\u2019t take the name, try again")
-        }
+    fun rename(id: String, name: String, was: String) {
+        toast("Renamed")
+        scope.launch { if (!YtAtOnce.rename(id, name, was)) toast("YouTube didn\u2019t take the name, try again") }
     }
     /** The "listen together" card over the tabs: the party's code and QR for the phones. */
     val partySheet = MutableStateFlow(false)

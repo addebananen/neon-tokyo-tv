@@ -63,7 +63,7 @@ import com.lumera.app.os.OsAccess
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -> Unit, onHold: (AnyGame) -> Unit, onDone: () -> Unit) {
+internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame, androidx.compose.ui.geometry.Rect?, List<AnyGame>) -> Unit, onHold: (AnyGame) -> Unit, onDone: () -> Unit) {
     val query = remember { mutableStateOf(typed) }
     val found = remember(games, query.value) { GameFind.find(games, query.value) { it.title } }
     // (a box that lies wide, a Super Nintendo's, in a 2:3 cover as in the game view, whole over a
@@ -150,7 +150,7 @@ internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -
                     Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                         if (inResults) {
-                            SheetHint("OK", "Play")
+                            SheetHint("OK", "Open")
                             SheetHint("Hold OK", "Options")
                         } else SheetHint("OK", "Type")
                         SheetHint("Back", "Close")
@@ -197,7 +197,7 @@ internal fun GameSearch(games: List<AnyGame>, typed: String, onPlay: (AnyGame) -
                                     modifier = if (i == 0) Modifier.focusRequester(results) else Modifier,
                                     waiting = false,
                                     onFocus = { },
-                                    onPlay = { Log.i(TAG, "play ${g.title}"); onPlay(g) },
+                                    onPlay = { at -> Log.i(TAG, "play ${g.title}"); onPlay(g, at, found) },
                                     onHold = { onHold(g) },
                                     named = false
                                 )

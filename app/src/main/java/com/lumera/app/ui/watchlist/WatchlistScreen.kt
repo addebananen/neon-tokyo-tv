@@ -54,6 +54,7 @@ import com.lumera.app.data.model.ProfileEntity
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.InfiniteLoopRow
+import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.home.UpKeyDebouncer
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonText
@@ -71,6 +72,7 @@ fun WatchlistScreen(
     viewModel: WatchlistViewModel = hiltViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val ahead = com.lumera.app.ui.details.rememberTitleAhead()
     val savedMovies by viewModel.movieItems.collectAsState()
     val savedSeries by viewModel.seriesItems.collectAsState()
     // Neon Tokyo OS: what was watched lately, under what is saved (Netflix's viewing history)
@@ -419,7 +421,8 @@ fun WatchlistScreen(
                         items = movies,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
-                        onFocused = { _: MetaItem?, key: String ->
+                        onFocused = { item: MetaItem?, key: String ->
+                            item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster) }
                             lastFocusedKey = key
                             viewModel.lastFocusedKey = key
                         },
@@ -444,7 +447,8 @@ fun WatchlistScreen(
                         items = series,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
-                        onFocused = { _: MetaItem?, key: String ->
+                        onFocused = { item: MetaItem?, key: String ->
+                            item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster) }
                             lastFocusedKey = key
                             viewModel.lastFocusedKey = key
                         },
@@ -662,6 +666,7 @@ private fun OsWatchedRow(
                             .then(if (i == 0 && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                             .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
                             .onFocusChanged { f -> if (f.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 }
+                            .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster) }
                             .onPreviewKeyEvent { e ->
                                 val n = e.nativeKeyEvent
                                 val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER

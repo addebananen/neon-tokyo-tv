@@ -548,7 +548,8 @@ object YtEngine {
      */
     internal val changes = kotlinx.coroutines.flow.MutableSharedFlow<YtChange>(extraBufferCapacity = 32)
 
-    private fun Boolean.told(c: () -> YtChange): Boolean { if (this && com.lumera.app.os.NeonOs.active) c().let { changes.tryEmit(it); Log.i("NeonYouTube", "account: ${it.said()}") }; return this }
+    // (one a newer press has gone past isn't shown again over it: [YtAtOnce])
+    private fun Boolean.told(c: () -> YtChange): Boolean { if (this && com.lumera.app.os.NeonOs.active) c().let { if (!YtAtOnce.overtaken(it)) changes.tryEmit(it); Log.i("NeonYouTube", "account: ${it.said()}") }; return this }
 
     private fun YtChange.said(): String = when (this) {
         is YtChange.Liked -> "${video.id} ${if (on) "liked" else "no longer liked"}"
@@ -557,6 +558,7 @@ object YtEngine {
         is YtChange.Dropped -> "$list gone"
         YtChange.Lists -> "its playlists changed"
         is YtChange.Renamed -> "$list has another name"
+        is YtChange.Undone -> "taken back: ${of.said()}"
     }
 
     /** True when YouTube took it (signed out, or no answer: false). */
@@ -766,6 +768,11 @@ object YtEngine {
     @Volatile var failedAt = 0L
         private set
 
+    /** A search the box makes for itself: without the owner's account and history. Null: no answer. */
+    suspend fun searchQuietly(query: String): List<YtRow>? = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+        com.liskovsoft.youtubeapi.search.v2.QuietSearch.search(query)
+    }?.mapNotNull { YtRow.from(it) }
+
     private fun rows(source: Observable<List<MediaGroup>>, seconds: Long = ROWS_S): Flow<List<YtRow>> = source.off(seconds).asFlow()
         // (a source that went quiet past ROWS_S ends as if it had no more, never as a crash)
         .catch { e -> if (e is java.util.concurrent.TimeoutException) { noAnswerAt = System.currentTimeMillis(); Log.w(TAG, "rows: no answer in $seconds s") } else throw e }
@@ -821,6 +828,8 @@ internal sealed interface YtChange {
     data class Renamed(val list: String, val name: String) : YtChange
     /** The playlist [list] deleted, or let out of the library. */
     data class Dropped(val list: String) : YtChange
+    /** YouTube said no to [of], which showed as made already ([YtAtOnce]): everything as it was. */
+    data class Undone(val of: YtChange) : YtChange
 }
 
 sealed interface SignInStep {

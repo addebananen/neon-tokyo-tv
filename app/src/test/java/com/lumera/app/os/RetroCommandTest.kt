@@ -103,4 +103,31 @@ class RetroCommandTest {
         assertTrue("savestate_auto_index = \"false\"" in lines)
         assertTrue("savestate_max_keep = \"0\"" in lines)
     }
+
+    @Test
+    fun aGamesNameKeepsItsOwnCommas() {
+        assertEquals(
+            "Legend of Zelda, The - A Link to the Past (USA)",
+            RetroCommand.parse("GET_STATUS PLAYING super_nes,Legend of Zelda, The - A Link to the Past (USA),crc32=777aac2f")?.game
+        )
+    }
+
+    @Test
+    fun theConsoleTellsTwoGamesWithOneNameApart() {
+        assertEquals("game_boy", RetroCommand.parse("GET_STATUS PLAYING game_boy,Tetris,crc32=0")?.system)
+        assertEquals(true, RetroCommand.playedOn("Game Boy", "game_boy"))
+        assertEquals(false, RetroCommand.playedOn("NES", "game_boy"))
+        // (with no info file RetroArch says the player's own name)
+        assertEquals(true, RetroCommand.playedOn("SNES", "Snes9x"))
+        assertEquals(false, RetroCommand.playedOn("NES", "Snes9x"))
+        assertEquals(false, RetroCommand.playedOn("NES", null))
+    }
+
+    @Test
+    fun aSequelIsAnotherGame() {
+        assertEquals(true, RetroCommand.sameName(listOf("Super Mario World"), "Super Mario World (USA)"))
+        assertEquals(true, RetroCommand.sameName(listOf("Zelda"), "Zelda - The Wind Waker"))
+        assertEquals(false, RetroCommand.sameName(listOf("Super Mario World"), "Super Mario World 2"))
+        assertEquals(false, RetroCommand.sameName(listOf("Mega Man"), "Mega Man X"))
+    }
 }

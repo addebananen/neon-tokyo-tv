@@ -10,6 +10,7 @@ on:
       - "tools/sk3/testfiles/sk3-measure.ps1"
       - ".github/workflows/sk3-scripts.yml"
       - "tools/sk3/magisk/**"
+      - "app/src/os/assets/os/version.sh"
   workflow_dispatch:
 
 jobs:
@@ -21,11 +22,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Boot scenarios against stand-ins for Android's tools
-        run: bash tools/sk3/magisk/test/run.sh
+        run: |
+          a=0; b=0
+          bash tools/sk3/magisk/test/run.sh & boot=$!
+          bash tools/sk3/magisk/test/versions.sh > versions.txt 2>&1 || b=1
+          wait $boot || a=1
+          cat versions.txt
+          [ $a$b = 00 ]
       - name: shellcheck (errors)
         run: |
-          shellcheck -s sh -S error tools/sk3/magisk/module/*.sh
-          shellcheck -S error tools/sk3/magisk/build.sh tools/sk3/magisk/test/run.sh
+          shellcheck -s sh -S error tools/sk3/magisk/module/*.sh app/src/os/assets/os/version.sh
+          shellcheck -S error tools/sk3/magisk/build.sh tools/sk3/magisk/test/*.sh
 
   linux:
     runs-on: ubuntu-latest

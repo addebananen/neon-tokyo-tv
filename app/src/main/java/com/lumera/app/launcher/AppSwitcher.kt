@@ -234,7 +234,7 @@ internal fun AppSwitcher(
 
     // The whole switcher's way in and out (once it is open: before that only the app left shows)
     val shown = remember { Animatable(0f) }
-    LaunchedEffect(open) { if (open) shown.animateTo(1f, tween(420, easing = Glide)) }
+    LaunchedEffect(open) { if (open) shown.animateTo(1f, tween(if (NeonOs.active) 240 else 420, easing = Glide)) }
     var leaving by remember { mutableStateOf(false) }
     fun leave(then: () -> Unit = {}) {
         if (leaving) return
@@ -260,9 +260,12 @@ internal fun AppSwitcher(
     val lift = remember { Animatable(0f) }
     val zoom = remember { Animatable(0f) }
 
+    // (Neon Tokyo OS: Up again while a card is on its way off takes the next one after it)
+    var closeNext by remember { mutableStateOf(false) }
     fun close() {
         val list = apps ?: return
         val app = list.getOrNull(focus) ?: return
+        if (closing != null && opening == null && NeonOs.active) closeNext = true
         if (closing != null || opening != null) return
         closing = app.packageName
         scope.launch {
@@ -276,6 +279,12 @@ internal fun AppSwitcher(
             lift.snapTo(0f)
             if (NeonOs.active && list.size == 1) leave()
         }
+    }
+
+    if (NeonOs.active) LaunchedEffect(closing, closeNext) {
+        if (closing != null || !closeNext) return@LaunchedEffect
+        closeNext = false
+        close()
     }
 
     // Neon Tokyo OS: holding Up throws every card off the top, one after another, and closes them all
@@ -300,7 +309,13 @@ internal fun AppSwitcher(
         if (closing != null || opening != null) return
         opening = app.packageName
         scope.launch {
-            zoom.animateTo(1f, tween(340, easing = Glide))
+            // Neon Tokyo OS: the app is asked for at the press and starts under the card's growing
+            // (the speed critic, round 25: it was asked for only as the card had grown, a third of a
+            // second later); a couple of frames first, so the growing is under way before Home is busy
+            if (NeonOs.active) {
+                launch { zoom.animateTo(1f, tween(280, easing = Glide)) }
+                delay(50)
+            } else zoom.animateTo(1f, tween(340, easing = Glide))
             if (preview == null) {
                 HomeApps.growFrom = { ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out).toBundle() }
                 try {
@@ -365,6 +380,9 @@ internal fun AppSwitcher(
             Modifier
                 .fillMaxSize()
                 // Neon Tokyo OS: the shade is down first (about 0.18 s), the cards follow it
+                // (under every card: the cards beside the one in front lie below 0, so this night over
+                // Home lay over them too, and they stood at a tenth of their light: h12)
+                .zIndex(-100f)
                 .graphicsLayer { alpha = if (NeonOs.active && !leaving) (shown.value * 2.4f).coerceAtMost(1f) else shown.value }
                 .background(
                     Brush.verticalGradient(
@@ -488,7 +506,8 @@ internal fun AppSwitcher(
                         // darker rather than nearly gone into the night
                         shade = { if (NeonOs.active) SwitcherRules.osShade(dState.value) else SwitcherRules.pose(dState.value).shade },
                         flat = grown,
-                        side = { dState.value }
+                        side = { dState.value },
+                        tucked = target < 0f
                     )
                 }
             }
@@ -724,7 +743,7 @@ private fun PlayingBars(color: Color) {
  * whole screen as its app opens, when its corners and edge go.
  */
 @Composable
-private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null, side: () -> Float = { 0f }, playing: android.graphics.Bitmap? = null, progress: (() -> Float)? = null) {
+private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: () -> Float, flat: () -> Float, fresh: ImageBitmap? = null, side: () -> Float = { 0f }, playing: android.graphics.Bitmap? = null, progress: (() -> Float)? = null, tucked: Boolean = false) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val shotsVersion by RecentApps.shots.collectAsState()
@@ -747,6 +766,12 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
         if (NeonOs.active && value.first == null && art != null) value = AppArt.load(context, art, banner = false) to true
     }
     val icon = if (NeonOs.active) osIcon.first else cachedIcon
+    // (gone at once as it comes forward, for it is drawn over the others from that frame on)
+    // (whether it lies under the card in front, or is on its way to be that card: h11 saw the one
+    // coming forward still in the shadow of a card no longer over it, its right side near black)
+    // (read straight from [tucked]: a snap still drew one frame of the old shadow, 4k-178)
+    val sinking by animateFloatAsState(if (tucked) 1f else 0f, if (tucked) tween(160) else androidx.compose.animation.core.snap(), label = "cardCovered")
+    val covered = if (tucked) sinking else 0f
     val edge = look.accent2
     val top = lerp(look.tileTop, Color.Black, 0.35f)
     val bottom = lerp(look.tileBottom, Color.Black, 0.55f)
@@ -784,7 +809,7 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 val d = side()
                 // (only the stack on the left goes under the front card; the cards to its right
                 // stand clear of it, and round 21 found the next one a near-black slab under this)
-                val under = if (NeonOs.active && d < 0f) (abs(d) * 1.6f).coerceIn(0f, 1f) * (1f - f) else 0f
+                val under = if (NeonOs.active && d < 0f) (abs(d) * 1.6f).coerceIn(0f, 1f) * (1f - f) * covered else 0f
                 if (under > 0f) {
                     val toRight = d < 0f
                     val night = Color(0xFF040914)
@@ -801,6 +826,16 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 val lit = front() * (1f - f)
                 if (lit > 0f) {
                     val w = 2.dp.toPx()
+                    // (on a line of night of its own: a bright picture shone through the thin light and
+                    // read as spilling out past the card: h11)
+                    if (NeonOs.active) drawRoundRect(
+                        Color(0xFF040914).copy(alpha = 0.72f),
+                        topLeft = Offset(w / 2, w / 2),
+                        size = Size(size.width - w, size.height - w),
+                        cornerRadius = CornerRadius(CORNER.toPx() * (1f - f) - w / 2),
+                        alpha = lit,
+                        style = Stroke(w * 1.5f)
+                    )
                     drawRoundRect(
                         Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), if (NeonOs.active) Color.White.copy(alpha = 0.3f) else edge.copy(alpha = 0.7f), Color.White.copy(alpha = 0.25f))),
                         topLeft = Offset(w / 2, w / 2),
@@ -835,14 +870,15 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
             modifier = Modifier.fillMaxSize()
                 .layout { measurable, constraints ->
                     val w = constraints.maxWidth
-                    val extra = if (face == 0 || w == Constraints.Infinity) 0 else (abs(side()).coerceAtMost(1f) * w * 0.37f).roundToInt()
+                    val extra = if (face == 0 || w == Constraints.Infinity) 0 else (abs(side()).coerceAtMost(1f) * w * SwitcherRules.toStrip(side())).roundToInt()
                     val placed = measurable.measure(Constraints.fixed(w + 2 * extra, constraints.maxHeight))
                     layout(w, constraints.maxHeight) { placed.place(-extra, 0) }
                 }
                 .graphicsLayer {
                     // (to the middle of the strip the next card shows, about a quarter of it; round 23)
                     val s = abs(side()).coerceAtMost(1f)
-                    translationX = if (face == 0) 0f else -s * 0.37f * size.width / (1f + 0.74f * s)
+                    val slide = SwitcherRules.toStrip(side())
+                    translationX = if (face == 0) 0f else -s * slide * size.width / (1f + 2f * slide * s)
                 }
         ) { f ->
             when (f) {
@@ -865,8 +901,8 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                         )
                         if (icon != null) Box(
                             Modifier.fillMaxSize().graphicsLayer {
-                                alpha = ((abs(side()) - 0.25f) / 0.5f).coerceIn(0f, 1f)
-                                translationX = -abs(side()).coerceAtMost(1f) * size.width * 0.37f
+                                alpha = ((abs(side()) - 0.7f) / 0.3f).coerceIn(0f, 1f)
+                                translationX = -abs(side()).coerceAtMost(1f) * size.width * SwitcherRules.toStrip(side())
                             }.drawBehind { drawRect(Color(0xFF040914).copy(alpha = 0.45f)) },
                             contentAlignment = Alignment.Center
                         ) {
@@ -874,7 +910,7 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                                 icon, contentDescription = null, contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .size(ICON_FACE)
-                                    .graphicsLayer { scaleX = 0.72f; scaleY = 0.72f }
+                                    .graphicsLayer { val k = 1f - SwitcherRules.stripShrink(side()); scaleX = k; scaleY = k }
                                     .drawBehind {
                                         val c = Offset(size.width / 2, size.height * 0.6f)
                                         drawCircle(
@@ -893,8 +929,8 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                 1 -> wide?.let { StandIn(it, icon, Modifier.fillMaxWidth(0.5f), 14.dp) }
                 // No banner either: the app's own icon, large, on a night lit in the icon's colour
                 // (its name is over the card already, so it isn't written in it a second time)
-                2 -> icon?.let { IconStandIn(it, null, shrink = { abs(side()).coerceAtMost(1f) }) }
-                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE, extra = HomeExtraApps.of(app.packageName))
+                2 -> icon?.let { IconStandIn(it, null, shrink = { SwitcherRules.stripShrink(side()) }) }
+                else -> IconStandIn(null, app.label.takeIf { osIcon.second }, ownYouTube = app.packageName == RecentApps.NEON_YOUTUBE, extra = HomeExtraApps.of(app.packageName), shrink = { SwitcherRules.stripShrink(side()) })
             }
         } else when {
             picture != null -> Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -969,7 +1005,7 @@ private fun StandIn(art: ImageBitmap, icon: ImageBitmap?, size: Modifier, corner
 /** The night a stand-in card is lit by: [tone] darkened toward the deep blue, pooled brightest in the middle. */
 private fun Modifier.toneNight(tone: Color): Modifier {
     val night = Color(0xFF040914)
-    return background(Brush.linearGradient(listOf(lerp(tone, night, 0.42f), lerp(tone, night, 0.7f), lerp(tone, night, 0.86f))))
+    return background(Brush.linearGradient(listOf(lerp(tone, night, 0.42f), lerp(tone, night, 0.62f), lerp(tone, night, 0.76f))))
         .drawBehind {
             // The colour pooled behind the art, as if it lit the glass from within
             drawRect(
@@ -1004,7 +1040,7 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean =
                 modifier = Modifier
                     .size(ICON_FACE)
                     // (beside the card in front, a little smaller, so it sits whole in the strip seen)
-                    .graphicsLayer { val k = 1f - 0.28f * shrink(); scaleX = k; scaleY = k }
+                    .graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k }
                     // A soft shadow pooled under the icon, whatever shape its mask cuts it to
                     .drawBehind {
                         val c = Offset(size.width / 2, size.height * 0.6f)
@@ -1018,14 +1054,15 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean =
             )
         } else if (ownYouTube) {
             // The OS's own YouTube with Google's app not on the box: YouTube's sign, as on its Home tile
-            NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.size(ICON_FACE))
+            NeonGlyph(Glyph.YouTube, YOUTUBE_RED, Modifier.size(ICON_FACE).graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k })
         } else if (extra != null) {
             // An app inside Neon Tokyo: its own icon, as on its Home tile
-            ExtraIcon(extra, ICON_FACE, Modifier.graphicsLayer { val k = 1f - 0.28f * shrink(); scaleX = k; scaleY = k })
+            ExtraIcon(extra, ICON_FACE, Modifier.graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k })
         } else if (mark != null) {
             Box(
                 Modifier
                     .size(ICON_FACE)
+                    .graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k }
                     .clip(RoundedCornerShape(ICON_FACE * 0.22f))
                     .background(Color.White.copy(alpha = 0.10f)),
                 contentAlignment = Alignment.Center

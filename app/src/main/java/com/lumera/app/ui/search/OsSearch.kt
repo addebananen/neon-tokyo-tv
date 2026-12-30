@@ -93,6 +93,7 @@ import com.lumera.app.ui.components.LumeraCard
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.theme.GlassFamily
 import com.lumera.app.ui.components.filteredFor
+import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.motion.neonFocus
 import com.lumera.app.ui.motion.osTrailingFade
 import com.lumera.app.ui.motion.osBottomFade
@@ -900,7 +901,7 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
 
 /** One line of hits over the titles: its kind in small caps, then pills that melt out at the page's margin. */
 @Composable
-private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Boolean) -> Unit, onOpen: (T) -> Unit) {
+private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Boolean) -> Unit, onFocus: (T) -> Unit = {}, onOpen: (T) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
         // (every line's pills start at one x, whatever its label: "Live TV" and "On TV" set them
         // 10 px apart, whole-OS round 56)
@@ -917,7 +918,7 @@ private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Bo
                         .height(32.dp)
                         .clip(RoundedCornerShape(50))
                         .background(if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.1f))
-                        .onFocusChanged { focused = it.isFocused }
+                        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus(hit) }
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onOpen(hit) }
                         .padding(start = 5.dp, end = 16.dp)
                 ) { pill(hit, focused) }
@@ -929,6 +930,8 @@ private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Bo
 /** The people a search found: their face in a circle, their name, and what they are known for. */
 @Composable
 private fun OsPeopleHits(people: List<com.lumera.app.data.tmdb.TmdbPersonHit>, onOpen: (com.lumera.app.data.tmdb.TmdbPersonHit) -> Unit) {
+    val context = LocalContext.current
+    val ahead = remember { com.lumera.app.ui.details.TitleAhead.from(context) }
     OsHitLine("People", people, pill = { p, focused ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
@@ -943,7 +946,7 @@ private fun OsPeopleHits(people: List<com.lumera.app.data.tmdb.TmdbPersonHit>, o
                 Text(about, color = if (focused) Color(0xFF55607A) else Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
             }
         }
-    }, onOpen = onOpen)
+    }, onFocus = { ahead.person(it.tmdbId) }, onOpen = onOpen)
 }
 
 /** The live channels a search found: the channel's logo, its name and what is on it now. */
@@ -1324,7 +1327,7 @@ private fun OsResults(
                         ?: items.firstOrNull { it.name.equals(person.knownFor, ignoreCase = true) }
                         ?: items.firstOrNull { !it.background.isNullOrBlank() })?.background,
                     onClick = { onPerson(person) },
-                    modifier = if (personFirst) Modifier.focusRequester(entryRequester) else Modifier
+                    modifier = (if (personFirst) Modifier.focusRequester(entryRequester) else Modifier).osAhead { this.person(person.tmdbId) }
                 )
             } }
             if (knownRow.isNotEmpty()) {
@@ -1349,6 +1352,7 @@ private fun OsResults(
                     modifier = Modifier
                         .then(if (remembered == 0) Modifier.focusRequester(entryRequester) else Modifier)
                         .onFocusChanged { if (it.isFocused) onFocusedIdChange(hit.id) }
+                        .osAhead { this.title(hit.type, hit.id, hit.addonBaseUrl, hit.name, hit.background, hit.poster) }
                 )
             } }
         } else if (wish.isNotEmpty()) {
@@ -1439,6 +1443,7 @@ private fun OsPosterCell(
                 .aspectRatio(2f / 3f)
                 .then(if (index == remembered && !(hasHit && remembered == 0)) Modifier.focusRequester(entryRequester) else Modifier)
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocusedIdChange(m.id) }
+                .osAhead { this.title(m.type, m.id, m.addonBaseUrl, m.name, m.background, m.poster) }
         )
         val year = m.releaseInfo?.take(4)?.takeIf { y -> y.length == 4 && y.all { it.isDigit() } }
         // (under the lift of the poster in focus, which grows some 8 dp at its foot)

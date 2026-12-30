@@ -352,6 +352,13 @@ private fun DetailsScreenBody(
 
     val tmdbPending = state.tmdbEnabled && state.tmdbLoading
     val contentReady = showMovieContent && !tmdbPending
+    // (how long the page took to stand, from its first frame: next to nothing when it was read ahead)
+    val openedAt = remember(type, id) { android.os.SystemClock.uptimeMillis() }
+    if (com.lumera.app.os.NeonOs.active) {
+        LaunchedEffect(type, id, contentReady) {
+            if (contentReady) android.util.Log.i("NeonAhead", "page $type:$id stood after ${android.os.SystemClock.uptimeMillis() - openedAt} ms")
+        }
+    }
     // (nothing came: said so, with a way on; the light swept for ever, the speed critic, round 19)
     val osFailed = com.lumera.app.os.NeonOs.active && state.loadFailed && movie == null
 
@@ -381,6 +388,20 @@ private fun DetailsScreenBody(
             skipScrollProvider = { heroHasFocus },
             stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }
         )
+    }
+
+    // The sources a button here opened (OK held on Play) close back onto Play. Nothing asked for
+    // the focus then, so it fell to the first thing on the page: Play in the classic look, but the
+    // story's "More" in the OS look, and the next OK opened the story instead of the film
+    var heroOpenedSources by remember { mutableStateOf(false) }
+    LaunchedEffect(sidebarState) {
+        if (sidebarState !is SidebarState.Closed) {
+            if (heroHasFocus && sidebarState !is SidebarState.Episodes) heroOpenedSources = true
+        } else if (heroOpenedSources) {
+            heroOpenedSources = false
+            kotlinx.coroutines.delay(50)
+            runCatching { firstButtonFocusRequester.requestFocus() }
+        }
     }
 
     // When focus returns to the hero from a row, animate back to the top
@@ -414,9 +435,11 @@ private fun DetailsScreenBody(
     }
 
     // Smooth content reveal: animate alpha from 0→1 when content becomes ready
+    // (the OS: a page read ahead is there with the page's own way in, and never fades in after it)
+    val atOnce = remember(type, id, contentReady) { com.lumera.app.os.NeonOs.active && android.os.SystemClock.uptimeMillis() - openedAt < com.lumera.app.os.OsSteady.AFTER }
     val contentAlpha by animateFloatAsState(
         targetValue = if (contentReady) 1f else 0f,
-        animationSpec = tween(durationMillis = 400),
+        animationSpec = if (atOnce) androidx.compose.animation.core.snap() else tween(durationMillis = if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsSteady.SWAP else 400),
         label = "content_reveal"
     )
     // The artwork settles from a touch closer while the page comes in, like a camera finding focus
@@ -431,6 +454,8 @@ private fun DetailsScreenBody(
         if (contentReady && !heroPlayed.value) {
             delay(1_000L)
             heroPlayed.value = true
+            // (the 4K pass shoots a page opened from a phone once it stands drawn, not the way to it)
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("HandoffOpen", "page up: $id")
         }
     }
 
@@ -501,7 +526,7 @@ private fun DetailsScreenBody(
             Box(modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha }.then(heroShade))
             // (and, opened from outside the app, its name and a dimmed Play on the way: whole-OS round 58)
             val loadingName = remember(type, id) { com.lumera.app.ui.components.DetailsHint.name("$type:$id") }
-            if (com.lumera.app.os.NeonOs.active && !contentReady && !osFailed && loadingName != null) OsPageLoading(loadingName)
+            if (com.lumera.app.os.NeonOs.active && !osFailed && loadingName != null) OsPageLoading(loadingName) { contentAlpha }
         } else if (!contentReady && !osFailed) {
             com.lumera.app.ui.components.DetailsLoadingSweep()
         }
@@ -1467,7 +1492,9 @@ private fun DetailsScreenBody(
                                     onNavigateToStudioDetail(studioId, fromKinds.getOrElse(restoreIndex) { firstStudioKind }, studioName, type)
                                 },
                                 restoreIndex = if (restoreRowKey == "tmdb_studios_first") restoreIndex else -1,
-                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null
+                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null,
+                                kindOf = { c -> fromKinds.getOrElse(from.indexOf(c)) { firstStudioKind } },
+                                from = type
                             )
                         }
                     }
@@ -1486,7 +1513,9 @@ private fun DetailsScreenBody(
                                     onNavigateToStudioDetail(studioId, firstStudioKind, studioName, type)
                                 },
                                 restoreIndex = if (restoreRowKey == "tmdb_studios_first") restoreIndex else -1,
-                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null
+                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null,
+                                kindOf = { firstStudioKind },
+                                from = type
                             )
                         }
                     }
@@ -1505,7 +1534,9 @@ private fun DetailsScreenBody(
                                     onNavigateToStudioDetail(studioId, secondStudioKind, studioName, type)
                                 },
                                 restoreIndex = if (restoreRowKey == "tmdb_studios_second") restoreIndex else -1,
-                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_second") restoreFocusRequester else null
+                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_second") restoreFocusRequester else null,
+                                kindOf = { secondStudioKind },
+                                from = type
                             )
                         }
                     }
@@ -1646,7 +1677,9 @@ private fun DetailsScreenBody(
         )
 
         // Centered loading spinner for auto-resolve paths (remembered source, auto-select)
-        if ((state.isLoadingStreams && sidebarState is SidebarState.Closed) || isTrailerLoading) {
+        // (the OS: only when it takes a moment: sources found before Play was pressed start with no ring)
+        val resolving = (state.isLoadingStreams && sidebarState is SidebarState.Closed) || isTrailerLoading
+        if (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.rememberOsWait(resolving, least = 0L) else resolving) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
                     color = Color.White.copy(alpha = 0.92f),
@@ -2392,7 +2425,7 @@ private fun CastRow(
                 }) {
                     CastCard(
                         member, accentColor, textColor,
-                        modifier = if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier,
+                        modifier = (if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { this.person(member.tmdbId) },
                         twoLines = namesWrap, onWraps = { namesWrap = true },
                         pinLeft = index == 0
                     ) {
@@ -2428,7 +2461,7 @@ private fun CastRow(
                 }) {
                     CastCard(
                         member, accentColor, textColor,
-                        modifier = if (restoreFocusRequester != null && flatIndex == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier,
+                        modifier = (if (restoreFocusRequester != null && flatIndex == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { this.person(member.tmdbId) },
                         twoLines = namesWrap, onWraps = { namesWrap = true },
                         pinLeft = isFirstOverall
                     ) {
@@ -2577,7 +2610,10 @@ private fun StudioRow(
     accentColor: Color,
     onStudioClick: (tmdbId: Int, name: String) -> Unit = { _, _ -> },
     restoreIndex: Int = -1,
-    restoreFocusRequester: FocusRequester? = null
+    restoreFocusRequester: FocusRequester? = null,
+    /** Whether each is a studio or a network at TMDB, and what the page is of, for its page read ahead. */
+    kindOf: (TmdbCompanyInfo) -> String = { "company" },
+    from: String = "movie"
 ) {
     val rowState = rememberLazyListState()
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
@@ -2615,7 +2651,7 @@ private fun StudioRow(
                 }) {
                     StudioChip(
                         studio, textColor, accentColor,
-                        modifier = if (restoreFocusRequester != null && studio == restoreStudio) Modifier.focusRequester(restoreFocusRequester) else Modifier,
+                        modifier = (if (restoreFocusRequester != null && studio == restoreStudio) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { this.studio(studio.tmdbId, kindOf(studio), from) },
                         onUnread = if (osLogosOnly) ({ if (studio.name !in unread) unread.add(studio.name) }) else null
                     ) {
                         studio.tmdbId?.let { id -> onStudioClick(id, studio.name) }
@@ -2790,7 +2826,8 @@ private fun RecommendationRow(
                                 item, accentColor,
                                 modifier = (if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier)
                                     .then(if (index == 0) Modifier.focusRequester(firstCard) else Modifier)
-                                    .onFocusChanged { f -> if (f.isFocused) focusedAt = index else if (focusedAt == index) focusedAt = -1 },
+                                    .onFocusChanged { f -> if (f.isFocused) focusedAt = index else if (focusedAt == index) focusedAt = -1 }
+                                    .osAhead { this.title(if (item.type == "tv") "series" else item.type, "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) },
                                 onClick = {
                                     val stremioType = if (item.type == "tv") "series" else item.type
                                     onItemClick(stremioType, "tmdb:${item.tmdbId}", rowKey, index)

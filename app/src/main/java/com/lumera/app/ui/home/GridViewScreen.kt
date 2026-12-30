@@ -31,6 +31,7 @@ import com.lumera.app.ui.components.BrowsePill
 import com.lumera.app.ui.components.BrowsePrefs
 import com.lumera.app.ui.components.BrowseSort
 import com.lumera.app.ui.components.filteredFor
+import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.components.minRatingLabel
 import com.lumera.app.ui.components.sortedFor
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -118,7 +119,14 @@ fun GridViewScreen(
     initialScrollIndex: Int = 0,
     initialScrollOffset: Int = 0,
     onScrollPositionChange: (Int, Int) -> Unit = { _, _ -> },
-    watchedIds: Set<String> = emptySet()
+    watchedIds: Set<String> = emptySet(),
+    /** Neon Tokyo OS: opened before its titles are here. */
+    coming: Boolean = false,
+    /** Their shapes in their places meanwhile (the page says when: OsSteady's rules). */
+    ghosts: Boolean = false,
+    /** None came: say so, and try again. */
+    failed: Boolean = false,
+    onRetry: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -418,12 +426,40 @@ fun GridViewScreen(
                                     }
                                 }
                             }
+                            .osAhead { this.title(item.type, item.id, item.addonBaseUrl, item.name, item.background, item.poster) }
                             .focusRequester(effectiveRequester)
                     )
                 }
             }
         }
         
+        if (coming) {
+            if (failed && !ghosts) com.lumera.app.ui.details.OsPageFailed(onRetry = onRetry)
+            else {
+                // (the page has the focus meanwhile, so its keys stay in it, and Back leaves at once)
+                val here = remember { FocusRequester() }
+                LaunchedEffect(Unit) { com.lumera.app.os.OsFocus.whenThere(here) }
+                Box(Modifier.fillMaxSize().focusRequester(here).focusable()) {
+                    if (ghosts) {
+                        val breath = com.lumera.app.os.rememberOsBreath()
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(24.dp),
+                            modifier = Modifier.padding(start = startPadding, end = 50.dp, top = headerHeight + 8.dp)
+                        ) {
+                            repeat(2) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                    repeat(COLUMNS) {
+                                        Box(Modifier.weight(1f)) { com.lumera.app.os.OsGhostPosters(breath, count = 1, width = 140.dp, tall = 210.dp, captions = false) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            BackHandler { onBack() }
+        }
+
         if (items.isEmpty() && catalogItems.isNotEmpty()) {
             Column(
                 modifier = Modifier.align(Alignment.Center),

@@ -217,8 +217,8 @@ private fun ClipPlayer(
 
 /**
  * A capture over the whole screen: the picture as it was kept, the game and when at its foot.
- * Left and right go through the others, OK asks to delete the one shown (OK again deletes it),
- * Back leaves.
+ * Left and right go through the others, OK shows a still whole or pauses a clip, Up puts up the
+ * code that takes it to a phone, Down asks to delete it, Back leaves.
  */
 @Composable
 internal fun CaptureViewer(
@@ -251,6 +251,28 @@ internal fun CaptureViewer(
     var full by remember { mutableStateOf(false) }
     val fullShown by androidx.compose.animation.core.animateFloatAsState(if (full) 1f else 0f, tween(if (full) 280 else 220), label = "captureFull")
     LaunchedEffect(at) { paused = false; clipAt = 0L; clipOf = 0L; full = false }
+    // Up: the code that takes this one to a phone, beside it where its words are (whole-OS rounds
+    // 58-60 and games visual critic 9: the way there was four steps in words)
+    var sending by remember { mutableStateOf(false) }
+    // (the code by the capture it is for: browsing on, the next one's comes, never one under another's words)
+    var code by remember { mutableStateOf<Pair<android.net.Uri, android.graphics.Bitmap>?>(null) }
+    var noNetwork by remember { mutableStateOf(false) }
+    var taken by remember { mutableStateOf<android.net.Uri?>(null) }
+    LaunchedEffect(sending, at, captures) {
+        if (!sending) { com.lumera.app.os.GameDropPage.shareClosed(); return@LaunchedEffect }
+        val c = captures.getOrNull(at) ?: return@LaunchedEffect
+        taken = null
+        val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.lumera.app.os.GameDropPage.share(context, c) {
+                taken = c.uri
+                android.util.Log.i("HomeCaptures", "opened on a phone")
+            }?.let { com.lumera.app.ui.profiles.qrCode(it, 360) }
+        }
+        noNetwork = made == null
+        if (made != null) code = c.uri to made
+        android.util.Log.i("HomeCaptures", if (made != null) "code shown ${at + 1}" else "code: no network")
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.lumera.app.os.GameDropPage.shareClosed() } }
     val focus = remember { FocusRequester() }
     // Every picture starts as the small copy its card already drew, so the frame is never empty
     // while the whole one is read (runs 50430717427 and 50434394743: the viewer stood an empty
@@ -310,13 +332,14 @@ internal fun CaptureViewer(
         // (OK twice: the second found the picture gone already and said it couldn't be deleted)
         if (deleting) return
         deleting = true
+        // (the question goes at the press, not once the file has gone)
+        asking = false
         scope.launch {
             val gone = try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
             } finally {
                 deleting = false
             }
-            asking = false
             if (gone) {
                 android.util.Log.i("HomeCaptures", "deleted ${at + 1} of ${captures.size}")
                 CaptureThumbs.small.remove(c.uri)
@@ -352,6 +375,11 @@ internal fun CaptureViewer(
                         if (e.type == KeyEventType.KeyUp) full = false
                         return@onPreviewKeyEvent true
                     }
+                    // (Back with the code up puts it away first)
+                    if (e.key == Key.Back && sending) {
+                        if (e.type == KeyEventType.KeyUp) sending = false
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
                         Key.DirectionLeft -> {
@@ -378,8 +406,14 @@ internal fun CaptureViewer(
                             }
                             true
                         }
+                        Key.DirectionUp -> {
+                            if (!asking) { full = false; failed = false; sending = !sending }
+                            true
+                        }
                         Key.DirectionDown -> {
-                            if (!asking) {
+                            // (Down with the code up puts it away, as it came; only then it asks)
+                            if (!asking && sending) sending = false
+                            else if (!asking) {
                                 full = false; asking = true; deleteLit = false; failed = false
                                 android.util.Log.i("HomeCaptures", "asking to delete ${at + 1}")
                             }
@@ -438,7 +472,17 @@ internal fun CaptureViewer(
                     // Each picture decoded whole at the screen's width, off the main thread; the one
                     // beside it is read ahead so browsing never waits (run 164: the viewer stood black
                     // while the image loader was still busy with a 4K picture)
-                    Crossfade(targetState = captures.getOrNull(at), animationSpec = tween(260), label = "capture") { c ->
+                    // (to and from a clip at once: a player's own picture can't be faded, so the
+                    // clip stood under the still's words for the length of the turn; games visual
+                    // critic 10)
+                    val wasClip = remember { BooleanArray(1) }
+                    val turn: androidx.compose.animation.core.FiniteAnimationSpec<Float> = remember(at, captures) {
+                        val clip = captures.getOrNull(at)?.clip == true
+                        val cut = clip || wasClip[0]
+                        wasClip[0] = clip
+                        if (cut) androidx.compose.animation.core.snap() else tween(260)
+                    }
+                    Crossfade(targetState = captures.getOrNull(at), animationSpec = turn, label = "capture") { c ->
                         val pic = c?.let { pictures[it.uri] }
                         if (pic != null) {
                             Image(pic, contentDescription = c?.game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -551,15 +595,9 @@ internal fun CaptureViewer(
                             }
                         }
                     }
-                    if (!asking && !failed) {
+                    if (sending && !asking) {
                         Spacer(Modifier.height(18.dp))
-                        // (how it reaches a phone: the Add games page lists what the TV kept)
-                        BasicText(
-                            // ("the TV" kept together: "TV" stood alone on the last line; and as
-                            // bright as the facts above, 3.4:1 at half; games visual critic 5)
-                            "To get it on your phone: Games, Add games, scan the code, then Captures from the\u00A0TV",
-                            style = quiet.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.64f), lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph)
-                        )
+                        SendCode(code?.takeIf { it.first == c.uri }?.second, noNetwork, opened = taken == c.uri, clip = c.clip)
                     }
                 }
             }
@@ -577,8 +615,8 @@ internal fun CaptureViewer(
                     if (captures.size > 1) SheetHint("\u25C0 \u25B6", "Browse")
                     if (captures.getOrNull(at)?.clip == true) SheetHint("OK", if (paused) "Play" else "Pause")
                     else SheetHint("OK", "Full screen")
-                    SheetHint("Down", "Delete")
-                    SheetHint("Back", "Close")
+                    if (!sending) { SheetHint("Up", "Send to phone"); SheetHint("Down", "Delete") }
+                    SheetHint("Back", if (sending) "Hide the code" else "Close")
                 }
             }
             // A still on the whole screen, over its frame and words
@@ -601,6 +639,49 @@ internal fun CaptureViewer(
                 }
             }
         }
+    }
+}
+
+/**
+ * The code that takes the capture shown to a phone: scanned, that one picture or clip opens there
+ * with a Save button. Said under it once the phone has it open, and in words with no network.
+ */
+@Composable
+private fun SendCode(code: android.graphics.Bitmap?, noNetwork: Boolean, opened: Boolean, clip: Boolean) {
+    val rise = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (com.lumera.app.os.OsAccess.still) 0 else 260)) }
+    Column(Modifier.graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 14.dp.toPx() }) {
+        val words = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
+        if (noNetwork) {
+            BasicText("Connect the box to your network to send it to a phone", style = words.copy(color = Color.White.copy(alpha = 0.8f)))
+            return@Column
+        }
+        Box(
+            Modifier.size(144.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // (said once it stands on the screen: the CI shot a loading dot where the code was coming)
+            if (code != null) LaunchedEffect(code) {
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
+                android.util.Log.i("HomeCaptures", "code drawn")
+            }
+            if (code != null) Image(
+                code.asImageBitmap(), "Code for your phone", modifier = Modifier.fillMaxSize(),
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+            ) else LookingDot()
+        }
+        Spacer(Modifier.height(12.dp))
+        if (opened) Row(verticalAlignment = Alignment.CenterVertically) {
+            NeonGlyph(Glyph.Check, OsChosen, Modifier.size(15.dp), plain = true)
+            Spacer(Modifier.width(6.dp))
+            BasicText("Open on your phone", style = words, maxLines = 1)
+        } else BasicText(if (clip) "Scan to keep the clip on your phone" else "Scan to keep it on your phone", style = words)
+        BasicText(
+            if (opened) "Tap Save there to keep it" else "On the same Wi-Fi as the TV",
+            style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.66f)),
+            modifier = Modifier.padding(top = 3.dp)
+        )
     }
 }
 

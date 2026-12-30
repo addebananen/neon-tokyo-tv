@@ -2,6 +2,7 @@
 
 package com.lumera.app.livetv
 
+import com.lumera.app.os.osPress
 import com.lumera.app.os.osLabelSpaced
 import com.lumera.app.os.osPageHead
 import android.graphics.Bitmap
@@ -390,7 +391,8 @@ fun LiveTvScreen(
             )
             LiveTv.State.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val progress by LiveTv.progress.collectAsState()
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // (the OS: the list kept from last time is read in a moment, and then this page never shows)
+                if (!osGuide || com.lumera.app.os.rememberOsWait(true, after = 350L)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = NeonPalette.Magenta, modifier = Modifier.size(44.dp))
                     Spacer(Modifier.height(18.dp))
                     NeonText("Tuning in the channels", style = NeonType.headline(24.sp))
@@ -1691,7 +1693,8 @@ fun LiveTvScreen(
 internal fun Modifier.okPress(onClick: () -> Unit, onHold: (() -> Unit)?): Modifier = composed {
     var down by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
-    onPreviewKeyEvent { e ->
+    // (gives under the thumb as every button of the OS: it takes the keys itself, past `clickable`)
+    osPress().onPreviewKeyEvent { e ->
         if (e.key != Key.DirectionCenter && e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
         when (e.type) {
             KeyEventType.KeyDown -> {

@@ -163,6 +163,10 @@ private data class PendingEpisodeSwitch(
     val playerCurrentSourceUrl: String?
 )
 
+/** The episode on its way, in the words beside its ring: "S2 E5  ·  The Harbour at Night". */
+private fun episodeSwitchLine(episode: MetaVideo): String =
+    "S${episode.season} E${episode.episode}" + (episode.title.takeIf { it.isNotBlank() && it != "Episode" }?.let { "  ·  $it" } ?: "")
+
 @Stable
 private class PlayerState {
     var selectedPlayerSubtitles by mutableStateOf<List<PlayerSubtitlePayload>>(emptyList())
@@ -173,6 +177,8 @@ private class PlayerState {
     var currentStream by mutableStateOf<Stream?>(null)
     var pendingEpisodeSwitch by mutableStateOf<PendingEpisodeSwitch?>(null)
     var isEpisodeSwitchLoading by mutableStateOf(false)
+    // What is on its way, said beside the ring
+    var episodeSwitchName by mutableStateOf<String?>(null)
     // Looking up the sources of the next episode; stopped when the player closes or another switch starts
     var episodeSwitchJob: Job? = null
 }
@@ -989,7 +995,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        poweringOff || com.lumera.app.ui.player.os.OsMini.key(event) || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(it) } }
+        poweringOff || com.lumera.app.os.OneBack.begins(this, event) || com.lumera.app.ui.player.os.OsMini.key(event) || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         com.lumera.app.os.OsSounds.init(this)
@@ -1395,6 +1401,8 @@ class MainActivity : ComponentActivity() {
                         var gridViewTitle by rememberSaveable { mutableStateOf("") }
                         var gridViewItems by remember { mutableStateOf<List<MetaItem>>(emptyList()) }
                         var gridViewConfigId by rememberSaveable { mutableStateOf("") }
+                        // (the tab whose rows the grid's page came from)
+                        var rowsTab by rememberSaveable { mutableStateOf("home") }
                         val gridRestoreState = remember { GridRestoreState() }
 
                         // Search focus restoration
@@ -1407,6 +1415,13 @@ class MainActivity : ComponentActivity() {
 
                         // Track where we came from for proper back navigation
                         val uiScope = rememberCoroutineScope()
+                        val episodeAhead = remember(playerState, uiScope) {
+                            com.lumera.app.ui.player.EpisodeAhead(
+                                uiScope,
+                                askSources = { id -> addonRepository.getStreams("series", id, patienceMs = if (com.lumera.app.os.NeonOs.active) 5_000L else null, waitFor = playerState.currentStream?.addonTransportUrl) },
+                                askSubtitles = { id -> subtitleRepository.getSubtitles("series", id) }
+                            )
+                        }
 
                         // Focus Traffic Control
                         val drawerRequesters = remember { NavDestination.values().associateWith { FocusRequester() } }
@@ -1415,6 +1430,16 @@ class MainActivity : ComponentActivity() {
                         val settingsEntryRequester = remember { FocusRequester() }
                         val watchlistEntryRequester = remember { FocusRequester() }
                         val liveTvEntryRequester = remember { FocusRequester() }
+
+                        // (Neon Tokyo OS: a tab the focus rests on in the menu has its rows ready before OK)
+                        if (com.lumera.app.os.NeonOs.active) {
+                            val rows = mapOf(NavDestination.Home to rowsOf("home"), NavDestination.Movies to rowsOf("movies"), NavDestination.Series to rowsOf("series"))
+                            DisposableEffect(currentProfile) {
+                                val ahead: (NavDestination) -> Unit = { to -> rows[to]?.loadScreen(if (to == NavDestination.Home) "home" else if (to == NavDestination.Movies) "movies" else "series", currentProfile, returned = true) }
+                                OsTabAhead.rested = ahead
+                                onDispose { if (OsTabAhead.rested === ahead) OsTabAhead.rested = null }
+                            }
+                        }
 
                         // STATE CHANGE TRIGGER:
                         LaunchedEffect(currentNav, activeView) {
@@ -1425,6 +1450,19 @@ class MainActivity : ComponentActivity() {
                                 // cause a brief nav -> content -> nav -> content flicker.
                                 NavDestination.Home, NavDestination.Movies, NavDestination.Series -> Unit
                                 NavDestination.Search -> {
+                                    if (com.lumera.app.os.NeonOs.active) {
+                                        // (the OS: the focus is on the page in its first frame)
+                                        val to = when (searchFocusTarget) {
+                                            "movies" -> searchMoviesViewMoreRequester
+                                            "series" -> searchSeriesViewMoreRequester
+                                            "poster" -> searchResultsRequester
+                                            "discover" -> searchDiscoverRequester
+                                            else -> searchEntryRequester
+                                        }
+                                        searchFocusTarget = null
+                                        if (!com.lumera.app.os.OsFocus.whenThere(to) && to !== searchEntryRequester) com.lumera.app.os.OsFocus.whenThere(searchEntryRequester)
+                                        return@LaunchedEffect
+                                    }
                                     delay(200) // Increased for stability
                                     val target = searchFocusTarget
                                     if (target != null) {
@@ -1440,14 +1478,17 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 NavDestination.Settings -> {
+                                    if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsFocus.whenThere(settingsEntryRequester); return@LaunchedEffect }
                                     delay(200) // Increased for stability
                                     settingsEntryRequester.requestFocus()
                                 }
                                 NavDestination.Watchlist -> {
+                                    if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsFocus.whenThere(watchlistEntryRequester); return@LaunchedEffect }
                                     delay(200)
                                     watchlistEntryRequester.requestFocus()
                                 }
                                 NavDestination.LiveTv -> {
+                                    if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsFocus.whenThere(liveTvEntryRequester); return@LaunchedEffect }
                                     delay(200)
                                     runCatching { liveTvEntryRequester.requestFocus() }
                                 }
@@ -1552,8 +1593,9 @@ class MainActivity : ComponentActivity() {
                                         content = {
                                             when (currentNav) {
                                                 NavDestination.Home, NavDestination.Movies, NavDestination.Series -> {
-                                                    val vm = hiltViewModel<HomeViewModel>()
                                                     val tab = if(currentNav == NavDestination.Home) "home" else if(currentNav == NavDestination.Movies) "movies" else "series"
+                                                    val vm = rowsOf(tab)
+                                                    androidx.compose.runtime.SideEffect { if (rowsTab != tab) rowsTab = tab }
                                                     val dashboardTab = DashboardTab.fromString(tab)
 
                                                     key(tab) {
@@ -1594,7 +1636,7 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                                 NavDestination.Search -> {
-                                                    val searchHomeVm = hiltViewModel<HomeViewModel>()
+                                                    val searchHomeVm = rowsOf(rowsTab)
                                                     SearchScreen(
                                                         currentProfile = currentProfile,
                                                         watchedIds = searchHomeVm.state.collectAsState().value.watchedIds,
@@ -1693,7 +1735,7 @@ class MainActivity : ComponentActivity() {
                                                     )
                                                 }
                                                 NavDestination.Watchlist -> {
-                                                    val watchlistHomeVm = hiltViewModel<HomeViewModel>()
+                                                    val watchlistHomeVm = rowsOf(rowsTab)
                                                     WatchlistScreen(
                                                         currentProfile = currentProfile,
                                                         entryRequester = watchlistEntryRequester,
@@ -1722,7 +1764,7 @@ class MainActivity : ComponentActivity() {
                                                     )
                                                 }
                                                 NavDestination.Settings -> {
-                                                    val homeVm = hiltViewModel<HomeViewModel>()
+                                                    val homeVms = if (com.lumera.app.os.NeonOs.active) listOf(rowsOf("home"), rowsOf("movies"), rowsOf("series")) else listOf(rowsOf("home"))
                                                     SettingsScreen(
                                                         currentProfile = currentProfile,
                                                         onBack = {
@@ -1731,7 +1773,7 @@ class MainActivity : ComponentActivity() {
                                                         },
                                                         entryRequester = settingsEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Settings]!!,
-                                                        onDashboardChanged = { homeVm.invalidate() },
+                                                        onDashboardChanged = { homeVms.forEach { it.invalidate() } },
                                                         onContentFocusChanged = { settingsContentFocused = it }
                                                     )
                                                 }
@@ -1755,8 +1797,9 @@ class MainActivity : ComponentActivity() {
                                         content = {
                                             when (currentNav) {
                                                 NavDestination.Home, NavDestination.Movies, NavDestination.Series -> {
-                                                    val vm = hiltViewModel<HomeViewModel>()
                                                     val tab = if(currentNav == NavDestination.Home) "home" else if(currentNav == NavDestination.Movies) "movies" else "series"
+                                                    val vm = rowsOf(tab)
+                                                    androidx.compose.runtime.SideEffect { if (rowsTab != tab) rowsTab = tab }
                                                     val dashboardTab = DashboardTab.fromString(tab)
 
                                                     key(tab) {
@@ -1796,7 +1839,7 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                                 NavDestination.Search -> {
-                                                    val searchHomeVm = hiltViewModel<HomeViewModel>()
+                                                    val searchHomeVm = rowsOf(rowsTab)
                                                     SearchScreen(
                                                         currentProfile = currentProfile,
                                                         watchedIds = searchHomeVm.state.collectAsState().value.watchedIds,
@@ -1895,7 +1938,7 @@ class MainActivity : ComponentActivity() {
                                                     )
                                                 }
                                                 NavDestination.Watchlist -> {
-                                                    val watchlistHomeVm = hiltViewModel<HomeViewModel>()
+                                                    val watchlistHomeVm = rowsOf(rowsTab)
                                                     WatchlistScreen(
                                                         currentProfile = currentProfile,
                                                         entryRequester = watchlistEntryRequester,
@@ -1924,7 +1967,7 @@ class MainActivity : ComponentActivity() {
                                                     )
                                                 }
                                                 NavDestination.Settings -> {
-                                                    val homeVm = hiltViewModel<HomeViewModel>()
+                                                    val homeVms = if (com.lumera.app.os.NeonOs.active) listOf(rowsOf("home"), rowsOf("movies"), rowsOf("series")) else listOf(rowsOf("home"))
                                                     SettingsScreen(
                                                         currentProfile = currentProfile,
                                                         onBack = {
@@ -1933,7 +1976,7 @@ class MainActivity : ComponentActivity() {
                                                         },
                                                         entryRequester = settingsEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Settings]!!,
-                                                        onDashboardChanged = { homeVm.invalidate() },
+                                                        onDashboardChanged = { homeVms.forEach { it.invalidate() } },
                                                         onContentFocusChanged = { settingsContentFocused = it }
                                                     )
                                                 }
@@ -1945,10 +1988,19 @@ class MainActivity : ComponentActivity() {
                                 } // Crossfade end
                                 } // Double-back Box end
                         } else if (view == "grid") {
-                            val gridVm = hiltViewModel<HomeViewModel>()
+                            val gridVm = rowsOf(rowsTab)
+                            val gridRows by gridVm.state.collectAsState()
+                            // Neon Tokyo OS: a service's page opens at the press, its titles come into it (critic round 25)
+                            val gridComing = com.lumera.app.os.NeonOs.active && gridViewItems.isEmpty() && gridViewConfigId.isNotEmpty()
+                            val gridHeld = com.lumera.app.os.rememberOsWait(gridComing)
+                            if (gridComing) LaunchedEffect(gridViewConfigId) { gridVm.bringHub(gridViewConfigId, gridViewTitle) }
                             GridViewScreen(
                                 title = gridViewTitle,
-                                items = gridViewItems,
+                                items = if (gridHeld) emptyList() else gridViewItems,
+                                coming = gridComing || gridHeld,
+                                ghosts = gridHeld,
+                                failed = gridComing && gridRows.hubFailed == gridViewConfigId,
+                                onRetry = { gridVm.bringHub(gridViewConfigId, gridViewTitle) },
                                 sortKey = gridViewConfigId.ifEmpty { "grid" },
                                 lastFocusedIndex = gridRestoreState.focusedIndex,
                                 onFocusChange = { gridRestoreState.focusedIndex = it },
@@ -2422,6 +2474,7 @@ class MainActivity : ComponentActivity() {
 
                                             if (willAutoResolve) {
                                                 playerState.isEpisodeSwitchLoading = true
+                                                playerState.episodeSwitchName = episodeSwitchLine(nextEpisode)
                                             } else {
                                                 playerState.pendingEpisodeSwitch = PendingEpisodeSwitch(
                                                     playbackId = nextPlaybackId,
@@ -2432,8 +2485,8 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
 
-                                            val streamsDeferred = async { try { addonRepository.getStreams("series", nextStreamId, patienceMs = if (com.lumera.app.os.NeonOs.active) 5_000L else null, waitFor = playerState.currentStream?.addonTransportUrl) } catch (_: Exception) { emptyList() } }
-                                            val subtitlesDeferred = async { try { subtitleRepository.getSubtitles("series", nextStreamId) } catch (_: Exception) { emptyList() } }
+                                            val streamsDeferred = async { episodeAhead.sourcesOf(nextStreamId) }
+                                            val subtitlesDeferred = async { episodeAhead.subtitlesOf(nextStreamId) }
 
                                             val rawStreams = streamsDeferred.await()
                                             val addonSubs = subtitlesDeferred.await()
@@ -2559,6 +2612,12 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 } else null,
+                                onNextEpisodeNear = nextEpisode?.takeIf { com.lumera.app.os.NeonOs.active }?.let { next ->
+                                    { episodeAhead.want(episodeStreamId(seriesIdOf(selectedPlaybackId, selectedMovieId), next)) }
+                                },
+                                onEpisodeRested = if (com.lumera.app.os.NeonOs.active) {
+                                    { episode -> episodeAhead.on(episode?.let { episodeStreamId(seriesIdOf(selectedPlaybackId, selectedMovieId), it) }) }
+                                } else null,
                                 episodes = playerState.currentEpisodeList,
                                 currentPlaybackId = selectedPlaybackId,
                                 onEpisodeSelected = if (playerState.currentEpisodeList.isNotEmpty()) {
@@ -2577,6 +2636,7 @@ class MainActivity : ComponentActivity() {
 
                                             if (willAutoResolve) {
                                                 playerState.isEpisodeSwitchLoading = true
+                                                playerState.episodeSwitchName = episodeSwitchLine(episode)
                                             } else {
                                                 playerState.pendingEpisodeSwitch = PendingEpisodeSwitch(
                                                     playbackId = epPlaybackId,
@@ -2587,8 +2647,8 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
 
-                                            val streamsDeferred = async { try { addonRepository.getStreams("series", epStreamId, patienceMs = if (com.lumera.app.os.NeonOs.active) 5_000L else null, waitFor = playerState.currentStream?.addonTransportUrl) } catch (_: Exception) { emptyList() } }
-                                            val subtitlesDeferred = async { try { subtitleRepository.getSubtitles("series", epStreamId) } catch (_: Exception) { emptyList() } }
+                                            val streamsDeferred = async { episodeAhead.sourcesOf(epStreamId) }
+                                            val subtitlesDeferred = async { episodeAhead.subtitlesOf(epStreamId) }
 
                                             val rawStreams2 = streamsDeferred.await()
                                             val addonSubs = subtitlesDeferred.await()
@@ -2745,7 +2805,7 @@ class MainActivity : ComponentActivity() {
                                     }?.distinctBy { it.url }
                                 },
                                 isEpisodeSwitchLoading = playerState.isEpisodeSwitchLoading,
-                                episodeSwitchTitle = playerState.pendingEpisodeSwitch?.playbackTitle,
+                                episodeSwitchTitle = playerState.pendingEpisodeSwitch?.playbackTitle ?: playerState.episodeSwitchName,
                                 onEpisodeSwitchSourceSelected = playerState.pendingEpisodeSwitch?.let { pending ->
                                     { sourceUrl: String ->
                                         val streamToPlay = pending.streams?.firstOrNull { resolvePlayableSourceUrl(it) == sourceUrl }
@@ -2950,7 +3010,8 @@ class MainActivity : ComponentActivity() {
                     // Update dialogs (auto-shown after splash)
                     if (_splashFinished.value && !updateDismissed && appUpdateManager.isPopupEnabled) {
                         when (val state = updateState) {
-                            is UpdateState.UpdateAvailable -> {
+                            // (one that was tried and left for an earlier version isn't put forward again)
+                            is UpdateState.UpdateAvailable -> if (!com.lumera.app.os.OsVersions.wasLeft(this@MainActivity, state.info.versionName)) {
                                 UpdateAvailableDialog(
                                     info = state.info,
                                     onUpdate = {
@@ -3096,6 +3157,19 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_AUTOPLAY = "nt_open_autoplay"
         const val EXTRA_OPEN_FROM = "nt_open_from"
     }
+}
+
+/**
+ * The rows of one of the film app's tabs. In Neon Tokyo OS each tab keeps its own: the one left a
+ * second ago stands there again at once, with its rows, its place and its focus, where one set of
+ * rows shared by all three was emptied and fetched anew at every change (critic round 25).
+ */
+@Composable
+private fun rowsOf(tab: String): HomeViewModel = hiltViewModel(key = if (com.lumera.app.os.NeonOs.active) "rows:$tab" else null)
+
+/** Neon Tokyo OS: the focus rests on a tab in the menu; its rows are fetched before OK. */
+internal object OsTabAhead {
+    var rested: ((NavDestination) -> Unit)? = null
 }
 
 /** A tab the CI's OS pass asked for by intent ("nt_tab"), taken by the app's navigation once. */

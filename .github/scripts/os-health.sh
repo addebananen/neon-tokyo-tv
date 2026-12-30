@@ -16,6 +16,7 @@
 set -u
 APK="$1"
 OUT="$2"
+. "$(dirname "$0")/os-clock.sh"
 PKG=${NT_PKG:-com.neontokyo.os}
 # The Google TV app wearing the OS (NeonOs.lite): no NeonGlass GLES and no tide depth (SK3 only)
 LITE=""; [ "$PKG" = com.neontokyo.tv ] && LITE=1
@@ -29,11 +30,8 @@ mkdir -p "$OUT"
 SUMMARY="$OUT/HEALTH-p.md"
 : > "$SUMMARY"
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
-# One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
-# crashed the first ("already registered", the speed critic, round 7)
-# (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
-# and the screen before was then read as the one now)
-ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; }
+# (ui_dump, the look at the screen: os-dump.sh)
+. "$(dirname "$0")/os-dump.sh"
 warn() { echo "::warning::$*"; echo "- WARN: $*" >> "$OUT/health-warnings.txt"; }
 md() { echo "$*" >> "$SUMMARY"; }
 # No key while the system's "isn't responding" dialog is up: the watcher answers it with Wait
@@ -48,7 +46,8 @@ key() { for k in "$@"; do
   adb shell input keyevent "$k"; sleep 0.6; done; }
 pid() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
-wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# (a look at the screen is quick now: the seconds are three to a try, what a try used to take)
+wait_for() { local end=$((SECONDS + $2 * 3)); while :; do screen_has "$1" && return 0; [ "$SECONDS" -ge "$end" ] && return 1; sleep 0.7; done; }
 hlog() { adb logcat -d -s NeonHealth:I 2>/dev/null | tr -d '\r'; }
 resumed() { adb shell dumpsys activity activities 2>/dev/null | grep -m 1 -E 'mResumedActivity|ResumedActivity:' | tr -d '\r'; }
 overlay() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" > /dev/null 2>&1; }
@@ -244,7 +243,7 @@ adb shell wm density 320
 adb shell settings put system font_scale 1.0
 adb logcat -G 16M > /dev/null 2>&1 || true
 adb logcat -c
-anr_watch &
+CLOCK_OFF=1 anr_watch &
 ANR_WATCH=$!
 trap 'kill $ANR_WATCH 2>/dev/null' EXIT
 
@@ -472,6 +471,14 @@ for i in $(seq 1 "$CYCLES"); do
 done
 
 heap_bitmaps
+
+# How fast the remote was answered over the whole soak: from the key to the end of the first frame
+# drawn after it (OsAnswer), and what of it was the press's own work on the main thread
+hlog | grep "answers round$CYCLES:" | sed 's/.*answers round[0-9]*: //' > "$OUT/health-answers.txt"
+if [ -s "$OUT/health-answers.txt" ]; then
+  md "- The remote answered (key to picture, on the emulator's software graphics):"
+  while IFS= read -r l; do md "  - $l"; done < "$OUT/health-answers.txt"
+else warn "the app said nothing of how fast it answered the remote (OsAnswer)"; fi
 
 # (Home's own film is one; a player a page never let go of is one more each round)
 md "- Films played in the soak: $films_played of $CYCLES · decoders the app held behind each round, on Home: $(awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $2 }' "$OUT/health-codecs.txt" 2>/dev/null)"
@@ -1051,4 +1058,5 @@ md ""
 md "First stack of each kind: health-strict.txt. Freezes: health-stalls.txt (Android's own dumps of the first ones, RenderThread included: health-stall-dumps.txt)."
 md "Threads by name per round: health-threads.txt, open files by kind: health-files.txt. The app's own journal: health-journal.txt."
 cat "$SUMMARY"
+clock_told "$OUT/clock.txt"
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

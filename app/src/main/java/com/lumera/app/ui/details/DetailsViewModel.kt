@@ -42,6 +42,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +75,9 @@ internal object OsSpoilers {
         android.util.Log.i("NeonFilm", "spoilers ${if (on) "hidden" else "shown"}")
     }
 }
+
+/** Neon Tokyo OS: how long the page, ready to stand, waits for the rows under its fold to come with it. */
+private const val OS_ROWS_WAIT_MS = 180L
 
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
@@ -178,9 +182,13 @@ class DetailsViewModel @Inject constructor(
 
     /** Reactive watchlist status — emits true/false as the current item's watchlist state changes. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val isInWatchlist: StateFlow<Boolean> = _state
-        .map { it.resolvedId ?: it.meta?.id }
-        .flatMapLatest { id -> if (id != null) dao.isInWatchlistFlow(id) else flowOf(false) }
+    private val inWatchlist = com.lumera.app.os.OsAtOnce(
+        viewModelScope,
+        _state
+            .map { it.resolvedId ?: it.meta?.id }
+            .flatMapLatest { id -> if (id != null) dao.isInWatchlistFlow(id) else flowOf(false) }
+    )
+    val isInWatchlist: StateFlow<Boolean> = inWatchlist.shown
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), false)
 
     private var loadDetailsJob: Job? = null
@@ -513,6 +521,28 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /** What the add-on said of a title with TMDB's own words and pictures laid over it. */
+    private fun overlaid(meta: MetaItem, enrichment: com.lumera.app.data.tmdb.TmdbEnrichment): MetaItem = meta.copy(
+        // Localized title
+        name = enrichment.localizedTitle ?: meta.name,
+        // Localized description
+        description = enrichment.description ?: meta.description,
+        // Better images
+        logo = enrichment.logo ?: meta.logo,
+        background = enrichment.backdrop ?: meta.background,
+        poster = enrichment.poster ?: meta.poster,
+        // Localized genres
+        genres = enrichment.genres.ifEmpty { meta.genres },
+        // Release info
+        releaseInfo = enrichment.releaseInfo ?: meta.releaseInfo,
+        // Rating from TMDB
+        imdbRating = enrichment.rating?.let {
+            String.format(java.util.Locale.US, "%.1f", it)
+        } ?: meta.imdbRating,
+        // Runtime
+        runtime = enrichment.runtimeMinutes?.let { "${it}m" } ?: meta.runtime
+    )
+
     private fun loadTmdbEnrichment(type: String, videoId: String, contentKey: String) {
         tmdbEnrichmentJob?.cancel()
         tmdbEnrichmentJob = viewModelScope.launch(Dispatchers.IO) {
@@ -553,6 +583,23 @@ class DetailsViewModel @Inject constructor(
                 }
 
                 val enrichment = enrichmentDeferred.await()
+                // Neon Tokyo OS: the page stands as soon as what it opens with is in (its name, its
+                // picture, its story). The rows under the fold get a moment to come with it, which
+                // is all they need when the card was rested on, and otherwise come into their places
+                // after: the page waited for the slowest of six answers before (perceived latency)
+                if (com.lumera.app.os.NeonOs.active && enrichment != null) {
+                    kotlinx.coroutines.withTimeoutOrNull(OS_ROWS_WAIT_MS) {
+                        kotlinx.coroutines.joinAll(recommendationsDeferred, trailerDeferred, extrasDeferred)
+                    }
+                    if (!recommendationsDeferred.isCompleted || !trailerDeferred.isCompleted || !extrasDeferred.isCompleted) {
+                        _state.update { now -> if (now.contentKey != contentKey) now else now.copy(
+                            meta = now.meta?.let { overlaid(it, enrichment) },
+                            tmdbLoading = false,
+                            tmdbEnrichment = enrichment,
+                            tmdbSelfId = tmdbId.toIntOrNull()
+                        ) }
+                    }
+                }
                 val recommendations = recommendationsDeferred.await()
                 val trailer = trailerDeferred.await()
                 val extras = extrasDeferred.await()
@@ -567,28 +614,7 @@ class DetailsViewModel @Inject constructor(
 
                 // Apply enrichment — overlay TMDB data onto existing metadata where it adds value
                 val currentMeta = _state.value.meta
-                val enrichedMeta = if (currentMeta != null && enrichment != null) {
-                    currentMeta.copy(
-                        // Localized title
-                        name = enrichment.localizedTitle ?: currentMeta.name,
-                        // Localized description
-                        description = enrichment.description ?: currentMeta.description,
-                        // Better images
-                        logo = enrichment.logo ?: currentMeta.logo,
-                        background = enrichment.backdrop ?: currentMeta.background,
-                        poster = enrichment.poster ?: currentMeta.poster,
-                        // Localized genres
-                        genres = enrichment.genres.ifEmpty { currentMeta.genres },
-                        // Release info
-                        releaseInfo = enrichment.releaseInfo ?: currentMeta.releaseInfo,
-                        // Rating from TMDB
-                        imdbRating = enrichment.rating?.let {
-                            String.format(java.util.Locale.US, "%.1f", it)
-                        } ?: currentMeta.imdbRating,
-                        // Runtime
-                        runtime = enrichment.runtimeMinutes?.let { "${it}m" } ?: currentMeta.runtime
-                    )
-                } else currentMeta
+                val enrichedMeta = if (currentMeta != null && enrichment != null) overlaid(currentMeta, enrichment) else currentMeta
 
                 // (the OS shows the page now: a series with thirty seasons kept it dark until the
                 // last of them had been asked for, one after another; the speed critic, round 19)
@@ -649,7 +675,9 @@ class DetailsViewModel @Inject constructor(
         val itemId = _state.value.resolvedId ?: meta.id
         val isCurrentlyWatched = _state.value.isMovieWatched
 
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        // (shown at the press; the button waited for Trakt's answer before it turned)
+        _state.update { now -> now.copy(isMovieWatched = !isCurrentlyWatched, resumePlaybackId = null) }
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { marking.withLock {
             if (isCurrentlyWatched) {
                 dao.deleteHistoryItem(itemId)
                 traktSyncManager.pushMovieUnwatched(itemId)
@@ -669,11 +697,7 @@ class DetailsViewModel @Inject constructor(
                 dao.upsertHistory(entry)
                 if (traktSyncManager.pushMovieWatched(itemId)) dao.upsertHistory(entry.copy(scrobbled = true))
             }
-            _state.update { now -> now.copy(
-                isMovieWatched = !isCurrentlyWatched,
-                resumePlaybackId = null
-            ) }
-        }
+        } }
     }
 
     /** Neon Tokyo OS: this profile's spoiler choice, read once the page opens. */
@@ -692,7 +716,9 @@ class DetailsViewModel @Inject constructor(
         val currentProgress = _state.value.episodeProgressMap[key]
         val isCurrentlyWatched = currentProgress?.watched ?: false
 
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        // (the tick turns at the press: it came after Trakt had answered)
+        val mine = showMarked(listOf(key), watched = !isCurrentlyWatched)
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { marking.withLock {
             if (isCurrentlyWatched) {
                 // Unmark: remove watched entry from history
                 val playbackId = "$streamId:${episode.season}:${episode.episode}"
@@ -724,9 +750,25 @@ class DetailsViewModel @Inject constructor(
 
             // Refresh the progress map and next-up entry
             val updatedMap = buildEpisodeProgressMap(streamId)
-            _state.update { now -> now.copy(episodeProgressMap = updatedMap) }
+            if (mine == marks) _state.update { now -> now.copy(episodeProgressMap = updatedMap) }
             computeAndStoreNextUp(streamId, meta.name, meta.poster, meta.videos)
+        } }
+    }
+
+    /** One marking at a time, in the order they were pressed (the history, then Trakt). */
+    private val marking = kotlinx.coroutines.sync.Mutex()
+
+    /** Counts the markings, so only the last one's reading of the history is shown. */
+    @Volatile
+    private var marks = 0
+
+    /** Shows the episodes under [keys] ("S1:E3") as [watched] or not, now; returns this marking's number. */
+    private fun showMarked(keys: Collection<String>, watched: Boolean): Int {
+        _state.update { now ->
+            now.copy(episodeProgressMap = if (watched) now.episodeProgressMap + keys.associateWith { EpisodeProgress(progress = 0f, watched = true) }
+                else now.episodeProgressMap - keys.toSet())
         }
+        return ++marks
     }
 
     /**
@@ -760,7 +802,8 @@ class DetailsViewModel @Inject constructor(
         val meta = _state.value.meta ?: return
         val streamId = _state.value.resolvedId ?: meta.id
         val map = _state.value.episodeProgressMap
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        val mine = showMarked(episodes.map { "S${it.season}:E${it.episode}" }, watched)
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { marking.withLock {
             if (!watched) {
                 episodes.forEach { ep ->
                     val playbackId = "$streamId:${ep.season}:${ep.episode}"
@@ -790,10 +833,10 @@ class DetailsViewModel @Inject constructor(
                 }
             }
             val updatedMap = buildEpisodeProgressMap(streamId)
-            _state.update { now -> now.copy(episodeProgressMap = updatedMap) }
+            if (mine == marks) _state.update { now -> now.copy(episodeProgressMap = updatedMap) }
             computeAndStoreNextUp(streamId, meta.name, meta.poster, meta.videos)
             Log.i("NeonFilm", "$what ${if (watched) "watched" else "unwatched"}: ${episodes.size} episodes")
-        }
+        } }
     }
 
     // 1. Open Episodes (Series)
@@ -1181,7 +1224,10 @@ class DetailsViewModel @Inject constructor(
         // meta's own: cleared under that, nothing was; the speed critic, round 19)
         val keptId = _state.value.resolvedId ?: meta.id
 
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        // (gone from the page at the press; it stood there until Trakt had taken every one back)
+        val mine = ++marks
+        _state.update { now -> now.copy(resumePlaybackId = null, isMovieWatched = false, movieLeftMs = null, episodeProgressMap = emptyMap()) }
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { marking.withLock {
             // Collect items to clear
             val historyItems = if (meta.type == "series") {
                 dao.getSeriesEpisodeHistory("$keptId:%")
@@ -1219,13 +1265,13 @@ class DetailsViewModel @Inject constructor(
             val updatedMap = if (meta.type == "series") buildEpisodeProgressMap(keptId) else emptyMap()
 
             // (another title's page may be up by now)
-            _state.update { now -> if ((now.resolvedId ?: now.meta?.id) != keptId) now else now.copy(
+            if (mine == marks) _state.update { now -> if ((now.resolvedId ?: now.meta?.id) != keptId) now else now.copy(
                 resumePlaybackId = null,
                 isMovieWatched = false,
                 movieLeftMs = null,
                 episodeProgressMap = updatedMap
             ) }
-        }
+        } }
     }
 
     // --- Watchlist toggle ---
@@ -1233,20 +1279,25 @@ class DetailsViewModel @Inject constructor(
     fun toggleWatchlist() {
         val meta = _state.value.meta ?: return
         val itemId = _state.value.resolvedId ?: meta.id
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
-            if (dao.isInWatchlist(itemId)) {
-                dao.removeFromWatchlist(itemId)
-                traktSyncManager.pushRemove(itemId, meta.type)
-            } else {
-                val entity = WatchlistEntity(
-                    id = itemId,
-                    type = meta.type,
-                    title = meta.name,
-                    poster = meta.poster,
-                    addedAt = System.currentTimeMillis()
-                )
-                dao.addToWatchlist(entity)
-                traktSyncManager.pushAdd(entity)
+        // (the button turns at the press; the list and Trakt follow behind it, one after another
+        // however fast it is pressed: OsAtOnce)
+        inWatchlist.ask(!isInWatchlist.value) { add ->
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                if (!add) {
+                    dao.removeFromWatchlist(itemId)
+                    traktSyncManager.pushRemove(itemId, meta.type)
+                } else {
+                    val entity = WatchlistEntity(
+                        id = itemId,
+                        type = meta.type,
+                        title = meta.name,
+                        poster = meta.poster,
+                        addedAt = System.currentTimeMillis()
+                    )
+                    dao.addToWatchlist(entity)
+                    traktSyncManager.pushAdd(entity)
+                }
+                true
             }
         }
     }
