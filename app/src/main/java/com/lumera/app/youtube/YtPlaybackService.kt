@@ -39,12 +39,53 @@ class YtPlaybackService : MediaSessionService() {
         return s
     }
 
+    // A media key with nothing playing goes to whoever played last: the TV starts this service in the
+    // foreground for it, and one that doesn't come to the foreground within ten seconds takes the
+    // whole app down with it, Neon Home too (CI run 927: Next after a video that never started).
+    // So the start is answered at once, and let go again if the key played nothing.
+    private val hands = android.os.Handler(android.os.Looper.getMainLooper())
+    private val letGo = Runnable {
+        val player = session?.player
+        val plays = player != null && player.playWhenReady && player.mediaItemCount > 0 &&
+            player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED
+        if (plays) return@Runnable
+        android.util.Log.i("NeonYouTube", "a media key with nothing to play: let go")
+        androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action != Intent.ACTION_MEDIA_BUTTON) return super.onStartCommand(intent, flags, startId)
+        answerStart()
+        super.onStartCommand(intent, flags, startId)
+        hands.removeCallbacks(letGo)
+        hands.postDelayed(letGo, 4_000)
+        // (never started again by itself with no key to answer)
+        return START_NOT_STICKY
+    }
+
+    private fun answerStart() {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        if (nm.getNotificationChannel(KEY_CHANNEL) == null) {
+            nm.createNotificationChannel(android.app.NotificationChannel(KEY_CHANNEL, "YouTube playback", android.app.NotificationManager.IMPORTANCE_LOW))
+        }
+        val note = android.app.Notification.Builder(this, KEY_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("YouTube")
+            .setOngoing(true)
+            .build()
+        runCatching {
+            androidx.core.app.ServiceCompat.startForeground(this, KEY_ID, note, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        }.onFailure { android.util.Log.w("NeonYouTube", "a media key's start was not answered", it) }
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) stopSelf()
     }
 
     override fun onDestroy() {
+        hands.removeCallbacks(letGo)
         session?.release()
         session = null
         super.onDestroy()
@@ -117,5 +158,11 @@ class YtPlaybackService : MediaSessionService() {
             if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonYouTube", "session pause: ${if (isPlaying || playWhenReady) "paused" else "kept paused"}")
             super.pause()
         }
+    }
+
+    private companion object {
+        const val KEY_CHANNEL = "neon_youtube_key"
+        /** (not Media3's own, 1001: its notification takes this one's place once something plays) */
+        const val KEY_ID = 0x5954
     }
 }
