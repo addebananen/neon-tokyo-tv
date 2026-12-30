@@ -1074,7 +1074,8 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
 @Composable
 private fun Pedals() {
     val pedals = pedalsOf(Jam.guitar)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    // (in a little: the first one's ring nearly met the string swinging on the sheet's edge, round 17)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         pedals.forEachIndexed { i, p ->
             val focused = JamPanel.page == JamPage.Main && JamPanel.row == JamRow.Pedals && JamPanel.col == i
             val on = Jam.on(p.on)

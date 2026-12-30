@@ -140,7 +140,7 @@ class JamAllowActivity : ComponentActivity() {
 
     private var askedAt = 0L
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val yes = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         // Android said no by itself, with no question on the screen ("don't ask again" earlier):

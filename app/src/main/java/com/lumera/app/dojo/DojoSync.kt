@@ -352,11 +352,13 @@ private fun Spread(t: DojoSync, accent: Color, modifier: Modifier) {
     Box(modifier.drawBehind {
         val mid = size.width / 2f
         val y = size.height / 2f
-        val span = 250f // ms either side
+        // (ms either side: closer in while all of them fit, the dots merged on the wide scale, round 17)
+        val span = if (t.errs.all { it == null || kotlin.math.abs(it) < 138f }) 150f else 250f
         fun x(ms: Float) = mid + (ms / span).coerceIn(-1f, 1f) * (size.width / 2f - 8.dp.toPx())
         drawRoundRect(Color.White.copy(alpha = 0.05f), cornerRadius = CornerRadius(size.height / 2))
         // 50 ms marks, the click itself in the middle
         for (m in -200..200 step 50) {
+            if (kotlin.math.abs(m) >= span) continue
             val big = m == 0
             drawLine(
                 if (big) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f),
@@ -376,7 +378,7 @@ private fun Spread(t: DojoSync, accent: Color, modifier: Modifier) {
             drawCircle(accent.copy(alpha = 0.3f), 9.dp.toPx(), Offset(x(e), y + dy))
             drawCircle(accent, 5.dp.toPx(), Offset(x(e), y + dy))
         }
-        for ((m, l) in marks) drawText(l, topLeft = Offset(x(m.toFloat()) - l.size.width / 2f, size.height + 6.dp.toPx()))
+        for ((m, l) in marks) if (kotlin.math.abs(m) < span) drawText(l, topLeft = Offset(x(m.toFloat()) - l.size.width / 2f, size.height + 6.dp.toPx()))
     }) {
         Say("early", 12.sp, color = Faint, modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp))
         Say("late", 12.sp, color = Faint, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp))
