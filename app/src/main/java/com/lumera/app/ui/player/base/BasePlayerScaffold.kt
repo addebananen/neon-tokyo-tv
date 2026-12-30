@@ -3392,7 +3392,7 @@ private fun OsPopoverRow(
             .graphicsLayer { val s = 1f + 0.02f * plate; scaleX = s; scaleY = s }
             // (the rounded plate of the OS's other lists, Picture & sound and the menus, not a
             // pill of its own, critic film round 9)
-            .background(Color.White.copy(alpha = 0.96f * plate), RoundedCornerShape(12.dp))
+            .background(Color(0xFFF4FBFF).copy(alpha = plate), RoundedCornerShape(12.dp))
             .onKeyEvent { e ->
                 if (e.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
                     (e.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER)
