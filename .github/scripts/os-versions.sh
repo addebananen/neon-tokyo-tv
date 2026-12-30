@@ -126,13 +126,27 @@ SQL "INSERT INTO watch_history (id, title, position, duration, lastWatched, type
 
 # 2. Back, with the remote: Settings › System › Earlier versions, OK, OK
 say "== 2. back with the remote"
-key() { adb shell input keyevent "$1"; sleep "${2:-3}"; }
+# (the emulator links Settings' shaders in software for longer than Android waits, run 928: its "isn't
+# responding" stood over the list and took the keys; answered with Wait, as someone at the TV would)
+calm() {
+  local b
+  for _ in 1 2 3 4 5 6; do
+    adb shell dumpsys window windows 2>/dev/null | grep -q "Application Not Responding" || return 0
+    adb shell uiautomator dump /sdcard/anr.xml > /dev/null 2>&1
+    b=$(adb shell cat /sdcard/anr.xml 2>/dev/null | grep -o 'text="Wait"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | head -n 1)
+    [ -n "$b" ] && { set -- $(echo "$b" | sed 's/\]\[/ /; s/[][]//g; s/,/ /g'); adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); echo "answered Wait"; }
+    sleep 6
+  done
+}
+key() { calm; adb shell input keyevent "$1"; sleep "${2:-3}"; }
 page() { # the page open with version $1 in focus
   local n; n=$(count OsSettings "in focus version:$1")
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel "settings:versions" > /dev/null 2>&1
   until_log OsSettings "in focus version:" "$n" 60 || true
+  calm
   until_log OsVersions "list: " "${2:-0}" 40 || fail "the list of versions was never read"
-  sleep 4
+  sleep 4; calm
+  until_log OsSettings "in focus version:" "$n" 30 || true
 }
 adb logcat -c 2>/dev/null
 # (Android brings Home back itself after the update; asked for within the second, it reads as Home pressed twice)

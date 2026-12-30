@@ -11,8 +11,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** How the box is connected: by cable, Wi-Fi, something else, or not at all. */
 internal enum class BoxLink { None, Wifi, Cable, Other }
@@ -49,13 +54,24 @@ internal fun linkOf(context: Context): LinkNow {
 internal fun rememberLink(): LinkNow {
     val context = LocalContext.current
     var now by remember { mutableStateOf(linkOf(context)) }
+    val scope = rememberCoroutineScope()
     DisposableEffect(Unit) {
         // (through the app, not the screen: see rememberNetLink)
         val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java)
+        // (asked of the system off the main thread, the newest word alone: Wi-Fi tells of every change
+        // in its strength, and Android took 5 s to answer one of them in run 928, buttons waiting)
+        var asking: Job? = null
+        fun look() {
+            asking?.cancel()
+            asking = scope.launch {
+                val told = withContext(Dispatchers.IO) { linkOf(context) }
+                now = told
+            }
+        }
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { now = linkOf(context) }
-            override fun onLost(network: Network) { now = linkOf(context) }
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { now = linkOf(context) }
+            override fun onAvailable(network: Network) = look()
+            override fun onLost(network: Network) = look()
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = look()
         }
         val on = runCatching { cm?.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper())) }.isSuccess && cm != null
         onDispose { if (on) runCatching { cm?.unregisterNetworkCallback(callback) } }
