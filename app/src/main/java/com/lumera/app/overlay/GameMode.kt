@@ -113,7 +113,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
      */
     private fun addPlayed(pkg: String, ms: Long) {
         OsGames.addPlay(context, pkg, ms)
-        com.lumera.app.os.RetroLibrary.lastIn(context, pkg)?.let { OsGames.addPlay(context, OsGames.classicKey(it.path), ms) }
+        com.lumera.app.os.RetroLibrary.timed(context, pkg)?.let { OsGames.addPlay(context, OsGames.classicKey(it.path), ms) }
     }
 
     fun release() {

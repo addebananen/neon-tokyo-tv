@@ -21,6 +21,8 @@ import java.util.zip.ZipInputStream
  */
 object RetroCores {
     private const val TAG = "RetroCores"
+    /** Which players fetched have the one before them kept beside them. */
+    private const val PREFS = "neon_os_cores"
 
     /** A player being fetched: for which console, how far ([done] of [total] bytes, total 0 when not known). */
     data class Getting(val console: String, val done: Long, val total: Long) {
@@ -74,10 +76,28 @@ object RetroCores {
         val out = RootShell.run(RetroCoreList.installScript(pkg, dir, so.absolutePath, file), 20_000)
         so.delete()
         val ok = out?.contains("installed") == true
-        Log.i(TAG, "fetched $core for $console ($abi) installed=$ok")
+        val kept = out?.contains("kept") == true
+        Log.i(TAG, "fetched $core for $console ($abi) installed=$ok" + if (kept) ", the one before it kept" else "")
+        if (ok && kept) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, true).apply()
         if (!ok) { tried -= key; return null }
         RetroLibrary.forgetCores(pkg)
         return "$dir/$file"
+    }
+
+    /** Whether the player before the newest one fetched for [console] is still there, to go back to. */
+    fun hasBefore(context: Context, console: String, pkg: String): Boolean {
+        val core = RetroCoreList.forConsole(console) ?: return false
+        return OsGames.demo || context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("$pkg/${RetroCoreList.fileName(core)}", false)
+    }
+
+    /** The player before the newest back in its place for [console], the two changing places; whether it was. Never on the main thread. */
+    fun back(console: String, pkg: String): Boolean {
+        val core = RetroCoreList.forConsole(console) ?: return false
+        if (OsGames.demo) return true
+        val out = synchronized(lock) { RootShell.run(RetroCoreList.backScript(RetroCoreList.ownFolder(pkg), RetroCoreList.fileName(core)), 8_000) }
+        val ok = out?.trim()?.endsWith("back") == true
+        Log.i(TAG, "the player before for $console: back=$ok")
+        return ok
     }
 
     private fun installedPath(pkg: String, dir: String, file: String): String? =

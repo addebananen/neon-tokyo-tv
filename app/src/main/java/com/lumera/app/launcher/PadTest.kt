@@ -78,6 +78,24 @@ private val TESTED = listOf(
     KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_START
 )
 
+/**
+ * The test has the controller's own button (PS, Xbox, the 8BitDo's heart) while it is up: the keys'
+ * filter hands it here instead of going Home, so it can be tested like the rest (function critic 13
+ * found it leaving the test). Held, it still goes Home.
+ */
+internal object PadTestGuide {
+    @Volatile var open = false
+        internal set
+    /** Down or up, as the filter saw it (the screen listens). */
+    internal var down by mutableStateOf(false)
+    internal var seen by mutableStateOf(false)
+
+    fun key(isDown: Boolean) {
+        down = isDown
+        if (isDown) seen = true
+    }
+}
+
 private val Lit = Color(0xFF39C6FF)
 private val LitCore = Color(0xFFDDF6FF)
 private val Idle = Color.White.copy(alpha = 0.14f)
@@ -113,6 +131,13 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
     var holdJob by remember { mutableStateOf<Job?>(null) }
     var barColour by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
+
+    DisposableEffect(Unit) {
+        PadTestGuide.seen = false
+        PadTestGuide.down = false
+        PadTestGuide.open = true
+        onDispose { PadTestGuide.open = false }
+    }
 
     // The CI's picture: a DualSense mid-test (Cross and R1 held, R2 most of the way, the left stick
     // pushed up and right, the D-pad up), as no controller is there
@@ -298,7 +323,7 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                 val measurer = rememberTextMeasurer()
                 // (sized to leave room for the words under it on a 540-high screen: run 162 pushed them off)
                 Canvas(Modifier.width(540.dp).height(300.dp)) {
-                    drawPad(axes, down, seen, ps, nintendo, hold.value, measurer, restL, restR, restSeen)
+                    drawPad(axes, down, seen, ps, nintendo, hold.value, measurer, PadTestGuide.down, PadTestGuide.seen)
                 }
                 Spacer(Modifier.height(10.dp))
                 // Each stick says how it rests under itself; a drift is told in full here too
@@ -314,11 +339,23 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = if (drift != null) Color(0xFFFFB86B) else Color.White.copy(alpha = 0.72f))
                 )
                 Spacer(Modifier.weight(1f))
-                val done = TESTED.count { seen[it] == true }
-                BasicText(
-                    if (done == TESTED.size) "Every button works" else "$done of ${TESTED.size} buttons tested",
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = if (done == TESTED.size) OsChosen else Color.White.copy(alpha = 0.8f))
-                )
+                // (the home button counted once it has been felt: a pad whose own never reaches
+                // Android, a wired one's, isn't left at "16 of 17" for ever)
+                val done = TESTED.count { seen[it] == true } + (if (PadTestGuide.seen) 1 else 0)
+                val all = TESTED.size + (if (PadTestGuide.seen) 1 else 0)
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(
+                        if (done == all) "Every button works" else "$done of $all buttons tested",
+                        style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = if (done == all) OsChosen else Color.White.copy(alpha = 0.8f))
+                    )
+                    // What the drawing's three looks mean (games visual critic 9: no key for tested
+                    // and untested)
+                    if (done < all) {
+                        KeyDot(Lit, LitCore, "Pressed")
+                        KeyDot(SeenFill, Lit.copy(alpha = 0.9f), "Tested")
+                        KeyDot(Idle, Edge, "Not yet")
+                    }
+                }
                 // (room under it for the keys at the foot)
                 Spacer(Modifier.height(30.dp))
             }
@@ -334,6 +371,20 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                 SheetHint(if (ps) "Hold Circle" else "Hold B", "Close")
             }
         }
+    }
+}
+
+/** One look of the drawing's buttons and what it means. */
+@Composable
+private fun KeyDot(fill: Color, edge: Color, words: String) {
+    androidx.compose.foundation.layout.Row(Modifier.padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(11.dp)) {
+            val line = 1.2.dp.toPx()
+            drawCircle(fill, size.minDimension / 2f)
+            drawCircle(edge, size.minDimension / 2f - line / 2f, style = Stroke(line))
+        }
+        Spacer(Modifier.width(7.dp))
+        BasicText(words, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)))
     }
 }
 
@@ -366,9 +417,8 @@ private fun DrawScope.drawPad(
     nintendo: Boolean,
     hold: Float,
     measurer: androidx.compose.ui.text.TextMeasurer,
-    restL: Offset,
-    restR: Offset,
-    restSeen: Boolean
+    guideDown: Boolean,
+    guideSeen: Boolean
 ) {
     val u = size.width / 720f
     fun p(x: Float, y: Float) = Offset(x * u, y * u)
@@ -382,7 +432,8 @@ private fun DrawScope.drawPad(
 
     // The body: the middle and two grips in one outline
     // (deep enough that the sticks sit on it, not on its lower edge)
-    val body = Path().apply { addRoundRect(RoundRect(r(130f, 52f, 590f, 306f), CornerRadius(70f * u))) }
+    // (its top a clear step under the shoulder buttons: L1 and R1 sat on its edge; visual critic 9)
+    val body = Path().apply { addRoundRect(RoundRect(r(130f, 55f, 590f, 306f), CornerRadius(70f * u))) }
     val gripL = Path().apply { addRoundRect(RoundRect(r(78f, 112f, 262f, 376f), CornerRadius(92f * u, 112f * u))) }
     val gripR = Path().apply { addRoundRect(RoundRect(r(458f, 112f, 642f, 376f), CornerRadius(92f * u, 112f * u))) }
     val both = Path().apply { op(body, gripL, PathOperation.Union) }
@@ -406,8 +457,8 @@ private fun DrawScope.drawPad(
         // (a size the room can read: round 39 measured the trigger and shoulder names at 7-8 px)
         label(name, rect.center, 16f, Color.White.copy(alpha = 0.9f))
     }
-    trigger(KeyEvent.KEYCODE_BUTTON_L2, a.l2, r(160f, 4f, 252f, 28f), if (nintendo) "ZL" else if (ps) "L2" else "LT")
-    trigger(KeyEvent.KEYCODE_BUTTON_R2, a.r2, r(468f, 4f, 560f, 28f), if (nintendo) "ZR" else if (ps) "R2" else "RT")
+    trigger(KeyEvent.KEYCODE_BUTTON_L2, a.l2, r(160f, 0f, 252f, 22f), if (nintendo) "ZL" else if (ps) "L2" else "LT")
+    trigger(KeyEvent.KEYCODE_BUTTON_R2, a.r2, r(468f, 0f, 560f, 22f), if (nintendo) "ZR" else if (ps) "R2" else "RT")
     // Shoulders
     fun shoulder(code: Int, rect: Rect, name: String) {
         val cr = CornerRadius(8f * u)
@@ -416,8 +467,8 @@ private fun DrawScope.drawPad(
         drawRoundRect(edgeOf(code), rect.topLeft, rect.size, cr, style = Stroke(1.2f * u))
         label(name, rect.center, 14f, Color.White.copy(alpha = 0.88f))
     }
-    shoulder(KeyEvent.KEYCODE_BUTTON_L1, r(150f, 34f, 262f, 52f), if (nintendo) "L" else if (ps) "L1" else "LB")
-    shoulder(KeyEvent.KEYCODE_BUTTON_R1, r(458f, 34f, 570f, 52f), if (nintendo) "R" else if (ps) "R1" else "RB")
+    shoulder(KeyEvent.KEYCODE_BUTTON_L1, r(150f, 27f, 262f, 47f), if (nintendo) "L" else if (ps) "L1" else "LB")
+    shoulder(KeyEvent.KEYCODE_BUTTON_R1, r(458f, 27f, 570f, 47f), if (nintendo) "R" else if (ps) "R1" else "RB")
 
     // The D-pad: four arms, lit by keys or the hat
     val dc = p(205f, 160f)
@@ -492,8 +543,10 @@ private fun DrawScope.drawPad(
     }
     small(KeyEvent.KEYCODE_BUTTON_SELECT, p(300f, 100f))
     small(KeyEvent.KEYCODE_BUTTON_START, p(420f, 100f))
-    drawCircle(Idle, 11f * u, p(360f, 172f))
-    drawCircle(Edge.copy(alpha = 0.2f), 11f * u, p(360f, 172f), style = Stroke(1f * u))
+    // (the home button lights as the others do while the test is up: [PadTestGuide])
+    if (guideDown) drawCircle(Lit.copy(alpha = 0.3f), 18f * u, p(360f, 172f))
+    drawCircle(if (guideDown) Lit else if (guideSeen) SeenFill else Idle, 11f * u, p(360f, 172f))
+    drawCircle(if (guideDown) LitCore else if (guideSeen) Lit.copy(alpha = 0.9f) else Edge.copy(alpha = 0.3f), 11f * u, p(360f, 172f), style = Stroke(1.2f * u))
 
     // The sticks: a ring, the cap where it is now, a line from the centre while it is pushed
     fun stick(code: Int, at: Offset, x: Float, y: Float) {

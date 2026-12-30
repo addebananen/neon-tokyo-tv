@@ -889,6 +889,11 @@ key BACK; sleep 3
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padpair 1 > /dev/null 2>&1
 for _ in $(seq 1 30); do adb logcat -d -s PadPair:I | grep -q "open" && break; sleep 0.5; done
+# (round 60: the ask came while Home was still taking the controller test's Back, and was lost: once more)
+if ! adb logcat -d -s PadPair:I | grep -q "open"; then
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padpair 1 > /dev/null 2>&1
+  for _ in $(seq 1 30); do adb logcat -d -s PadPair:I | grep -q "open" && break; sleep 0.5; done
+fi
 adb logcat -d -s PadPair:I | grep -q "open" || echo "::warning::the pairing sheet never opened"
 # (until the first chip has the focus, at most 20 s: the slow emulator gives the sheet's window
 # the focus late, and a Right before that only lands on the first chip)
@@ -1324,6 +1329,14 @@ adb logcat -d | grep -E "HomeCaptures|MediaProvider" | tail -12 || true
 key DPAD_CENTER; sleep 3
 cc_shot games-capture-full
 key BACK; sleep 3
+# Up shows the code that sends it to a phone, Up again puts it away
+codes0=$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")
+key DPAD_UP
+for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")" -gt "$codes0" ] && break; sleep 0.5; done
+[ "$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")" -gt "$codes0" ] || echo "::warning::Up never showed the code that sends a capture to a phone ($(adb logcat -d -s HomeCaptures:I | tail -n 1))"
+sleep 4
+cc_shot games-capture-send
+key DPAD_UP; sleep 2
 # Down asks before the capture goes; Back keeps it and leaves the viewer open
 # (round 53: the ask never showed in the shot: wait for the viewer's word, once more at most)
 asks0=$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")

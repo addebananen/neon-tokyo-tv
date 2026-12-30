@@ -103,4 +103,12 @@ class RetroCommandTest {
         assertTrue("savestate_auto_index = \"false\"" in lines)
         assertTrue("savestate_max_keep = \"0\"" in lines)
     }
+
+    @Test
+    fun aGamesNameKeepsItsOwnCommas() {
+        assertEquals(
+            "Legend of Zelda, The - A Link to the Past (USA)",
+            RetroCommand.parse("GET_STATUS PLAYING super_nes,Legend of Zelda, The - A Link to the Past (USA),crc32=777aac2f")?.game
+        )
+    }
 }

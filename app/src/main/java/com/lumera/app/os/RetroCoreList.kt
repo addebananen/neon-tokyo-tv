@@ -73,19 +73,34 @@ object RetroCoreList {
     /**
      * The shell script that puts [src] (the unzipped core, in the OS's cache) into [dir] in
      * RetroArch [pkg]'s data as [file], RetroArch's own and labelled as its data is, so RetroArch
-     * may load it. Ends by saying "installed".
+     * may load it. The one it takes the place of is kept beside it ([keptName]), when it is another
+     * build: libretro's newest is a nightly one, and may be worse. Ends by saying "installed", and
+     * "kept" before it where there was one to keep.
      */
     fun installScript(pkg: String, dir: String, src: String, file: String): String {
         val data = quote("/data/data/$pkg")
         val d = quote(dir)
         val to = quote("$dir/$file")
+        val kept = quote("$dir/${keptName(file)}")
         return buildString {
             append("u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); ")
             append("[ -d $d ] || { mkdir -p $d && chown \$u:\$u $d && chmod 700 $d; chcon \"\$c\" $d 2>/dev/null; }; ")
+            // (the same build fetched again is no reason to forget the one before it)
+            append("if [ -f $to ] && ! cmp -s ${quote(src)} $to; then cp -p $to $kept && chown \$u:\$u $kept && echo kept; fi; ")
             append("cp ${quote(src)} $to.neon && mv $to.neon $to && chown \$u:\$u $to && chmod 600 $to && ")
             // (always a word at the end: a failed step must never read as root refused, [RootShell])
             append("{ chcon \"\$c\" $to 2>/dev/null || restorecon $to 2>/dev/null; true; } && echo installed || echo failed")
         }
+    }
+
+    /** The player before [file]'s newest, beside it: a name no list of cores takes for one. */
+    fun keptName(file: String) = "before-$file.kept"
+
+    /** The shell script that puts the player kept beside [file] in [dir] back in its place, the two changing places. Says "back". */
+    fun backScript(dir: String, file: String): String {
+        val now = quote("$dir/$file")
+        val kept = quote("$dir/${keptName(file)}")
+        return "if [ -f $kept ]; then mv $now $now.neon; mv $kept $now && { mv $now.neon $kept; echo back; } || { mv $now.neon $now; echo no; }; else echo no; fi"
     }
 
     /** [s] in single quotes for the shell. */

@@ -413,6 +413,7 @@ object RetroLibrary {
     }
 
     private fun againKey(pkg: String, console: String) = "core_again_${pkg}_$console"
+    private fun beforeKey(pkg: String, console: String) = "core_before_${pkg}_$console"
 
     /**
      * The player RetroArch [w] has for [console]: in its own cores folder (what its menu fetched),
@@ -460,12 +461,68 @@ object RetroLibrary {
      */
     fun playerAgain(context: Context, game: Game): Boolean {
         if (ownEngine(game.console.short) != null) return false
+        val was = places.firstOrNull { it.pkg == game.pkg }?.let { coreFor(context, game, it) }
         val path = RetroCores.fetch(context, game.console.short, game.pkg, force = true)
         val ok = path != null
-        if (path != null) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(againKey(game.pkg, game.console.short), path).apply()
+        if (path != null) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+            putString(againKey(game.pkg, game.console.short), path)
+            // (what it played in before, to go back to: RetroArch's own player where that was it,
+            // else the build kept beside the new one)
+            if (was != null && was != path) putString(beforeKey(game.pkg, game.console.short), was)
+            else if (RetroCores.hasBefore(context, game.console.short, game.pkg)) remove(beforeKey(game.pkg, game.console.short))
+        }.apply()
         forgetCores(game.pkg)
         Log.i(TAG, "player for ${game.console.short} fetched again: $ok")
         return ok
+    }
+
+    /** Whether [game]'s console has the player it had before the newest fetched, to go back to. */
+    fun hasPlayerBefore(context: Context, game: Game): Boolean =
+        ownEngine(game.console.short) == null && (RetroCores.hasBefore(context, game.console.short, game.pkg) ||
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(beforeKey(game.pkg, game.console.short)))
+
+    /**
+     * [game]'s player as it was before the newest was fetched, the two changing places: libretro's
+     * newest is a nightly build, and one that broke a console had no way back (function critic 13).
+     * Whether it was. Never on the main thread.
+     */
+    fun playerBefore(context: Context, game: Game): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val before = prefs.getString(beforeKey(game.pkg, game.console.short), null)
+        val ok = if (before != null) {
+            val latest = prefs.getString(againKey(game.pkg, game.console.short), null)
+            prefs.edit().putString(againKey(game.pkg, game.console.short), before)
+                .apply { if (latest != null) putString(beforeKey(game.pkg, game.console.short), latest) else remove(beforeKey(game.pkg, game.console.short)) }
+                .apply()
+            true
+        } else RetroCores.back(game.console.short, game.pkg)
+        forgetCores(game.pkg)
+        Log.i(TAG, "player for ${game.console.short} as it was before: $ok")
+        return ok
+    }
+
+    /**
+     * [game] from its beginning: the moment it was left at is taken off first (its slots and its
+     * own battery save stay), then it starts. Where the box can't take it off, the game starts
+     * there and is started over at once.
+     */
+    fun playFromStart(context: Context, game: Game) {
+        val app = context.applicationContext
+        kotlin.concurrent.thread(name = "retro-from-start") {
+            val clean = RetroSaves.forget(app, game, listOf(RetroSaveFiles.AUTO), stop = true)
+            Log.i(TAG, "play ${game.name} from its beginning (${if (clean) "where it was left is gone" else "started over once it runs"})")
+            play(app, game)
+            if (clean) return@thread
+            repeat(50) {
+                Thread.sleep(500L)
+                val s = RetroCommand.status() ?: return@repeat
+                if (s.game != null && !s.paused) {
+                    Thread.sleep(500L)
+                    RetroCommand.send("RESET")
+                    return@thread
+                }
+            }
+        }
     }
 
     private fun has(context: Context, pkg: String): Boolean =
@@ -807,7 +864,24 @@ object RetroLibrary {
      * The name of the classic game playing in [pkg] (RetroArch), when it was started from Home:
      * the game bar says it, and captures and clips are kept under it, as a console's would be.
      */
-    fun playingIn(pkg: String): String? = started?.takeIf { it.first == pkg }?.second
+    fun playingIn(pkg: String): String? = inside?.takeIf { it.first == pkg }?.let { it.second?.name } ?: started?.takeIf { it.first == pkg && inside?.first != pkg }?.second
+
+    /**
+     * The game RetroArch itself said it plays, where it isn't the one started from Home (another
+     * opened in RetroArch's own menu): the library's, or null in the pair for one it doesn't have.
+     * Its saves, its name and its play time are its own then, never the other's (function critic 13).
+     */
+    @Volatile private var inside: Pair<String, Game?>? = null
+
+    /** RetroArch [pkg] says it plays the game called [said] (its file's name): what the library has for it. */
+    fun found(pkg: String, said: String): Game? =
+        (now.games + now.recent).firstOrNull { RetroSaveFiles.base(it.path).equals(said, ignoreCase = true) }
+
+    /** From now on [pkg] plays [game] (null: one the library doesn't have), until the next start from Home. */
+    fun turnedTo(pkg: String, game: Game?) { inside = pkg to game }
+
+    /** The classic game [pkg]'s play time is added to: the one it plays now, as far as the box knows. */
+    fun timed(context: Context, pkg: String): Game? = inside?.let { if (it.first == pkg) return it.second else null } ?: lastIn(context, pkg)
 
     /** [inPkg]: the app it plays in, where that is not RetroArch (a console's own emulator). */
     /** The classic game last started from Home itself (see [playing]). */
@@ -825,13 +899,14 @@ object RetroLibrary {
     }
 
     /** The classic game playing in [pkg] (started from Home, nothing else started there since), or null. */
-    fun playing(pkg: String): Game? = startedGame?.takeIf { started?.first == pkg }
+    fun playing(pkg: String): Game? = inside?.let { if (it.first == pkg) return it.second else null } ?: startedGame?.takeIf { started?.first == pkg }
 
     /**
      * As [playing], and after the OS app itself started again (the game still in RetroArch): the
      * game started last in [pkg] from Home, within the last few hours, where the library has it.
      */
     fun playing(context: Context, pkg: String): Game? = playing(pkg) ?: run {
+        if (inside?.first == pkg) return@run null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString("retro_last_pkg", null) != pkg) return@run null
         if (System.currentTimeMillis() - prefs.getLong("retro_last_at", 0L) > 8 * 3_600_000L) return@run null
@@ -843,6 +918,7 @@ object RetroLibrary {
 
     private fun remember(context: Context, game: Game, inPkg: String = game.pkg) {
         startedGame = game
+        inside = null
         started = (if (game.pkg == DEMO_PKG) OsGames.DEMO_GAME else inPkg) to game.name
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("retro_last", game.path)

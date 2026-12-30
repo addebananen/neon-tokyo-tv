@@ -491,6 +491,27 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     if (pinned != null) Box(Modifier.align(Alignment.TopStart).padding(start = Side, end = Side, top = 6.dp)) {
                         GroupHead(pinned.key, pinned.value.count { !(it.pc?.isFrontEnd ?: false) }, pinned.value.first(), pinned.value.mapNotNull { g -> g.pc?.takeIf { it.isFrontEnd }?.let { g.title } })
                     }
+                    // The next group's name under the covers, where the grid has it, drawn over the
+                    // foot's melt: it says there is more below without a cut cover saying it
+                    // (visual critic 9: nothing told that a shelf went on)
+                    val clearOfKeys = with(androidx.compose.ui.platform.LocalDensity.current) { 70.dp.toPx() }
+                    val meltTop = with(androidx.compose.ui.platform.LocalDensity.current) { (FootMelt - 4.dp).toPx() }
+                    val nextHead by remember(grid) {
+                        derivedStateOf {
+                            val info = grid.layoutInfo
+                            info.visibleItemsInfo.firstOrNull { i ->
+                                val foot = i.offset.y + i.size.height
+                                (i.key as? String)?.startsWith("head:") == true && foot > info.viewportEndOffset - meltTop && foot <= info.viewportEndOffset - clearOfKeys
+                            }?.let { (it.key as String).removePrefix("head:") to (it.offset.y - info.viewportStartOffset) }
+                        }
+                    }
+                    nextHead?.let { (name, y) ->
+                        groups[name]?.let { list ->
+                            Box(Modifier.align(Alignment.TopStart).padding(start = Side, end = Side).graphicsLayer { translationY = y.toFloat(); alpha = 0.62f }) {
+                                GroupHead(name, list.count { !(it.pc?.isFrontEnd ?: false) }, list.first(), list.mapNotNull { g -> g.pc?.takeIf { it.isFrontEnd }?.let { g.title } })
+                            }
+                        }
+                    }
                     // What the keys do: at the foot left, as on every sheet (round 42: they stood on
                     // the game's picture, up by the shelves)
                     Row(
@@ -1224,6 +1245,23 @@ private fun coloursOf(art: ImageBitmap, frame: Float = CoverShape): ImageBitmap 
     val cutH = minOf(whole.height, (whole.width / frame).toInt()).coerceAtLeast(1)
     val middle = android.graphics.Bitmap.createBitmap(whole, (whole.width - cutW) / 2, (whole.height - cutH) / 2, cutW, cutH)
     var b = android.graphics.Bitmap.createScaledBitmap(middle, w, h, true)
+    // (the colours over the box stand under it too, a little darker: the foot's own were Super
+    // Mario World's black and red spine, which read as a cover sinking into red; visual critic 9)
+    val field = b.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+    for (x in 0 until w) {
+        for (y in h / 2 until h) {
+            val c = field.getPixel(x, h - 1 - y)
+            field.setPixel(
+                x, y,
+                android.graphics.Color.rgb(
+                    (android.graphics.Color.red(c) * 0.8f).toInt(),
+                    (android.graphics.Color.green(c) * 0.8f).toInt(),
+                    (android.graphics.Color.blue(c) * 0.8f).toInt()
+                )
+            )
+        }
+    }
+    b = field
     while (w < 48) {
         w *= 2; h *= 2
         b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)

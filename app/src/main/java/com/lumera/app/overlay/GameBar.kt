@@ -468,7 +468,7 @@ internal class GameBar(private val context: Context, private val actions: Action
             val slot = menuSlots().getOrNull(f.index) ?: return
             when (slotsFor.value) {
                 SlotsFor.Save -> {
-                    // (a slot that holds a save asks once before it is saved over)
+                    // (a slot that holds a save, or may, asks once before it is saved over)
                     if (!slot.empty && asked.value != "slot:${slot.slot}") { asked.value = "slot:${slot.slot}"; return }
                     saveInto(slot.slot)
                 }
@@ -762,18 +762,28 @@ internal class GameBar(private val context: Context, private val actions: Action
     private fun readSlots(then: () -> Unit = {}) {
         val game = classic.value
         if (game == null) {
-            // (a game the menu doesn't know by its file: the four slots, their pictures unknown)
-            slots.value = com.lumera.app.os.RetroSaveFiles.SLOTS.map { RetroSaves.Slot(it, 0L, null) }
+            // (a game the menu doesn't know by its file: the four slots, what they hold not known)
+            slots.value = RetroSaves.unknown()
             then()
             return
         }
         kotlin.concurrent.thread(name = "retro-saves") {
-            val read = runCatching { RetroSaves.read(context, game) }.getOrDefault(emptyList())
+            // (what each slot holds and since when first, in one light look; the pictures, some
+            // megabytes through root, come into them a moment later)
+            val quick = runCatching { RetroSaves.stamps(context, game) }.getOrNull()
+            if (quick != null) main.post {
+                if (!isOpen || classic.value != game) return@post
+                // (put away again meanwhile, by B: the focus stays on the cards)
+                slots.value = quick.map { q -> slots.value.firstOrNull { it.slot == q.slot && it.at == q.at }?.takeIf { it.picture != null } ?: q }
+                if (slotsFor.value != null) then()
+            }
+            val read = runCatching { RetroSaves.read(context, game) }.getOrNull()
             main.post {
-                if (!isOpen) return@post
-                slots.value = read.ifEmpty { com.lumera.app.os.RetroSaveFiles.SLOTS.map { RetroSaves.Slot(it, 0L, null) } }
-                then()
-                android.util.Log.i("GameBar", "slots shown: ${read.count { !it.empty && it.slot >= 0 }} saved")
+                if (!isOpen || classic.value != game) return@post
+                slots.value = read ?: quick ?: RetroSaves.unknown()
+                // (the focus set once, with the first look: never moved under the player's thumb)
+                if (quick == null && slotsFor.value != null) then()
+                android.util.Log.i("GameBar", "slots shown: " + if (read == null && quick == null) "not known" else "${menuSlots().count { !it.empty }} saved")
             }
         }
     }
@@ -850,7 +860,7 @@ internal class GameBar(private val context: Context, private val actions: Action
         // (L2 with no quick save, or a slot not known to hold one: asked of the box first, as
         // RetroArch's own "no save" word is hidden with its widgets, and the menu just went;
         // function critic 8)
-        if (game != null && !OsGames.demo && slots.value.none { it.slot == slot && !it.empty }) {
+        if (game != null && !OsGames.demo && slots.value.none { it.slot == slot && it.known && !it.empty }) {
             close()
             retroLane.execute {
                 val at = runCatching { RetroSaves.savedAt(context, game, slot) }.getOrNull()
@@ -892,12 +902,22 @@ internal class GameBar(private val context: Context, private val actions: Action
                     pausedByBar = true
                     retroLane.execute { com.lumera.app.os.RetroCommand.send("PAUSE_TOGGLE") }
                 }
-                // (RetroArch plays another game than the one started last from Home: its saves
-                // aren't that game's, so the slots go unknown)
+                // (RetroArch plays another game than the one started last from Home: the menu turns
+                // to that one, its name, its saves and its play time; one the library doesn't
+                // have leaves the slots unknown)
                 val c = classic.value
-                if (c != null && status.game != null && !sameGame(c, status.game)) {
-                    android.util.Log.i("GameBar", "RetroArch plays ${status.game}, not ${c.name}")
-                    classic.value = null
+                val said = status.game
+                if (said != null) {
+                    val named = c != null && com.lumera.app.os.RetroSaveFiles.base(c.path).equals(said, ignoreCase = true)
+                    val real = if (named) c else RetroLibrary.found(pkg, said)
+                    if (!named && (real != null || (c != null && !sameGame(c, said)))) {
+                        android.util.Log.i("GameBar", "RetroArch plays $said, not ${c?.name ?: "a game from Home"}")
+                        RetroLibrary.turnedTo(pkg, real)
+                        classic.value = real
+                        shown.value?.let { s ->
+                            shown.value = Shown(s.pkg, real?.name ?: said, real?.let { RetroLibrary.cachedArt(it) }, s.playstation, s.since, real?.console?.color?.toArgb() ?: s.colour, s.nintendo)
+                        }
+                    }
                 }
                 retro.value = RetroRow(paused = true)
             }
@@ -1200,9 +1220,7 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
         ) {
             GameMark(m)
             Spacer(Modifier.width(18.dp))
-            // (the volume joins the header while it is turned: the name gives it room; games
-            // critic round 2)
-            Column(Modifier.widthIn(max = if (m.volume != null) 360.dp else 460.dp)) {
+            Column(Modifier.widthIn(max = 440.dp)) {
                 BasicText(
                     // (and why, when it came down by itself: "CONTROLLER DISCONNECTED · PAUSED")
                     (GameBar.reason?.let { "${it.uppercase()} · " } ?: "") + if (m.retro?.paused == true || m.held) "PAUSED" else "IN GAME",
@@ -1213,11 +1231,12 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                 Spacer(Modifier.height(3.dp))
                 BasicText(facts(m), style = style(13f, 0.66f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            // (the volume and the pads share what the name and the clock leave: the clock is
-            // measured first and never cut, games critic round 3 read "18:5" as the volume came in)
+            // (the pads take what the name and the clock leave: the clock is measured first and
+            // never cut, games critic round 3 read "18:5"; the volume stands at the foot by its own
+            // keys now, so nothing up here moves or is cut as it turns: whole-OS round 60)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                m.volume?.let { VolumeChip(it, m.shown.playstation || m.shown.nintendo); Spacer(Modifier.width(22.dp)) }
-                m.pads.take(3).forEach { pad -> PadChip(pad, ::textOf); Spacer(Modifier.width(16.dp)) }
+                // (three pads leave no room for "charging" in words: the green cell says it there)
+                m.pads.take(3).forEach { pad -> PadChip(pad, ::textOf, words = m.pads.size < 3); Spacer(Modifier.width(16.dp)) }
             }
             Spacer(Modifier.width(6.dp))
             // (figures of one width: the pads beside it moved as the minute turned; games visual critic 7)
@@ -1446,7 +1465,8 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
                     drawLine(ink, Offset(c, 0f), Offset(c, size.height), s)
                     drawLine(ink, Offset(0f, c), Offset(size.width, c), s)
                 }
-            } else if (!slot.empty) NeonGlyph(Glyph.Layers, Color.White.copy(alpha = 0.6f), Modifier.size(24.dp), plain = true)
+            } else if (!slot.known) BasicText("?", style = style(22f, 0.5f, true))
+            else if (!slot.empty) NeonGlyph(Glyph.Layers, Color.White.copy(alpha = 0.6f), Modifier.size(24.dp), plain = true)
             if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
             // The ring the focus wears on a picture (its plate would hide the moment)
             if (lit > 0f) Box(Modifier.fillMaxSize().border((2.5f * lit).dp, Color.White.copy(alpha = lit), shape))
@@ -1461,21 +1481,17 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
         }
         BasicText(
             when {
-                asked -> "Save over it? Press again"
+                asked -> if (slot.known) "Save over it? Press again" else "Save here? Press again"
                 saved -> "Saved just now"
                 slot.empty -> if (kind == GameBar.SlotsFor.Save) "Empty · save here" else "Empty"
+                // (the box couldn't look: said, never shown as empty)
+                !slot.known -> "May hold a save"
                 else -> com.lumera.app.os.RetroSaveFiles.whenSaid(slot.at, System.currentTimeMillis(), java.util.TimeZone.getDefault().getOffset(slot.at).toLong())
             },
             style = style(11f, if (asked) 1f else 0.58f, false, if (asked) Warm else if (saved) Good else Color.White),
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
-}
-
-/** The volume as the shoulder buttons left it, by the clock ([numbered]: a pad printed L1/R1, a DualSense's or a Nintendo-style 8BitDo's). */
-@Composable
-private fun VolumeChip(volume: String, numbered: Boolean) {
-    VolumeLevel(if (numbered) "L1  R1" else "LB  RB", volume, ::textOf)
 }
 
 /** The keys a player uses without looking, under the cards. */
@@ -1495,8 +1511,11 @@ private fun Hints(m: MenuState) {
             PillHint(if (numbered) "L2" else "LT", "Load (twice)", ::textOf)
             PillHint(if (numbered) "R2" else "RT", "Quick save", ::textOf)
         }
-        PillHint(if (numbered) "L1  R1" else "LB  RB", "Volume", ::textOf)
         PillHint(if (ps) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", ::textOf)
+        // (last in the row, so its level grows into free room as it turns and nothing moves)
+        val shoulders = if (numbered) "L1  R1" else "LB  RB"
+        val volume = m.volume
+        if (volume != null) VolumeLevel(shoulders, volume, ::textOf) else PillHint(shoulders, "Volume", ::textOf)
     }
 }
 
@@ -1510,20 +1529,20 @@ private fun VolumeLevel(keys: String, volume: String, text: (Float, Float, Boole
         if (pct != null) {
             Box(
                 Modifier
-                    .size(56.dp, 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.White.copy(alpha = 0.18f))
+                    .size(120.dp, 5.dp)
+                    .clip(RoundedCornerShape(2.5.dp))
+                    .background(Color.White.copy(alpha = 0.22f))
                     .drawBehind { drawRoundRect(Color.White, size = Size(size.width * pct.coerceIn(0, 100) / 100f, size.height), cornerRadius = CornerRadius(2.dp.toPx())) }
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
             // (a figure's width fixed, so 9 % and 100 % take the same room)
-            BasicText("$pct%", style = text(12.5f, 0.95f, true), maxLines = 1, modifier = Modifier.widthIn(min = 34.dp))
-        } else BasicText(volume, style = text(12.5f, 0.95f, true), maxLines = 1)
+            BasicText("$pct%", style = text(13.5f, 1f, true).copy(fontFeatureSettings = "tnum"), maxLines = 1, modifier = Modifier.widthIn(min = 38.dp))
+        } else BasicText(volume, style = text(13.5f, 1f, true), maxLines = 1)
     }
 }
 
 @Composable
-private fun PadChip(pad: OsGames.Pad, text: (Float, Float, Boolean) -> TextStyle) {
+private fun PadChip(pad: OsGames.Pad, text: (Float, Float, Boolean) -> TextStyle, words: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         NeonGlyph(OsGames.glyphOf(pad.kind), Color.White.copy(alpha = 0.85f), Modifier.size(20.dp), plain = true)
         Spacer(Modifier.width(7.dp))
@@ -1534,7 +1553,7 @@ private fun PadChip(pad: OsGames.Pad, text: (Float, Float, Boolean) -> TextStyle
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     com.lumera.app.launcher.BatteryMark(level, pad.charging)
                     Spacer(Modifier.width(6.dp))
-                    BasicText("$level%" + if (pad.charging) " · charging" else "", style = text(11f, 0.6f, false), maxLines = 1)
+                    BasicText("$level%" + if (pad.charging && words) " · charging" else "", style = text(11f, 0.66f, false), maxLines = 1, softWrap = false)
                 }
             }
         }

@@ -62,7 +62,8 @@ object RetroCommand {
         val words = answer.removePrefix("GET_STATUS").trim()
         val state = words.substringBefore(' ')
         if (state != "PLAYING" && state != "PAUSED") return null
-        val game = words.substringAfter(' ', "").split(',').getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+        // (all between the console and the checksum: "Legend of Zelda, The" has a comma of its own)
+        val game = words.substringAfter(' ', "").substringAfter(',', "").substringBeforeLast(",crc32=").trim().takeIf { it.isNotEmpty() }
         return Status(state == "PAUSED", game)
     }
 

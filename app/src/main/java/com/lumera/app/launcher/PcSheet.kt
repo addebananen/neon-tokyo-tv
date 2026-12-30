@@ -130,29 +130,41 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             // (Apollo's own screen for the stream, so the PC draws at the TV's 4K 60 and
                             // HDR, not its monitor's; function critic 7)
-                            Step(1, "On the PC, install Apollo (free) with its controller driver, and turn on its virtual display")
+                            Step(1, "On the PC, install Apollo (free). Say yes to its controller driver and turn on its virtual display")
                             Step(2, "Connect the PC and the box to the router by cable")
-                            Step(3, "Choose the PC here, then type Moonlight's PIN on the PC")
+                            Step(3, "Choose the PC here. Type the PIN the TV shows into the PC's browser, at https://localhost:47990")
+                            // (the page the PIN goes into, by its address: Moonlight shows a PIN and says no
+                            // more, and nobody finds the page alone; Moonlight's own guide, Dec 2026)
                             // (Apollo lists only what it is given: Playnite with ApolloSync gives it every
                             // Steam game on its own; function critic 7)
-                            Step(4, "Add Playnite with ApolloSync on the PC: each Steam game then shows in All your games, one press plays")
+                            Step(4, "For every Steam game on the TV by itself, add Playnite and its ApolloSync on the PC")
                         }
                         Spacer(Modifier.height(18.dp))
-                        BasicText("SET UP BY THE BOX", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        BasicText(if (com.lumera.app.os.OsGames.demo || tuned || com.lumera.app.os.RootShell.possible) "SET UP BY THE BOX" else "SET THIS IN MOONLIGHT", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(8.dp))
                         // (what the box itself sets in Moonlight, for the network it is on now)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            com.lumera.app.os.MoonlightTune.tags(tune).forEach { Tag(it) }
+                        // (a plain line: as chips they read as five buttons nothing could reach; visual critic 9)
+                        val reach = com.lumera.app.os.OsGames.demo || tuned || com.lumera.app.os.RootShell.possible
+                        if (reach) {
+                            BasicText(
+                                com.lumera.app.os.MoonlightTune.words(tune),
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.92f)),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(4.dp))
                         }
-                        Spacer(Modifier.height(6.dp))
                         BasicText(
                             when {
+                                // (Moonlight can't be reached to set: said, with what to choose there, rather
+                                // than a promise the first game breaks at 720p; function critic 13)
+                                !reach -> "The box needs root for this, so Moonlight starts at 720p. In Moonlight's settings, choose " +
+                                    com.lumera.app.os.MoonlightTune.tags(tune).first() + (if (com.lumera.app.os.MoonlightTune.tags(tune).contains("HDR")) " and turn on HDR." else ".")
                                 cable == false && com.lumera.app.os.MoonlightSettings.words(tune).startsWith("1440p") -> "On fast Wi-Fi now, so 1440p keeps it smooth. A cable gives 4K 60."
                                 cable == false -> "On Wi-Fi now, so 1080p keeps it smooth. A cable gives 4K 60."
                                 tuned -> "Moonlight is set up for this box. Nothing to change there."
                                 else -> "Moonlight is set up for this box as its first game starts."
                             },
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (cable == false) Warm else if (tuned) Good.copy(alpha = 0.85f) else Faint)
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, lineHeight = 18.sp, color = if (cable == false || !reach) Warm else Soft)
                         )
                     }
                     Spacer(Modifier.width(44.dp))
@@ -212,13 +224,6 @@ private fun openMoonlight(context: android.content.Context, installed: Boolean) 
 /** A numbered step: the one quiet glass disc every sheet uses ([OsStep]). */
 @Composable
 private fun Step(n: Int, text: String) = OsStep(n, text)
-
-@Composable
-private fun Tag(text: String) {
-    Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = 0.9f)))
-    }
-}
 
 /** One PC: its name, what it runs, whether it is free, and what OK does (play, or pair once). */
 @OptIn(ExperimentalTvMaterial3Api::class)

@@ -480,6 +480,19 @@ class NeonOverlayService : AccessibilityService() {
             barKeyUp = -1
             return true
         }
+        // (Home's controller test has the button while it is up, to be tried like the rest: a press
+        // lights it, held it still goes Home; an 8BitDo's comes as Home; function critic 13)
+        if (com.lumera.app.launcher.PadTestGuide.open && com.lumera.app.os.NeonOs.box && com.lumera.app.os.OsGames.inFront == null &&
+            foreground == packageName && (code == KeyEvent.KEYCODE_BUTTON_MODE ||
+                (code == KeyEvent.KEYCODE_HOME && com.lumera.app.os.OsGames.isPad(android.view.InputDevice.getDevice(event.deviceId))))
+        ) {
+            val isDown = event.action == KeyEvent.ACTION_DOWN
+            if (isDown && event.repeatCount > 0) return true
+            keyHandler.removeCallbacks(guideHeld)
+            if (isDown) { guideFired = false; keyHandler.postDelayed(guideHeld, GUIDE_HOLD_MS) } else guideFired = false
+            handler.post { com.lumera.app.launcher.PadTestGuide.key(isDown) }
+            return true
+        }
         if (code == KeyEvent.KEYCODE_BUTTON_MODE && com.lumera.app.os.NeonOs.box) {
             val game = com.lumera.app.os.OsGames.inFront
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -1230,7 +1243,7 @@ class NeonOverlayService : AccessibilityService() {
                             .map { d -> d.descriptor to com.lumera.app.os.OsGames.pad(d) }
                     }
                     pads.forEach { (id, pad) ->
-                        val low = pad.battery != null && pad.battery <= 15 && !pad.charging
+                        val low = pad.battery != null && pad.battery < 20 && !pad.charging
                         if (low && warned.add(id) && !com.lumera.app.control.Quiet.on(this@NeonOverlayService)) {
                             showBanner(BannerNote(com.lumera.app.os.OsGames.glyphOf(pad.kind), com.lumera.app.os.OsGames.shortName(pad), "Battery low", pad.battery))
                         }

@@ -303,7 +303,7 @@ internal fun GamesTab(
                     }
                     if (pcLibrary.games.size > pcRow.size || pcRow.size >= 4) item(key = "pc:all") {
                         InfoTile(
-                            glyph = Glyph.Grid,
+                            glyph = Glyph.Gamepad,
                             title = "All PC games",
                             detail = "${pcLibrary.games.count { !it.isFrontEnd }} games · ${pcLibrary.pcs.size} PC" + if (pcLibrary.pcs.size == 1) "" else "s",
                             brand = Color(0xFF8AB4FF),
@@ -316,8 +316,8 @@ internal fun GamesTab(
                     item(key = "pc:setup") {
                         InfoTile(
                             glyph = Glyph.Pc,
-                            title = if (streamed.isEmpty() && pcRow.isEmpty()) "Play from your PC" else "Your PCs",
-                            detail = if (streamed.isEmpty() && pcRow.isEmpty()) "Set up in four steps" else "Find, pair and play",
+                            title = if (streamed.isEmpty() && pcRow.isEmpty()) "Play from your PC" else "Manage PCs",
+                            detail = if (streamed.isEmpty() && pcRow.isEmpty()) "Set up in four steps" else "Find and pair",
                             brand = Color(0xFF8AB4FF),
                             shape = shape,
                             focus = if (streamedShown.isEmpty() && pcRow.isEmpty()) lead else null,
@@ -925,6 +925,7 @@ private fun PcGameTile(
     val look = LocalHomeLook.current
     val brand = Color(0xFF8AB4FF)
     val cover = rememberPcCover(g)
+    val onePc = com.lumera.app.os.PcLibrary.now.pcs.size <= 1
     NeonTile(
         width = BigTile.first,
         height = BigTile.second,
@@ -951,8 +952,15 @@ private fun PcGameTile(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(3.dp))
+                // (which PC only where there are several to tell apart: the row is called "From your
+                // PC", and "On Gaming PC" under every card said nothing; with one, when it was last
+                // played from here; visual critic 9)
+                val line = remember(g.key, onePc, com.lumera.app.os.PcLibrary.now.at) {
+                    if (!onePc) "On ${g.pcName}"
+                    else playedWords(com.lumera.app.os.PcLibrary.playedAt(context, g)) ?: if (g.hdr) "In HDR" else "Not played yet"
+                }
                 BasicText(
-                    "On ${g.pcName}",
+                    line,
                     style = TextStyle(fontFamily = look.font, fontSize = 11.5.sp, color = look.text.copy(alpha = 0.72f)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1159,7 +1167,7 @@ private fun openStore(context: Context, pkg: String) {
  */
 @Composable
 internal fun BatteryMark(level: Int, charging: Boolean, modifier: Modifier = Modifier) {
-    val low = level <= 15 && !charging
+    val low = level < 20 && !charging
     val colour = when { charging -> Color(0xFF5CF29A); low -> Color(0xFFFF6B6B); else -> Color.White.copy(alpha = 0.88f) }
     androidx.compose.foundation.Canvas(modifier.size(26.dp, 10.dp)) {
         val r = androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx())
