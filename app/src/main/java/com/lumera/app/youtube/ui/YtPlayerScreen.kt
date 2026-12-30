@@ -669,8 +669,8 @@ fun YtPlayerScreen(
                         else player.playWhenReady = !player.playWhenReady
                         if (!sheet && !(os && now.problem != null)) show(); true
                     }
-                    Key.MediaNext -> { YtPlayback.next(context); true }
-                    Key.MediaPrevious -> { YtPlayback.previous(context); true }
+                    Key.MediaNext -> { YtPlayback.nextOnScreen(context); true }
+                    Key.MediaPrevious -> { YtPlayback.previousOnScreen(context); true }
                     Key.MediaFastForward -> { seekBy(10_000); if (!sheet) show(onBar = true); true }
                     Key.MediaRewind -> { seekBy(-10_000); if (!sheet) show(onBar = true); true }
                     // Back takes away the top layer, one per press, as in YouTube's TV app: a
@@ -820,6 +820,21 @@ fun YtPlayerScreen(
             val turn: (Int, YtVideo, () -> Unit) -> Unit = { way, to, go -> band.turn(way, YtPlayback.state.value.video, to, YtPicture.surface, go) }
             YtPlayback.shortsTurn = turn
             onDispose { if (YtPlayback.shortsTurn === turn) YtPlayback.shortsTurn = null }
+        }
+        // (and videos on one that runs sideways: Next and Previous. Not while the video stands small over the
+        // rows, or the card's picture is on its way)
+        val reel = remember { ShortsBand(bandScope, wide = true) }
+        val reelFits = androidx.compose.runtime.rememberUpdatedState(!browseShown && !now.shorts && now.problem == null)
+        if (os) androidx.compose.runtime.DisposableEffect(reel) {
+            val turn: (Int, YtVideo, () -> Unit) -> Unit = { way, to, go -> if (reelFits.value && YtFlight.flight == null) reel.turn(way, YtPlayback.state.value.video, to, YtPicture.surface, go) else go() }
+            YtPlayback.reelTurn = turn
+            onDispose { if (YtPlayback.reelTurn === turn) YtPlayback.reelTurn = null }
+        }
+        // (the next one's still in memory once the controls are up)
+        if (os && !now.shorts && controls) {
+            val nextCtx = LocalContext.current
+            val soon = now.upNext.firstOrNull()?.id
+            LaunchedEffect(soon) { if (soon != null) { delay(500); coil.Coil.imageLoader(nextCtx).enqueue(coil.request.ImageRequest.Builder(nextCtx).data("https://i.ytimg.com/vi/$soon/hq720.jpg").build()) } }
         }
         // (what the band brings in, the next Short's own still, in memory before Down is pressed, and
         // the still of the one playing, for a TV too slow to take its last picture)
@@ -1084,6 +1099,7 @@ fun YtPlayerScreen(
                 }
             }
         }
+        if (os && !now.shorts) ShortsBandLayer(reel)
         // Neon Tokyo OS: with the controls up, the ring goes round Play instead of over it
         // (and only for a stall that lasts: a moment's refill no longer flashes a ring over a
         // video that plays on, looks critic round 12 found one over a playing Short, m-98/99)
@@ -1834,9 +1850,9 @@ private fun ControlDeck(
                     if (!apart) moments()
                 }
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (osDeck) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previous(context) }
+                    DeckButton(Icons.Rounded.SkipPrevious, osEn("Föregående", "Previous")) { YtPlayback.previousOnScreen(context) }
                     DeckButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) osEn("Pausa", "Pause") else osEn("Spela", "Play"), big = true, requester = playButton, busy = buffering && osDeck, onClick = onPlayPause)
-                    DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next")) { YtPlayback.next(context) }
+                    DeckButton(Icons.Rounded.SkipNext, osEn("Nästa", "Next")) { YtPlayback.nextOnScreen(context) }
                 }
                 // (Neon Tokyo OS: what you do with the video on slightly smaller discs, so a clear gap
                 // keeps them apart from Previous/Play/Next: run 375 had Like 12 px from Next)

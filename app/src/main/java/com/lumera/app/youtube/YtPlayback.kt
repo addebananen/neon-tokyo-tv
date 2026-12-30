@@ -4407,6 +4407,32 @@ object YtPlayback {
     private class Turn(val go: () -> Unit)
     private var turnDue: Turn? = null
 
+    /**
+     * Neon Tokyo OS: Next and Previous on a video that fills the screen: one long film strip. The video
+     * leaves to the side with its last picture as the next one's still comes in (critic round 72's "reel").
+     */
+    @Volatile var reelTurn: ((way: Int, to: YtVideo, go: () -> Unit) -> Unit)? = null
+
+    fun nextOnScreen(context: Context) {
+        turnDue?.let { turnDue = null; it.go() }
+        reel(1, _state.value.upNext.firstOrNull()) { next(context) }
+    }
+
+    fun previousOnScreen(context: Context) {
+        turnDue?.let { turnDue = null; it.go() }
+        // (into the video, Previous begins it again: nothing leaves the screen)
+        reel(-1, if ((exo?.currentPosition ?: 0L) > 5_000) null else _state.value.history.firstOrNull()) { previous(context) }
+    }
+
+    private fun reel(way: Int, to: YtVideo?, go: () -> Unit) {
+        val show = reelTurn
+        val s = _state.value
+        if (show == null || to == null || !com.lumera.app.os.NeonOs.active || s.songMode || s.music || s.shorts || to.isShorts || s.video == null || s.video.id == to.id || YtParty.info.value != null) { go(); return }
+        val turn = Turn(go)
+        turnDue = turn
+        show(way, to) { if (turnDue === turn) { turnDue = null; go() } }
+    }
+
     private fun turnTo(way: Int, to: YtVideo, go: () -> Unit) {
         val show = shortsTurn
         if (show == null || !_state.value.shorts) { go(); return }

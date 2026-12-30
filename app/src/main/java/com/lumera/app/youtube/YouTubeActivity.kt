@@ -1916,6 +1916,7 @@ class YouTubeActivity : ComponentActivity() {
         }
         // (and Shorts' band stops part of the way: `--ei band_hold 45`)
         if (intent?.hasExtra("band_hold") == true && ciBox) {
+            // (the videos' reel is held by the same word)
             com.lumera.app.youtube.ui.ShortsBand.holdAt = intent.getIntExtra("band_hold", 100).coerceIn(1, 100) / 100f
             intent.removeExtra("band_hold")
         }

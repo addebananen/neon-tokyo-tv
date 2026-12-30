@@ -988,7 +988,7 @@ fun FeedScreen(
             // tab's name and search away; looks critic round 19 found Explore with no name, m-114)
             // (Neon Tokyo OS: 28 dp of air between the card read out at the top and the row's own name:
             // 14 of them read as one block, looks critic round 66)
-            else -> YtRowsPivot(at = if (hero) HEADER_H + (if (com.lumera.app.os.NeonOs.active) 57.dp else 37.dp) else 48.dp, skip = { (moodsShown || (hero && com.lumera.app.os.NeonOs.active)) && rowZero[0] }) { LazyColumn(
+            else -> androidx.compose.runtime.CompositionLocalProvider(LocalYtOneVoice provides (feedFocused && com.lumera.app.os.NeonOs.active)) { YtRowsPivot(at = if (hero) HEADER_H + (if (com.lumera.app.os.NeonOs.active) 57.dp else 37.dp) else 48.dp, skip = { (moodsShown || (hero && com.lumera.app.os.NeonOs.active)) && rowZero[0] }) { LazyColumn(
                 state = list,
                 // Coming back down from the search, or in from the menu, lands on the card you left
                 // (OS: once scrolled, the rows melt into the top of the screen)
@@ -1148,7 +1148,7 @@ fun FeedScreen(
                     }
                 }
                 if (state.loading || (timed && forTime.busy && state.rows.isNotEmpty())) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
-            } }
+            } } }
         }
     }
     if (com.lumera.app.os.NeonOs.active && hero) ReadingLine(model, list, feedFocused && !onTile && uncovered, readOut)
