@@ -84,8 +84,6 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     Sparkle(rect(18, 18, 64, 64, 8) + "M50 30 L55 45 L70 50 L55 55 L50 70 L45 55 L30 50 L45 45 Z"),
     // Instant replay: a turn back round with its arrowhead, and a play mark in it
     Replay("M28.8 28.8 A30 30 0 1 1 20.5 55.2 M28.8 28.8 L29 15 M28.8 28.8 L15 29 M44 38 L61 50 L44 62 Z"),
-    // (put back what was cleared: an arrow turning back to where it was)
-    Undo("M22 38 H60 A20 20 0 0 1 60 78 H40 M36 22 L20 38 L36 54"),
     // (start over: the round arrow alone, so it never reads as Save's tray; games critic round 2)
     Restart("M28.8 28.8 A30 30 0 1 1 20.5 55.2 M28.8 28.8 L29 15 M28.8 28.8 L15 29"),
     Picture(rect(12, 22, 76, 56, 6) + "M12 70 L36 46 L52 62 L62 52 L88 74" + circle(64, 38, 6)),
