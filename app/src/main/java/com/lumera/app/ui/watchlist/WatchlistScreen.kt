@@ -121,6 +121,10 @@ fun WatchlistScreen(
         }
     }
 
+    // (the CI's OS pass: tickets of other days, once)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
+        if (com.lumera.app.NtTab.tickets) { com.lumera.app.NtTab.tickets = false; viewModel.seedTickets() }
+    }
     // Resolve missing posters (e.g., items pulled from Trakt)
     LaunchedEffect(movies) { movies.forEach { viewModel.resolvePosterIfNeeded(it) } }
     // (the days they came out, for "Newest release": a saved title keeps none)
@@ -419,7 +423,7 @@ fun WatchlistScreen(
                         startPadding = startPadding,
                         isTopNav = isTopNav,
                         rowIndex = 0,
-                        title = "Movies",
+                        title = if (com.lumera.app.os.NeonOs.active) "Films" else "Movies",
                         items = movies,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
@@ -504,6 +508,7 @@ fun WatchlistScreen(
                 if (showWatched) {
                     OsWatchedRow(
                         list = watchedLately,
+                        admit = currentProfile?.name.orEmpty(),
                         startPadding = startPadding,
                         drawerRequester = drawerRequester,
                         entryRequester = if (movies.isEmpty() && series.isEmpty() && upcoming.isEmpty()) entryRequester else null,
@@ -549,7 +554,8 @@ fun WatchlistScreen(
 /** "WATCHLIST · 2 MOVIES · 1 SERIES", leaving out a kind with nothing saved. */
 internal fun watchlistCount(movies: Int, series: Int): String = buildList {
     add("WATCHLIST")
-    if (movies > 0) add(if (movies == 1) "1 MOVIE" else "$movies MOVIES")
+    val film = if (com.lumera.app.os.NeonOs.active) "FILM" else "MOVIE"
+    if (movies > 0) add(if (movies == 1) "1 $film" else "$movies ${film}S")
     if (series > 0) add("$series SERIES")
 }.joinToString("  ·  ")
 
@@ -586,13 +592,15 @@ internal enum class WatchlistOrder(val label: String) {
 }
 
 /**
- * Neon Tokyo OS: "Watched lately", once per title, newest first, each poster saying when ("Today",
- * "Monday", "2 Dec"); OK opens its page, OK held takes it out of the history and so out of the
+ * Neon Tokyo OS: "Watched lately", once per title, newest first, each on the ticket it was seen on
+ * ([OsTicket]) saying when ("Today", "Monday", "2 Dec"); OK opens its page, OK held takes it out of the history and so out of the
  * rows it feeds (Netflix's viewing history, critic film round 26).
  */
 @Composable
 private fun OsWatchedRow(
     list: List<OsWatched>,
+    /** The profile the tickets are made out to. */
+    admit: String,
     startPadding: androidx.compose.ui.unit.Dp,
     drawerRequester: FocusRequester,
     entryRequester: FocusRequester?,
@@ -655,15 +663,13 @@ private fun OsWatchedRow(
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             itemsIndexed(list, key = { _, w -> w.item.id }) { i, w ->
-                Column(Modifier.width(140.dp).graphicsLayer { alpha = if (going?.item?.id == w.item.id) 0.35f else 1f }) {
-                    // (the first grows to the right only, on the head's line, critic film round 34)
-                    androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides (i == 0)) {
-                    com.lumera.app.ui.components.LumeraCard(
-                        title = w.item.name,
-                        posterUrl = w.item.poster,
-                        onClick = { if (!swallowUntilUp) onOpen(w.item) },
-                        isWatched = w.done,
-                        modifier = Modifier
+                OsTicket(
+                    w,
+                    admit = admit,
+                    whenLine = osTicketWhen(w.at, now),
+                    onClick = { if (!swallowUntilUp) onOpen(w.item) },
+                    modifier = Modifier
+                            .graphicsLayer { alpha = if (going?.item?.id == w.item.id) 0.35f else 1f }
                             .focusRequester(requesters[i])
                             .then(if (i == 0 && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                             .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
@@ -700,17 +706,7 @@ private fun OsWatchedRow(
                                     else -> false
                                 }
                             }
-                    )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        osWatchedWhen(w.at, now),
-                        fontFamily = com.lumera.app.ui.theme.GlassFamily,
-                        fontSize = 12.sp,
-                        color = Color.White.copy(alpha = if (focusedAt == i) 0.8f else 0.5f),
-                        maxLines = 1
-                    )
-                }
+                )
             }
         }
     }

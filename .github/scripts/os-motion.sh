@@ -965,7 +965,11 @@ key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5
 lshot live-guide-hockey
 adb logcat -d -s NeonLive:* | grep "preview" | tail -n 3 > "$OUT/live-preview-log.txt"
 # Right moves the guide's time line on: two hours later, then Left twice back to now
-key DPAD_RIGHT DPAD_RIGHT; sleep 2
+key DPAD_RIGHT; sleep 1.5
+# (the second step slowed down: the rows turn as a departure board does, caught on its way)
+adb shell settings put global animator_duration_scale 14; sleep 0.5
+adb shell input keyevent DPAD_RIGHT; slow_caps slow-board 5
+adb shell settings put global animator_duration_scale 0; sleep 2.5
 lshot live-guide-later
 adb logcat -d -s NeonGuide:* | grep "later\|earlier" | tail -n 3 >> "$OUT/guide-log.txt"
 # OK held on the channel: its menu, first "Remind me" on what is on at the moved line's start;
@@ -995,13 +999,16 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 > "$OUT/live-score-log.txt"
   key DPAD_RIGHT; sleep 1.2
   lshot live-score
+  # (the goal's light once round the screen, slowed down to be caught; the shots after it wait it out)
+  adb shell settings put global animator_duration_scale 5; sleep 0.5
   adb logcat -c
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_score "'Lulea 3-1 Frolunda'" --ei nt_remind_lead 240 > /dev/null 2>&1
   for i in $(seq 1 40); do adb logcat -d -s NeonLive:* | grep -q "score: Goal" && break; sleep 0.25; done
   # (a moment for the frame after the log: the chip turns GOAL one frame after the new score,
   # run 674 shot the frame between; it stays 8 s)
   # (run 689 shot bare picture at 0.9 s: 1.4 s, well inside the chip's 8 s)
-  sleep 1.4
+  slow_caps slow-goal 3
+  adb shell settings put global animator_duration_scale 0; sleep 0.4
   adb exec-out screencap -p > "$OUT/live-score-goal.png"
   adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 >> "$OUT/live-score-log.txt"
   grep -q "score: SHL: Luleå – Frölunda 2 – 1 live" "$OUT/live-score-log.txt" || echo "::warning::The hockey match on now never showed its score on the banner"
@@ -1712,6 +1719,15 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   key BACK; sleep 1
   fi
 fi
+# Watched lately's tickets (nt_tickets puts four titles of other days in the history: last of all,
+# they would give the film home a row the steps above don't count on): the first in focus, then the
+# second, one left midway with its stub on
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist --ez nt_tickets true > /dev/null 2>&1
+sleep 8
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+shot watchlist-tickets
+key DPAD_RIGHT DPAD_RIGHT; sleep 1.5
+shot watchlist-ticket-stub
 fi
 [ -n "${SRV:-}" ] && { adb reverse --remove tcp:8090 > /dev/null 2>&1; kill "$SRV" 2> /dev/null; }
 key HOME; sleep 2

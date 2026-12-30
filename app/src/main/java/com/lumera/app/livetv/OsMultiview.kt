@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.lumera.app.ui.motion.osNeonRim
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -438,7 +439,8 @@ private fun MultiviewAddTile(focused: Boolean, hint: String, modifier: Modifier)
     Box(
         modifier
             .background(if (focused) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.03f), shape)
-            .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color.White.copy(alpha = 0.14f), shape),
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .osNeonRim(14.dp) { if (focused) 1f else 0f },
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -743,9 +745,10 @@ private fun MultiviewTile(
         modifier
             .aspectRatio(ratio)
             .graphicsLayer { alpha = 0.72f + 0.28f * lit }
+            .osNeonRim(14.dp) { lit }
             .clip(shape)
             .background(Color(0xFF050B1E))
-            .border(if (framed) 3.dp else 1.dp, Color.White.copy(alpha = 0.14f + 0.8f * lit), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
     ) {
         // (no picture: the one card for it, the guide window's, its letters over what is on,
         // critic film round 39)

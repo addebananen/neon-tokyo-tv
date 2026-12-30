@@ -40,6 +40,7 @@ import com.lumera.app.ui.profiles.ProfileAssets
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -108,7 +109,31 @@ fun NavDrawer(
     Box(modifier = Modifier.fillMaxSize()) {
 
         // LAYER 1: Content
-        Box(modifier = Modifier.fillMaxSize()) {
+        // (OS: under the open menu the page itself is gone to the menu's edge and back past it: a
+        // shade over it, however deep, still let its words read through "Change Profile" and
+        // "Home", whole-OS critic round 62. A layer of its own only while the menu is open)
+        val away = animateFloatAsState(
+            targetValue = if (com.lumera.app.os.NeonOs.active && isMenuFocused && !hidden) 1f else 0f,
+            animationSpec = tween(if (isMenuFocused) 120 else 180), label = "PageAway"
+        )
+        val awayAtAll by remember { derivedStateOf { away.value > 0f } }
+        // (one box either way: a page is never moved to another as the menu opens)
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .graphicsLayer {
+                    compositingStrategy = if (awayAtAll) androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                        else androidx.compose.ui.graphics.CompositingStrategy.Auto
+                }
+                .drawWithContent {
+                    drawContent()
+                    if (!awayAtAll) return@drawWithContent
+                    val gone = Color.Black.copy(alpha = 1f - away.value)
+                    drawRect(
+                        Brush.horizontalGradient(0f to gone, 0.56f to gone, 1f to Color.Black, startX = 0f, endX = 430.dp.toPx()),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                    )
+                }
+        ) {
             content()
         }
 

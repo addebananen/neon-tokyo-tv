@@ -160,11 +160,23 @@ private fun guideX(time: Long, start: Long): Dp = GUIDE_HALF_HOUR * ((time - sta
 
 /** The half-hour marks over the time line. */
 @Composable
-internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long = 0L) {
+internal fun OsGuideRuler(
+    now: Long,
+    modifier: Modifier = Modifier,
+    shift: Long = 0L,
+    /** The rows have the focus: the keys that move the line stand at its two ends, where each leads. */
+    keys: Boolean = false
+) {
     val start = guideFrom(now, shift)
     Row(modifier.fillMaxWidth().height(22.dp)) {
-        Spacer(Modifier.width(GUIDE_CELL))
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+        // (Left goes to the groups, or back towards now with the line moved on; one wording each)
+        Box(Modifier.width(GUIDE_CELL).fillMaxHeight()) {
+            if (keys) com.lumera.app.os.OsKeyHint(
+                "\u25C0", if (shift > 0L) "Earlier" else "Groups and search",
+                wordColor = Color.White.copy(alpha = 0.62f), small = true
+            )
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().osBoardFlip(start, row = { 0 })) {
             val w = maxWidth
             val xNow = guideX(now, start)
             // The first whole or half hour on the line, in the TV's own time
@@ -229,6 +241,11 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
                 Text(hhmm(now), color = Ink, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
+        // (over the rows' own "›", what it says of every one of them)
+        Spacer(Modifier.width(3.dp))
+        Box(Modifier.width(28.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+            if (keys) com.lumera.app.os.OsKeycap("\u25B6", minWidth = 24.dp, small = true)
+        }
     }
 }
 
@@ -259,25 +276,10 @@ internal fun OsGuideHero(
         }
     }
     val score = matchOn?.let { OsLiveScore.of(it.title, OsLiveScore.seen, now, it.start, it.stop) }
-    // (tall enough for the programme's story under its times: at 112 dp the story was laid out
-    // 4 px high, critic round 2)
-    // (100 dp, tighter round its four lines: the guide's head left room for only four rows,
-    // critic film round 17)
-    // (104: the story stood 4 px over the clock's pill, critic film round 66)
-    Column(modifier.fillMaxWidth().height(104.dp)) {
-        Text(
-            channel?.let { "${it.number}  ·  ${it.name}".uppercase() } ?: " ",
-            color = NeonPalette.Cyan.copy(alpha = 0.9f),
-            fontSize = 13.sp,
-            // (every line at a set height, so the story's line always fits the 100 dp head: with
-            // the fonts' own line heights it was cut through, critic film round 20)
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.4.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(2.dp))
+    // (three lines with air between them: the group, the programme, and its channel and times on
+    // one line; the channel had a line of its own and the story a fifth, 5 to 10 px apart, whole-OS
+    // critic round 62. The story is a press away, in the channel's menu and on its banner)
+    Column(modifier.fillMaxWidth().padding(top = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // (a size smaller before it is cut: beside the groups the hero read "SHL: Luleå –
             // Frölu…", critic film round 48)
@@ -305,10 +307,25 @@ internal fun OsGuideHero(
                 OsScoreChip(score)
             }
         }
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(6.dp))
         // (every word in it on a 19 sp line in a 21 dp row: on the theme's 24 sp line the row's 20 dp
         // cut the g and y of "Next … City Lights Quiz" off, critic film round 22)
         Row(Modifier.height(21.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (channel != null) {
+                Text(
+                    "${channel.number}  \u00B7  ${channel.name}".uppercase(),
+                    color = NeonPalette.Cyan.copy(alpha = 0.9f),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 190.dp)
+                )
+                Spacer(Modifier.width(16.dp))
+            }
             if (on != null && on.start > now) {
                 // later: when it starts (the day too, once it is another), and how soon
                 Text("${osGuideDayWord(on.start, now)?.let { "$it  " } ?: ""}${hhmm(on.start)} – ${hhmm(on.stop)}", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 19.sp)
@@ -323,11 +340,11 @@ internal fun OsGuideHero(
                 // "1 h 4 min left" lost its "left" and read as a length, critic film round 20)
                 // (on a track you can see, as the banner's bar: the fill alone said nothing of how far
                 // in it was, critic film round 21)
-                // (its track always 140 dp, so "left" stays put: with the weight not filling, the bar
+                // (its track always one width, so "left" stays put: with the weight not filling, the bar
                 // was only as wide as its fill and "left" slid along with it, critic film round 22)
                 Progress(
                     on.progress(now),
-                    if (narrow) Modifier.weight(1f).widthIn(max = 140.dp) else Modifier.width(140.dp),
+                    if (narrow) Modifier.weight(1f).widthIn(max = 96.dp) else Modifier.width(96.dp),
                     track = 0.24f
                 )
                 Spacer(Modifier.width(12.dp))
@@ -354,10 +371,6 @@ internal fun OsGuideHero(
                 Text("No guide for this channel", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, lineHeight = 19.sp)
             }
         }
-        on?.description?.takeIf { it.isNotBlank() }?.let {
-            Spacer(Modifier.height(5.dp))
-            Text(it, color = Color.White.copy(alpha = 0.66f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
-        }
     }
 }
 
@@ -377,6 +390,9 @@ internal fun OsGuideRow(
     onHold: () -> Unit,
     /** How far past now the time line starts (Right moves it on) */
     shift: Long = 0L,
+    /** Which row down the board it is, and whether the board is falling into place just now ([osBoardFlip]). */
+    boardRow: () -> Int = { 0 },
+    boardOpens: () -> Boolean = { false },
     /**
      * Something over the guide takes OK (a reminder that is due): the row in focus keeps only a
      * faint plate, so the white one is never a second thing OK would act on (critic film round 8)
@@ -539,6 +555,8 @@ internal fun OsGuideRow(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                // (turned as the line moves, and as this channel's guide comes in)
+                .osBoardFlip(start to (programmes == null), boardRow, boardOpens)
                 .drawBehind {
                     val w = size.width
                     val h = size.height

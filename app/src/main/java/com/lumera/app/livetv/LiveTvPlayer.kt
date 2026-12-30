@@ -947,6 +947,9 @@ fun LiveTvPlayer(
                 )
             }
 
+            // (a goal: once round the screen's edge in the side's own colour)
+            if (os) OsGoalRim(goalBy)
+
             AnimatedVisibility(
                 visible = banner,
                 enter = fadeIn() + slideInVertically { it / 3 },

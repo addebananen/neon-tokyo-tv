@@ -81,6 +81,26 @@ class WatchlistViewModel @Inject constructor(
         }
     }
 
+    /** The CI's OS pass ("nt_tickets"): some titles seen on other days, so the row has its tickets. */
+    fun seedTickets() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            fun row(id: String, title: String, tt: String, type: String, hoursAgo: Int, share: Float, min: Int) = com.lumera.app.data.model.WatchHistoryEntity(
+                id = id, title = title, poster = "https://images.metahub.space/poster/medium/$tt/img",
+                position = (min * 60_000L * share).toLong(), duration = min * 60_000L, lastWatched = now - hoursAgo * 3_600_000L,
+                type = type, watched = share > 0.9f
+            )
+            runCatching {
+                dao.upsertHistoryItems(listOf(
+                    row("tt15239678", "Dune: Part Two", "tt15239678", "movie", 27, 0.98f, 166),
+                    row("tt11280740:1:3", "Severance", "tt11280740", "series", 50, 0.4f, 56),
+                    row("tt0099785", "Home Alone", "tt0099785", "movie", 98, 0.97f, 103),
+                    row("tt0816692", "Interstellar", "tt0816692", "movie", 400, 0.55f, 169)
+                ))
+            }
+        }
+    }
+
     /** The title the last hold cleared, while its Undo stands; null once kept or undone. */
     val forgotten = kotlinx.coroutines.flow.MutableStateFlow<OsForgotten?>(null)
 
@@ -136,7 +156,13 @@ private fun WatchlistEntity.toMetaItem(released: String? = null) = MetaItem(
 data class OsForgotten(val id: String, val name: String, val rows: List<com.lumera.app.data.model.WatchHistoryEntity>)
 
 /** A title in the history: [item] as the rows show it, when it was last watched, and its rows' ids. */
-data class OsWatched(val item: MetaItem, val at: Long, val ids: List<String>, val done: Boolean)
+data class OsWatched(
+    val item: MetaItem, val at: Long, val ids: List<String>, val done: Boolean,
+    /** What is left of it, for its ticket's stub ("1 h 12" over "LEFT"); null once seen to the end. */
+    val left: Pair<String, String>? = null,
+    /** The episode last watched, "S2 E5"; null for a film. */
+    val episode: String? = null
+)
 
 /** The history once per title (a series' episodes "tt123:1:3" under "tt123"), newest first, at most [max]. */
 internal fun osWatchedLately(rows: List<com.lumera.app.data.model.WatchHistoryEntity>, max: Int = 20): List<OsWatched> =
@@ -147,7 +173,9 @@ internal fun osWatchedLately(rows: List<com.lumera.app.data.model.WatchHistoryEn
                 item = MetaItem(id = base, type = last.type, name = last.title, poster = all.firstNotNullOfOrNull { it.poster?.takeIf { p -> p.isNotBlank() } }),
                 at = last.lastWatched,
                 ids = all.map { it.id },
-                done = last.watched
+                done = last.watched,
+                left = if (last.watched) null else OsTickets.left(last.position, last.duration, last.isShare),
+                episode = if (last.type == "series") OsTickets.episode(last.id) else null
             )
         }
         .sortedByDescending { it.at }
@@ -186,4 +214,12 @@ internal fun osWatchedWhen(at: Long, now: Long, zone: java.time.ZoneId = java.ti
         day.year == today.year -> "${day.dayOfMonth} ${day.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}"
         else -> "${day.dayOfMonth} ${day.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)} ${day.year}"
     }
+}
+
+/** A ticket's day and time, "Yesterday  ·  21:49"; one of another year its day alone. */
+internal fun osTicketWhen(at: Long, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+    val then = java.time.Instant.ofEpochMilli(at).atZone(zone)
+    val day = osWatchedWhen(at, now, zone)
+    if (then.year != java.time.Instant.ofEpochMilli(now).atZone(zone).year && day.length > 9) return day
+    return day + "  \u00B7  " + then.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
 }

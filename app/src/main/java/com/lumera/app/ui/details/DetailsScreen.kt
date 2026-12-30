@@ -713,7 +713,7 @@ private fun DetailsScreenBody(
                     .then(if (com.lumera.app.os.NeonOs.active) Modifier.osBottomFade(40.dp) { listState.canScrollForward } else Modifier)
                     .onFocusChanged { pageHasFocus = it.hasFocus }
                     .osRowsOut(
-                        signsOut, bg,
+                        signsOut,
                         top = { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hero" }?.let { (it.offset + it.size).toFloat() } ?: 0f },
                         least = { if (heroHasFocus) 0f else 0.35f }
                     ),
@@ -2241,6 +2241,9 @@ private fun ExpandableIconButton(
         animationSpec = tween(200),
         label = "borderColor"
     )
+    // (its words turn with the plate under them, on one clock: dark at once on a plate still grey,
+    // Play read as switched off for the first 0.2 s, whole-OS critic round 62)
+    val wordColor by animateColorAsState(if (isFocused) Glass.OnFocused else Color.White, tween(200), label = "wordColor")
     val bgColor by animateColorAsState(
         targetValue = when {
             glass && isFocused -> Glass.PaneFocused
@@ -2332,7 +2335,7 @@ private fun ExpandableIconButton(
                 text = shownLabel,
                 // (out of focus white on its glass, as its mark: Play's word in the dark focus ink
                 // on grey glass read as a button switched off, critic film round 14)
-                color = if (glass) (if (isFocused) Glass.OnFocused else Color.White) else accentColor,
+                color = if (glass) wordColor else accentColor,
                 style = if (glass) MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 else MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 maxLines = 1,

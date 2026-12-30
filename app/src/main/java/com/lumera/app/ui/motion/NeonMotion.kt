@@ -551,3 +551,33 @@ object OsLookLight {
     var primary by mutableStateOf(Color.White)
     val ring: Color get() = androidx.compose.ui.graphics.lerp(Color.White, primary, 0.28f)
 }
+
+/**
+ * Neon Tokyo OS: the one rim for what has the focus and is no poster (a story, a picture in the
+ * multiview): the posters' tube in the look's own light with its glow outside it. Hard white boxes
+ * stood there beside neon ones (whole-OS critic round 62). Put it before the thing's clip; [lit]
+ * is read as it is drawn.
+ */
+fun Modifier.osNeonRim(corner: androidx.compose.ui.unit.Dp, thick: androidx.compose.ui.unit.Dp = 3.dp, lit: () -> Float): Modifier = drawWithContent {
+    drawContent()
+    osNeonRimAt(Offset.Zero, size, corner.toPx(), thick.toPx(), lit())
+}
+
+/** [osNeonRim]'s light round the box at [at] of [box], its tube just inside the edge. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.osNeonRimAt(at: Offset, box: Size, corner: Float, thick: Float, lit: Float) {
+    if (lit <= 0f) return
+    val glow = OsLookLight.primary
+    for ((wide, a) in OS_RIM_GLOW) {
+        val w = wide.dp.toPx()
+        drawRoundRect(
+            glow, topLeft = at - Offset(w / 2f, w / 2f), size = Size(box.width + w, box.height + w),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner + w / 2f), style = Stroke(w), alpha = a * lit
+        )
+    }
+    drawRoundRect(
+        OsLookLight.ring, topLeft = at + Offset(thick / 2f, thick / 2f), size = Size(box.width - thick, box.height - thick),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius((corner - thick / 2f).coerceAtLeast(0f)), style = Stroke(thick), alpha = lit
+    )
+}
+
+private val OS_RIM_GLOW = listOf(3f to 0.34f, 7f to 0.17f, 13f to 0.08f)
