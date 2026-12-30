@@ -21,8 +21,7 @@ grep "probe done" "$OUT/game-themes.txt" || echo "::warning::the themes' probe n
 # YouTube gives the CI's machines no streams, so a sound made here stands in for every theme: a beat
 # of plain tones, to prove the playing, the light that moves with it and the box's own copy
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "aevalsrc='0.5*sin(2*PI*(220+110*floor(mod(t*2,4)))*t)*exp(-4*mod(t,0.5))':d=40" -c:a aac -b:a 96k /tmp/theme.m4a \
-  && adb push /tmp/theme.m4a "/sdcard/Android/data/$PKG/files/theme.m4a" > /dev/null 2>&1 || echo "::warning::no stand-in sound"
-adb shell ls -l "/sdcard/Android/data/$PKG/files/theme.m4a"
+  && adb push /tmp/theme.m4a /data/local/tmp/theme.m4a && adb shell chmod 644 /data/local/tmp/theme.m4a || echo "::warning::no stand-in sound"
 
 # g_open <title> <shot>: that game's channel over the tab, with its pictures and its theme there
 g_open() {
@@ -73,7 +72,7 @@ key BACK; sleep 3
 s0=$(g_said "showing ")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --ef channellift 0.42 > /dev/null 2>&1
 g_wait "showing " "$s0" 80; sleep 4
-s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 30
+s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 30; sleep 5
 SHOT_NOW=1 shot channel-start
 sleep 14
 sleep 5

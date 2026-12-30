@@ -1200,10 +1200,12 @@ object RetroLibrary {
         // consoles' lists for home-made games
         val quick = java.util.Collections.synchronizedSet(HashSet<String>())
         fun quickly(g: Game) {
-            val bytes = runCatching { RetroCovers.byName(g.db, g.label) }.getOrNull() ?: return
+            // (a file named without its region: libretro's names always say it, and most games' are one of these)
+            val names = if ('(' in g.label) listOf(g.label) else listOf(g.label) + listOf("USA", "USA, Europe", "World", "Europe", "Japan, USA").map { "${g.label} ($it)" }
+            val (name, bytes) = names.firstNotNullOfOrNull { n -> runCatching { RetroCovers.byName(g.db, n) }.getOrNull()?.let { n to it } } ?: return
             synchronized(quick) { missing -= g.path; later.remove(g.path); keep(g, bytes); quick += g.path }
             main.post { artCame++ }
-            runCatching { RetroCovers.scene(g.db, g.label) }.getOrNull()?.let { keepScene(context, g, it); main.post { artCame++ } }
+            runCatching { RetroCovers.scene(g.db, name) }.getOrNull()?.let { keepScene(context, g, it); main.post { artCame++ } }
         }
         // (the first alone: it settles which of libretro's two places answers)
         online.firstOrNull()?.let(::quickly)

@@ -94,4 +94,18 @@ class GameThemeMatchTest {
         assertEquals(null, picked("The Legend of Zelda: Ocarina of Time", "N64", video("a", "Title Theme - The Legend of Zelda: Ocarina of Time", "SiIvaGunner")))
         assertEquals("Minecraft", picked("Minecraft", null, video("x", "Minecraft gameplay part 1", "Someone"), song("a", "Minecraft", "C418", "C418 \u2022 Minecraft - Volume Alpha")))
     }
+
+    /** The CI's second look (30 December): what stood beside the right ones, with how many had heard them. */
+    @Test
+    fun theOneEverybodyKnowsWins() {
+        fun video(t: String, by: String, line: String) = Hit(t, t, by, line, 150_000L, false)
+        assertEquals("The Elder Scrolls V Skyrim Main theme: Dragonborn", picked("The Elder Scrolls V: Skyrim", null,
+            video("The Elder Scrolls V: Skyrim - Dragonborn OST 12 Exploring 09", "Tiger Claws", "144K views \u2022 13 years ago"),
+            video("The Elder Scrolls V Skyrim Main theme: Dragonborn", "AMRDYS", "124K views \u2022 14 years ago"), video("The Elder Scrolls V: Skyrim Title Music", "Embedded", "34 views \u2022 3 years ago")))
+        assertEquals("Coral Crown is a song of its own", null, picked("Hades II", null, video("Hades II - Coral Crown, A Cappella!", "Supergiant Games", "359K views \u2022 8 months ago")))
+        assertEquals("Super Mario 64 OST - Title Theme", picked("Super Mario 64", "N64",
+            video("Super Mario 64 OST - Super Mario 64 Main Theme", "Toadbeats", "262 views \u2022 4 months ago"), video("Super Mario 64 OST - Title Theme", "Mario's Castle", "213K views \u2022 14 years ago")))
+        assertEquals("Mario Kart 64 OST - Title Screen", picked("Mario Kart 64", "N64",
+            video("Mario Kart 64 - Main Theme", "Kyle Athayde", "1.7M views \u2022 10 years ago"), video("Mario Kart 64 OST - Title Screen", "Neutri Bros.", "737K views \u2022 8 years ago")))
+    }
 }

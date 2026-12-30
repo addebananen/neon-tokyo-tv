@@ -641,7 +641,7 @@ private fun WhereLine(g: AnyGame) {
         words,
         style = TextStyle(
             fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 1.4.sp,
-            color = lerp(g.color, Color.White, 0.45f), shadow = Shadow(Color(0xB0000000), blurRadius = 12f)
+            color = lerp(glowOf(g.color, PcBlue), Color.White, 0.45f), shadow = Shadow(Color(0xB0000000), blurRadius = 12f)
         ),
         maxLines = 1, overflow = TextOverflow.Ellipsis
     )

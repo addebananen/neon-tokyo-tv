@@ -189,7 +189,7 @@ internal object GameThemes {
         if (f.exists()) { f.setLastModified(System.currentTimeMillis()); return@withContext Sound(Uri.fromFile(f), null) }
         YtEngine.init(context, warm = false)
         // (the CI: YouTube gives its machines no streams, so a sound of its own stands in there)
-        if (com.lumera.app.os.OsGames.demo) File(context.getExternalFilesDir(null), "theme.m4a").takeIf { it.canRead() }?.let { return@withContext Sound(Uri.fromFile(it), null) }
+        if (com.lumera.app.os.OsGames.demo) File("/data/local/tmp/theme.m4a").takeIf { it.canRead() }?.let { return@withContext Sound(Uri.fromFile(it), null) }
         val formats = withTimeoutOrNull(15_000L) { runCatching { YtEngine.formats(theme.id) }.onFailure { if (it is CancellationException) throw it; Log.w(TAG, "${theme.id}: ${it.javaClass.simpleName} ${it.message?.take(120)}") }.getOrNull() }
             ?: return@withContext null
         // (AAC first: every box decodes it in a moment, and a file of it is read from anywhere)
