@@ -136,7 +136,9 @@ anr_watch() {
 }
 CLOCK_OFF=1 anr_watch &
 ANR_WATCH=$!
-trap 'kill $ANR_WATCH ${FAULTS_PID:-} 2>/dev/null' EXIT
+# (all of them: one server's shell left behind held the runner's own pipe, and the step hung for
+# twelve minutes after its walk was done, run 877's b3)
+trap 'kill $ANR_WATCH ${FAULTS_PID:-} $(jobs -p) 2>/dev/null' EXIT
 . "$(dirname "$0")/os-faults.sh"
 faults_follow
 
@@ -433,7 +435,7 @@ PY
   # (the player's shots: plain screencaps, in the clip's own pace)
   pshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
 fi
-(cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
+(cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1) > /dev/null 2>&1 & ADDON=$!
 adb reverse tcp:8092 tcp:8092 > /dev/null
 sleep 1
 adb logcat -c
@@ -509,7 +511,7 @@ if command -v ffmpeg > /dev/null && [ -f "film/Tokyo Nights.mp4" ]; then
 fi
 }
 iptv_up() {
-(cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
+(cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1) > /dev/null 2>&1 & IPTV=$!
 adb reverse tcp:8091 tcp:8091 > /dev/null
 sleep 1
 adb logcat -c
@@ -1282,7 +1284,7 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   fi
   # (the made-up sources addon again from here to the On TV page: killed after the series' page,
   # the pages opened from Live TV and On TV had no source line, critic film rounds 40-42)
-  (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
+  (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1) > /dev/null 2>&1 & ADDON=$!
   adb reverse tcp:8092 tcp:8092 > /dev/null
   # The guide to the catalog: into the channels, up to the top and down to Cinema Blue (next on it,
   # "Dune: Part Two"), OK held, the focus down to "About the film · Dune: Part Two" (a bare cap),
@@ -1628,7 +1630,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   # caps, and the log). Down from the first row, or Up from a row further down
   # (the test channels' streams again for this step, so the hero's live window has a picture:
   # the server stopped after the Live TV steps, and run 684's window said No picture)
-  (cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
+  (cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1) > /dev/null 2>&1 & IPTV=$!
   adb reverse tcp:8091 tcp:8091 > /dev/null
   adb logcat -c
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab home > /dev/null 2>&1

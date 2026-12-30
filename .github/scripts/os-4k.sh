@@ -223,7 +223,7 @@ anr_watch() {
 }
 CLOCK_OFF=1 anr_watch &
 ANR_WATCH=$!
-trap 'kill $ANR_WATCH ${FAULTS_PID:-} 2>/dev/null' EXIT
+trap 'kill $ANR_WATCH ${FAULTS_PID:-} $(jobs -p) 2>/dev/null' EXIT
 # The emulator runs with a 3840x2160 skin; the SK3 UI density on top (Neon Tokyo OS module sets 640)
 adb shell wm size reset
 adb shell wm size 3840x2160
