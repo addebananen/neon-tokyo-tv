@@ -1780,7 +1780,10 @@ if [ -n "$rkey" ]; then
   echo "share from an iPhone: $ri" >> "$pc"
   echo "$ri" | grep -q '"result":"ok"' || fail "share my screen: an iPhone's ask did not open the TV's page ($ri)"
   for _ in $(seq 1 90); do [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] && break; sleep 0.5; done
-  [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] || echo "::warning::share my screen: the TV's page for an iPhone was not drawn"
+  [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] || {
+    echo "::warning::share my screen: the TV's page for an iPhone was not drawn"
+    { echo "not drawn: in front $(adb shell dumpsys activity activities 2>/dev/null | grep -m 1 mResumedActivity | tr -d '\r')"; adb logcat -d -s ScreenShare:I | tail -n 8; } >> "$pc"
+  }
   key BACK; sleep 2
   # Neon Home back in front as the box has it (the emulator's Home key goes to its own launcher:
   # run 51073638718's room then never opened from the phone)

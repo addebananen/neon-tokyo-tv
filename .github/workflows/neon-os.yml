@@ -623,7 +623,12 @@ jobs:
           } > notes.md
           cat notes.md
           HOME_PIC=""
-          if [ -s shots/v-07-older-than-the-module.png ] && convert shots/v-07-older-than-the-module.png -resize 960x -quality 84 rel/neon-home.jpg; then HOME_PIC=rel/neon-home.jpg; fi
+          # (the runner has neither ImageMagick nor ffmpeg: the first version went out without its picture)
+          python3 -c 'import PIL' 2> /dev/null || timeout 120 pip install -q --break-system-packages pillow || true
+          if [ -s shots/v-07-older-than-the-module.png ] && python3 -c '
+          from PIL import Image
+          i = Image.open("shots/v-07-older-than-the-module.png").convert("RGB")
+          i.resize((960, i.height * 960 // i.width), Image.LANCZOS).save("rel/neon-home.jpg", quality=84)'; then HOME_PIC=rel/neon-home.jpg; else echo "::warning::no picture of Home with this version"; fi
           gh release create "$V" "$APK" ${HOME_PIC:+"$HOME_PIC"} "rel/neon-tokyo-os-magisk-$VERSION_NAME.zip" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Neon Tokyo OS $VERSION_NAME" --notes-file notes.md --prerelease --latest=false
           # The Google TV app's updater takes releases/latest: an OS version must never be that one
@@ -682,6 +687,14 @@ jobs:
           keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
           "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
+      # (part g plays a sound made here where YouTube gives the machine none)
+      - name: ffmpeg for the stand-in theme
+        if: matrix.part == 'g'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          command -v ffmpeg > /dev/null || timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null \
+            || { timeout 150 sudo apt-get update -qq > /dev/null; timeout 240 sudo apt-get install -y -qq -o Acquire::Retries=2 ffmpeg > /dev/null; }
       - name: 4K pass
         uses: reactivecircus/android-emulator-runner@v2
         # (the step stops short of the job's own limit, so a part that runs long still keeps and
