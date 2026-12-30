@@ -340,7 +340,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 // (round 48: the next row showed only its heading in All and Classic: 12 dp less again)
                 // (round 52: its eyebrow stood at y 28 of 720, over the title-safe line: the words
                 // 16 dp lower, the room taken from inside them, so the covers stay where they were)
-                Box(Modifier.fillMaxWidth().height(152.dp).padding(start = Side, end = Side, top = 34.dp)) {
+                Box(Modifier.fillMaxWidth().height(152.dp).padding(start = Side, end = Side, top = 28.dp)) {
                     hero?.let { g -> HeroWords(g, finder.found.toList(), pads) }
                 }
                 // The shelves, and what the keys do
@@ -1234,7 +1234,7 @@ internal fun shadeOf(c: Color): Color {
  * A picture's colours without its shapes, to fill round a box of another shape: taken down to
  * 3 x 4 and drawn back up in steps, smoothly (a blur would need Android 12, and is dearer).
  */
-private fun coloursOf(art: ImageBitmap, frame: Float = CoverShape): ImageBitmap {
+internal fun coloursOf(art: ImageBitmap, frame: Float = CoverShape): ImageBitmap {
     var w = 3
     var h = 4
     // (the box's own middle, cut to the cover's shape, softened by scaling down and up: the

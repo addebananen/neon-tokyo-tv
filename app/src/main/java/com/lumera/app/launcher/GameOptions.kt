@@ -198,7 +198,7 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         },
         // (the newest is a nightly build: one that broke a console had no way back; function critic 13)
         if (dolphin || !com.lumera.app.os.RetroLibrary.hasPlayerBefore(context, game)) null else OsSetRow(
-            "classic:player-before", "Use the player before", backSaid?.takeIf { it.first == game.path }?.second, kind = RowKind.Act, glyph = Glyph.Replay,
+            "classic:player-before", "Go back to the previous player", backSaid?.takeIf { it.first == game.path }?.second, kind = RowKind.Act, glyph = Glyph.Replay,
             note = "Should the newest ${game.console.name} player be worse: the two change places, and OK here changes them back"
         ) {
             val app = context.applicationContext

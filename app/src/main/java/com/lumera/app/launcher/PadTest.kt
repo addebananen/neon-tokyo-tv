@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -409,6 +410,9 @@ private fun stickWord(x: Float, y: Float, rest: Offset, seen: Boolean): String {
     }
 }
 
+/** Words on a part lit cyan. */
+private val OnLit = Color(0xFF06142A)
+
 private fun DrawScope.drawPad(
     a: PadAxes,
     down: Map<Int, Boolean>,
@@ -455,7 +459,10 @@ private fun DrawScope.drawPad(
         if (v > 0.01f) drawRoundRect(Lit.copy(alpha = 0.35f + 0.65f * v), rect.topLeft, Size(rect.width * v.coerceIn(0f, 1f), rect.height), cr)
         drawRoundRect(edgeOf(code), rect.topLeft, rect.size, cr, style = Stroke(1.2f * u))
         // (a size the room can read: round 39 measured the trigger and shoulder names at 7-8 px)
-        label(name, rect.center, 16f, Color.White.copy(alpha = 0.9f))
+        // (dark on the lit part, white on the rest: white on bright cyan was hardly there; visual critic 10)
+        val edge = rect.left + rect.width * v.coerceIn(0f, 1f)
+        clipRect(left = edge, right = rect.right + 1f) { label(name, rect.center, 16f, Color.White.copy(alpha = 0.9f)) }
+        if (v > 0.01f) clipRect(left = rect.left, right = edge) { label(name, rect.center, 16f, if (v > 0.45f) OnLit else Color.White) }
     }
     trigger(KeyEvent.KEYCODE_BUTTON_L2, a.l2, r(160f, 0f, 252f, 22f), if (nintendo) "ZL" else if (ps) "L2" else "LT")
     trigger(KeyEvent.KEYCODE_BUTTON_R2, a.r2, r(468f, 0f, 560f, 22f), if (nintendo) "ZR" else if (ps) "R2" else "RT")
@@ -465,7 +472,7 @@ private fun DrawScope.drawPad(
         if (isDown(code)) drawRoundRect(Lit.copy(alpha = 0.3f), Offset(rect.left - 4f * u, rect.top - 4f * u), Size(rect.width + 8f * u, rect.height + 8f * u), CornerRadius(12f * u))
         drawRoundRect(fillOf(code), rect.topLeft, rect.size, cr)
         drawRoundRect(edgeOf(code), rect.topLeft, rect.size, cr, style = Stroke(1.2f * u))
-        label(name, rect.center, 14f, Color.White.copy(alpha = 0.88f))
+        label(name, rect.center, 14f, if (isDown(code)) OnLit else Color.White.copy(alpha = 0.88f))
     }
     shoulder(KeyEvent.KEYCODE_BUTTON_L1, r(150f, 27f, 262f, 47f), if (nintendo) "L" else if (ps) "L1" else "LB")
     shoulder(KeyEvent.KEYCODE_BUTTON_R1, r(458f, 27f, 570f, 47f), if (nintendo) "R" else if (ps) "R1" else "RB")
@@ -566,9 +573,8 @@ private fun DrawScope.drawPad(
     }
     stick(KeyEvent.KEYCODE_BUTTON_THUMBL, p(290f, 252f), a.lx, a.ly)
     stick(KeyEvent.KEYCODE_BUTTON_THUMBR, p(430f, 252f), a.rx, a.ry)
-    // Under each stick, between the grips and clear of the body's edge: its short name (what each
-    // stick does is said in words under the drawing: round 41 found "Nearly centred" crossing the
-    // grip's outline and the names on the body's edge)
-    label(if (ps) "L3" else "LS", p(290f, 330f), 17f, Color.White.copy(alpha = 0.72f))
-    label(if (ps) "R3" else "RS", p(430f, 330f), 17f, Color.White.copy(alpha = 0.72f))
+    // Its short name just over each stick, on the body (what each stick does is said in words
+    // under the drawing; under the body they read as belonging to nothing, visual critic 10)
+    label(if (ps) "L3" else "LS", p(290f, 200f), 16f, Color.White.copy(alpha = 0.8f))
+    label(if (ps) "R3" else "RS", p(430f, 200f), 16f, Color.White.copy(alpha = 0.8f))
 }

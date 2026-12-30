@@ -471,7 +471,17 @@ internal fun CaptureViewer(
                     // Each picture decoded whole at the screen's width, off the main thread; the one
                     // beside it is read ahead so browsing never waits (run 164: the viewer stood black
                     // while the image loader was still busy with a 4K picture)
-                    Crossfade(targetState = captures.getOrNull(at), animationSpec = tween(260), label = "capture") { c ->
+                    // (to and from a clip at once: a player's own picture can't be faded, so the
+                    // clip stood under the still's words for the length of the turn; games visual
+                    // critic 10)
+                    val wasClip = remember { BooleanArray(1) }
+                    val turn: androidx.compose.animation.core.FiniteAnimationSpec<Float> = remember(at, captures) {
+                        val clip = captures.getOrNull(at)?.clip == true
+                        val cut = clip || wasClip[0]
+                        wasClip[0] = clip
+                        if (cut) androidx.compose.animation.core.snap() else tween(260)
+                    }
+                    Crossfade(targetState = captures.getOrNull(at), animationSpec = turn, label = "capture") { c ->
                         val pic = c?.let { pictures[it.uri] }
                         if (pic != null) {
                             Image(pic, contentDescription = c?.game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -649,6 +659,12 @@ private fun SendCode(code: android.graphics.Bitmap?, noNetwork: Boolean, opened:
             Modifier.size(144.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(9.dp),
             contentAlignment = Alignment.Center
         ) {
+            // (said once it stands on the screen: the CI shot a loading dot where the code was coming)
+            if (code != null) LaunchedEffect(code) {
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
+                android.util.Log.i("HomeCaptures", "code drawn")
+            }
             if (code != null) Image(
                 code.asImageBitmap(), "Code for your phone", modifier = Modifier.fillMaxSize(),
                 filterQuality = androidx.compose.ui.graphics.FilterQuality.None

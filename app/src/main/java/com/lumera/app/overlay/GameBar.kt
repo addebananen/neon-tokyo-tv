@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -1162,9 +1161,14 @@ private fun GameMenuUi(m: MenuState, on: Boolean, touched: Long, idleMs: Long, i
                     Brush.verticalGradient(
                         // (games critic 4: Home's clock still read under the name at .97/.93)
                         0f to Night.copy(alpha = (0.99f * a).coerceAtMost(1f)),
-                        0.21f to Night.copy(alpha = (0.97f * a).coerceAtMost(1f)),
-                        0.29f to Night.copy(alpha = 0.5f * a),
-                        0.5f to Night.copy(alpha = 0.44f * a),
+                        // (and let go of over a longer way, in steps that ease: from .97 to .5 in
+                        // 8 % of the height it read as a hard edge over a bright picture; visual critic 10)
+                        0.19f to Night.copy(alpha = (0.96f * a).coerceAtMost(1f)),
+                        0.24f to Night.copy(alpha = 0.88f * a),
+                        0.3f to Night.copy(alpha = 0.72f * a),
+                        0.36f to Night.copy(alpha = 0.56f * a),
+                        0.42f to Night.copy(alpha = 0.46f * a),
+                        0.5f to Night.copy(alpha = 0.43f * a),
                         0.62f to Night.copy(alpha = (0.9f * a).coerceAtMost(1f)),
                         0.68f to Night.copy(alpha = (0.97f * a).coerceAtMost(1f)),
                         1f to Night.copy(alpha = (0.98f * a).coerceAtMost(1f))
@@ -1324,7 +1328,8 @@ private fun GameMark(m: MenuState) {
         // (a wide box, Super Nintendo's, whole on a soft field of itself, never cut; games critic 4)
         val wide = box && icon != null && icon.width > icon.height * 1.1f
         if (wide && icon != null) {
-            Image(icon, null, Modifier.fillMaxSize().blur(8.dp), contentScale = ContentScale.Crop, alpha = 0.38f)
+            val field = remember(icon) { runCatching { com.lumera.app.launcher.coloursOf(icon) }.getOrNull() }
+            if (field != null) Image(field, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
             Image(icon, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         } else if (icon != null) Image(icon, null, Modifier.fillMaxSize(), contentScale = if (box) ContentScale.Crop else ContentScale.Fit)
         else NeonGlyph(m.classic?.let { Glyph.Arcade } ?: OsGames.serviceOf(m.shown.pkg)?.glyph ?: Glyph.Gamepad, Color.White.copy(alpha = 0.92f), Modifier.size(30.dp), plain = true)
@@ -1386,8 +1391,10 @@ private fun ActCard(act: GameBar.Act, m: MenuState, focused: Boolean, open: Bool
             .clip(shape)
             // (a plate of night under the glass: what lies behind never reads through a card)
             .background(Night.copy(alpha = 0.9f * (1f - lit)))
-            .background(lerp(Color.White.copy(alpha = if (open) 0.16f else 0.09f), Color.White.copy(alpha = 0.96f), lit))
-            .border(1.dp, Color.White.copy(alpha = if (open) 0.42f else 0.12f * (1f - lit)), shape)
+            .background(lerp(Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.96f), lit))
+            // (the card whose slots are open: outlined, never lit, so only one thing on the screen
+            // looks pressed; visual critic 10)
+            .border(if (open) 2.dp else 1.dp, Color.White.copy(alpha = if (open) 0.85f * (1f - lit) else 0.12f * (1f - lit)), shape)
             .padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 10.dp)
     ) {
         NeonGlyph(act.glyph, markColour, Modifier.size(24.dp).align(Alignment.TopStart), plain = true)
@@ -1413,12 +1420,17 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
     val scale by animateFloatAsState(if (focused && !still) 1.05f else 1f, spring(dampingRatio = 0.75f, stiffness = 520f), label = "slotScale")
     // (a slot just saved into flashes white and settles, as a camera's does)
     val flash = remember(slot.slot) { Animatable(0f) }
+    // (only a save made while the slots stand open: the Load row flashed white each time it opened,
+    // over a save made long before; games visual critic 10)
+    val was = remember(slot.slot) { longArrayOf(slot.at, if (saved) 1L else 0L) }
     LaunchedEffect(saved, slot.at) {
-        if (saved && !still) { flash.snapTo(0.85f); flash.animateTo(0f, tween(520, easing = FastOutSlowInEasing)) }
+        val fresh = saved && (was[1] == 0L || was[0] != slot.at)
+        was[0] = slot.at; was[1] = if (saved) 1L else 0L
+        if (fresh && kind == GameBar.SlotsFor.Save && !still) { flash.snapTo(0.85f); flash.animateTo(0f, tween(520, easing = FastOutSlowInEasing)) }
     }
     val shape = RoundedCornerShape(16.dp)
     // (loading from an empty slot does nothing: it stands back)
-    val dim = if (kind == GameBar.SlotsFor.Load && slot.empty) 0.45f else 1f
+    val dim = if (kind == GameBar.SlotsFor.Load && slot.empty) 0.62f else 1f
     Column(Modifier.width(width).graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = TransformOrigin(0.5f, 1f); alpha = dim }) {
         Box(
             Modifier
@@ -1476,7 +1488,7 @@ private fun SlotCard(slot: RetroSaves.Slot, kind: GameBar.SlotsFor?, focused: Bo
                 !slot.known -> "May hold a save"
                 else -> com.lumera.app.os.RetroSaveFiles.whenSaid(slot.at, System.currentTimeMillis(), java.util.TimeZone.getDefault().getOffset(slot.at).toLong())
             },
-            style = style(11f, if (asked) 1f else 0.58f, false, if (asked) Warm else if (saved) Good else Color.White),
+            style = style(11f, if (asked || saved) 1f else 0.68f, false, if (asked) Warm else if (saved) Good else Color.White),
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
@@ -1496,7 +1508,7 @@ private fun Hints(m: MenuState) {
         // (each trigger its own hint: "L2 R2 Load (twice) and save" left which did which; games
         // visual critic 9)
         if (m.retro != null) {
-            PillHint(if (numbered) "L2" else "LT", "Load (twice)", ::textOf)
+            PillHint(if (numbered) "L2" else "LT", "Quick load (twice)", ::textOf)
             PillHint(if (numbered) "R2" else "RT", "Quick save", ::textOf)
         }
         PillHint(if (ps) "Create" else "Select", if (GameClips.recording) "Screenshot · hold for a clip" else "Screenshot", ::textOf)

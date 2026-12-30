@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -159,10 +158,10 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
         if (art != null && art.width > art.height * 1.1f) {
             // A wide box (Super Nintendo's) whole in the upright slot, on a soft field of itself,
             // never cut to "RIO WORLD" (games critic 4)
-            Image(
-                art, null, contentScale = ContentScale.Crop, alpha = 0.38f,
-                modifier = Modifier.fillMaxSize().blur(8.dp)
-            )
+            // (the same field as the game view's covers, [CoverFace]: a dim blurred copy read as two
+            // dark bands here; visual critic 10)
+            val field = remember(art) { runCatching { coloursOf(art) }.getOrNull() }
+            if (field != null) Image(field, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
             Image(art, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         } else if (art != null) {
             Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

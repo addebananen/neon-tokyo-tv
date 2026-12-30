@@ -248,6 +248,20 @@ object OsGames {
 
     /** Shown instead of the real ones for the CI's screenshots (`--es games demo`): no controller there. */
     var demo by mutableStateOf(false)
+
+    /**
+     * The games' shared state made on the main thread before anything is drawn. Such an object
+     * first touched by a worker while a screen was being composed crashed Home ("reading a state
+     * that was created after the snapshot was taken": a PC game's cover, CI run 52708183155).
+     */
+    fun states() {
+        SteamArt.came
+        PcLibrary.now
+        RetroLibrary.now
+        RetroCores.getting
+        OsShortcuts.changed
+        com.lumera.app.overlay.GameClips.changed
+    }
     /** The game the CI's demo plays (not on the emulator: the Games tab shows it as played last). */
     const val DEMO_GAME = "com.retroarch"
 

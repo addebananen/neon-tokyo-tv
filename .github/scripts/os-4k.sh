@@ -1334,6 +1334,8 @@ codes0=$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")
 key DPAD_UP
 for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")" -gt "$codes0" ] && break; sleep 0.5; done
 [ "$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")" -gt "$codes0" ] || echo "::warning::Up never showed the code that sends a capture to a phone ($(adb logcat -d -s HomeCaptures:I | tail -n 1))"
+# (the code on the screen, not only made: the shot caught a loading dot in its place)
+for _ in $(seq 1 60); do adb logcat -d -s HomeCaptures:I | grep -q "code drawn" && break; sleep 0.5; done
 sleep 4
 cc_shot games-capture-send
 key DPAD_UP; sleep 2

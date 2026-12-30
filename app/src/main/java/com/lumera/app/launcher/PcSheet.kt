@@ -272,13 +272,13 @@ private fun PcRow(pc: PcFinder.Pc, paired: Boolean, focus: FocusRequester?, onCl
                     // a PC already streaming says only what (round 40: its line ran out at the address)
                     if (pc.state == PcFinder.Pc.State.Playing) null else pc.ms?.let { "$it ms away" } ?: pc.address
                 ).filter { it.isNotBlank() }.joinToString(" · ")
-                BasicText(about, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (onPlate) ink.copy(alpha = 0.7f) else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(about, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (onPlate) ink.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
-            BasicText(
-                if (paired) "Play" else "Pair once",
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (onPlate) ink else if (paired) Good else Warm)
-            )
+            // (a pill as the controllers' own rows say it; amber read as a warning; visual critic 10)
+            Box(Modifier.background(if (onPlate) ink else Color.White.copy(alpha = 0.14f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 5.dp)) {
+                BasicText(if (paired) "Play" else "Pair", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White))
+            }
         }
     }
 }

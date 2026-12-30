@@ -969,7 +969,8 @@ private fun PcGameTile(
                 // played from here; visual critic 9)
                 val line = remember(g.key, onePc, com.lumera.app.os.PcLibrary.now.at) {
                     if (!onePc) "On ${g.pcName}"
-                    else playedWords(com.lumera.app.os.PcLibrary.playedAt(context, g)) ?: if (g.hdr) "In HDR" else "Not played yet"
+                    // (always when, and HDR beside it: one card said "In HDR" where the next said when)
+                    else listOfNotNull(playedWords(com.lumera.app.os.PcLibrary.playedAt(context, g)) ?: "Not played yet", "HDR".takeIf { g.hdr }).joinToString(" · ")
                 }
                 BasicText(
                     line,
