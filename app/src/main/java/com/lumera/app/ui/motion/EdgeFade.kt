@@ -112,9 +112,10 @@ fun Modifier.osTrailingFade(width: Dp, clear: Dp = 0.dp, on: () -> Boolean = { t
 fun Modifier.osBottomFade(
     height: Dp,
     clearFoot: Dp = 0.dp,
-    on: () -> Boolean = { true },
     /** Where the fade starts and where it has gone, in px from the top, in place of [height]. */
-    band: () -> Pair<Float, Float>? = { null }
+    band: () -> Pair<Float, Float>? = { null },
+    // (last: the callers pass it as their trailing lambda)
+    on: () -> Boolean = { true }
 ): Modifier =
     if (!NeonOs.active) this else drawWithContent {
         if (!on()) { drawContent(); return@drawWithContent }

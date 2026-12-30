@@ -1890,7 +1890,14 @@ private fun OsOnTvButton(title: String) {
         lastAiring = value?.let { title to it }
     }
     val (channel, show) = airing ?: return
-    val now = System.currentTimeMillis()
+    // (read again each minute: the meta line counts down to it, "Starts in 38 min", and a page left
+    // open went on saying the first minute's words, and "On TV Tonight 20:00" past its start)
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L + 40L)
+            value = System.currentTimeMillis()
+        }
+    }
     val onNow = show.isOn(now)
     val time = remember(show.start) { com.lumera.app.livetv.osAiringWhen(show.start, now) }
     // (with its day, "Today 15:23", where the bare time could be any day: the menu said 15:23
@@ -1928,7 +1935,7 @@ private fun OsOnTvButton(title: String) {
     // "Starts in 1 h": "Airs until 14:01" for an airing at 12:31 read as on now, critic film
     // round 64; its end once it is on)
     val airsWords = if (onNow) "On now until ${com.lumera.app.livetv.hhmm(show.stop)}"
-        else com.lumera.app.livetv.osStartsInHalf(show.start, System.currentTimeMillis())?.let { "Starts $it" }
+        else com.lumera.app.livetv.osStartsInHalf(show.start, now)?.let { "Starts $it" }
             ?: "Airs until ${com.lumera.app.livetv.hhmm(show.stop)}"
     androidx.compose.runtime.DisposableEffect(airsWords) {
         osOnTvAirs.value = airsWords
