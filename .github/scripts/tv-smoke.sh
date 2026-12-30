@@ -412,16 +412,22 @@ hold_keys() {
 menu_go() {
   key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
   sleep 1
-  local tries=0 backs=0 fy ty
+  local tries=0 backs=0 again=0 fy ty
   while [ "$tries" -lt 10 ]; do
     read -r fy ty < <(focus_and_target "$1")
     if [ "${ty:--1}" -lt 0 ] || [ "${fy:--1}" -lt 0 ]; then
+      # (the quick dump can be there before the menu has opened: looked at a few times more before
+      # anything is pressed. Back in the open menu closes it, 2026-12-30)
+      if [ "$again" -lt 4 ]; then again=$((again + 1)); sleep 1; continue; fi
+      again=0
       # A sub screen without the menu is still open: step back once and look again
       if [ "$backs" -lt 2 ]; then
         backs=$((backs + 1))
         key BACK
         sleep 2
-        key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
+        # (from Search's first poster there are six keys on the way to the menu)
+        key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
+        sleep 1
         continue
       fi
       fail "menu entry $1 not found"
@@ -1884,7 +1890,7 @@ shot stress-back-top
 menu_go Watchlist
 sleep 5
 shot watchlist-adrian
-if screen_has "Nothing saved yet"; then fail "Adrian's watchlist lost the title he added"; fi
+if screen_has "Nothing \(saved\|on your list\) yet"; then fail "Adrian's watchlist lost the title he added"; fi
 # The title is whatever the live catalogs put deep on Home that day, a series or a film
 screen_has "WATCHLIST  ·  1 SERIES" || screen_has "WATCHLIST  ·  1 MOVIE" ||
   fail "Adrian's watchlist does not count his one title in its header"
@@ -1934,7 +1940,7 @@ if screen_has "What should we call you" || adb shell dumpsys input_method | grep
   menu_go Watchlist
   sleep 5
   shot watchlist-guest
-  screen_has "Nothing saved yet" || fail "Guest sees a watchlist that is not his"
+  screen_has "Nothing \(saved\|on your list\) yet" || fail "Guest sees a watchlist that is not his"
   # Back to Adrian: his watchlist is still there
   menu_go "Profile Avatar"
   if wait_for "watching" 20; then
@@ -1944,7 +1950,7 @@ if screen_has "What should we call you" || adb shell dumpsys input_method | grep
     menu_go Watchlist
     sleep 5
     shot watchlist-adrian-again
-    if screen_has "Nothing saved yet"; then fail "Adrian's watchlist was gone after Guest watched"; fi
+    if screen_has "Nothing \(saved\|on your list\) yet"; then fail "Adrian's watchlist was gone after Guest watched"; fi
   else
     fail "Change Profile did not open the profile screen from Guest"
   fi
