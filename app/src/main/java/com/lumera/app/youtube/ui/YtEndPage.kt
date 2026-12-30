@@ -138,7 +138,8 @@ internal fun BoxScope.YtEndPage(
     val length = hero.durationMs.takeIf { it > 0 } ?: asked?.second?.takeIf { it > 0 }
     val facts = when {
         next != null -> listOfNotNull(channel.takeIf { it.isNotBlank() }, length?.let { formatDuration(it) }).joinToString("  \u00B7  ")
-        finding -> "Finding what\u2019s next\u2026"
+        // (its line is kept; the next comes into it, or nothing does and that is said)
+        finding -> ""
         live -> "The live stream is over."
         else -> "Nothing is set to play after it."
     }

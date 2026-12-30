@@ -169,6 +169,9 @@ private val CAPTIONS = Regex("subtitle|caption", RegexOption.IGNORE_CASE)
 internal fun toastMs(text: String): Long = (2_500L + 50L * (text.length - 20).coerceAtLeast(0)).coerceAtMost(6_000L).coerceAtLeast(if (toastRefuses(text)) 4_000L else 0L)
 
 /** A pill that pops in at the top when a song lands in the queue, then floats away. */
+/** Neon Tokyo OS: a word in passing stands at the top: what is read out there steps back meanwhile. */
+internal val toastUp = mutableStateOf(false)
+
 @Composable
 fun QueueToast(message: Pair<String, Long>?, modifier: Modifier = Modifier) {
     var shown by remember { mutableStateOf<String?>(null) }
@@ -177,9 +180,12 @@ fun QueueToast(message: Pair<String, Long>?, modifier: Modifier = Modifier) {
         val m = message ?: return@LaunchedEffect
         shown = m.first
         if (os && toastRefuses(m.first)) android.util.Log.i("NeonYouTube", "said: ${m.first}")
+        if (os) toastUp.value = true
         delay(if (os) toastMs(m.first) else 2200L)
         shown = null
+        toastUp.value = false
     }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { toastUp.value = false } }
     AnimatedVisibility(
         shown != null,
         modifier = modifier,

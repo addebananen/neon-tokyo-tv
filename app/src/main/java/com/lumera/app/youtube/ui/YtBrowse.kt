@@ -1066,8 +1066,9 @@ fun FeedScreen(
                     else EmptyNote(empty)
                 }
                 if (timed && state.rows.isEmpty() && lead == null) item(key = "no-time") {
+                    if (forTime.busy) { YtSkeletonRows(lead = true); return@item }
                     Text(
-                        if (forTime.busy) "Looking for something that long\u2026" else if (timeNow == com.lumera.app.youtube.YtWhen.Time.Live) "Nothing live just now. Press OK for any length" else "Nothing that long just now. Press OK for another",
+                        if (forTime.busy) "" else if (timeNow == com.lumera.app.youtube.YtWhen.Time.Live) "Nothing live just now. Press OK for any length" else "Nothing that long just now. Press OK for another",
                         style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(start = LocalYtGutter.current, top = 26.dp)
                     )
                 }
@@ -1156,7 +1157,11 @@ fun FeedScreen(
                         }
                     }
                 }
-                if (state.loading || (timed && forTime.busy && state.rows.isNotEmpty())) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
+                if (com.lumera.app.os.NeonOs.active) {
+                    // (more on its way: a row's own shape, not a ring under the last one)
+                    if ((state.loading && state.rows.isNotEmpty()) || (timed && forTime.busy && state.rows.isNotEmpty())) item(key = "more-coming") { CardsComing(Modifier.padding(start = LocalYtGutter.current, top = 34.dp, bottom = 24.dp), square = music) }
+                }
+                else if (state.loading || (timed && forTime.busy && state.rows.isNotEmpty())) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 36.dp) } }
             } } }
         }
     }
@@ -1184,14 +1189,15 @@ private fun BoxScope.ReadingLine(model: YtModel, list: androidx.compose.foundati
         val running = now - lastAt[0] < 280L
         lastAt[0] = now
         if (!shown || card == null) { said = null; return@LaunchedEffect }
-        if (running) { said = null; delay(380) } else delay(90)
+        // (the last name stays while the focus runs, as a page's head does: it stood empty; looks critic round 73)
+        if (running) delay(380) else delay(90)
         said = card
     }
     AnimatedContent(
         said, contentKey = { it?.key },
         // (the page's own name on its way back there: the card's is gone at once, or two names stood on each other; looks critic round 72)
-        transitionSpec = { fadeIn(tween(200, 40)) togetherWith (if (list.firstVisibleItemIndex == 0) fadeOut(androidx.compose.animation.core.snap()) else fadeOut(tween(110))) using null },
-        modifier = Modifier.align(Alignment.TopStart).padding(start = LocalYtGutter.current, end = 55.dp, top = 14.dp).fillMaxWidth(), label = "readingLine"
+        transitionSpec = { fadeIn(tween(150, 80)) togetherWith (if (list.firstVisibleItemIndex == 0) fadeOut(androidx.compose.animation.core.snap()) else fadeOut(tween(80))) using null },
+        modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = if (toastUp.value) 0f else 1f }.padding(start = LocalYtGutter.current, end = 55.dp, top = 14.dp).fillMaxWidth(), label = "readingLine"
     ) { v ->
         if (v == null) Spacer(Modifier.fillMaxWidth().height(50.dp))
         // (clear of the picture at the right: [StageLight])
@@ -1274,7 +1280,9 @@ internal fun CardReading(model: YtModel, on: Boolean, fit: (YtVideo) -> Boolean,
 internal fun CardReading(card: YtVideo?, on: Boolean, fit: (YtVideo) -> Boolean, modifier: Modifier, content: @Composable (YtVideo?) -> Unit) {
     var said by remember { mutableStateOf<YtVideo?>(null) }
     val lastAt = remember { longArrayOf(0L) }
-    LaunchedEffect(card?.key, on) {
+    LaunchedEffect(card, on) {
+        // (the same card told anew, a playlist just renamed: said as it is now)
+        if (on && card != null && said?.key == card.key && fit(card)) { said = card; return@LaunchedEffect }
         val now = android.os.SystemClock.uptimeMillis()
         val running = now - lastAt[0] < 280L
         lastAt[0] = now
@@ -1285,8 +1293,9 @@ internal fun CardReading(card: YtVideo?, on: Boolean, fit: (YtVideo) -> Boolean,
     }
     AnimatedContent(
         said, contentKey = { it?.key },
-        transitionSpec = { fadeIn(tween(200, 40)) togetherWith fadeOut(tween(110)) using null },
-        modifier = modifier, label = "cardReading"
+        // (the old words out before the new come in: one name stood on the other; whole-OS critic round 62)
+        transitionSpec = { fadeIn(tween(150, 80)) togetherWith fadeOut(tween(80)) using null },
+        modifier = modifier.graphicsLayer { alpha = if (toastUp.value) 0f else 1f }, label = "cardReading"
     ) { v -> content(v) }
 }
 
@@ -1363,9 +1372,11 @@ private fun Header(title: String, onSearch: () -> Unit, onParty: (() -> Unit)? =
         }
         if (onParty != null) {
             Box(Modifier.awayDim(away)) { HeaderPill(Icons.Rounded.Celebration, osEn("Lyssna tillsammans", "Listen together"), onClick = onParty) }
-            Spacer(Modifier.width(12.dp))
+            if (!com.lumera.app.os.NeonOs.active) Spacer(Modifier.width(12.dp))
         }
-        Box(Modifier.awayDim(away)) { SearchPill(onSearch, music = onParty != null) }
+        // (Neon Tokyo OS: the menu at the left has the search, and from the music it is YouTube Music's: the
+        // same door stood twice on every tab; whole-OS critic round 62)
+        if (!com.lumera.app.os.NeonOs.active) SearchPill(onSearch, music = onParty != null)
     }
 }
 
@@ -2072,7 +2083,11 @@ fun YtChannelScreen(model: YtModel, screen: YtScreen.Channel, open: OpenCard, on
         if (attempt > 0) feed.value = Feed(loading = true)
         // (Neon Tokyo OS: asked for already, while its card was rested on: that answer is this page's)
         if (attempt == 0 && keptPage == null) com.lumera.app.youtube.YtPagesKept.channelComing(screen.channelId)?.let { coming ->
-            val c = kotlinx.coroutines.withTimeoutOrNull(12_000) { coming.await() } ?: return@let
+            // (row by row, as they come)
+            val follow = launch { coming.rows.collect { r -> if (r.isNotEmpty()) feed.value = Feed(r, loading = true, loadedAt = 1) } }
+            val c = kotlinx.coroutines.withTimeoutOrNull(if (coming.rows.value.isEmpty()) 12_000 else 20_000) { coming.whole.await() }
+            follow.cancel()
+            if (c == null) return@let
             readAt[0] = System.currentTimeMillis()
             feed.value = Feed(c.rows, loadedAt = 1)
             model.channelTitles[screen.channelId] = c.rows.flatMap { it.items }.filter { it.playable }.map { it.title }.distinct().take(200)
@@ -2423,9 +2438,6 @@ private fun MoodChips(model: YtModel, first: FocusRequester? = null) {
         items(moods.size, key = { "mood-" + moods[it].name }) { i ->
             val m = moods[i]
             TextChip(m.name, lit = picked == m, chosen = picked == m, filter = true) { model.pickMood(m) }
-        }
-        if (feed.loading && feed.rows.isNotEmpty()) item(key = "mood-loading") {
-            Box(Modifier.height(FILTER_H).padding(start = 6.dp), contentAlignment = Alignment.Center) { NeonSpinner(size = 20.dp) }
         }
     }
 }

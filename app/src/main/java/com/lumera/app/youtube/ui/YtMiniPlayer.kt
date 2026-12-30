@@ -164,14 +164,15 @@ fun YtMiniPlayer(growing: Boolean, onGrown: () -> Unit, preferUp: Boolean = fals
                     // A glass rim: light along the top edge, a thin bright line all around
                     val v = p.value
                     if (v > 0.05f) {
-                        val r = CORNER.toPx()
+                        // (the rim on the same corner as the window is cut to on its way)
+                        val r = CORNER.toPx() * v
                         val line = 1.5.dp.toPx()
                         drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f * v), 0.3f to Color.Transparent))
                         drawRoundRect(
                             Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f * v), Color(0xFFFF3355).copy(alpha = 0.45f * v), Color.White.copy(alpha = 0.2f * v))),
                             topLeft = Offset(line / 2, line / 2),
                             size = Size(size.width - line, size.height - line),
-                            cornerRadius = CornerRadius(r - line / 2),
+                            cornerRadius = CornerRadius((r - line / 2).coerceAtLeast(0f)),
                             style = Stroke(line)
                         )
                     }

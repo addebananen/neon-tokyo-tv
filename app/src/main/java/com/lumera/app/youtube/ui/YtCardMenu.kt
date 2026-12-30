@@ -130,6 +130,7 @@ object YtCardMenu {
         listKey = list
         this.listPage = listPage
         shown.value = video
+        if (com.lumera.app.youtube.ui.artistOf(video) == null) com.lumera.app.youtube.YtWhose.want(video, channelName(video))
         android.util.Log.i("NeonYouTube", "card menu: ${video.kind} ${video.id} ($from)")
     }
 

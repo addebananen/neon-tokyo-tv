@@ -212,15 +212,15 @@ private fun WaitingTracks(rows: Int, covers: Boolean, columns: Int = 1) {
     val breath = loadingBreath()
     Row(Modifier.fillMaxWidth().padding(horizontal = LocalYtGutter.current), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         repeat(columns) { c ->
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (covers) 6.dp else 4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (covers) 6.dp else 1.dp)) {
                 repeat(rows) { r ->
                     Row(
                         // (an album's own are one line each, a playlist's have the singer under the name)
                         Modifier.widthIn(max = 640.dp).fillMaxWidth().height(if (covers) 54.dp else 36.dp).drawBehind {
                             val a = 0.5f + 0.5f * breath.value
                             if (!covers) {
-                                drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(24.dp.toPx(), 13.dp.toPx()), androidx.compose.ui.geometry.Size(12.dp.toPx(), 10.dp.toPx()), CornerRadius(3.dp.toPx()), alpha = 0.08f * a)
-                                drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(54.dp.toPx(), 12.5.dp.toPx()), androidx.compose.ui.geometry.Size((size.width - 54.dp.toPx()) * floatArrayOf(0.42f, 0.56f, 0.34f, 0.48f, 0.38f)[r % 5], 11.dp.toPx()), CornerRadius(5.5.dp.toPx()), alpha = 0.11f * a)
+                                drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(16.dp.toPx(), 13.dp.toPx()), androidx.compose.ui.geometry.Size(12.dp.toPx(), 10.dp.toPx()), CornerRadius(3.dp.toPx()), alpha = 0.08f * a)
+                                drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(46.dp.toPx(), 12.5.dp.toPx()), androidx.compose.ui.geometry.Size((size.width - 46.dp.toPx()) * floatArrayOf(0.42f, 0.56f, 0.34f, 0.48f, 0.38f)[r % 5], 11.dp.toPx()), CornerRadius(5.5.dp.toPx()), alpha = 0.11f * a)
                                 return@drawBehind
                             }
                             val x = if (covers) 58.dp.toPx() else 46.dp.toPx()
@@ -370,13 +370,14 @@ private fun AlbumPage(
                 val osHead = com.lumera.app.os.NeonOs.active
                 Row(Modifier.fillMaxWidth().then(pinTop).padding(start = LocalYtGutter.current, end = LocalYtGutter.current, bottom = 22.dp), verticalAlignment = if (osHead) Alignment.Top else Alignment.Bottom) {
                     Box(
-                        Modifier.size(208.dp)
+                        Modifier.size(208.dp).ytDoorway(page.id, 14.dp)
                             .graphicsLayer { shadowElevation = 24.dp.toPx(); shape = RoundedCornerShape(14.dp); clip = true }
                             .background(Color.White.copy(alpha = 0.06f))
                     ) {
                         // (Neon Tokyo OS: the card's picture first, the page's sharper one over it as it comes)
                         val small = remember(page.id) { if (osHead) YtPagesKept.card(page.id)?.thumb else null }
-                        if (small != null && small != page.thumb) AsyncImage(small, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        // (it stands behind the sharp one from the first frame, also when they are the same)
+                        if (small != null) AsyncImage(small, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         val context = androidx.compose.ui.platform.LocalContext.current
                         val sharp = remember(page.thumb) { coil.request.ImageRequest.Builder(context).data(page.thumb).apply { if (osHead) crossfade(220) }.build() }
                         AsyncImage(sharp, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
