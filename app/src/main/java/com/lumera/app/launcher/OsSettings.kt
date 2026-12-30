@@ -1275,7 +1275,7 @@ private fun versionRows(context: Context): List<OsSetRow> {
             v.noRoot -> OsSetRow("version:${one.code}", title, "Needs root", kind = RowKind.Act, glyph = mark, version = one,
                 note = "Magisk hasn\u2019t let Neon Tokyo OS do this. OK asks it again; or allow it there, under Superuser") { v.look(context) }
             else -> OsSetRow(
-                "version:${one.code}", title, if (no != null) "Didn\u2019t go through" else said, glyph = mark, note = no ?: one.brought?.let { if (one.kept) it else "$it. $how" } ?: how, version = one,
+                "version:${one.code}", title, if (no != null) "Didn\u2019t go through" else said, glyph = mark, note = no ?: one.brought?.let { if (one.kept) it else it + (if (it.endsWith("\u2026")) " " else ". ") + how } ?: how, version = one,
                 choices = listOfNotNull(
                     SetChoice("now", "Go ${if (newer) "" else "back "}to ${one.short}", "Your profiles, history and settings come along. If it doesn\u2019t start, the box returns to this version by itself"),
                     if (one.settings && !newer) SetChoice("then", "Go back, with Home as it was then", "Home and settings as they were ${day?.replaceFirstChar { it.lowercase() } ?: "then"}. Profiles and history come along as they are now") else null

@@ -76,6 +76,13 @@ class OsVersionsTest {
     }
 
     @Test
+    fun `notes say which parts of the box changed, not how it was built`() {
+        val b = "Neon Tokyo OS 0.2.0-nt.894\n\n- Round 61's walk: the planner knows the part\n- Earlier versions: Home's picture\n" +
+            "- A press is also timed to when its frame was begun: the app's own share\n- Games: one start at a time\n- Games: boxes found\n\nSHA-256: 85\nCommit 89"
+        assertEquals("New in it: Earlier versions and Games", OsVersions.brought(b))
+    }
+
+    @Test
     fun `long notes are cut at a word`() {
         val b = OsVersions.brought("- " + "word ".repeat(80))!!
         assertTrue(b.length <= 190 && b.endsWith("word\u2026"))
