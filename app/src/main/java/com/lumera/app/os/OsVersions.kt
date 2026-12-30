@@ -408,8 +408,14 @@ object OsVersions {
         arrived(app)
         if (keeping) return
         keeping = true
+        // (on a thread of its own: it never ends, and the caller's holds the Home that started it,
+        // found by the health run's heap, run 894)
+        kotlin.concurrent.thread(name = "os-versions", isDaemon = true) { keepOn(app) }
+    }
+
+    private fun keepOn(app: Context) {
         Thread.sleep(75_000L)
-        if (RootShell.granted && ready(app)) RootShell.run("sh $SCRIPT keep", 120_000)
+        runCatching { if (RootShell.granted && ready(app)) RootShell.run("sh $SCRIPT keep", 120_000) }
         // Home's picture with it, so the list shows what each version looked like: taken when Home
         // stands clear, and again twice a day, as Home is changed
         while (true) Thread.sleep(if (RootShell.granted && homeClear && homeBare && picture(app)) 12 * 3_600_000L else 60_000L)
