@@ -63,19 +63,27 @@ cat > "$tmp/magisk" <<'SU'
 [ "$1" = --install-module ] || exit 1
 unzip -p "$2" system/priv-app/NeonTokyoOS/NeonTokyoOS.apk > /system/priv-app/NeonTokyoOS/new && mv /system/priv-app/NeonTokyoOS/new /system/priv-app/NeonTokyoOS/NeonTokyoOS.apk && chmod 644 /system/priv-app/NeonTokyoOS/NeonTokyoOS.apk && echo "- Done"
 SU
-adb shell rm -f /system/xbin/su
-adb push "$tmp/su" /system/xbin/su >> "$log" 2>&1
+# (/system/bin, as Magisk's own: an app may not look inside /system/xbin; the image's su stays there)
+adb push "$tmp/su" /system/bin/su >> "$log" 2>&1
 adb push "$tmp/magisk" /system/bin/magisk >> "$log" 2>&1
 adb push "$tmp/rootd.sh" /data/local/tmp/rootd.sh >> "$log" 2>&1
-adb shell 'chmod 755 /system/priv-app/NeonTokyoOS /system/xbin/su /system/bin/magisk; chmod 644 /system/priv-app/NeonTokyoOS/NeonTokyoOS.apk /system/etc/permissions/privapp-permissions-neontokyo-os.xml; restorecon -R /system/priv-app/NeonTokyoOS /system/etc/permissions; sync'
+adb shell 'chmod 755 /system/priv-app/NeonTokyoOS /system/bin/su /system/bin/magisk; chmod 644 /system/priv-app/NeonTokyoOS/NeonTokyoOS.apk /system/etc/permissions/privapp-permissions-neontokyo-os.xml; restorecon -R /system/priv-app/NeonTokyoOS /system/etc/permissions; sync'
 root_on() {
   adb shell setenforce 0
   adb shell 'setsid nc -s 127.0.0.1 -p 4555 -L sh /data/local/tmp/rootd.sh > /dev/null 2>&1 < /dev/null &'
   sleep 1
-  sh_ 'echo id | su' | grep -q "uid=0" || fail "the stand-in su gives no root: $(sh_ 'echo id | su' | head -c 200)"
+  # (asked as the app would: its own user, not root's)
+  local ask; ask="/system/xbin/su $(sh_ stat -c %u "/data/user/0/$PKG") sh -c 'id; echo id | /system/bin/su' 2>&1"
+  sh_ "$ask" | tail -n 1 | grep -q "uid=0" || fail "the stand-in su gives the app no root: $(sh_ "$ask" | tr '\n' ' ' | head -c 300)"
 }
 reboot_and_wait 420 || { fail "no boot with the app in the system"; exit 1; }
+# (the system can be written again after a start, for the stand-in magisk)
+adb remount >> "$log" 2>&1
 root_on
+# Neon Home answers the Home button, as the module's service.sh makes it at every start
+stock=$(sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1)
+adb shell pm enable "$PKG/$PKG.NeonHome" >> "$log" 2>&1
+case "${stock%%/*}" in ""|android|"$PKG") ;; *) adb shell pm disable-user --user 0 "${stock%%/*}" >> "$log" 2>&1 ;; esac
 [ "$(code)" = "$OLD" ] || { fail "the system's app is $(code), not $OLD"; exit 1; }
 say "on $OLD, from the system"
 
@@ -83,6 +91,8 @@ home() { adb shell cmd package set-home-activity "$PKG/$PKG.NeonHome" >> "$log" 
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
 for p in WRITE_SECURE_SETTINGS; do adb shell pm grant "$PKG" android.permission.$p > /dev/null 2>&1; done
 home; sleep 20
+resolved=$(sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1)
+[ "${resolved%%/*}" = "$PKG" ] || { fail "Home is $resolved, not Neon Home"; exit 1; }
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1; sleep 25
 DB=/data/user/0/$PKG/databases/lumera_db
 sh_ "ls $DB" | grep -q "lumera_db$" || { fail "the film app made no database"; exit 1; }
