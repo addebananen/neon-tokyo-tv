@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -37,7 +38,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.lumera.app.os.NeonOs
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -92,6 +95,12 @@ object NeonMotion {
     /** 0..1, how dark the screen is on the way into the player. */
     internal val dark = Animatable(0f)
     internal var going by mutableStateOf<(() -> Unit)?>(null)
+
+    /**
+     * How dark to draw the veil: only while lights-out runs. A veil left at any darkness with
+     * nothing running is never drawn, so it can never stand as a black screen over the app.
+     */
+    internal val veilNow: Float get() = if (going != null || dark.isRunning) dark.value else 0f
 
     /**
      * Dims the page and lets it sink back, then runs [start] (which opens the player). With the
@@ -274,24 +283,37 @@ fun Modifier.depthEnter(key: Any?): Modifier = composed {
  */
 @Composable
 fun LightsOutLayer() {
-    val go = NeonMotion.going
-    // A veil left down (the app put away mid-way, its screen rebuilt): lifted as the screen comes,
-    // never a black screen over everything
-    LaunchedEffect(Unit) { if (NeonMotion.going == null && NeonMotion.dark.value > 0f) NeonMotion.dark.snapTo(0f) }
-    LaunchedEffect(go) {
-        val start = go ?: return@LaunchedEffect
-        NeonMotion.dark.animateTo(1f, tween(460, easing = LinearEasing))
-        NeonMotion.going = null
-        start()
-        // The player starts on black; the veil lifts behind its own fade-in
-        NeonMotion.dark.animateTo(0f, tween(420, delayMillis = 120))
+    // One collector for the whole life of the screen. It used to be LaunchedEffect(going), and
+    // clearing going inside it changed its own key: Compose cancelled it before the veil lifted,
+    // so the veil stayed down under the player and the page came back black when the film was
+    // left (Google TV app, Adrian 2026-12-30: black after leaving an episode, until a force stop).
+    LaunchedEffect(Unit) {
+        // A veil left down (the app put away mid-way): lifted as the screen comes
+        if (NeonMotion.going == null && NeonMotion.dark.value > 0f) NeonMotion.dark.snapTo(0f)
+        snapshotFlow { NeonMotion.going }.collect { start ->
+            if (start == null) return@collect
+            try {
+                android.util.Log.i("NeonMotion", "lights out: the veil goes down")
+                NeonMotion.dark.animateTo(1f, tween(460, easing = LinearEasing))
+                start()
+                // The player starts on black; the veil lifts behind its own fade-in
+                NeonMotion.dark.animateTo(0f, tween(420, delayMillis = 120))
+                android.util.Log.i("NeonMotion", "lights up: the veil is off")
+            } finally {
+                // (only this run's start: one asked meanwhile is left for the next round)
+                if (NeonMotion.going === start) NeonMotion.going = null
+                if (!NeonMotion.dark.isRunning && NeonMotion.dark.value > 0f && NeonMotion.going == null) {
+                    withContext(NonCancellable) { NeonMotion.dark.snapTo(0f) }
+                }
+            }
+        }
     }
     if (!NeonMotion.enabled) return
     val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
     // The cinema's curtain: black bars close in to a wide-screen frame, a thin neon line on their
     // edges, then the room goes dark and the film starts. Read only where it is drawn.
     Box(Modifier.fillMaxSize().drawBehind {
-        val d = NeonMotion.dark.value
+        val d = NeonMotion.veilNow
         if (d <= 0f) return@drawBehind
         val w = size.width
         val h = size.height
@@ -318,7 +340,7 @@ fun LightsOutLayer() {
  * The page behind the veil sinks back a little as the lights go down. Put it on the page's root.
  */
 fun Modifier.sinkWithLights(): Modifier = if (!NeonMotion.enabled) this else graphicsLayer {
-    val d = NeonMotion.dark.value
+    val d = NeonMotion.veilNow
     if (d > 0f) {
         val s = 1f - 0.035f * d
         scaleX = s
