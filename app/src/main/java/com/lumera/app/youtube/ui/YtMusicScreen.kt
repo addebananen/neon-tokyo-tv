@@ -755,7 +755,7 @@ fun YtMusicScreen(
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     } else Modifier
-                AnimatedContent(if (relatedOn) 2 else if (lyricsOn) 1 else 0, modifier = paneFade, transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(140)) }, label = "pane") { pane ->
+                AnimatedContent(if (relatedOn) 2 else if (lyricsOn) 1 else 0, modifier = paneFade, transitionSpec = { if (NeonOs.active) (fadeIn(tween(160)) + androidx.compose.animation.slideInHorizontally(tween(160)) { (if (targetState > initialState) 1 else -1) * it / 26 }) togetherWith fadeOut(tween(90)) else fadeIn(tween(220, 60)) togetherWith fadeOut(tween(140)) }, label = "pane") { pane ->
                     if (pane == 2) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalPaneRow provides paneRow) { RelatedPane(now.video, onOpen) }
                     } else if (pane == 1) {
@@ -1791,15 +1791,18 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onRecord: (YtVideo, c
     // critic round 5)
     var tries by remember(video?.id) { mutableIntStateOf(0) }
     var unreached by remember(video?.id) { mutableStateOf(false) }
-    val load by androidx.compose.runtime.produceState<LyricsLoad>(LyricsLoad.Looking, video?.id, tries) {
-        value = LyricsLoad.Looking
+    // (words read ahead stand there with the pane, no look for them first)
+    val ready = remember(video?.id) { if (NeonOs.active) video?.id?.let { com.lumera.app.youtube.LyricsFinder.ready(it) } else null }
+    val load by androidx.compose.runtime.produceState<LyricsLoad>(ready?.let { LyricsLoad.Found(it) } ?: LyricsLoad.Looking, video?.id, tries) {
+        value = ready?.let { LyricsLoad.Found(it) } ?: LyricsLoad.Looking
+        if (ready != null) return@produceState
         unreached = false
         val v = video ?: run { value = LyricsLoad.Missing; return@produceState }
         value = com.lumera.app.youtube.LyricsFinder.find(v, now.title, now.channel)?.let { LyricsLoad.Found(it) } ?: LyricsLoad.Missing
         unreached = NeonOs.active && value == LyricsLoad.Missing && com.lumera.app.youtube.LyricsFinder.lastUnreached == v.id
     }
     when (val l = load) {
-        LyricsLoad.Looking -> Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        LyricsLoad.Looking -> if (NeonOs.active) WordsComing() else Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             NeonSpinner(size = 34.dp)
             Text(osEn("Letar efter texten…", "Looking for lyrics…"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
         }
@@ -1815,6 +1818,16 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onRecord: (YtVideo, c
             if (NeonOs.active && video != null) androidx.compose.runtime.key(video.id) { RecordSongs(video, now.channelId, onRecord) }
         }
         is LyricsLoad.Found -> LyricsLines(l.lyrics, pos, onSeek)
+    }
+}
+
+/** Neon Tokyo OS: words on their way: lines where the words will stand, as large as they will be, rather than a ring in the middle. */
+@Composable
+private fun WordsComing() {
+    if (!com.lumera.app.os.rememberOsWait(true)) return
+    val breath = com.lumera.app.os.rememberOsBreath()
+    Column(Modifier.fillMaxWidth().padding(start = 8.dp, top = 22.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        listOf(212.dp, 164.dp, 236.dp, 132.dp, 196.dp, 150.dp, 220.dp).forEach { w -> com.lumera.app.os.OsGhostLine(breath, w, 15.dp) }
     }
 }
 

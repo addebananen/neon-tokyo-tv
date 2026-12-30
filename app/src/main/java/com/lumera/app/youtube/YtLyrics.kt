@@ -34,6 +34,9 @@ object LyricsFinder {
         com.lumera.app.os.OsNet.builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
     }
 
+    /** Neon Tokyo OS: the words for [id] when they are read already. */
+    fun ready(id: String): YtLyrics? = if (testNone) null else synchronized(cache) { cache[id] }
+
     /** The words for [video] (with the title and artist the player shows), or null when none are found. */
     suspend fun find(video: YtVideo, title: String, channel: String): YtLyrics? {
         if (testNone) return null

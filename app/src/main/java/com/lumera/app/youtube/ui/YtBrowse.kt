@@ -852,6 +852,8 @@ fun FeedScreen(
     // The first visit lands on the first card, as YouTube does; coming back keeps where you were
     // (with the doors over them, Explore's rows are waited for under what can already be opened)
     val showing = (state.rows.isNotEmpty() || doors) && !holding
+    val standsBack = animateFloatAsState(if (state.old) 0.4f else 1f, tween(if (state.old) 120 else 200), label = "old")
+    val stoodBack by remember { androidx.compose.runtime.derivedStateOf { standsBack.value < 1f } }
     LaunchedEffect(showing) {
         // (Neon Tokyo OS: unless a key took the focus elsewhere meanwhile, to the menu above all: the
         // rows arriving pulled it back out of there; function critic round 45)
@@ -1067,14 +1069,15 @@ fun FeedScreen(
                     // brought to its top first: run 387 and 395 found Up there did nothing once the
                     // chips had scrolled away above it, and the moods could not be reached)
                     // (with a card leading, Up goes to that; and from it to the moods)
-                    Box(if (moodsShown && i == 0 && lead == null && who == null) Modifier.onPreviewKeyEvent { e ->
+                    // (another mood picked: these are the last one's, stood back until its own come)
+                    Box((if (stoodBack) Modifier.graphicsLayer { alpha = standsBack.value } else Modifier).then(if (moodsShown && i == 0 && lead == null && who == null) Modifier.onPreviewKeyEvent { e ->
                         if (e.key != androidx.compose.ui.input.key.Key.DirectionUp) return@onPreviewKeyEvent false
                         if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) scope.launch {
                             list.animateScrollToItem(0)
                             runCatching { moodsFirst.requestFocus() }
                         }
                         true
-                    } else Modifier) {
+                    } else Modifier)) {
                     // (the channels followed small over what they put up, and how old a video is before
                     // how many saw it: [YtWhen.paper])
                     val paper = com.lumera.app.os.NeonOs.active && feed === model.subscriptions
@@ -1177,7 +1180,8 @@ private fun BoxScope.ReadingLine(model: YtModel, list: androidx.compose.foundati
     }
     AnimatedContent(
         said, contentKey = { it?.key },
-        transitionSpec = { fadeIn(tween(200, 40)) togetherWith fadeOut(tween(110)) using null },
+        // (the page's own name on its way back there: the card's is gone at once, or two names stood on each other; looks critic round 72)
+        transitionSpec = { fadeIn(tween(200, 40)) togetherWith (if (list.firstVisibleItemIndex == 0) fadeOut(androidx.compose.animation.core.snap()) else fadeOut(tween(110))) using null },
         modifier = Modifier.align(Alignment.TopStart).padding(start = LocalYtGutter.current, end = 55.dp, top = 14.dp).fillMaxWidth(), label = "readingLine"
     ) { v ->
         if (v == null) Spacer(Modifier.fillMaxWidth().height(50.dp))

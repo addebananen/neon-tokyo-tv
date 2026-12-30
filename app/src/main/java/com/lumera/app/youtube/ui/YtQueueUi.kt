@@ -183,8 +183,9 @@ fun QueueToast(message: Pair<String, Long>?, modifier: Modifier = Modifier) {
     AnimatedVisibility(
         shown != null,
         modifier = modifier,
-        enter = scaleIn(spring(dampingRatio = 0.5f, stiffness = 500f), initialScale = 0.6f) + fadeIn(tween(120)),
-        exit = scaleOut(tween(180), targetScale = 0.9f) + fadeOut(tween(180))
+        // (Neon Tokyo OS: calm: up 8 dp and there, no bounce; looks critic round 72)
+        enter = if (os) androidx.compose.animation.slideInVertically(tween(180)) { it / 5 } + fadeIn(tween(140)) else scaleIn(spring(dampingRatio = 0.5f, stiffness = 500f), initialScale = 0.6f) + fadeIn(tween(120)),
+        exit = if (os) fadeOut(tween(160)) else scaleOut(tween(180), targetScale = 0.9f) + fadeOut(tween(180))
     ) {
         var last by remember { mutableStateOf("") }
         shown?.let { last = it }
@@ -192,16 +193,18 @@ fun QueueToast(message: Pair<String, Long>?, modifier: Modifier = Modifier) {
             Modifier
                 .then(if (os) Modifier.widthIn(max = 480.dp) else Modifier)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xF0FFFFFF))
+                // (Neon Tokyo OS: white is the focus's alone: a word in passing on the panels' own night)
+                .background(if (os) Yt.Panel.copy(alpha = 0.97f) else Color(0xF0FFFFFF))
+                .then(if (os) Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp)) else Modifier)
                 .padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // (Neon Tokyo OS: what didn't go through carries its own mark, and long words a second
             // line and the time to read them: critics, round 47)
             val refused = os && toastRefuses(last)
-            Icon(if (refused) Icons.Rounded.ErrorOutline else if (!os || toastOfQueue(last)) Icons.AutoMirrored.Rounded.QueueMusic else if (CAPTIONS.containsMatchIn(last)) Icons.Rounded.ClosedCaption else Icons.Rounded.Check, null, tint = if (refused) Yt.Red else Yt.Night, modifier = Modifier.size(20.dp))
+            Icon(if (refused) Icons.Rounded.ErrorOutline else if (!os || toastOfQueue(last)) Icons.AutoMirrored.Rounded.QueueMusic else if (CAPTIONS.containsMatchIn(last)) Icons.Rounded.ClosedCaption else Icons.Rounded.Check, null, tint = if (os) LitRed else if (refused) Yt.Red else Yt.Night, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text(last, style = Yt.body(15.sp, Yt.Night, FontWeight.SemiBold), maxLines = if (os) 2 else 1, overflow = if (os) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip)
+            Text(last, style = Yt.body(15.sp, if (os) Yt.Text else Yt.Night, FontWeight.SemiBold), maxLines = if (os) 2 else 1, overflow = if (os) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip)
         }
     }
 }

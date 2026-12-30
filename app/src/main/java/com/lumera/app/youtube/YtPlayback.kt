@@ -711,6 +711,11 @@ object YtPlayback {
         // (picked again it is heard again: two plays running counted as one)
         if (os && music && fresh) { MusicListens.pickedAfresh(video.id); pickedSong = video.id; listenKept = null }
         // (Neon Tokyo OS: the next song's words looked up while this one plays: function critic round 18)
+        // (and its own, when it was picked and nothing was read ahead: Lyrics opens with them)
+        if (os && music) scope.launch {
+            delay(1_500)
+            if (_state.value.video?.id == video.id) runCatching { LyricsFinder.prefetch(video) }
+        }
         if (os && music) scope.launch {
             delay(12_000)
             val s = _state.value

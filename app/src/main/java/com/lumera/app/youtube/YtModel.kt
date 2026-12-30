@@ -2133,7 +2133,7 @@ class YtModel(private val scope: CoroutineScope) {
         val held = com.lumera.app.os.NeonOs.active && !moodSwitch && musicMood.value == null && music.value.rows.isNotEmpty()
         var landed = !held
         val startedAt = System.currentTimeMillis()
-        music.value = if (moodSwitch || held) music.value.copy(loading = true) else Feed(loading = true)
+        music.value = if (moodSwitch || held) music.value.copy(loading = true, old = moodSwitch) else Feed(loading = true)
         jobs[music] = scope.launch {
             val signedIn = YtEngine.account.value != null
             if (!signedIn) { likedSongs = emptyList(); likedReading.value = false; HomeRows.likedOwner = null; HomeRows.likedComplete = false; HomeRows.likedFullAt = 0L }

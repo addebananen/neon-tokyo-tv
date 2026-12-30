@@ -1240,6 +1240,8 @@ class YouTubeActivity : ComponentActivity() {
         val whose = YtEngine.account.value?.key ?: return
         clearJob = saveScope.launch {
             val gone = LinkedHashMap<String, YtVideo>()
+            // (those in sight are out at the press; one YouTube keeps comes back by [YtAtOnce])
+            com.lumera.app.youtube.YtLists.watched(row).forEach { YtEngine.changes.tryEmit(com.lumera.app.youtube.YtChange.Listed(com.lumera.app.youtube.YtLists.LATER, it.id, false)) }
             var page: YtRow? = row
             var pages = 0
             while (page != null) {
@@ -1254,7 +1256,7 @@ class YouTubeActivity : ComponentActivity() {
             for (v in gone.values) {
                 // (another account, or a guest, since: what is left is not theirs to have changed)
                 if (YtEngine.account.value?.key != whose || YtGuest.has()) return@launch
-                if (YtEngine.keepIn(com.lumera.app.youtube.YtLists.LATER, v.id, false)) out++ else if (++refused >= 3) break
+                if (com.lumera.app.youtube.YtAtOnce.keepIn(com.lumera.app.youtube.YtLists.LATER, v.id, false)) out++ else if (++refused >= 3) break
             }
             android.util.Log.i("NeonYouTube", "watch later: $out of ${gone.size} watched taken out in ${pages + 1} pages")
             model.toast(if (out == 0) "YouTube didn\u2019t take it, try again" else "${if (out == 1) "1 watched video" else "$out watched videos"} out of Watch later${if (refused > 0) ". YouTube kept the rest" else ""}")

@@ -1190,7 +1190,8 @@ object YtParty {
             o.put("np", song(v, s.addedBy[v.id], s.title.ifBlank { v.title }, s.channel.ifBlank { v.channel })
                 .put("p", p?.currentPosition?.coerceAtLeast(0) ?: 0)
                 .put("dur", p?.duration?.takeIf { it > 0 } ?: s.video.durationMs)
-                .put("pl", p?.isPlaying == true)
+                // (on its way down to a pause it is paused: the phone that pressed was told it still played)
+                .put("pl", p?.isPlaying == true && !YtPlayback.pausing.value)
                 .put("at", System.currentTimeMillis()))
         }
         val q = JSONArray()
@@ -1808,6 +1809,8 @@ object YtParty {
                 if (NeonOs.active) YtPlayback.state.value.video?.let { v -> if (owner[v.id] != null && owner[v.id] != g) songGone(v, "skippedby", name) }
                 // (skipped, so not put back round the queue with Repeat on: function critic round 12)
                 YtPlayback.next(ctx, skipped = true)
+                // (told at once: the next state waited for the new song to have opened; critic round 72)
+                if (NeonOs.active) publishState(force = true)
             }
             "swap" -> {
                 // Neon Tokyo OS: a guest's song goes before the one of theirs ahead of it: their own

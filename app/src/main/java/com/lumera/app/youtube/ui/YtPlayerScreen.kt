@@ -1066,8 +1066,10 @@ fun YtPlayerScreen(
                     // (a light along the place of the seek line once the wait is one; with the deck up
                     // the ring goes round Play)
                     val slow by androidx.compose.runtime.produceState(false, v?.id) { value = false; delay(700); value = true }
-                    androidx.compose.animation.AnimatedVisibility(slow && !controls && !browseShown && !now.shorts, enter = fadeIn(tween(240)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomCenter)) {
-                        OpeningLine(Modifier.padding(start = 56.dp, end = 56.dp, bottom = 46.dp).fillMaxWidth().height(3.dp))
+                    // (the red thread from under the card has just landed here: it stands from the first moment,
+                    // the light runs in it once the wait is one)
+                    androidx.compose.animation.AnimatedVisibility(YtFlight.flight == null && !controls && !browseShown && !now.shorts, enter = fadeIn(tween(if (YtFlight.last?.id == v?.id) 0 else 240)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomCenter)) {
+                        OpeningLine(Modifier.padding(start = 56.dp, end = 56.dp, bottom = THREAD_FOOT).fillMaxWidth().height(THREAD), going = slow)
                     }
                     // (a Short, and the small frame over the rows, wait with the ring)
                     if (slow && (now.shorts || browseShown) && !controls) NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
@@ -1300,6 +1302,9 @@ fun YtPlayerScreen(
                 }
             }
         }
+        // (Neon Tokyo OS: More opened, or a Short's own buttons: the first comments are asked for)
+        val commentsSoon = os && now.commentsKey != null && (menu == Menu.More || shortsActs)
+        LaunchedEffect(commentsSoon, now.commentsKey) { if (commentsSoon) { delay(200); now.commentsKey?.let { CommentsAhead.want(it) } } }
         SidePanel(menu == Menu.Playlists && now.video != null) {
             now.video?.let { v -> PlaylistsSheet(v.id, active = menu == Menu.Playlists, back = viaSettings, video = v) { id, on -> if (id == "WL") YtPlayback.markWatchLater(on) } }
         }
@@ -2328,13 +2333,18 @@ private fun ScrubPreview(board: com.lumera.app.youtube.YtStoryboard, atMs: Long,
         (s.second to spot).also { last[0] = it }
     } else last[0]
     Column(modifier.width(ScrubW), horizontalAlignment = Alignment.CenterHorizontally) {
+        // (Neon Tokyo OS: no frame before there is a picture for it: a black box lay over the buttons.
+        // It grows up from the line then, in a quiet rim, white being the focus's; looks critic round 72)
+        val calm = com.lumera.app.os.NeonOs.active
+        val came by animateFloatAsState(if (pic != null || !calm) 1f else 0f, tween(140), label = "scrubPic")
         Box(
             Modifier.size(ScrubW, ScrubH)
+                .graphicsLayer { alpha = came; scaleX = 0.9f + 0.1f * came; scaleY = scaleX; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.Black)
-                .border(2.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
+                .border(if (calm) 1.dp else 2.dp, Color.White.copy(alpha = if (calm) 0.25f else 0.92f), RoundedCornerShape(10.dp))
         ) {
-            if (pic != null) Canvas(Modifier.fillMaxSize().padding(2.dp)) {
+            if (pic != null) Canvas(Modifier.fillMaxSize().padding(if (calm) 0.dp else 2.dp)) {
                 drawImage(
                     pic.first,
                     srcOffset = androidx.compose.ui.unit.IntOffset(pic.second.x, pic.second.y),
@@ -2947,7 +2957,11 @@ internal fun PickSheet(
     // Focus into the sheet as it opens, and back into it whenever it has none: the list may not
     // be laid out yet, and after a touch (a phone remote) rows take focus only once a key is pressed.
     // Only while it is the panel in use: one sliding away must not pull the focus back to itself.
-    LaunchedEffect(active) { while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { start.requestFocus() } } }
+    LaunchedEffect(active) {
+        // (Neon Tokyo OS: in the first frame it stands: a panel opened with nothing lit; critic round 72)
+        if (active && com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsFocus.whenThere(start, 5)
+        while (active) { delay(if (inside) 400 else 80); if (!inside) runCatching { start.requestFocus() } }
+    }
     Column(
         Modifier
             .onFocusChanged { inside = it.hasFocus }

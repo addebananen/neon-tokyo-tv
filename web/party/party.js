@@ -478,6 +478,34 @@ function undoable(words, ids, go) {
 $('undoBtn').addEventListener('click', () => undoing?.back());
 window.addEventListener('pagehide', () => undoing?.now());
 
+// ---- What is pressed shows at the press ----
+// Pause, Skip, a song taken back or moved, the host's switches: drawn as done, the TV told behind it.
+// Refused, or no word of it in seven seconds, it is put back as it stood (critic round 72: the page
+// said nothing until the TV's next state, and people pressed again).
+const wishes = new Map();
+function wish(key, more, back) {
+  met(key);
+  const w = { ...more, at: Date.now(), back };
+  w.timer = setTimeout(() => { if (wishes.get(key) === w) { wishes.delete(key); back(); toast(T.notSent); } }, 7000);
+  wishes.set(key, w);
+}
+function met(key) { const w = wishes.get(key); if (w) { clearTimeout(w.timer); wishes.delete(key); } return w; }
+function refused(...ks) { ks.forEach((k) => met(k)?.back()); }
+/** The room as the TV tells it, less what it hadn't heard of yet: a word sent as one pressed is of before the press. */
+function withWishes(s) {
+  const young = (w) => Date.now() - w.at < 2500;
+  const p = wishes.get('pp');
+  if (p) { if (s.np && s.np.id === p.id && !!s.np.pl !== p.play && young(p)) s.np = { ...s.np, pl: p.play }; else met('pp'); }
+  const k = wishes.get('skip');
+  if (k) { if (s.np && s.np.id === k.id && young(k)) { s.np = state.np; s.q = (s.q || []).filter((x, i) => i || x.id !== state.np.id); } else met('skip'); }
+  const h = wishes.get('host');
+  if (h && (hostNow(s) === h.what || !young(h))) met('host');
+  met('swap');
+  for (const key of [...wishes.keys()]) if (key.startsWith('un:') && !(s.q || []).some((x) => x.m && x.id === key.slice(3))) { met(key); goingNow.delete(key.slice(3)); }
+  return s;
+}
+const hostNow = (s) => (s?.lock ? 'pause' : s?.last ? 'last' : 'open');
+
 function showJoin(note = '') {
   $('party').classList.remove('typing');
   lobby?.close(); lobby = null;
@@ -565,13 +593,15 @@ async function join(code) {
       // (each broker keeps its own last word of the room: the older of two is let go)
       if (retained && s.np && state?.np?.at > s.np.at) return;
       if (retained && state?.ts > s.ts) return;
-      const before = state?.np?.id;
+      // (a song skipped from here is off the page already: what comes is still news)
+      const drawn = state?.np?.id, before = wishes.get('skip')?.id || drawn;
       // Where the song stood, on this phone's clock: a fresh message is "now"; a kept (retained)
       // one may be up to 15 s old, which the TV's own clock tells, trusted only that far
       if (s.np) s.np.t0 = Date.now() - (retained ? Math.max(0, Math.min(16000, Date.now() - s.np.at)) : 0);
-      state = s;
+      state = withWishes(s);
       if (retained && lastNight()) return;
-      renderNow(before !== s.np?.id);
+      if (wishes.has('skip')) { renderNow(); renderQueue(); return; }
+      renderNow(drawn !== s.np?.id);
       renderQueue();
       refreshResults();
       // (your own song starting says so, with a buzz, wherever on the page you are; function critic round 9)
@@ -708,13 +738,24 @@ $('skip').addEventListener('click', () => {
   // A skip that cannot go out within 10 s is dropped: it would land on a later song
   // (and names the song it is for: one that arrives after that song has ended skips nothing)
   room?.send('skip', { id: state.np.id }, 10000); buzz(20);
+  const was = state, next = (state.q || [])[0];
+  if (!next) return;
+  state = { ...was, np: { id: next.id, t: next.t, c: next.c, th: next.th, by: next.by, p: 0, dur: (next.d || 0) * 1000, pl: true, at: Date.now(), t0: Date.now() }, q: was.q.slice(1) };
+  const mine = state;
+  wish('skip', { id: was.np.id }, () => { if (state === mine || state?.np === mine.np) { state = was; renderNow(true); renderQueue(); } });
+  renderNow(true); renderQueue();
 });
 
 // Pause and play from the phone, when the host lets guests (function critic round 14); it says
 // which way it wants, so two phones pressing at once don't undo each other
 $('pp').addEventListener('click', () => {
   if (!state?.np) return;
-  room?.send('pause', { play: !state.np.pl, id: state.np.id }, 5000); buzz(15);
+  const np = state.np, play = !np.pl;
+  room?.send('pause', { play, id: np.id }, 5000); buzz(15);
+  // (the bar stands where the song did, and goes on from there)
+  const set = (on) => { if (state?.np?.id !== np.id) return; const n = state.np, now = Date.now(); if (n.pl) n.p += now - (n.t0 ?? n.at ?? now); n.t0 = now; n.pl = on; renderNow(); renderQueue(); };
+  set(play);
+  wish('pp', { play, id: np.id }, () => set(!play));
 });
 
 // ---- Rows ----
@@ -774,7 +815,12 @@ function songRow(s, i, opts = {}) {
     const rm = li.querySelector('.rm');
     rm.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (opts.mine) { rm.disabled = true; li.classList.add('going'); room?.send('unqueue', { id: s.id }); buzz(15); return; }
+      if (opts.mine) {
+        rm.disabled = true; fade([s.id], true); room?.send('unqueue', { id: s.id }); buzz(15);
+        // (lost on the way it stood there half faded with a dead ×)
+        wish('un:' + s.id, {}, () => { fade([s.id], false); document.querySelectorAll('#queue li.row').forEach((r) => { if (r.dataset.k?.split('|')[0] === s.id) r.querySelector('.rm')?.removeAttribute('disabled'); }); });
+        return;
+      }
       // (pressed twice: it is on its way out)
       if (goingNow.has(s.id)) return;
       undoable(T.didDrop(tidy(s.t)), [s.id], () => room?.send('unqueue', { id: s.id }));
@@ -815,10 +861,11 @@ async function addSong(s, next, btn) {
   // (found as one typed, the words are kept among the last searched once a song came of them)
   if (typedFor && $('pane-search').classList.contains('active')) remember(typedFor);
   // (the cover the phone shows goes along, so the TV's queue shows the same square)
+  // (the button first, the sending after it)
+  if (btn) { btn.textContent = '…'; btn.classList.add('sending'); btn.disabled = true; waiting.set(s.id, btn); }
   const how = await ask4('add', s.id, tidy(s.t), { id: s.id, t: s.t, c: s.c || '', th: (s.th && /^https:\/\//.test(s.th)) ? s.th : '', d: s.d || 0, next });
   buzz();
   // (✓ only once the TV has taken it: until then "…", and a refusal puts the + back)
-  if (btn) { btn.textContent = '…'; btn.classList.add('sending'); btn.disabled = true; waiting.set(s.id, btn); }
   if (how === 'tv-away') toast(T.songAway);
   else if (how === 'later') { toast(T.songLater); room.kick(); }
   else toast(next ? T.plays(tidy(s.t)) : T.sent(tidy(s.t)));
@@ -1028,6 +1075,9 @@ function onReply(m) {
     // (the last round is one song each: those further down wait outside, and come back if it is called off)
     if (ofMine(m)) { news(words, m); renderRules(); renderQueue(); return; }
     if (m.k === 'backin') { renderQueue(); renderRules(); }
+    if (['slowpause', 'tvpause', 'behind', 'ended'].includes(m.k)) refused('pp');
+    if (['ended', 'nothingnext', 'tvonly', 'held', 'skipsdone'].includes(m.k) || (m.k === 'skipped' && !m.t)) refused('skip');
+    if (m.k === 'nothost') refused('host');
     toast(words);
     // (already there: in, so ✓; held back by the host or the limit: the + comes back)
     if ((m.k === 'already' || m.k === 'playing') && m.id) {
@@ -1051,6 +1101,7 @@ function onReply(m) {
     // (each of them this phone's, with its × in the queue)
     if (m.k === 'allin' && Array.isArray(m.ids)) { m.ids.forEach((id) => mine.add(id)); saveMine(); renderQueue(); buzz(25); }
     if (m.k === 'unqueued' && m.id) { mine.delete(m.id); saveMine(); lastMine = false; renderRules(); }
+    if (m.k === 'notyours') for (const k of [...wishes.keys()]) if (k.startsWith('un:')) refused(k);
     if (m.k === 'notyours') document.querySelectorAll('#queue li.going').forEach((li) => { li.classList.remove('going'); li.querySelector('.rm')?.removeAttribute('disabled'); });
   }
   // A link to a playlist or an album: open here as its songs (function critic round 46)
@@ -1248,7 +1299,7 @@ function renderHost() {
   // (the host's own sheets, that is: a guest's "Leave the party?" closed by itself at the room's next word)
   if ($('host').hidden && !leaving) closeMenu();
   if ($('host').hidden) return;
-  const now = state.lock ? 'pause' : state.last ? 'last' : 'open';
+  const now = wishes.get('host')?.what || hostNow(state);
   document.querySelectorAll('#hostAdd button').forEach((b) => { b.classList.toggle('active', b.dataset.do === now); b.setAttribute('aria-pressed', String(b.dataset.do === now)); });
 }
 // The host's phone, whole: the last round's hour, no more songs, the sleep timer, the guests and the end,
@@ -1324,6 +1375,8 @@ document.querySelectorAll('#host [data-do]').forEach((b) => b.addEventListener('
   if (b.dataset.do === 'last' && !state?.last && !confirm(T.lastAsk)) return;
   // (an old press landing late would be worse than one lost)
   run(b.dataset.do, '', { open: T.didOpen, last: T.didLast, pause: T.didPause, end: ' ' }[b.dataset.do] || ''); buzz(12);
+  // (run() has said it if the TV never answers)
+  if (['open', 'last', 'pause'].includes(b.dataset.do)) { wish('host', { what: b.dataset.do }, renderHost); renderHost(); }
 }));
 
 // ---- The host's rules: who skips, a pause on new songs (TVs that send rules only) ----
@@ -1473,11 +1526,15 @@ async function search(q) {
   clearTimeout(typeTimer); typedFor = ''; typedHits = []; $('results').classList.remove('stale');
   remember(q);
   const seq = ++searchSeq;
-  shown = [];
-  $('results').innerHTML = `<li class="emptyNote">${esc(T.searching)}</li>`;
+  // (what was found while typing stands, dimmed, until the whole answer is here)
+  const stands = !!$('results').querySelector('.row');
+  if (stands) $('results').classList.add('stale');
+  else { shown = []; $('results').innerHTML = `<li class="emptyNote">${esc(T.searching)}</li>`; }
   $('q').blur();
   const items = await ask('search', { q });
   if (seq !== searchSeq) return;
+  shown = [];
+  $('results').classList.remove('stale');
   $('results').innerHTML = '';
   // (neither the TV nor YouTube answering ends on a way to ask again)
   if (!items || items === 'noanswer') {
@@ -1491,6 +1548,7 @@ async function search(q) {
 // (drawn again from what came, never asked again: Back from an album went to the TV once more,
 // spent one of the guest's asks and lost the place in the list; function critic round 24)
 function drawResults(items, seq, scrollTo) {
+  $('results').classList.remove('stale');
   $('results').innerHTML = '';
   const albums = items.albums || [];
   // (albums alone, with no song matching, are still hits)
@@ -1532,16 +1590,21 @@ function albumRow(a, i, items, seq) {
     const back = () => { albumBack = null; if (seq === searchSeq) drawResults(items, seq, at); };
     if (!albumBack) { history.pushState({ album: a.id }, '', location.href); backs.push('album'); }
     albumBack = back;
-    shown = [];
-    $('results').innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`;
+    // (the page stays, the one opened lit, until its songs are here)
+    if (li.isConnected) { $('results').classList.add('stale'); li.classList.add('opening'); }
+    else $('results').innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`;
     const got = await ask('list', { id: a.id });
     if (seq !== searchSeq) return;
+    // (gone back meanwhile: the hits stand there again)
+    if (albumBack !== back) return;
+    shown = [];
     drawList(a, got, back, open);
   });
   return li;
 }
 // (an album or a playlist open among the results: its name with the way back, then its songs)
 function drawList(a, got, back, again) {
+  $('results').classList.remove('stale');
   $('results').innerHTML = '';
   const head = document.createElement('li'); head.className = 'albumHead';
   head.innerHTML = `<button class="backBtn">${esc(T.back)}</button><b>${esc(a.t)}</b>`;
@@ -1688,7 +1751,15 @@ function renderQueue() {
       const li = document.createElement('li'); li.className = 'yoursRow';
       li.innerHTML = `<span class="n">${n + 1}</span><div class="txt"><div class="t">${esc(tidy(s.t))}</div><div class="eta when">${esc(etas[i] != null ? whenLine(etas[i]) : T.inQueue(i + 1))}</div></div>` + (n > 0 ? `<button class="up" aria-label="${esc(T.sooner)}">↑</button>` : '');
       const up = li.querySelector('.up');
-      if (up) up.onclick = () => { up.disabled = true; room?.send('swap', { id: s.id }, 10000); buzz(12); };
+      if (up) up.onclick = () => {
+        room?.send('swap', { id: s.id }, 10000); buzz(12);
+        // (the two change places at the press)
+        const was = state.q, a = yours[n - 1].i, now = was.slice();
+        [now[a], now[i]] = [now[i], now[a]];
+        state.q = now;
+        wish('swap', {}, () => { if (state?.q === now) { state.q = was; renderQueue(); } });
+        renderQueue();
+      };
       ul.append(li);
     });
     const d = document.createElement('li'); d.className = 'divider'; d.textContent = T.wholeQueue; ul.append(d);

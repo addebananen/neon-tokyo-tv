@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import coil.compose.AsyncImage
+import com.lumera.app.os.osGhost
 import com.lumera.app.youtube.YtComment
 import com.lumera.app.youtube.YtCountdown
 import com.lumera.app.youtube.YtEngine
@@ -100,7 +101,12 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
     // (Neon Tokyo OS, signed out: this TV's own Watch later and playlists, kept here: function
     // critic round 19 found Save to playlist only there with an account)
     val local = com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && video != null
-    var slots by remember(videoId) { mutableStateOf<List<YtPlaylistSlot>?>(null) }
+    // (Neon Tokyo OS: the account's lists as they were known last stand there at once, their ticks as YouTube
+    // answers: every look at them began with "Finding your playlists"; critic round 72)
+    var slots by remember(videoId) { mutableStateOf(if (local || !com.lumera.app.os.NeonOs.active) null else YtEngine.ownLists.takeIf { it.isNotEmpty() }?.map { (k, n) -> YtPlaylistSlot(k, n, false) }?.sortedBy { if (it.id == "WL") 0 else 1 }) }
+    var guessed by remember(videoId) { mutableStateOf(slots != null) }
+    // (pressed before the ticks came: sent once it is known the video isn't in it already)
+    val early = remember(videoId) { LinkedHashSet<String>() }
     val scope = rememberCoroutineScope()
     // (Neon Tokyo OS: "New playlist", named here: function critic round 14
     // found a song could go only into a list that already existed)
@@ -123,7 +129,20 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
         val got = if (com.lumera.app.os.NeonOs.active) YtEngine.playlistsOrNull(videoId) else YtEngine.playlistsFor(videoId)
         failed = got == null
         // Watch later first, as YouTube lists it
-        slots = got.orEmpty().sortedBy { if (it.id == "WL") 0 else 1 }
+        val picked = early.toSet()
+        early.clear()
+        guessed = false
+        slots = got.orEmpty().sortedBy { if (it.id == "WL") 0 else 1 }.map { if (it.id in picked) it.copy(has = true) else it }
+        if (got == null) picked.forEach { onChanged(it, false) }
+        else got.filter { it.id in picked && !it.has }.forEach { p ->
+            scope.launch {
+                if (!com.lumera.app.youtube.YtAtOnce.keepIn(p.id, videoId, true)) {
+                    slots = slots?.map { if (it.id == p.id) it.copy(has = false) else it }
+                    refused = p.id
+                    onChanged(p.id, false)
+                }
+            }
+        }
         android.util.Log.i("NeonYouTube", "playlists for $videoId: ${got?.size ?: "no answer"}")
     }
     if (naming && com.lumera.app.os.NeonOs.active) {
@@ -135,7 +154,10 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
                     else "Not made, try again"
                 asked++
             } else if (name != null) scope.launch {
-                slots = null
+                // (the new list stands there, ticked, as it is made)
+                val had = slots
+                if (com.lumera.app.os.NeonOs.active && had != null) { made = null; slots = had.filter { it.id == "WL" } + YtPlaylistSlot(COMING_LIST, name, true) + had.filter { it.id != "WL" } }
+                else slots = null
                 made = if (YtEngine.newPlaylist(name, videoId)) "\u2713 Made" else "Not made, try again"
                 asked++
             }
@@ -153,6 +175,8 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
         if (i == NEW_PLAYLIST) { naming = true; return@PickSheet }
         if (i == RETRY_PLAYLISTS) { slots = null; asked++; return@PickSheet }
         val p = list?.getOrNull(i) ?: return@PickSheet
+        // (on its way to YouTube, with this video in it)
+        if (p.id == COMING_LIST) return@PickSheet
         val on = !p.has
         slots = list.map { if (it.id == p.id) it.copy(has = on) else it }
         refused = null
@@ -165,6 +189,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
         // (Neon Tokyo OS: ticked and told of at the press, and once more should YouTube say no)
         if (com.lumera.app.os.NeonOs.active) {
             onChanged(p.id, on)
+            if (guessed) { if (on) early += p.id else early -= p.id; return@PickSheet }
             scope.launch {
                 if (!com.lumera.app.youtube.YtAtOnce.keepIn(p.id, videoId, on)) {
                     slots = slots?.map { if (it.id == p.id) it.copy(has = !on) else it }
@@ -181,6 +206,7 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
 }
 
 private const val NEW_PLAYLIST = -2
+private const val COMING_LIST = "coming"
 private const val RETRY_PLAYLISTS = -3
 
 /**
@@ -470,13 +496,19 @@ private fun RepliesPanel(parent: YtComment, key: String, active: Boolean) {
     }
 }
 
+/** Neon Tokyo OS: a video's first comments, asked for as More opens, so the panel opens with them (critic round 72). */
+internal val CommentsAhead by lazy {
+    com.lumera.app.os.OsAhead<String, com.lumera.app.youtube.YtCommentPage>(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default), most = 6, forMs = 5 * 60_000L) { YtEngine.comments(it) }
+}
+
 @Composable
 private fun CommentsList(key: String, active: Boolean, back: Boolean) {
     // (Neon Tokyo OS: the comments read so far, kept while a comment's replies show, so Back lands
     // on that comment again rather than loading page one anew; function critic round 8)
     val kept = remember(key) { keptComments.takeIf { it?.key == key } }
-    val comments = remember(key) { mutableStateListOf<YtComment>().apply { kept?.let { addAll(it.comments) } } }
-    var next by remember(key) { mutableStateOf<String?>(if (kept != null) kept.next else key) }
+    val ahead = remember(key) { if (kept == null && com.lumera.app.os.NeonOs.active) CommentsAhead.ready(key)?.takeIf { it.comments.isNotEmpty() } else null }
+    val comments = remember(key) { mutableStateListOf<YtComment>().apply { (kept?.comments ?: ahead?.comments)?.let { addAll(it) } } }
+    var next by remember(key) { mutableStateOf<String?>(if (kept != null) kept.next else if (ahead != null) ahead.next else key) }
     var loading by remember(key) { mutableStateOf(false) }
     var failed by remember(key) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -485,7 +517,7 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
         if (loading) return
         loading = true
         scope.launch {
-            val page = YtEngine.comments(k)
+            val page = if (com.lumera.app.os.NeonOs.active && k == key) CommentsAhead.get(k) else YtEngine.comments(k)
             // (Neon Tokyo OS: no answer keeps the page to ask for again, Try again or the next
             // reach of the end: it read as "No comments" and stayed so; function critic round 7)
             if (page == null) failed = true
@@ -509,6 +541,7 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
     }
     ReadPanel("COMMENTS", back) {
         when {
+            comments.isEmpty() && (loading || next != null) && !failed && com.lumera.app.os.NeonOs.active -> CommentsComing()
             comments.isEmpty() && (loading || next != null) && !failed -> Text("Finding the comments…", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             comments.isEmpty() && failed && next != null -> Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 val again = remember { FocusRequester() }
@@ -538,6 +571,27 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
         }
     }
 }
+
+/** Neon Tokyo OS: comments on their way: their shapes where they will stand, the panel as tall as it will be, so nothing moves as they come. */
+@Composable
+private fun CommentsComing() {
+    val breath = com.lumera.app.os.rememberOsBreath()
+    val shown = com.lumera.app.os.rememberOsWait(true)
+    Column(Modifier.fillMaxWidth().height(COMMENTS_TALL).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        if (shown) listOf(0.92f, 0.66f, 0.84f, 0.58f, 0.76f).forEach { w ->
+            Row {
+                Box(Modifier.size(32.dp).osGhost(breath, 16.dp))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    com.lumera.app.os.OsGhostLine(breath, 96.dp, 9.dp)
+                    Spacer(Modifier.height(10.dp))
+                    com.lumera.app.os.OsGhostLine(breath, 470.dp * w, 11.dp)
+                }
+            }
+        }
+    }
+}
+private val COMMENTS_TALL = 402.dp
 
 /** Neon Tokyo OS: a video's comments read so far and the one whose replies were opened. */
 private class KeptComments(val key: String, val comments: List<YtComment>, val next: String?, val at: Int)

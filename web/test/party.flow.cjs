@@ -127,7 +127,7 @@ let ok = 0, bad = 0; const check = (n, c, extra = '') => { c ? ok++ : bad++; con
   // own songs together
   await state({ q: [{ id: 'eeeeeeeeeee', t: 'Tide', c: 'X', by: 'Moa', m: 1, d: 200 }, { id: 'fffffffffff', t: 'Glow', c: 'Y', by: 'Erik', m: 1, d: 200 }, { id: 'lllllllllll', t: 'Harbour Days', c: 'Ola Berg', by: 'Moa', m: 1, d: 200 }] });
   await p.evaluate(() => 0); await tell('out/' + g, { op: 'added', id: 'eeeeeeeeeee', t: 'Tide', pos: 1 }); await tell('out/' + g, { op: 'added', id: 'lllllllllll', t: 'Harbour Days', pos: 3 }); await sleep(300);
-  await p.click('button[data-pane="queue"]'); await sleep(500); check('one\'s own at the top', (await p.locator('.yoursRow').count()) === 2); await p.click('.yoursRow .up'); await sleep(200); check('swap asked', said.some((m) => m.op === 'swap' && m.id === 'lllllllllll'));
+  await p.click('button[data-pane="queue"]'); await sleep(500); check('one\'s own at the top', (await p.locator('.yoursRow').count()) === 2); await p.click('.yoursRow .up'); await sleep(200); check('swap asked', said.some((m) => m.op === 'swap' && m.id === 'lllllllllll')); check('and the two change places at once', /Harbour Days/.test(await p.locator('.yoursRow').first().innerText()), await p.locator('.yoursRow').first().innerText()); await state(); await sleep(150);
   // (done, and undone for four seconds)
   await p.click('.yoursHead button'); await sleep(200); check('take all back can be undone', (await vis('#undo')) && (await p.locator('#queue li.row.going').count()) === 2 && !said.some((m) => m.op === 'unqueueall'));
   await p.click('#undoBtn'); await sleep(200); check('and is', !(await vis('#undo')) && (await p.locator('#queue li.row.going').count()) === 0);
@@ -232,6 +232,16 @@ let ok = 0, bad = 0; const check = (n, c, extra = '') => { c ? ok++ : bad++; con
     await state({ sl: Date.now() + 60000 }); await sleep(200); check('no time past it', !/Plays/.test(await txt('#queue li.mine')), await txt('#queue li.mine'));
     await state({ sl: undefined, slo: true, np: { ...S.np, pl: false } }); await sleep(200); check('and whose doing the silence is', /timer stopped/.test(await txt('#lock')), await txt('#lock'));
     // the last round: one who wants no more says so
+    // what is pressed shows at the press, and is put back when the TV says no
+    { const q2 = S.q; await state({ slo: undefined, gp: 1, np: { ...S.np, pl: true } }); await sleep(150);
+      const playing = () => p.evaluate(() => document.querySelector('.now').classList.contains('playing'));
+      await p.click('#pp'); await sleep(60); check('pause shows at the press', !(await playing()) && said.at(-1).op === 'pause');
+      await state(); await sleep(120); check('and stands through a word sent before it', !(await playing()));
+      await tell('out/' + said.at(-1).g, { op: 'note', k: 'behind' }); await sleep(120); check('refused, it plays again', await playing());
+      await p.click('#skip'); await sleep(60); check('skip shows the next at the press', /Tide/.test(await txt('.now')) && !/Tide/.test(await txt('#queue')), await txt('.now'));
+      await tell('out/' + said.at(-1).g, { op: 'note', k: 'nothingnext' }); await sleep(120); check('refused, the song is back', /Paper Lanterns/.test(await txt('.now')) && /Tide/.test(await txt('#queue')), await txt('.now'));
+      await p.click('#skip'); await sleep(7300); check('no answer puts it back too', /Paper Lanterns/.test(await txt('.now')), await txt('.now'));
+      await state({ gp: undefined, np: { ...S.np, p: 9000 }, q: q2 }); }
     await state({ slo: undefined, last: true, q: [], np: { ...S.np, pl: true } }); await sleep(200); check('the last round can be passed on', await vis('#pass')); await p.click('#pass'); await sleep(200); check('and is', said.at(-1).op === 'done' && !(await vis('#pass')));
     await state({ last: undefined }); }
   // gone home with songs still waiting: they are asked about, and go along
