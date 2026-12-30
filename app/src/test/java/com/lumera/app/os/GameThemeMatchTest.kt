@@ -1,0 +1,82 @@
+package com.lumera.app.os
+
+import com.lumera.app.os.GameThemeMatch.Hit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GameThemeMatchTest {
+    private var n = 0
+    private fun v(title: String, by: String = "Some Channel", s: Int = 150, line: String = "", song: Boolean = false) = Hit("id${n++}", title, by, line, s * 1000L, song)
+    private fun picked(game: String, console: String?, vararg h: Hit) = GameThemeMatch.pick(game, console, h.toList())?.hit?.title
+
+    @Test fun theGamesOwnThemeIsPicked() {
+        assertEquals(
+            "Super Mario World Music - Overworld",
+            picked(
+                "Super Mario World", "Super Nintendo",
+                v("Super Mario World - Overworld Theme (Piano Tutorial)"),
+                v("Super Mario World 2: Yoshi's Island - Overworld"),
+                v("Super Mario World Music - Overworld"),
+                v("Super Mario World Overworld but it's lofi")
+            )
+        )
+        assertEquals("Title Theme - The Legend of Zelda: Ocarina of Time", picked("Legend of Zelda, The - Ocarina of Time (USA)", "Nintendo 64", v("Zelda Main Theme (Orchestra)"), v("Title Theme - The Legend of Zelda: Ocarina of Time")))
+        assertEquals("Cyberpunk 2077 — The Rebel Path", picked("Cyberpunk 2077", null, v("Cyberpunk 2077 Official Trailer"), v("Cyberpunk 2077 — The Rebel Path", "P.T. Adamczyk")))
+    }
+
+    @Test fun aSequelsOrAnotherGamesIsNot() {
+        assertNull(picked("Super Mario Bros.", "NES", v("Super Mario Bros. 3 - Overworld Theme"), v("Super Mario Bros 2 Overworld")))
+        assertNull(picked("Mario Kart 64", "Nintendo 64", v("Mario Kart 8 Main Theme"), v("Mario Kart Wii - Main Theme")))
+        assertNull(picked("Hades II", null, v("Hades - No Escape (Main Theme)")))
+        assertNull(picked("Hades", null, v("Hades II - Main Theme OST")))
+        assertNull(picked("The Legend of Zelda", "NES", v("The Legend of Zelda: Breath of the Wild Champions Ballad Vah Medoh - Theme")))
+    }
+
+    @Test fun someoneElsesTakeIsNot() {
+        for (t in listOf("Elden Ring Main Theme Epic Metal Cover", "Elden Ring - Main Theme (Piano)", "Elden Ring Main Theme Remix", "Elden Ring Main Theme 8 Bit", "Elden Ring main theme slowed + reverb"))
+            assertNull(t, picked("ELDEN RING", null, v(t)))
+        assertEquals("Elden Ring - Main Theme", picked("ELDEN RING", null, v("Elden Ring - Main Theme")))
+    }
+
+    @Test fun aSoundtrackAlbumsSongSaysTheGameBesideIt() {
+        assertNotNull(picked("Hollow Knight", null, v("Hollow Knight", "Christopher Larkin", 118, "Song • Christopher Larkin • Hollow Knight (Original Soundtrack)", true)))
+        assertNotNull(picked("It Takes Two", null, v("Main Theme", "Gustaf Grefberg", 130, "Song • It Takes Two (Original Game Soundtrack)", true)))
+        assertNull(picked("Rocket League", null, v("Main Theme", "Hans Zimmer", 200, "Song • The Rock", true)))
+    }
+
+    @Test fun oneCommonWordNeedsTheGameSaid() {
+        assertNull(picked("Journey", null, v("Journey - Theme", "Rock Radio")))
+        assertNotNull(picked("Journey", null, v("Journey OST - Main Theme", "Austin Wintory")))
+    }
+
+    @Test fun namesReadTheSameHoweverTheyAreWritten() {
+        assertEquals(GameThemeMatch.keyOf("Final Fantasy VII"), GameThemeMatch.keyOf("FINAL FANTASY 7"))
+        assertEquals("pokemon red", GameThemeMatch.keyOf("Pokémon Red (USA, Europe) (SGB Enhanced)"))
+        assertEquals("grand theft auto 5", GameThemeMatch.keyOf("Grand Theft Auto V"))
+        assertEquals("mega man x", GameThemeMatch.keyOf("Mega Man X"))
+        assertEquals("elder scrolls 5 skyrim", GameThemeMatch.keyOf("The Elder Scrolls V: Skyrim Special Edition"))
+        assertEquals("last us part 1", GameThemeMatch.keyOf("The Last of Us™ Part I"))
+        assertTrue(GameThemeMatch.known("The Witcher 3: Wild Hunt - Complete Edition").isNotEmpty())
+        assertTrue(GameThemeMatch.known("Sonic the Hedgehog 2").isNotEmpty())
+        assertTrue(GameThemeMatch.known("Final Fantasy X").isNotEmpty())
+    }
+
+    @Test fun veryShortAndVeryLongAreNot() {
+        assertNull(picked("Hollow Knight", null, v("Hollow Knight Title Theme OST", s = 8)))
+        assertNull(picked("Hollow Knight", null, v("Hollow Knight Title Theme OST", s = 3600)))
+    }
+
+    @Test
+    fun aThemeIsSaidByItsOwnName() {
+        fun said(hit: String, game: String) = GameThemeMatch.shown(hit, game)
+        assertEquals("Overworld Theme", said("Super Mario World OST - Overworld Theme (HD)", "Super Mario World"))
+        assertEquals("Overworld Theme", said("Super Mario World Overworld Theme", "Super Mario World"))
+        assertEquals("Title Theme", said("Sonic The Hedgehog 2 OST - Title Theme", "Sonic the Hedgehog 2"))
+        assertEquals("Green Hill Zone", said("Green Hill Zone", "Sonic the Hedgehog"))
+        assertEquals("Main theme", said("Halo", "Halo"))
+        assertEquals("Main Theme", said("Baldur's Gate 3 | Main Theme | Official Soundtrack", "Baldur's Gate 3"))
+    }
+}

@@ -1,0 +1,474 @@
+package com.lumera.app.os
+
+import java.text.Normalizer
+
+/**
+ * Neon Tokyo OS: which of the songs and videos a search answers with is a game's own main theme.
+ * Nothing is played on a guess: the game's whole name must be there, no other game's (its sequel's,
+ * or a longer name that begins the same), a word that says it is the theme (or the name of the
+ * theme itself, for the games whose theme has one, [KNOWN]), and nothing that says it is someone
+ * else's take on it (a cover, a remix, a piano version). None that holds: no music, said so.
+ *
+ * Plain rules on plain words, so they are tested on the JVM (GameThemeMatchTest).
+ */
+internal object GameThemeMatch {
+    /** One answer of a search. */
+    class Hit(val id: String, val title: String, val by: String, val line: String, val ms: Long, /** a song of YouTube Music's, not a video */ val song: Boolean)
+
+    class Picked(val hit: Hit, val score: Float)
+
+    /** Fewest points for a hit to be played without being asked. */
+    const val SURE = 5f
+
+    /** Words two spellings of one name differ by. (Before [KNOWN], whose names go through it.) */
+    private val SMALL = setOf("the", "a", "an", "s", "tm", "to", "of")
+
+    /**
+     * What the main theme of a well-known game is called, where it is not just "main theme": the
+     * names only, the first the likeliest. Keyed by the game's name as [keyOf] writes it.
+     */
+    private val KNOWN: Map<String, List<String>> = """
+        super mario bros=overworld|ground theme|main theme
+        super mario bros 2=overworld|main theme
+        super mario bros 3=overworld|ground theme|world 1
+        super mario land=overworld|birabuto|main theme
+        super mario land 2=overworld|athletic|main theme
+        super mario world=overworld|title|main theme
+        super mario world 2=athletic|flower garden|overworld
+        yoshi island=athletic|flower garden|overworld
+        super mario 64=main theme|bob omb battlefield|title
+        super mario sunshine=delfino plaza|title
+        super mario galaxy=gusty garden galaxy|overture|title
+        super mario galaxy 2=yoshi star galaxy|starship mario|title
+        new super mario bros=overworld|title
+        new super mario bros wii=overworld|title
+        super mario kart=title|main theme
+        mario kart 64=main theme|title
+        mario kart double dash=title|main theme
+        mario kart wii=main theme|title
+        super mario rpg=beware the forest mushrooms|main theme|title
+        paper mario=main theme|title
+        paper mario thousand year door=main theme|title
+        luigi mansion=main theme|title|luigi mansion theme
+        legend of zelda=overworld|main theme|title
+        zelda 2 adventure of link=temple|palace|title
+        zelda link to past=hyrule field|overworld|main theme|title
+        legend of zelda link to past=hyrule field|overworld|main theme|title
+        legend of zelda link awakening=tal tal heights|title|main theme
+        legend of zelda link awakening dx=tal tal heights|title|main theme
+        legend of zelda ocarina of time=title|hyrule field
+        legend of zelda majora mask=clock town|termina field|title
+        legend of zelda wind waker=title|legendary hero|great sea
+        legend of zelda twilight princess=hyrule field|title|main theme
+        legend of zelda skyward sword=ballad of goddess|main theme|title
+        legend of zelda oracle of ages=title|overworld
+        legend of zelda oracle of seasons=title|overworld|horon village
+        legend of zelda minish cap=title|hyrule field
+        metroid=title|brinstar
+        super metroid=theme of super metroid|title|main theme|brinstar
+        metroid fusion=title|main theme
+        metroid prime=title|main theme
+        donkey kong country=dk island swing|theme|title|aquatic ambience
+        donkey kong country 2=stickerbush symphony|main theme|title
+        donkey kong country 3=main theme|title|stilt village
+        donkey kong 64=dk rap|jungle japes|title
+        kirby dream land=green greens|title
+        kirby adventure=vegetable valley|title|butter building
+        kirby super star=gourmet race|title
+        star fox=main theme|title|corneria
+        star fox 64=main theme|title|star wolf
+        f zero=mute city|big blue|title
+        f zero x=mute city|big blue|title
+        f zero gx=title|mute city|big blue
+        earthbound=eight melodies|onett|title
+        pokemon red=title|opening|pallet town
+        pokemon blue=title|opening|pallet town
+        pokemon yellow=title|opening|pallet town
+        pokemon gold=title|opening|new bark town
+        pokemon silver=title|opening|new bark town
+        pokemon crystal=title|opening|new bark town
+        pokemon ruby=title|opening|littleroot town
+        pokemon sapphire=title|opening|littleroot town
+        pokemon emerald=title|opening|littleroot town
+        pokemon firered=title|opening
+        pokemon leafgreen=title|opening
+        super smash bros=opening|title|main theme|intro
+        super smash bros melee=opening|menu|main theme|title
+        super smash bros brawl=main theme|title
+        animal crossing=main theme|title
+        pikmin=title|main theme|forest of hope
+        banjo kazooie=main title|main theme|title|spiral mountain
+        banjo tooie=main title|main theme|title
+        goldeneye 007=main theme|james bond theme|intro|title
+        perfect dark=main theme|title|carrington institute
+        diddy kong racing=main theme|title
+        conker bad fur day=windy|title|main theme
+        wii sports=title|main theme
+        wii sports resort=title|main theme
+        wii play=title|main theme
+        tetris=type a|a type|korobeiniki|theme a|main theme
+        tetris dx=title|korobeiniki
+        dr mario=fever|chill
+        punch out=title|main theme|fight theme
+        mike tyson punch out=title|main theme|fight theme
+        ice climber=title|main theme
+        excitebike=title|main theme
+        duck hunt=title|main theme
+        balloon fight=balloon trip|title
+        castlevania=vampire killer
+        castlevania 2=bloody tears
+        castlevania 3=beginning
+        super castlevania 4=simon belmont theme|theme of simon|title
+        castlevania symphony of night=dracula castle|lost painting|marble gallery
+        castlevania aria of sorrow=castle corridor|title
+        mega man=title|cut man
+        mega man 2=title|opening|dr wily stage 1|wily stage 1|wily castle
+        mega man 3=title|opening
+        mega man x=opening stage|title|intro stage
+        contra=jungle|stage 1|title
+        contra 3=stage 1|title
+        gradius=challenger 1985|stage 1|title
+        ninja gaiden=act 1|opening|title
+        ducktales=moon|title
+        chrono trigger=main theme|chrono trigger|theme of chrono|corridors of time|wind scene
+        chrono cross=scars of time
+        final fantasy=main theme|prelude|opening
+        final fantasy 4=theme of love|main theme|prelude
+        final fantasy 5=main theme|ahead on our way
+        final fantasy 6=terra theme|tina theme|omen
+        final fantasy 7=main theme|opening|bombing mission
+        final fantasy 8=liberi fatali|balamb garden
+        final fantasy 9=place i ll return to someday|melodies of life
+        final fantasy 10=to zanarkand
+        final fantasy 12=main theme|dalmasca estersand
+        final fantasy 13=promise|blinded by light
+        final fantasy tactics=title|bland logo
+        secret of mana=angel fear|fear of heavens|title
+        dragon quest=overture|main theme
+        kingdom hearts=dearly beloved
+        kingdom hearts 2=dearly beloved
+        street fighter 2=title|opening|ryu theme|guile theme
+        street fighter 2 turbo=title|opening|ryu theme|guile theme
+        super street fighter 2=title|opening|ryu theme|guile theme
+        mortal kombat=main theme|title|courtyard|techno syndrome
+        sonic hedgehog=green hill zone|green hill|title
+        sonic hedgehog 2=emerald hill zone|emerald hill|chemical plant zone|title
+        sonic hedgehog 3=angel island zone|angel island|title
+        sonic and knuckles=mushroom hill zone|title
+        sonic cd=sonic boom|you can do anything|title
+        sonic adventure=open your heart
+        sonic adventure 2=live and learn|escape from city
+        streets of rage=streets of rage|main theme|title
+        streets of rage 2=go straight|main theme|title
+        streets of rage 3=title|fuze
+        golden axe=wilderness|title
+        altered beast=rise from your grave|title
+        ecco dolphin=title|undercaves
+        phantasy star 4=title|main theme
+        shinobi 3=title|japonesque
+        out run=magical sound shower|splash wave
+        space harrier=main theme
+        crash bandicoot=main theme|title|n sanity beach
+        crash bandicoot 2=main theme|title|warp room
+        crash bandicoot warped=main theme|title|warp room
+        spyro dragon=main theme|title|artisans
+        gran turismo=moon over castle
+        gran turismo 2=moon over castle
+        metal gear solid=main theme|title|best is yet to come
+        metal gear solid 2=main theme
+        metal gear solid 3=snake eater|main theme
+        silent hill=silent hill|main theme|theme
+        silent hill 2=theme of laura|main theme
+        resident evil 2=main theme|title|front hall
+        resident evil 4=main theme|title|serenity|save theme
+        tekken 3=opening|main theme|title
+        tomb raider=main theme|title
+        tony hawk pro skater 2=superman|guerrilla radio
+        parappa rapper=chop chop master onion
+        ape escape=main theme|title
+        halo=halo theme|main theme|halo
+        halo combat evolved=halo theme|main theme|halo
+        halo 2=halo theme mjolnir mix|mjolnir mix|main theme
+        halo 3=main theme|finish fight|one final effort
+        halo reach=main theme|overture
+        elder scrolls 3 morrowind=nerevar rising|main theme|call of magic
+        elder scrolls 4 oblivion=reign of septims|main theme
+        elder scrolls 5 skyrim=dragonborn|main theme
+        skyrim=dragonborn|main theme
+        witcher 3 wild hunt=trail|main theme|geralt of rivia|sword of destiny
+        witcher 3=trail|main theme|geralt of rivia
+        cyberpunk 2077=rebel path|v|main menu|main theme
+        elden ring=elden ring|main theme|title
+        dark souls=main theme|firelink shrine|character creation
+        dark souls 2=main theme|majula
+        dark souls 3=main theme|premonition
+        bloodborne=main theme|omen|night unfurls
+        sekiro shadows die twice=sekiro|main theme|title
+        hollow knight=hollow knight|title|main theme
+        hollow knight silksong=hollow knight silksong|title|main theme
+        hades=no escape|main theme|good riddance
+        hades 2=main theme|title|coral crown|moonrise towards olympus
+        celeste=prologue|first steps|resurrections|main theme
+        cuphead=don t deal with devil|floral fury|title
+        undertale=once upon time|megalovania
+        deltarune=beginning|main theme
+        stardew valley=stardew valley overture|overture|main theme
+        minecraft=sweden|minecraft|wet hands
+        terraria=overworld day|overworld|title
+        portal=still alive|self esteem fund
+        portal 2=want you gone|science is fun|main theme
+        half life 2=triage at dawn|cp violation|main theme
+        doom=at doom gate|e1m1|main theme|title
+        doom eternal=only thing they fear is you|main theme|main menu
+        baldur gate 3=main theme|down by river
+        it takes two=main theme|title|it takes two
+        rocket league=main theme|rocket league theme|title
+        forza horizon 5=main theme|title|main menu
+        red dead redemption=main theme|born unto trouble
+        red dead redemption 2=main theme|unshaken|outlaws from west
+        grand theft auto 3=main theme|title
+        grand theft auto vice city=vice city theme|main theme|title
+        grand theft auto san andreas=theme from san andreas|san andreas theme|main theme
+        grand theft auto 4=soviet connection|main theme
+        grand theft auto 5=welcome to los santos|main theme|title
+        last of us=last of us|main theme
+        last of us part 1=last of us|main theme
+        last of us part 2=last of us part 2|main theme|unbound
+        god of war=god of war|main theme
+        god of war ragnarok=god of war ragnarok|main theme
+        uncharted drake fortune=nate theme|main theme
+        uncharted 4 thief end=thief end|nate theme|main theme
+        horizon zero dawn=aloy theme|main theme
+        ghost of tsushima=way of ghost|main theme
+        persona 4 golden=shadow world|title
+        persona 5=wake up get up get out there|title
+        persona 5 royal=colors flying high|title
+        nier automata=weight of world|city ruins
+        nier replicant=ashes of dreams|song of ancients
+        mass effect=main theme|mass effect theme|vigil
+        mass effect 2=suicide mission|illusive man|main theme
+        civilization 4=baba yetu
+        sid meier civilization 4=baba yetu
+        civilization 6=sogno di volare|main theme
+        sid meier civilization 6=sogno di volare|main theme
+        outer wilds=outer wilds|main title|timber hearth
+        disco elysium=instrument of surrender|main theme
+        ori and blind forest=ori lost in storm|main theme|light of nibel
+        shovel knight=main theme|strike earth
+        hotline miami=hydrogen|title
+        katana zero=title|main theme
+        dead cells=prisoner awakening|title
+        balatro=main theme
+        among us=main theme|title
+        subnautica=main theme|title|abandon ship
+        no man sky=supermoon|main theme
+        death stranding=main theme|don t be so serious
+        monster hunter world=main theme|title|stars at our backs
+        monster hunter wilds=main theme|title
+        deep rock galactic=main theme|title
+        left 4 dead 2=main theme|title
+        team fortress 2=main theme|team fortress 2
+        counter strike 2=main menu|main theme
+        overwatch 2=main theme|victory
+        diablo 2=tristram|wilderness
+        warcraft 3=main theme|title
+        starcraft=terran theme|terran 1|main theme
+        command and conquer red alert=hell march
+        command and conquer red alert 2=hell march 2
+        age of empires 2=main theme|shamburger|title
+        monkey island=main theme|title|opening
+        secret of monkey island=main theme|title|opening
+    """.trimIndent().lines().associate { l -> l.substringBefore('=').split(' ').filter { it !in SMALL }.joinToString(" ") to l.substringAfter('=').split('|') }
+
+    private val MARKS = Regex("\\p{M}+")
+    private val BRACKETS = Regex("[(\\[][^)\\]]*[)\\]]")
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+    private val ROMAN = mapOf("ii" to "2", "iii" to "3", "iv" to "4", "vi" to "6", "vii" to "7", "viii" to "8", "ix" to "9", "xi" to "11", "xii" to "12", "xiii" to "13", "xiv" to "14", "xv" to "15", "xvi" to "16")
+    /** What a store adds to a name that the game's music never says. */
+    private val EDITIONS = Regex("(?i)[\\s:\\-–]*\\b(game of the year|goty|definitive|complete|special|anniversary|enhanced|ultimate|deluxe|gold|legendary|standard|premium|digital|director'?s cut)( edition)?\\b.*$|\\b(remastered|hd remaster)\\b.*$")
+
+    /** A text's words, plain: no accents, no case, roman numerals as numbers, no small words. */
+    fun words(t: String): List<String> =
+        Normalizer.normalize(t, Normalizer.Form.NFD).replace(MARKS, "").lowercase()
+            .replace("'", " ").replace("\u2019", " ").replace("&", " and ")
+            .split(NOT_WORD).filter { it.isNotEmpty() }
+            .map { ROMAN[it] ?: it }
+            .filter { it !in SMALL }
+
+    /** The game's name without a store's edition, a region or the dump's marks. */
+    fun plain(title: String): String {
+        var t = title.replace(BRACKETS, " ").replace("\u2122", "").replace("\u00AE", "").trim()
+        // ("Legend of Zelda, The - A Link to the Past", as the dumps write it)
+        t = t.replace(Regex(", The\\b"), "")
+        val cut = t.replace(EDITIONS, "").trim()
+        return if (cut.length >= 3) cut else t
+    }
+
+    /** The one-letter numerals, only where a name can hold one: "Grand Theft Auto V", "Final Fantasy X", "Part I"; "Mega Man X" keeps its own. */
+    private fun gameWords(title: String): List<String> {
+        val w = words(plain(title))
+        return w.mapIndexed { i, x ->
+            when {
+                x == "v" && i > 0 -> "5"
+                x == "x" && i == 2 && w.take(2) == listOf("final", "fantasy") -> "10"
+                x == "i" && i > 0 && (w[i - 1] == "part" || w[i - 1] == "episode") -> "1"
+                else -> x
+            }
+        }
+    }
+
+    fun keyOf(title: String): String = gameWords(title).joinToString(" ")
+
+    /** The theme's own names, for the games that have them. */
+    fun known(title: String): List<String> = KNOWN[keyOf(title)].orEmpty()
+
+    /** What to ask for, the best first. */
+    fun asks(title: String, console: String?): List<String> {
+        val name = plain(title)
+        val own = known(title).firstOrNull { it !in setOf("title", "main theme", "theme", "opening", "intro", "menu") }
+        return listOfNotNull(
+            own?.let { "$name $it ost" },
+            "$name main theme" + (console?.let { " $it" } ?: " ost"),
+            "$name title theme ost"
+        ).distinct()
+    }
+
+    /** Someone else's take on it, or something that is no music at all. */
+    private val NOT_IT = setOf(
+        "cover", "covers", "remix", "remixed", "remixes", "piano", "guitar", "metal", "rock", "orchestral", "orchestra", "orchestrated", "symphonic",
+        "lofi", "trap", "slowed", "reverb", "mashup", "acapella", "acoustic", "ringtone", "tutorial", "karaoke", "reaction", "reacts", "trailer", "teaser",
+        "gameplay", "longplay", "walkthrough", "playthrough", "speedrun", "review", "remake", "remade", "synthwave", "jazz", "violin", "flute", "cello",
+        "ukulele", "marimba", "edm", "dubstep", "phonk", "live", "concert", "arrangement", "arranged", "arrange", "medley", "boosted", "earrape", "parody",
+        "unused", "beta", "fanmade", "recreation", "recreated", "synthesia", "sheet", "drum", "drums", "bass", "techno", "house", "hardstyle", "nightcore",
+        "8bit", "16bit", "chiptune", "soundfont", "midi", "restored", "reimagined", "rearranged", "acappella", "choir", "saxophone", "sax", "trumpet", "harp",
+        "kalimba", "otamatone", "vs", "versus", "ranking", "ranked", "tier", "explained", "analysis", "evolution", "comparison", "but", "if", "every", "all",
+        "rap", "lyrics", "nightmare", "mix", "bootleg", "flip", "hiphop", "beat", "beats", "instrumental", "ambience", "ambient", "sleep", "study", "relaxing", "dance",
+        "movie", "film", "trailers", "commercial", "ad", "unboxing", "how", "making", "documentary", "podcast", "interview", "sfx", "sounds", "ending", "credits", "boss", "death", "over"
+    )
+    private val NOT_PAIRS = listOf("lo fi", "8 bit", "16 bit", "music box", "fan made", "full ost", "full soundtrack", "complete soundtrack", "complete ost", "full album", "bass boosted", "in style", "hip hop", "drum and", "original song", "inspired by", "10 hours", "1 hour", "one hour", "sound effects")
+
+    /** Words any upload of game music may carry without saying it is another piece. */
+    private val HARMLESS = setOf(
+        "ost", "soundtrack", "original", "official", "music", "game", "video", "sound", "track", "audio", "hq", "hd", "high", "quality", "extended", "version",
+        "theme", "song", "main", "title", "screen", "menu", "opening", "intro", "from", "in", "by", "and", "for", "on", "bgm", "full", "vol", "volume", "disc", "cd",
+        "nintendo", "sega", "sony", "playstation", "ps1", "psx", "ps2", "ps3", "ps4", "ps5", "psp", "xbox", "snes", "nes", "n64", "gb", "gbc", "gba", "ds", "gamecube", "gcn", "wii",
+        "super", "entertainment", "system", "game", "boy", "color", "advance", "genesis", "mega", "drive", "megadrive", "saturn", "dreamcast", "pc", "steam", "switch", "arcade",
+        "famicom", "4k", "1080p", "60fps", "stereo", "remastered", "loop", "looped", "topic", "ver", "with", "is", "at", "part", "pt", "1", "i", "no", "copyright", "gamerip", "rip", "ogg", "mp3", "flac", "season"
+    )
+    private val CONTEXT = setOf("ost", "soundtrack", "bgm", "gamerip", "nintendo", "sega", "playstation", "snes", "nes", "n64", "gba", "gbc", "gamecube", "wii", "genesis", "megadrive", "xbox", "psx", "ps1", "ps2", "game", "games", "steam", "vgm")
+
+    private fun List<String>.holds(part: List<String>): Int {
+        if (part.isEmpty() || part.size > size) return -1
+        for (i in 0..size - part.size) if (subList(i, i + part.size) == part) return i
+        return -1
+    }
+
+    /**
+     * How surely [hit] is the main theme of [title] (played on [console]), in points; null: it isn't.
+     */
+    fun score(title: String, console: String?, hit: Hit): Float? {
+        val game = gameWords(title)
+        if (game.isEmpty() || hit.ms !in 20_000L..15 * 60_000L && hit.ms != 0L) return null
+        val said = gameTitleWords(hit.title, game)
+        val rest = words(hit.by) + words(hit.line)
+        val around = said + rest
+        val tracks = known(title).map { words(it) }.filter { it.isNotEmpty() }
+
+        // Someone else's take, or a piece that says it is another
+        val allowed = (game + tracks.flatten()).toSet()
+        if (said.any { it in NOT_IT && it !in allowed }) return null
+        val flat = " " + said.joinToString(" ") + " "
+        if (NOT_PAIRS.any { " ${words(it).joinToString(" ")} " in flat && !allowed.containsAll(words(it)) }) return null
+
+        // The game's whole name, in the title in its order, else among what stands beside it (a song
+        // of a soundtrack album says the game on the album's line)
+        val at = said.holds(game)
+        val inTitle = at >= 0
+        val beside = !inTitle && rest.holds(game) >= 0
+        // (a subtitle one leaves out: "Symphony of the Night" for "Castlevania: Symphony of the Night")
+        val loose = !inTitle && !beside && game.size >= 3 && around.containsAll(game)
+        if (!inTitle && !beside && !loose) return null
+        // (its sequel: the name with a number after it)
+        val after = if (inTitle) said.getOrNull(at + game.size) else rest.getOrNull(rest.holds(game) + game.size)
+        if (!loose && after != null && after.toIntOrNull()?.let { it in 2..20 } == true && game.last().toIntOrNull() == null && "$after" !in tracks.flatten()) return null
+
+        val left = if (inTitle) said.subList(0, at) + said.subList(at + game.size, said.size) else said
+        var p = 0f
+        // What says it is the theme: its own name first, else the plain words for one
+        val ti = tracks.indexOfFirst { t -> left.holds(t) >= 0 || (t == game && (left - HARMLESS).isEmpty()) }
+        val l = " " + left.joinToString(" ") + " "
+        val plainTheme = when {
+            " main theme " in l || " theme song " in l || " main title " in l -> 4f
+            " title theme " in l || " title screen " in l || " title music " in l || " titlescreen " in l -> 3.8f
+            " main menu " in l || " menu theme " in l -> 3f
+            " theme " in l || " title " in l -> 2.8f
+            " opening " in l || " intro " in l -> 2.2f
+            " overworld " in l -> 2f
+            else -> 0f
+        }
+        val named = if (ti >= 0) (4.2f - 0.35f * ti).coerceAtLeast(2.4f) else 0f
+        p += maxOf(plainTheme, named)
+        // (a song called just as its game, on the game's own soundtrack: the title track)
+        if (p == 0f && hit.song && said == game && rest.any { it in CONTEXT }) p += 3f
+        if (p == 0f) return null
+
+        p += if (inTitle) 1.5f else if (beside) 1.2f else 0.4f
+        if (around.any { it in CONTEXT }) p += 0.8f
+        if (console != null && words(console).let { c -> c.isNotEmpty() && around.holds(c) >= 0 }) p += 0.5f
+        if (hit.song) p += 0.3f
+        if (hit.ms in 40_000L..6 * 60_000L) p += 0.4f else if (hit.ms > 8 * 60_000L) p -= 0.6f
+        // Words that are neither the game's, the theme's nor any upload's: another piece, or another game
+        val own = (tracks.getOrNull(ti).orEmpty() + game).toSet()
+        val strange = left.filter { it !in HARMLESS && it !in own && !it.all { c -> c.isDigit() } }.distinct()
+        p -= 0.55f * strange.size
+        if (loose) p -= 0.8f
+        // (a name of one common word needs the game said somewhere: "Journey", "Control")
+        if (game.size == 1 && around.none { it in CONTEXT }) p -= 2f
+        return p
+    }
+
+    /** A hit's title in words, its one-letter numerals read as the game's own name reads them. */
+    private fun gameTitleWords(t: String, game: List<String>): List<String> {
+        val w = words(t)
+        return w.mapIndexed { i, x ->
+            when {
+                x == "v" && i > 0 && "5" in game -> "5"
+                x == "x" && i > 0 && "10" in game -> "10"
+                x == "i" && i > 0 && w[i - 1] == "part" && "1" in game -> "1"
+                else -> x
+            }
+        }
+    }
+
+    /** [hits] that are the game's theme, the surest first, one of each recording; earlier in a search's answer breaks a tie. */
+    fun ranked(title: String, console: String?, hits: List<Hit>): List<Picked> =
+        hits.distinctBy { it.id }.withIndex()
+            .mapNotNull { (i, h) -> score(title, console, h)?.let { Picked(h, it - 0.03f * i.coerceAtMost(20)) } }
+            .sortedByDescending { it.score }
+
+    /** The one to play, or null where none is sure enough. */
+    fun pick(title: String, console: String?, hits: List<Hit>): Picked? = ranked(title, console, hits).firstOrNull { it.score >= SURE }
+
+    /** Words that say it is the theme, kept in what is shown of its name. */
+    private val SAYS = setOf("theme", "song", "main", "title", "screen", "menu", "opening", "intro", "part", "1", "with", "is", "at", "from", "in", "for", "on", "by")
+    private val PIECES = Regex("\\s+[-\u2013\u2014|\u2022~]+\\s+|:\\s+|\\s*//\\s*")
+
+    /**
+     * A theme's name as the OS says it: "Super Mario World OST - Overworld Theme (HD)" is "Overworld
+     * Theme"; where nothing but the game's name and an upload's words are in it, "Main theme".
+     */
+    fun shown(hit: String, title: String): String {
+        val game = gameWords(title).toSet()
+        val noise = HARMLESS - SAYS + SMALL
+        fun idle(token: String, also: Set<String>) = gameTitleWords(token, game.toList()).all { it in also }
+        for (piece in hit.replace(BRACKETS, " ").split(PIECES)) {
+            var t = piece.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            t = t.dropWhile { idle(it, game + noise) }.dropLastWhile { idle(it, noise) }
+            // (what is left of the game's own name after a word of it was kept says nothing either)
+            if (t.isEmpty() || idle(t.joinToString(" "), game + noise)) continue
+            val s = t.joinToString(" ").trim(' ', '-', '"', '\'', '.', ',', '\u201C', '\u201D')
+            if (s.length >= 3) return s.replaceFirstChar { it.uppercase() }
+        }
+        return "Main theme"
+    }
+}

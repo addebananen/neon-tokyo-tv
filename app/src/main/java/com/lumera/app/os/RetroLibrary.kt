@@ -324,6 +324,12 @@ object RetroLibrary {
     /** How many games were sent to the box last time the library was read. */
     @Volatile private var sentSeen = -1
 
+    /** [game] out of the lists at once, as it is asked to go ([dropped] then reads what is really there). */
+    fun takenOff(game: Game) {
+        val l = now
+        now = Library(l.games.filter { it.path != game.path }, l.recent.filter { it.path != game.path }, l.consoles.filter { c -> l.games.any { it.path != game.path && it.console.short == c.short } })
+    }
+
     /**
      * A game has just arrived from a phone or a computer: the library is read again behind, and the
      * new game's art fetched, so it shows on the Games tab while the page is still open.

@@ -1,0 +1,84 @@
+# Neon Tokyo OS 4K pass, part g: a game's channel (the games thread's own part): pressing a game grows
+# its tile into a screen of its own with the game's main theme. os-4k.sh sources this for part g after
+# its setup; its helpers (shot, key, glass_caught_up, fail) and $OUT/$PKG are set.
+step=200
+HOME_AT="$PKG/com.lumera.app.launcher.NeonHomeActivity"
+g_said() { adb logcat -d -s GameChannel:I | grep -c "$1"; }
+g_wait() { local i; for i in $(seq 1 "${3:-60}"); do [ "$(g_said "$1")" -gt "$2" ] && return 0; sleep 0.5; done; echo "::warning::the channel never said \"$1\""; return 1; }
+adb shell am start -n "$HOME_AT" > /dev/null 2>&1
+sleep 12
+adb shell am start -n "$HOME_AT" --es tab games --es games demo > /dev/null 2>&1
+sleep 10
+
+# Which theme is found for each of these, for real, over the emulator's network: said in the log,
+# read by a person after the run (the right music for the right game is the point of it)
+THEMES="Super Mario World@SNES;Mario Kart 64@N64;The Legend of Zelda: Ocarina of Time@N64;The Legend of Zelda: A Link to the Past@SNES;Super Mario 64@N64;Pokemon Red@Game Boy;Tetris@Game Boy;Sonic the Hedgehog 2@Mega Drive;Donkey Kong Country@SNES;Final Fantasy VII@PlayStation;Super Mario Galaxy@Wii;Wii Sports@Wii;Mario Kart Wii@Wii;Super Smash Bros. Melee@GameCube;Halo: Combat Evolved;Halo 3;Elden Ring;Hades II;Cyberpunk 2077;Baldur's Gate 3;Hollow Knight;Forza Horizon 5;It Takes Two;Rocket League;Minecraft;The Witcher 3: Wild Hunt;Red Dead Redemption 2;Grand Theft Auto V;The Elder Scrolls V: Skyrim;Stardew Valley;Tobu Tobu Girl@GB Color;Starlight Arcade@SNES"
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es themes "'$(printf '%s' "$THEMES" | sed "s/'/'\\\\''/g")'" > /dev/null 2>&1
+for _ in $(seq 1 360); do adb logcat -d -s GameThemes:I | grep -q "probe done" && break; sleep 0.5; done
+adb logcat -d -s GameThemes:V > "$OUT/game-themes.txt" 2>&1
+grep "probe done" "$OUT/game-themes.txt" || echo "::warning::the themes' probe never finished"
+
+# g_open <title> <shot>: that game's channel over the tab, with its pictures and its theme there
+g_open() {
+  local s0 p0 _; s0=$(g_said "showing "); p0=$(adb logcat -d -s GameThemes:I | grep -c "playing ")
+  adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'$(printf '%s' "$1" | sed "s/'/'\\\\''/g")'" ${3:-} > /dev/null 2>&1
+  g_wait "showing " "$s0" 80
+  for _ in $(seq 1 80); do [ "$(adb logcat -d -s GameThemes:I | grep -c "playing ")" -gt "$p0" ] && break; adb logcat -d -s GameChannel:I | tail -n 4 | grep -q "music None\|music Failed" && break; sleep 0.5; done
+  sleep 5
+  shot "$2"
+}
+# The way in, held at two places: the tile's edges a neon tube, the screen growing in them
+for h in 0.3 0.72; do
+  h0=$(g_said "held")
+  adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --ef channelat "$h" > /dev/null 2>&1
+  g_wait "held" "$h0" 60; sleep 2
+  shot "channel-in-${h#0.}"
+  key BACK; sleep 4
+done
+g_open "Super Mario World" channel-classic
+# Its options' mark, then its music in focus and opened
+key DPAD_RIGHT; sleep 1; key DPAD_RIGHT; sleep 3
+shot channel-music-focus
+key DPAD_CENTER; sleep 5
+shot channel-music
+key DPAD_DOWN; sleep 2; key DPAD_CENTER; sleep 6
+shot channel-music-chosen
+key BACK; sleep 3
+# The next game: R1
+s0=$(g_said "showing "); key BUTTON_R1; g_wait "showing " "$s0" 60; sleep 8
+shot channel-next
+# Back sinks it into its tile: the tab again, the focus where it was
+c0=$(g_said "closed"); key BACK; g_wait "closed" "$c0" 40; sleep 3
+shot channel-back
+g_open "Mario Kart 64" channel-n64; key BACK; sleep 3
+g_open "Tobu Tobu Girl" channel-handheld; key BACK; sleep 3
+g_open "Midnight Expressway" channel-no-art; key BACK; sleep 3
+g_open "Hades II" channel-pc; key BACK; sleep 3
+g_open "Cyberpunk 2077" channel-pc-2; key BACK; sleep 3
+# From the game view, as the owner does it: OK on a cover, then OK again starts the game at once
+f0=$(adb logcat -d -s AllGames:I | grep -c "in focus")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es allgames all > /dev/null 2>&1
+for _ in $(seq 1 60); do [ "$(adb logcat -d -s AllGames:I | grep -c "in focus")" -gt "$f0" ] && break; sleep 0.5; done
+sleep 8
+s0=$(g_said "showing "); key DPAD_CENTER; g_wait "showing " "$s0" 80; sleep 6
+shot channel-from-cover
+s0=$(g_said "start "); key DPAD_CENTER; g_wait "start " "$s0" 20
+SHOT_NOW=1 shot channel-start
+sleep 5
+adb logcat -d -s GameChannel:V GameThemes:V AllGames:I RetroLibrary:I HomeVeil:I > "$OUT/game-channel.txt" 2>&1
+grep -q "AllGames.*play " "$OUT/game-channel.txt" || echo "::warning::Start in a channel never started the game"
+grep -q "GameThemes.*playing " "$OUT/game-channel.txt" || echo "::warning::no theme ever played in a channel"
+grep -q "GameThemes.*from the box" "$OUT/game-channel.txt" || echo "::warning::no theme played from the box's own copy"
+grep "GameChannel\|GameThemes" "$OUT/game-channel.txt" | tail -n 60
+# The way in and out as it moves (the pass itself runs with Android's animations off): a small film of
+# it, for the critic's eye
+adb shell settings put global animator_duration_scale 1; sleep 1
+key BACK; sleep 2
+adb shell am start -n "$HOME_AT" --es tab games --es games demo > /dev/null 2>&1; sleep 6
+adb shell "screenrecord --size 1280x720 --bit-rate 12000000 --time-limit 24 /sdcard/channel.mp4" & g_rec=$!
+sleep 2
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" > /dev/null 2>&1
+sleep 10; adb shell input keyevent BUTTON_R1; sleep 6; adb shell input keyevent BACK
+wait $g_rec; sleep 2
+adb pull /sdcard/channel.mp4 "$OUT/channel.mp4" > /dev/null 2>&1 || echo "::warning::the channel's film was not kept"
+adb shell settings put global animator_duration_scale 0

@@ -64,7 +64,9 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -235,10 +237,18 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
         Shelf.entries.associateWith { s -> if (s == Shelf.All) real.size else real.count { it.shelf == s } }
     }
     var focused by remember { mutableStateOf<AnyGame?>(null) }
+    // A game pressed: its channel, grown out of its cover ([GameChannel]); a PC's desktop and Big
+    // Picture, which are ways in and no games, open at once
+    var channel by remember { mutableStateOf<ChannelAsk?>(null) }
+    fun press(g: AnyGame, at: androidx.compose.ui.geometry.Rect?, among: List<AnyGame>) {
+        if (channel != null) return
+        if (hasChannel(g)) channel = ChannelAsk(g, among, at, cover = true)
+        else { play(context, g); searching = false; onDone() }
+    }
     if (searching) GameSearch(
         games,
         typed = askedSearch.orEmpty(),
-        onPlay = { g -> play(context, g); searching = false; onDone() },
+        onPlay = { g, at, found -> press(g, at, found) },
         onHold = { g -> held = g },
         onDone = { searching = false }
     )
@@ -251,6 +261,11 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
             h.app != null -> GameOptions(h.app, onDone = close)
         }
     }
+
+    // (after the search, so it stands over it)
+    channel?.let { c -> GameChannel(c, onStarted = { channel = null; searching = false; onDone() }, onDone = { channel = null }) }
+    // The focused game's theme and pictures made ready, so its channel opens with them
+    GameAhead(focused?.let(::hasChannel) == true && channel == null, focused?.title, focused?.classic?.console?.short)
 
     LaunchedEffect(Unit) {
         com.lumera.app.os.OsHealth.behind("the game view", Unit) {
@@ -471,10 +486,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                                 focused = g
                                                 inCovers = true
                                             },
-                                            onPlay = {
-                                                play(context, g)
-                                                onDone()
-                                            },
+                                            onPlay = { at -> press(g, at, shown) },
                                             onHold = {
                                                 Log.i(TAG, "options for ${g.title}")
                                                 held = g
@@ -537,7 +549,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                         horizontalArrangement = Arrangement.spacedBy(26.dp)
                     ) {
                         if (inCovers && shown.isNotEmpty()) {
-                            SheetHint("OK", "Play")
+                            SheetHint("OK", "Open")
                             SheetHint("Hold OK", "Options")
                         }
                         SheetHint("Back", "Close")
@@ -750,7 +762,7 @@ private fun EmptyShelf(shelf: Shelf, modifier: Modifier) {
 
 /** A PC game's Steam art as soon as it is kept, or null. */
 @Composable
-private fun rememberSteamArt(title: String): Triple<ImageBitmap?, ImageBitmap?, ImageBitmap?> {
+internal fun rememberSteamArt(title: String): Triple<ImageBitmap?, ImageBitmap?, ImageBitmap?> {
     val context = LocalContext.current
     val came = SteamArt.came
     return produceState(Triple<ImageBitmap?, ImageBitmap?, ImageBitmap?>(null, null, null), title, came) {
@@ -812,7 +824,7 @@ internal fun rememberPcCover(g: PcLibrary.Game): ImageBitmap? = rememberSteamCov
 
 /** The cover of [g]: Steam's, Moonlight's, the classic game's box, the app's banner, or null. */
 @Composable
-private fun rememberCover(g: AnyGame): ImageBitmap? = when {
+internal fun rememberCover(g: AnyGame): ImageBitmap? = when {
     g.pc != null -> rememberPcCover(g.pc)
     g.classic != null -> rememberClassicArt(g.classic)
     g.app != null -> rememberAppArt(g.app.packageName)
@@ -1019,6 +1031,20 @@ internal fun playedWords(at: Long, now: Long = System.currentTimeMillis()): Stri
     }
 }
 
+/** What is known of [g], on one line: when it was played, its picture, that it goes on where it was left. */
+internal fun factsOf(context: android.content.Context, g: AnyGame): String = when {
+    g.pc != null -> listOfNotNull(playedWords(PcLibrary.playedAt(context, g.pc)) ?: "Not played from here yet", "In HDR".takeIf { g.pc.hdr })
+    g.classic != null -> listOfNotNull(
+        // (its own time this week, kept per game, else when it was last played)
+        (if (OsGames.demo) null else OsGames.playLine(context, OsGames.classicKey(g.classic.path)))
+            ?: playedWords(if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L),
+        // (RetroArch's moment kept as it is left; Dolphin keeps only the game's own saves)
+        "Picks up where you left it".takeIf { RetroLibrary.ownEngine(g.classic.console.short) == null }
+    )
+    g.app != null -> listOfNotNull(OsGames.playLine(context, g.app.packageName))
+    else -> emptyList()
+}.joinToString("  \u00B7  ")
+
 /**
  * The game in focus in words: where it plays, its logo or name, what OK does and the controllers
  * it will play with, and a line of what is known of it (when it was played, HDR, its save).
@@ -1040,20 +1066,7 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
         g.classic != null -> g.classic.console.name.uppercase() to "Plays here on the box"
         else -> "ON THE BOX" to "Opens the game"
     }
-    val facts = remember(g.key) {
-        when {
-            g.pc != null -> listOfNotNull(playedWords(PcLibrary.playedAt(context, g.pc)) ?: "Not played from here yet", "In HDR".takeIf { g.pc.hdr })
-            g.classic != null -> listOfNotNull(
-                // (its own time this week, kept per game, else when it was last played)
-                (if (OsGames.demo) null else OsGames.playLine(context, OsGames.classicKey(g.classic.path)))
-                    ?: playedWords(if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L),
-                // (RetroArch's moment kept as it is left; Dolphin keeps only the game's own saves)
-                "Picks up where you left it".takeIf { RetroLibrary.ownEngine(g.classic.console.short) == null }
-            )
-            g.app != null -> listOfNotNull(OsGames.playLine(context, g.app.packageName))
-            else -> emptyList()
-        }.joinToString("  ·  ")
-    }
+    val facts = remember(g.key) { factsOf(context, g) }
     val words = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.9f), shadow = OnPicture)
     Column(Modifier.fillMaxSize()) {
         BasicText(
@@ -1140,7 +1153,7 @@ internal val CoverGap = 18.dp
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: () -> Unit, onHold: () -> Unit, named: Boolean = true, starred: Boolean = false) {
+internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boolean, onFocus: () -> Unit, onPlay: (androidx.compose.ui.geometry.Rect?) -> Unit, onHold: () -> Unit, named: Boolean = true, starred: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "CoverLit")
     val art = rememberCover(g)
@@ -1148,10 +1161,13 @@ internal fun Cover(g: AnyGame, wide: Boolean, modifier: Modifier, waiting: Boole
     // (a wide box spans two columns and the gap between them, at one column's 2:3 height)
     val gap = with(androidx.compose.ui.platform.LocalDensity.current) { CoverGap.toPx() }
     var cellShape by remember { mutableStateOf(CoverShape) }
+    // (where it stands as it is pressed: its channel grows out of it)
+    val place = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     Surface(
-        onClick = onPlay,
+        onClick = { onPlay(place[0]?.takeIf { it.isAttached }?.boundsInWindow()) },
         onLongClick = onHold,
         modifier = modifier
+            .onPlaced { place[0] = it }
             .fillMaxWidth()
             .then(
                 if (!wide) Modifier.aspectRatio(CoverShape)
