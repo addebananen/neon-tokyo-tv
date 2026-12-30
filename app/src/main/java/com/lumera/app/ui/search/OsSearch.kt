@@ -1588,7 +1588,9 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
         // Dark from the left, where the words are
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(0f to Color(0xF2050B1E), 0.55f to Color(0x99050B1E), 1f to Color(0x24050B1E))
+                // (dark to where a wide logo ends: Dune's thin D and E ran into the faces, critic
+                // film round 66)
+                Brush.horizontalGradient(0f to Color(0xF2050B1E), 0.4f to Color(0xD9050B1E), 0.62f to Color(0x8C050B1E), 1f to Color(0x1F050B1E))
             ).background(
                 // and a touch of night at its foot, so a pale sky never reads milky
                 Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0x66050B1E))
@@ -1608,7 +1610,9 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
         // (as tall as the card less its margins, so the story takes the lines left in it: a fixed
         // two lines ran past the card's foot, the second sliced, whole-OS round 58, 4k-146)
         Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp).width(460.dp).height(TOP_HIT_TALL - 30.dp)) {
-            Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
+            // (every line at a height of its own: at the theme's the story had room for one line of
+            // its two, critic film rounds 65 and 66)
+            Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
             // (8, 6 and 6 dp between the lines: at 10, 10 and 8 the story's second line ran into
             // the card's foot, whole-OS round 56, 4k-145)
             Spacer(Modifier.height(8.dp))
@@ -1659,7 +1663,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             // screen have it: the top result alone had none, critic film round 26)
             val age = com.lumera.app.ui.home.OsHomeSeasons.ages[item.id]?.takeIf { it.isNotBlank() }
             val imdb = item.imdbRating?.trim()?.takeIf { r -> r.isNotEmpty() && r != "0" && r != "0.0" }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(21.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(head.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (age != null) {
                     Text("  ·  ", color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp)
@@ -1781,7 +1785,7 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 val what = osRoleOf(person.department) ?: "Actor"
                 val work = person.knownForTitles.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: person.knownFor
                 val facts = listOfNotNull(what, work)
-                Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(facts.joinToString("  ·  "), color = Color.White.copy(alpha = 0.78f), fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         }

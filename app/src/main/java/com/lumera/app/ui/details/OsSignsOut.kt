@@ -7,7 +7,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -22,10 +25,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lumera.app.os.NeonOs
 import com.lumera.app.ui.components.NeonPalette
 import kotlinx.coroutines.flow.collectLatest
+
+/**
+ * Neon Tokyo OS: a wait anywhere in the film app and its player, the same thin tube with a light
+ * running through it as under a title whose source is being found: white rings still turned in the
+ * player, the corner film and the page, two signs for one thing (critic film round 66).
+ */
+@Composable
+internal fun OsTube(modifier: Modifier = Modifier, length: Dp = 120.dp, thick: Dp = 3.dp) {
+    Box(modifier.size(width = length, height = thick * 5).osTubeWait(true, length, thick))
+}
 
 /**
  * Neon Tokyo OS: Play turns the page's lights off, sign by sign, as a street closes for the night:
@@ -42,8 +56,17 @@ internal object OsSignsOut {
     const val BUTTONS = 4
     private const val SIGNS = 5
 
-    /** All out in this long: the player's veil comes down over the last of them when all is ready. */
-    const val OUT_MS = 380
+    /** All out in this long; what is left of the picture and the title goes last, with the veil. */
+    const val OUT_MS = 250
+
+    /** The way into the player from a page with signs: they go out where they stand, then the veil. */
+    const val LEAVE_MS = 330
+
+    /** A page with signs is in view, and whether they are out already (a source had to be found). */
+    internal val here: Boolean get() = pages > 0
+    // (counted: a page opened from another is there before the other has gone)
+    internal var pages = 0
+    @Volatile internal var allOut = false
     const val ON_MS = 200
 
     /**
@@ -73,9 +96,19 @@ internal fun rememberSignsOut(off: () -> Boolean): State<Float> {
     // (watched here, not read by the page: its press need not compose it all again)
     LaunchedEffect(Unit) {
         snapshotFlow { now() }.collectLatest { dark ->
-            if (dark) out.animateTo(1f, tween(OsSignsOut.OUT_MS, easing = LinearEasing))
-            else if (out.value > 0f) out.animateTo(0f, tween(OsSignsOut.ON_MS))
+            if (dark) {
+                out.animateTo(1f, tween(OsSignsOut.OUT_MS, easing = LinearEasing))
+                OsSignsOut.allOut = true
+            } else {
+                OsSignsOut.allOut = false
+                if (out.value > 0f) out.animateTo(0f, tween(OsSignsOut.ON_MS))
+            }
         }
+    }
+    DisposableEffect(Unit) {
+        OsSignsOut.pages++
+        OsSignsOut.allOut = false
+        onDispose { OsSignsOut.pages--; OsSignsOut.allOut = false }
     }
     return out.asState()
 }
@@ -107,14 +140,14 @@ internal fun Modifier.osRowsOut(out: State<Float>, night: Color, top: () -> Floa
  * stood. Only once the signs are out, so a source that is there at once never shows it.
  */
 @Composable
-internal fun Modifier.osTubeWait(waiting: Boolean): Modifier {
+internal fun Modifier.osTubeWait(waiting: Boolean, length: Dp = 240.dp, thick: Dp = 3.dp): Modifier {
     if (!NeonOs.active || !waiting) return this
     val run = rememberInfiniteTransition(label = "tubeWait")
     val at by run.animateFloat(0f, 1f, infiniteRepeatable(tween(1_100, easing = LinearEasing), RepeatMode.Restart), label = "tubeWaitAt")
     return drawBehind {
         val y = size.height / 2f
-        val long = 240.dp.toPx()
-        val w = 3.dp.toPx()
+        val long = length.toPx().coerceAtMost(size.width)
+        val w = thick.toPx()
         drawLine(Color.White.copy(alpha = 0.16f), Offset(w, y), Offset(long, y), strokeWidth = w, cap = StrokeCap.Round)
         val reach = long * 0.34f
         val mid = -reach + (long + 2 * reach) * at

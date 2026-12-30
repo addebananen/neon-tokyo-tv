@@ -742,7 +742,7 @@ fun LiveTvScreen(
                     val heroNow = osGuide && list.isNotEmpty()
                     SideEffect { guideHeroShown = heroNow }
                     if (osGuide && list.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(2.dp))
                         OsGuideHead(
                             { guideFocus }, list, guide, now, guideShift,
                             quiet = folded && playing == null && !multiOpen,

@@ -1363,7 +1363,8 @@ fun BasePlayerScaffold(
                     title = if (isTrailer) null else headerInfo.primaryText,
                     offerOthers = osOfferOthers && !isTrailer,
                     sourceLine = if (isTrailer) null else osLoadingSourceLine,
-                    midFilm = com.lumera.app.os.NeonOs.osPlayer && uiState.hasRenderedFirstFrame
+                    midFilm = com.lumera.app.os.NeonOs.osPlayer && uiState.hasRenderedFirstFrame,
+                    corner = mini
                 )
             }
         }
@@ -1610,7 +1611,8 @@ fun BasePlayerScaffold(
         val switching = isEpisodeSwitchLoading && episodeSwitchSources == null
         if (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.rememberOsWait(switching, least = 0L) else switching) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = Color.White.copy(alpha = 0.92f), strokeWidth = 3.dp, strokeCap = StrokeCap.Round, modifier = Modifier.size(36.dp))
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.details.OsTube(length = 160.dp)
+                else CircularProgressIndicator(color = Color.White.copy(alpha = 0.92f), strokeWidth = 3.dp, strokeCap = StrokeCap.Round, modifier = Modifier.size(36.dp))
                 // (OS: what is on its way, known at the press)
                 if (com.lumera.app.os.NeonOs.active) episodeSwitchTitle?.let { name ->
                     Spacer(Modifier.height(18.dp))
@@ -3145,11 +3147,19 @@ private fun OsSceneTile(number: Int, startMs: Long, frame: androidx.compose.ui.g
     var focused by remember { mutableStateOf(false) }
     val lift by animateFloatAsState(if (focused) 1f else 0f, tween(160), label = "sceneTile")
     val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.width(212.dp)) {
+    // (200 dp, so a fifth scene peeks at the edge: four at 212 ended 4 px from it, whole, and said
+    // nothing of more; the one in focus takes the room it grows into, so every gap is one width,
+    // critic film round 66)
+    Column(
+        Modifier.width(200.dp).layout { m, c ->
+            val p = m.measure(c)
+            layout(p.width + (200.dp.toPx() * 0.05f * lift).toInt(), p.height) { p.place(0, 0) }
+        }
+    ) {
         Box(
             Modifier
                 .osPress()
-                .size(width = 212.dp, height = 119.dp)
+                .size(width = 200.dp, height = 112.dp)
                 // (grown to the right from the key line, as the page's rows grow: from its middle
                 // the scene in focus stood 7 px left of the "SCENES" label over it, critic film
                 // round 26)
@@ -4158,7 +4168,9 @@ private fun LoadingOverlay(
      * alone, the words only if it lasts. With the film's name and "Getting the picture ready" it
      * read as the film starting over (critic film round 21).
      */
-    midFilm: Boolean = false
+    midFilm: Boolean = false,
+    /** The film is in the screen's corner, all of it drawn at a third of its size. */
+    corner: Boolean = false
 ) {
     Box(
         modifier = Modifier
@@ -4190,14 +4202,15 @@ private fun LoadingOverlay(
                 )
             }
         } else if (com.lumera.app.os.NeonOs.osPlayer) {
-            // the OS: a ring you can find from the sofa, on its own faint track (critic round 18: tiny)
-            CircularProgressIndicator(
-                color = Color.White.copy(alpha = 0.92f),
-                trackColor = Color.White.copy(alpha = 0.2f),
-                strokeWidth = 3.dp,
-                strokeCap = StrokeCap.Round,
-                modifier = Modifier.size(if (midFilm) 36.dp else 48.dp)
-            )
+            // the OS: the tube a light runs through, the app's one sign of a wait (critic film round
+            // 66); in the corner drawn as much larger as the film there is smaller, and mid-film only
+            // once the wait is one: a jump that lands at once shows nothing
+            var due by remember { mutableStateOf(!midFilm) }
+            LaunchedEffect(Unit) { delay(400); due = true }
+            if (due) {
+                if (corner) com.lumera.app.ui.details.OsTube(length = 420.dp, thick = 8.dp)
+                else com.lumera.app.ui.details.OsTube(length = if (midFilm) 140.dp else 200.dp)
+            }
             // ...and after a moment what it is starting under it, then that it is slow, laid out at
             // no size of its own so the ring never moves (critic film round 18: a bare ring)
             var waited by remember { mutableIntStateOf(0) }
@@ -4221,7 +4234,7 @@ private fun LoadingOverlay(
                 modifier = Modifier
                     .layout { m, _ ->
                         val p = m.measure(androidx.compose.ui.unit.Constraints())
-                        layout(0, 0) { p.place(-p.width / 2, 42.dp.roundToPx()) }
+                        layout(0, 0) { p.place(-p.width / 2, 22.dp.roundToPx()) }
                     }
                     .graphicsLayer { alpha = words }
             ) {

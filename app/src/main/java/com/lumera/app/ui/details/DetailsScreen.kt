@@ -576,7 +576,7 @@ private fun DetailsScreenBody(
                     // Neon Tokyo OS: with the focus below the buttons (episodes, cast, more) the
                     // picture steps back, so the small words there never sit on bright artwork
                     // (critic round 1: episode stories on the gold armour)
-                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = osBackdropLight.value * (1f - 0.62f * signsOut.value) } else Modifier)
+                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = osBackdropLight.value * (1f - 0.78f * signsOut.value) } else Modifier)
             )
             // Neon Tokyo OS on the box: after a rest on the buttons the trailer plays silent where
             // the backdrop is (critic film rounds 19-20: a motion hero, as the Apple TV app's pages).
@@ -722,11 +722,17 @@ private fun DetailsScreenBody(
             ) {
             // ── Hero item (fixed height, scroll-suppressed) ──
             item(key = "hero") {
+            // (a film not out yet has its reminder in Play's place: no "No source yet" there)
+            val osNotOut = remember(currentMovie.id, currentMovie.released, currentMovie.type) {
+                com.lumera.app.os.NeonOs.active && currentMovie.type == "movie" && com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released) != null
+            }
             // Neon Tokyo OS: the best-source line's room goes once nothing is found, and the hero
             // shrinks by as much, so the buttons stay put and what follows rises into the gap
             // (critic film round 6: a 120 px dead band over "Season 1" on a series)
+            // (and kept where the line says there is none: it was said, cut away with its room and
+            // the rows jumped up 52 px, critic film round 66)
             val osSourceRoom by animateDpAsState(
-                if (!com.lumera.app.os.NeonOs.active || state.bestSource != null || state.findingBestSource) 40.dp else 0.dp,
+                if (!com.lumera.app.os.NeonOs.active || state.bestSource != null || state.findingBestSource || (state.sourcesNone && !osNotOut)) 40.dp else 0.dp,
                 tween(420),
                 label = "sourceRoom"
             )
@@ -918,7 +924,7 @@ private fun DetailsScreenBody(
                             // (OS: while the On TV button has the focus, the airing's own times:
                             // "Ends at 20:02" beside "On TV tonight 18:22" read as the airing's
                             // end, critic film round 54; Play's end again as the focus leaves)
-                            val airs = osOnTvAirs.value?.takeIf { com.lumera.app.os.NeonOs.active && osHoldWho.value in OS_ON_TV_HOLDS }
+                            val airs = osOnTvAirs.value?.takeIf { com.lumera.app.os.NeonOs.active && (osHoldWho.value in OS_ON_TV_HOLDS || osOnTvMenu.value) }
                             val timeWords = airs ?: ((if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
                                 "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) })
                             if (com.lumera.app.os.NeonOs.active) osTimeItem = timeWords
@@ -1036,7 +1042,9 @@ private fun DetailsScreenBody(
                 val isInWatchlist by viewModel.isInWatchlist.collectAsState()
 
                 if (type == "series") {
-                    val playLabel = if (resumePlaybackId != null) {
+                    // (nothing to play: the button says what it does then, it asks again and opens the
+                    // list, critic film round 66)
+                    val playLabel = if (state.sourcesNone) "Find sources" else if (resumePlaybackId != null) {
                         val resumeSeason = resumeEpisode?.season?.takeIf { it > 0 } ?: parsedResumeSeasonEpisode?.first
                         val resumeNumber = resumeEpisode?.episode?.takeIf { it > 0 } ?: parsedResumeSeasonEpisode?.second
                         if (resumeSeason != null && resumeNumber != null) {
@@ -1286,7 +1294,7 @@ private fun DetailsScreenBody(
                                 }
                             )
                         } else ExpandableIconButton(
-                            label = if (resumePlaybackId != null) "Resume" else "Play",
+                            label = if (state.sourcesNone) "Find sources" else if (resumePlaybackId != null) "Resume" else "Play",
                             icon = Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
@@ -1379,18 +1387,14 @@ private fun DetailsScreenBody(
                 ) {
                     Column(Modifier.osSign(signsOut, OsSignsOut.SOURCE).wrapContentHeight(Alignment.Top, unbounded = true)) {
                         Spacer(modifier = Modifier.height(14.dp))
-                        // (a film not out yet has its reminder in Play's place: no "No source yet" there)
-                        val notOut = remember(currentMovie.id, currentMovie.released) {
-                            com.lumera.app.os.NeonOs.active && currentMovie.type == "movie" && com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released) != null
-                        }
                         BestSourceLine(
                             best = state.bestSource,
                             finding = state.findingBestSource,
                             textColor = textColor,
                             accent = accentColor,
-                            none = state.sourcesNone && !notOut,
+                            none = state.sourcesNone && !osNotOut,
                             likely = state.likelySource,
-                            airing = osOnTvLine.value?.takeIf { com.lumera.app.os.NeonOs.active && osHoldWho.value in OS_ON_TV_HOLDS }
+                            airing = osOnTvLine.value?.takeIf { com.lumera.app.os.NeonOs.active && (osHoldWho.value in OS_ON_TV_HOLDS || osOnTvMenu.value) }
                         )
                     }
                 }
@@ -1700,7 +1704,8 @@ private fun DetailsScreenBody(
         // (and with the page's signs going out, the title alone lit, the wait is a tube under it)
         if (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.rememberOsWait(isTrailerLoading || (resolving && !heroHasFocus), least = 0L) else resolving) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
+                if (com.lumera.app.os.NeonOs.active) OsTube(length = 160.dp)
+                else CircularProgressIndicator(
                     color = Color.White.copy(alpha = 0.92f),
                     strokeWidth = 3.dp,
                     strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
@@ -1798,6 +1803,9 @@ private val osOnTvAirs = androidx.compose.runtime.mutableStateOf<String?>(null)
 
 /** The same airing's channel and times, for the line under the buttons ("Cinema Blue  ·  09:29 – 10:59"). */
 private val osOnTvLine = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+/** The On TV button's menu is open: the line behind it stays that airing's, not Play's source (critic film round 66). */
+private val osOnTvMenu = androidx.compose.runtime.mutableStateOf(false)
 
 /** What a hold on the On TV button does, by its state: [osHoldWho]'s words while it has the focus. */
 private val OS_ON_TV_HOLDS = setOf("Hold to record or remind", "Hold to cancel or remind", "Hold to stop recording")
@@ -1969,7 +1977,9 @@ private fun OsOnTvButton(title: String) {
     // (with its day, as its menu and "Will record · Today 17:06" say it, critic film round 37)
     // (the day-word its own part, "On TV · Tonight 03:41 · Cinema Blue", as "Will record ·
     // Tonight 03:41" has it: "On TV Tonight" read as a programme's name, critic film round 62)
-    val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV  \u00B7  $whenWords  \u00B7  ${channel.name}"
+    // (still to come, its time alone: the channel and its times stand right below while the button
+    // has the focus, and "Starts in …" above, critic film round 66)
+    val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV  \u00B7  $whenWords"
     val set = "Reminder set  \u00B7  $whenWords"
     // (held: record it, as the guide's menu would, from the film's own page; the button then
     // says so, critic film round 35: Plex DVR and YouTube TV record from a title's page)
@@ -1978,7 +1988,7 @@ private fun OsOnTvButton(title: String) {
     val recSet = com.lumera.app.livetv.LiveRecordings.has(channel.id, show.start)
     // (with the channel, as "On TV tonight 22:47 · Cinema Blue" had it before Record, critic
     // film round 40)
-    val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $whenWords  \u00B7  ${channel.name}"
+    val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $whenWords"
     var menu by remember { mutableStateOf(false) }
     // (what the hold does now: after Record it cancels, critic film round 49)
     val holdWords = if (recording) "Hold to stop recording" else if (recSet) "Hold to cancel or remind" else "Hold to record or remind"
@@ -1999,6 +2009,7 @@ private fun OsOnTvButton(title: String) {
         onDispose {
             if (osOnTvAirs.value == airsWords) osOnTvAirs.value = null
             if (osOnTvLine.value == airsLine) osOnTvLine.value = null
+            osOnTvMenu.value = false
         }
     }
     // (the page opened from this airing in Live TV: the focus here, not on Play, so the hint
@@ -2016,8 +2027,8 @@ private fun OsOnTvButton(title: String) {
     // words again once it closes, the focus back on it)
     var menuOpened by remember { mutableStateOf(false) }
     LaunchedEffect(menu) {
-        if (menu) { menuOpened = true; osHoldWho.value = "" }
-        else if (menuOpened) osHoldWho.value = holdWords
+        if (menu) { menuOpened = true; osHoldWho.value = ""; osOnTvMenu.value = true }
+        else if (menuOpened) { osHoldWho.value = holdWords; osOnTvMenu.value = false }
     }
     // (set or cancelled from the menu, the hint under the row follows the button's new state)
     LaunchedEffect(holdWords) {
@@ -3089,7 +3100,7 @@ private fun BestSourceLine(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            OsHoldWords(osHoldWho.value, textColor, shade)
+            if (osHoldWho.value.isNotEmpty()) OsHoldWords(osHoldWho.value, textColor, shade)
         }
         return
     }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,19 +93,16 @@ internal fun OsPageLoading(title: String, page: () -> Float) {
                 .background(Color.White.copy(alpha = 0.14f))
                 .padding(start = 22.dp, end = 28.dp)
         ) {
-            // (a full ring under the turning arc, so a still frame shows a ring, not a speck:
-            // round 59 saw a 4 px dot)
-            CircularProgressIndicator(
-                modifier = Modifier.size(26.dp),
-                color = Color.White.copy(alpha = 0.9f),
-                strokeWidth = 3.dp,
-                trackColor = Color.White.copy(alpha = 0.22f)
-            )
-            Text(
-                text = "Play",
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold).themed(),
-                color = Color.White.copy(alpha = 0.55f)
-            )
+            // (the word alone, dimmed, over a tube: a ring in the button was a third sign for one
+            // wait, critic film round 66)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Play",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold).themed(),
+                    color = Color.White.copy(alpha = 0.55f)
+                )
+                OsTube(length = 64.dp, thick = 2.dp)
+            }
         }
     }
 }

@@ -263,7 +263,8 @@ internal fun OsGuideHero(
     // 4 px high, critic round 2)
     // (100 dp, tighter round its four lines: the guide's head left room for only four rows,
     // critic film round 17)
-    Column(modifier.fillMaxWidth().height(100.dp)) {
+    // (104: the story stood 4 px over the clock's pill, critic film round 66)
+    Column(modifier.fillMaxWidth().height(104.dp)) {
         Text(
             channel?.let { "${it.number}  ·  ${it.name}".uppercase() } ?: " ",
             color = NeonPalette.Cyan.copy(alpha = 0.9f),

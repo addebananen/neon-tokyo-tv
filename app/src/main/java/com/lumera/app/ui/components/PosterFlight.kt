@@ -132,7 +132,10 @@ fun PosterFlightLayer() {
                     // Corners stay the same size on screen while it grows
                     shape = RoundedCornerShape(corner / s.coerceAtLeast(0.05f))
                     clip = true
-                    alpha = if (p < 0.4f) 1f else (1f - (p - 0.4f) / 0.6f).coerceIn(0f, 1f)
+                    // (OS: it lifts and gives way to its own light, gone a third larger: flown on
+                    // it lay half clear over the face in the page's picture, critic film round 66)
+                    alpha = if (NeonOs.active) (1f - (p - 0.04f) / 0.2f).coerceIn(0f, 1f)
+                        else if (p < 0.4f) 1f else (1f - (p - 0.4f) / 0.6f).coerceIn(0f, 1f)
                 }
         )
     }
@@ -140,12 +143,15 @@ fun PosterFlightLayer() {
 
 /** How far the curtain has opened (0 to 1) and how much of it is left, [ms] after the press. */
 internal fun osCurtainAt(ms: Float): Pair<Float, Float> {
-    val open = (ms / OPEN_MS).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) }
+    // (well out from the card already in its first frame: the page under it is dark then, and the
+    // poster stood on an empty screen until the light had passed, critic film round 66)
+    val open = OPEN_FROM + (1f - OPEN_FROM) * (ms / OPEN_MS).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) }
     val left = if (ms <= HOLD_UNTIL_MS) 1f else 1f - ((ms - HOLD_UNTIL_MS) / (GONE_MS - HOLD_UNTIL_MS)).coerceIn(0f, 1f)
     return open to left * left
 }
 
 private const val OPEN_MS = 170f
+private const val OPEN_FROM = 0.3f
 private const val HOLD_UNTIL_MS = 150f
 internal const val GONE_MS = 420f
 

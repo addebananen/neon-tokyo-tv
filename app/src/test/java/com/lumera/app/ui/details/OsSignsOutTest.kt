@@ -29,7 +29,7 @@ class OsSignsOutTest {
 
     @Test
     fun theCurtainReachesTheEdgesBeforeItThinsAndIsGoneAtTheEnd() {
-        assertEquals(0f, osCurtainAt(0f).first, 0f)
+        assertEquals(0.3f, osCurtainAt(0f).first, 0.001f)
         assertEquals(1f, osCurtainAt(170f).first, 0.001f)
         assertEquals(1f, osCurtainAt(140f).second, 0f)
         assertEquals(0f, osCurtainAt(420f).second, 0.001f)

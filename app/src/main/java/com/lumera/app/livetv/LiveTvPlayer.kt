@@ -840,7 +840,8 @@ fun LiveTvPlayer(
             val waiting = buffering && problem == null
             if (if (os) com.lumera.app.os.rememberOsWait(waiting, after = 350L, least = 0L) else waiting) {
                 // Neon Tokyo OS: the thin white ring of the film player, not the app's magenta one
-                CircularProgressIndicator(
+                if (os) com.lumera.app.ui.details.OsTube(Modifier.align(Alignment.Center), length = 160.dp)
+                else CircularProgressIndicator(
                     color = if (os) Color.White.copy(alpha = 0.85f) else NeonPalette.Magenta,
                     strokeWidth = if (os) 2.5.dp else 4.dp,
                     modifier = Modifier.align(Alignment.Center).size(if (os) 40.dp else 48.dp)

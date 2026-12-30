@@ -539,7 +539,7 @@ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
 shot film-after
 # (a title opened twelve times slower than it is, five looks at the way: the poster's colours open out
 # over the screen, the poster flies, the page stands; bare caps, one every half second or so)
-slow_caps() { local i; for i in 1 2 3 4 5; do adb exec-out screencap -p > "$OUT/$1-$i.png"; done; }
+slow_caps() { local i; for i in $(seq 1 "${2:-5}"); do adb exec-out screencap -p > "$OUT/$1-$i.png"; done; }
 sleep 1; adb shell settings put global animator_duration_scale 12; sleep 0.5
 adb shell input keyevent DPAD_CENTER; slow_caps slow-open
 adb shell settings put global animator_duration_scale 0; sleep 3
@@ -718,9 +718,9 @@ for n in 1 2; do
   [ "$down" -eq "$up" ] || fail "the lights went down $down time(s) before the film and came up $up (round $n)"
   { [ -n "$to" ] && [ "$at" != "$to" ]; } || fail "the film's page did not answer the remote after the film (round $n, focus ${at:-nowhere} -> ${to:-nowhere})"
 done
-# (the way in once more, twelve times slower: the page's lights going out one by one)
-adb shell settings put global animator_duration_scale 12; sleep 0.5; adb logcat -c
-adb shell input keyevent DPAD_CENTER; slow_caps slow-play
+# (the way in once more, thirty times slower: the page's lights going out one by one)
+adb shell settings put global animator_duration_scale 30; sleep 0.5; adb logcat -c
+adb shell input keyevent DPAD_CENTER; slow_caps slow-play 8
 adb shell settings put global animator_duration_scale 0
 for _ in $(seq 1 40); do adb logcat -d -s NeonStart:I | grep -q "done" && break; sleep 1; done
 sleep 3

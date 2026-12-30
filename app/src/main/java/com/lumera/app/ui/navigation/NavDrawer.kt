@@ -154,7 +154,18 @@ fun NavDrawer(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.horizontalGradient(
+                        // (OS: the page is gone under the open menu's own width, as wide on every
+                        // screen: its words ran on through "Home" and "Watchlist", critic film
+                        // round 66)
+                        if (com.lumera.app.os.NeonOs.active) Brush.horizontalGradient(
+                            0.0f to backgroundColor.copy(alpha = 0.98f),
+                            0.44f to backgroundColor.copy(alpha = 0.96f),
+                            0.6f to backgroundColor.copy(alpha = 0.8f),
+                            0.8f to backgroundColor.copy(alpha = 0.4f),
+                            1.0f to backgroundColor.copy(alpha = 0f),
+                            startX = 0f,
+                            endX = with(androidx.compose.ui.platform.LocalDensity.current) { 500.dp.toPx() }
+                        ) else Brush.horizontalGradient(
                             colorStops = arrayOf(
                                 0.0f to backgroundColor.copy(alpha = 0.95f),
                                 0.12f to backgroundColor.copy(alpha = 0.90f),
@@ -375,7 +386,8 @@ fun SidebarItem(
         // widens with the menu
         val osNarrow = glass && com.lumera.app.os.NeonOs.active
         val wide by animateFloatAsState(if (isMenuExpanded || !osNarrow) 1f else 0f, tween(300), label = "capsuleWide")
-        val railIn = if (osNarrow) 10.dp else 0.dp
+        // (4 dp in when open: at 10 the icon stood 2 px from its pill's edge, critic film round 66)
+        val railIn = if (osNarrow) 4.dp else 0.dp
         Surface(
             onClick = { onNavigate(screen) },
             modifier = Modifier

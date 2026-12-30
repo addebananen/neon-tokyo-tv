@@ -187,7 +187,9 @@ fun WatchlistScreen(
                     modifier = Modifier.padding(start = startPadding, end = 50.dp)
                 )
                 Column(Modifier.padding(start = startPadding, end = 50.dp, top = 2.dp)) {
-                    NeonText("Nothing on your list yet", style = NeonType.headline(24.sp).themed())
+                    // (one size with rows under it or without, so it never grows as the last row goes,
+                    // critic film round 66)
+                    NeonText("Nothing on your list yet", style = NeonType.headline(20.sp).themed())
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -366,7 +368,7 @@ fun WatchlistScreen(
                         Text(
                             "Nothing on your list yet",
                             fontFamily = com.lumera.app.ui.theme.GlassFamily,
-                            fontSize = 18.sp,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White.copy(alpha = 0.9f)
                         )

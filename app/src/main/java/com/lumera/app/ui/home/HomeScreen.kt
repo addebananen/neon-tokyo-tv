@@ -982,6 +982,9 @@ fun CinematicLayout(
                                     },
                                     onTune = { l -> com.lumera.app.livetv.LiveTv.want(l.channel.id) }
                                 )
+                                // (the next row's head where every row's stands at the foot: under this
+                                // short one it came 45 px early, over nothing, critic film round 66)
+                                Spacer(Modifier.height(34.dp))
                             }
                             itemsIndexed(
                                 items = state.mixedRows.drop(1),
@@ -1017,9 +1020,16 @@ fun CinematicLayout(
                             .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                             .drawWithContent {
                                 drawContent()
-                                drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.14f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                                drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.34f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
                             }
-                            .background(Brush.horizontalGradient(0f to shade, 0.74f to shade, 0.9f to shade.copy(alpha = 0.7f), 1f to Color.Transparent))
+                            .background(
+                                // (easing away over half its width: whole to three quarters and gone at
+                                // the end, it stood beside the rows as a box, critic film round 66)
+                                Brush.horizontalGradient(
+                                    0f to shade, 0.42f to shade.copy(alpha = 0.96f), 0.62f to shade.copy(alpha = 0.78f),
+                                    0.8f to shade.copy(alpha = 0.42f), 0.92f to shade.copy(alpha = 0.12f), 1f to shade.copy(alpha = 0f)
+                                )
+                            )
                     )
                 }
             }
