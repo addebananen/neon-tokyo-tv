@@ -1369,6 +1369,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             onChange = { changing = it },
                             firstFavourite = firstFavourite,
                             backTile = backTile,
+                            tabsAbove = homeTab.takeIf { com.lumera.app.os.NeonOs.active },
                             onFocusColor = { pkg, title, color ->
                                 focusMoved()
                                 wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb())
@@ -1743,6 +1744,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun HomeRows(
     slots: List<HomeSlot>,
@@ -1762,7 +1764,8 @@ private fun HomeRows(
     onHeight: (Int) -> Unit = {},
     consoleRow: (@Composable () -> Unit)? = null,
     todayRow: (@Composable () -> Unit)? = null,
-    backTile: FocusRequester? = null
+    backTile: FocusRequester? = null,
+    tabsAbove: FocusRequester? = null
 ) {
     val look = LocalHomeLook.current
     val pack = LocalIconPack.current
@@ -1773,7 +1776,11 @@ private fun HomeRows(
     val scrolls = listOf(consoleRow != null, continues, todayRow != null).count { it } >= 2
     val room = 16.dp
     val watch: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        // (Neon Tokyo OS: Up from any tile lands on the open tab: from the two at the right, whose way
+        // up is clear of the tabs' words, it flew past them to the round buttons in the corner)
+        Column(if (tabsAbove == null) Modifier else Modifier.focusProperties {
+            exit = { if (it == androidx.compose.ui.focus.FocusDirection.Up) tabsAbove else FocusRequester.Default }
+        }.focusGroup(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             RowTitle("Watch & listen")
             WatchRow(slots, lifted, onLift, isInstalled, onChange, firstFavourite, onFocusColor, onSpot, onOpenApp, tileShape, square, namesAlways, pack, backTile)
         }

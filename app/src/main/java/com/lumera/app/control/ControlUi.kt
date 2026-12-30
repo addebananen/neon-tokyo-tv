@@ -581,7 +581,8 @@ private fun ListPage(model: CcModel, page: CcPage) {
         // (Neon Tokyo OS: as tall as this list has stood while it holds these rows: a notice opening to
         // all its words and closing again drew the panel's foot up and down with every step, h11)
         val dense = androidx.compose.ui.platform.LocalDensity.current
-        var tallest by remember(page, rows.size) { mutableIntStateOf(0) }
+        // (notices whatever is left of them: cleared all, the panel fell to half its height, h12)
+        var tallest by remember(page, if (page == CcPage.Notices) 0 else rows.size) { mutableIntStateOf(0) }
         LazyColumn(
             state = list,
             // Neon Tokyo OS: room for a whole page of settings (Picture's last row ended on the

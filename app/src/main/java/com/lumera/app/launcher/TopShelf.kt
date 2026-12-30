@@ -220,7 +220,7 @@ internal fun TopShelf(
                                     // night lay over them (h11). There the picture gives way sideways
                                     // to its soft copy too: its light under the clock, no letters)
                                     if (video) drawRect(
-                                        Brush.horizontalGradient(0.34f to Color.Transparent, 0.46f to Color.Black.copy(alpha = 0.38f), 0.6f to Color.Black),
+                                        Brush.horizontalGradient(0.48f to Color.Transparent, 0.6f to Color.Black.copy(alpha = 0.4f), 0.74f to Color.Black),
                                         blendMode = BlendMode.DstIn
                                     )
                                 }

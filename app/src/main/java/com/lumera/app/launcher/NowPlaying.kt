@@ -53,10 +53,22 @@ data class Track(
 
 /**
  * One of the app's own buttons for what plays ([PlaybackState.CustomAction]): its [action] to send
- * back, its [name] ("Thumbs up", "Shuffle"), its own [icon] where it could be read, and, for the
- * CI's stand-in only, whether it is [on].
+ * back, its [name] ("Thumbs up", "Shuffle"), its own [icon] where it could be read, and whether it
+ * is [on]: Android has no word for it, so it is told from the name ([says]).
  */
-data class TrackExtra(val action: String, val name: String, val icon: android.graphics.Bitmap? = null, val on: Boolean = false)
+data class TrackExtra(val action: String, val name: String, val icon: android.graphics.Bitmap? = null, val on: Boolean = false) {
+    companion object {
+        /** Whether a button of this name is one that turns on and off (a like, shuffle, repeat). */
+        fun turns(name: String): Boolean = name.lowercase().let { n ->
+            listOf("like", "thumb", "favo", "love", "heart", "library", "shuffle", "repeat").any { it in n }
+        }
+
+        /** Whether the name says it is on already: what the button offers is to undo it ("Unlike", "Remove from library"). */
+        fun says(name: String): Boolean = name.lowercase().let { n ->
+            n == "liked" || listOf("unlike", "unlove", "unfavo", "unheart", "remove", "undo", "turn off", "disable", "stop shuffl").any { it in n }
+        }
+    }
+}
 
 /** A title further on in the app's queue: its [id] to skip to, its [title] and who made it. */
 data class QueueEntry(val id: Long, val title: String, val artist: String? = null, val art: Bitmap? = null)
@@ -296,6 +308,8 @@ internal class NowPlayingHub private constructor(private val context: Context) {
         }
         if (pick == null) {
             current = null
+            guess = null
+            told = null
             if (_track.value != null) _track.value = null
             return
         }
@@ -309,7 +323,7 @@ internal class NowPlayingHub private constructor(private val context: Context) {
         val artUri = (meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
             ?: meta.getString(MediaMetadata.METADATA_KEY_ART_URI)
             ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI))?.takeIf { it.startsWith("http") }
-        val next = Track(
+        val told = Track(
             title, artist, w.controller.packageName, state?.state == PlaybackState.STATE_PLAYING,
             album = album,
             art = art(meta, "${w.controller.packageName}|$title|$artist|$album"),
@@ -333,9 +347,34 @@ internal class NowPlayingHub private constructor(private val context: Context) {
                 }
             }.orEmpty()
         )
+        this.told = told
+        // (Neon Tokyo OS: a press just made shows what it will come to until the app says so itself)
+        val next = guess?.let { g -> if (g.over(told)) told.also { guess = null } else g.show(told) } ?: told
         val before = _track.value
         if (before != null && same(before, next)) return
         _track.value = next
+    }
+
+    /** Neon Tokyo OS: what the last press will come to, while its app is still answering. */
+    private var guess: NowGuess? = null
+    /** What the app itself last told, whatever shows. */
+    private var told: Track? = null
+    private val guessOver = Runnable {
+        if (guess == null) return@Runnable
+        guess = null
+        Log.i(TAG, "no answer from the app: as it was")
+        refresh()
+    }
+
+    /** Shows what a press will come to at once ([make] from what shows now), before the app is asked. */
+    private fun expect(make: (Track, Long) -> NowGuess?) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        val shown = _track.value ?: return
+        // (laid over what the app last told: a press on a guess builds on what the first one showed)
+        guess = make(shown, android.os.SystemClock.elapsedRealtime())?.after(guess, told ?: shown) ?: return
+        handler.removeCallbacks(guessOver)
+        handler.postDelayed(guessOver, NowGuess.HOLD_MS)
+        refresh()
     }
 
     /** Whether [next] shows just as [before] does: the same song, playing or not, where it was bound to be. */
@@ -396,7 +435,10 @@ internal class NowPlayingHub private constructor(private val context: Context) {
     fun toggle() {
         handler.post {
             val controller = current ?: return@post
-            val playing = watched.firstOrNull { it.controller === controller }?.state?.state == PlaybackState.STATE_PLAYING
+            // (what shows, where a press is still being answered: two quick presses pause and play again)
+            val playing = if (guess != null) _track.value?.playing == true
+            else watched.firstOrNull { it.controller === controller }?.state?.state == PlaybackState.STATE_PLAYING
+            expect { t, now -> NowGuess.play(t, !playing, now) }
             runCatching {
                 if (playing) controller.transportControls.pause() else controller.transportControls.play()
             }
@@ -404,15 +446,24 @@ internal class NowPlayingHub private constructor(private val context: Context) {
     }
 
     fun next() {
-        handler.post { runCatching { current?.transportControls?.skipToNext() } }
+        handler.post {
+            expect { t, now -> NowGuess.skip(t, null, now) }
+            runCatching { current?.transportControls?.skipToNext() }
+        }
     }
 
     fun custom(action: String) {
-        handler.post { runCatching { current?.transportControls?.sendCustomAction(action, null) } }
+        handler.post {
+            expect { t, _ -> NowGuess.turn(t, action) }
+            runCatching { current?.transportControls?.sendCustomAction(action, null) }
+        }
     }
 
     fun skipTo(id: Long) {
-        handler.post { runCatching { current?.transportControls?.skipToQueueItem(id) } }
+        handler.post {
+            expect { t, now -> NowGuess.skip(t, id, now) }
+            runCatching { current?.transportControls?.skipToQueueItem(id) }
+        }
     }
 
     /** The icons of the apps' own buttons, read once each (the same picture, so a report that changes nothing changes no track). */
@@ -435,11 +486,16 @@ internal class NowPlayingHub private constructor(private val context: Context) {
                     }
                 }.getOrNull()
             }
-            TrackExtra(a.action, a.name.toString().trim(), icon)
+            val name = a.name.toString().trim()
+            TrackExtra(a.action, name, icon, on = TrackExtra.turns(name) && TrackExtra.says(name))
         }
 
     fun previous() {
-        handler.post { runCatching { current?.transportControls?.skipToPrevious() } }
+        handler.post {
+            // (well into a song it starts over; at its start the one before is the app's to tell)
+            expect { t, now -> if (t.positionNow(now) > NowGuess.RESTART_MS) NowGuess.seek(t, 0L, now) else null }
+            runCatching { current?.transportControls?.skipToPrevious() }
+        }
     }
 
     fun seekBy(ms: Long) {
@@ -453,7 +509,9 @@ internal class NowPlayingHub private constructor(private val context: Context) {
                     val now = track?.positionNow() ?: state.position
                     if (now < 0) return@runCatching
                     val end = track?.duration?.takeIf { it > 0 } ?: Long.MAX_VALUE
-                    controller.transportControls.seekTo((now + ms).coerceIn(0L, end))
+                    val to = (now + ms).coerceIn(0L, end)
+                    expect { t, at -> NowGuess.seek(t, to, at) }
+                    controller.transportControls.seekTo(to)
                 } else if (ms < 0 && actions and PlaybackState.ACTION_REWIND != 0L) controller.transportControls.rewind()
                 else if (ms > 0 && actions and PlaybackState.ACTION_FAST_FORWARD != 0L) controller.transportControls.fastForward()
             }
@@ -461,7 +519,10 @@ internal class NowPlayingHub private constructor(private val context: Context) {
     }
 
     fun seekTo(ms: Long) {
-        handler.post { runCatching { current?.transportControls?.seekTo(ms) } }
+        handler.post {
+            expect { t, now -> NowGuess.seek(t, ms, now) }
+            runCatching { current?.transportControls?.seekTo(ms) }
+        }
     }
 
     /** The app's own way back to what plays (its session's activity), else its launch page. */

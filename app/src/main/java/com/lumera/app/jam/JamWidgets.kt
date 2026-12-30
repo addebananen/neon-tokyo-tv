@@ -79,9 +79,7 @@ internal object JamWidgets {
         CcExtra.status = statusLine()
         CcExtra.live = Jam.live
         CcExtra.shown = show
-        TodayExtra.card = todayCard
-        TodayExtra.width = 236.dp
-        TodayExtra.shown = show
+        if (show) TodayExtra.put(TodayExtra.Card("mode", CcExtra.title, content = todayCard)) else TodayExtra.remove("mode")
         JamSong.update()
         JamSongHud.update()
     }

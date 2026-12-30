@@ -203,9 +203,9 @@ internal object SwitcherRules {
      * 20: Home's "Home" and "Watch &" by the Play Store's "Sign in / apps / more").
      */
     fun osShade(d: Float): Float {
-        if (d >= 0f) return 0.09f * d.coerceAtMost(1f)
+        if (d >= 0f) return 0.32f * d.coerceAtMost(1f)
         val a = -d
-        return if (a <= 1f) 0.08f * a else (0.08f + 0.55f * (a - 1f)).coerceAtMost(0.64f)
+        return if (a <= 1f) 0.30f * a else (0.30f + 0.42f * (a - 1f)).coerceAtMost(0.72f)
     }
 
     /**

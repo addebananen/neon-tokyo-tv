@@ -159,6 +159,15 @@ object HomeToday {
 
     fun changed() = _version.update { it + 1 }
 
+    /** Neon Tokyo OS: the [TodayExtra] cards of the kind a person adds that [profileId] has added, by key. */
+    fun added(context: Context, profileId: String): Set<String> =
+        context.prefsOf(PREFS).getStringSet("added:$profileId", null)?.toSet().orEmpty()
+
+    fun setAdded(context: Context, profileId: String, keys: Set<String>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet("added:$profileId", keys.toSet()).apply()
+        _version.update { it + 1 }
+    }
+
     /** Made-up weather, game, song and lights, for the emulator test and its screenshots. */
     var demo by androidx.compose.runtime.mutableStateOf(false)
 }
@@ -416,14 +425,37 @@ private sealed class TodayPanel {
 // ---- The row ----
 
 /**
- * Neon Tokyo OS: a card another part of the OS puts first in the Today row while it is in use (the
- * bass & guitar mode, com.lumera.app.jam), set from that part's own code. The card is its own:
- * focus, glow and OK; the row gives it [width] and the row's height.
+ * Neon Tokyo OS: cards other parts of the OS put first in the Today row, set from those parts' own
+ * code on the main thread: one that comes by itself while its part is in use (the bass & guitar
+ * mode, com.lumera.app.jam), or one a person adds to the row ([Card.byChoice]), off until they have.
+ * A card is its own: focus, glow and OK; the row gives it its width and the row's height.
  */
 internal object TodayExtra {
-    var shown by mutableStateOf(false)
-    var width by mutableStateOf(236.dp)
-    @Volatile var card: (@Composable (Modifier) -> Unit)? = null
+    /** [title] names one of [byChoice] on the page where Today's cards are chosen. */
+    data class Card(
+        val key: String,
+        val title: String,
+        val width: Dp = 236.dp,
+        val byChoice: Boolean = false,
+        val content: @Composable (Modifier) -> Unit
+    )
+
+    var cards by mutableStateOf<List<Card>>(emptyList())
+        private set
+
+    /** Puts [card] in the row, or in the place of the one with its key. */
+    fun put(card: Card) {
+        val at = cards.indexOfFirst { it.key == card.key }
+        if (at >= 0 && cards[at] == card) return
+        cards = if (at < 0) cards + card else cards.toMutableList().also { it[at] = card }
+    }
+
+    fun remove(key: String) {
+        if (cards.any { it.key == key }) cards = cards.filter { it.key != key }
+    }
+
+    /** The cards that show, with the ones a person [added]. */
+    fun shown(cards: List<Card>, added: Set<String>): List<Card> = cards.filter { !it.byChoice || it.key in added }
 }
 
 /**
@@ -443,7 +475,9 @@ internal fun TodayRow(
     val look = LocalHomeLook.current
     val version by HomeToday.version.collectAsState()
     val cards = remember(version, profileId) { HomeToday.cards(context, profileId) }
-    if (cards.isEmpty()) return
+    val added = remember(version, profileId) { if (os) HomeToday.added(context, profileId) else emptySet() }
+    val extras = if (os) TodayExtra.shown(TodayExtra.cards, added) else emptyList()
+    if (cards.isEmpty() && extras.isEmpty()) return
     var panel by remember { mutableStateOf<TodayPanel?>(null) }
     // A closed panel gives the focus back to the card that opened it, or it would land nowhere
     val requesters = remember { HashMap<String, FocusRequester>() }
@@ -514,8 +548,7 @@ internal fun TodayRow(
     // then jumped, round 20)
     val showSky = os && TodayCard.Weather in cards && DeepBlueTide.changes.intValue >= 0 && DeepBlueTide.placeKnown
     // Neon Tokyo OS: a mode in use puts its own card first (TodayExtra: the bass & guitar mode)
-    val extraCard = if (os && TodayExtra.shown) TodayExtra.card else null
-    val extra = extraCard != null
+    val extra = extras.isNotEmpty()
     val sky = if (showSky) remember(minute, sea, DeepBlueTide.changes.intValue) { OsSky.today(System.currentTimeMillis(), sea) } else null
     // (the sky card keeps its place too while the sun's town is still being found: critic h1 saw
     // the row grow from two cards to three)
@@ -528,7 +561,7 @@ internal fun TodayRow(
     val third = ((screenWide - 2 * Side.value - 2 * TodayGap.value) / 3f).dp
     val skyWidth = if (grid) third else if (showLights) 236.dp else {
         val taken = (if (showWeather || holdWeather) 251 else 0) + (if (showHockey || holdHockey) 251 else 0) +
-            (if (extra) TodayExtra.width.value.toInt() + 15 else 0)
+            extras.sumOf { it.width.value.toInt() + 15 }
         // (to the tiles' edge however many cards stand before it: capped, it left the row's end
         // empty when the weather was missing, round 18)
         (screenWide - 2 * Side.value.toInt() - taken).dp.coerceAtLeast(236.dp)
@@ -553,7 +586,7 @@ internal fun TodayRow(
                 .padding(start = TodayRoom, end = Side),
             horizontalArrangement = Arrangement.spacedBy(if (os) TodayGap else Gap)
         ) {
-            if (extraCard != null) key("extra") { extraCard(Modifier.width(TodayExtra.width).height(TodayHeight)) }
+            extras.forEach { card -> key("extra:${card.key}") { card.content(Modifier.width(card.width).height(TodayHeight)) } }
             if (holdWeather) key("weather") { TodayHold(if (grid) third else (if (os) 236.dp else 222.dp) * fill, shape) }
             if (showWeather && forecast != null) key("weather") {
                 val color = weatherColor(forecast.now.kind, forecast.now.day)
@@ -1891,6 +1924,7 @@ internal fun HomeTodayDialog(profile: HomeProfile, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
     var cards by remember(profile.id) { mutableStateOf(HomeToday.cards(context, profile.id)) }
+    var added by remember(profile.id) { mutableStateOf(HomeToday.added(context, profile.id)) }
     var place by remember { mutableStateOf(HomeWeather.place(context)?.name) }
     var team by remember { mutableStateOf(HomeHockey.team(context)) }
     var phone by remember { mutableStateOf(false) }
@@ -1920,6 +1954,13 @@ internal fun HomeTodayDialog(profile: HomeProfile, onDismiss: () -> Unit) {
                         PanelButton((if (card in cards) "✓ " else "") + card.title, look, primary = card in cards, modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) {
                             cards = if (card in cards) cards - card else cards + card
                             HomeToday.set(context, profile.id, cards)
+                        }
+                    }
+                    if (os) TodayExtra.cards.filter { it.byChoice }.forEach { card ->
+                        val on = card.key in added
+                        PanelButton((if (on) "✓ " else "") + card.title, look, primary = on) {
+                            added = if (on) added - card.key else added + card.key
+                            HomeToday.setAdded(context, profile.id, added)
                         }
                     }
                 }

@@ -213,10 +213,10 @@ class CcModel {
     private fun noticeRows(): List<CcRow> = buildList {
         val all = com.lumera.app.os.OsNotices.list
         val undone = undo
-        val undoRow = undone?.let { CcRow("notice-undo", "Notification cleared", it.first.title, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Replay, value = "Undo") }
+        val undoRow = undone?.let { CcRow("notice-undo", "Notification cleared", it.first.title, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Undo, value = "Undo") }
         // (Clear all can be taken back too, as one notice's Clear can: what went, named)
         undoAll?.let { gone ->
-            add(CcRow("notice-undo-all", NoticeRules.clearedAll(gone.size), NoticeRules.names(gone.map { it.title }), CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Replay, value = "Undo"))
+            add(CcRow("notice-undo-all", NoticeRules.clearedAll(gone.size), NoticeRules.names(gone.map { it.title }), CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Undo, value = "Undo"))
         }
         if (all.isEmpty()) {
             undoRow?.let { add(it) }
@@ -1123,6 +1123,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key == "pic-best" -> {
                 model.rowPressed = row.key to SystemClock.uptimeMillis()
+                // (on at once; what the box then says stands)
+                model.bestPicture = true
                 // It may ask for root (Magisk asks Adrian once) and reads the system: off the main thread
                 Thread {
                     com.lumera.app.os.BestPicture.apply(service)

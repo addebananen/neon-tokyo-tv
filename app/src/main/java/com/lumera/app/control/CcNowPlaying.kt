@@ -141,7 +141,7 @@ object NowRules {
     fun rowEnd(keys: List<Key>): Int = keys.indexOfFirst { it == Key.UpNext || it == Key.Open }.let { if (it < 0) keys.size else it }
 
     /** One of the app's buttons that likes what plays, by its name. */
-    fun liking(name: String): Boolean = name.lowercase().let { n -> "dislike" !in n && "down" !in n && ("like" in n || "thumb" in n || "favo" in n || "love" in n || "heart" in n) }
+    fun liking(name: String): Boolean = name.lowercase().let { n -> "dislike" !in n && "down" !in n && ("like" in n || "thumb" in n || "favo" in n || "love" in n || "heart" in n || "library" in n) }
 
     /** Which of the app's [count] buttons [key] is (ExtraB is the only one when there is one). */
     fun extraAt(key: Key, count: Int): Int? = when (key) {

@@ -365,6 +365,9 @@ internal fun AppSwitcher(
             Modifier
                 .fillMaxSize()
                 // Neon Tokyo OS: the shade is down first (about 0.18 s), the cards follow it
+                // (under every card: the cards beside the one in front lie below 0, so this night over
+                // Home lay over them too, and they stood at a tenth of their light: h12)
+                .zIndex(-100f)
                 .graphicsLayer { alpha = if (NeonOs.active && !leaving) (shown.value * 2.4f).coerceAtMost(1f) else shown.value }
                 .background(
                     Brush.verticalGradient(
@@ -748,9 +751,10 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
         if (NeonOs.active && value.first == null && art != null) value = AppArt.load(context, art, banner = false) to true
     }
     val icon = if (NeonOs.active) osIcon.first else cachedIcon
+    // (gone at once as it comes forward, for it is drawn over the others from that frame on)
     // (whether it lies under the card in front, or is on its way to be that card: h11 saw the one
     // coming forward still in the shadow of a card no longer over it, its right side near black)
-    val covered by animateFloatAsState(if (tucked) 1f else 0f, tween(160), label = "cardCovered")
+    val covered by animateFloatAsState(if (tucked) 1f else 0f, if (tucked) tween(160) else androidx.compose.animation.core.snap(), label = "cardCovered")
     val edge = look.accent2
     val top = lerp(look.tileTop, Color.Black, 0.35f)
     val bottom = lerp(look.tileBottom, Color.Black, 0.55f)
@@ -880,7 +884,7 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                         )
                         if (icon != null) Box(
                             Modifier.fillMaxSize().graphicsLayer {
-                                alpha = ((abs(side()) - 0.25f) / 0.5f).coerceIn(0f, 1f)
+                                alpha = ((abs(side()) - 0.7f) / 0.3f).coerceIn(0f, 1f)
                                 translationX = -abs(side()).coerceAtMost(1f) * size.width * SwitcherRules.toStrip(side())
                             }.drawBehind { drawRect(Color(0xFF040914).copy(alpha = 0.45f)) },
                             contentAlignment = Alignment.Center
