@@ -1228,6 +1228,8 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 14.dp)
             )
             val silent = !on || (found?.chosen == true && found.now == null)
+            // (all but the keys' own line, so the finds have the whole height there is)
+            Column(Modifier.weight(1f)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 others.forEachIndexed { i, t ->
                     val chosen = !silent && found?.now?.id == t.id
@@ -1259,7 +1261,7 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours
                 Log.i(TAG, "music in channels ${if (to) "on" else "off"}")
                 if (to) player.show(g.title, console, yours) else player.choose(null, g.title)
             }
-            Spacer(Modifier.weight(1f))
+            }
             Row(Modifier.padding(start = 14.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
                 SheetHint("OK", "Choose")
                 SheetHint("Back", "Close")

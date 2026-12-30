@@ -20,8 +20,14 @@ grep "probe done" "$OUT/game-themes.txt" || echo "::warning::the themes' probe n
 
 # YouTube gives the CI's machines no streams, so a sound made here stands in for every theme: a beat
 # of plain tones, to prove the playing, the light that moves with it and the box's own copy
-ffmpeg -hide_banner -loglevel error -y -f lavfi -i "aevalsrc='0.5*sin(2*PI*(220+110*floor(mod(t*2,4)))*t)*exp(-4*mod(t,0.5))':d=40" -c:a aac -b:a 96k /tmp/theme.m4a \
+python3 - <<'PY' \
   && adb push /tmp/theme.m4a /data/local/tmp/theme.m4a && adb shell chmod 644 /data/local/tmp/theme.m4a || echo "::warning::no stand-in sound"
+import math, struct, wave
+r = 44100
+w = wave.open("/tmp/theme.m4a", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(r)
+w.writeframes(b"".join(struct.pack("<h", int(16000 * math.sin(2 * math.pi * (220 + 110 * (int(i / r * 2) % 4)) * i / r) * math.exp(-4 * ((i / r) % 0.5)))) for i in range(40 * r)))
+w.close()
+PY
 
 # g_open <title> <shot>: that game's channel over the tab, with its pictures and its theme there
 g_open() {

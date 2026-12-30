@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.os.OsGames
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The CI's way onto the Games tab (`--es tab games`): Home opens on it once. */
 internal object HomeGamesHook {
@@ -156,10 +158,14 @@ internal fun GamesTab(
     // boxes brought into the cache for the row
     val classics = com.lumera.app.os.RetroLibrary.now
     val classicRow = remember(classics) { com.lumera.app.os.RetroLibrary.row(classics) }
+    val again = rememberCoroutineScope()
     LaunchedEffect(demo) {
         com.lumera.app.os.OsHealth.behind("the Games tab (classics)", Unit) {
             val l = com.lumera.app.os.RetroLibrary.load(context, freshMs = if (demo) 0L else 10 * 60_000L)
-            com.lumera.app.os.RetroLibrary.fetchArt(context, com.lumera.app.os.RetroLibrary.row(l))
+            val row = com.lumera.app.os.RetroLibrary.row(l)
+            com.lumera.app.os.RetroLibrary.fetchArt(context, row)
+            // (the box had no network for a moment, as when it has just woken: once more, while the tab is up)
+            if (!com.lumera.app.os.RetroCovers.reachable) again.launch { delay(45_000); com.lumera.app.os.OsHealth.behind("the row's boxes again", Unit) { com.lumera.app.os.RetroLibrary.fetchArt(context, row) } }
             // The players RetroArch has none for, fetched behind, so a game sent to the box plays
             // at the first press (the CI fetches one for real, once, to prove the way there)
             if (demo) com.lumera.app.os.RetroCores.ciFetchOnce(context)
