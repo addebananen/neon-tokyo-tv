@@ -210,7 +210,15 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     override fun start() {
         phase = Phase.Ready
         phaseAt = SystemClock.uptimeMillis()
+        early = false
     }
+
+    /** OK or a pluck on the opening page: it starts at once, not when its own moment is over. */
+    private var early = false
+    /** Where in the engine's time the first question was asked: the pluck that started it is no answer. */
+    private var from = 0L
+    /** How far the opening page's moment has come, 0..1. */
+    fun readyAt(): Float = ((SystemClock.uptimeMillis() - phaseAt) / READY_MS.toFloat()).coerceIn(0f, 1f)
 
     private fun ask() {
         val qq = question ?: return finish()
@@ -240,12 +248,16 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         when (phase) {
             // (a question that is played waits for its sounds, decoded anew once the Dojo has
             // been left a while: the first of them was silence, the speed critic, round 24)
-            Phase.Ready -> if (now - phaseAt > 1_600 && (DojoSound.loaded || now - phaseAt > 5_000)) ask()
+            Phase.Ready -> {
+                val waited = now - phaseAt
+                if (!demo && waited > 250 && onsets.isNotEmpty()) early = true
+                if ((waited > READY_MS || early) && (DojoSound.loaded || waited > 5_000)) { from = Jam.frame(); ask() }
+            }
             Phase.Between -> if (now - phaseAt > 750) { q++; if (q >= questions.size) finish() else ask() }
             Phase.Listen -> {}
             Phase.Play -> {
                 if (demo) autoplay()
-                for (n in notes) heard(n)
+                for (n in notes) if (n.frame >= from) heard(n)
                 val qq = question
                 if (phase == Phase.Play && qq != null && qq.seconds > 0f) {
                     clock = 1f - (now - askedAt) / (qq.seconds * 1000f)
@@ -306,6 +318,10 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     }
 
     override fun key(code: Int): Boolean {
+        if (phase == Phase.Ready && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            early = true
+            return true
+        }
         // Up (or play/pause) plays the question again
         if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY) {
             val qq = question ?: return false
@@ -318,6 +334,10 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     }
 
     override fun stop() { super.stop(); DojoSound.stop(); if (demo) Jam.testClear() }
+
+    private companion object {
+        const val READY_MS = 1_600L
+    }
 }
 
 /**

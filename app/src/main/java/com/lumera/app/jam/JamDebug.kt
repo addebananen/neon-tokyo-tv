@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
 import android.util.Log
 import androidx.core.content.ContextCompat
 
@@ -46,12 +48,28 @@ internal object JamDebug {
             "guitar-sim" -> { Jam.pickInstrument(true); Jam.startSim(c, 2) }
             "notes" -> Jam.startSim(c, 3)
             "stop" -> Jam.stop("asked over ADB")
+            "waking" -> Jam.wakeForPictures()
             "start" -> Jam.start(c, "asked over ADB")
             "panel" -> JamPanel.open(c)
             "close" -> JamPanel.close()
         }
         // whether the engine's click is on, for the test that a groove left is silent
         if (intent.getStringExtra("ask") == "click") Log.i("JamDebug", "click ${if (Jam.on(JamP.METRO_ON)) "on" else "off"}")
+        // the panel's own keys, as the remote sends them (adb's never pass the overlay's filter):
+        // `--es key DPAD_CENTER` a press, `--es keydown` held, `--es keyup` let go
+        for ((name, down, up) in listOf(Triple("key", true, true), Triple("keydown", true, false), Triple("keyup", false, true))) {
+            val code = KeyEvent.keyCodeFromString("KEYCODE_" + (intent.getStringExtra(name) ?: continue))
+            if (code == KeyEvent.KEYCODE_UNKNOWN) continue
+            val t = SystemClock.uptimeMillis()
+            if (down) JamPanel.onKey(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+            if (up) JamPanel.onKey(KeyEvent(t, t + 60, KeyEvent.ACTION_UP, code, 0))
+        }
+        // Bass Dojo's card in Home's Today row, as its player adds it
+        intent.getStringExtra("dojocard")?.let { on ->
+            val id = com.lumera.app.launcher.HomeProfiles.get(c).active().id
+            val had = com.lumera.app.launcher.HomeToday.added(c, id)
+            com.lumera.app.launcher.HomeToday.setAdded(c, id, if (on == "on") had + "dojo" else had - "dojo")
+        }
         intent.getStringExtra("page")?.let { p ->
             val page = when (p) { "amp" -> JamPage.Amp; "output" -> JamPage.Output; else -> JamPage.Main }
             JamPanel.show(page, intent.getIntExtra("focus", if (page == JamPage.Main) JamRow.Modes.ordinal else 0))

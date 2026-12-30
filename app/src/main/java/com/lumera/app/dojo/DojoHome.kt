@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.jam.BassMark
 import com.lumera.app.jam.Jam
+import com.lumera.app.jam.gives
 
 // ==================================================================== home: the belt and the skills
 
@@ -189,6 +190,7 @@ private fun ContinueCard(s: Skill, level: Int, focused: Boolean) {
         Modifier
             .width(280.dp)
             .height(58.dp)
+            .gives(DojoNav.give, focused)
             .graphicsLayer { val k = 1f + 0.05f * lit; scaleX = k; scaleY = k }
             .drawBehind {
                 val r = CornerRadius(20.dp.toPx())
@@ -271,6 +273,7 @@ private fun SkillCard(s: Skill, focused: Boolean, col: Int = 2) {
         Modifier
             // (five and their gaps are the page's width: tiles, chip and hint end on one line, round 16)
             .size(161.6.dp, 136.dp)
+            .gives(DojoNav.give, focused)
             .graphicsLayer {
                 val k = 1f + (if (col == 0 || col == 4) 0.05f else 0.07f) * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.55f + 0.3f * lit
                 // (the edge columns grow inwards, a little less: the last one's focus ran past the
@@ -521,6 +524,7 @@ private fun LevelRow(s: Skill, i: Int, lv: Level, focused: Boolean) {
         Modifier
             .fillMaxWidth()
             .height(54.dp)
+            .gives(DojoNav.give, focused)
             .graphicsLayer {
                 val k = 1f + 0.025f * lit; scaleX = k; scaleY = k; alpha = if (open) 1f else 0.66f + 0.2f * lit
                 // (grows inwards from the list's right edge: it ran past the safe edge, round 10)

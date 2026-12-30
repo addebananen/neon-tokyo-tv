@@ -1,5 +1,6 @@
 package com.lumera.app.dojo
 
+import com.lumera.app.jam.gives
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -68,6 +69,21 @@ internal fun clockMs(): () -> Long {
 /** How much is left of the beat [b] is in: 1 as it lands, 0 as the next one does. */
 internal fun beatLeft(b: Float): Float = if (b < 0f) 0f else 1f - (b - b.toInt())
 
+/** The floor's place at beat [b]: a whole line for each beat, taken quickly as it lands. */
+private fun beatStep(b: Float): Float {
+    if (b <= 0f) return 0f
+    val n = b.toInt()
+    val left = 1f - ((b - n) / 0.45f).coerceIn(0f, 1f)
+    return n + minOf(1f - left * left * left, 0.999f)
+}
+
+/** The opening page's moment: a string that winds up, and swings if they pluck their own. */
+@Composable
+private fun ReadyString(l: NoteLesson, accent: Color, now: () -> Long) {
+    now()
+    com.lumera.app.jam.LiveString(accent, vertical = false, reach = 12.dp, modifier = Modifier.width(420.dp).height(28.dp), wound = l.readyAt(), rest = 0.7f)
+}
+
 // ==================================================================== the lesson's frame
 
 /** The lesson's bottom line steps aside while the sound pill says the new sound in its place. */
@@ -80,8 +96,19 @@ private fun Modifier.underPill(): Modifier {
 @Composable
 internal fun LessonScreen(lesson: Lesson) {
     val accent = lesson.skill.color
+    val groove = lesson as? GrooveLesson
+    val steps = animateFloatAsState((lesson as? NoteLesson)?.hits?.toFloat() ?: 0f, spring(dampingRatio = 0.85f, stiffness = 120f), label = "DojoSteps")
+    val heat = animateFloatAsState((lesson.combo / 12f).coerceIn(0f, 1f), tween(500), label = "DojoHeat")
     Box(Modifier.fillMaxSize()) {
-        DojoBackdrop(accent)
+        DojoBackdrop(
+            accent,
+            walk = {
+                // (each beat's step is taken as it lands, quick, then it stands till the next)
+                if (groove != null) beatStep(groove.beatNow)
+                else steps.value
+            },
+            bars = groove != null, heat = { heat.value }
+        )
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp)) {
             LessonHeader(lesson)
             Spacer(Modifier.height(10.dp))
@@ -206,12 +233,15 @@ private fun NoteLessonUi(l: NoteLesson) {
     val slip by remember(l) { derivedStateOf { l.wrong != null && now() - l.wrongAt < l.wrongMs } }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         // (the question high, the neck and its fret numbers whole under it on a 540 dp screen)
-        Spacer(Modifier.height(if (l.phase == NoteLesson.Phase.Ready) 40.dp else 14.dp))
+        Spacer(Modifier.height(if (l.phase == NoteLesson.Phase.Ready) 24.dp else 14.dp))
         when (l.phase) {
             NoteLesson.Phase.Ready -> {
                 Say(l.level.name, 44.sp, font = Display, glow = accent)
                 Say(l.level.goal, 16.sp, color = Soft)
                 l.level.tip?.let { Spacer(Modifier.height(10.dp)); Say(it, 13.sp, color = Faint, lines = 2, align = TextAlign.Center) }
+                // (the wait is a string winding up; a pluck on their own starts the lesson)
+                Spacer(Modifier.height(6.dp))
+                ReadyString(l, accent, now)
             }
             else -> if (q != null) {
                 // what to play: the note large, the scale's degrees under it
@@ -252,6 +282,7 @@ private fun NoteLessonUi(l: NoteLesson) {
             when {
                 // (the card isn't heard: say so where the hint goes, in amber)
                 deaf -> com.lumera.app.jam.Jam.problem?.let { "${it.title} · ${it.detail}" } ?: "Bass isn’t on · start it in Control Center"
+                l.phase == NoteLesson.Phase.Ready && !l.demo -> "Pluck a string or press OK to start now"
                 l.phase == NoteLesson.Phase.Listen -> "Playing the phrase · listen"
                 // (a level played from memory shows the note's places once it is hit: said as that, or
                 // the line seemed to change the rules, round 16)
@@ -1070,6 +1101,7 @@ private fun ResultButtons(lesson: Lesson, r: DojoProgress.Result) {
             val lit by animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 1f, stiffness = 700f), label = "DojoBtn")
             Box(
                 Modifier
+                    .gives(DojoNav.give, focused)
                     .graphicsLayer { val s = 1f + 0.04f * lit; scaleX = s; scaleY = s }
                     .drawBehind {
                         drawRoundRect(lerp(Color.White.copy(alpha = 0.1f), Color.White, lit), cornerRadius = CornerRadius(size.height / 2))

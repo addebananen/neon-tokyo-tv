@@ -167,6 +167,15 @@ internal object DojoProgress {
 
     const val DAILY_GOAL = 3
 
+    /** The first look at the file waits for the disk: from a worker, before [init] on the main thread. */
+    fun warm(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("xp")
+    }
+
+    /** Read at least once ([init]). */
+    var ready by mutableStateOf(false)
+        private set
+
     fun init(context: Context) {
         val c = context.applicationContext
         app = c
@@ -179,6 +188,7 @@ internal object DojoProgress {
         // (a day missed ends the streak)
         if (last != null && last != day && last != LocalDate.now().minusDays(1).toString()) streak = 0
         lastBelt = beltIndex(xp)
+        ready = true
         version++
     }
 

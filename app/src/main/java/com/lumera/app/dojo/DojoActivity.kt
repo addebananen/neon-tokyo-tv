@@ -45,6 +45,9 @@ internal object DojoNav {
     var levelFocus by mutableIntStateOf(0)
     var resultFocus by mutableIntStateOf(0)
 
+    /** OK held down on what has the focus. */
+    val give = com.lumera.app.jam.JamPress()
+
     /** The bass sound just picked with a number key, and when: said briefly at the bottom. */
     var tone by mutableStateOf<Pair<String, Long>?>(null)
 
@@ -218,10 +221,23 @@ class DojoActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && onKey(event.keyCode, event.repeatCount)) return true
+        com.lumera.app.os.OneBack.begins(this, event)
+        com.lumera.app.os.OsAnswer.key(event)
+        val ok = event.keyCode in oks
+        if (ok && event.action == KeyEvent.ACTION_UP) DojoNav.give.release()
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val from = DojoNav.screen
+            if (ok && event.repeatCount == 0) DojoNav.give.press()
+            val used = onKey(event.keyCode, event.repeatCount)
+            // (another page is the press's answer: nothing on it was pressed)
+            if (DojoNav.screen !== from) DojoNav.give.drop()
+            if (used) return true
+        }
         if (event.action == KeyEvent.ACTION_UP && event.keyCode in taken) return true
         return super.dispatchKeyEvent(event)
     }
+
+    private val oks = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
     private val taken = setOf(
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
@@ -324,7 +340,8 @@ class DojoActivity : ComponentActivity() {
                     snd(OsSounds.Kind.Back)
                     return true
                 }
-                if (lesson.key(code)) return true
+                // (the OK that opened the lesson, still held, is not one of its own)
+                if (repeat == 0 && lesson.key(code)) return true
                 return code in taken
             }
             is DojoNav.Screen.Tune -> {
@@ -360,8 +377,9 @@ private fun DojoRoot() = Box(Modifier.fillMaxSize()) {
         targetState = screen,
         modifier = Modifier.fillMaxSize(),
         transitionSpec = {
-            (fadeIn(tween(260, delayMillis = 60)) + scaleIn(tween(320), initialScale = 0.96f)) togetherWith
-                (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.03f))
+            // (it starts with the press and stands within a fifth of a second)
+            (fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.97f)) togetherWith
+                (fadeOut(tween(110)) + scaleOut(tween(180), targetScale = 1.02f))
         },
         contentKey = { it::class to ((it as? DojoNav.Screen.Play)?.lesson?.hashCode() ?: 0) },
         label = "DojoScreen"

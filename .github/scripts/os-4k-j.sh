@@ -7,6 +7,9 @@
 step=200
 j_log="$OUT/jam.txt"
 : > "$j_log"
+# (every press timed by the app itself, OsAnswer: read by j_answers)
+adb shell setprop debug.neon.health answers > /dev/null 2>&1 || true
+adb shell am force-stop "$PKG" > /dev/null 2>&1
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 14
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
@@ -45,6 +48,16 @@ j_page() {
   fi
   sleep 8; glass_caught_up 20 > /dev/null || true
 }
+# the panel's keys, as the remote sends them (adb's own never pass the overlay's filter)
+j_keys() { for k in "$@"; do jam --es key "$k"; sleep 0.9; done; }
+# how fast the presses since the last asking were answered, and how many changed nothing on the
+# screen (a dead or a waiting button): said in answers-j.md
+j_answers() {
+  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label "$1" > /dev/null 2>&1; sleep 1
+  { echo; echo "### $2"; echo; adb logcat -d -s NeonHealth:I | tr -d '\r' | grep "answers $1:" | sed 's/.*answers [^:]*: /- /'; } >> "$OUT/answers-j.md"
+  j_answers_from
+}
+j_answers_from() { adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1; }
 cc_drawn() { adb logcat -d -s ControlCenter:I | grep -c "drawn"; }
 # the Control Center's front page, asked again if a broadcast came while the service was binding
 cc_open() {
@@ -164,6 +177,19 @@ j_shot jam-panel-output
 j_page Main --es page main --ei focus 2 --es problem feedback
 j_shot jam-panel-feedback
 j_show --es problem off
+# The remote on it: along the modes, a mode, a pedal off and on, the chords, the level, both pages
+# and back; then OK held down on a mode (it gives under the thumb), let go
+j_page Main --es page main --ei focus 2
+j_answers_from
+j_keys DPAD_LEFT DPAD_CENTER DPAD_RIGHT DPAD_CENTER DPAD_DOWN DPAD_CENTER DPAD_CENTER DPAD_RIGHT DPAD_DOWN DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_DOWN DPAD_LEFT DPAD_LEFT DPAD_CENTER
+sleep 2
+j_keys DPAD_DOWN DPAD_DOWN BACK
+sleep 2
+j_answers jampanel "The bass panel"
+jam --es page main --ei focus 2; sleep 3
+jam --es keydown DPAD_CENTER; sleep 2
+j_shot jam-panel-pressed
+jam --es keyup DPAD_CENTER
 j_close
 
 # The guitar: its own ten modes and pedals
@@ -180,6 +206,13 @@ adb logcat -d -s JamSong:* JamSongHud:* > "$OUT/jam-song.txt"
 jam --es jam stop
 sleep 4
 jam --es mode bass:2
+# Play pressed, the sound card still opening (up to a second on the box): said from the press
+j_open
+jam --es jam waking
+sleep 4
+j_shot jam-panel-starting
+jam --es jam stop
+j_close
 
 # Bass Dojo: its own app on Home's row, then the app itself, every lesson kind played by the demo
 # bass (no sound card here: the engine's own clock, the test source playing the notes asked)
@@ -195,6 +228,12 @@ dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /d
 # (through the DUMP-protected debug broadcast; "saves": the demo's results are kept for these pictures)
 jam --es dojo "'fresh;saves;xp:240;stars:notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1'"
 sleep 2
+# (its card in Home's Today row, as its player adds it: the day's lessons, the next one on OK)
+jam --es dojocard on
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
+sleep 8
+j_shot dojo-today
+jam --es dojocard off
 # (it opens on Continue: the next lesson, one press away)
 dojo --es open home --ei focus -1
 sleep 12
@@ -202,6 +241,10 @@ j_shot dojo-home
 dojo --es open home --ei focus 2
 sleep 6
 j_shot dojo-home-groove
+# (the remote along the skills and into one and back)
+j_answers_from
+for k in DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_LEFT DPAD_CENTER DPAD_DOWN DPAD_UP BACK DPAD_RIGHT; do timeout 20 adb shell input keyevent "$k"; sleep 1; done
+j_answers dojo "Bass Dojo"
 dojo --es open levels --es skill notes --ei level 2
 sleep 6
 j_shot dojo-levels
@@ -342,4 +385,5 @@ if j_focus | grep -qi "permission"; then
 else
   echo "::warning::the question about the cable input never showed: $(j_focus)"
 fi
+cat "$OUT/answers-j.md" 2>/dev/null
 cat "$j_log" | tail -n 30
