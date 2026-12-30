@@ -336,10 +336,12 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(26.dp), modifier = Modifier.padding(start = 16.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(start = 16.dp)) {
                         // (in the list OK shows a console's games; in the boxes it plays: round 41)
-                        SheetHint("OK", if (inList) "Show" else "Play")
-                        if (!inList) SheetHint("Hold OK", "Options")
+                        // (two at most: a third had no room in this column and stood on end, a
+                        // letter a line; that OK plays a game needs no saying, that holding it
+                        // opens its options does)
+                        if (inList) SheetHint("OK", "Show") else SheetHint("Hold OK", "Options")
                         SheetHint("Back", "Close")
                     }
                 }
