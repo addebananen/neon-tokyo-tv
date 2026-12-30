@@ -120,10 +120,10 @@ object OsHealth {
 
     /** True in the CI's health pass (debug.neon.health=1). */
     @Volatile var testing = false
+        private set
 
     /** Only the presses are timed and told of (debug.neon.health "answers"): nothing else is on that would slow them. */
     @Volatile var timing = false
-        private set
         private set
 
     /** The CI's health pass asks the glass to relight the film at this size (debug.neon.tidescale). */

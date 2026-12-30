@@ -960,7 +960,7 @@ class YtModel(private val scope: CoroutineScope) {
             is YtChange.Subscribed -> {
                 if (!c.on) {
                     val its = { v: YtVideo -> (v.channelId ?: v.id) == c.channelId }
-                    takeOut(subscriptions, { true }, its)
+                    takeOut(subscriptions, { true }, c, its)
                     homeExtras.update { x -> x.copy(subs = x.subs?.let { r -> r.copy(items = r.items.filterNot(its)) }?.takeIf { it.items.isNotEmpty() }) }
                 }
                 askAgain(subscriptions)
