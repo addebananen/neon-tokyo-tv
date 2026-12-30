@@ -3823,10 +3823,11 @@ walk BACK
 answers youtube "YouTube"
 # (each press by itself, for the slowest)
 adb logcat -d -s NeonAnswer:I | tr -d '\r' | grep -v "^-" > "$OUT/answers-each.txt" || true
-# (this machine draws in software, so only what is far off counts: half the presses of a screen slower than 400 ms)
+# (this machine draws in software, half a second a frame: judged by when the frame was begun, which
+# is the app's own share, and only what is far off: half the presses of a screen later than 400 ms)
 for f in "$OUT"/answers-*.txt; do
-  grep -oE "^[^:]+: [0-9]+ presses, half within [0-9]+ ms" "$f" 2>/dev/null | while read -r line; do
-    n=$(echo "$line" | grep -oE "[0-9]+ presses" | cut -d' ' -f1); h=$(echo "$line" | grep -oE "within [0-9]+" | cut -d' ' -f2)
+  grep "frame begun: half" "$f" 2>/dev/null | while read -r line; do
+    n=$(echo "$line" | grep -oE "[0-9]+ presses" | head -n 1 | cut -d' ' -f1); h=$(echo "$line" | grep -oE "begun: half [0-9]+" | grep -oE "[0-9]+")
     [ "$n" -ge 4 ] && [ "$h" -gt 400 ] && echo "::warning::slow to answer, $(basename "$f" .txt | sed 's/answers-//'): $line"
   done
 done

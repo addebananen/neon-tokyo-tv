@@ -13,7 +13,8 @@ import java.lang.ref.WeakReference
 /**
  * Neon Tokyo OS: how long the box takes to answer a press, measured on every press: from the
  * remote's key to the first frame that changed anything on the screen after it, handed on to the
- * display, and how much of that the press's own work held the main thread. A TV feels direct up to
+ * display; to when that frame was begun (what the app itself took, before any drawing); and how
+ * much of that the press's own work held the main thread. A TV feels direct up to
  * about a tenth of a second. A press nothing changed after is counted by itself ([SILENT_MS]): a
  * button that waits for something before it says a thing.
  *
@@ -35,7 +36,10 @@ object OsAnswer {
     private class Times {
         val shown = IntArray(KEEP)
         val held = IntArray(KEEP)
+        val begun = IntArray(KEEP)
         var n = 0
+        /** Of [begun]: these frames were begun, some never said they reached the display. */
+        var m = 0
         var worst = 0
         var worstAt = ""
         var silent = 0
@@ -92,6 +96,7 @@ object OsAnswer {
         val draw = ViewTreeObserver.OnPreDrawListener {
             if (!w.seen) {
                 w.seen = true
+                times.getValue(w.press).let { t -> synchronized(t) { t.begun[t.m % KEEP] = (SystemClock.uptimeMillis() - w.at).toInt(); t.m++ } }
                 val done = Runnable {
                     if (pending === w) pending = null
                     told(w, SystemClock.uptimeMillis() - w.at)
@@ -141,16 +146,21 @@ object OsAnswer {
     /** Counts from here (a test's own stretch of presses). */
     fun again() {
         gave = 0
-        times.values.forEach { synchronized(it) { it.n = 0; it.worst = 0; it.worstAt = ""; it.silent = 0; it.silentAt = "" } }
+        times.values.forEach { synchronized(it) { it.n = 0; it.m = 0; it.worst = 0; it.worstAt = ""; it.silent = 0; it.silentAt = "" } }
     }
 
-    /** "OK up: 120 presses, half within 18 ms, 95 of 100 within 40, slowest 210 on MainActivity (its own work: half 3, 95 of 100 within 12)" */
+    /** "OK up: 120 presses, half within 18 ms, 95 of 100 within 40, slowest 210 on MainActivity (its own work: half 3, 95 of 100 within 12), its frame begun: half 9, 95 of 100 within 17" */
     fun summary(): List<String> = Press.entries.mapNotNull { p ->
         val t = times.getValue(p)
         synchronized(t) {
             val n = minOf(t.n, KEEP)
-            if (n == 0 && t.silent == 0) return@mapNotNull null
-            val quiet = if (t.silent > 0) ", nothing changed after ${t.silent} more (last on ${t.silentAt})" else ""
+            val m = minOf(t.m, KEEP)
+            if (n == 0 && m == 0 && t.silent == 0) return@mapNotNull null
+            val b = t.begun.copyOf(m).apply { sort() }
+            // (a frame that was begun and is on nobody's display four seconds later: this machine's drawing, not the app's)
+            val quiet = (if (m > 0) ", its frame begun: half ${b[m / 2]}, 95 of 100 within ${b[(m * 95 / 100).coerceAtMost(m - 1)]}" else "") +
+                (if (t.m > t.n) " (${t.m - t.n} more than were seen drawn)" else "") +
+                (if (t.silent > 0) ", nothing changed after ${t.silent} more (last on ${t.silentAt})" else "")
             if (n == 0) return@mapNotNull "${p.says}: 0 presses$quiet"
             val s = t.shown.copyOf(n).apply { sort() }
             val h = t.held.copyOf(n).apply { sort() }
