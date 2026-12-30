@@ -408,6 +408,21 @@ hold_keys() {
   adb shell CLASSPATH=/data/local/tmp/holdkey.dex app_process /system/bin HoldKey "$1" "$ms" 2>&1 | tr -d '\r' | tail -1 | grep '^held key'
 }
 
+# where_focus: the focused element of the last look at the screen, its place and the words in it
+where_focus() {
+  adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c '
+import re, sys
+nodes = re.findall(r"<node [^>]*>", sys.stdin.read())
+get = lambda n, k: (re.search(k + r"=\"([^\"]*)\"", n) or [0, ""])[1]
+box = lambda n: [int(v) for v in re.findall(r"-?\d+", get(n, "bounds"))]
+for n in nodes:
+    if "focused=\"true\"" in n and len(box(n)) == 4:
+        l, t, r, b = box(n)
+        inside = [get(m, "text") or get(m, "content-desc") for m in nodes if len(box(m)) == 4 and box(m)[0] >= l and box(m)[1] >= t and box(m)[2] <= r and box(m)[3] <= b]
+        print(get(n, "bounds"), "|".join(w for w in inside if w)[:80], end="  ")
+print("(%d elements)" % len(nodes))'
+}
+
 # menu_go <label>: opens the side menu and moves the D-pad focus onto that entry, then selects it
 menu_go() {
   key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
@@ -420,6 +435,9 @@ menu_go() {
       # anything is pressed. Back in the open menu closes it, 2026-12-30)
       if [ "$again" -lt 4 ]; then again=$((again + 1)); sleep 1; continue; fi
       again=0
+      # (what stood there instead, for the one who reads the log)
+      echo "menu_go $1: not in the menu (focus at ${fy:-none}, the entry at ${ty:-none}): $(where_focus)"
+      [ "$backs" -gt 0 ] || shot "menu-lost-${1%% *}"
       # A sub screen without the menu is still open: step back once and look again
       if [ "$backs" -lt 2 ]; then
         backs=$((backs + 1))
@@ -430,6 +448,7 @@ menu_go() {
         sleep 1
         continue
       fi
+      echo "menu_go $1: given up, focus $(where_focus)"
       fail "menu entry $1 not found"
       return 1
     fi
@@ -446,6 +465,7 @@ menu_go() {
     if [ "$diff" -gt 0 ]; then key DPAD_DOWN; else key DPAD_UP; fi
     tries=$((tries + 1))
   done
+  echo "menu_go $1: ten presses, focus $(where_focus)"
   fail "could not focus menu entry $1"
   return 1
 }
