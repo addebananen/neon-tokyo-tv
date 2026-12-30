@@ -1,0 +1,108 @@
+--------- beginning of main
+12-30 14:35:48.083  2266  2328 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+12-30 14:35:48.210  2266  2320 I NeonGlass: NeonGlass running (set up in 247 ms, the film waited 135 ms, off the main thread)
+12-30 14:35:48.240  2266  2328 I NeonGlass: tide shaders ready
+12-30 14:35:49.418  2266  2328 I NeonGlass: surface 1920x1080
+12-30 14:35:51.232  2266  2328 I DeepBlueTide: look dusk -> night 0.2 (sun 7.75-13.91)
+12-30 14:35:51.233  2266  2328 I NeonGlass: first frame on the surface (relit true)
+12-30 14:36:06.842  2266  2328 I NeonGlass: surface gone
+12-30 14:36:14.694  2629  2696 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+12-30 14:36:14.756  2629  2686 I NeonGlass: NeonGlass running (set up in 216 ms, the film waited 113 ms, off the main thread)
+12-30 14:36:14.775  2629  2696 I NeonGlass: tide shaders ready
+12-30 14:36:15.607  2629  2696 I NeonGlass: surface 1920x1080
+12-30 14:36:17.501  2629  2696 I DeepBlueTide: look dusk -> night 0.2 (sun 7.75-13.91)
+12-30 14:36:17.501  2629  2696 I NeonGlass: first frame on the surface (relit true)
+12-30 14:36:19.036  2629  2696 I DeepBlueTide: look dusk -> night 0.3 (sun 7.75-13.91)
+12-30 14:36:28.787  2629  2696 I NeonGlass: tide depth asked (11287 ms after the first frame, the process's first)
+12-30 14:36:28.912  2629  2895 I DeepBlueTide: depth unpacked, 3600 of 3600 rows streamed
+12-30 14:36:28.926  2629  2696 I NeonGlass: tide depth ready (16 strips)
+12-30 14:36:33.422  2629  2696 I NeonGlass: surface gone
+12-30 14:36:40.960  2967  3026 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+12-30 14:36:41.128  2967  3025 I NeonGlass: NeonGlass running (set up in 296 ms, the film waited 171 ms, off the main thread)
+12-30 14:36:41.151  2967  3026 I NeonGlass: tide shaders ready
+12-30 14:36:42.261  2967  3026 I NeonGlass: surface 1920x1080
+12-30 14:36:43.771  2967  3026 I DeepBlueTide: look dusk -> night 0.3 (sun 7.75-13.91)
+12-30 14:36:43.771  2967  3026 I NeonGlass: first frame on the surface (relit true)
+12-30 14:36:54.780  2967  3026 I NeonGlass: tide depth asked (11010 ms after the first frame, the process's first)
+12-30 14:36:54.902  2967  3237 I DeepBlueTide: depth unpacked, 3600 of 3600 rows streamed
+12-30 14:36:54.915  2967  3026 I NeonGlass: tide depth ready (16 strips)
+12-30 14:36:57.468  2967  3026 I NeonGlass: surface gone
+12-30 14:37:04.061  3272  3357 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+12-30 14:37:04.092  3272  3341 I NeonGlass: NeonGlass running (set up in 164 ms, the film waited 16 ms, off the main thread)
+12-30 14:37:04.153  3272  3357 I NeonGlass: tide shaders ready
+12-30 14:37:05.144  3272  3357 I NeonGlass: surface 1920x1080
+12-30 14:37:06.967  3272  3357 I DeepBlueTide: look dusk -> night 0.3 (sun 7.75-13.91)
+12-30 14:37:06.967  3272  3357 I NeonGlass: first frame on the surface (relit true)
+12-30 14:37:21.376  3272  3357 I NeonGlass: tide depth asked (14408 ms after the first frame, the process's first)
+12-30 14:37:21.500  3272  3545 I DeepBlueTide: depth unpacked, 3600 of 3600 rows streamed
+12-30 14:37:21.514  3272  3357 I NeonGlass: tide depth ready (16 strips)
+12-30 14:37:25.415  3272  3357 I NeonGlass: surface gone
+12-30 14:37:28.841  3272  3357 I NeonGlass: surface 1920x1080
+12-30 14:37:28.944  3272  3357 I NeonGlass: first frame on the surface (relit true)
+12-30 14:38:04.978  3272  3357 I NeonGlass: surface gone
+12-30 14:39:00.247  3272  3357 I NeonGlass: surface 1920x1080
+12-30 14:39:00.268  3272  3357 I NeonGlass: first frame on the surface (relit true)
+12-30 14:39:06.155  3272  3357 I NeonGlass: surface gone
+12-30 14:39:26.265  3272  3357 I NeonGlass: surface 1920x1080
+12-30 14:39:26.323  3272  3357 I NeonGlass: first frame on the surface (relit true)
+12-30 14:40:17.369  3272  3357 I DeepBlueTide: look night (set)
+12-30 14:40:18.457  3272  3357 I DeepBlueTide: look dusk -> night 0.3 (sun 7.75-13.91)
+12-30 14:40:22.581  3272  3357 I NeonGlass: surface gone
+12-30 14:42:05.101  3272  3357 I NeonGlass: surface 1920x1080
+12-30 14:42:05.132  3272  3357 I DeepBlueTide: look dusk -> night 0.4 (sun 7.75-13.91)
+12-30 14:42:05.133  3272  3357 I NeonGlass: first frame on the surface (relit true)
+12-30 14:43:15.267  3272  3357 I NeonGlass: surface gone
+12-30 14:44:49.692  3272  3357 I NeonGlass: surface 1920x1080
+12-30 14:44:49.945  3272  3357 I NeonGlass: first frame on the surface (relit true)
+12-30 14:45:08.380  3272  3357 I DeepBlueTide: look dusk -> night 0.5 (sun 7.75-13.91)
+12-30 14:45:14.024  3272  3357 I NeonGlass: surface gone
+12-30 14:45:24.948  3272  3357 I NeonGlass: surface 1920x1080
+12-30 14:45:25.053  3272  3357 I NeonGlass: first frame on the surface (relit true)
+12-30 14:45:30.989  3272  3357 I NeonGlass: surface gone
+12-30 14:45:34.548  3272  6621 W NeonGlass: NeonGlass is slow to come up: the plain video surface until it is
+12-30 14:45:39.668  3272  6624 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+12-30 14:45:39.892  3272  6621 I NeonGlass: NeonGlass running (set up in 8870 ms, the film waited 8844 ms, off the main thread)
+12-30 14:45:40.007  3272  6624 I NeonGlass: tide shaders ready
+12-30 14:45:40.648  3272  6624 I NeonGlass: surface 1920x1080
+12-30 14:45:41.049  3272  6624 I NeonGlass: first frame on the surface (relit true)
+12-30 14:45:41.102  3272  6624 I NeonGlass: tide depth asked (53 ms after the first frame)
+12-30 14:45:42.856  3272  6624 I NeonGlass: tide depth ready (16 strips)
+12-30 14:45:42.857  3272  6700 I DeepBlueTide: depth unpacked, 3600 of 3600 rows streamed
+12-30 14:45:49.256  3272  6624 I NeonGlass: surface gone
+12-30 14:45:49.365  3272  6740 I NeonGlass: drawn by Android Emulator OpenGL ES Translator (ANGLE (Google, Vulkan 1.2.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver-5.0.0)) (a still redrawn when its light changes)
+12-30 14:45:49.507  3272  6621 I NeonGlass: NeonGlass running (set up in 162 ms, the film waited 138 ms, off the main thread)
+12-30 14:45:50.013  3272  6740 I NeonGlass: tide shaders ready
+12-30 14:45:53.033  3272  6740 I NeonGlass: surface 1920x1080
+12-30 14:45:53.791  3272  6740 I NeonGlass: first frame on the surface (relit true)
+12-30 14:45:55.542  3272  6740 I NeonGlass: tide depth asked (1749 ms after the first frame)
+12-30 14:46:03.640  3272  6786 I DeepBlueTide: depth unpacked, 3600 of 3600 rows streamed
+12-30 14:46:03.648  3272  6740 I NeonGlass: tide depth ready (16 strips)
+12-30 14:46:07.302  3272  6740 I NeonGlass: surface gone
+12-30 14:46:08.307  3272  6740 I NeonGlass: surface 1920x1080
+12-30 14:46:08.553  3272  6740 I NeonGlass: first frame on the surface (relit true)
+12-30 14:46:15.129  3272  6740 I NeonGlass: surface gone
+12-30 14:46:25.991  3272  6740 I NeonGlass: surface 1920x1080
+12-30 14:46:26.070  3272  6740 I NeonGlass: first frame on the surface (relit true)
+12-30 14:47:18.665  3272  6740 I DeepBlueTide: look night (set)
+12-30 14:47:20.266  3272  6740 I DeepBlueTide: look dusk -> night 0.5 (sun 7.75-13.91)
+12-30 14:47:23.917  3272  6740 I NeonGlass: surface gone
+12-30 14:48:55.805  3272  6740 I NeonGlass: surface 1920x1080
+12-30 14:48:55.822  3272  6740 I NeonGlass: first frame on the surface (relit true)
+12-30 14:49:20.399  3272  6740 I DeepBlueTide: look dusk -> night 0.6 (sun 7.75-13.91)
+12-30 14:49:59.267  3272  6740 I DeepBlueTide: look night (set)
+12-30 14:50:00.798  3272  6740 I DeepBlueTide: look dusk -> night 0.6 (sun 7.75-13.91)
+12-30 14:50:04.527  3272  6740 I NeonGlass: surface gone
+12-30 14:51:36.168  3272  6740 I NeonGlass: surface 1920x1080
+12-30 14:51:36.228  3272  6740 I NeonGlass: first frame on the surface (relit true)
+12-30 14:52:43.084  3272  6740 I DeepBlueTide: look night (set)
+12-30 14:52:44.869  3272  6740 I DeepBlueTide: look dusk -> night 0.6 (sun 7.75-13.91)
+12-30 14:52:48.897  3272  6740 I NeonGlass: surface gone
+12-30 14:54:19.776  3272  6740 I NeonGlass: surface 1920x1080
+12-30 14:54:19.783  3272  6740 I DeepBlueTide: look dusk -> night 0.7 (sun 7.75-13.91)
+12-30 14:54:19.851  3272  6740 I NeonGlass: first frame on the surface (relit true)
+12-30 14:55:24.042  3272  6740 I DeepBlueTide: look night (set)
+12-30 14:55:25.563  3272  6740 I DeepBlueTide: look dusk -> night 0.7 (sun 7.75-13.91)
+12-30 14:55:29.347  3272  6740 I NeonGlass: surface gone
+12-30 14:57:01.581  3272  6740 I NeonGlass: surface 1920x1080
+12-30 14:57:01.664  3272  6740 I NeonGlass: first frame on the surface (relit true)
+12-30 14:58:10.032  3272  6740 I DeepBlueTide: look dusk -> night 0.8 (sun 7.75-13.91)

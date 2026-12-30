@@ -1,0 +1,140 @@
+== home
+   57444 kB  dirty       36  base.odex
+   50104 kB  dirty    50080  [anon:scudo:secondary]
+   23144 kB  dirty        0  base.vdex
+   10676 kB  dirty    10624  [anon:scudo:primary]
+    6444 kB  dirty     6444  [anon:dalvik-main space (region space)]
+    4768 kB  dirty      508  libairplay_native.so
+    3498 kB  dirty     3476  [anon:dalvik-LinearAlloc]
+    1792 kB  dirty        0  framework.jar
+    1660 kB  dirty     1660  [anon:stack_and_tls:#]
+    1272 kB  dirty     1080  [anon:dalvik-zygote space]
+    1214 kB  dirty      848  [anon:dalvik-/system/framework/boot-framework.art]
+     916 kB  dirty       48  libc++_shared.so
+     756 kB  dirty      756  [anon:.bss]
+     688 kB  dirty      640  [anon:dalvik-large object space allocation]
+     551 kB  dirty        0  boot-framework.oat
+     504 kB  dirty       28  libneon_jam.so
+     501 kB  dirty        0  base.apk
+== films
+  110468 kB  dirty   110444  [anon:scudo:secondary]
+   63780 kB  dirty       36  base.odex
+   24040 kB  dirty        0  base.vdex
+   18167 kB  dirty    18116  [anon:scudo:primary]
+    8732 kB  dirty     8732  [anon:dalvik-main space (region space)]
+    4768 kB  dirty      508  libairplay_native.so
+    4480 kB  dirty     4480  [anon:stack_and_tls:#]
+    4162 kB  dirty     4140  [anon:dalvik-LinearAlloc]
+    2066 kB  dirty        0  framework.jar
+    1450 kB  dirty        0  NotoSansCJK-Regular.ttc
+    1326 kB  dirty     1136  [anon:dalvik-zygote space]
+    1264 kB  dirty      900  [anon:dalvik-/system/framework/boot-framework.art]
+    1168 kB  dirty     1120  [anon:dalvik-large object space allocation]
+     916 kB  dirty       48  libc++_shared.so
+     765 kB  dirty        0  base.apk
+     764 kB  dirty      764  [anon:.bss]
+     573 kB  dirty        0  boot-framework.oat
+     539 kB  dirty        0  core-oj.jar
+     504 kB  dirty       28  libneon_jam.so
+     460 kB  dirty      460  [anon:dalvik-indirect ref table]
+     444 kB  dirty      380  [anon:dalvik-/apex/com.android.art/javalib/boot.art]
+== youtube
+  142772 kB  dirty   142748  [anon:scudo:secondary]
+   75492 kB  dirty       36  base.odex
+   47974 kB  dirty      272  webview.apk
+   25875 kB  dirty    25824  [anon:scudo:primary]
+   25768 kB  dirty        0  base.vdex
+   13544 kB  dirty    13544  [anon:dalvik-main space (region space)]
+    7112 kB  dirty     7112  [anon:.bss]
+    5764 kB  dirty     5764  [anon:stack_and_tls:#]
+    5238 kB  dirty     5216  [anon:dalvik-LinearAlloc]
+    4768 kB  dirty      508  libairplay_native.so
+    3128 kB  dirty     3128  [anon:partition_alloc]
+    2206 kB  dirty        0  framework.jar
+    1830 kB  dirty        0  libwebviewchromium#.relro
+    1632 kB  dirty     1584  [anon:dalvik-large object space allocation]
+    1450 kB  dirty        0  NotoSansCJK-Regular.ttc
+    1334 kB  dirty     1144  [anon:dalvik-zygote space]
+    1334 kB  dirty      972  [anon:dalvik-/system/framework/boot-framework.art]
+     953 kB  dirty        0  base.apk
+     916 kB  dirty       48  libc++_shared.so
+     572 kB  dirty        0  boot-framework.oat
+     540 kB  dirty      540  [anon:dalvik-indirect ref table]
+     504 kB  dirty       28  libneon_jam.so
+     496 kB  dirty        0  core-oj.jar
+     467 kB  dirty      404  [anon:dalvik-/apex/com.android.art/javalib/boot.art]
+== round2
+  112544 kB  dirty   112520  [anon:scudo:secondary]
+   80740 kB  dirty       36  base.odex
+   48102 kB  dirty      272  webview.apk
+   41868 kB  dirty    41816  [anon:scudo:primary]
+   26664 kB  dirty        0  base.vdex
+   18408 kB  dirty    18408  [anon:dalvik-main space (region space)]
+    7112 kB  dirty     7112  [anon:.bss]
+    6190 kB  dirty     6168  [anon:dalvik-LinearAlloc]
+    4768 kB  dirty      508  libairplay_native.so
+    3744 kB  dirty     3744  [anon:partition_alloc]
+    3732 kB  dirty     3732  [anon:stack_and_tls:#]
+    2304 kB  dirty        0  framework.jar
+    1830 kB  dirty        0  libwebviewchromium#.relro
+    1497 kB  dirty     1128  [anon:dalvik-/system/framework/boot-framework.art]
+    1450 kB  dirty        0  NotoSansCJK-Regular.ttc
+    1392 kB  dirty     1344  [anon:dalvik-large object space allocation]
+    1367 kB  dirty     1172  [anon:dalvik-zygote space]
+    1069 kB  dirty        0  base.apk
+     916 kB  dirty       48  libc++_shared.so
+     688 kB  dirty        0  boot-framework.oat
+     531 kB  dirty      468  [anon:dalvik-/apex/com.android.art/javalib/boot.art]
+     510 kB  dirty        0  core-oj.jar
+     504 kB  dirty       28  libneon_jam.so
+     474 kB  dirty      468  MemoryHeapBase (deleted)
+== round6
+   99844 kB  dirty    99820  [anon:scudo:secondary]
+   80868 kB  dirty       36  base.odex
+   48102 kB  dirty      272  webview.apk
+   46404 kB  dirty    46352  [anon:scudo:primary]
+   26728 kB  dirty        0  base.vdex
+   21144 kB  dirty    21144  [anon:dalvik-main space (region space)]
+    7112 kB  dirty     7112  [anon:.bss]
+    6310 kB  dirty     6288  [anon:dalvik-LinearAlloc]
+    4768 kB  dirty      508  libairplay_native.so
+    3540 kB  dirty     3540  [anon:stack_and_tls:#]
+    3536 kB  dirty     3536  [anon:partition_alloc]
+    2369 kB  dirty        0  framework.jar
+    1830 kB  dirty        0  libwebviewchromium#.relro
+    1524 kB  dirty     1156  [anon:dalvik-/system/framework/boot-framework.art]
+    1464 kB  dirty     1416  [anon:dalvik-large object space allocation]
+    1450 kB  dirty        0  NotoSansCJK-Regular.ttc
+    1367 kB  dirty     1172  [anon:dalvik-zygote space]
+    1069 kB  dirty        0  base.apk
+     916 kB  dirty       48  libc++_shared.so
+     688 kB  dirty        0  boot-framework.oat
+     542 kB  dirty      480  [anon:dalvik-/apex/com.android.art/javalib/boot.art]
+     509 kB  dirty        0  core-oj.jar
+     504 kB  dirty       28  libneon_jam.so
+     474 kB  dirty      468  MemoryHeapBase (deleted)
+== end
+   80868 kB  dirty       36  base.odex
+   77788 kB  dirty    77764  [anon:scudo:secondary]
+   76692 kB  dirty    76640  [anon:scudo:primary]
+   48102 kB  dirty      272  webview.apk
+   26728 kB  dirty        0  base.vdex
+   17892 kB  dirty    17892  [anon:dalvik-main space (region space)]
+    7112 kB  dirty     7112  [anon:.bss]
+    6314 kB  dirty     6292  [anon:dalvik-LinearAlloc]
+    4768 kB  dirty      508  libairplay_native.so
+    3536 kB  dirty     3536  [anon:partition_alloc]
+    2612 kB  dirty     2612  [anon:stack_and_tls:#]
+    2479 kB  dirty        0  framework.jar
+    1830 kB  dirty        0  libwebviewchromium#.relro
+    1532 kB  dirty     1164  [anon:dalvik-/system/framework/boot-framework.art]
+    1450 kB  dirty        0  NotoSansCJK-Regular.ttc
+    1367 kB  dirty     1172  [anon:dalvik-zygote space]
+    1069 kB  dirty        0  base.apk
+    1016 kB  dirty      968  [anon:dalvik-large object space allocation]
+     916 kB  dirty       48  libc++_shared.so
+     688 kB  dirty        0  boot-framework.oat
+     542 kB  dirty      480  [anon:dalvik-/apex/com.android.art/javalib/boot.art]
+     509 kB  dirty        0  core-oj.jar
+     504 kB  dirty       28  libneon_jam.so
+     474 kB  dirty      468  MemoryHeapBase (deleted)
