@@ -4,6 +4,7 @@
 # through the other parts green. Followed from the start, as the steps clear the log as they go.
 faults_follow() {
   (
+    CLOCK_OFF=1
     while :; do
       adb logcat -v threadtime -T 1 -s NeonHealth:W NeonFocus:I
       sleep 2

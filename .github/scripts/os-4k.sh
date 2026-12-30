@@ -5,6 +5,7 @@
 set -u
 APK="$1"
 OUT="$2"
+. "$(dirname "$0")/os-clock.sh"
 PKG=${NT_PKG:-com.neontokyo.os}
 # The Google TV app wearing the OS (NeonOs.lite): no NeonGlass GLES, no relit tide, no decoder
 # report (SK3 only), so those checks are the box's alone
@@ -23,7 +24,12 @@ fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # crashed the first ("already registered", the speed critic, round 7)
 # (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
 # and the screen before was then read as the one now)
-ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; }
+ui_dump() {
+  local t r; t=$(_clock_at)
+  flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; r=$?
+  [ -n "${CLOCK_OFF:-}" ] || _clock_note dump "$t"
+  return $r
+}
 shot() {
   step=$((step + 1))
   local name w; name=$(printf "%02d-%s" "$step" "$1")
@@ -220,7 +226,7 @@ anr_watch() {
     fi
   done
 }
-anr_watch &
+CLOCK_OFF=1 anr_watch &
 ANR_WATCH=$!
 trap 'kill $ANR_WATCH ${FAULTS_PID:-} 2>/dev/null' EXIT
 # The emulator runs with a 3840x2160 skin; the SK3 UI density on top (Neon Tokyo OS module sets 640)
@@ -1943,4 +1949,5 @@ if [ -s "$OUT/system-restarts.txt" ]; then
 fi
 [ -s "$OUT/retaken.txt" ] && echo "::notice::$(grep -c . "$OUT/retaken.txt") shot(s) taken again after the isn't responding dialog came up as they were taken (retaken.txt)"
 adb shell wm density reset
+clock_told "$OUT/clock.txt"
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

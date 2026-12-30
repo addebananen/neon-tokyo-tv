@@ -34,6 +34,8 @@ on:
       - .github/scripts/os-motion-*.sh
       - .github/scripts/os-health.sh
       - .github/scripts/os-faults.sh
+      - .github/scripts/os-clock.sh
+      - .github/scripts/ci-*
       - .github/scripts/os-privboot.sh
       - app/**
       - native/neon-jam/**
@@ -135,6 +137,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Gradle's room on this runner (16 GB, 4 cores)
+        run: bash .github/scripts/ci-gradle.sh
       - name: Install NDK
         run: |
           for i in 1 2 3 4; do
@@ -186,8 +190,8 @@ jobs:
             third_party/airplay/.cxx
             third_party/airplay/src/main/cpp/third_party
           key: airplay-native-${{ hashFiles('third_party/airplay/fetch.sh', 'third_party/airplay/build.gradle.kts', 'third_party/airplay/src/main/cpp/**') }}
-      - name: Source order, subtitle picks and the app switcher's rules (unit tests)
-        run: ./gradlew :app:testReleaseUnitTest -PntEdition=os --tests '*SourceRankerTest' --tests '*SubtitlePickerTest' --tests '*SwitcherRulesTest' --tests '*HomeRowsTest.agesComeShort' --tests '*YtStoryboardTest' --tests '*CoverRulesTest' --tests '*OsGamesTest' --stacktrace
+      # (no unit tests here: the tests job runs every one of them beside this, and fails the run on
+      # its own; here they made Gradle compile the app twice, some four minutes of every run)
       - name: Build Neon Tokyo OS APK
         run: ./gradlew :app:assembleRelease -PntEdition=os -PntVersionCode=${{ github.run_number }}0 -PntVersionName=$VERSION_NAME --stacktrace
       - name: Check it is the OS app
@@ -292,6 +296,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
+      - name: Gradle's room on this runner (16 GB, 4 cores)
+        run: bash .github/scripts/ci-gradle.sh
       - name: Install NDK
         run: |
           for i in 1 2 3 4; do
@@ -496,6 +502,7 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           force-avd-creation: true
+          cores: ${{ matrix.part == 'h' && 4 || 2 }}
           # (os-4k.sh sets Android's own timeouts for slow hardware first, ro.hw_timeout_multiplier;
           # the health pass keeps the plain ones, as it judges the app's ANRs)
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
@@ -591,6 +598,7 @@ jobs:
           ram-size: 3072M
           disk-size: 4096M
           force-avd-creation: true
+          cores: ${{ matrix.part == 'b' && 4 || 2 }}
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/scripts/os-motion.sh neon-os-test.apk os-shots ${{ matrix.part }}

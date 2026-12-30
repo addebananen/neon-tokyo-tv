@@ -16,6 +16,7 @@
 set -u
 APK="$1"
 OUT="$2"
+. "$(dirname "$0")/os-clock.sh"
 PKG=${NT_PKG:-com.neontokyo.os}
 # The Google TV app wearing the OS (NeonOs.lite): no NeonGlass GLES and no tide depth (SK3 only)
 LITE=""; [ "$PKG" = com.neontokyo.tv ] && LITE=1
@@ -33,7 +34,12 @@ fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # crashed the first ("already registered", the speed critic, round 7)
 # (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
 # and the screen before was then read as the one now)
-ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; }
+ui_dump() {
+  local t r; t=$(_clock_at)
+  flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; r=$?
+  [ -n "${CLOCK_OFF:-}" ] || _clock_note dump "$t"
+  return $r
+}
 warn() { echo "::warning::$*"; echo "- WARN: $*" >> "$OUT/health-warnings.txt"; }
 md() { echo "$*" >> "$SUMMARY"; }
 # No key while the system's "isn't responding" dialog is up: the watcher answers it with Wait
@@ -244,7 +250,7 @@ adb shell wm density 320
 adb shell settings put system font_scale 1.0
 adb logcat -G 16M > /dev/null 2>&1 || true
 adb logcat -c
-anr_watch &
+CLOCK_OFF=1 anr_watch &
 ANR_WATCH=$!
 trap 'kill $ANR_WATCH 2>/dev/null' EXIT
 
@@ -1051,4 +1057,5 @@ md ""
 md "First stack of each kind: health-strict.txt. Freezes: health-stalls.txt (Android's own dumps of the first ones, RenderThread included: health-stall-dumps.txt)."
 md "Threads by name per round: health-threads.txt, open files by kind: health-files.txt. The app's own journal: health-journal.txt."
 cat "$SUMMARY"
+clock_told "$OUT/clock.txt"
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0
