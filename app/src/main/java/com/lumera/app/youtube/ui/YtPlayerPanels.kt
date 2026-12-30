@@ -225,9 +225,9 @@ private fun NewPlaylistSheet(active: Boolean, video: com.lumera.app.youtube.YtVi
             .clip(RoundedCornerShape(24.dp))
             .background(Yt.Panel.copy(alpha = 0.985f))
             .border(1.dp, Yt.Glow.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
-            .padding(horizontal = 22.dp, vertical = 16.dp)
+            .padding(horizontal = 22.dp, vertical = 14.dp)
     ) {
-        Text("\u2039  NEW PLAYLIST", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 12.dp))
+        Text("\u2039  NEW PLAYLIST", style = YtType.eyebrow(12.sp), modifier = Modifier.padding(bottom = 10.dp))
         NameTyping(
             "", done = "Create", hint = "Name it", active = active, ideas = ideas, onDone = onDone,
             note = if (local) (if (music) "Kept on this TV. The song goes in first." else "Kept on this TV. The video goes in first.")

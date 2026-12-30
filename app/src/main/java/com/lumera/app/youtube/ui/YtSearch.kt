@@ -483,7 +483,8 @@ fun YtSearch(
             val guestNow by com.lumera.app.youtube.YtGuest.on.collectAsState()
             // (a channel's own titles only until its results stand at the right, where the same ones are
             // whole: looks critic round 44, m-112)
-            val lines = if (showingHistory) history.take(6) else if (com.lumera.app.os.NeonOs.active && channel != null && results.rows.isNotEmpty()) emptyList() else suggestions
+            // (five whole ones: the sixth stood cut through at the screen's foot under the taller keys; round 72)
+            val lines = (if (showingHistory) history.take(6) else if (com.lumera.app.os.NeonOs.active && channel != null && results.rows.isNotEmpty()) emptyList() else suggestions).let { if (com.lumera.app.os.NeonOs.active) it.take(5) else it }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().graphicsLayer { alpha = linesLit }, contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (showingHistory && lines.isNotEmpty()) item(key = "h") {
                     Text(osEn("SENASTE SÖKNINGAR", "RECENT SEARCHES"), style = YtType.eyebrow(10.sp), modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
@@ -934,6 +935,8 @@ private fun KeysOfSix(signs: Boolean, requesters: List<FocusRequester>, onFocusK
     }
 }
 private val SIX_TALL = 37.dp
+/** Between a card's facts: the first gives way to a new line, whose it is over what is known of it. */
+private const val FACT_DOT = "  \u00B7  "
 
 internal val LETTERS_OF_SIX = listOf(
     "a", "b", "c", "d", "e", "f",
@@ -1571,7 +1574,7 @@ private fun TopHit(video: YtVideo, modifier: Modifier, onFocused: () -> Unit, on
         }
         Column(Modifier.padding(start = 18.dp, end = 10.dp).weight(1f)) {
             CutText(remember(video.title) { playerTitle(video.title) }, style = Yt.body(20.sp, Yt.Text, FontWeight.Bold).copy(lineHeight = 25.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val facts = remember(video) { com.lumera.app.youtube.HomeLead.facts(video).replace(WHOLE, "\u00A0") }
+            val facts = remember(video) { com.lumera.app.youtube.HomeLead.facts(video).replace(WHOLE, "\u00A0").replaceFirst(FACT_DOT, "\n") }
             if (facts.isNotBlank()) Text(facts, style = Yt.body(13.5.sp, Yt.Muted).copy(lineHeight = 19.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         }
     }

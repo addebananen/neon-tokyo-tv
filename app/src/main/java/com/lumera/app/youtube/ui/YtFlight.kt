@@ -162,7 +162,9 @@ internal fun YtFlightLayer() {
             val short = THREAD_SHORT.toPx()
             val left = lerp(f.from.center.x - short / 2f, inset, at)
             val right = lerp(f.from.center.x + short / 2f, size.width - inset, at)
-            val top = lerp(f.from.bottom + THREAD_UNDER.toPx(), size.height - THREAD_FOOT.toPx() - h, at)
+            // (hung under the picture until that has come down to the video's line, where it stays: it never
+            // runs across the picture on its way)
+            val top = minOf(lerp(f.from.bottom, size.height, at) + THREAD_UNDER.toPx(), size.height - THREAD_FOOT.toPx() - h)
             drawRoundRect(LitRed, Offset(left, top), Size(right - left, h), CornerRadius(h / 2f), alpha = lerp(1f, THREAD_REST, at))
         })
     }

@@ -126,13 +126,13 @@ internal fun NameTyping(
                 }) { byHand[0] = false; set(idea); caps = false; runCatching { doneChip.requestFocus() } }
             }
         }
-        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             (if (signs) SYMBOLS_OF_SIX else LETTERS_OF_SIX).chunked(6).forEachIndexed { r, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     row.forEachIndexed { c, k ->
                         val i = r * 6 + c
                         val shown = if (caps && !signs) k.uppercase() else k
-                        KbKey(shown, keys[i], { last = i }, edge = Modifier.focusProperties {
+                        KbKey(shown, keys[i], { last = i }, tall = KEY_TALL, edge = Modifier.focusProperties {
                             if (c == 0) left = FocusRequester.Cancel
                             if (c == row.lastIndex) right = FocusRequester.Cancel
                             if (r == 0 && ideas.isEmpty()) up = FocusRequester.Cancel
@@ -143,15 +143,15 @@ internal fun NameTyping(
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 val low = Modifier.focusProperties { down = doneChip }
                 KbKey(null, keys[SHIFT], { last = SHIFT }, icon = Icons.Rounded.KeyboardCapslock, label = "Capital letter", weight = 1.2f, lit = caps && !signs,
-                    edge = Modifier.focusProperties { down = doneChip; left = FocusRequester.Cancel }) { if (signs) signs = false else caps = !caps }
-                KbKey(if (signs) "ABC" else "&123", keys[SIGNS], { last = SIGNS }, weight = 1.4f, small = true, edge = low) { signs = !signs }
-                KbKey(null, keys[SPACE], { last = SPACE }, icon = Icons.Rounded.SpaceBar, label = "Space", weight = 2.6f, edge = low) { byHand[0] = false; space() }
-                KbKey(null, keys[DELETE], { last = DELETE }, icon = Icons.AutoMirrored.Rounded.Backspace, label = "Delete", weight = 1.2f, edge = low) { byHand[0] = false; set(name.dropLast(1)) }
+                    tall = KEY_TALL, edge = Modifier.focusProperties { down = doneChip; left = FocusRequester.Cancel }) { if (signs) signs = false else caps = !caps }
+                KbKey(if (signs) "ABC" else "&123", keys[SIGNS], { last = SIGNS }, weight = 1.4f, small = true, tall = KEY_TALL, edge = low) { signs = !signs }
+                KbKey(null, keys[SPACE], { last = SPACE }, icon = Icons.Rounded.SpaceBar, label = "Space", weight = 2.6f, tall = KEY_TALL, edge = low) { byHand[0] = false; space() }
+                KbKey(null, keys[DELETE], { last = DELETE }, icon = Icons.AutoMirrored.Rounded.Backspace, label = "Delete", weight = 1.2f, tall = KEY_TALL, edge = low) { byHand[0] = false; set(name.dropLast(1)) }
                 KbKey(null, keys[CLEAR], { last = CLEAR }, icon = Icons.Rounded.Clear, label = "Clear", weight = 1.2f,
-                    edge = Modifier.focusProperties { down = doneChip; right = FocusRequester.Cancel }) { byHand[0] = false; set("") }
+                    tall = KEY_TALL, edge = Modifier.focusProperties { down = doneChip; right = FocusRequester.Cancel }) { byHand[0] = false; set("") }
             }
         }
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TextChip(done, lit = name.isNotBlank(), modifier = Modifier.focusRequester(doneChip).focusProperties { left = FocusRequester.Cancel; down = FocusRequester.Cancel; up = keys[SHIFT] }) { finish() }
             TextChip("Cancel", modifier = Modifier.focusProperties { right = FocusRequester.Cancel; down = FocusRequester.Cancel; up = keys[SIGNS] }) { onDone(null) }
         }
@@ -162,7 +162,7 @@ internal fun NameTyping(
 @Composable
 private fun NameBox(name: String, hint: String) {
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = 0.10f))
             .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp),
@@ -193,3 +193,6 @@ internal fun nameIdeas(video: com.lumera.app.youtube.YtVideo?, music: Boolean, n
     return listOfNotNull(who.takeIf { it.length in 2..15 }, com.lumera.app.youtube.MusicDiary.nameOf(now, now, zone), if (music) "Party" else "Watch together")
         .distinctBy { it.lowercase() }.filter { room -= it.length; room >= 0 }
 }
+
+/** Low enough that the name, two ready ones, six rows of keys and the two buttons stand whole in the card menu's panel. */
+private val KEY_TALL = 29.dp

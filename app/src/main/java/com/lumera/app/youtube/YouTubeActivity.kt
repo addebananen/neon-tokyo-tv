@@ -549,7 +549,8 @@ class YouTubeActivity : ComponentActivity() {
                     val foot = NeonOs.active && !overFilm && !overSong && !partyOpen
                     QueueToast(
                         toast,
-                        if (foot) Modifier.align(Alignment.BottomStart).padding(start = if (stack.isEmpty()) 124.dp else 55.dp, bottom = 14.dp)
+                        // (clear of the menu's names while it is open: it lay over the one in focus)
+                        if (foot) Modifier.align(Alignment.BottomStart).padding(start = if (stack.isEmpty()) (if (model.railOpen) 246.dp else 124.dp) else 55.dp, bottom = 14.dp)
                         else Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 112.dp else 28.dp, end = if (overSong) 340.dp else 0.dp)
                     )
                 }
