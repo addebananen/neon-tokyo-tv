@@ -1847,7 +1847,10 @@ else
     for _ in $(seq 1 30); do [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of .* shown")" -gt "$s0" ] && break; sleep 0.5; done
     adb logcat -d -s HandoffOpen:I | tail -n 4 >> "$wm"
     [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of .* shown")" -gt "$s0" ] || fail "what should we watch: Watch it did not show the film's page ($(adb logcat -d -s HandoffOpen:I | tail -n 2 | tr '\n' ' '))"
-    sleep 6
+    # (and the page itself drawn, not the wipe to it or its loading name: round 60's shot)
+    for _ in $(seq 1 40); do adb logcat -d -s HandoffOpen:I | awk '/page of .* shown/{u=0} /page up/{u=1} END{exit !u}' && break; sleep 0.5; done
+    adb logcat -d -s HandoffOpen:I | awk '/page of .* shown/{u=0} /page up/{u=1} END{exit !u}' || echo "::warning::what should we watch: the film's page was not up 20 s after it was shown"
+    sleep 3
     shot watch-match-opened
   fi
   adb forward --remove tcp:18111 > /dev/null 2>&1

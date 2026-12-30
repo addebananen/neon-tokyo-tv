@@ -683,6 +683,7 @@
           // (Neon Tokyo OS with the bridge up: an app with no text field, Netflix's letter grid,
           // takes the letters as from a keyboard on the box)
           const keysToo = isOs() && state.dpad;
+          $('#kb-note').classList.remove('lit');
           $('#kb-note').textContent = f ? (this.target === 'neon' ? 'Results show on the TV as you type.' : f.password && isOs() ? 'The TV shows dots as you type. Your phone can fill it in.' : 'Letters appear on the TV as you type.') : keysToo ? 'Letters go to the app on the TV, as from a keyboard.' : 'Pick a text field on the TV first, or use Search.';
           this.el.classList.add('on'); scrim.classList.add('on');
           this.open = true;
@@ -690,6 +691,12 @@
           // iOS only opens the keyboard from a tap; an auto-opened sheet waits for one (a sheet
           // that became the next field keeps the keyboard it had)
           if (!auto || (again && focused)) this.input.focus();
+        },
+        /** How to talk into the sheet, on its own line: a toast lay over the remote's keys behind it (round 60). */
+        hint(text) {
+          const note = $('#kb-note');
+          note.innerHTML = `${svg('mic')}<span>${esc(text)}</span>`;
+          note.classList.add('lit');
         },
         update(f, take) {
           if (take && document.activeElement !== this.input) this.input.value = f.text || '';
@@ -1037,10 +1044,10 @@
           // No speech in this browser: the keyboard's own dictation (the mic key) does it, in the
           // TV's field when one is up (the phone's Search would send it to another app, round fc3),
           // and in another app's letter grid through the box's keys (Netflix's search, fc4)
-          if (isOs() && state.field) { kb.dismissed = null; kb.show(state.field, false); }
-          else if (isOs() && state.dpad && state.own === false) kb.show(null, false);
-          else { switchTo('search'); q.focus(); }
-          toast('Tap the keyboard\'s mic and talk', false, 3200);
+          const how = 'Tap the mic on your keyboard and talk';
+          if (isOs() && state.field) { kb.dismissed = null; kb.show(state.field, false); kb.hint(how); }
+          else if (isOs() && state.dpad && state.own === false) { kb.show(null, false); kb.hint(how); }
+          else { switchTo('search'); q.focus(); toast('Tap the keyboard\'s mic and talk', false, 3200); }
         },
       });
       $('#mic').addEventListener('click', () => { haptic(true); voice.start(); });

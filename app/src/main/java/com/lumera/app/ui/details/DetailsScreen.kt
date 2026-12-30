@@ -445,6 +445,8 @@ private fun DetailsScreenBody(
         if (contentReady && !heroPlayed.value) {
             delay(1_000L)
             heroPlayed.value = true
+            // (the 4K pass shoots a page opened from a phone once it stands drawn, not the way to it)
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("HandoffOpen", "page up: $id")
         }
     }
 

@@ -550,6 +550,10 @@ html.os .page.scroll {
    glyph left game names 40 px left of the channels', round 59) */
 .f-game .logo { flex: none; width: 40px; height: 30px; border-radius: 7px; display: grid; place-items: center;
   background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
-/* (the chips' row runs 16 px past the screen's edge, so its fade ended off the screen and "Spotify"
-   stood cut mid-word at the edge: the fade ends at the edge itself, round 59) */
-html.os .chips { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 84px), transparent calc(100% - 16px)); mask-image: linear-gradient(to right, #000 calc(100% - 84px), transparent calc(100% - 16px)); }
+/* (four chips stand whole on a 390 px phone and the fifth only peeks, in a short melt at the edge:
+   "Spotify" was cut mid-word there, rounds 59-60) */
+html.os .chips { gap: 7px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 26px), transparent); }
+html.os .chips .chip { padding-left: 12px; padding-right: 12px; }
+/* (how to talk into the sheet, on its own line with the mic) */
+.sheet .note.lit { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text); font-size: 15px; }
+.sheet .note.lit svg { width: 18px; height: 18px; color: var(--cyan); }
