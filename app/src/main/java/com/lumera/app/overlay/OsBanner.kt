@@ -158,7 +158,7 @@ internal fun OsBannerUi(note: BannerNote, shown: Boolean) {
                 }
                 .shadow(20.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xF51C2A44), Color(0xF50D1526))))
+                .background(Brush.verticalGradient(listOf(Color(0xE0233452), Color(0xE0121D33))))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.05f))), shape)
                 .padding(start = if (appCard) 10.dp else 7.dp, end = 24.dp, top = if (appCard) 10.dp else 7.dp, bottom = if (appCard) 10.dp else 7.dp),
             verticalAlignment = Alignment.CenterVertically

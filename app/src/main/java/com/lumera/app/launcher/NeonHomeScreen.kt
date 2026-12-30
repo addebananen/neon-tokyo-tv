@@ -446,6 +446,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         installed = favourites
     }
 
+    // Neon Tokyo OS: every app's icon read before All apps or the switcher asks for it, one at a
+    // time a while after Home has settled, so their tiles come whole (h12: a tile stood waiting for its icon)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(apps) {
+        if (apps.isEmpty()) return@LaunchedEffect
+        delay(8_000)
+        apps.take(ICONS_AHEAD).forEach { app ->
+            if (AppArt.cached(app.packageName, banner = false) == null) {
+                AppArt.load(appContext, app.packageName, banner = false)
+                delay(40)
+            }
+        }
+    }
+
     val inputList by inputs.inputs.collectAsState()
     val states by inputs.states.collectAsState()
     val linkVersion by links.version.collectAsState()
@@ -849,7 +862,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         HomePanelAsk.want = null
         // (Who's watching? as the box wakes hands over to Home's first tile, where a wake without it
         // lands too: round t6 found the focus on the avatar after picking a face)
-        reopen = if (panel == "profiles") firstFavourite else profilePill
+        // (and so does every panel the Control Center opens: none of the buttons up there opened it,
+        // and round 60 found the avatar lit after a wake or a panel, a press away from the profiles)
+        reopen = if (panel == "profiles" || (com.lumera.app.os.NeonOs.active && tab == HomeTab.Home)) firstFavourite else profilePill
         // Neon Tokyo OS: one panel at a time; the one asked for takes the place of any other open
         // (round 39: Settings asked for over an open Motion panel stood with the panel drawn under it)
         if (com.lumera.app.os.NeonOs.active) {
@@ -977,14 +992,20 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             homeBack.animateTo(1f, spring(dampingRatio = 1f, stiffness = 380f))
         }
     }
-    CompositionLocalProvider(LocalHomeLook provides look, LocalIconPack provides (previewIcons ?: OsThemePreview.icons ?: profile.icons), LocalIconTint provides (previewTint ?: OsThemePreview.tint ?: profile.tint), LocalBackdrop provides backdrop) {
+    val pictureLight = rememberPictureLight(style, profile.background)
+    val homeStep = remember {
+        {
+            val k = if (com.lumera.app.os.OsAccess.still) 0f else if (away) 1f else 1f - homeBack.value
+            1f + 0.04f * k
+        }
+    }
+    CompositionLocalProvider(LocalHomeLook provides look, LocalIconPack provides (previewIcons ?: OsThemePreview.icons ?: profile.icons), LocalIconTint provides (previewTint ?: OsThemePreview.tint ?: profile.tint), LocalBackdrop provides backdrop, LocalPictureLight provides pictureLight, LocalHomeStep provides homeStep) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
                 .then(
                     if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer {
-                        val k = if (com.lumera.app.os.OsAccess.still) 0f else if (away) 1f else 1f - homeBack.value
-                        scaleX = (1f + 0.04f * k) * (1f - SWITCH_BACK * switchBack)
+                        scaleX = homeStep() * (1f - SWITCH_BACK * switchBack)
                         scaleY = scaleX
                     } else Modifier
                 )
@@ -1121,10 +1142,13 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     // film reads deep blue rather than milky, and the film's middle stays as made
                     // Deeper under Deep Blue's bright looks (golden hour, sakura, dawn), where the
                     // tiles' white glyphs lost their contrast against the lit water
+                    // (and under the other wallpapers as bright as their picture is behind the rows: a
+                    // little of it across, the words' own pools do the rest)
                     val bright = rememberTideBrightness(style == HomeStyle.DeepBlue)
+                    val pictured = LocalPictureLight.current.rows * 0.4f
                     // (the gradients made once per brightness, not on every draw: round 6)
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }.drawWithCache {
-                        val k = bright()
+                        val k = maxOf(bright(), pictured)
                         // Increase contrast: the film steps back under all of Home, most under the
                         // clock, the tabs and the row names, so no word sits straight on a bright sea
                         // (round 27: on, it changed almost nothing on Home)
@@ -1152,9 +1176,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     modifier = Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 30.dp),
                     verticalAlignment = Alignment.Top
                 ) {
+                    val picturedClock = LocalPictureLight.current.clock
                     // (quiet, the small clock gives way to the large one at the foot)
                     Column(Modifier.graphicsLayer { alpha = 1f - maxOf(hush, clockHush) }) {
-                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() }, pool = { sheetHush })
+                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() }, pool = { maxOf(sheetHush, picturedClock) })
                         // The profile's own widgets, if it picked any: none of the styles has them
                         val widgetsVersion by HomeWidgets.version.collectAsState()
                         val widgets = remember(profile.id, widgetsVersion) { HomeWidgets.shown(appContext, profile.id) }
@@ -1244,8 +1269,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
 
                 // (h9: on the dawn look's bright pink the pool left "Inputs" at about 1.9:1: as deep as
                 // the hour's sea is bright, read from the tide's own colour every ten minutes)
-                val tabPool = remember(System.currentTimeMillis() / 600_000L) {
+                val picturedTabs = LocalPictureLight.current.rows
+                val tabPool = remember(System.currentTimeMillis() / 600_000L, style, picturedTabs) {
                     if (!com.lumera.app.os.NeonOs.active) 1f
+                    // (a film or a picture with no hours of its own: as deep as it is bright there)
+                    else if (style != HomeStyle.DeepBlue || profile.background != null) 1f + 1.1f * picturedTabs
                     else com.lumera.app.launcher.glass.DeepBlueTide.midColour()?.let { c ->
                         val lum = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
                         (1f + 3.2f * (lum - 0.18f)).coerceIn(1f, 2.1f)
@@ -1354,6 +1382,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             onChange = { changing = it },
                             firstFavourite = firstFavourite,
                             backTile = backTile,
+                            tabsAbove = homeTab.takeIf { com.lumera.app.os.NeonOs.active },
                             onFocusColor = { pkg, title, color ->
                                 focusMoved()
                                 wallpaper = NeonWallpaper.forCard(pkg, title, color.toArgb())
@@ -1728,6 +1757,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun HomeRows(
     slots: List<HomeSlot>,
@@ -1747,7 +1777,8 @@ private fun HomeRows(
     onHeight: (Int) -> Unit = {},
     consoleRow: (@Composable () -> Unit)? = null,
     todayRow: (@Composable () -> Unit)? = null,
-    backTile: FocusRequester? = null
+    backTile: FocusRequester? = null,
+    tabsAbove: FocusRequester? = null
 ) {
     val look = LocalHomeLook.current
     val pack = LocalIconPack.current
@@ -1758,7 +1789,11 @@ private fun HomeRows(
     val scrolls = listOf(consoleRow != null, continues, todayRow != null).count { it } >= 2
     val room = 16.dp
     val watch: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        // (Neon Tokyo OS: Up from any tile lands on the open tab: from the two at the right, whose way
+        // up is clear of the tabs' words, it flew past them to the round buttons in the corner)
+        Column(if (tabsAbove == null) Modifier else Modifier.focusProperties {
+            exit = { if (it == androidx.compose.ui.focus.FocusDirection.Up) tabsAbove else FocusRequester.Default }
+        }.focusGroup(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             RowTitle("Watch & listen")
             WatchRow(slots, lifted, onLift, isInstalled, onChange, firstFavourite, onFocusColor, onSpot, onOpenApp, tileShape, square, namesAlways, pack, backTile)
         }
@@ -1775,11 +1810,13 @@ private fun HomeRows(
             .padding(start = Side)
     ) {
         // Down at the foot, Watch & listen is the lowest row and the others stack up over it
+        // (Neon Tokyo OS: one order on every wallpaper, Watch & listen first and Today under it, the
+        // rows as a block down at the foot: round 60 found the two swapped from one film to the next)
         Column(
             modifier = Modifier.onSizeChanged { onHeight(it.height) },
             verticalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 11.dp else 17.dp)
         ) {
-            (if (down) rows.asReversed() else rows).forEach { row -> row() }
+            (if (down && !com.lumera.app.os.NeonOs.active) rows.asReversed() else rows).forEach { row -> row() }
         }
     }
 }
@@ -2211,7 +2248,9 @@ private fun AllApps(
         state = grid,
         horizontalArrangement = Arrangement.spacedBy(Gap),
         verticalArrangement = Arrangement.spacedBy(Gap),
-        contentPadding = PaddingValues(start = room, end = room, top = 7.dp + room, bottom = 48.dp),
+        // (Neon Tokyo OS: the first row clear of the tabs, about where Home's own tiles stand under
+        // their name: h10 read the grid jammed up under them)
+        contentPadding = PaddingValues(start = room, end = room, top = (if (com.lumera.app.os.NeonOs.active) 17.dp else 7.dp) + room, bottom = 48.dp),
         modifier = Modifier
             // The tab holder hands down the full screen width, which would stretch the six
             // columns past the right edge; the grid keeps the width of six small tiles
@@ -2743,7 +2782,7 @@ private fun TileCaption(text: String, width: Dp, always: Boolean, lit: () -> Flo
             fontSize = 11.sp,
             color = look.text,
             textAlign = TextAlign.Center,
-            shadow = Shadow(Color(0x73000000), blurRadius = 8f)
+            shadow = if (com.lumera.app.os.NeonOs.active) Shadow(Color(0xA6000000), Offset(0f, 1f), blurRadius = 9f) else Shadow(Color(0x73000000), blurRadius = 8f)
         ),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -2937,7 +2976,9 @@ private fun RoundButton(
         BasicText(
             text = text,
             maxLines = 1,
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = Color.White),
+            // (on Sakura Tree's blossom "Adrian" read white on pink: a firm shade, and a pool of night
+            // where the picture is bright)
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 12.sp, color = Color.White, shadow = Shadow(Color(0xB3000000), Offset(0f, 1f), blurRadius = 9f)),
             // Laid over the button's own size, so a long word never widens its place in the row
             modifier = Modifier
                 .matchParentSize()
@@ -2948,6 +2989,7 @@ private fun RoundButton(
                     alpha = l
                     translationY = (1f - l) * -4.dp.toPx()
                 }
+                .pictureShade(LocalPictureLight.current.buttons)
         )
     }
     Surface(
@@ -3212,9 +3254,11 @@ internal fun RowTitle(text: String) {
                 fontWeight = look.weight,
                 fontSize = 12.sp,
                 letterSpacing = 0.2.sp,
-                color = look.text.copy(alpha = 0.86f),
-                shadow = Shadow(Color(0x66000000), blurRadius = 8f)
-            )
+                // (whole on a bright picture, where a little less than white is the first to go)
+                color = look.text.copy(alpha = 0.86f + 0.14f * LocalPictureLight.current.rows),
+                shadow = if (com.lumera.app.os.NeonOs.active) Shadow(Color(0x8C000000), Offset(0f, 1f), blurRadius = 9f) else Shadow(Color(0x66000000), blurRadius = 8f)
+            ),
+            modifier = Modifier.pictureShade(LocalPictureLight.current.rows)
         )
         return
     }
@@ -4022,15 +4066,21 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
     // NeonGlass (Neon Tokyo OS only) leans and enlarges the film itself, on the graphics chip: its
     // surface must stay put under the panes, whose places it is given in screen pixels
     val glass = remember { com.lumera.app.launcher.glass.NeonGlass.wanted(context) }
+    // (and as Home settles from a touch closer, back from an app: a layer over it moved the surface
+    // but never sized it, so it lay a few pixels up and to the left with a black band right and
+    // below, h11's zoom: the surface is held still and the film in it is enlarged instead)
+    val step = LocalHomeStep.current
     if (glass) {
         DisposableEffect(Unit) {
-            com.lumera.app.launcher.glass.NeonGlass.lean = { lean() to LEAN_SCALE }
+            com.lumera.app.launcher.glass.NeonGlass.lean = { lean() to LEAN_SCALE * step() }
             onDispose { com.lumera.app.launcher.glass.NeonGlass.lean = null }
         }
     }
     Box(Modifier.fillMaxSize()) {
     // (a style's film has its painting, which stands on the glass in its place if the box can't play it)
-    if (glass) PlaneSurface(plane, media, glass = true, poster = if (picture == null && style.video != null) style.backdrop else null)
+    if (glass) Box(Modifier.fillMaxSize().graphicsLayer { val k = 1f / step(); scaleX = k; scaleY = k }) {
+        PlaneSurface(plane, media, glass = true, poster = if (picture == null && style.video != null) style.backdrop else null)
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -4053,6 +4103,12 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
 }
 
 private const val LEAN_SCALE = 1.035f
+
+/** Neon Tokyo OS: how many apps' icons are read ahead (about 150 KB each, of the 24 MB kept). */
+private const val ICONS_AHEAD = 80
+
+/** Neon Tokyo OS: how enlarged Home stands as it settles back from an app (1 at rest). */
+private val LocalHomeStep = androidx.compose.runtime.staticCompositionLocalOf<() -> Float> { { 1f } }
 
 // How much of Home's tabs and rows fade under the app switcher: in the OS all of them, so only
 // Home's picture shows round the cards (round 29: "Home" and "Watch & listen" read faintly beside
@@ -4486,7 +4542,7 @@ private fun VideoPoster(path: String, alpha: () -> Float) {
 }
 
 /** The frame last taken from a profile's own film: one, taken once, since it shows on every return. */
-private object OwnVideoPoster {
+internal object OwnVideoPoster {
     private var key: String? = null
     private var image: ImageBitmap? = null
 

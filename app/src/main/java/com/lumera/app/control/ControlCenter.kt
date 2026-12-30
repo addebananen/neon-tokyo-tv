@@ -213,10 +213,10 @@ class CcModel {
     private fun noticeRows(): List<CcRow> = buildList {
         val all = com.lumera.app.os.OsNotices.list
         val undone = undo
-        val undoRow = undone?.let { CcRow("notice-undo", "Notification cleared", it.first.title, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Replay, value = "Undo") }
+        val undoRow = undone?.let { CcRow("notice-undo", "Notification cleared", it.first.title, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Undo, value = "Undo") }
         // (Clear all can be taken back too, as one notice's Clear can: what went, named)
         undoAll?.let { gone ->
-            add(CcRow("notice-undo-all", NoticeRules.clearedAll(gone.size), NoticeRules.names(gone.map { it.title }), CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Replay, value = "Undo"))
+            add(CcRow("notice-undo-all", NoticeRules.clearedAll(gone.size), NoticeRules.names(gone.map { it.title }), CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Undo, value = "Undo"))
         }
         if (all.isEmpty()) {
             undoRow?.let { add(it) }
@@ -306,7 +306,7 @@ class CcModel {
         add(CcRow("pic-best", "Best picture for this TV", if (bestPicture) "On · 4K 60 Hz, films at their own speed" else "4K 60 Hz, films at their own speed", CcRow.Kind.Display, checked = bestPicture))
         val home = homeMode
         add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Automatic · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
-        add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
+        add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
         // Films under 4K: brought up by the box's own AI, or sent at their own size for the TV's
         // (Neon Tokyo OS: the choice at the right as the switches' On and Off are, what it does
         // under the name; round 42 read the row as one with no value and nowhere to go)
@@ -1123,6 +1123,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             }
             row.key == "pic-best" -> {
                 model.rowPressed = row.key to SystemClock.uptimeMillis()
+                // (on at once; what the box then says stands)
+                model.bestPicture = true
                 // It may ask for root (Magisk asks Adrian once) and reads the system: off the main thread
                 Thread {
                     com.lumera.app.os.BestPicture.apply(service)

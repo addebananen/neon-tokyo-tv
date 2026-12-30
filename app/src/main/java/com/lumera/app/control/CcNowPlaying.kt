@@ -140,6 +140,9 @@ object NowRules {
     /** Where the row of buttons ends: the first of the lines under it. */
     fun rowEnd(keys: List<Key>): Int = keys.indexOfFirst { it == Key.UpNext || it == Key.Open }.let { if (it < 0) keys.size else it }
 
+    /** One of the app's buttons that likes what plays, by its name. */
+    fun liking(name: String): Boolean = name.lowercase().let { n -> "dislike" !in n && "down" !in n && ("like" in n || "thumb" in n || "favo" in n || "love" in n || "heart" in n || "library" in n) }
+
     /** Which of the app's [count] buttons [key] is (ExtraB is the only one when there is one). */
     fun extraAt(key: Key, count: Int): Int? = when (key) {
         Key.ExtraA -> 0.takeIf { count >= 2 }
@@ -339,7 +342,8 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
                 Box(Modifier.fillMaxWidth().height(3.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { lit }, track.lineColour()))
             }
         }
-        Spacer(Modifier.width(10.dp))
+        // (clear of the title's end: h11 read a letter half faded 15 px from the bars)
+        Spacer(Modifier.width(18.dp))
         // Playing: the bars of a meter; paused: the pause mark, so the state reads at a glance
         if (track.playing) Bars(ink, Modifier.size(14.dp)) else NeonGlyph(Glyph.Pause, { ink }, Modifier.size(13.dp), plain = true)
     }
@@ -350,30 +354,36 @@ private val MarqueeSpeed = 34.dp
 private val MarqueeGap = 48.dp
 
 /**
- * A title too long for its room, running through it while [run], as tvOS's do: it waits 1.2 s with
- * its start in view, runs through once at an even pace until its start comes round again, and rests
- * there 2.5 s. Both edges fade while it moves, the right one also while it rests (the words go on
- * past it), and the left never at rest, so its first letter stands whole (h4). Its own clock moves
- * both the words and the fade: h6 caught basicMarquee's run and the fade's guess at it drifting
+ * A title too long for its room, running through it while [run], as tvOS's do: it waits a second
+ * cut at a word with its "…", as it stands out of focus, runs through once at an even pace until its
+ * start comes round again, and rests there 2.5 s. Both edges fade while it moves and neither at rest
+ * (h4: its first letter; h11: a resting title faded away in the middle of a letter). Its own clock
+ * moves both the words and the fade: h6 caught basicMarquee's run and the fade's guess at it drifting
  * apart on a slow frame, the title resting mid-word between hard edges. One that fits stays whole.
  */
 @Composable
 private fun RunningTitle(text: String, run: Boolean, style: TextStyle) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     var boxW by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    var textW by remember(text) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val textW = remember(text, style.fontSize, density) { measurer.measure(text, style = style, softWrap = false, maxLines = 1).size.width }
     val offset = remember(text) { Animatable(0f) }
+    // (on its way through: only then is it laid out whole, with its edges fading)
+    var going by remember(text) { mutableStateOf(false) }
     val long = run && boxW in 1 until textW
     val gap = with(density) { MarqueeGap.toPx() }
     LaunchedEffect(text, long) {
+        going = false
         offset.snapTo(0f)
         if (!long) return@LaunchedEffect
         val speed = with(density) { MarqueeSpeed.toPx() } / 1000f
         val dist = textW + gap
         val ms = (dist / speed).toInt().coerceAtLeast(1)
-        delay(1200)
+        delay(1000)
         while (true) {
+            going = true
             offset.animateTo(dist, tween(ms, easing = androidx.compose.animation.core.LinearEasing))
+            going = false
             offset.snapTo(0f)
             delay(2500)
         }
@@ -382,19 +392,21 @@ private fun RunningTitle(text: String, run: Boolean, style: TextStyle) {
         Modifier
             .fillMaxWidth()
             .onSizeChanged { boxW = it.width }
-            .fadedEdges({ offset.value > 0f }) { long }
+            .fadedEdges({ offset.value > 0f }) { going }
             .clipToBounds()
     ) {
-        // (in focus laid out at its whole width, so it is known how long it is and how far to run)
-        val whole = if (run) Modifier.wrapContentWidth(Alignment.Start, unbounded = true) else Modifier
+        if (!going) {
+            WordCutLine(text, style)
+            return@Box
+        }
+        val whole = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
         BasicText(
-            text, maxLines = 1, softWrap = false, overflow = if (run) TextOverflow.Clip else TextOverflow.Ellipsis,
+            text, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
             modifier = whole.graphicsLayer { translationX = -offset.value },
-            onTextLayout = { if (run) textW = it.size.width },
             style = style
         )
         // (the start coming round behind it, so the run ends where it began, with no jump)
-        if (long) BasicText(
+        BasicText(
             text, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
             modifier = whole.graphicsLayer { translationX = textW + gap - offset.value },
             style = style
@@ -457,7 +469,7 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         val coverW = (width - 8).coerceAtMost(220)
         // (critic h2: a song's page still ran 46 px longer than the front page: a smaller square)
         // (h5: "Up next" cramped between the buttons and Open: the square gives it 6 dp)
-        val coverMod = if (wide) Modifier.width(coverW.dp).height((coverW * 9f / 16f).dp) else Modifier.size(122.dp)
+        val coverMod = if (wide) Modifier.width(coverW.dp).height((coverW * 9f / 16f).dp) else Modifier.size(112.dp)
         // The cover's own colour as a soft light round it, as the music shelf's widget glows: a
         // round pool that fades out before the page's title and the panel's sides (no edge to it)
         val glow = remember(track.art) { track.art?.let { vividOf(it) } ?: Color(0xFF39C4FF) }
@@ -491,9 +503,18 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         // (it steps back while the time line has the focus, so the time's chip over the knob
         // stands alone: h10 found it covering the channel's name)
         val byHush by animateFloatAsState(if (model.nowScrub) 1f else 0f, tween(150), label = "NowByHush")
-        BasicText(
-            listOfNotNull(track.artist, track.album?.takeIf { !wide }).distinct().joinToString(" \u00b7 ").ifEmpty { app },
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).graphicsLayer { alpha = 1f - byHush },
+        TimeText(
+            // (a film or a long video says when it ends, by the box's clock, as tvOS's player does, and
+            // while paused that it is: the end time then stood still and wrong as the clock went on
+            // (h10). It stood between the two times under the line, where "18:53  Ends at 18:39" read
+            // as two clock times (round 60): with the channel now)
+            {
+                (listOfNotNull(track.artist, track.album?.takeIf { !wide }).distinct().ifEmpty { listOf(app) } +
+                    (if (track.duration < NowRules.LONG_MS || track.position < 0) emptyList()
+                    else listOf(if (!track.playing) "Paused" else "Ends at " + com.lumera.app.os.osClock(context, System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L)))))
+                    .joinToString(" \u00b7 ")
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).graphicsLayer { alpha = 1f - byHush },
             style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.72f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
         )
         if (track.duration > 0 && track.position >= 0) {
@@ -544,15 +565,9 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                 // (digits of one width, so the time never jitters as it counts)
                 // (the times light up while the line has the focus, as they are what moves then)
                 val time = TextStyle(fontFamily = Body, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.75f + 0.25f * scrub), fontFeatureSettings = "tnum", shadow = shadeOf(0f))
-                TimeText({ NowRules.clock(pos.longValue) }, time)
+                // (while the line has the focus the chip over the knob says it: once is enough, h11)
+                TimeText({ NowRules.clock(pos.longValue) }, time, Modifier.graphicsLayer { alpha = 1f - scrub })
                 Spacer(Modifier.weight(1f))
-                // A film or a long video says when it ends, by the box's clock, as tvOS's player does
-                if (track.duration >= NowRules.LONG_MS) {
-                    // (the OS's one clock, 24 hours as the panel's own clock writes it)
-                    // (while paused it says so: the end time stood still and wrong as the clock went on: h10)
-                    TimeText({ if (!track.playing) "Paused" else "Ends at " + com.lumera.app.os.osClock(context, System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L)) }, time.copy(color = Color.White.copy(alpha = 0.6f)))
-                    Spacer(Modifier.weight(1f))
-                }
                 TimeText({ "\u2212" + NowRules.clock((track.duration - pos.longValue).coerceAtLeast(0L)) }, time)
             }
         } else Spacer(Modifier.height(10.dp))
@@ -569,23 +584,26 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         // A song's playlist: what comes after it, under the buttons (Next goes there)
         val upNext = track.upNext ?: track.queue.firstOrNull()?.title
         if (!wide && upNext != null) {
-            // (Neon Tokyo OS: where the app shares its queue the line takes the focus, a capsule
-            // of white with an arrow, and opens the whole queue, as tvOS's Up Next does)
-            val opens = NowRules.Key.UpNext in keys
-            val on = focus == NowRules.Key.UpNext
-            val lit by animateFloatAsState(if (on) 1f else 0f, tween(120), label = "UpNextLit")
-            Spacer(Modifier.height(if (opens) 5.dp else 10.dp))
-            Box(
-                Modifier.height(if (opens) 28.dp else 14.dp).fillMaxWidth().padding(horizontal = 18.dp)
-                    .drawBehind { if (lit > 0.01f) drawRoundRect(Color.White.copy(alpha = 0.94f * lit), cornerRadius = CornerRadius(size.height / 2f)) },
-                contentAlignment = Alignment.Center
-            ) {
+            // (Neon Tokyo OS: where the app shares its queue it is a row as the two under it are, the
+            // next song's cover and name on it, and opens the whole queue, as tvOS's Up Next does;
+            // h11: a line of small grey words between two kinds of buttons never read as one)
+            if (NowRules.Key.UpNext in keys) {
+                val cover = track.queue.firstOrNull { it.title == upNext }?.art
+                val song: (@Composable (Float) -> Unit)? = if (cover == null) null else @Composable { _: Float ->
+                    val image = remember(cover) { cover.asImageBitmap() }
+                    Image(image, null, Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)), contentScale = ContentScale.Crop)
+                }
+                Spacer(Modifier.height(12.dp))
+                NowRow(Glyph.Note, upNext, null, focus == NowRules.Key.UpNext, pane, chevron = true, over = "Up next", mark = song)
+                Spacer(Modifier.height(6.dp))
+            } else {
+                Spacer(Modifier.height(10.dp))
                 BasicText(
-                    "Up next \u00b7 $upNext" + (if (opens) "  \u203a" else ""), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp),
-                    style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = lerp(Color.White.copy(alpha = 0.62f), Ink, lit), textAlign = TextAlign.Center, shadow = if (lit > 0.5f) null else shadeOf(0f))
+                    "Up next \u00b7 $upNext", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 30.dp),
+                    style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
                 )
+                Spacer(Modifier.height(9.dp))
             }
-            Spacer(Modifier.height(if (opens) 4.dp else 9.dp))
         } else Spacer(Modifier.height(14.dp))
         // The app's own icon on its row, and the sound's own device (AirPods, a soundbar) on its,
         // as the front page's tile draws it
@@ -607,9 +625,9 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
 }
 
 @Composable
-private fun TimeText(text: () -> String, style: TextStyle) {
+private fun TimeText(text: () -> String, style: TextStyle, modifier: Modifier = Modifier) {
     // (re-read each time the position ticks; a tiny text, cheap to set)
-    BasicText(text(), style = style, maxLines = 1)
+    BasicText(text(), modifier = modifier, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** A page's title, with the back chevron the other pages have. */
@@ -654,7 +672,11 @@ private fun RoundKey(key: NowRules.Key, playing: Boolean, focused: Boolean, pres
             NowRules.Key.Next -> SolidMark(Mark.Next, ink, Modifier.size(20.dp))
             NowRules.Key.Back -> Skip(back = true, ink, Modifier.size(26.dp))
             NowRules.Key.Ahead -> Skip(back = false, ink, Modifier.size(26.dp))
-            NowRules.Key.ExtraA, NowRules.Key.ExtraB -> extra?.let { ExtraMark(it, ink, Modifier.size(18.dp)) }
+            // (one that is on wears its colour, at rest and on the white plate alike: a liked song's
+            // filled heart in the same white as every key said nothing from the sofa: h11)
+            NowRules.Key.ExtraA, NowRules.Key.ExtraB -> extra?.let { e ->
+                ExtraMark(e, if (e.on) ({ if (NowRules.liking(e.name)) lerp(Color(0xFFFF6B8E), Color(0xFFE0174E), lit) else lerp(Color(0xFF6FD6FF), Color(0xFF0A78B8), lit) }) else ink, Modifier.size(18.dp))
+            }
             else -> Unit
         }
     }
@@ -679,7 +701,7 @@ private fun ExtraMark(extra: com.lumera.app.launcher.TrackExtra, ink: () -> Colo
         val s = size.minDimension
         val w = s * 0.12f
         when {
-            "like" in name || "thumb" in name || "favo" in name || "love" in name || "heart" in name -> {
+            NowRules.liking(name) -> {
                 val heart = Path().apply {
                     moveTo(s * 0.5f, s * 0.86f)
                     cubicTo(s * 0.08f, s * 0.58f, s * 0.02f, s * 0.3f, s * 0.2f, s * 0.18f)
@@ -743,7 +765,7 @@ private fun Skip(back: Boolean, ink: () -> Color, modifier: Modifier) {
 @Composable
 private fun NowRow(
     glyph: Glyph, title: String, value: String?, focused: Boolean, pane: Modifier.(lit: () -> Float) -> Modifier,
-    chevron: Boolean = false, mark: (@Composable (lit: Float) -> Unit)? = null
+    chevron: Boolean = false, over: String? = null, mark: (@Composable (lit: Float) -> Unit)? = null
 ) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "NowRowLit")
     val scale by animateFloatAsState(if (focused) 1.03f else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "NowRowScale")
@@ -762,7 +784,11 @@ private fun NowRow(
             contentAlignment = Alignment.Center
         ) { NeonGlyph(glyph, { ink }, Modifier.size(15.dp), plain = true) }
         Spacer(Modifier.width(8.dp))
-        BasicText(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = TextStyle(fontFamily = Body, fontSize = 13.sp, color = ink, shadow = shadeOf(lit)))
+        Column(Modifier.weight(1f)) {
+            // (what the row is, small over what is in it: "Up next" over the song)
+            if (over != null) BasicText(over, maxLines = 1, style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, lineHeight = 12.sp, color = lerp(Color.White.copy(alpha = 0.7f), Ink.copy(alpha = 0.65f), lit), shadow = shadeOf(lit)))
+            BasicText(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = 13.sp, lineHeight = if (over != null) 15.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = ink, shadow = shadeOf(lit)))
+        }
         value?.let {
             BasicText(it, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp),
                 style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
