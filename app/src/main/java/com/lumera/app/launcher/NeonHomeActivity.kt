@@ -80,6 +80,8 @@ class NeonHomeActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        // (its picture is kept with this version on the box, for the list of earlier ones)
+        com.lumera.app.os.OsVersions.homeClear = hasFocus && !preview
         // Neon Tokyo OS: the system's bars kept away whenever Home has the screen again (round 28:
         // the first shot still had the emulator's status bar over the clock)
         // Only when a bar actually shows: asked again each time a panel or sheet closed, it laid the
@@ -367,6 +369,8 @@ class NeonHomeActivity : ComponentActivity() {
                 if (com.lumera.app.overlay.OverlayPrefs.keepOn(app)) android.util.Log.i("NeonHome", "overlay service switched back on")
                 // Just updated: the TV compiles the new version now rather than overnight, where it can
                 com.lumera.app.siri.SpeedCompile.maybeRun(app)
+                // Neon Tokyo OS on the box: this version kept, for the way back to it from the next
+                com.lumera.app.os.OsVersions.start(app)
             }
             // (Neon Tokyo OS: Android's settings and the package manager asked off main, not
             // before Home's first frame: the speed critic, round 12)

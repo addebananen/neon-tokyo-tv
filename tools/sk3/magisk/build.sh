@@ -8,6 +8,10 @@ stage="$(mktemp -d)"
 cp -r "$here/module/." "$stage/"
 sed -i "s/@VERSION@/$ver/; s/@VERSIONCODE@/$code/" "$stage/module.prop"
 
+# The box's earlier versions and the way back to them: the app's own script (it renews the copy in
+# /data/adb/neon-os as it updates), here for the boot guard and Magisk's Action button
+cp "$here/../../../app/src/os/assets/os/version.sh" "$stage/version.sh"
+
 # Neon as a privileged system app; the in-app updater keeps updating it as an "updated system app"
 mkdir -p "$stage/system/priv-app/NeonTokyoOS"
 cp "$apk" "$stage/system/priv-app/NeonTokyoOS/NeonTokyoOS.apk"

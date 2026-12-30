@@ -15,6 +15,8 @@ The head commit's message may say more (the last word on a kind of part wins):
   [os-ci 4k:a,h motion:none]      these parts; a kind left out is chosen from the change
   [os-ci +4k:h +motion:b2]        these too, beside what the change asks for
   [os-ci health:yes module:yes]   the health pass, the Magisk module (with its boot test)
+  [os-ci release:yes]             publish it as a version the box can go back to (os-v...); the OS
+                                  branch does so by itself once a day, release:no leaves it out
 The Google TV app's tag is [tv-ci ...] with shots:, motion: and health:.
 """
 import fnmatch
@@ -80,6 +82,8 @@ RULES = [
     ([J + "launcher/*Wake*", J + "intro/*", J + "launcher/QuietClock*", J + "launcher/HomeDream*", J + "dream/*",
       J + "launcher/OsWelcome*", J + "os/OsProfilesWake*", J + "os/OsAccess*", J + "os/OsRest*", J + "os/SleepQuiet*",
       J + "os/OsGreeting*", J + "launcher/CinemaLights*"], "k:t2"),
+    # going back to an earlier version (the way itself is walked by the versions job, with the module)
+    ([J + "os/OsVersions*", J + "os/OsDowngrade*", J + "launcher/OsVersions*"], "k:u"),
     # the OS's Settings
     ([J + "launcher/OsSettings*", J + "launcher/OsBackup*", J + "launcher/OsName*", J + "os/OsBackup*",
       J + "launcher/HomeProfiles*", J + "os/OsPrefs*", J + "os/OsShortcuts*", J + "os/OsNet*", J + "launcher/HomeUpdates*"], "k:u"),
@@ -337,6 +341,18 @@ def earlier_apk(key):
     return passed(f"apk-of-{key}")
 
 
+def published_lately():
+    """An OS version went out within the last 20 hours. A list that can't be read counts as one:
+    a day without a version is better than one more by mistake"""
+    from datetime import datetime, timedelta, timezone
+    try:
+        out = [r["created_at"] for r in api("releases?per_page=100") if r["tag_name"].startswith("os-v")]
+    except Exception as e:
+        print(f"the published versions could not be read: {e}", file=sys.stderr)
+        return True
+    return bool(out) and datetime.now(timezone.utc) - datetime.fromisoformat(max(out).replace("Z", "+00:00")) < timedelta(hours=20)
+
+
 def words_of(tag, msg):
     m = re.search(r"\[" + tag + r"\b([^\]]*)\]", msg or "")
     return m.group(1).split() if m else []
@@ -347,7 +363,8 @@ def plan(edition, words, files, base, head, forced=None):
     kinds = {"4k": "k", "shots": "k", "motion": "m"}
     chosen = {"k": {p for k, p in auto if k == "k"}, "m": {p for k, p in auto if k == "m"}}
     health = module = False
-    if any(fnmatch.fnmatchcase(f, g) for f in files for g in ("tools/sk3/*", ".github/scripts/os-privboot.sh")):
+    if any(fnmatch.fnmatchcase(f, g) for f in files for g in ("tools/sk3/*", ".github/scripts/os-privboot.sh",
+           ".github/scripts/os-versions.sh", ".github/scripts/apk-version.py", J + "os/OsVersions*", J + "os/OsDowngrade*", "app/src/os/assets/os/*")):
         module = True
     if any(f in (".github/scripts/os-health.sh", J + "os/OsHealth.kt") for f in files):
         health = True
@@ -407,27 +424,34 @@ def main():
     if edition == "os" and e.get("BRANCH") == "claude/project-thread-a33w5v" and "build" not in words and any(f.startswith("app/") for f in files):
         words.insert(0, "module:yes")
     chosen, health, module, why = plan(edition, words, files, base, head, forced)
+    # Published, so the box can always go back to it: when asked for, and by itself on the OS branch
+    # once a day. What is published has its module and has been through the boot and the way back
+    asked = "release:yes" in words or e.get("IN_RELEASE") == "true"
+    release = edition == "os" and (asked or (e.get("EVENT") == "push" and e.get("BRANCH") == "claude/project-thread-a33w5v"
+                                             and module and "release:no" not in words and not published_lately()))
+    module = module or release
     # A build for the emulator's walks alone leaves R8's optimiser out (proguard-quick.pro). Never what
     # goes to a box or a TV (the OS branch, dev), never what is measured, never a full run
     quick = not (health or module or "full" in words or e.get("BRANCH") in ("claude/project-thread-a33w5v", "dev", "main"))
     key = apk_key(head, edition, quick)
     # (an optimised one from the same files does as well)
-    run = (earlier_apk(apk_key(head, edition, False)) if quick else "") or earlier_apk(key)
+    # (a published version is built anew: its number is this run's own)
+    run = "" if release else (earlier_apk(apk_key(head, edition, False)) if quick else "") or earlier_apk(key)
     code = any(f.startswith(("app/", "native/", "third_party/", "gradle", "build.gradle", "settings.gradle")) for f in files)
     out = {
         "four_k": json.dumps(sorted(chosen["k"])), "shots": json.dumps(sorted(chosen["k"])),
         "motion": json.dumps(sorted(chosen["m"])),
         "health": str(health).lower(), "module": str(module).lower(),
         # (the unit tests run when code or tests changed, or when nothing could be told)
-        "tests": str(code or not files or "full" in words).lower(),
+        "tests": str(code or not files or release or "full" in words).lower(),
         "phone": str(any(f.startswith(("web/remote", "web/test/remote", J + "remote_input/")) for f in files) or "full" in words).lower(),
-        "apk_key": key, "apk_run": run, "quick": str(quick).lower(),
+        "release": str(release).lower(), "apk_key": key, "apk_run": run, "quick": str(quick).lower(),
     }
     with open(e.get("GITHUB_OUTPUT", "/dev/stdout"), "a") as f:
         for k, v in out.items():
             f.write(f"{k}={v}\n")
     lines = [f"**{len(files)} files changed** {since}",
-             f"stills {out['four_k']} · motion {out['motion']} · health {out['health']} · module {out['module']} · unit tests {out['tests']}",
+             f"stills {out['four_k']} · motion {out['motion']} · health {out['health']} · module {out['module']} · unit tests {out['tests']} · published {out['release']}",
              f"APK: {'taken from run ' + out['apk_run'] + ', nothing in it changed' if out['apk_run'] else 'built' + (' the quick way, not optimised' if quick else '')} ({key})"]
     for (k, p), fs in sorted(why.items()):
         lines.append(f"- {'stills' if k == 'k' else 'motion'} {p}: {', '.join(os.path.basename(f) for f in fs[:8])}{' …' if len(fs) > 8 else ''}")
