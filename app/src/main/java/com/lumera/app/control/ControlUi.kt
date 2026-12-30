@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.CornerRadius
@@ -160,10 +161,19 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
     val glassy = still != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     CompositionLocalProvider(LocalBackdrop provides if (glassy) backdrop else null) {
     Box(Modifier.fillMaxSize().stillSource(backdrop, still)) {
+        // Neon Tokyo OS: the box's own settings are at work under the panel (a pair of headphones
+        // being connected): what was there stays in sight over them, nothing flashes past
+        if (model.covering) Box(
+            Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(40.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle) else Modifier).drawBehind {
+                if (still != null) drawImage(still, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
+                else drawRect(Color(0xFF071226))
+            }
+        )
         // Dim down the whole right side the panel hangs on (a long list reaches the bottom), so
         // the clear glass keeps its look but text behind it never fights the panel's own
         // Says once per opening when the panel has really been drawn all the way in (the CI waits for it)
         val told = remember(shown) { booleanArrayOf(false) }
+        val veil by animateFloatAsState(if (CcShown.home && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.26f else 0.73f, tween(220), label = "CcVeil")
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = enter }.drawBehind {
                 if (shown && !told[0] && enter > 0.98f) {
@@ -171,7 +181,8 @@ internal fun ControlPanel(model: CcModel, shown: Boolean) {
                     android.util.Log.i("ControlCenter", "drawn ${model.page}")
                 }
                 // In the OS all of Home steps back a little, so nothing behind reads as a second focus
-                if (Os) drawRect(Color(0xBA050A1A))
+                // (over Home less: Home is light by then, as it is under Settings: round 61)
+                if (Os) drawRect(Color(0xFF050A1A), alpha = veil)
                 drawRect(
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
@@ -330,7 +341,7 @@ private fun Button(model: CcModel, item: CcItem) {
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(120), label = "CcLit")
     val pressedAt = model.pressed?.takeIf { it.first == item }?.second
     // Neon Tokyo OS: wide tiles grow less, so a focused tile keeps its gutter to the next one
-    val base = if (item == CcItem.Power) (if (Os) 1.05f else 1.07f) else if (round(item)) 1.13f else if (Os) 1.04f else 1.07f
+    val base = if (item == CcItem.Power && !Os) 1.07f else if (round(item)) 1.13f else if (Os) 1.04f else 1.07f
     // Grows to the focus and settles there, no wobble
     val scale by animateFloatAsState(if (focused) base else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcScale")
     // A short dip as OK goes down on it
@@ -341,7 +352,7 @@ private fun Button(model: CcModel, item: CcItem) {
         dip.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium))
     }
     val shape: Shape = when {
-        item == CcItem.Power -> RoundedCornerShape(24.dp)
+        item == (if (Os) CcItem.Audio else CcItem.Power) -> RoundedCornerShape(24.dp)
         round(item) -> CircleShape
         else -> RoundedCornerShape(50)
     }
@@ -353,7 +364,10 @@ private fun Button(model: CcModel, item: CcItem) {
         }
     when {
         item == CcItem.NowPlaying -> NowTile(model, focused) { l -> ccPane(RoundedCornerShape(22.dp), l) }
-        item == CcItem.Power -> Box(
+        // Neon Tokyo OS: the large tile is where the sound comes out, changed every evening (round 61:
+        // Power off stood four times as large as anything used daily)
+        Os && item == CcItem.Audio -> SoundTile(model, lit, mod.fillMaxSize().ccPane(shape) { lit })
+        item == CcItem.Power && !Os -> Box(
             mod.fillMaxSize().ccPane(shape) { lit },
             contentAlignment = Alignment.Center
         ) {
@@ -435,6 +449,40 @@ private fun Button(model: CcModel, item: CcItem) {
     }
 }
 
+/** Neon Tokyo OS: the front page's large tile: what the sound comes out of, its name and its battery. */
+@Composable
+private fun SoundTile(model: CcModel, lit: Float, modifier: Modifier) {
+    Column(modifier.padding(start = 12.dp, end = 10.dp, top = 11.dp, bottom = 11.dp)) {
+        val device = model.connected
+        val asked = model.soundAsked
+        // (blue: headphones have the sound, as every other tile's disc says a thing is on)
+        val on by animateFloatAsState(if (asked == null && device != null || model.soundAsk?.let { !it.failed && it.key.startsWith("bt:") } == true) 1f else 0f, tween(160), label = "CcSoundOn")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(36.dp).drawBehind { drawCircle(lerp(lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.08f), lit), SystemBlue, on)) },
+                contentAlignment = Alignment.Center
+            ) { NeonGlyph(soundGlyph(model), { lerp(lerp(Color.White, Ink, lit), OnSystemBlue, on) }, Modifier.size(20.dp), plain = true) }
+            Spacer(Modifier.weight(1f))
+            val level = device?.let { model.batteries[it.address] }?.takeIf { asked == null }
+            if (level != null) {
+                val small = lerp(Color.White.copy(alpha = 0.75f), Ink.copy(alpha = 0.65f), lit)
+                BasicText("$level%", style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = small, shadow = shade(lit)))
+                Spacer(Modifier.width(4.dp))
+                Battery(level, small)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        BasicText(
+            labelOf(CcItem.Audio), maxLines = 1,
+            style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, lineHeight = 13.sp, color = lerp(Color.White.copy(alpha = 0.75f), Ink.copy(alpha = 0.65f), lit), shadow = shade(lit))
+        )
+        BasicText(
+            detailOf(model, CcItem.Audio).orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = TextStyle(fontFamily = Body, fontSize = 13.sp, lineHeight = 16.sp, color = lerp(Color.White, Ink, lit), shadow = shade(lit))
+        )
+    }
+}
+
 private fun round(item: CcItem) = item == CcItem.Screensaver || item == CcItem.Diagnostics || item == CcItem.Gaming || item == CcItem.Settings ||
     item == CcItem.AirPlay || item == CcItem.Inputs || item == CcItem.Bluetooth || item == CcItem.Motion
 
@@ -460,7 +508,13 @@ private fun glyphOf(item: CcItem): Glyph = when (item) {
 }
 
 /** The Sound button's mark: what plays the sound now (the device, the soundbar or the TV). */
-internal fun soundGlyph(model: CcModel): Glyph = model.connected?.kind?.glyph
+internal fun soundGlyph(model: CcModel): Glyph = model.soundAsk?.takeIf { !it.failed }?.let { ask ->
+    when (ask.key) {
+        "tv" -> Glyph.TvScreen
+        "hdmi" -> Glyph.Soundbar
+        else -> model.devices.firstOrNull { "bt:${it.address}" == ask.key }?.kind?.glyph
+    }
+} ?: model.connected?.kind?.glyph
     ?: if (model.wired?.inUse == WiredOutput.Hdmi) Glyph.Soundbar else Glyph.TvScreen
 
 private fun labelOf(item: CcItem): String = when (item) {
@@ -507,7 +561,7 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
         NetInfo.Kind.Offline -> "Not connected"
     }
     CcItem.Quiet -> if (model.quiet) "On" else "Off"
-    CcItem.Audio -> model.connected?.name
+    CcItem.Audio -> model.soundAsked ?: model.connected?.name
         ?: if (model.wired?.inUse == WiredOutput.Hdmi) model.wired?.hdmiName ?: "Sound system" else if (Os) "TV speakers" else "TV Speakers"
     CcItem.Sleep -> if (model.sleepLeft > 0) SleepRules.left(model.sleepLeft) else "Off"
     // The newest, and how many came since the list was last opened; the time only when
@@ -583,6 +637,8 @@ private fun ListPage(model: CcModel, page: CcPage) {
         val dense = androidx.compose.ui.platform.LocalDensity.current
         // (notices whatever is left of them: cleared all, the panel fell to half its height, h12)
         var tallest by remember(page, if (page == CcPage.Notices) 0 else rows.size) { mutableIntStateOf(0) }
+        // Neon Tokyo OS: Up next is a night line of the metro, its train where the song is
+        val night = if (Os && page == CcPage.Queue) model.track?.let { rememberNightLine(model, it) } else null
         LazyColumn(
             state = list,
             // Neon Tokyo OS: room for a whole page of settings (Picture's last row ended on the
@@ -604,8 +660,9 @@ private fun ListPage(model: CcModel, page: CcPage) {
                             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                         )
                     }
-                },
-            contentPadding = PaddingValues(bottom = if (Os) 16.dp else 6.dp),
+                }
+                .nightLine(list, night),
+            contentPadding = PaddingValues(start = if (night != null) NIGHT_STRIP.dp else 0.dp, bottom = if (Os) 16.dp else 6.dp),
             // (Neon Tokyo OS: the front page's gap between rows: h5 measured 8 px here, 13 there)
             verticalArrangement = Arrangement.spacedBy(if (Os) 9.dp else 6.dp),
             userScrollEnabled = false
@@ -670,6 +727,9 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 else Modifier.height(if ((row.detail != null && !(Os && row.key in OsValueRows)) || row.battery != null) 48.dp else 42.dp)
             )
             .then(if (empty) Modifier else if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
+            // (Neon Tokyo OS: only the plate grows: the words keep their size and place, round 61 saw
+            // them step to the left with the focus)
+            .then(if (Os) Modifier.graphicsLayer { scaleX = 1f / scale; scaleY = 1f / scale } else Modifier)
             .padding(start = 8.dp, end = 10.dp, top = if (appRow) 8.dp else 0.dp, bottom = if (appRow) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

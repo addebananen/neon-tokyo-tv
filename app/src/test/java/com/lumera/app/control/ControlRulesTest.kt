@@ -50,19 +50,30 @@ class ControlRulesTest {
 
     @Test
     fun `the remote moves round the front page as the eye expects`() {
-        assertEquals(CcItem.Sleep, CcLayout.move(CcItem.Audio, Direction.Right))
-        assertEquals(CcItem.Power, CcLayout.move(CcItem.Audio, Direction.Up))
-        assertEquals(CcItem.Screensaver, CcLayout.move(CcItem.Audio, Direction.Down))
-        assertEquals(CcItem.Wifi, CcLayout.move(CcItem.Power, Direction.Right))
-        assertEquals(CcItem.Power, CcLayout.move(CcItem.Quiet, Direction.Left))
-        assertEquals(CcItem.Sleep, CcLayout.move(CcItem.Quiet, Direction.Down))
-        assertEquals(CcItem.Profile, CcLayout.move(CcItem.Wifi, Direction.Up))
-        assertEquals(CcItem.Profile, CcLayout.move(CcItem.Power, Direction.Up))
-        assertEquals(CcItem.Wifi, CcLayout.move(CcItem.Profile, Direction.Down))
-        assertEquals(CcItem.Gaming, CcLayout.move(CcItem.Sleep, Direction.Down))
-        assertEquals(CcItem.Sleep, CcLayout.move(CcItem.Settings, Direction.Up))
-        assertEquals(CcItem.Audio, CcLayout.move(CcItem.Diagnostics, Direction.Up))
-        assertEquals(CcItem.Gaming, CcLayout.move(CcItem.Diagnostics, Direction.Right))
+        // (Neon Tokyo OS: the sound on the large tile, Power off beside the sleep timer)
+        if (com.lumera.app.os.NeonOs.active) {
+            assertEquals(CcItem.Wifi, CcLayout.move(CcItem.Audio, Direction.Right))
+            assertEquals(CcItem.Profile, CcLayout.move(CcItem.Audio, Direction.Up))
+            assertEquals(CcItem.Sleep, CcLayout.move(CcItem.Audio, Direction.Down))
+            assertEquals(CcItem.Power, CcLayout.move(CcItem.Sleep, Direction.Right))
+            assertEquals(CcItem.Power, CcLayout.move(CcItem.Quiet, Direction.Down))
+            assertEquals(CcItem.Audio, CcLayout.move(CcItem.Quiet, Direction.Left))
+            assertEquals(CcItem.Power, CcLayout.move(CcItem.Settings, Direction.Up))
+        } else {
+            assertEquals(CcItem.Sleep, CcLayout.move(CcItem.Audio, Direction.Right))
+            assertEquals(CcItem.Power, CcLayout.move(CcItem.Audio, Direction.Up))
+            assertEquals(CcItem.Screensaver, CcLayout.move(CcItem.Audio, Direction.Down))
+            assertEquals(CcItem.Wifi, CcLayout.move(CcItem.Power, Direction.Right))
+            assertEquals(CcItem.Power, CcLayout.move(CcItem.Quiet, Direction.Left))
+            assertEquals(CcItem.Sleep, CcLayout.move(CcItem.Quiet, Direction.Down))
+            assertEquals(CcItem.Profile, CcLayout.move(CcItem.Wifi, Direction.Up))
+            assertEquals(CcItem.Profile, CcLayout.move(CcItem.Power, Direction.Up))
+            assertEquals(CcItem.Wifi, CcLayout.move(CcItem.Profile, Direction.Down))
+            assertEquals(CcItem.Gaming, CcLayout.move(CcItem.Sleep, Direction.Down))
+            assertEquals(CcItem.Sleep, CcLayout.move(CcItem.Settings, Direction.Up))
+            assertEquals(CcItem.Audio, CcLayout.move(CcItem.Diagnostics, Direction.Up))
+            assertEquals(CcItem.Gaming, CcLayout.move(CcItem.Diagnostics, Direction.Right))
+        }
         assertNull(CcLayout.move(CcItem.Profile, Direction.Up))
         assertNull(CcLayout.move(CcItem.Settings, Direction.Right))
         // (Neon Tokyo OS has a fifth row under it: AirPlay, Inputs, Bluetooth, Motion)
@@ -129,5 +140,39 @@ class ControlRulesTest {
         assertEquals("42:10", SleepRules.left(2_530_000))
         assertEquals("1:05:00", SleepRules.left(3_900_000))
         assertEquals("0:00", SleepRules.left(-5))
+    }
+
+    @Test
+    fun `a picked output is ticked at once and gives the tick back if it could not`() {
+        val asked = SoundAsk("bt:1")
+        assertEquals(true, SoundAskRules.ticked("bt:1", "tv", asked))
+        assertEquals(false, SoundAskRules.ticked("tv", "tv", asked))
+        assertEquals("Connecting\u2026", SoundAskRules.says("bt:1", asked))
+        assertNull(SoundAskRules.says("tv", asked))
+        assertEquals("Switching\u2026", SoundAskRules.says("hdmi", SoundAsk("hdmi")))
+        val not = SoundAsk("bt:1", failed = true)
+        assertEquals(false, SoundAskRules.ticked("bt:1", "tv", not))
+        assertEquals(true, SoundAskRules.ticked("tv", "tv", not))
+        assertEquals("Couldn\u2019t connect", SoundAskRules.says("bt:1", not))
+        assertEquals(true, SoundAskRules.ticked("tv", "tv", null))
+    }
+
+    @Test
+    fun `the train stands as far on as the song and waits short of the next station`() {
+        assertEquals(0f, NightLineRules.place(0L, 200_000L), 0.001f)
+        assertEquals(0.43f, NightLineRules.place(100_000L, 200_000L), 0.001f)
+        assertEquals(0.86f, NightLineRules.place(200_000L, 200_000L), 0.001f)
+        // a song whose app says neither stands at its station
+        assertEquals(0f, NightLineRules.place(-1L, 200_000L), 0.001f)
+        assertEquals(0f, NightLineRules.place(4_000L, 0L), 0.001f)
+    }
+
+    @Test
+    fun `a station scrolled away is where the pitch of the others puts it`() {
+        val seen = listOf(2 to 20f, 3 to 80f, 4 to 140f)
+        assertEquals(50f, NightLineRules.y(2.5f, seen)!!, 0.01f)
+        assertEquals(-100f, NightLineRules.y(0f, seen)!!, 0.01f)
+        assertEquals(200f, NightLineRules.y(5f, seen)!!, 0.01f)
+        assertNull(NightLineRules.y(0f, emptyList()))
     }
 }

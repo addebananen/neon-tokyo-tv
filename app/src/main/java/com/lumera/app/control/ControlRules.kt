@@ -89,7 +89,7 @@ enum class Direction { Up, Down, Left, Right }
  */
 object CcLayout {
     /** The page's buttons; Neon Tokyo OS adds a row for what left Home's top bar (Apple's layout). */
-    val CELLS: List<CcCell> get() = if (com.lumera.app.os.NeonOs.active) withNow(BASE + OS_ROW, playing, CcExtra.shown) else BASE
+    val CELLS: List<CcCell> get() = if (com.lumera.app.os.NeonOs.active) withNow(OS_BASE + OS_ROW, playing, CcExtra.shown) else BASE
 
     /**
      * Neon Tokyo OS: something plays on the box (a film, YouTube, music in any app), so Now Playing
@@ -122,6 +122,20 @@ object CcLayout {
         // what happened that may have been missed, across the foot of the panel (the page steps it
         // down while a round button above it has the focus, so the button's name has its room)
         CcCell(CcItem.Notices, 0f, 5f, 4f, 1f)
+    )
+
+    /** Neon Tokyo OS: the sound on the large tile, Power off as large as the sleep timer beside it. */
+    private val OS_BASE = listOf(
+        CcCell(CcItem.Profile, 2f, -1f, 2f, 1f),
+        CcCell(CcItem.Audio, 0f, 0f, 2f, 2f),
+        CcCell(CcItem.Wifi, 2f, 0f, 2f, 1f),
+        CcCell(CcItem.Quiet, 2f, 1f, 2f, 1f),
+        CcCell(CcItem.Sleep, 0f, 2f, 2f, 1f),
+        CcCell(CcItem.Power, 2f, 2f, 2f, 1f),
+        CcCell(CcItem.Screensaver, 0f, 3f, 1f, 1f),
+        CcCell(CcItem.Diagnostics, 1f, 3f, 1f, 1f),
+        CcCell(CcItem.Gaming, 2f, 3f, 1f, 1f),
+        CcCell(CcItem.Settings, 3f, 3f, 1f, 1f)
     )
 
     private val BASE = listOf(
@@ -200,6 +214,26 @@ fun firstRow(selectable: List<Boolean>, preferred: Int = 0): Int =
 
 /** A network the TV can see. */
 data class WifiScan(val ssid: String, val rssi: Int, val secure: Boolean, val frequency: Int)
+
+/** The output just picked on the Sound page: [key] is its row; [failed]: the box couldn't, said for a moment. */
+data class SoundAsk(val key: String, val failed: Boolean = false)
+
+/** Neon Tokyo OS: how the Sound page shows a pick before the box is there. */
+object SoundAskRules {
+    /** The tick: at once on the row picked, back on the one in use ([truth]) if it couldn't. */
+    fun ticked(key: String, truth: String, ask: SoundAsk?): Boolean =
+        if (ask == null || ask.failed) key == truth else key == ask.key
+
+    /** The row's second line while it is on its way, or for a moment when it couldn't; null: its own. */
+    fun says(key: String, ask: SoundAsk?): String? = when {
+        ask?.key != key -> null
+        ask.failed -> if (key.startsWith("bt:")) "Couldn\u2019t connect" else "Couldn\u2019t switch"
+        key.startsWith("bt:") -> "Connecting\u2026"
+        else -> "Switching\u2026"
+    }
+
+    fun there(asked: String, truth: String): Boolean = asked == truth
+}
 
 object NetRules {
     /** Four bars as the TV draws them, from the signal's strength in dBm. */

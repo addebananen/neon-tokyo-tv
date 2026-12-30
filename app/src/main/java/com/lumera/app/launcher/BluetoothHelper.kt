@@ -126,6 +126,8 @@ class BluetoothHelper : AccessibilityService() {
 
         fun cancel() {
             SettingsHand.pending = null
+            SettingsHand.ended = null
+            SettingsHand.leaving = false
             lent?.idle()
             instance?.hand?.idle()
         }
@@ -386,6 +388,7 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
         if (!done) {
             // The page never showed the device: the remote takes over there
             Log.i(TAG, "Gave up on ${job.task} for ${job.name}: the page never showed it")
+            tell(false)
             idle()
             return
         }
@@ -398,9 +401,10 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
         handler.postDelayed({
             val app = svc.rootInActiveWindow?.packageName?.toString()
             // Only away from the settings page the hand worked on, never from what the remote opened since
-            if (job.settingsApp != null && app != null && app != job.settingsApp) return@postDelayed idle()
+            if (job.settingsApp != null && app != null && app != job.settingsApp) { tell(true); return@postDelayed idle() }
             if (job.back) backOut(job, BACK_TRIES) else {
                 svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                tell(true)
                 idle()
             }
         }, LEAVE_AFTER_MS)
@@ -409,7 +413,13 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
     /** Back out of the settings app, to the film or app the Control Center was opened over. */
     private fun backOut(job: Request, tries: Int) {
         val app = svc.rootInActiveWindow?.packageName?.toString()
-        if (tries <= 0 || app == null || app != job.settingsApp) return idle()
+        if (tries <= 0 || app == null || app != job.settingsApp) {
+            leaving = false
+            // (another job came while this one left: its own end is the one to tell of)
+            if (pending == null) tell(true)
+            return idle()
+        }
+        leaving = true
         svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         handler.postDelayed({ backOut(job, tries - 1) }, BACK_GAP_MS)
     }
@@ -417,11 +427,21 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
     /** Left on the page for the remote, as when a password is asked. */
     private fun leave(job: Request) {
         if (pending === job) pending = null
+        tell(false)
         idle()
+    }
+
+    /** Whoever sent the hand hears how it went, once, when the settings page is out of the way. */
+    private fun tell(done: Boolean) {
+        val told = ended ?: return
+        ended = null
+        TELL.post { told(done) }
     }
 
     companion object {
         private const val TAG = "SettingsHand"
+        /** Apart from the hand's own handler, which a next job empties. */
+        private val TELL = Handler(Looper.getMainLooper())
         /** How often the hand looks at the page while it works. */
         private const val LOOK_MS = 350L
         /** The longest the hand waits on the device's page for the TV to finish connecting. */
@@ -472,6 +492,17 @@ internal class SettingsHand(private val svc: AccessibilityService, private val o
             "externt ljudsystem", "extern högtalare", "externa högtalare", "ljudsystem", "förstärkare"
         )
         private val WIFI_CONNECT = setOf("connect", "anslut", "connect to network", "anslut till nätverket", "anslut till nätverk")
+
+        /**
+         * Neon Tokyo OS: told once the job is over and its page gone (true), or left to the remote
+         * (false). The Control Center stays up over the hand's work and shows it on the row pressed.
+         */
+        @Volatile
+        internal var ended: ((Boolean) -> Unit)? = null
+
+        /** The hand is pressing Back out of the settings: those presses are its own, not the remote's. */
+        @Volatile
+        internal var leaving = false
 
         /** The one job at a time, whichever service presses it. */
         @Volatile

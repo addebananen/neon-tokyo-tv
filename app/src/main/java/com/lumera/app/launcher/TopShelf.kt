@@ -1,6 +1,5 @@
 package com.lumera.app.launcher
 
-import com.lumera.app.os.wordPool
 import com.lumera.app.os.poolShade
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
@@ -53,7 +52,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -115,7 +113,10 @@ internal fun TopShelf(
             if (context.imageLoader.execute(ask) !is SuccessResult) noLogo = noLogo + e.id
         }
         // (and its soft copy, which lies under the rows from the first frame)
-        if (ok && com.lumera.app.os.NeonOs.active && !e.background.isNullOrBlank()) context.imageLoader.execute(shelfSoft(context, e.background.orEmpty()))
+        if (ok && com.lumera.app.os.NeonOs.active && !e.background.isNullOrBlank()) (context.imageLoader.execute(shelfSoft(context, e.background.orEmpty())) as? SuccessResult)?.let { soft ->
+            // (where the picture stands is known before it shows, so it never steps aside in sight)
+            (soft.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { b -> shelfShades[b] }?.let { shelfTints[e.background.orEmpty()] = it.first; shelfAims[e.background.orEmpty()] = it.second }
+        }
         if (ok) loaded = loaded + e.id else failed = failed + e.id
         return ok
     }
@@ -202,7 +203,7 @@ internal fun TopShelf(
                         AsyncImage(
                             model = remember(shown.background) { shelfSoft(context, shown.background.orEmpty()) },
                             // (its colour where the words stand, for their pool's shade: round 49)
-                            onSuccess = { ok -> (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { b -> shelfShades[b]?.let { shelfTints[shown.background.orEmpty()] = it } } },
+                            onSuccess = { ok -> (ok.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap?.let { b -> shelfShades[b]?.let { shelfTints[shown.background.orEmpty()] = it.first; shelfAims[shown.background.orEmpty()] = it.second } } },
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -214,15 +215,23 @@ internal fun TopShelf(
                                 .drawWithContent {
                                     drawContent()
                                     drawRect(
-                                        Brush.verticalGradient(0.68f to Color.Black, 0.86f to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent),
+                                        Brush.verticalGradient(0.62f to Color.Black, 0.84f to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent),
                                         blendMode = BlendMode.DstIn
                                     )
                                     // (a video's thumbnail carries its title in big letters, most often
                                     // at the left: under the clock they stood as grey slabs whatever
                                     // night lay over them (h11). There the picture gives way sideways
                                     // to its soft copy too: its light under the clock, no letters)
+                                    // (round 61: that left the video's own subject under the words at
+                                    // the right: the picture now steps to the left and gives way at
+                                    // both sides, its subject whole in the open middle)
                                     if (video) drawRect(
-                                        Brush.horizontalGradient(0.48f to Color.Transparent, 0.6f to Color.Black.copy(alpha = 0.4f), 0.74f to Color.Black),
+                                        Brush.horizontalGradient(0.14f to Color.Transparent, 0.24f to Color.Black.copy(alpha = 0.4f), 0.34f to Color.Black),
+                                        blendMode = BlendMode.DstIn
+                                    )
+                                    // the words' own side: the picture is gone where they start
+                                    drawRect(
+                                        Brush.horizontalGradient(0.54f to Color.Black, 0.64f to Color.Black.copy(alpha = 0.5f), 0.76f to Color.Transparent),
                                         blendMode = BlendMode.DstIn
                                     )
                                 }
@@ -231,7 +240,7 @@ internal fun TopShelf(
                             art(Modifier.layout { measurable, constraints ->
                                 val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight * 2))
                                 layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
-                            })
+                            }.graphicsLayer { translationX = -size.width * (shelfAims[shown.background.orEmpty()] ?: (ShelfAim.MOST / 2f)) })
                         }
                     } else art(Modifier.fillMaxSize())
                 } else if (com.lumera.app.os.NeonOs.active && !shown.poster.isNullOrBlank()) {
@@ -251,62 +260,33 @@ internal fun TopShelf(
                 // night and not the picture's own colour: round 55 saw Breaking Bad's yellow turn
                 // the glass olive)
                 val os = com.lumera.app.os.NeonOs.active
-                // (h9: the whole picture still read dim, a film's light gone grey: in the OS the sky
-                // over the top keeps nearly all of it, the pools below doing the words' work)
+                if (os) {
+                    // Neon Tokyo OS: one frame of night round the picture, even from top to foot: a
+                    // side for the clock and the tabs, a deeper one for the shelf's words, and the
+                    // foot gone to the night's blue under the tiles (round 61: six pools of black
+                    // before, the picture's own colours turned to mud between them, and the words on
+                    // its subject's face). The words' side keeps a breath of the picture's colour
+                    val own = androidx.compose.ui.graphics.lerp(NightFrame.Night, poolShade(shelfTints[entry.background.orEmpty()]), 0.35f)
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to NightFrame.Night.copy(alpha = 0.06f), 0.26f to NightFrame.Night.copy(alpha = 0.06f),
+                            0.40f to NightFrame.Night.copy(alpha = 0.42f), 0.52f to NightFrame.Night.copy(alpha = 0.74f),
+                            0.72f to NightFrame.Night.copy(alpha = 0.86f), 1f to NightFrame.Night.copy(alpha = 0.92f)
+                        )
+                    )
+                    nightLeft(0.72f, 0.46f)
+                    nightRight(0.84f, 0.56f, own)
+                    return@drawBehind
+                }
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = if (os) 0.08f else 0.18f),
-                        0.3f to Color.Black.copy(alpha = if (os) 0.05f else 0.12f),
-                        0.42f to Color.Black.copy(alpha = if (os) 0.42f else 0.35f),
-                        0.6f to Color.Black.copy(alpha = if (os) 0.68f else 0.55f),
-                        1f to Color.Black.copy(alpha = if (os) 0.78f else 0.70f)
+                        0f to Color.Black.copy(alpha = 0.18f),
+                        0.3f to Color.Black.copy(alpha = 0.12f),
+                        0.42f to Color.Black.copy(alpha = 0.35f),
+                        0.6f to Color.Black.copy(alpha = 0.55f),
+                        1f to Color.Black.copy(alpha = 0.70f)
                     )
                 )
-                // Neon Tokyo OS: a little more night on the left, where the tabs and row titles sit
-                if (com.lumera.app.os.NeonOs.active) {
-                    drawRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.35f), 0.4f to Color.Transparent, endX = size.width))
-                    // and a soft pool under the clock and the tabs, where a lit suit or a bright sky
-                    // sat right behind the words (round 16: the astronaut under "All apps")
-                    val c = Offset(size.width * 0.13f, size.height * 0.3f)
-                    val r = size.width * 0.34f
-                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.55f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
-                    // and in the top right corner, where the round buttons are faint glass over a
-                    // bright street or sky (round 33: they all but vanished over Inception's)
-                    // (round 43: their rims still went over a bright sky: deeper)
-                    val c3 = Offset(size.width * 0.9f, size.height * 0.07f)
-                    val r3 = size.width * 0.2f
-                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.52f), 0.6f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent, center = c3, radius = r3), radius = r3, center = c3)
-                    // and right under the clock and the date, wider than tall (critic h3: a video
-                    // thumbnail's own lettering stood behind "13:37"), and a little night at the
-                    // right edge, where a picture's logo was cut off beside the buttons
-                    // (critic h4: still about 3:1 over Big Buck Bunny's grey letters: deeper, and
-                    // held flat over the clock and date before it feathers out)
-                    // (critic h6 / round 55: the date still stood on a thumbnail's lettering:
-                    // deeper again, and wider, the flat middle reaching past the date's end)
-                    // (h7: the date still on "SPRING" in a thumbnail's lettering; h8: "SINTEL" a
-                    // ghost heading under the date, but the 1.8-wide pool had sunk the whole
-                    // picture, Sintel's face at x 700 in murk: deeper in the middle, the flat part
-                    // over the clock, the date and a title's lettering under them to about x 440,
-                    // and gone by x 690 of 1280, so the picture's subject keeps its light)
-                    // (h10: a video's thumbnail lettering, "Big Buck BUNNY", still read behind the
-                    // clock and date: over a video's, flatter and deeper to about x 600)
-                    val c6 = Offset(size.width * 0.15f, size.height * 0.14f)
-                    val r6 = size.width * 0.27f
-                    val lettered = video && com.lumera.app.os.NeonOs.active
-                    withTransform({ scale(if (lettered) 1.6f else 1.45f, 1f, pivot = c6) }) {
-                        // (h11: with the lettering itself gone soft the night over it is light again)
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = if (lettered) 0.56f else 0.82f), 0.5f to Color.Black.copy(alpha = if (lettered) 0.5f else 0.76f), 0.8f to Color.Black.copy(alpha = if (lettered) 0.22f else 0.3f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
-                    }
-                    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.4f), startX = size.width * 0.9f, endX = size.width))
-                    // and a long soft band along the tabs, so no face or lit figure stands right
-                    // behind "Home  All apps  Games" (round 43: the tabs sat over people): a circle
-                    // of night drawn wide, deepest under the tabs, gone by the middle of the screen
-                    val c4 = Offset(size.width * 0.2f, tabsTop.toPx() + 14.dp.toPx())
-                    val r4 = 84.dp.toPx()
-                    withTransform({ scale(3.2f, 1f, pivot = c4) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.55f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent, center = c4, radius = r4), radius = r4, center = c4)
-                    }
-                }
             }
         )
         // Shade under the title on the right (the clock keeps the left), fading out on every side
@@ -319,27 +299,10 @@ internal fun TopShelf(
                 // (Neon Tokyo OS: over a film's own picture the pools fitted to the words below and
                 // the words' own pool do it; this wide one, a third of the screen deep, sank the
                 // picture's subject in murk: h9 asked for the dim kept to the block of words)
-                val os = com.lumera.app.os.NeonOs.active
-                val deep = if (os) 0.5f * (1f - shade) else 0.6f - 0.1f * shade
+                // (round 61: over the home picture too one even side, from top to foot)
+                if (com.lumera.app.os.NeonOs.active) { nightRight(0.74f * (1f - shade), 0.6f); return@drawBehind }
+                val deep = 0.6f - 0.1f * shade
                 if (deep > 0.01f) drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = deep), Color.Transparent), center = c, radius = r), radius = r, center = c)
-                // Neon Tokyo OS: and under the lines of words lower down, a bright suit or sky there too
-                if (os) {
-                    val c2 = Offset(size.width * 0.82f, size.height * 0.5f)
-                    val r2 = size.width * 0.26f
-                    if (shade < 0.99f) drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.4f * (1f - shade)), Color.Transparent), center = c2, radius = r2), radius = r2, center = c2)
-                    // and one long soft pool right behind the block of words itself, wider than it is
-                    // tall, so the title never stands on the brightest light of the home picture
-                    // (round 45: Shawshank's title over the sun-shaft, m-01)
-                    // (round 46: it began too far right, the title's first word still on haze
-                    // of grey 118-144: now from about x 0.27 of the screen, deeper, and flatter)
-                    // (h9: fitted to the block of words, x 680-1206 and y 110-310 of 1280 x 720, and
-                    // deepest under them, so the picture round it keeps its light)
-                    val c5 = Offset(size.width * 0.74f, size.height * 0.29f)
-                    val r5 = size.height * 0.24f
-                    withTransform({ scale(1.75f, 1f, pivot = c5) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.4f), 0.6f to Color.Black.copy(alpha = 0.28f), 1f to Color.Transparent, center = c5, radius = r5), radius = r5, center = c5)
-                    }
-                }
             }
         )
         // Title, where you are, and how far: over the sky on the right, just above the tabs
@@ -361,15 +324,8 @@ internal fun TopShelf(
                     else (tabsTop - (if (shown.background.isNullOrBlank()) 196.dp else 132.dp)).coerceAtLeast(84.dp)),
                 verticalAlignment = Alignment.Bottom
             ) {
-            // (Neon Tokyo OS, round 47: the title's first word still stood on haze, m-02: a pool
-            // shaped to the block of words, as deep under its first letter as under its last;
-            // round 48: it read as a grey slab: it runs off the right edge and fades over 150 dp)
-            // (with no art of the film's own behind them the words stand on Home's sea: the pool
-            // takes the sea's colour in the hour's look; round 50 read navy over a dusk sea as grey)
-            val seaShade = remember(shown.background, (System.currentTimeMillis() / 600_000L)) {
-                if (com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank()) com.lumera.app.launcher.glass.DeepBlueTide.midColour() else null
-            }
-            Column(Modifier.widthIn(max = 560.dp).then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.46f }, padStart = 150.dp, padEnd = 90.dp, padY = 44.dp, colour = poolShade(shelfTints[shown.background.orEmpty()] ?: seaShade)) else Modifier), horizontalAlignment = Alignment.End) {
+            // (Neon Tokyo OS: they stand on the frame's own dark side, all of them inside it)
+            Column(Modifier.widthIn(max = if (com.lumera.app.os.NeonOs.active) ShelfWords else 560.dp), horizontalAlignment = Alignment.End) {
                 // Neon Tokyo OS: with the poster beside the words, its title is already there
                 val posterBeside = com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()
                 // Neon Tokyo OS: the title's own logo carries the shelf, so it stands a size larger
@@ -391,9 +347,7 @@ internal fun TopShelf(
                         var trail by remember(shown.id) { mutableStateOf(0f) }
                         // (Neon Tokyo OS: its ink's width to its height, once it has come, for its size)
                         var inkRatio by remember(shown.id) { mutableStateOf(0f) }
-                        // (Neon Tokyo OS: a tighter pool of the same shade right under the logo:
-                        // round 51 read Interstellar's light letters washed out on the nebula)
-                        Box(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.42f }, padStart = 36.dp, padEnd = 20.dp, padY = 16.dp, colour = poolShade(shelfTints[shown.background.orEmpty()] ?: seaShade)) else Modifier) {
+                        Box {
                         AsyncImage(
                             // Neon Tokyo OS: read in software so its ink can be looked at (its own
                             // cache key, or the hardware copy read ahead for the shelf comes back)
@@ -420,7 +374,7 @@ internal fun TopShelf(
                             // than by the box it fits: h6 read the films' logos twice the size of
                             // one another, a wide one filling 420 dp and a tall one a quarter of it)
                             modifier = ((if (com.lumera.app.os.NeonOs.active) LogoRules.size(inkRatio) else null)?.let { (w, h) -> Modifier.size((w / (1f - trail)).dp, h.dp) } ?: Modifier
-                                .heightIn(max = if (com.lumera.app.os.NeonOs.active) LogoUnderButtons else logoH).widthIn(max = (if (com.lumera.app.os.NeonOs.active) 420.dp else 340.dp) / (1f - trail)))
+                                .heightIn(max = if (com.lumera.app.os.NeonOs.active) LogoUnderButtons else logoH).widthIn(max = 340.dp / (1f - trail)))
                                 .graphicsLayer { translationX = size.width * trail }
                         )
                         }
@@ -701,7 +655,7 @@ private fun shelfSoft(context: android.content.Context, url: String): ImageReque
 
 /** A picture's light and colours without its shapes: down to 24 x 14, then up again in steps. */
 private object SoftArt : coil.transform.Transformation {
-    override val cacheKey = "shelf-soft-v1"
+    override val cacheKey = "shelf-soft-v2"
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
         var w = 24
         var h = 14
@@ -717,17 +671,39 @@ private object SoftArt : coil.transform.Transformation {
             w *= 2; h *= 2
             b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
         }
-        shelfShades[b] = shade
+        shelfShades[b] = shade to ShelfAim.step(busy(input))
         return b
+    }
+
+    /** How much there is to see in each of 32 upright strips of the picture's upper half: its edges and its strong colour. */
+    private fun busy(input: android.graphics.Bitmap): FloatArray {
+        val s = android.graphics.Bitmap.createScaledBitmap(input, 64, 36, true)
+        val hsv = FloatArray(3)
+        val light = Array(36) { FloatArray(64) }
+        val strong = Array(36) { FloatArray(64) }
+        for (y in 0 until 36) for (x in 0 until 64) {
+            android.graphics.Color.colorToHSV(s.getPixel(x, y), hsv)
+            light[y][x] = hsv[2]
+            strong[y][x] = hsv[1] * hsv[2]
+        }
+        val out = FloatArray(32)
+        for (y in 2 until 24) for (x in 1 until 63) {
+            val edge = kotlin.math.abs(light[y][x + 1] - light[y][x - 1]) + kotlin.math.abs(light[y + 1][x] - light[y - 1][x])
+            out[x / 2] += edge * edge * 4f + strong[y][x] * 0.12f
+        }
+        return out
     }
 }
 
-/** [SoftArt]'s colour where the words stand, by the picture it made. */
-private val shelfShades: MutableMap<android.graphics.Bitmap, Color> =
+/** [SoftArt]'s colour where the words stand, and the picture's step aside ([ShelfAim]), by the picture it made. */
+private val shelfShades: MutableMap<android.graphics.Bitmap, Pair<Color, Float>> =
     java.util.Collections.synchronizedMap(java.util.WeakHashMap())
 
 /** The same colour by backdrop link, once its soft copy is drawn: the words' pool takes its shade. */
 private val shelfTints = androidx.compose.runtime.mutableStateMapOf<String, Color>()
+
+/** How far each backdrop stands to the left, by its link. */
+private val shelfAims = androidx.compose.runtime.mutableStateMapOf<String, Float>()
 
 /** A title with no logo (or one still coming), set in type. */
 @Composable
@@ -753,7 +729,7 @@ private fun ShelfTitle(name: String, video: Boolean) {
             // (a video's title is a sentence: two lines, the second cut at a word)
             maxLines = if (video && sub == null) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = if (video && com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 440.dp) else Modifier
+            modifier = if (video && com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = ShelfWords) else Modifier
         )
         if (sub != null) BasicText(
             sub,
@@ -803,13 +779,16 @@ private fun shelfLogo(context: android.content.Context, logo: String): ImageRequ
 /** Neon Tokyo OS: the tallest a Top Shelf logo stands, so its top stays below the round buttons. */
 private val LogoUnderButtons = 64.dp
 
+/** Neon Tokyo OS: the widest the shelf's words run, so they stay on the picture's dark side. */
+private val ShelfWords = 372.dp
+
 /** The height of the shelf's one quiet line ("Blender · 6 min left" and its bar). */
 private val ShelfLeftRow = 20.dp
 
 /** Neon Tokyo OS: where the Top Shelf's block and its Play line stand over the tabs. */
 internal object ShelfFoot {
     /** The Play line's top, this far over the tabs' own. */
-    val RISE = 16.dp
+    val RISE = 12.dp
 
     /** The room a logo or a title set in type stands at the foot of. */
     val LOGO = 104.dp
@@ -849,7 +828,7 @@ internal object LogoRules {
     const val AREA = 10_500f
     const val MAX_H = 64f
     const val MIN_H = 34f
-    const val MAX_W = 420f
+    const val MAX_W = 340f
 
     /** Width and height of a logo whose ink is [ratio] times as wide as it is tall; null while not known. */
     fun size(ratio: Float): Pair<Float, Float>? {

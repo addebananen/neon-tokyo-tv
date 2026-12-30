@@ -237,7 +237,7 @@ private val Line = Color.White.copy(alpha = 0.24f)
 
 /** Where the track is now, ticking on twice a second while it plays (drawn from a state, never recomposing the page). */
 @Composable
-private fun rememberPosition(track: Track): androidx.compose.runtime.LongState {
+internal fun rememberPosition(track: Track): androidx.compose.runtime.LongState {
     val pos = remember(track) { mutableLongStateOf(track.positionNow()) }
     LaunchedEffect(track) {
         while (true) {
@@ -618,7 +618,7 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             ) { AppMark(track, Modifier.size(22.dp), plate = false) }
         })
         Spacer(Modifier.height(6.dp))
-        val out = model.connected?.name ?: model.wired?.let { if (it.inUse == com.lumera.app.launcher.WiredOutput.Hdmi) "Soundbar" else null } ?: "TV speakers"
+        val out = model.soundAsked ?: model.connected?.name ?: model.wired?.let { if (it.inUse == com.lumera.app.launcher.WiredOutput.Hdmi) "Soundbar" else null } ?: "TV speakers"
         NowRow(soundGlyph(model), "Sound output", out, focus == NowRules.Key.Sound, pane, chevron = true)
         Spacer(Modifier.height(6.dp))
     }
@@ -776,6 +776,8 @@ private fun NowRow(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(50))
             .pane { lit }
+            // (only the plate grows, the words keep their place: round 61)
+            .graphicsLayer { scaleX = 1f / scale; scaleY = 1f / scale }
             .padding(start = 8.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -912,7 +914,7 @@ private fun SolidMark(mark: Mark, ink: () -> Color, modifier: Modifier) {
 }
 
 /** The cover's strongest colour, lifted to glow; null for a grey cover. */
-private fun vividOf(art: Bitmap): Color? {
+internal fun vividOf(art: Bitmap): Color? {
     // The colour the cover is mostly, not its single brightest dot (critic h2: a sunset's thin cyan
     // grid lines won over its sky): the middle of the cover, each colour by how much of it there is
     val small = runCatching { Bitmap.createScaledBitmap(art, 20, 20, true) }.getOrNull() ?: return null

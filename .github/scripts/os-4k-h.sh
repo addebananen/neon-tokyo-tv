@@ -200,6 +200,19 @@ adb logcat -d -s ControlCenter:I | grep "notices cleared\|notices restored" | ta
 grep -q "notices cleared" "$h_log" || fail "notifications: Clear all did not clear them"
 grep -q "notices restored" "$h_log" || fail "notifications: Undo did not bring back what Clear all took"
 
+# A picked output answers on the page itself: the tick and "Connecting..." at the press, then it is
+# there (the stand-ins take 6 s, so the shot catches them on their way); the front page's large tile says it too
+h_open control:audio
+hkey DPAD_DOWN DPAD_CENTER
+h_shot cc-sound-connecting
+sleep 9
+h_shot cc-sound-connected
+hkey BACK; sleep 3
+h_shot cc-sound-tile
+hoff
+adb logcat -d -s ControlCenter:I | grep "sound: " | tail -n 2 >> "$h_log"
+grep -q "sound: bt:.* done" "$h_log" || fail "Sound output: OK on a pair of headphones did not move the sound there"
+
 adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 key BACK; sleep 4
 

@@ -3,6 +3,8 @@ package com.lumera.app.launcher
 import android.app.ActivityOptions
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -1002,6 +1004,66 @@ private fun StandIn(art: ImageBitmap, icon: ImageBitmap?, size: Modifier, corner
     }
 }
 
+/**
+ * Neon Tokyo OS: the street an app with no picture stands in: a row of dark houses with a few lit
+ * windows along the card's foot, the app's sign over it (round 61: such a card was one letter on
+ * teal). Each app has its own street, the same every time.
+ */
+internal object NightStreet {
+    class House(val x: Float, val w: Float, val h: Float, val rows: Int, val cols: Int, val lit: Set<Int>)
+
+    /** The houses of [name]'s street, left to right across the card's whole width (0 to 1, heights too). */
+    fun of(name: String): List<House> {
+        val dice = java.util.Random(name.hashCode().toLong() * 31 + 7)
+        val houses = mutableListOf<House>()
+        var x = 0f
+        while (x < 1f) {
+            val w = 0.06f + dice.nextFloat() * 0.06f
+            // (lower in the middle, where the sign hangs)
+            val middle = 1f - 2f * kotlin.math.abs((x + w / 2f) - 0.5f)
+            val h = 0.17f + dice.nextFloat() * 0.2f - 0.07f * middle
+            val cols = if (w > 0.09f) 3 else 2
+            val rows = (h * 16f).toInt().coerceAtLeast(2)
+            val lit = (0 until rows * cols).filter { dice.nextFloat() < 0.3f }.toSet()
+            houses += House(x, w, h, rows, cols, lit)
+            x += w + 0.004f
+        }
+        return houses
+    }
+
+    /** A sign's colour for an app that brings none. */
+    fun sign(name: String): Color = SIGNS[Math.floorMod(name.lowercase().hashCode(), SIGNS.size)]
+
+    private val SIGNS = listOf(Color(0xFF7B5CFF), Color(0xFFFF5FA2), Color(0xFF3C8BFF), Color(0xFFFF8A4C), Color(0xFF27C3E8), Color(0xFFB65CFF))
+}
+
+private fun Modifier.nightStreet(tone: Color, name: String): Modifier = drawWithCache {
+    val houses = NightStreet.of(name)
+    val wall = lerp(tone, Color(0xFF040914), 0.86f)
+    val far = lerp(tone, Color(0xFF040914), 0.74f)
+    val lamp = lerp(tone, Color(0xFFFFE2B0), 0.62f)
+    val gap = size.height * 0.018f
+    onDrawBehind {
+        // The street behind it, a shade lighter and half a house along
+        houses.forEach { b ->
+            val h = size.height * (b.h * 0.8f + 0.12f)
+            drawRect(far.copy(alpha = 0.55f), Offset(size.width * (b.x - 0.035f), size.height - h), Size(size.width * b.w * 0.8f, h))
+        }
+        houses.forEach { b ->
+            val w = size.width * b.w
+            val h = size.height * b.h
+            val left = size.width * b.x
+            val top = size.height - h
+            drawRect(wall, Offset(left, top), Size(w, h))
+            val cw = (w - gap * (b.cols + 1)) / b.cols
+            val rh = (h - gap) / b.rows
+            b.lit.forEach { i ->
+                drawRect(lamp.copy(alpha = 0.42f), Offset(left + gap + (i % b.cols) * (cw + gap), top + gap + (i / b.cols) * rh), Size(cw, rh * 0.42f))
+            }
+        }
+    }
+}
+
 /** The night a stand-in card is lit by: [tone] darkened toward the deep blue, pooled brightest in the middle. */
 private fun Modifier.toneNight(tone: Color): Modifier {
     val night = Color(0xFF040914)
@@ -1027,11 +1089,13 @@ private fun Modifier.toneNight(tone: Color): Modifier {
 @Composable
 private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false, shrink: () -> Float = { 0f }, extra: ExtraApp? = null) {
     val look = LocalHomeLook.current
-    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else look.accent
+    // (an app with no colour of its own to take: one of the city's signs, always the same for it)
+    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else mark?.let { NightStreet.sign(it) } ?: look.accent
     Box(
         Modifier
             .fillMaxSize()
-            .toneNight(tone),
+            .toneNight(tone)
+            .nightStreet(tone, mark ?: extra?.key ?: if (ownYouTube) "YouTube" else "app"),
         contentAlignment = Alignment.Center
     ) {
         if (icon != null) {
@@ -1064,12 +1128,14 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean =
                     .size(ICON_FACE)
                     .graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k }
                     .clip(RoundedCornerShape(ICON_FACE * 0.22f))
-                    .background(Color.White.copy(alpha = 0.10f)),
+                    .background(Color(0xFF040914).copy(alpha = 0.5f))
+                    // (a sign's tube round it, in the app's colour, and its light)
+                    .border(2.dp, lerp(tone, Color.White, 0.45f), RoundedCornerShape(ICON_FACE * 0.22f)),
                 contentAlignment = Alignment.Center
             ) {
                 BasicText(
                     mark.take(1).uppercase(),
-                    style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 56.sp, color = Color.White.copy(alpha = 0.85f))
+                    style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 56.sp, color = Color.White, shadow = androidx.compose.ui.graphics.Shadow(tone, blurRadius = 34f))
                 )
             }
         }
