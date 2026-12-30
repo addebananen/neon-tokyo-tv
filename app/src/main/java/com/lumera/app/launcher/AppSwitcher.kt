@@ -754,7 +754,9 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
     // (gone at once as it comes forward, for it is drawn over the others from that frame on)
     // (whether it lies under the card in front, or is on its way to be that card: h11 saw the one
     // coming forward still in the shadow of a card no longer over it, its right side near black)
-    val covered by animateFloatAsState(if (tucked) 1f else 0f, if (tucked) tween(160) else androidx.compose.animation.core.snap(), label = "cardCovered")
+    // (read straight from [tucked]: a snap still drew one frame of the old shadow, 4k-178)
+    val sinking by animateFloatAsState(if (tucked) 1f else 0f, if (tucked) tween(160) else androidx.compose.animation.core.snap(), label = "cardCovered")
+    val covered = if (tucked) sinking else 0f
     val edge = look.accent2
     val top = lerp(look.tileTop, Color.Black, 0.35f)
     val bottom = lerp(look.tileBottom, Color.Black, 0.55f)
