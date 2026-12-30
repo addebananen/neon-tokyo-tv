@@ -93,6 +93,10 @@ for p in WRITE_SECURE_SETTINGS; do adb shell pm grant "$PKG" android.permission.
 home; sleep 20
 resolved=$(sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1)
 [ "${resolved%%/*}" = "$PKG" ] || { fail "Home is $resolved, not Neon Home"; exit 1; }
+# Home's picture kept with the version: root given (the page asks), then Home left alone
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel "settings:versions" > /dev/null 2>&1; sleep 8
+for _ in 1 2 3; do adb shell input keyevent BACK; sleep 2; done
+until_log OsVersions "home's picture kept" 0 150 || { fail "Home's picture was not kept"; adb exec-out screencap -p > "$OUT/00-no-picture.png"; }
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1; sleep 25
 DB=/data/user/0/$PKG/databases/lumera_db
 sh_ "ls $DB" | grep -q "lumera_db$" || { fail "the film app made no database"; exit 1; }
@@ -101,6 +105,10 @@ SQL() { sh_ "sqlite3 $DB \"$1\""; }
 adb shell am force-stop "$PKG"
 SQL "INSERT INTO watch_history (id, title, position, duration, lastWatched, type, watched, scrobbled, profileId) VALUES ('tt-before', 'Tokyo Nights', 1200000, 5400000, 1767000000000, 'movie', 0, 0, 1)" | tee -a "$log"
 [ "$(SQL "SELECT count(*) FROM watch_history WHERE id = 'tt-before'")" = 1 ] || fail "the test's film could not be written in the history"
+
+# (as the app writes it down before an update)
+P=/data/user/0/$PKG/shared_prefs/neon_os_versions.xml
+sh_ "o=\$(stat -c %u:%g $P); sed -i 's#</map>#<long name=\"updating\" value=\"$OLD\" /></map>#' $P; chown \$o $P; restorecon $P; tail -c 120 $P" | tee -a "$log"
 
 # 1. The update, as the app does it: this version kept, the update on trial
 say "== 1. an update"
@@ -127,13 +135,20 @@ page() { # the page open with version $1 in focus
 }
 adb logcat -c 2>/dev/null
 # (Android brings Home back itself after the update; asked for within the second, it reads as Home pressed twice)
-sleep 10; home; sleep 15
+sleep 10; home; sleep 5
+# (the overlay the box says things on, for the words as a version has been gone back to)
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"; adb shell settings put secure accessibility_enabled 1
+sleep 10
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings > /dev/null 2>&1; sleep 6
+shot 00-settings-after-an-update
+for _ in 1 2; do adb shell input keyevent BACK; sleep 2; done
 page "$OLD"
 shot 01-earlier-versions
 adb logcat -d -s OsVersions:* NeonRoot:* | tail -n 8 | tee -a "$log"
 adb logcat -d -s OsSettings:I | grep -q "in focus version:$OLD" || fail "the version before isn't in focus on its page"
 key DPAD_CENTER 4
 shot 02-how-to-go-back
+[ -n "$(sh_ ls "/data/user/0/$PKG/files/versions-home/$OLD.webp" | grep -v "No such")" ] || fail "the older version's picture is not there for the list"
 n0=$(count OsVersions "back to")
 key DPAD_CENTER 0.4
 shot 03-going-back

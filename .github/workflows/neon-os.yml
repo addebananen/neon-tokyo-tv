@@ -551,6 +551,12 @@ jobs:
         with:
           name: neon-tokyo-os-magisk
           path: rel
+      # (Home as this version draws it, for the list of earlier ones on a box that never had it)
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: os-4k-v
+          path: shots
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -566,13 +572,15 @@ jobs:
             echo "Neon Tokyo OS $VERSION_NAME"
             echo
             # what it brought: the commits' own words since the version before it
-            git log --no-merges --format='- %s' ${before:+"$before..HEAD"} -n 12 | sed 's/ *\[\(os\|tv\)-ci[^]]*\]//g'
+            git log --no-merges --format='- %s' ${before:+"$before..HEAD"} -n 12 -- app/src/main app/src/os | sed 's/ *\[\(os\|tv\)-ci[^]]*\]//g'
             echo
             echo "SHA-256: $(sha256sum "$APK" | cut -d' ' -f1)"
             echo "Commit $GITHUB_SHA"
           } > notes.md
           cat notes.md
-          gh release create "$V" "$APK" "rel/neon-tokyo-os-magisk-$VERSION_NAME.zip" --repo "$GITHUB_REPOSITORY" \
+          HOME_PIC=""
+          if [ -s shots/v-07-older-than-the-module.png ] && convert shots/v-07-older-than-the-module.png -resize 960x -quality 84 rel/neon-home.jpg; then HOME_PIC=rel/neon-home.jpg; fi
+          gh release create "$V" "$APK" ${HOME_PIC:+"$HOME_PIC"} "rel/neon-tokyo-os-magisk-$VERSION_NAME.zip" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Neon Tokyo OS $VERSION_NAME" --notes-file notes.md --prerelease --latest=false
 
   # The OS app in the SK3's 4K UI on an emulator: screenshots to the os-4k-screens branch.

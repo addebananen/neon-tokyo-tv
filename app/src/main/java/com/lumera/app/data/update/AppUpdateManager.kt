@@ -176,7 +176,10 @@ class AppUpdateManager @Inject constructor(
             }
             _state.value = UpdateState.ReadyToInstall(apkFile)
             // (the box: this version and its data kept first, so there is a way back from the new one)
-            com.lumera.app.os.OsVersions.beforeUpdate(context)
+            com.lumera.app.os.OsVersions.beforeUpdate(context)?.let { why ->
+                _state.value = UpdateState.ReadyToInstall(apkFile, waits = true, why = why)
+                return
+            }
             installApk(apkFile)
         } catch (e: Exception) {
             // (half an update is of no use, and it is well over a hundred megabytes)
@@ -199,7 +202,11 @@ class AppUpdateManager @Inject constructor(
         _state.value = UpdateState.ReadyToInstall(file)
         download = scope.launch {
             try {
-                com.lumera.app.os.OsVersions.beforeUpdate(context)
+                // (no room to keep this version is asked about once: the button pressed again goes on)
+                com.lumera.app.os.OsVersions.beforeUpdate(context, anyway = kept.why != null && kept.why != RECORDING)?.let { why ->
+                    _state.value = UpdateState.ReadyToInstall(file, waits = true, why = why)
+                    return@launch
+                }
                 installApk(file)
             } catch (e: Exception) {
                 runCatching { updateDir().deleteRecursively() }
@@ -209,7 +216,7 @@ class AppUpdateManager @Inject constructor(
     }
 
     /** A film, a channel, a video, a game or another app is on the screen. */
-    private fun watching(): Boolean {
+    internal fun watching(): Boolean {
         val video = com.lumera.app.youtube.YtPlayback.state.value.let { it.video != null && !it.songMode }
         val service = com.lumera.app.overlay.NeonOverlayService
         return coversSomething(

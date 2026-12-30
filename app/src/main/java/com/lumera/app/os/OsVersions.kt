@@ -47,7 +47,7 @@ object OsVersions {
     data class Version(
         val code: Long,
         val name: String,
-        /** When it was published, or last used on this box. */
+        /** When it was published, or, for one never published, last used on this box. */
         val at: Long,
         /** What it brought, for a published one. */
         val brought: String? = null,
@@ -56,7 +56,11 @@ object OsVersions {
         val settings: Boolean = false,
         val module: Boolean = false,
         val apk: Asset? = null,
-        val zip: Asset? = null
+        val zip: Asset? = null,
+        /** When this box last left it; 0 for one it hasn't been on. */
+        val used: Long = 0L,
+        /** Home as it looks on it, for a published one. */
+        val picture: Asset? = null
     ) {
         val short: String get() = name.substringAfterLast('-')
     }
@@ -76,8 +80,11 @@ object OsVersions {
         private set
     var looking by mutableStateOf(false)
         private set
-    /** Why the list isn't whole: no root, or no answer from GitHub. */
-    var short by mutableStateOf<String?>(null)
+    /** Magisk hasn't let Neon Tokyo OS have root: nothing can be gone back to until it does. */
+    var noRoot by mutableStateOf(false)
+        private set
+    /** GitHub didn't answer: only the versions kept on the box can be gone to. */
+    var offline by mutableStateOf(false)
         private set
 
     /** What GitHub said last, and when: the page asks it again after five minutes. */
@@ -87,6 +94,8 @@ object OsVersions {
     @Volatile private var system = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val busy = Any()
+    @Volatile private var stop = false
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     // ---- the list
 
@@ -96,7 +105,7 @@ object OsVersions {
         looking = true
         if (going is Going.No) going = null
         val app = context.applicationContext
-        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = prefs(app)
         // (the list as it was last seen, at once; the box and GitHub are asked behind it)
         if (list.isEmpty()) list = runCatching { Gson().fromJson(prefs.getString("list", null), Array<Version>::class.java).orEmpty().toList() }.getOrDefault(emptyList())
             .let { seen -> val mine = codeNow(app); seen.filter { it.code != mine } }
@@ -105,17 +114,15 @@ object OsVersions {
                 now = codeNow(app)
                 RootShell.askAgain()
                 val rooted = ready(app)
-                val kept = if (rooted) readKept(RootShell.run("sh $SCRIPT list", 10_000).orEmpty()) else emptyList()
-                if (last.isEmpty()) last = list.filter { it.apk != null || it.zip != null }.map { it.copy(kept = false, settings = false, module = false) }
-                list = merge(kept, last, now)
+                noRoot = !rooted
+                val left = prefs.getLong("left", 0L)
+                val kept = if (rooted) readKept(RootShell.run("sh $SCRIPT list; sh $SCRIPT pictures ${RootShell.quote(pictures(app).path)}", 10_000).orEmpty()) else emptyList()
+                if (last.isEmpty()) last = list.filter { it.apk != null || it.zip != null }.map { it.copy(kept = false, settings = false, module = false, used = 0L) }
+                list = merge(kept, last, now, left)
                 val fresh = asked != 0L && android.os.SystemClock.elapsedRealtime() - asked < 5 * 60_000L
                 val published = if (fresh) Result.success(last) else runCatching { published() }.onSuccess { last = it; asked = android.os.SystemClock.elapsedRealtime() }
-                list = merge(kept, published.getOrDefault(last), now)
-                short = when {
-                    !rooted -> "Neon Tokyo OS needs root to go back: allow it in Magisk, under Superuser"
-                    published.isFailure -> "GitHub didn\u2019t answer. The versions kept on the box are here all the same"
-                    else -> null
-                }
+                list = merge(kept, published.getOrDefault(last), now, left)
+                offline = published.isFailure
                 prefs.edit().putString("list", Gson().toJson(list.take(40))).apply()
                 Log.i(TAG, "list: ${kept.size} kept, ${published.getOrNull()?.size ?: "no"} published, root $rooted")
             } finally {
@@ -133,15 +140,37 @@ object OsVersions {
     internal fun kept(text: String): List<Version> = text.lineSequence().mapNotNull { line ->
         val p = line.trim().split('|')
         if (p.size < 6 || p[0] != "kept") return@mapNotNull null
-        Version(p[1].toLongOrNull() ?: return@mapNotNull null, p[2], (p[3].toLongOrNull() ?: 0L) * 1000L, kept = true, settings = p[4] == "1", module = p[5] == "1")
+        Version(p[1].toLongOrNull() ?: return@mapNotNull null, p[2], (p[3].toLongOrNull() ?: 0L) * 1000L, kept = true, settings = p[4] == "1", module = p[5] == "1", used = (p[3].toLongOrNull() ?: 0L) * 1000L)
     }.toList()
 
-    /** What is on the box and what is published as one list, newest first, without the one in use. */
-    internal fun merge(kept: List<Version>, published: List<Version>, now: Long): List<Version> {
+    /**
+     * What is on the box and what is published as one list, newest first, without the one in use.
+     * One newer than it is there when the box has it or has [left] it: a new one is Updates' to offer.
+     */
+    internal fun merge(kept: List<Version>, published: List<Version>, now: Long, left: Long = 0L): List<Version> {
         val here = kept.associateBy { it.code }
-        val out = published.map { p -> here[p.code]?.let { k -> p.copy(kept = true, settings = k.settings, module = k.module) } ?: p } +
+        val out = published.map { p -> here[p.code]?.let { k -> p.copy(kept = true, settings = k.settings, module = k.module, used = k.used) } ?: p } +
             kept.filter { k -> published.none { it.code == k.code } }
-        return out.filter { it.code != now }.distinctBy { it.code }.sortedByDescending { it.code }
+        return out.filter { it.code != now && (it.code < now || it.kept || it.code <= left) }.distinctBy { it.code }.sortedByDescending { it.code }
+    }
+
+    /** The version in use, as the list says the others. */
+    fun current(context: Context): Version = remember ?: runCatching {
+        val i = context.packageManager.getPackageInfo(context.packageName, 0)
+        Version(androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(i), i.versionName ?: BuildConfig.VERSION_NAME, 0L).also { remember = it }
+    }.getOrElse { Version(0L, BuildConfig.VERSION_NAME, 0L) }
+    @Volatile private var remember: Version? = null
+
+    /** A day as it is said: "Today, 11:32", "Yesterday, 21:10", "Tue 29 Dec, 21:10". */
+    internal fun day(at: Long, now: Long = System.currentTimeMillis()): String {
+        fun f(p: String, t: Long) = SimpleDateFormat(p, Locale.ENGLISH).format(Date(t))
+        val clock = f("HH:mm", at)
+        return when {
+            f("yyyyMMdd", at) == f("yyyyMMdd", now) -> "Today, $clock"
+            f("yyyyMMdd", at) == f("yyyyMMdd", now - 24 * 3_600_000L) -> "Yesterday, $clock"
+            now - at > 300L * 24 * 3_600_000L -> f("d MMM yyyy", at)
+            else -> "${f("EEE d MMM", at)}, $clock"
+        }
     }
 
     /** The version code of a version's name: the build's number and a nought (nt.913 is 9130). */
@@ -163,12 +192,13 @@ object OsVersions {
         val name = tag.removePrefix("os-v")
         fun asset(f: Release.File?): Asset? = f?.url?.takeIf { trusted(it) }?.let { Asset(it, f.size, f.digest?.removePrefix("sha256:")?.takeIf { d -> d.length == 64 }) }
         val apk = asset(r.assets?.firstOrNull { it.name?.startsWith("neon-tokyo-os") == true && it.name.endsWith(".apk") })
+        val home = asset(r.assets?.firstOrNull { it.name?.startsWith("neon-home") == true })
         val zip = asset(r.assets?.firstOrNull { it.name?.startsWith("neon-tokyo-os-magisk") == true && it.name.endsWith(".zip") })
         if (apk == null && zip == null) return@mapNotNull null
         val at = runCatching {
             SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ENGLISH).apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(r.at.orEmpty())?.time
         }.getOrNull() ?: 0L
-        Version(codeOf(name) ?: return@mapNotNull null, name, at, brought(r.body), apk = apk, zip = zip)
+        Version(codeOf(name) ?: return@mapNotNull null, name, at, brought(r.body), apk = apk, zip = zip, picture = home)
     }
 
     /** A release's notes as a line for the page: its first points, without the checksum. */
@@ -206,20 +236,34 @@ object OsVersions {
         synchronized(busy) {
             if (going is Going.Fetching || going is Going.Readying) return
             if (com.lumera.app.livetv.LiveRecordings.busy()) { going = Going.No(v.code, "A recording is under way. Go back when it is done"); return }
+            stop = false
             going = Going.Readying(v.code)
         }
         Log.i(TAG, "back to ${v.name} (${v.code}), as then $asThen")
         scope.launch {
-            val no = runCatching { change(app, v, asThen) }.getOrElse { Log.w(TAG, "not gone back", it); it.message ?: "It didn\u2019t go through" }
-            if (no != null) {
-                runCatching { OsHandover.dir(app.filesDir).deleteRecursively() }
-                Log.w(TAG, "no: $no")
-                going = Going.No(v.code, no)
+            val no = try { change(app, v, asThen) } catch (e: No) { e.message } catch (e: Exception) {
+                Log.w(TAG, "not gone back", e)
+                "It didn\u2019t go through, and nothing has changed. Try again"
             }
+            runCatching { OsHandover.dir(app.filesDir).deleteRecursively() }
+            Log.w(TAG, "no: $no")
+            going = no?.let { Going.No(v.code, it) }
         }
     }
 
-    /** Null when the box is on its way (this process ends within seconds), or why not. */
+    /** Stops fetching a version; nothing has been changed until it is here whole. */
+    fun stop() { stop = true }
+
+    /** Whether going to [v] restarts the whole box (it is older than the module, whose own copy goes back too). */
+    fun restarts(v: Version): Boolean = system != 0L && v.code < system
+
+    /** A reason in the owner's words. */
+    private class No(why: String) : Exception(why)
+
+    /**
+     * Doesn't come back when the box goes (this process ends with it). Gives why it didn't, or null
+     * when there is nothing to say: the owner stopped it, or it waits for a better moment.
+     */
     private fun change(app: Context, v: Version, asThen: Boolean): String? {
         RootShell.askAgain()
         if (!ready(app)) return "Neon Tokyo OS needs root for this: allow it in Magisk, under Superuser"
@@ -230,6 +274,16 @@ object OsVersions {
             val asset = if (whole) v.zip else v.apk ?: v.zip
             if (asset == null) return "This version can\u2019t be put on this box any more"
             fetch(app, v, asset, if (asset == v.zip) "zip" else "apk")?.let { return it }
+            if (stop) return null
+            // (a film or a game begun while it was fetched is not ended by it)
+            if (com.lumera.app.livetv.LiveRecordings.busy() || runCatching { com.lumera.app.launcher.homeUpdates(app).watching() }.getOrDefault(false)) {
+                Log.i(TAG, "fetched, kept until the owner asks again: something is on")
+                OsNotices.add(app, Glyph.Restart, "${v.short} is ready", "Go to it from Settings, System, Earlier versions when it suits you", key = "version")
+                going = null
+                looking = false
+                look(app)
+                return null
+            }
         }
         going = Going.Readying(v.code)
         leave(app)
@@ -241,6 +295,16 @@ object OsVersions {
             val copy = File(app.cacheDir, "versions-db")
             copyDatabase(app, copy)
             try { OsDowngrade.write(copy, schema, File(hand, "lumera_db")) } finally { copy.delete() }
+        } else if (schema != null && schema.version > LUMERA_DB_VERSION) {
+            // (forward to one that knew more: what only it knows is in the database it left behind.
+            // Should that not go together, the version takes this one's up by itself, as in an update)
+            val copy = File(app.cacheDir, "versions-db")
+            runCatching {
+                RootShell.run("sh $SCRIPT db ${v.code} ${RootShell.quote(hand.path)}") ?: return@runCatching
+                copyDatabase(app, copy)
+                OsDowngrade.bringUp(File(hand, "lumera_db"), copy, schema)
+            }.onFailure { Log.w(TAG, "its own database left out: ${it.message}"); File(hand, "lumera_db").delete() }
+            copy.delete()
         }
         if (asThen && v.settings) {
             val to = File(hand, "prefs")
@@ -249,9 +313,19 @@ object OsVersions {
             to.listFiles()?.forEach { if (it.name.removeSuffix(".xml") !in OsBackup.FILES) it.delete() }
         }
         OsHandover.seal(files, now.takeIf { it > 0 } ?: codeNow(app), v.code)
+        val note = File(files, "version-note").apply { delete() }
         // On its own from here: putting the version on ends this process and its root shell
         RootShell.run("setsid sh $SCRIPT go ${v.code} > /dev/null 2>&1 < /dev/null &") ?: return "The box didn\u2019t take the version"
-        return null
+        // (still here after that: Android, or Magisk, wouldn't have it)
+        val from = android.os.SystemClock.elapsedRealtime()
+        while (android.os.SystemClock.elapsedRealtime() - from < 4 * 60_000L) {
+            Thread.sleep(500L)
+            if (Note.read(runCatching { note.readText() }.getOrNull())?.why == "failed") {
+                note.delete()
+                return "The box wouldn\u2019t take ${v.short}. Nothing has changed"
+            }
+        }
+        return "The box didn\u2019t answer. Restart it, then try again"
     }
 
     private fun fetch(app: Context, v: Version, asset: Asset, end: String): String? {
@@ -275,6 +349,7 @@ object OsVersions {
                     while (true) {
                         val n = input.read(buffer)
                         if (n < 0) break
+                        if (stop) return null
                         out.write(buffer, 0, n); digest.update(buffer, 0, n); got += n
                         if (got - told > total / 100) { told = got; going = Going.Fetching(v.code, (got.toFloat() / total).coerceIn(0f, 1f)) }
                     }
@@ -287,7 +362,8 @@ object OsVersions {
             RootShell.run("sh $SCRIPT put ${v.code} ${RootShell.quote(v.name)} ${RootShell.quote(file.path)}", 120_000) ?: return "The box couldn\u2019t keep the version"
             return null
         } catch (e: java.io.IOException) {
-            return "The download stopped: ${e.message}"
+            Log.w(TAG, "the download stopped", e)
+            return "The internet went away while it was fetched. Nothing has changed, try again"
         } finally {
             dir.deleteRecursively()
         }
@@ -297,16 +373,23 @@ object OsVersions {
 
     /**
      * An update is about to be put on: this version and the box's data are kept first, and the
-     * update stands on trial, so the box comes back here by itself if it can't start.
+     * update stands on trial, so the box comes back here by itself if it can't start. Gives what to
+     * ask the owner first when the box has no room for that, unless they know ([anyway]).
      */
-    fun beforeUpdate(context: Context) {
-        if (!NeonOs.box) return
+    fun beforeUpdate(context: Context, anyway: Boolean = false): String? {
+        if (!NeonOs.box) return null
         runCatching {
-            if (!ready(context)) return
+            if (!ready(context)) return null
+            val lacks = lacks()
+            if (lacks > 0) return if (anyway) null else "The box lacks $lacks MB to keep this version, so there would be no way back to it. Make room first, or press Install now to go on without one."
             leave(context)
+            prefs(context).edit().putLong("updating", codeNow(context)).apply()
             RootShell.run("sh $SCRIPT trial; setsid sh $SCRIPT watch > /dev/null 2>&1 < /dev/null &")
         }.onFailure { Log.w(TAG, "the update has no way back: ${it.message}") }
+        return null
     }
+
+    private fun lacks(): Long = RootShell.run("sh $SCRIPT lacks")?.trim()?.toLongOrNull() ?: 0L
 
     /** The update was turned down, or Android wouldn't have it. */
     fun stayed() {
@@ -321,13 +404,70 @@ object OsVersions {
         if (!NeonOs.box) return
         val app = context.applicationContext
         now = codeNow(app)
+        updated(app)
         arrived(app)
         if (keeping) return
         keeping = true
         Thread.sleep(75_000L)
         if (RootShell.granted && ready(app)) RootShell.run("sh $SCRIPT keep", 120_000)
+        // Home's picture with it, so the list shows what each version looked like: taken when Home
+        // stands clear, and again twice a day, as Home is changed
+        while (true) Thread.sleep(if (RootShell.granted && homeClear && picture(app)) 12 * 3_600_000L else 60_000L)
     }
     @Volatile private var keeping = false
+
+    /** Home is on the screen with nothing over it (Home says so). */
+    @Volatile var homeClear = false
+
+    private fun pictures(c: Context) = File(c.filesDir, "versions-home")
+
+    private fun picture(app: Context): Boolean = runCatching {
+        val shot = File(app.cacheDir, "home-now.png")
+        val small = File(app.cacheDir, "home-now.webp")
+        try {
+            RootShell.run("sh $SCRIPT snap ${RootShell.quote(shot.path)}", 20_000) ?: return false
+            // (something came over it meanwhile)
+            if (!homeClear) return false
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(shot.path, o)
+            o.inJustDecodeBounds = false
+            o.inSampleSize = (o.outWidth / 960).coerceAtLeast(1)
+            val b = android.graphics.BitmapFactory.decodeFile(shot.path, o) ?: return false
+            @Suppress("DEPRECATION") val webp = android.graphics.Bitmap.CompressFormat.WEBP
+            small.outputStream().use { b.compress(webp, 84, it) }
+            b.recycle()
+            RootShell.run("sh $SCRIPT picture ${RootShell.quote(small.path)}") ?: return false
+            pictures(app).mkdirs()
+            small.copyTo(File(pictures(app), "${codeNow(app)}.webp"), overwrite = true)
+            Log.i(TAG, "home's picture kept")
+            true
+        } finally { shot.delete(); small.delete() }
+    }.getOrDefault(false)
+
+    /** Home as it looked on [v], or null. Reads files, and GitHub once for one only published. */
+    fun pictureOf(context: Context, v: Version): android.graphics.Bitmap? = runCatching {
+        val dir = pictures(context)
+        val own = File(dir, "${v.code}.webp")
+        val theirs = File(dir, "${v.code}.jpg")
+        if (!own.exists() && !theirs.exists() && v.picture != null) {
+            dir.mkdirs()
+            val part = File(dir, "${v.code}.part")
+            http.newCall(Request.Builder().url(v.picture.url).build()).execute().use { r -> if (r.isSuccessful) r.body?.byteStream()?.use { i -> part.outputStream().use { i.copyTo(it) } } }
+            part.renameTo(theirs)
+        }
+        android.graphics.BitmapFactory.decodeFile((if (own.exists()) own else theirs).path)
+    }.getOrNull()
+
+    /** When the box took on the update it is on, for a day after; 0 otherwise. The way back stands first in Settings then. */
+    fun updatedAt(context: Context): Long =
+        if (!NeonOs.box) 0L else prefs(context).getLong("updated", 0L).takeIf { System.currentTimeMillis() - it in 0..24 * 3_600_000L } ?: 0L
+
+    private fun updated(app: Context) {
+        val p = prefs(app)
+        val from = p.getLong("updating", 0L)
+        if (from == 0L || now == from) return
+        p.edit().remove("updating").putLong("updated", if (now > from) System.currentTimeMillis() else 0L).apply()
+    }
 
     /** version.sh's note for the version that starts next: "back 9130 9100". */
     internal class Note(val why: String, val from: Long, val to: Long) {
@@ -342,15 +482,19 @@ object OsVersions {
         val file = File(app.filesDir, "version-note")
         val n = Note.read(runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()) ?: return
         file.delete()
+        prefs(app).edit().remove("updated").apply()
         Log.i(TAG, "arrived: ${n.why} ${n.from} -> ${n.to} on $now")
         if (n.why == "failed" || now != n.to) {
             OsNotices.add(app, Glyph.Update, "Still on ${nameOf(now)}", "The box couldn\u2019t go to ${nameOf(n.to)}. Nothing has changed", key = "version")
             return
         }
         // (the version left isn't offered again at every start, only what comes after it)
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("left", maxOf(n.from, n.to)).apply()
-        val (title, words) = if (n.why == "auto") "Back on ${nameOf(n.to)} by itself" to "${nameOf(n.from)} didn\u2019t start as it should. Everything is as it was"
-        else "Back on ${nameOf(n.to)}" to "Your profiles, history and settings came along"
+        prefs(app).edit().putLong("left", maxOf(n.from, n.to)).apply()
+        val (title, words) = when {
+            n.why == "auto" -> "Back on ${nameOf(n.to)} by itself" to "${nameOf(n.from)} didn\u2019t start as it should. Everything is as it was before it"
+            OsHandover.tookSettings -> "Back on ${nameOf(n.to)}" to "Home and settings are as they were then. Your profiles and history came along"
+            else -> "${if (n.to > n.from) "Now" else "Back"} on ${nameOf(n.to)}" to "Your profiles, history and settings came along"
+        }
         OsNotices.add(app, Glyph.Restart, title, words, key = "version")
         // (said on the screen too, once Home is up and the overlay it is drawn on is there)
         Thread.sleep(4_000L)
@@ -359,7 +503,7 @@ object OsVersions {
 
     /** [name] was tried and left: it stays in the list, and is not put forward by itself. */
     fun wasLeft(context: Context, name: String): Boolean =
-        NeonOs.box && (codeOf(name) ?: Long.MAX_VALUE) <= context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("left", 0L)
+        NeonOs.box && (codeOf(name) ?: Long.MAX_VALUE) <= prefs(context).getLong("left", 0L)
 
     /** version.sh is in its place, as this version has it. Asks for root where it hasn't been. */
     private fun ready(context: Context): Boolean {
@@ -372,9 +516,10 @@ object OsVersions {
 
     /** The version in use, its settings and a whole copy of its database kept. */
     private fun leave(context: Context) {
+        lacks().takeIf { it > 0 }?.let { throw No("The box lacks $it MB to keep this version first, so nothing was changed. Make room and try again") }
         val dir = File(context.filesDir, "leaving").apply { deleteRecursively(); mkdirs() }
         runCatching { copyDatabase(context, File(dir, "lumera_db")) }.onFailure { Log.w(TAG, "no copy of the database: ${it.message}") }
-        RootShell.run("sh $SCRIPT leave", 120_000) ?: throw IllegalStateException("This version couldn\u2019t be kept first, so nothing was changed")
+        RootShell.run("sh $SCRIPT leave", 120_000) ?: throw No("This version couldn\u2019t be kept first, so nothing was changed")
     }
 
     /** The database in use written whole to [out], the last seconds' changes with it. */

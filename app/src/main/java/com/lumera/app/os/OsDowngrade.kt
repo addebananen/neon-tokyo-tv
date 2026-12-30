@@ -76,6 +76,43 @@ internal object OsDowngrade {
         check(NewerDatabase.userVersion(out) == schema.version) { "the database could not be written for the older version" }
     }
 
+    /**
+     * Forward again to a version whose database had more in it than this one's: the database it left
+     * behind ("main", in [schema]'s form) brought up to date with the one in use ("now"), so what
+     * only that version knows is there still. [has] is now's tables and columns, [keys] main's
+     * tables and the columns their rows are told apart by.
+     */
+    fun regain(schema: DbSchema.Db, has: Map<String, Set<String>>, keys: Map<String, List<String>>): List<String> = buildList {
+        for (t in schema.entities.orEmpty()) {
+            val now = has[t.tableName] ?: continue
+            val key = keys[t.tableName].orEmpty().takeIf { it.isNotEmpty() && now.containsAll(it) } ?: continue
+            val name = q(t.tableName)
+            // (what was removed since stays removed)
+            add("DELETE FROM main.$name WHERE NOT EXISTS (SELECT 1 FROM now.$name AS n WHERE ${key.joinToString(" AND ") { "n.${q(it)} = main.$name.${q(it)}" }})")
+            val fields = t.fields.orEmpty()
+            val used = fields.filter { it.columnName in now || (it.notNull && it.defaultValue == null) }
+            val from = used.joinToString { f -> if (f.columnName !in now) blank(f) else if (f.notNull) "ifnull(${q(f.columnName)}, ${f.defaultValue ?: blank(f)})" else q(f.columnName) }
+            val both = used.filter { it.columnName in now && it.columnName !in key }
+            add("INSERT INTO main.$name (${used.joinToString { q(it.columnName) }}) SELECT $from FROM now.$name WHERE true ON CONFLICT (${key.joinToString { q(it) }}) DO " +
+                if (both.isEmpty()) "NOTHING" else "UPDATE SET ${both.joinToString { "${q(it.columnName)} = excluded.${q(it.columnName)}" }}")
+        }
+    }
+
+    /** [regain] done: [then], the database the newer version left, brought up to date with [now] (a whole copy). */
+    fun bringUp(then: File, now: File, schema: DbSchema.Db) {
+        check(NewerDatabase.userVersion(then) == schema.version) { "the newer version's database is not in its own form" }
+        SQLiteDatabase.openDatabase(then.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("ATTACH DATABASE ? AS now", arrayOf(now.path))
+            fun columns(of: String, table: String) = db.rawQuery("PRAGMA $of.table_info(${q(table)})", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(1) to c.getInt(5)) } }
+            val tables = schema.entities.orEmpty().map { it.tableName }
+            val has = tables.associateWith { t -> columns("now", t).map { it.first }.toSet() }.filterValues { it.isNotEmpty() }
+            val keys = tables.associateWith { t -> columns("main", t).filter { it.second > 0 }.sortedBy { it.second }.map { it.first } }
+            db.beginTransaction()
+            try { for (sql in regain(schema, has, keys)) db.execSQL(sql); db.setTransactionSuccessful() } finally { db.endTransaction() }
+            db.execSQL("DETACH DATABASE now")
+        }
+    }
+
     private const val TABLE = "\${TABLE_NAME}"
     private const val VIEW = "\${VIEW_NAME}"
 }
@@ -91,6 +128,10 @@ internal object OsHandover {
     private const val STALE_MS = 10 * 60_000L
 
     fun dir(files: File) = File(files, DIR)
+
+    /** This start took on settings from an earlier time (said as the box arrives). */
+    @Volatile var tookSettings = false
+        private set
 
     /** Lays an empty hand-over for version [to] and gives its folder; it counts once [seal]ed. */
     fun begin(files: File): File = dir(files).also { it.deleteRecursively(); it.mkdirs() }
@@ -123,8 +164,11 @@ internal object OsHandover {
         val did = mutableListOf<String>()
         val db = File(dir, "lumera_db")
         if (db.length() > 0L) {
+            val parts = listOf("", "-wal", "-shm", "-journal")
+            // (an old copy, taken without the app's help: the newer database waits for the app to be new again)
+            if (File(dir, "aside").exists()) for (part in parts) { File(database.path + ".newer" + part).delete(); File(database.path + part).renameTo(File(database.path + ".newer" + part)) }
             // (a newer database put aside earlier would come back over everything since, once the app is new again)
-            for (end in listOf("", ".newer", ".between")) for (part in listOf("", "-wal", "-shm", "-journal")) File(database.path + end + part).delete()
+            else for (end in listOf("", ".newer", ".between")) for (part in parts) File(database.path + end + part).delete()
             database.parentFile?.mkdirs()
             if (db.renameTo(database)) did += "database ${NewerDatabase.userVersion(database)}"
         }
@@ -132,6 +176,7 @@ internal object OsHandover {
             prefs.mkdirs()
             for (f in list) { File(prefs, f.name + ".bak").delete(); f.renameTo(File(prefs, f.name)) }
             did += "${list.size} settings files"
+            tookSettings = true
         }
         dir.deleteRecursively()
         return did.joinToString().ifEmpty { "nothing" }

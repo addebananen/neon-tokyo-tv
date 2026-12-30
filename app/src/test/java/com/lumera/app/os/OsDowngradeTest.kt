@@ -65,6 +65,48 @@ class OsDowngradeTest {
     }
 
     @Test
+    fun `forward again, what only the newer version knows is there still`() {
+        val then = File(folder.root, "then.db")
+        val now = File(folder.root, "now.db")
+        val newer = older.replace("\"version\":45", "\"version\":46")
+        open(then).use { it.run(
+            "CREATE TABLE profiles (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, mood TEXT NOT NULL, rows INTEGER NOT NULL, note TEXT)",
+            "INSERT INTO profiles VALUES (3, 'Adrian', 'calm', 5, 'x'), (4, 'Removed since', 'gone', 1, NULL)",
+            "CREATE TABLE watch_history (id TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(id))", "INSERT INTO watch_history VALUES ('tt1', 10)",
+            "CREATE TABLE gone_since (id INTEGER NOT NULL, PRIMARY KEY(id))", "INSERT INTO gone_since VALUES (77)", "PRAGMA user_version = 46"
+        ) }
+        open(now).use { it.run(
+            "CREATE TABLE profiles (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, rows INTEGER NOT NULL, note TEXT)",
+            "INSERT INTO profiles VALUES (3, 'Adrian S', 9, NULL), (5, 'New since', 2, 'hi')",
+            "CREATE TABLE watch_history (id TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(id))", "INSERT INTO watch_history VALUES ('tt1', 900), ('tt2', 1)", "PRAGMA user_version = 45"
+        ) }
+        open(then).use { c ->
+            c.run("ATTACH DATABASE '${now.path}' AS now")
+            fun info(of: String, t: String) = c.ask("PRAGMA $of.table_info(`$t`)").map { it.split('|') }
+            val tables = listOf("profiles", "watch_history", "gone_since")
+            val has = tables.associateWith { t -> info("now", t).map { it[1] }.toSet() }.filterValues { it.isNotEmpty() }
+            val keys = tables.associateWith { t -> info("main", t).filter { it[5] != "0" }.map { it[1] } }
+            c.run(*OsDowngrade.regain(DbSchema.read(newer)!!.database!!, has, keys).toTypedArray())
+            // (the mood only the newer one knows kept, the rest as it is now; one removed stays removed)
+            assertEquals(listOf("3|Adrian S|calm|9|null", "5|New since||2|hi"), c.ask("SELECT id, name, mood, rows, note FROM profiles ORDER BY id"))
+            assertEquals(listOf("tt1|900", "tt2|1"), c.ask("SELECT * FROM watch_history ORDER BY id"))
+            assertEquals(listOf("77"), c.ask("SELECT id FROM gone_since"))
+        }
+    }
+
+    @Test
+    fun `an old copy taken puts the newer database aside for later`() {
+        laid()
+        File(OsHandover.dir(files), "aside").writeText("")
+        assertEquals("database 45, 1 settings files", OsHandover.take(files, db, prefs, 9100))
+        assertEquals(2, db.readBytes()[150].toInt())
+        assertEquals(1, File(db.path + ".newer").readBytes()[150].toInt())
+        assertEquals("of the newer one", File(db.path + ".newer-wal").readText())
+        assertEquals("the newer app is back: its database too", NewerDatabase.settle(db, 46))
+        assertEquals(1, db.readBytes()[150].toInt())
+    }
+
+    @Test
     fun `no schema in the older version is no plan, not a crash`() {
         assertNull(DbSchema.read(null))
         assertNull(DbSchema.read(""))

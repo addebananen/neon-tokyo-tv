@@ -40,6 +40,25 @@ class OsVersionsTest {
     }
 
     @Test
+    fun `one newer than the box is there when it was left or is kept, a new one is Updates' to offer`() {
+        val out = listOf(9200L, 9150L, 9140L, 9100L).map { OsVersions.Version(it, "0.2.0-nt.${it / 10}", 1L) }
+        val kept = OsVersions.kept("kept|9150|0.2.0-nt.915|1798000000|1|0")
+        assertEquals(listOf(9150L, 9140L, 9100L), OsVersions.merge(kept, out, 9130, left = 9140).map { it.code })
+        assertEquals(1798000000000L, OsVersions.merge(kept, out, 9130)[0].used)
+        assertEquals(listOf(9150L, 9100L), OsVersions.merge(kept, out, 9130).map { it.code })
+    }
+
+    @Test
+    fun `a day as it is said`() {
+        fun at(s: String) = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").parse(s)!!.time
+        val now = at("2026-12-30 14:00")
+        assertEquals("Today, 11:32", OsVersions.day(at("2026-12-30 11:32"), now))
+        assertEquals("Yesterday, 21:10", OsVersions.day(at("2026-12-29 21:10"), now))
+        assertEquals("Fri 25 Dec, 09:05", OsVersions.day(at("2026-12-25 09:05"), now))
+        assertEquals("3 Jan 2026", OsVersions.day(at("2026-01-03 09:05"), now))
+    }
+
+    @Test
     fun `a version's name and its code`() {
         assertEquals(9130L, OsVersions.codeOf("0.2.0-nt.913"))
         assertEquals("nt.913", OsVersions.nameOf(9130))

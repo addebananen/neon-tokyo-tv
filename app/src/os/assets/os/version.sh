@@ -11,6 +11,7 @@
 #   schema.json  the film app's database as that version knows it (from the APK)
 #   lumera_db    the database as it was when the box last left that version
 #   prefs/       every setting as it was then
+#   home.webp    a small picture of Home as it looked on that version
 #
 # What a version finds of the box's data is laid ready in the app's files/handover, with the
 # version it is for; that version takes it as its process starts (OsHandover). The version being
@@ -77,6 +78,12 @@ nudge() {
   [ -n "$(pidof "$pkg")" ] || home
 }
 room() { df -k /data 2>/dev/null | tail -n 1 | awk '{ print $4 }'; }
+# How many megabytes are missing for the version in use to be kept; 0 when it is kept, or fits
+lacks() {
+  a="$(apk_now)"; [ "$(size "$v/$(code_now)/app.apk")" = "$(size "$a")" ] && { echo 0; return; }
+  need=$(( $(size "$a") / 1024 + 1048576 )); have="$(room)"
+  if [ -n "$have" ] && [ "$have" -lt "$need" ]; then echo $(( (need - have) / 1024 + 1 )); else echo 0; fi
+}
 
 # The app in use kept whole, so there is a way back to it (once per version)
 keep() {
@@ -84,8 +91,8 @@ keep() {
   src="$(apk_now)"; d="$v/$code"
   mkdir -p "$d"
   if [ "$(size "$d/app.apk")" != "$(size "$src")" ]; then
-    need=$(( $(size "$src") / 1024 + 1048576 )); have="$(room)"
-    if [ -n "$have" ] && [ "$have" -lt "$need" ]; then log "no room to keep $code ($have KB left)"; rm -rf "$d"; return 1; fi
+    miss="$(lacks)"
+    if [ "$miss" != 0 ]; then log "no room to keep $code ($miss MB missing)"; rm -rf "$d"; return 1; fi
     cp "$src" "$d/app.apk.part" && mv "$d/app.apk.part" "$d/app.apk" || { rm -rf "$d"; log "$code could not be kept"; return 1; }
     unzip -p "$d/app.apk" assets/db-schema.json > "$d/schema.json" 2>/dev/null || rm -f "$d/schema.json"
     printf 'code=%s\nname=%s\nat=%s\n' "$code" "$(name_now)" "$(date +%s)" > "$d/meta"
@@ -155,7 +162,7 @@ go() {
   # older than the module needs its own module, or the next boot would undo it)
   if [ "$to" -lt "$sys" ] && [ ! -s "$d/module.zip" ]; then log "$to is older than the module ($sys) and has no module of its own"; note "failed $from $to"; return 1; fi
   log "$from -> $to ($why)"
-  if [ "$why" = auto ]; then rm -f "$state/trial"; else echo "$from $to" > "$state/trial"; fi
+  if [ "$why" = auto ]; then rm -f "$state/trial"; else echo "$from $to $(date +%s)" > "$state/trial"; fi
   if [ "$to" -lt "$sys" ]; then
     out="$(magisk --install-module "$d/module.zip" 2>&1)" || { log "module: $(echo "$out" | tail -n 2 | tr '\n' ' ')"; rm -f "$state/trial"; rm -rf "$data/files/handover"; note "failed $from $to"; return 1; }
   fi
@@ -172,7 +179,8 @@ go() {
     home
     return 1
   fi
-  echo "$from" > "$state/last"
+  # (never back to one that was left because it didn't hold)
+  [ "$why" = auto ] || echo "$from" > "$state/last"
   # (it crashed over and over: Android holds a crashing app back until it is asked for again)
   pm enable "$pkg/$pkg.NeonHome" > /dev/null 2>&1
   if [ "$to" -lt "$sys" ]; then
@@ -188,13 +196,23 @@ go() {
 }
 
 # What the version being gone to finds, made without the app (it crashes, or Home can't be
-# reached): the database that version left behind, when the one on the box is a newer kind
+# reached): the database that version left behind, when the one on the box is a newer kind (which is
+# put aside, for when the app is new again). $2 whole: all of it as it was left minutes ago, for a
+# way back that didn't hold
 hand_over() {
   data="$(data_dir)"; h="$data/files/handover"; d="$v/$1"
   rm -rf "$h"
+  if [ "$2" = whole ]; then
+    mkdir -p "$h"
+    [ -s "$d/lumera_db" ] && cp "$d/lumera_db" "$h/lumera_db"
+    [ -d "$d/prefs" ] && cp -r "$d/prefs" "$h/prefs"
+    echo "$1" > "$h/for"; code_now > "$h/from"
+    give "$h"
+    return 0
+  fi
   [ -s "$d/lumera_db" ] || return 0
   [ "$(db_version "$data/databases/lumera_db")" -gt "$(db_version "$d/lumera_db")" ] || return 0
-  mkdir -p "$h" && cp "$d/lumera_db" "$h/lumera_db" && echo "$1" > "$h/for" && code_now > "$h/from"
+  mkdir -p "$h" && cp "$d/lumera_db" "$h/lumera_db" && touch "$h/aside" && echo "$1" > "$h/for" && code_now > "$h/from"
   give "$h"
 }
 
@@ -209,7 +227,7 @@ crashes() {
 # one before by itself. (An update waits here first for the owner's yes in Android's own question)
 watch() {
   [ -f "$state/trial" ] || return 0
-  read -r from to < "$state/trial"
+  read -r from to when < "$state/trial"
   n=0
   while [ "$(code_now)" = "$from" ]; do
     [ -f "$state/trial" ] || return 0
@@ -239,11 +257,12 @@ undo() {
 }
 put_back() {
   [ -f "$state/trial" ] || return 1
-  read -r from to < "$state/trial"
+  read -r from to when < "$state/trial"
   [ "$(code_now)" != "$from" ] && [ -s "$v/$from/app.apk" ] || return 1
   log "$(code_now) keeps crashing: back to $from by itself"
   am force-stop "$pkg" > /dev/null 2>&1
-  hand_over "$from"
+  # (an update changed nothing by itself; a way back may have brought old settings and an old form)
+  if [ "${to:-0}" != 0 ]; then hand_over "$from" whole; else hand_over "$from"; fi
   go "$from" auto
 }
 
@@ -252,15 +271,26 @@ case "$1" in
   put) put "$2" "$3" "$4" ;;
   go) go "$2" ;;
   # An update is about to be put on over this version (Android asks the owner first)
-  trial) code_now > "$state/last"; echo "$(code_now) 0" > "$state/trial" ;;
+  trial) echo "$(code_now) 0 $(date +%s)" > "$state/trial" ;;
   stayed) rm -f "$state/trial" ;;
+  lacks) lacks ;;
+  # The database version $2 left behind, laid in folder $3 for the app
+  db) [ -s "$v/$2/lumera_db" ] && mkdir -p "$3" && cp "$v/$2/lumera_db" "$3/lumera_db" && give "$3" ;;
+  # What is on the screen, as a file of the app's; and that picture, made small, kept with this version
+  snap) screencap -p "$2" && give "$2" ;;
+  picture) [ -f "$v/$(code_now)/meta" ] && cp "$2" "$v/$(code_now)/home.webp" ;;
+  pictures) mkdir -p "$2" && for f in "$v"/*/home.webp; do [ -s "$f" ] && c="${f%/home.webp}" && cp "$f" "$2/${c##*/}.webp"; done; give "$2" ;;
   schema) cat "$v/$2/schema.json" ;;
   # The settings as they were when the box last left version $2, laid in folder $3 for the app
   prefs) mkdir -p "$3" && cp "$v/$2/prefs/"*.xml "$3/" && give "$3" ;;
   # The version used before this one (Magisk's Action button)
   previous)
     last="$(cat "$state/last" 2>/dev/null)"
-    if [ -z "$last" ] || [ "$last" = "$(code_now)" ] || [ ! -s "$v/$last/app.apk" ]; then echo "No earlier version is kept on this box."; exit 1; fi
+    # (none written down, after an update: the one used most recently)
+    if [ -z "$last" ] || [ "$last" = "$(code_now)" ] || [ ! -s "$v/$last/app.apk" ]; then
+      last="$(for m in "$v"/*/meta; do [ -s "${m%/meta}/app.apk" ] && echo "$(sed -n 's/^at=//p' "$m") $(sed -n 's/^code=//p' "$m")"; done | sort -rn | awk -v now="$(code_now)" '$2 != now { print $2; exit }')"
+    fi
+    if [ -z "$last" ]; then echo "No earlier version is kept on this box."; exit 1; fi
     echo "Going back to $(of "$last" name) (from $(name_now)). Half a minute..."
     hand_over "$last"
     ( trap '' HUP; go "$last" > /dev/null 2>&1 & )

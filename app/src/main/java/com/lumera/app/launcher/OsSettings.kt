@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -165,6 +166,8 @@ internal class OsSetRow(
     val tints: Boolean = false,
     /** The title's size against the list's own (a text size's value written at that size). */
     val titleScale: Float = 1f,
+    /** A version of the OS: Home as it looked on it, large on the left. */
+    val version: com.lumera.app.os.OsVersions.Version? = null,
     val act: () -> Unit = {}
 )
 
@@ -220,7 +223,8 @@ private data class Shown(
     val key: String, val glyph: Glyph, val line: String, val face: HomeProfile?,
     val card: Triple<String, String, HomeProfile>? = null, val size: Float? = null, val tint: String? = null,
     // (a row that only says something: no "OK Choose" at the foot beside it)
-    val info: Boolean = false
+    val info: Boolean = false,
+    val version: com.lumera.app.os.OsVersions.Version? = null
 )
 
 private val Night = Color(0xFF050A1A)
@@ -370,6 +374,8 @@ internal fun OsSettingsSheet(
                         size != null && showing != null -> SizeShowcase(size, showing.line)
                         // (a colour filter: colours as it draws them apart)
                         tint != null && showing != null -> TintShowcase(tint, showing.line)
+                        // (a version of the OS: Home as it looked then)
+                        showing?.version != null -> HomeThenShowcase(showing.version, showing.glyph, showing.line)
                         else -> Showcase(
                             showing?.let { it.glyph to it.line } ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Neon Tokyo OS")),
                             face = showing?.face
@@ -457,7 +463,7 @@ internal fun OsSettingsSheet(
                             // A row with values to choose from opens their list
                             if (r.choices == null) r else OsSetRow(
                                 r.key, r.title, r.value, RowKind.Go, r.on, r.glyph, r.note, r.face, r.choices, r.chosen, r.choose,
-                                cards = r.cards, sizes = r.sizes, tints = r.tints
+                                cards = r.cards, sizes = r.sizes, tints = r.tints, version = r.version
                             ) { cameFromRow = null; choosingTitle = r.title; choosing = r.key }
                         }
                         val boxScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
@@ -467,7 +473,7 @@ internal fun OsSettingsSheet(
                             val q = found.lowercase()
                             val hits = OsSetPage.entries.filter { it != OsSetPage.Profile && it != OsSetPage.Versions }.flatMap { pg ->
                                 rowsFor(pg).filter { r ->
-                                    r.kind != RowKind.Info && r.key != "undo" && r.key != FIND &&
+                                    r.kind != RowKind.Info && r.key != "undo" && r.key != "wayback" && r.key != FIND &&
                                         (r.title.lowercase().contains(q) || r.note?.lowercase()?.contains(q) == true || r.value?.lowercase()?.contains(q) == true)
                                 }.map { r ->
                                     // (its own value at the right, as on its page, and the page it is on
@@ -520,7 +526,7 @@ internal fun OsSettingsSheet(
                             // (the main list opens on its first page, past Find and Undo: never one press from undoing)
                             // (and a page on its first row that does something, past rows that only tell:
                             // round 60 found System opening on its version)
-                            else -> rows.indexOfFirst { it.key == cameFromRow }.let { if (it < 0) rows.indexOfFirst { r -> r.key != FIND && r.key != "undo" && r.kind != RowKind.Info }.let { a -> if (a < 0) 0 else a } else it }
+                            else -> rows.indexOfFirst { it.key == cameFromRow }.let { if (it < 0) rows.indexOfFirst { r -> r.key != FIND && r.key != "undo" && r.key != "wayback" && !(page == OsSetPage.Versions && r.glyph == Glyph.Update) && r.kind != RowKind.Info }.let { a -> if (a < 0) rows.indexOfFirst { r -> r.kind != RowKind.Info }.coerceAtLeast(0) else a } else it }
                         }.coerceAtLeast(0)
                         // The picture on the left says the row the focus is going to from the start
                         // (round 32: a gear and "Neon Tokyo OS" stood there until the focus arrived)
@@ -533,7 +539,8 @@ internal fun OsSettingsSheet(
                                     card = chooser?.cards?.takeIf { value.isNotEmpty() }?.let { (tab, who) -> Triple(tab, value, who) },
                                     size = if (chooser?.sizes == true && value.isNotEmpty()) OsAccess.textScales.firstOrNull { it.second == value }?.first else null,
                                     tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() },
-                                    info = r.kind == RowKind.Info
+                                    info = r.kind == RowKind.Info,
+                                    version = r.version ?: chooser?.version
                                 )
                             }
                             SideEffect { shownRows = said; shownFirst = target }
@@ -751,6 +758,10 @@ private fun rowsOf(
                 // it left on a row OK did nothing on)
                 runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
             }
+        }) + listOfNotNull(remember(tick) { com.lumera.app.os.OsVersions.updatedAt(context) }.takeIf { it > 0L }?.let { at ->
+            // (the day after an update, the way back from it stands first: no hunting for it when something is wrong)
+            OsSetRow("wayback", "Not happy with the update?", "Go back", glyph = Glyph.Restart,
+                note = "The box was updated ${com.lumera.app.os.OsVersions.day(at).replaceFirstChar { it.lowercase() }}. The version before it is kept, one press away") { open(OsSetPage.Versions) }
         }) + OsSetPage.entries.filter { it.parent == null && (com.lumera.app.os.NeonOs.box || it !in OsSetPage.boxOnly) }.map { p ->
             val value = when (p) {
                 OsSetPage.General -> Locale.getDefault().getDisplayLanguage(Locale.ENGLISH)
@@ -1224,42 +1235,85 @@ private fun rowsOf(
 }
 
 /**
- * Settings › System › Earlier versions: the version in use, then every one before it, newest first,
- * with when it came and whether it is on the box. OK on one asks how to go back; while the box is
- * on its way the row says where that stands.
+ * Settings › System › Earlier versions: the version in use, every one before it under it, newest
+ * first, by the day the box was last on it, with Home as it looked then on the left; one newer than
+ * this, left before, stands above. OK on one asks how to go to it; while the box is on its way the
+ * row says where that stands.
  */
 @Composable
 private fun versionRows(context: Context): List<OsSetRow> {
     val v = com.lumera.app.os.OsVersions
     LaunchedEffect(Unit) { v.look(context) }
     val going = v.going
-    val here = OsSetRow("versions:now", BuildConfig.VERSION_NAME.substringAfterLast('-'), "In use", kind = RowKind.Info, glyph = Glyph.NeonTokyo,
-        note = v.short ?: "The version running on this box")
+    val mine = remember { v.current(context) }
+    val since = remember { v.updatedAt(context) }
+    val here = OsSetRow("versions:now", "This version", mine.short, kind = RowKind.Info, glyph = Glyph.NeonTokyo,
+        note = if (since > 0L) "On the box since ${v.day(since).replaceFirstChar { it.lowercase() }}" else "The version on the box now", version = mine)
+    val before = v.list.firstOrNull { it.code < mine.code && it.kept }.takeIf { v.list.none { n -> n.code > mine.code } }
     val rows = v.list.map { one ->
-        val day = if (one.at > 0L) java.text.SimpleDateFormat("d MMM", Locale.ENGLISH).format(java.util.Date(one.at)) else null
-        val value = when {
-            going is com.lumera.app.os.OsVersions.Going.Fetching && going.code == one.code -> "Fetching ${(going.part * 100).toInt()} %"
-            going is com.lumera.app.os.OsVersions.Going.Readying && going.code == one.code -> "Going back\u2026"
-            going is com.lumera.app.os.OsVersions.Going.No && going.code == one.code -> "Didn\u2019t go back"
-            one.kept -> listOfNotNull(day, "On the box").joinToString(" \u00b7 ")
-            else -> listOfNotNull(day, "${((one.zip.takeIf { one.apk == null } ?: one.apk)?.size ?: 0L) / 1_000_000} MB to fetch").joinToString(" \u00b7 ")
+        val newer = one.code > mine.code
+        val mark = if (newer) Glyph.Update else Glyph.Restart
+        val at = one.used.takeIf { it > 0L } ?: one.at
+        val day = if (at > 0L) v.day(at) else null
+        val title = if (one == before) "Before the last update" else day ?: one.short
+        val size = ((one.zip.takeIf { one.apk == null || v.restarts(one) } ?: one.apk)?.size ?: 0L) / 1_000_000
+        val said = listOfNotNull(if (title == day || title == one.short) null else day, one.short.takeIf { title != it }, if (one.kept) (if (newer) "Newer" else null) else "$size MB").joinToString(" \u00b7 ").ifEmpty { null }
+        val no = (going as? com.lumera.app.os.OsVersions.Going.No)?.takeIf { it.code == one.code }?.why
+        val fetching = (going as? com.lumera.app.os.OsVersions.Going.Fetching)
+        val busy = fetching != null || going is com.lumera.app.os.OsVersions.Going.Readying
+        val how = when {
+            one.kept -> "Kept on the box: under a minute, no internet needed"
+            v.offline -> "No internet now, and this one has to be fetched first"
+            else -> "Fetched from GitHub first, $size MB"
         }
-        val note = (going as? com.lumera.app.os.OsVersions.Going.No)?.takeIf { it.code == one.code }?.why
-            ?: one.brought ?: if (one.kept) "Kept on the box, so going back takes about half a minute" else "Fetched from GitHub first"
-        val busy = going is com.lumera.app.os.OsVersions.Going.Fetching || going is com.lumera.app.os.OsVersions.Going.Readying
-        if (busy) OsSetRow("version:${one.code}", one.short, value, kind = RowKind.Info, glyph = Glyph.Restart, note = "The box starts again by itself when it is ready. Leave it on")
-        else OsSetRow(
-            "version:${one.code}", one.short, value, glyph = Glyph.Restart, note = note,
-            choices = listOfNotNull(
-                SetChoice("now", "Go back to ${one.short}", "Your profiles, history and settings come along. If it doesn\u2019t start, the box returns to this version by itself"),
-                if (one.settings) SetChoice("then", "Go back, with Home as it was then", "The looks, Home and settings as they were ${day?.let { "on $it" } ?: "then"}. Profiles and history come along as they are now") else null
-            ),
-            choose = { how -> v.back(context, one, asThen = how == "then") }
-        )
+        when {
+            fetching?.code == one.code -> OsSetRow("version:${one.code}", title, "Fetching ${(fetching.part * 100).toInt()} %", kind = RowKind.Act, glyph = mark, version = one,
+                note = "The box goes to it by itself once it is here. OK stops it") { v.stop() }
+            (going as? com.lumera.app.os.OsVersions.Going.Readying)?.code == one.code -> OsSetRow("version:${one.code}", title, if (newer) "On its way\u2026" else "Going back\u2026", kind = RowKind.Info, glyph = mark, version = one,
+                note = if (v.restarts(one)) "The box restarts for this one. Leave it on" else "The screen goes dark for a moment, then Home comes back. Leave the box on")
+            busy -> OsSetRow("version:${one.code}", title, said, kind = RowKind.Info, glyph = mark, note = how, version = one)
+            v.noRoot -> OsSetRow("version:${one.code}", title, "Needs root", kind = RowKind.Act, glyph = mark, version = one,
+                note = "Magisk hasn\u2019t let Neon Tokyo OS do this. OK asks it again; or allow it there, under Superuser") { v.look(context) }
+            else -> OsSetRow(
+                "version:${one.code}", title, if (no != null) "Didn\u2019t go through" else said, glyph = mark, note = no ?: one.brought?.let { if (one.kept) it else "$it. $how" } ?: how, version = one,
+                choices = listOfNotNull(
+                    SetChoice("now", "Go ${if (newer) "" else "back "}to ${one.short}", "Your profiles, history and settings come along. If it doesn\u2019t start, the box returns to this version by itself"),
+                    if (one.settings && !newer) SetChoice("then", "Go back, with Home as it was then", "Home and settings as they were ${day?.replaceFirstChar { it.lowercase() } ?: "then"}. Profiles and history come along as they are now") else null
+                ),
+                choose = { how2 -> v.back(context, one, asThen = how2 == "then") }
+            )
+        }
     }
-    if (rows.isNotEmpty()) return listOf(here) + rows
-    return listOf(here, OsSetRow("versions:none", if (v.looking) "Looking for earlier versions\u2026" else "No earlier version yet", null, kind = RowKind.Info, glyph = Glyph.Restart,
-        note = if (v.looking) null else v.short ?: "From the next update on, the version before it is kept here"))
+    if (rows.isNotEmpty()) return rows.filter { it.glyph == Glyph.Update } + here + rows.filter { it.glyph != Glyph.Update }
+    return listOf(here, when {
+        v.looking -> OsSetRow("versions:none", "Looking for earlier versions\u2026", null, kind = RowKind.Info, glyph = Glyph.Restart)
+        v.noRoot -> OsSetRow("versions:none", "Going back needs root", "Ask again", kind = RowKind.Act, glyph = Glyph.Restart,
+            note = "Magisk hasn\u2019t let Neon Tokyo OS do this. OK asks it again; or allow it there, under Superuser") { v.look(context) }
+        else -> OsSetRow("versions:none", "No earlier version yet", null, kind = RowKind.Info, glyph = Glyph.Restart, note = "From the next update on, the version before it is kept here")
+    })
+}
+
+/** Home as it looked on a version of the OS, in [Showcase]'s place; the row's mark where no picture was kept. */
+@Composable
+private fun HomeThenShowcase(v: com.lumera.app.os.OsVersions.Version, mark: Glyph, line: String) {
+    val context = LocalContext.current
+    val look by androidx.compose.runtime.produceState(HomeThen.of[v.code], v.code) {
+        value = HomeThen.of[v.code]
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.OsVersions.pictureOf(context.applicationContext, v)?.asImageBitmap() }?.also { HomeThen.of[v.code] = it }
+    }
+    if (look == null) { Showcase(mark to line); return }
+    CardShowcase(line) {
+        Crossfade(targetState = look, animationSpec = tween(if (OsAccess.still) 160 else 300), label = "HomeThen") { l ->
+            if (l != null) androidx.compose.foundation.Image(l, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** The pictures read so far, so moving down the list shows each at once (a handful, half a megapixel each). */
+private object HomeThen {
+    val of = object : LinkedHashMap<Long, androidx.compose.ui.graphics.ImageBitmap>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, androidx.compose.ui.graphics.ImageBitmap>?) = size > 8
+    }
 }
 
 /** The Phone page's rows only the SK3 box has (its own screen-sharing and YouTube Cast receivers). */

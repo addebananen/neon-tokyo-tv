@@ -108,6 +108,53 @@ expect "the database not swapped on the way forward (the app takes it up itself)
 run action.sh
 expect "and pressed once more: back" [ "$(cat "$ROOT/ver")" = 9100 ]
 
+echo "== 9e2. a way back that doesn't hold: all as it was when it was left"
+versions unheld
+rm -f "$S/trial"; mkdir -p "$D/files/leaving"; db "$D/files/leaving/lumera_db" 46 mine
+V leave
+echo 9100 > "$ROOT/ver"; echo "9130 9100 1" > "$S/trial"
+echo "<map>old look</map>" > "$D/shared_prefs/neon_home.xml"; db "$D/databases/lumera_db" 45 older
+V undo
+expect "on the newer one again" [ "$(cat "$ROOT/ver")" = 9130 ]
+expect "its database, though the box's is the older kind" has "$D/files/handover/lumera_db" "mine"
+expect "its settings" has "$D/files/handover/prefs/neon_home.xml" "new look"
+
+echo "== 9e3. Magisk's button after an update that was turned down, and with nothing written down"
+versions turned
+V trial; V stayed; rm -f "$S/last"
+run action.sh
+expect "the version used most recently" [ "$(cat "$ROOT/ver")" = 9100 ]
+expect "the newer database put aside, not thrown away" [ -f "$D/files/handover/aside" ]
+
+echo "== 9e4. a version put on long after the boot is not the boot guard's"
+versions later
+rm -f "$S/trial"; echo 1 > "$S/boots"
+cat > "$ROOT/bin/logcat" <<'STUB'
+#!/usr/bin/env bash
+[ -f "$S/trial" ] || { echo "9100 9130 5" > "$S/trial"; }
+[ "$2" = crash ] && printf 'Process: com.neontokyo.os, PID: 1\nProcess: com.neontokyo.os, PID: 2\nProcess: com.neontokyo.os, PID: 3\n'
+exit 0
+STUB
+export S; run service.sh
+expect "left to its own watch" [ "$(cat "$ROOT/ver")" = 9130 ]
+expect "and still on trial" [ -f "$S/trial" ]
+
+echo "== 9e5. no room to keep this version"
+versions full
+rm -rf "$S/versions/9130"
+printf '#!/bin/sh\necho "Filesystem 1K-blocks Used Available Use%% Mounted"; echo "x 1 1 524288 1%% /data"\n' > "$ROOT/bin/df"; chmod +x "$ROOT/bin/df"
+V lacks
+expect "how much is missing" [ "$(cat "$ROOT/out-version.txt")" = 513 ]
+V keep
+expect "nothing half kept" [ ! -d "$S/versions/9130" ]
+rm "$ROOT/bin/df"; V lacks
+expect "none missing with room" [ "$(cat "$ROOT/out-version.txt")" = 0 ]
+
+echo "== 9e6. a picture of Home with each version"
+versions picture
+V keep; echo webp > "$ROOT/p.webp"; V picture "$ROOT/p.webp"; V pictures "$ROOT/pics"
+expect "kept with the version in use, laid out for the app by its code" has "$ROOT/pics/9130.webp" webp
+
 echo "== 9f. older than the module: its own module goes on too, and the box restarts"
 versions module
 rm -f "$S/trial"
@@ -135,7 +182,7 @@ expect "one that isn't kept: nothing done" [ "$(cat "$ROOT/ver")" = 9130 ]
 
 echo "== 9h. only the newest few stay"
 versions many
-rm -f "$S/trial"
+rm -f "$S/trial"; echo 9100 > "$S/last"
 for c in 9140 9150 9160 9170 9180; do echo "$c" > "$ROOT/ver"; apk "$ROOT/app.apk" "$c"; V leave; sed -i "s/^at=.*/at=1${c}00000/" "$S/versions/$c/meta"; done
 V prune
 expect "three beside the one in use and the one last left" [ "$(ls "$S/versions" | tr '\n' ' ')" = "9100 9150 9160 9170 9180 " ]
