@@ -56,6 +56,9 @@ object GameDrop {
     private val SMS = Kind("Master System", "Sega - Master System - Mark III")
     private val GG = Kind("Game Gear", "Sega - Game Gear")
     private val S32X = Kind("32X", "Sega - 32X")
+    private val MCD = Kind("Mega-CD", "Sega - Mega-CD - Sega CD")
+    private val SATURN = Kind("Saturn", "Sega - Saturn")
+    private val DC = Kind("Dreamcast", "Sega - Dreamcast")
     private val PS1 = Kind("PlayStation", "Sony - PlayStation")
     private val PSP = Kind("PSP", "Sony - PlayStation Portable")
     private val PCE = Kind("PC Engine", "NEC - PC Engine - TurboGrafx 16")
@@ -70,7 +73,7 @@ object GameDrop {
     val BIOS = Kind(BIOS_FOLDER, "")
 
     /** Every kind, by folder: what the library reads the folders back as. */
-    val KINDS: List<Kind> = listOf(NES, FDS, SNES, N64, GB, GBC, GBA, NDS, VB, GC, WII, MD, SMS, GG, S32X, PS1, PSP, PCE, NGP, A2600, A7800, LYNX, WS, WSC, ARCADE)
+    val KINDS: List<Kind> = listOf(NES, FDS, SNES, N64, GB, GBC, GBA, NDS, VB, GC, WII, MD, SMS, GG, S32X, MCD, SATURN, DC, PS1, PSP, PCE, NGP, A2600, A7800, LYNX, WS, WSC, ARCADE)
 
     fun kindOfFolder(folder: String): Kind? = KINDS.firstOrNull { it.folder.equals(folder, ignoreCase = true) }
 
@@ -82,6 +85,7 @@ object GameDrop {
         "gcm" to GC, "wbfs" to WII,
         "md" to MD, "gen" to MD, "smd" to MD, "sms" to SMS, "gg" to GG, "32x" to S32X,
         "pbp" to PS1, "ccd" to PS1,
+        "gdi" to DC, "cdi" to DC,
         "cso" to PSP,
         "pce" to PCE, "ngp" to NGP, "ngc" to NGP,
         "a26" to A2600, "a78" to A7800, "lnx" to LYNX,
@@ -89,7 +93,10 @@ object GameDrop {
     )
 
     /** Endings that say a disc, a dump or an archive, read further by their first bytes. */
-    private val LOOKED_AT = setOf("iso", "bin", "img", "cue", "chd", "m3u", "zip", "rvz", "wia", "gcz", "ciso", "wad")
+    private val LOOKED_AT = setOf("iso", "bin", "img", "cue", "chd", "m3u", "raw", "zip", "rvz", "wia", "gcz", "ciso", "wad")
+
+    /** The consoles whose games come on discs a file's ending doesn't tell apart (.cue, .chd, .m3u). */
+    private val ON_DISC = setOf(PS1, PSP, MCD, SATURN, DC, PCE)
 
     /** A console's start-up files by name, as RetroArch's cores look for them. */
     private val BIOS_NAMES = Regex(
@@ -129,26 +136,33 @@ object GameDrop {
     /**
      * What [name] is, by its ending, else by [head] (its first 64 KB or so): a zip's first file, a
      * disc's system name, a raw CD sector, a Mega Drive's "SEGA". Null for a file the box can't play.
+     * [console]: the one said for it, by the folder it came in or on the page ("Saturn"): it wins
+     * where the file itself doesn't tell (a .cue, .chd or .m3u is any disc console's, a .bin nearly
+     * anyone's: each was taken for a PlayStation's or a Mega Drive's; function critic 14).
      */
-    fun kindOf(name: String, head: ByteArray? = null): Kind? {
+    fun kindOf(name: String, head: ByteArray? = null, console: String? = null): Kind? {
         val base = name.substringAfterLast('/').substringAfterLast('\\')
         if (BIOS_NAMES.matches(base)) return BIOS
         val ending = base.substringAfterLast('.', "").lowercase()
         BY_ENDING[ending]?.let { return it }
         if (ending !in LOOKED_AT) return null
         val h = head ?: ByteArray(0)
+        val said = ConsoleFolders.folderFor(console)?.let { kindOfFolder(it) }
+        val disc = said?.takeIf { it in ON_DISC }
         return when (ending) {
             "zip" -> {
                 // A zip's first file names what it holds; a zip of chips is an arcade board
                 val inner = zipFirstName(h) ?: return ARCADE
                 val innerEnding = inner.substringAfterLast('.', "").lowercase()
-                BY_ENDING[innerEnding] ?: if (innerEnding in setOf("iso", "bin", "cue", "img")) PS1 else ARCADE
+                BY_ENDING[innerEnding] ?: if (innerEnding in setOf("iso", "bin", "cue", "img")) said ?: PS1 else ARCADE
             }
             "iso" -> when {
                 ascii(h, 0x8008, 8) == "PSP GAME" -> PSP
                 u32be(h, 0x1C) == GC_DISC -> GC
                 u32be(h, 0x18) == WII_DISC -> WII
-                else -> PS1
+                ascii(h, 0, 14) == "SEGADISCSYSTEM" -> MCD
+                ascii(h, 0, 15) == "SEGA SEGASATURN" -> SATURN
+                else -> disc ?: PS1
             }
             // Dolphin's own packed discs say which console in their header: RVZ and WIA after the
             // file's head (1 a GameCube's, 2 a Wii's), GCZ in its second word
@@ -160,21 +174,28 @@ object GameDrop {
             // WADs are not for here)
             "wad" -> if (u32be(h, 0) == 0x20L && ascii(h, 4, 2) in setOf("Is", "ib", "Bk")) WII else null
             "bin" -> when {
-                isRawCdSector(h) -> PS1
+                isRawCdSector(h) -> disc ?: PS1
                 // (a disc's audio track has no data header to tell it by: its name does, so it
                 // stays with its .cue rather than becoming a Mega Drive game of its own; function critic 5)
-                DISC_PART.containsMatchIn(name) -> PS1
+                DISC_PART.containsMatchIn(name) -> disc ?: PS1
+                // (a Dreamcast disc's tracks, as its .gdi names them)
+                GDI_TRACK.matches(base) -> disc ?: DC
+                said != null -> said
                 ascii(h, 0x100, 4) == "SEGA" -> MD
                 // (a cartridge dump with no header said: the Mega Drive's, where .bin is most common)
                 else -> MD
             }
-            "cue", "chd", "img", "m3u" -> PS1
+            "cue", "chd", "img", "m3u" -> disc ?: PS1
+            "raw" -> if (GDI_TRACK.matches(base)) disc ?: DC else disc
             else -> null
         }
     }
 
     /** A disc's track or disc number in its name ("(Track 2)", "(Disc 1)"). */
     private val DISC_PART = Regex("""\((Track|Disc|CD)\s*\d+\)""", RegexOption.IGNORE_CASE)
+
+    /** A Dreamcast disc's track by its name ("track03.bin"). */
+    private val GDI_TRACK = Regex("""track\d+\.(bin|raw|iso)""", RegexOption.IGNORE_CASE)
 
     /** Whether [name] is a disc's code rather than a title ("GALE01.rvz", "RMCP01.wbfs"). */
     fun idName(name: String): Boolean = Regex("^[A-Z0-9]{4,6}$").matches(name.substringBeforeLast('.').trim())
@@ -277,7 +298,7 @@ object GameDrop {
             got += n
         }
         if (got < head.size) { why("The file stopped arriving"); return null }
-        val kind = kindOf(clean, head) ?: if (PackedGames.packed(clean) && PackedGames.isSevenZip(head)) {
+        val kind = kindOf(clean, head, console) ?: if (PackedGames.packed(clean) && PackedGames.isSevenZip(head)) {
             // (a .7z: kept as it is for RetroArch to open, in the console said for it; function critic 8)
             val folder = ConsoleFolders.folderFor(console)
             when {
@@ -288,8 +309,9 @@ object GameDrop {
         } else run { why(NOT_A_GAME); return null }
         val resolver = context.contentResolver
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/$ROOT/${kind.folder}/"
-        // (one of the same name sent again takes the place of the first, and of a part of it kept)
-        forget(context, kind.folder, clean)
+        // (one of the same name sent again takes the place of a part of it kept; the whole one from
+        // before goes first once this is in, [finish]: a phone that left the Wi-Fi half way took
+        // the game with it)
         forgetPart(context, clean)
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, clean)
@@ -401,7 +423,13 @@ object GameDrop {
 
     /** A file in whole: no longer pending, no longer a part, and a disc named by its code called by its title. */
     private fun finish(context: Context, uri: android.net.Uri, clean: String, kind: Kind, total: Long, head: ByteArray, progress: (Long) -> Unit): Kept {
-        context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+        // (one of the same name from before gives it its place now; the name said once more, as
+        // Android may have called this one "Mario (1).sfc" while the first was there)
+        forget(context, kind.folder, clean, but = uri)
+        context.contentResolver.update(uri, ContentValues().apply {
+            put(MediaStore.Downloads.IS_PENDING, 0)
+            put(MediaStore.Downloads.DISPLAY_NAME, clean)
+        }, null, null)
         parts(context).edit().remove(partKey(kind.folder, clean)).apply()
         progress(total)
         val path = "$ROOT_PATH/${kind.folder}/$clean"
@@ -415,13 +443,13 @@ object GameDrop {
         return Kept(clean, kind, path, total, System.currentTimeMillis())
     }
 
-    /** Takes away a game of this name in [folder] that was sent before. */
-    private fun forget(context: Context, folder: String, name: String) {
+    /** Takes away a game of this name in [folder] that was sent before, never [but]. */
+    private fun forget(context: Context, folder: String, name: String, but: android.net.Uri) {
         runCatching {
             context.contentResolver.delete(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ?",
-                arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$folder/", name)
+                "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads._ID} != ?",
+                arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$ROOT/$folder/", name, android.content.ContentUris.parseId(but).toString())
             )
         }
     }
@@ -517,7 +545,7 @@ object GameDrop {
         // "Nintendo/SNES/…"; function critic 4: one level only)
         val out = RootShell.run(
             // (in a subshell: root's shell is kept between calls, and its folder with it)
-            "( cd ${RootShell.quote(dir)} 2>/dev/null && find . -maxdepth 4 -type f 2>/dev/null | head -n 4000 | while IFS= read -r f; do echo \"\$(stat -c '%s %Y' \"\$f\")|\${f#./}\"; done ); echo end",
+            "( cd ${RootShell.quote(dir)} 2>/dev/null && find . -maxdepth 4 -type f -exec stat -c '%s %Y|%n' {} + 2>/dev/null | head -n 4000 ); echo end",
             12_000
         ) ?: return own
         val seen = own.map { it.path }.toSet()
@@ -525,7 +553,7 @@ object GameDrop {
         val found = out.lineSequence().mapNotNull { line ->
             val bar = line.indexOf('|').takeIf { it > 0 } ?: return@mapNotNull null
             val (size, at) = line.substring(0, bar).split(' ').let { it.getOrNull(0)?.toLongOrNull() to it.getOrNull(1)?.toLongOrNull() }
-            val rel = line.substring(bar + 1)
+            val rel = line.substring(bar + 1).removePrefix("./")
             val name = rel.substringAfterLast('/')
             if (name.startsWith(".") || name.endsWith(".neon") || size == null) return@mapNotNull null
             val folders = rel.split('/').dropLast(1)

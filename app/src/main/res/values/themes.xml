@@ -11,10 +11,12 @@
 
     <style name="Theme.Lumera" parent="Base.Theme.Lumera" />
 
-    <!-- The home screen starts on its skyline, so the TV never shows a blank screen at boot -->
+    <!-- The home screen's window: Deep Blue's night, never a blank (white) screen at boot -->
     <style name="Theme.NeonHome" parent="Theme.Lumera">
-        <!-- The skyline, under a cover that is see-through in the TV app and night in Neon Tokyo OS -->
-        <item name="android:windowBackground">@drawable/nt_home_window</item>
+        <!-- The cover's colour alone: since both editions wear the OS look the cover is opaque, and
+             the skyline that lay under it (a 1920x1080 picture, 7.9 MB held for good, drawn under
+             every frame of Home and covered at once) was never seen: the speed critic, round 12 -->
+        <item name="android:windowBackground">@color/nt_home_cover</item>
         <item name="android:windowDisablePreview">@bool/nt_home_no_preview</item>
     </style>
 

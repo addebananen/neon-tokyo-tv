@@ -374,6 +374,9 @@ fun TopNavItem(
     val accentColor = MaterialTheme.colorScheme.primary
     val glass = com.lumera.app.ui.theme.isGlass
 
+    // (Neon Tokyo OS: a tab rested on is read before OK)
+    if (isFocused && com.lumera.app.os.NeonOs.active) LaunchedEffect(destination) { kotlinx.coroutines.delay(250); com.lumera.app.OsTabAhead.rested?.invoke(destination) }
+
     // Like NavDrawer: when bar is active, show indicator on focus; when inactive, show on selected
     val showIndicator = if (isTopNavActive) isFocused else isSelected
 

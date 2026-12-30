@@ -182,6 +182,17 @@ class SwitcherRulesTest {
         assertEquals(true, SwitcherRules.plays("com.spotify.tv.android", "com.spotify.tv.android", null, own))
         assertEquals(false, SwitcherRules.plays("com.spotify.tv.android", own, null, own))
         assertEquals("Paused \u00b7 Dune", SwitcherRules.nowLine(false, "Dune"))
+        assertEquals("Dune", SwitcherRules.nowLine(true, "Dune", os = true))
+    }
+
+    @Test
+    fun `a long title is cut at a word's end`() {
+        val t = "Tokyo after midnight: a walk through Shinjuku in the rain"
+        assertEquals("Tokyo after midnight: a walk", SwitcherRules.cutAt(t, 32))
+        // (at a word's end already, or no space near enough: by the letter)
+        assertEquals("Tokyo after", SwitcherRules.cutAt(t, 11))
+        assertEquals("Tokyo after midnight", SwitcherRules.cutAt(t, 22))
+        assertEquals("Supercalifragilistic", SwitcherRules.cutAt("Supercalifragilisticexpialidocious", 20))
     }
 
     @Test

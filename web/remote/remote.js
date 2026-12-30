@@ -13,6 +13,7 @@
   const TVS = 'nt.remote.tvs';
   const RECENT = 'nt.remote.recent';
   const WHERE = 'nt.remote.where';
+  const APPS = 'nt.remote.apps';
   const PORT = 8765;
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -362,7 +363,7 @@
         <div class="pages">
           <section class="page" data-page="remote">
             <div id="banner"></div>
-            <button class="room-note" id="room-note" hidden>${svg('popcorn')}<span class="words"><b>What should we watch?</b> is open</span><b class="pill">Join</b></button>
+            <button class="room-note" id="room-note" hidden>${svg('popcorn')}<span class="words"><b>What should we watch?</b></span><b class="pill">Join</b></button>
             <div class="np" id="np" hidden>
               <div class="np-words"><b id="np-title"></b><small id="np-sub"></small></div>
               <div class="np-line"><i id="np-at"></i></div>
@@ -465,7 +466,54 @@
         if (r?.result === 'service') serviceHint();
         return r;
       };
-      const press = (k) => send('key', { key: k }).then(outcome);
+      const press = (k) => {
+        const g = isOs() ? guessKey(k) : null;
+        return send('key', { key: k }).then((r) => { if (g && r?.result !== 'ok') g.no(); return outcome(r); });
+      };
+
+      // ---------- The answer on the press (Neon Tokyo OS) ----------
+      // A press shows what it does at once: the volume's bar steps, the song stops, the app opened
+      // is the one on the TV. The TV's own word ends the guess: the same, and nothing moves; a
+      // "no", or nothing like it in time, and the page goes back to what the TV last said.
+      let told = {};                 // the last state the TV sent
+      const guesses = new Map();     // by name: { patch, same, timer }
+      const missed = {};             // guesses in a row the TV never came to (a soundbar's own volume)
+      const guess = (name, patch, same, ms = 1800) => {
+        if (missed[name] > 1) return null;
+        clearTimeout(guesses.get(name)?.timer);
+        const g = { patch, same };
+        const drop = () => { if (guesses.get(name) !== g) return false; clearTimeout(g.timer); guesses.delete(name); paint(seen()); return true; };
+        g.timer = setTimeout(() => { if (drop()) missed[name] = (missed[name] || 0) + 1; }, ms);
+        g.no = drop;
+        guesses.set(name, g);
+        paint(seen());
+        return g;
+      };
+      const seen = () => { let s = told; guesses.forEach((g) => { s = { ...s, ...g.patch }; }); return s; };
+      const settle = (s) => guesses.forEach((g, name) => {
+        if (!g.same(s)) return;
+        clearTimeout(g.timer); guesses.delete(name); missed[name] = 0;
+      });
+      function guessKey(k) {
+        const now = seen();
+        if (k === 'volup' || k === 'voldown' || k === 'mute') {
+          const v = now.volume;
+          if (!v || !(v.max > 0)) return null;
+          const level = k === 'mute' ? v.level : Math.max(0, Math.min(v.max, v.level + (k === 'volup' ? 1 : -1)));
+          const muted = k === 'mute' ? !v.muted : k === 'volup' ? false : !!v.muted;
+          if (level === v.level && muted === !!v.muted) return null;
+          return guess('volume', { volume: { ...v, level, muted } }, (s) => s.volume && s.volume.level === level && !!s.volume.muted === muted);
+        }
+        const n = now.playing;
+        if (!n?.title) return null;
+        const at = npPos();
+        if (k === 'playpause') return guess('playing', { playing: { ...n, on: !n.on, speed: n.on ? 0 : 1, position: at, got: Date.now() } }, (s) => s.playing?.title !== n.title || !!s.playing.on === !n.on);
+        if ((k === 'back10' || k === 'fwd10') && n.seek && n.duration > 0) {
+          const to = Math.max(0, Math.min(n.duration, at + (k === 'fwd10' ? 10_000 : -10_000)));
+          return guess('playing', { playing: { ...n, position: to, got: Date.now() } }, (s) => s.playing?.title !== n.title || Math.abs(s.playing.position - to) < 4000);
+        }
+        return null;
+      }
 
       function serviceHint() {
         if (warnedService) { toast('Turn on Neon Tokyo overlays on the TV first', true); return; }
@@ -507,9 +555,10 @@
       // ---------- What plays (Neon Tokyo OS): its name, where it is, ±10 s ----------
       let np = null, npAt = 0, npTimer = 0;
       const fmt = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60; return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(sec).padStart(2, '0')}`; };
+      const npPos = () => (np ? Math.min(np.duration || Infinity, np.position + (Date.now() - npAt) * (np.speed || 0)) : 0);
       const npDraw = () => {
         if (!np) return;
-        const pos = Math.min(np.duration || Infinity, np.position + (Date.now() - npAt) * (np.speed || 0));
+        const pos = npPos();
         $('#np-at').style.width = np.duration > 0 ? `${Math.max(0, Math.min(100, (pos / np.duration) * 100))}%` : '0%';
         $('#np-sub').textContent = [np.artist || np.app, np.duration > 0 ? `${fmt(pos)} / ${fmt(np.duration)}` : ''].filter(Boolean).join(' · ');
       };
@@ -517,7 +566,7 @@
         const box = $('#np');
         clearInterval(npTimer);
         if (!p || !p.title) { np = null; box.hidden = true; box.parentElement.classList.remove('with-np'); return; }
-        np = p; npAt = Date.now();
+        np = p; npAt = p.got || Date.now();
         box.hidden = false;
         box.parentElement.classList.add('with-np');
         $('#np-title').textContent = p.title;
@@ -546,8 +595,8 @@
         $('#sn-stop').hidden = !['mirroring', 'music', 'video', 'connecting'].includes(sh.state);
       }
 
-      function show(s) {
-        state = s;
+      // What the page shows of the TV: its name, what is on, the volume, the song, the sharing
+      function paint(s) {
         shareNow(s.share);
         $('#tv-name').textContent = s.name || 'TV';
         $('#now').textContent = s.appLabel ? `On the TV: ${s.appLabel}` : 'Connected';
@@ -557,13 +606,21 @@
           vol.classList.toggle('muted', !!s.volume.muted);
           vol.querySelector('i').style.width = `${Math.round((s.volume.muted ? 0 : s.volume.level / s.volume.max) * 100)}%`;
         }
+        $$apps.mark(s.app);
+        nowPlaying(s.playing);
+      }
+
+      function show(s) {
+        state = s;
+        if (s.playing) s.playing.got = Date.now();
+        told = s;
+        settle(s);
+        paint(seen());
         // (not where the box's bridge steers every app without the overlay service: an OS box)
         if (s.service === false && !s.dpad && !warnedService && sessionStorage.getItem('nt.svc') !== '1') {
           sessionStorage.setItem('nt.svc', '1');
           serviceHint();
         }
-        $$apps.mark(s.app);
-        nowPlaying(s.playing);
         // (a room open on the TV: this phone joins with one tap; it goes with the room)
         const roomNote = $('#room-note');
         if (roomNote) {
@@ -601,9 +658,14 @@
         tabs.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t === b));
         document.querySelectorAll('.page').forEach((p) => p.classList.toggle('away', p.dataset.page !== page));
         placeMark();
+        // (a toast belongs to the page it was said on: Search's reminder followed onto Share, round 57)
+        $('.toast')?.classList.remove('on');
         if (page === 'apps') $$apps.load();
+        if (page === 'share' && hello.invite) inviteCode().then((r) => { if (r?.qr && !$('#invite-qr').firstChild) $('#invite-qr').innerHTML = r.qr; }).catch(() => {});
       });
       requestAnimationFrame(placeMark);
+      // (the apps are there before their tab is first opened)
+      if (isOs()) setTimeout(() => $$apps.load(), 1500);
       addEventListener('resize', placeMark);
 
       // ---------- Buttons ----------
@@ -630,7 +692,8 @@
         haptic(true);
         if (armed) {
           clearTimeout(armed); armed = 0; power.classList.remove('armed');
-          press('sleep').then((r) => { if (r?.result === 'ok') toast('Good night'); });
+          if (isOs()) toast('Good night');
+          press('sleep').then((r) => { if (r?.result === 'ok') { if (!isOs()) toast('Good night'); } else if (isOs() && r?.result && r.result !== 'service') toast('The TV didn’t turn off', true); });
           return;
         }
         power.classList.add('armed');
@@ -676,11 +739,12 @@
           go.classList.toggle('words', !!signIn);
           go.innerHTML = signIn ? (f?.password ? 'Sign in' : 'Next') : svg('send');
           go.setAttribute('aria-label', signIn ? go.textContent : 'Send');
-          this.input.placeholder = f?.hint || (f ? '' : 'Type here, it appears on the TV');
+          this.input.placeholder = f?.hint || (f ? '' : 'Type here to send it to the TV');
           this.input.value = f?.text || '';
           // (Neon Tokyo OS with the bridge up: an app with no text field, Netflix's letter grid,
           // takes the letters as from a keyboard on the box)
           const keysToo = isOs() && state.dpad;
+          $('#kb-note').classList.remove('lit');
           $('#kb-note').textContent = f ? (this.target === 'neon' ? 'Results show on the TV as you type.' : f.password && isOs() ? 'The TV shows dots as you type. Your phone can fill it in.' : 'Letters appear on the TV as you type.') : keysToo ? 'Letters go to the app on the TV, as from a keyboard.' : 'Pick a text field on the TV first, or use Search.';
           this.el.classList.add('on'); scrim.classList.add('on');
           this.open = true;
@@ -688,6 +752,12 @@
           // iOS only opens the keyboard from a tap; an auto-opened sheet waits for one (a sheet
           // that became the next field keeps the keyboard it had)
           if (!auto || (again && focused)) this.input.focus();
+        },
+        /** How to talk into the sheet, on its own line: a toast lay over the remote's keys behind it (round 60). */
+        hint(text) {
+          const note = $('#kb-note');
+          note.innerHTML = `${svg('mic')}<span>${esc(text)}</span>`;
+          note.classList.add('lit');
         },
         update(f, take) {
           if (take && document.activeElement !== this.input) this.input.value = f.text || '';
@@ -768,7 +838,7 @@
         // installed web app on https), so the steps are copy and paste; an iPhone makes a Shortcut
         const android = /android/i.test(navigator.userAgent);
         if (android) share.innerHTML = `
-          <button class="row" id="share-open" aria-expanded="false">${svg('send')}<span>Send from another app</span></button>
+          <button class="row" id="share-open" aria-expanded="false">${svg('apps')}<span>Send from another app</span>${svg('send')}</button>
           <div class="steps" id="share-steps" hidden>
             <ol class="say">
               <li>In YouTube, Spotify, IMDb or Chrome, tap <b>Share › Copy link</b>.</li>
@@ -777,7 +847,7 @@
             ${shareTab ? '' : `<p class="say">In YouTube you can also tap <b>Cast</b> and pick <b>${esc(state.name || 'the TV')}</b>: the phone then becomes the remote for that video.</p>`}
           </div>`;
         else share.innerHTML = `
-          <button class="row" id="share-open" aria-expanded="false">${svg('send')}<span>Send from the share menu</span></button>
+          <button class="row" id="share-open" aria-expanded="false">${svg('apps')}<span>Send from the share menu</span>${svg('send')}</button>
           <div class="steps" id="share-steps" hidden>
             <p class="say">Once, on your iPhone, and then <b>Share › Send to TV</b> works from YouTube, Spotify, IMDb or Safari:</p>
             <ol class="say">
@@ -836,7 +906,9 @@
       if (shareTab) {
         $('#sn-stop').addEventListener('click', async () => {
           haptic(true);
+          const g = guess('share', { share: { ...(state.share || {}), state: 'ready', what: '' } }, (s) => !['mirroring', 'music', 'video', 'connecting'].includes(s.share?.state), 4000);
           const r = await send('share', { stop: true });
+          if (r?.result !== 'ok') g?.no();
           if (r?.result === 'ok') toast(r.how || 'Stopped'); else toast('The TV didn’t stop it', true);
         });
         // (the room, then sending from other apps; Share my screen goes on top as it is made)
@@ -863,14 +935,19 @@
             const box = $('#invite-box');
             box.hidden = !box.hidden;
             $('#invite-open').setAttribute('aria-expanded', String(!box.hidden));
-            if (box.hidden || $('#invite-qr').firstChild) return;
+            if (box.hidden) return;
+            if ($('#invite-qr').firstChild) { box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
             let r = null;
-            try { r = await api('invite'); } catch { r = null; }
+            try { r = await inviteCode(); } catch { r = null; }
             if (r?.qr) { $('#invite-qr').innerHTML = r.qr; box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
             else { box.hidden = true; $('#invite-open').setAttribute('aria-expanded', 'false'); toast('The TV couldn’t make a code', true); }
           });
         }
       }
+
+      // (the code is there before it is asked for: fetched as the Share tab opens)
+      let inviteAsked = null;
+      function inviteCode() { return (inviteAsked ||= api('invite').then((r) => { if (!r?.qr) inviteAsked = null; return r; }, (e) => { inviteAsked = null; throw e; })); }
 
       // Neon Tokyo OS: "Share my screen": the TV gets ready for this phone (an Android phone's
       // receiver opens on it, an iPhone's page comes up) and the phone says what to tap next
@@ -888,12 +965,13 @@
         };
         share.addEventListener('click', async () => {
           haptic(true);
+          shareSays('Getting the TV ready…');
           const r = await send('share', { phone: /android/i.test(navigator.userAgent) ? 'android' : 'iphone', turnOn });
           // (what to tap next under the row itself: a toast over the rows hid them, round 54)
           if (r?.how && r.result === 'ok') { turnOn = false; shareSays(r.how); }
           else if (r?.how && r.result === 'off') { turnOn = true; shareSays(r.how); }
           else if (r?.how) shareSays(r.how);
-          else toast('The TV couldn’t get ready for it', true);
+          else { shareSays('Tap to try again'); toast('The TV couldn’t get ready for it', true); }
         });
       }
 
@@ -912,6 +990,8 @@
         store.set(RECENT, [text, ...store.get(RECENT, []).filter((r) => r.toLowerCase() !== text.toLowerCase())].slice(0, 8));
         recent();
         q.blur();
+        // (the TV takes a second or two over a search: the phone says it went at once)
+        if (isOs()) toast(`“${text.length > 34 ? `${text.slice(0, 33)}…` : text}” is on its way to the TV`, false, 6000);
         const r = outcome(await send('search', { q: text, where: how }));
         if (r?.result === 'ok') toast(r.did || 'Sent to the TV');
         else if (r?.result !== 'service') toast('The TV couldn’t search that', true);
@@ -924,9 +1004,10 @@
         const found = $('#found'), page = found.closest('.page');
         let findTimer = 0, asked = '';
         const wants = (kind) => where === 'smart' || (where === 'neon' && (kind === 'titles' || kind === 'live')) || (where === 'youtube' && kind === 'videos');
-        // (a programme's start, as the phone tells time: "19:00", or "Tomorrow 07:30")
+        // (a programme's start in the TV's own 24-hour time: "19:00", or "Tomorrow 07:30"; the phone's
+        // "08:54 AM" stood beside the TV's "08:54", round 57)
         const when = (p) => {
-          const d = new Date(p.start), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const d = new Date(p.start), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
           return d.toDateString() === new Date().toDateString() ? t : `Tomorrow ${t}`;
         };
         const fill = (r) => {
@@ -949,7 +1030,7 @@
           $('#f-shows-h').hidden = !shows.length;
           $('#f-shows').innerHTML = shows.map((p) => `<button class="row f-show${p.reminded ? ' set' : ''}" data-live="${esc(p.id)}" data-start="${p.start}" data-on="${p.on ? 1 : ''}" data-label="${esc(p.title)}" data-when="${esc(when(p))}"><span class="logo">${svg(p.on ? 'tv' : 'bell')}</span><span class="two">${esc(p.title)}<em class="sub">${esc(p.channel)} · ${p.on ? 'On now' : esc(when(p))}</em></span>${p.on ? svg('send') : `<span class="bell-mark">${p.reminded ? 'Reminder set' : 'Remind me'}</span>`}</button>`).join('');
           $('#f-games-h').hidden = !games.length;
-          $('#f-games').innerHTML = games.map((g) => `<button class="row f-game" data-game="${esc(g.key)}" data-label="${esc(g.title)}">${svg('gamepad')}<span class="two">${esc(g.title)}<em class="sub">${esc(g.pc ? `On ${g.where}` : g.where)}</em></span>${svg('send')}</button>`).join('');
+          $('#f-games').innerHTML = games.map((g) => `<button class="row f-game" data-game="${esc(g.key)}" data-label="${esc(g.title)}"><span class="logo">${svg('gamepad')}</span><span class="two">${esc(g.title)}<em class="sub">${esc(g.pc ? `On ${g.where}` : g.where)}</em></span>${svg('send')}</button>`).join('');
           $('#f-apps-h').hidden = !apps.length;
           $('#f-apps').innerHTML = apps.map((a) => `<button class="f-app" data-pkg="${esc(a.pkg)}" data-label="${esc(a.label)}"><span class="art"><img alt="" decoding="async" src="/api/icon?pkg=${encodeURIComponent(a.pkg)}&k=${encodeURIComponent(key)}"><b class="letter">${esc((a.label || '?').slice(0, 1))}</b></span><span class="name">${esc(a.label)}</span></button>`).join('');
           if (!keep) $('#f-titles-h').hidden = !titles.length;
@@ -985,11 +1066,15 @@
           if (typed) { store.set(RECENT, [typed, ...store.get(RECENT, []).filter((r) => r.toLowerCase() !== typed.toLowerCase())].slice(0, 8)); recent(); }
           q.blur();
           const label = b.dataset.label;
+          const says = how === 'live' ? `Tuning in ${label} on the TV` : `Opening ${label} on the TV`;
+          b.classList.add('going');
+          toast(says, false, 4000);
           (how === 'open' ? send('open', { pkg: b.dataset.pkg }) : how === 'play' ? send('play', { key: b.dataset.game })
             : how === 'live' ? send('live', { id: b.dataset.live }) : send('search', { q: b.dataset.link, where: 'smart' })).then((r) => {
             r = outcome(r);
-            if (r?.result === 'ok' || r === 'ok') toast(how === 'live' ? `Tuning in ${label} on the TV` : `Opening ${label} on the TV`);
-            else if (r?.result !== 'service') toast('The TV couldn’t open it', true);
+            b.classList.remove('going');
+            if (r?.result === 'ok' || r === 'ok') return;
+            if (r?.result !== 'service') toast('The TV couldn’t open it', true);
           });
         };
         found.addEventListener('click', (e) => {
@@ -1000,15 +1085,17 @@
           if (show && show.dataset.on) { pick(show, 'live'); return; }
           if (show) {
             haptic(true);
+            const was = show.classList.contains('set');
+            const bell = (on) => { show.classList.toggle('set', on); show.querySelector('.bell-mark').textContent = on ? 'Reminder set' : 'Remind me'; };
+            const says = (on) => toast(on ? `The TV reminds you at ${show.dataset.when}` : 'Reminder off');
+            bell(!was); says(!was);
             send('remind', { id: show.dataset.live, start: Number(show.dataset.start) }).then((r) => {
               r = outcome(r);
               const res = r?.result ?? r;
               if (res === 'on' || res === 'off') {
                 const on = res === 'on';
-                show.classList.toggle('set', on);
-                show.querySelector('.bell-mark').textContent = on ? 'Reminder set' : 'Remind me';
-                toast(on ? `The TV reminds you at ${show.dataset.when}` : 'Reminder off');
-              } else toast('The guide no longer has it', true);
+                if (on !== !was) { bell(on); says(on); }
+              } else { bell(was); toast('The guide no longer has it', true); }
             });
             return;
           }
@@ -1034,10 +1121,10 @@
           // No speech in this browser: the keyboard's own dictation (the mic key) does it, in the
           // TV's field when one is up (the phone's Search would send it to another app, round fc3),
           // and in another app's letter grid through the box's keys (Netflix's search, fc4)
-          if (isOs() && state.field) { kb.dismissed = null; kb.show(state.field, false); }
-          else if (isOs() && state.dpad && state.own === false) kb.show(null, false);
-          else { switchTo('search'); q.focus(); }
-          toast('Tap the 🎤 on the keyboard and talk', false, 3200);
+          const how = 'Tap the mic on your keyboard and talk';
+          if (isOs() && state.field) { kb.dismissed = null; kb.show(state.field, false); kb.hint(how); }
+          else if (isOs() && state.dpad && state.own === false) { kb.show(null, false); kb.hint(how); }
+          else { switchTo('search'); q.focus(); toast('Tap the keyboard\'s mic and talk', false, 3200); }
         },
       });
       $('#mic').addEventListener('click', () => { haptic(true); voice.start(); });
@@ -1051,9 +1138,16 @@
           if (this.loaded) return;
           this.loaded = true;
           const box = $('#apps');
-          box.innerHTML = '<p class="say">Loading the TV’s apps…</p>';
+          // (an OS box's apps as they were last time, at once; the TV's own list then takes over)
+          const kept = isOs() ? store.get(APPS, []) : [];
+          if (kept.length) this.draw(kept); else box.innerHTML = '<p class="say">Loading the TV’s apps…</p>';
           let list = [];
-          try { list = (await api('apps')).apps || []; } catch { this.loaded = false; box.innerHTML = '<p class="say">Couldn’t load the apps.</p>'; return; }
+          try { list = (await api('apps')).apps || []; } catch { this.loaded = false; if (!kept.length) box.innerHTML = '<p class="say">Couldn’t load the apps.</p>'; return; }
+          if (isOs()) store.set(APPS, list.map((a) => ({ pkg: a.pkg, label: a.label })));
+          if (JSON.stringify(list.map((a) => [a.pkg, a.label])) !== JSON.stringify(kept.map((a) => [a.pkg, a.label]))) this.draw(list);
+        },
+        draw(list) {
+          const box = $('#apps');
           box.innerHTML = list.map((a) => `<button class="app-tile" data-pkg="${esc(a.pkg)}"><span class="art"><img alt="" loading="lazy" decoding="async" src="/api/icon?pkg=${encodeURIComponent(a.pkg)}&k=${encodeURIComponent(key)}"><b class="letter">${esc((a.label || '?').slice(0, 1))}</b></span><span class="name">${esc(a.label)}</span></button>`).join('');
           box.querySelectorAll('img').forEach((img) => {
             const done = () => { if (img.naturalWidth && img.naturalWidth === img.naturalHeight) img.classList.add('icon'); img.classList.add('in'); };
@@ -1070,6 +1164,16 @@
         const t = e.target.closest('.app-tile');
         if (!t) return;
         haptic(true);
+        if (isOs()) {
+          // (the remote is up with the app's name before the TV has drawn it)
+          const name = t.querySelector('.name').textContent, pkg = t.dataset.pkg;
+          const g = guess('app', { app: pkg, appLabel: name }, (s) => s.app === pkg, 6000);
+          toast(`Opening ${name}`);
+          switchTo('remote');
+          const r = outcome(await send('open', { pkg }));
+          if (r?.result !== 'ok') { g?.no(); if (r?.result && r.result !== 'service') toast(`The TV couldn’t open ${name}`, true); }
+          return;
+        }
         const r = outcome(await send('open', { pkg: t.dataset.pkg }));
         if (r?.result === 'ok') { toast(`Opening ${t.querySelector('.name').textContent}`); switchTo('remote'); }
       });

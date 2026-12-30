@@ -137,12 +137,13 @@ internal object PhoneFind {
         val live = com.lumera.app.livetv.LiveTv
         if (live.source(context) == null) return JsonArray()
         val list = liveChannels()
-        if (list.isEmpty()) {
+        // (the guide is let go of when nothing shows it: asked for, it comes back from its file)
+        if (list.isEmpty() || live.guideLetGo) {
             if (!loading) {
                 loading = true
                 loader.launch { try { runCatching { live.load(context) } } finally { loading = false } }
             }
-            return JsonArray()
+            if (list.isEmpty()) return JsonArray()
         }
         val guide = live.guide.value
         val now = System.currentTimeMillis()
@@ -205,7 +206,7 @@ internal object PhoneFind {
     }.onFailure { Log.w(TAG, "$type: ${it.message}") }.getOrDefault(emptyList())
 
     private suspend fun videos(context: Context, q: String): JsonArray {
-        com.lumera.app.youtube.YtEngine.init(context)
+        com.lumera.app.youtube.YtEngine.init(context, warm = false)
         val rows = withTimeoutOrNull(6_500) { com.lumera.app.youtube.YtEngine.search(q).first { it.isNotEmpty() } }.orEmpty()
         val words = q.lowercase().split(Regex("\\s+")).filter { it.length >= 3 }.ifEmpty { listOf(q.lowercase()) }
         return JsonArray().apply {

@@ -149,18 +149,33 @@ class PhoneSubtitles {
     @Volatile
     private var server: SubtitleUploadServer? = null
 
+    // Set once the film is left, so a server that finishes starting after that stops right away
+    @Volatile
+    private var closed = false
+
     val running: Boolean get() = server != null
 
     /** Starts the server (or keeps the one running); returns where the phone finds it, or null without a network. */
-    suspend fun start(context: Context, filmName: String, listener: SubtitleUploadServer.Listener): ServerInfo? = withContext(Dispatchers.IO) {
+    suspend fun start(context: Context, filmName: String, listener: SubtitleUploadServer.Listener): ServerInfo? {
+        closed = false
+        return serve(context, filmName, listener)
+    }
+
+    private suspend fun serve(context: Context, filmName: String, listener: SubtitleUploadServer.Listener): ServerInfo? = withContext(Dispatchers.IO) {
         val ip = NetworkUtils.getLocalIpAddress() ?: return@withContext null
-        stop()
         val token = AvatarServerManager.newToken()
         for (port in 8095..8105) {
             try {
                 val s = SubtitleUploadServer(port, context.applicationContext, token, filmName, listener)
                 s.start()
+                // (one at a time: the one before it, or one asked for twice, goes)
+                val before = server
                 server = s
+                runCatching { before?.stop() }
+                if (closed) {
+                    stop()
+                    return@withContext null
+                }
                 return@withContext ServerInfo(ip, port, "/$token")
             } catch (e: BindException) {
                 continue
@@ -173,6 +188,7 @@ class PhoneSubtitles {
 
     /** Stops it, after [graceMs] so the phone hears its file arrived. */
     fun stop(graceMs: Long = 0L) {
+        closed = true
         val running = server ?: return
         server = null
         if (graceMs <= 0L) runCatching { running.stop() } else Handler(Looper.getMainLooper()).postDelayed({ runCatching { running.stop() } }, graceMs)

@@ -48,6 +48,7 @@ class FocusPivotSpec(
     private val stiffnessProvider: (() -> Float)? = null
 ) : BringIntoViewSpec {
 
+
     // Dynamic stiffness: StiffnessLow for single presses (premium feel),
     // StiffnessHigh for rapid navigation (keeps up with long-press)
     @Deprecated("", level = DeprecationLevel.HIDDEN)
@@ -75,6 +76,7 @@ class FocusPivotSpec(
         val targetOffset = customOffset ?: (containerSize * pivotFraction)
 
         // Calculate scroll delta: how far the item is from the pivot
+        // (a Neon Tokyo OS poster asks for its own place, not its lifted layer's: osRestHeightInView)
         val scrollDelta = offset - targetOffset
 
         // Safety: If item is already at or very close to pivot, don't scroll

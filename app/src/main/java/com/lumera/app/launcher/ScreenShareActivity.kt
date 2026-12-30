@@ -402,6 +402,25 @@ private fun MirrorView(state: State.Mirroring, demo: Boolean, onSurface: (androi
         }
         FittedSurface(state.aspect, demo, onSurface)
         SharingPill("Sharing your screen", Modifier.align(Alignment.TopCenter).padding(top = 22.dp))
+        // (an upright phone leaves room at the side: what it is stays said there, quietly, once the
+        // pill has gone; a mirror with no word at all read as a stray picture, whole-OS round 58)
+        if (state.aspect < 1.5f) MarginCue(Modifier.align(Alignment.CenterStart).padding(start = 54.dp))
+    }
+}
+
+/** What fills the screen, said in the dimmed room beside an upright phone's picture. */
+@Composable
+private fun MarginCue(modifier: Modifier) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(4600); shown = true }
+    val a by animateFloatAsState(if (shown) 1f else 0f, tween(700), label = "MarginCue")
+    if (a <= 0f) return
+    Column(modifier.alpha(a), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NeonGlyph(Glyph.Phone, Cyan.copy(alpha = 0.8f), Modifier.size(26.dp))
+        BasicText("FROM YOUR PHONE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+        BasicText("Screen mirroring", style = TextStyle(fontFamily = OutfitFamily, fontSize = 19.sp, color = Soft))
+        Spacer(Modifier.height(4.dp))
+        SheetHint("Back", "Stop")
     }
 }
 
@@ -547,7 +566,7 @@ private fun TimeLine(positionMs: Long, durationMs: Long, playing: Boolean) {
         Row(Modifier.fillMaxWidth()) {
             BasicText(clock(at), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Soft))
             Spacer(Modifier.weight(1f))
-            if (durationMs > 0) BasicText("-" + clock(durationMs - at), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Soft))
+            if (durationMs > 0) BasicText("\u2212" + clock(durationMs - at), style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Soft))
         }
     }
 }

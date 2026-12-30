@@ -1,6 +1,7 @@
 @file:Suppress("DEPRECATION_ERROR")
 package com.liskovsoft.youtubeapi.playlistgroups
 
+import com.liskovsoft.googlecommon.common.helpers.NeonEdition
 import com.liskovsoft.mediaserviceinterfaces.data.ItemGroup
 import com.liskovsoft.mediaserviceinterfaces.data.ItemGroup.Item
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem
@@ -10,6 +11,10 @@ import com.liskovsoft.youtubeapi.channelgroups.models.ItemGroupImpl
 import com.liskovsoft.youtubeapi.service.internal.MediaServicePrefs
 import io.reactivex.disposables.Disposable
 
+/**
+ * Neon Tokyo: the OS edition keeps no copies of the account's playlists here and is told of none:
+ * one deleted on a phone came back from them, with the videos it had held.
+ */
 internal object PlaylistGroupServiceImpl : MediaServicePrefs.ProfileChangeListener {
     private const val PLAYLIST_GROUP_DATA = "playlist_group_data"
     private const val PERSIST_DELAY_MS: Long = 5_000
@@ -29,7 +34,7 @@ internal object PlaylistGroupServiceImpl : MediaServicePrefs.ProfileChangeListen
 
     @JvmStatic
     fun addPlaylistGroup(group: ItemGroup?) {
-        if (group == null)
+        if (group == null || NeonEdition.os)
             return
 
         // Move to the top
@@ -73,12 +78,12 @@ internal object PlaylistGroupServiceImpl : MediaServicePrefs.ProfileChangeListen
 
     @JvmStatic
     fun getPlaylistGroups(): List<ItemGroup> {
-        return mPlaylists
+        return if (NeonEdition.os) emptyList() else mPlaylists
     }
 
     @JvmStatic
     fun findPlaylistGroup(id: String?): ItemGroup? {
-        if (id == null)
+        if (id == null || NeonEdition.os)
             return null
 
         return mPlaylists.firstOrNull { it.id == id }
@@ -86,7 +91,7 @@ internal object PlaylistGroupServiceImpl : MediaServicePrefs.ProfileChangeListen
 
     @JvmStatic
     fun findPlaylistGroupByTitle(title: String?): ItemGroup? {
-        if (title == null)
+        if (title == null || NeonEdition.os)
             return null
 
         return mPlaylists.firstOrNull { it.title == title }

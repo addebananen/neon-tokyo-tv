@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +43,40 @@ internal fun OsKeycap(
     minWidth: Dp = 28.dp,
     shadow: Boolean = false
 ) {
+    // (the remote's media keys, Rewind and Fast-forward, as their own glyphs: as text their
+    // triangles read as Right's "▶" just below, critic film rounds 49 and 50)
+    val media = key.isNotBlank() && key.replace(" ", "").chunked(2).all { it == "\u25C0\u25C0" || it == "\u25B6\u25B6" }
+    // (in the one cap shape every remote key has: a pill for them alone was a second shape beside
+    // ▶II's rounded square, critic film round 52)
     val shape = RoundedCornerShape(8.dp)
+    if (media) {
+        Row(
+            modifier
+                .height(28.dp)
+                .widthIn(min = minWidth)
+                .drawBehind {
+                    val r = 8.dp.toPx()
+                    drawRoundRect(KEY_LIP, topLeft = Offset(0f, 2.dp.toPx()), size = size, cornerRadius = CornerRadius(r, r))
+                }
+                .background(KEY_FILL, shape)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            key.replace(" ", "").chunked(2).forEachIndexed { i, k ->
+                if (i > 0) Spacer(Modifier.width(2.dp))
+                androidx.compose.material3.Icon(
+                    if (k == "\u25C0\u25C0") androidx.compose.material.icons.Icons.Rounded.FastRewind else androidx.compose.material.icons.Icons.Rounded.FastForward,
+                    contentDescription = null,
+                    // (at the D-pad triangle's height and weight: at 16 dp they read as dots beside
+                    // the ▶ one line below, critic film round 51)
+                    tint = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+        return
+    }
     Box(
         modifier
             .height(28.dp)
@@ -87,8 +123,10 @@ internal fun OsKeyHint(
     slot: Dp = 0.dp
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        // (in a column, every one-glyph key one width, OK's: right-aligned at 48, 44 and 39 px the
+        // column's left edge stepped in, critic film round 56; two-glyph keys grow to the left)
         if (slot > 0.dp) Box(Modifier.width(slot), contentAlignment = Alignment.CenterEnd) {
-            OsKeycap(key, shadow = shadow)
+            OsKeycap(key, minWidth = 36.dp, shadow = shadow)
         } else OsKeycap(key, minWidth = keyWidth, shadow = shadow)
         Spacer(Modifier.width(8.dp))
         Text(

@@ -136,6 +136,12 @@ fun Modifier.neonFocus(
     val tiltX = remember { Animatable(0f) }
     val tiltY = remember { Animatable(0f) }
     val light = remember { Animatable(0f) }
+    // (Neon Tokyo OS: the ring in the look's own light, a white with a quarter of its colour, so a
+    // look turns the light in focus as its name says: Ember warm, Aurora mint, Ice frost; only the
+    // rail pill and the glow took it, critic film round 36)
+    // (the look's own light, not the page's: a title page tints its theme from the poster, and the
+    // ring there went cream or pink, critic film round 37)
+    val ringColor = if (NeonOs.active) OsLookLight.ring else Color.White
     var restSince by remember { mutableStateOf(0L) }
     var now by remember { mutableStateOf(0L) }
     LaunchedEffect(focused) {
@@ -245,26 +251,31 @@ fun Modifier.neonFocus(
             // still says it is the one (critic round 17: scale alone was too shy on bright posters);
             // as bright as the theme picker's ring, one focus ring for every picture card (round
             // 22: a thin grey ring here, a white one there)
-            if (ring && com.lumera.app.os.NeonOs.active) drawPath(path, Color.White, alpha = 0.95f * k, style = Stroke(2.dp.toPx()))
+            // (on a dark hairline either side, so the look's tinted ring keeps its edge on a pale
+            // poster: on Ember, Sakura and Neon Night it all but vanished into a cream one, critic
+            // film round 61)
+            if (ring && com.lumera.app.os.NeonOs.active) {
+                drawPath(path, Color.Black, alpha = 0.35f * k, style = Stroke(4.dp.toPx()))
+                drawPath(path, ringColor, alpha = 0.95f * k, style = Stroke(2.dp.toPx()))
+            }
         }
     }
 }
 
 /**
  * A page that comes forward out of depth when [key] changes: from 96 % and transparent to full
- * size, in about 0.45 s with a long soft landing. Off when the motion is off.
+ * size, in about 0.45 s with a long soft landing (the OS: 0.22 s, a page is read while it lands).
+ * Off when the motion is off.
  */
 fun Modifier.depthEnter(key: Any?): Modifier = composed {
     if (!NeonMotion.enabled) return@composed this
-    val p = remember { Animatable(1f) }
-    var first by remember { mutableStateOf(true) }
+    // (from nothing already as it is composed: set back to it in the effect, the new page stood
+    // there whole for one frame, went out and came again; the speed critic, round 25)
+    val first = remember { booleanArrayOf(true) }
+    val p = remember(key) { Animatable(if (first[0]) 1f else 0f) }
     LaunchedEffect(key) {
-        if (first) {
-            first = false
-            return@LaunchedEffect
-        }
-        p.snapTo(0f)
-        p.animateTo(1f, tween(460, easing = NeonMotion.Enter))
+        first[0] = false
+        if (p.value < 1f) p.animateTo(1f, tween(if (NeonOs.active) 220 else 460, easing = NeonMotion.Enter))
     }
     graphicsLayer {
         val v = p.value
@@ -294,10 +305,12 @@ fun LightsOutLayer() {
             if (start == null) return@collect
             try {
                 android.util.Log.i("NeonMotion", "lights out: the veil goes down")
-                NeonMotion.dark.animateTo(1f, tween(460, easing = LinearEasing))
+                // (the OS: dark in a fifth of a second. The player isn't there before it is, so every
+                // film waited for the lights; the speed critic, round 25)
+                NeonMotion.dark.animateTo(1f, tween(if (NeonOs.active) 200 else 460, easing = LinearEasing))
                 start()
                 // The player starts on black; the veil lifts behind its own fade-in
-                NeonMotion.dark.animateTo(0f, tween(420, delayMillis = 120))
+                NeonMotion.dark.animateTo(0f, tween(if (NeonOs.active) 260 else 420, delayMillis = if (NeonOs.active) 60 else 120))
                 android.util.Log.i("NeonMotion", "lights up: the veil is off")
             } finally {
                 // (only this run's start: one asked meanwhile is left for the next round)
@@ -497,4 +510,14 @@ fun Modifier.glint(focused: Boolean): Modifier = composed {
             )
         )
     }
+}
+
+/**
+ * Neon Tokyo OS: the look's own light for every focus ring (posters, stills, cast circles): white
+ * with about a quarter of the look's colour. Set by the app's theme; a page that tints its own
+ * colours from a poster leaves it as it is.
+ */
+object OsLookLight {
+    var primary by mutableStateOf(Color.White)
+    val ring: Color get() = androidx.compose.ui.graphics.lerp(Color.White, primary, 0.28f)
 }

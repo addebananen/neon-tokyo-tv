@@ -21,8 +21,8 @@ object RetroCommand {
     private const val TAG = "RetroCommand"
     const val PORT = 55355
 
-    /** What RetroArch says it is doing: "PLAYING" or "PAUSED" with the game, else null (no answer). */
-    data class Status(val paused: Boolean, val game: String?)
+    /** What RetroArch says it is doing: "PLAYING" or "PAUSED" with the game and its console (or the player's name), else null (no answer). */
+    data class Status(val paused: Boolean, val game: String?, val system: String? = null)
 
     /** Sends [command]; never on the main thread. */
     fun send(command: String) {
@@ -62,8 +62,52 @@ object RetroCommand {
         val words = answer.removePrefix("GET_STATUS").trim()
         val state = words.substringBefore(' ')
         if (state != "PLAYING" && state != "PAUSED") return null
-        val game = words.substringAfter(' ', "").split(',').getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
-        return Status(state == "PAUSED", game)
+        // (all between the console and the checksum: "Legend of Zelda, The" has a comma of its own)
+        val game = words.substringAfter(' ', "").substringAfter(',', "").substringBeforeLast(",crc32=").trim().takeIf { it.isNotEmpty() }
+        val system = words.substringAfter(' ', "").substringBefore(',', "").trim().takeIf { it.isNotEmpty() }
+        return Status(state == "PAUSED", game, system)
+    }
+
+    /** RetroArch's names for consoles (libretro's core info) and the box's consoles each may be. */
+    private val SYSTEMS = mapOf(
+        "nes" to setOf("NES", "Famicom Disk"),
+        "super_nes" to setOf("SNES"),
+        "game_boy" to setOf("Game Boy", "GB Color"),
+        "game_boy_advance" to setOf("GBA", "Game Boy", "GB Color"),
+        "nintendo_64" to setOf("N64"),
+        "nintendo_ds" to setOf("DS"),
+        "mega_drive" to setOf("Mega Drive", "Master System", "Game Gear", "Mega-CD", "32X"),
+        "playstation" to setOf("PlayStation"),
+        "pc_engine" to setOf("PC Engine")
+    )
+
+    /**
+     * Whether RetroArch's [system] is [console]: by libretro's name for it, or by the name of the
+     * player the box has for it (where RetroArch has no info file for a player it says the player's
+     * own name, "Snes9x"). Used only to tell two games with one name apart.
+     */
+    fun playedOn(console: String, system: String?): Boolean {
+        system ?: return false
+        SYSTEMS[system]?.let { return console in it }
+        fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val player = key(system)
+        return player.isNotEmpty() && RetroCoreList.forConsole(console)?.let { key(it).startsWith(player) } == true
+    }
+
+    /**
+     * Whether RetroArch's name for what it plays ([said]) is one of [names]: the same words once the
+     * release's tags are off, or one with a subtitle after it ("Zelda" and "Zelda - The Wind"). Never
+     * a sequel ("Super Mario World" and "Super Mario World 2"); function critic 14.
+     */
+    fun sameName(names: List<String>, said: String): Boolean {
+        fun plain(s: String) = s.lowercase().replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ").replace('_', ' ').replace(Regex("\\s+"), " ").trim()
+        fun key(s: String) = s.filter { it.isLetterOrDigit() }
+        val s = plain(said)
+        if (key(s).isEmpty()) return true
+        return names.map { plain(it) }.filter { key(it).isNotEmpty() }.any { n ->
+            val (short, long) = if (n.length <= s.length) n to s else s to n
+            key(n) == key(s) || (long.startsWith(short) && long.removePrefix(short).trimStart().let { it.startsWith("-") || it.startsWith(":") })
+        }
     }
 
     // ── The OS's RetroArch settings ──
@@ -81,8 +125,8 @@ object RetroCommand {
      * in RetroArch's own data ([RetroStage], as the Play Store's RetroArch needs); written again
      * before each game. Null where it couldn't be written (RetroArch's own file is used then).
      */
-    fun settings(context: Context, own: String?, console: String? = null): String? {
-        val text = settingsText(own, console)
+    fun settings(context: Context, own: String?, console: String): String? {
+        val text = settingsText(own, console, saves = "${GameDrop.ROOT_PATH}/$SAVES_FOLDER/${RetroStage.folderOf(console)}")
         val resolver = context.contentResolver
         val relative = "${Environment.DIRECTORY_DOWNLOADS}/${GameDrop.ROOT}/$FOLDER/"
         return runCatching {
@@ -99,14 +143,15 @@ object RetroCommand {
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no place")
             resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("no stream")
             savesFolder(context)
+            savesFolder(context, console)
             settingsPath
         }.onFailure { Log.w(TAG, "settings: ${it.message}") }.getOrNull()
     }
 
-    /** Makes sure the saves' folder is there for RetroArch to save into (a note in it says what it is), once. */
-    internal fun savesFolder(context: Context) {
+    /** Makes sure the saves' folder ([console]: that console's in it) is there for RetroArch to save into (a note in it says what it is), once. */
+    internal fun savesFolder(context: Context, console: String? = null) {
         val resolver = context.contentResolver
-        val relative = "${Environment.DIRECTORY_DOWNLOADS}/${GameDrop.ROOT}/$SAVES_FOLDER/"
+        val relative = "${Environment.DIRECTORY_DOWNLOADS}/${GameDrop.ROOT}/$SAVES_FOLDER/" + (console?.let { RetroStage.folderOf(it) + "/" } ?: "")
         runCatching {
             val have = resolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Downloads._ID),
@@ -132,6 +177,9 @@ object RetroCommand {
      */
     // (not the GBA: mGBA run twice over each frame is too much for the box's small cores;
     // function critic 3)
+    /** Consoles whose frames can run long on the box's cores: their sound kept with more room. */
+    private val HEAVY_SOUND = setOf("N64", "DS", "PlayStation", "PSP", "PS2", "Saturn", "Dreamcast", "Mega-CD", "32X", "GameCube", "Wii")
+
     private val AHEAD = setOf("NES", "SNES", "Game Boy", "GB Color", "Mega Drive", "Master System", "Game Gear", "PC Engine", "Atari 2600")
 
     /** Handhelds: their small screens scaled by whole steps, every pixel the same size on the TV. */
@@ -237,9 +285,11 @@ object RetroCommand {
         // Vulkan's alone)
         appendLine("video_hard_sync = \"$ahead\"")
         appendLine("video_hard_sync_frames = \"0\"")
-        // Sound a box can keep up with at half RetroArch's Android default (128 ms, set for
-        // phones), so it stays with the picture
-        appendLine("audio_latency = \"64\"")
+        // Sound a box can keep up with, well under RetroArch's Android default (128 ms, set for
+        // phones), so it stays with the picture: 48 ms (function critic 10: 64 put the sound four
+        // frames behind), the 3D and disc consoles, whose frames can run long on the box's small
+        // cores, at 64 so the sound never breaks up
+        appendLine("audio_latency = \"${if (console in HEAVY_SOUND) 64 else 48}\"")
         // Sharp pixels, never smeared; a handheld's small screen by whole steps
         appendLine("video_smooth = \"false\"")
         // (the game's own picture, or the look chosen for it, [RetroPicture]: its preset beside
@@ -250,7 +300,7 @@ object RetroCommand {
         // (RetroArch's "smart" whole steps: one step more where only the overscan is cut, so a
         // 240-line console fills a 1080 picture; builds before it read none and take fewer steps)
         appendLine("video_scale_integer_scaling = \"2\"")
-        // The saves and save states beside the games, one folder, named by the game (the OS's game
+        // The saves and save states in the console's own folder, named by the game (the OS's game
         // menu shows the save states with their pictures)
         appendLine("savefile_directory = \"$saves\"")
         appendLine("savestate_directory = \"$saves\"")

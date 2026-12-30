@@ -127,8 +127,25 @@ internal object SwitcherRules {
         }
     }
 
-    /** What the card in front says of it: "Playing · <title>" or "Paused · <title>". */
-    fun nowLine(playing: Boolean, title: String): String = (if (playing) "Playing" else "Paused") + " \u00b7 " + title
+    /**
+     * What the card in front says of it: "Playing · <title>" or "Paused · <title>"; in Neon Tokyo
+     * OS ([os]) the title alone, the meter's bars or the pause mark before it saying which (h8:
+     * "Playing" beside the bars said it twice, and Up next had dropped the word).
+     */
+    fun nowLine(playing: Boolean, title: String, os: Boolean = false): String =
+        if (os) title else (if (playing) "Playing" else "Paused") + " \u00b7 " + title
+
+    /**
+     * Where a line too long for its room is cut, [fit] letters being what fits with the "…": back
+     * to the last word's end when one is near (h8: "a walk thro…" cut mid-word), less any stray
+     * punctuation there ("midnight:…").
+     */
+    fun cutAt(text: String, fit: Int): String {
+        val cut = text.take(fit)
+        val space = cut.lastIndexOf(' ')
+        val word = if (fit < text.length && text[fit] != ' ' && space >= fit * 0.6) cut.take(space) else cut
+        return word.trimEnd().trimEnd(':', ',', ';', '\u00b7', '-', '\u2013', '|').trimEnd()
+    }
 
     /**
      * Neon Tokyo OS: how long a film or a long video has left, at the end of that line ("28 min
@@ -368,8 +385,8 @@ object RecentApps {
         val part = File(file.parentFile, "${file.name}.part")
         val ok = runCatching {
             file.parentFile?.mkdirs()
-            part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 84, it) }
-            part.renameTo(file)
+            // (false on a full disk: the picture kept before stays rather than half a new one)
+            part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 84, it) } && part.renameTo(file)
         }.getOrDefault(false)
         if (ok) {
             cache.remove(pkg)

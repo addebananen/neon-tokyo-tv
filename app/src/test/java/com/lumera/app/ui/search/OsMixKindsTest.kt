@@ -6,8 +6,8 @@ import org.junit.Test
 
 class OsMixKindsTest {
 
-    private fun film(name: String, poster: String? = "p") = MetaItem(id = "f:$name", type = "movie", name = name, poster = poster)
-    private fun show(name: String, poster: String? = "p") = MetaItem(id = "s:$name", type = "series", name = name, poster = poster)
+    private fun film(name: String, poster: String? = "p", rating: String? = "7.0") = MetaItem(id = "f:$name", type = "movie", name = name, poster = poster, imdbRating = rating)
+    private fun show(name: String, poster: String? = "p", rating: String? = "7.0") = MetaItem(id = "s:$name", type = "series", name = name, poster = poster, imdbRating = rating)
 
     @Test
     fun twoFilmsForEachSeries() {
@@ -40,5 +40,13 @@ class OsMixKindsTest {
     fun aPosterlessTitleOfThatNameIsNotCrowned() {
         val found = listOf(film("Challengers"), show("Zendaya", poster = null))
         assertEquals(listOf("Challengers", "Zendaya"), osMixKinds(found, "zendaya").map { it.name })
+    }
+
+    @Test
+    fun anUnratedTitleOfThatNameIsNotCrowned() {
+        val found = listOf(film("Challengers"), show("Zendaya", rating = null), show("Euphoria"))
+        assertEquals(listOf("Challengers", "Zendaya", "Euphoria"), osMixKinds(found, "zendaya").map { it.name })
+        assertEquals(false, osRated(show("Zendaya", rating = "0.0")))
+        assertEquals(true, osRated(show("Euphoria", rating = "8.3")))
     }
 }

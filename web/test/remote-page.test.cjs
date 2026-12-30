@@ -52,12 +52,12 @@ async function visit(browser, port, kind, phone) {
     if (kind === 'os' && !roomNote) fail(`${name}: no "join the room" strip while a room is open`);
     else if (kind === 'os') ok(`${name}: a room on the TV is offered to join`);
     // (a room and what plays both up: what plays folds to one line and the pad keeps its room, round 56;
-    // Playwright's iPhone 13 is 664 px tall, Safari's toolbars taken off: 80 px before the fold)
+    // Playwright's iPhone 13 is 664 px tall, Safari's toolbars taken off: 80 px before the fold; 130 after it, 158 once the gaps closed up, round 57)
     if (kind === 'os' && roomNote) {
       const pad = await page.waitForFunction(() => document.querySelector('.page.with-room.with-np') && Math.round(document.querySelector('#pad').getBoundingClientRect().height), null, { timeout: 5000 })
         .then((h) => h.jsonValue(), () => 0);
       if (!pad) ok(`${name}: nothing plays on the stand-in, the pad is whole`);
-      else if (pad < (name.includes('Pixel') ? 240 : 120)) fail(`${name}: with a room and what plays up the touchpad is ${pad} px`);
+      else if (pad < (name.includes('Pixel') ? 260 : 145)) fail(`${name}: with a room and what plays up the touchpad is ${pad} px`);
       else ok(`${name}: with a room and what plays up the touchpad keeps ${pad} px`);
     }
     else if (roomNote) fail(`${name}: a "join the room" strip on the Google TV app's page`);
@@ -175,15 +175,14 @@ async function typing(browser, port, kind, phone) {
       if (!kb || search) fail(`${name}: Talk over Netflix's letters went to ${search ? "the phone's Search" : 'nothing'}`);
       else if (title !== 'Type in Netflix') fail(`${name}: the sheet over Netflix's letters says "${title}"`);
       else ok(`${name}: Talk over Netflix's letters opens the keyboard, "Type in Netflix"`);
-      // its "Tap the mic on the keyboard" toast sits above the sheet, off the sheet's title
+      // how to talk is said on the sheet's own line, nothing laid over the keys behind it (round 60)
       await page.waitForTimeout(800);
-      const gap = await page.evaluate(() => {
-        const t = document.querySelector('.toast.on'), k = document.querySelector('#kb.on');
-        return t && k ? Math.round(k.getBoundingClientRect().top - t.getBoundingClientRect().bottom) : null;
-      });
-      if (gap === null) fail(`${name}: no toast said how to talk into the keyboard`);
-      else if (gap < 0) fail(`${name}: the toast covers the keyboard sheet by ${-gap} px`);
-      else ok(`${name}: the toast sits ${gap} px above the keyboard sheet`);
+      const said = await page.evaluate(() => ({
+        note: document.querySelector('#kb-note.lit')?.textContent || '', toast: document.querySelector('.toast.on')?.textContent || '',
+      }));
+      if (!/mic on your keyboard/.test(said.note)) fail(`${name}: the sheet doesn't say how to talk into the keyboard ("${said.note}")`);
+      else if (said.toast) fail(`${name}: a toast lies over the page behind the sheet ("${said.toast}")`);
+      else ok(`${name}: the sheet itself says how to talk`);
     }
   } finally {
     await context.close();

@@ -26,4 +26,9 @@ class OsPersonFirstTest {
         assertNull(osPersonFirst("zendaya", listOf(zendaya), "Zendaya"))
         assertNull(osPersonFirst("dune", emptyList(), "Dune"))
     }
+
+    @Test fun someoneKnownStandsOverATitleOfTheirName() {
+        val known = TmdbPersonHit(505710, "Zendaya", "photo", "Acting", "Dune", listOf("Spider-Man", "Dune", "Euphoria"))
+        assertEquals(known, osPersonFirst("zendaya", listOf(known), "Zendaya"))
+    }
 }

@@ -379,6 +379,17 @@ public class YouTubeMediaItemService implements MediaItemService {
         getPlaylistService().removePlaylist(playlistId);
     }
 
+    /** Neon Tokyo: the playlist deleted ({@code own}), or someone else's let out of the library: only ever the one asked for. */
+    public void dropPlaylist(String playlistId, boolean own) {
+        checkSigned();
+
+        if (own) {
+            getPlaylistService().deletePlaylist(playlistId);
+        } else {
+            getPlaylistService().letGoOfPlaylist(playlistId);
+        }
+    }
+
     private void createPlaylist(String playlistName, String videoId) {
         checkSigned();
 

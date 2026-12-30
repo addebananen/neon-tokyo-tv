@@ -110,6 +110,7 @@ fun HomeProfilesDialog(
     val direct = startOn != null || adding
     var editing by remember { mutableStateOf(if (adding) profiles.add("Profile ${profiles.profiles.value.size + 1}", HomeStyle.BASE).id else startOn) }
     fun doneEditing() { if (direct) onDismiss() else editing = null }
+    val context = LocalContext.current
     val look = LocalHomeLook.current
     // Neon Tokyo OS: Home blurs into light behind the picker, as behind Settings (round 27: Home
     // dimmed to near black here read as the grey-black wash every other sheet has left behind)
@@ -153,6 +154,7 @@ fun HomeProfilesDialog(
                         look = look,
                         onPick = {
                             profiles.select(it.id)
+                            OsDayNight.follow(context)
                             onDismiss()
                         },
                         // Neon Tokyo OS: a profile is changed on its own page in Settings (round t1)
@@ -205,10 +207,12 @@ private fun ProfileList(
     // (for the CI, which shoots the sheet once a face has the focus)
     if (OsPicker) LaunchedEffect(landed) { if (landed) android.util.Log.i("HomeProfiles", "face in focus") }
     if (OsPicker) LaunchedEffect(Unit) {
-        repeat(200) {
+        repeat(200) { n ->
             kotlinx.coroutines.delay(150)
             if (landed) return@LaunchedEffect
             if (window.isWindowFocused) runCatching { first.requestFocus() }
+            // (for the CI: whether the sheet's window has the remote's keys while no face has the focus)
+            else if (n % 10 == 0) android.util.Log.i("HomeProfiles", "waiting: the sheet's window has no focus")
         }
     }
     Column(
@@ -221,7 +225,8 @@ private fun ProfileList(
         if (OsPicker) BasicText("Who\u2019s watching?", style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, color = Color.White))
         else PanelTitle("Who's home?", look)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(if (OsPicker) 40.dp else 18.dp),
+            // (six across fit only closer together: at 40 dp the last one was squeezed to nothing)
+            horizontalArrangement = Arrangement.spacedBy(if (!OsPicker) 18.dp else if (list.size >= 5) 16.dp else 40.dp),
             modifier = Modifier.onFocusChanged { if (it.hasFocus) landed = true }
         ) {
             list.forEach { profile ->
@@ -246,7 +251,7 @@ private fun ProfileList(
     }
 }
 
-private const val MaxProfiles = 6
+internal const val MaxProfiles = 6
 
 /** Neon Tokyo OS draws the picker as tvOS does: full screen, big faces, no rings or hints. */
 private val OsPicker get() = com.lumera.app.os.NeonOs.active
@@ -321,6 +326,8 @@ private fun ProfileCard(
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focusedSurface by interaction.collectIsFocusedAsState()
     val focused = focusedHere || focusedSurface
+    // (for the CI: which face is lifted, and when it lets go)
+    if (OsPicker) LaunchedEffect(focused) { android.util.Log.i("HomeProfiles", "face ${profile.name}: ${if (focused) "lifted" else "not lifted"}") }
     val osLift by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 220 else 150), label = "FaceLift")
     val osFace = 1f + 0.12f * osLift
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(if (OsPicker) 132.dp else 104.dp)) {
@@ -352,9 +359,9 @@ private fun ProfileCard(
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
                             )
                         }
-                        // (the faces not in focus step back to 0.84, not 0.7: round t4 read their initials as
-                        // grey, under 3:1 on Sara's red)
-                        .graphicsLayer { alpha = 0.84f + 0.16f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
+                        // (the faces not in focus step back to 0.92, not 0.7: round t4 read their initials as
+                        // grey, under 3:1 on Sara's red; round t8 still read Sara as dimmed)
+                        .graphicsLayer { alpha = 0.92f + 0.08f * osLift; scaleX = osFace; scaleY = osFace; shape = CircleShape; clip = true }
                     else Modifier
                 ),
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
@@ -370,10 +377,11 @@ private fun ProfileCard(
         ) {
             ProfileFace(profile, Modifier.fillMaxSize())
         }
-        Spacer(Modifier.height(10.dp))
+        // (Neon Tokyo OS: room for the lifted face and its ring above the name: h10 found ~6 px)
+        Spacer(Modifier.height(if (OsPicker) 20.dp else 10.dp))
         BasicText(
             profile.name,
-            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.66f + 0.34f * osLift) else if (focused || active) look.text else look.dim),
+            style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = 0.85f + 0.15f * osLift) else if (focused || active) look.text else look.dim),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -410,9 +418,10 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
             modifier = Modifier.size(if (OsPicker) 108.dp else 84.dp).onFocusChanged { focusedHere = it.hasFocus },
             shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsPicker) 1.14f else 1.1f),
-            colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.07f), contentColor = Color.White.copy(alpha = 0.7f), focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))
+            colors = if (OsPicker) ClickableSurfaceDefaults.colors(containerColor = Color.White.copy(alpha = 0.1f), contentColor = Color.White.copy(alpha = 0.88f), focusedContainerColor = Color.White.copy(alpha = 0.92f), focusedContentColor = Color(0xFF14161C))
             else ClickableSurfaceDefaults.colors(containerColor = look.text.copy(alpha = 0.06f), focusedContainerColor = look.accent.copy(alpha = 0.18f)),
-            border = if (OsPicker) ClickableSurfaceDefaults.border() else ClickableSurfaceDefaults.border(
+            // (a fine glass rim at rest, so it reads as a place to press, not a greyed one: round t7)
+            border = if (OsPicker) ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)), shape = CircleShape)) else ClickableSurfaceDefaults.border(
                 border = Border(BorderStroke(1.dp, look.text.copy(alpha = 0.25f)), shape = CircleShape),
                 focusedBorder = Border(BorderStroke(2.5.dp, look.accent), shape = CircleShape)
             )
@@ -421,8 +430,8 @@ private fun AddCard(look: HomeLook, onClick: () -> Unit) {
                 BasicText("+", style = TextStyle(fontFamily = look.font, fontSize = 34.sp, color = if (OsPicker) androidx.tv.material3.LocalContentColor.current else look.text))
             }
         }
-        Spacer(Modifier.height(10.dp))
-        BasicText(if (OsPicker) "Add a profile" else "New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = if (focused) 1f else 0.6f) else look.dim))
+        Spacer(Modifier.height(if (OsPicker) 20.dp else 10.dp))
+        BasicText(if (OsPicker) "Add a profile" else "New", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (OsPicker) 15.sp else 13.sp, color = if (OsPicker) Color.White.copy(alpha = if (focused) 1f else 0.7f) else look.dim))
     }
 }
 
@@ -931,7 +940,8 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
             }
             BasicText(
                 text,
-                style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = if (sheetDone) 13.sp else 11.sp),
+                // (a sheet's Done says itself by a firmer word, not by a frame of its own: round t6)
+                style = TextStyle(fontFamily = look.font, fontWeight = if (sheetDone) FontWeight.SemiBold else look.weight, fontSize = if (sheetDone) 13.sp else 11.sp),
                 color = { if (turnsWhite) lerp(look.text, GlassInk, lit) else look.text },
                 maxLines = 1
             )

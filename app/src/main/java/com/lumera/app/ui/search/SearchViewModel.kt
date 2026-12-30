@@ -6,11 +6,14 @@ import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.data.repository.AddonRepository
 import com.lumera.app.data.repository.AddonRepository.DiscoverCatalog
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -19,8 +22,50 @@ import javax.inject.Inject
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val repository: AddonRepository,
-    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService
+    private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService,
+    private val tmdbIds: com.lumera.app.data.tmdb.TmdbService
 ) : ViewModel() {
+
+    /**
+     * Neon Tokyo OS: the top result's age rating, kept where Home keeps them, so its facts carry
+     * the same boxed "PG-13" as Home, the title page and the menu (critic film round 26).
+     */
+    /**
+     * Neon Tokyo OS: whether a result is out at home yet, for its poster's chip
+     * ([com.lumera.app.os.OsComingSoon.searchChips]); only titles of this year and on are asked.
+     */
+    suspend fun notOutOf(item: com.lumera.app.data.model.stremio.MetaItem) {
+        if (!com.lumera.app.os.NeonOs.active || (item.type != "movie" && item.type != "series")) return
+        val chips = com.lumera.app.os.OsComingSoon.searchChips
+        if (chips.containsKey(item.id)) return
+        val year = item.releaseInfo?.take(4)?.toIntOrNull() ?: return
+        if (year < java.time.LocalDate.now().year) return
+        val day = item.released?.takeIf { it.length >= 10 } ?: runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                val mediaType = tmdbIds.normalizeMediaType(item.type)
+                val id = tmdbIds.ensureTmdbId(item.id, mediaType) ?: return@withTimeoutOrNull null
+                tmdbMetadata.fetchEnrichment(id, mediaType)?.releaseInfo
+            }
+        }.getOrNull()
+        val chip = com.lumera.app.os.OsComingSoon.rowChip(day, film = item.type == "movie").orEmpty()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { chips[item.id] = chip }
+        if (chip.isNotEmpty()) android.util.Log.i("OsSearch", "not out: ${item.name} · $chip")
+    }
+
+    suspend fun ageOf(item: com.lumera.app.data.model.stremio.MetaItem) {
+        if (!com.lumera.app.os.NeonOs.active || (item.type != "movie" && item.type != "series")) return
+        if (com.lumera.app.ui.home.OsHomeSeasons.ages.containsKey(item.id)) return
+        val age = runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                val mediaType = tmdbIds.normalizeMediaType(item.type)
+                val id = tmdbIds.ensureTmdbId(item.id, mediaType) ?: return@withTimeoutOrNull null
+                tmdbMetadata.fetchEnrichment(id, mediaType)?.ageRating?.trim().orEmpty()
+            }
+        }.getOrNull() ?: return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            com.lumera.app.ui.home.OsHomeSeasons.ages[item.id] = age
+        }
+    }
 
     /**
      * The best match whole, as its title page reads it: a search catalog's item is often only a
@@ -32,9 +77,24 @@ class SearchViewModel @Inject constructor(
             kotlinx.coroutines.withTimeoutOrNull(6_000L) { repository.resolveMetaDetails(item.type, item.id) }
         }.getOrNull() ?: return item
         if (meta.id != item.id && meta.name.isBlank()) return item
+        // (OS: the genres TMDB gives, as the title page shows them: the add-on's page was the
+        // catalog's own and still called Dune "Action" where its title page says "Science
+        // Fiction", critic film round 60)
+        val tmdbGenres = if (!com.lumera.app.os.NeonOs.active || (item.type != "movie" && item.type != "series")) null
+            else runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                    val mediaType = tmdbIds.normalizeMediaType(item.type)
+                    val id = tmdbIds.ensureTmdbId(item.id, mediaType) ?: return@withTimeoutOrNull null
+                    tmdbMetadata.fetchEnrichment(id, mediaType)?.genres
+                }
+            }.getOrNull()?.takeIf { it.isNotEmpty() }
         return item.copy(
             description = item.description?.takeIf { it.isNotBlank() } ?: meta.description,
-            genres = item.genres?.takeIf { it.isNotEmpty() } ?: meta.genres,
+            // (OS: the page's own genres first, as the title page reads them: the catalog that
+            // found it called Dune "Action" where its page says "Science Fiction", critic film
+            // round 58)
+            genres = if (com.lumera.app.os.NeonOs.active) tmdbGenres ?: meta.genres?.takeIf { it.isNotEmpty() } ?: item.genres
+                else item.genres?.takeIf { it.isNotEmpty() } ?: meta.genres,
             imdbRating = item.imdbRating?.takeIf { it.isNotBlank() } ?: meta.imdbRating,
             runtime = item.runtime?.takeIf { it.isNotBlank() } ?: meta.runtime,
             logo = item.logo?.takeIf { it.isNotBlank() } ?: meta.logo,
@@ -101,6 +161,7 @@ class SearchViewModel @Inject constructor(
 
     private var searchJob: Job? = null
     private var discoverJob: Job? = null
+    private var moreJob: Job? = null
     private var isLoadingMoreDiscover = false
     private var pendingDiscoverItems = mutableListOf<MetaItem>()
     private var allFetchedIds = mutableSetOf<String>()
@@ -172,6 +233,9 @@ class SearchViewModel @Inject constructor(
             return
         }
 
+        // (Neon Tokyo OS: on its way from the first moment. The half second before it asks showed
+        // "No films or series" at the third letter of every search: the speed critic, round 16)
+        if (com.lumera.app.os.NeonOs.active) _state.value = _state.value.copy(isLoading = true)
         searchJob = viewModelScope.launch {
             delay(500)
             performSearch(newQuery)
@@ -197,6 +261,8 @@ class SearchViewModel @Inject constructor(
                     (named + wished + rest).filter { seen.add(it.name.trim().lowercase() + "|" + it.releaseInfo?.take(4)) }
                 }
             }
+            // (a letter typed meanwhile: these are the last word's)
+            currentCoroutineContext().ensureActive()
             val movies = results.filter { it.type == "movie" }
             // Anime catalogs use their own "anime" type; they are shows, so list them with series
             val series = results.filter { it.type == "series" || it.type == "anime" }
@@ -206,6 +272,8 @@ class SearchViewModel @Inject constructor(
                 wish = if (wished.isNotEmpty()) wish?.words.orEmpty() else emptyList(),
                 wishLeftOut = if (wished.isNotEmpty()) osMoodOf(query)?.words.orEmpty().filter { it in wishDropped } else emptyList()
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _state.value = _state.value.copy(isLoading = false)
         }
@@ -321,6 +389,8 @@ class SearchViewModel @Inject constructor(
 
     private fun loadDiscoverContent() {
         discoverJob?.cancel()
+        // (and the page on its way for the last list: it landed among the new one's titles)
+        moreJob?.cancel()
         discoverJob = viewModelScope.launch {
             val catalog = _state.value.selectedCatalog ?: return@launch
             _state.value = _state.value.copy(isDiscoverLoading = true)
@@ -333,6 +403,7 @@ class SearchViewModel @Inject constructor(
                     genre = _state.value.selectedGenre,
                     skip = 0
                 )
+                ensureActive()
 
                 // Track all fetched IDs for deduplication
                 allFetchedIds.clear()
@@ -353,6 +424,8 @@ class SearchViewModel @Inject constructor(
                     hasMoreDiscover = hasMore,
                     isDiscoverLoading = false
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(isDiscoverLoading = false)
             }
@@ -360,7 +433,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun loadMoreDiscover() {
-        if (isLoadingMoreDiscover || !_state.value.hasMoreDiscover) return
+        if (isLoadingMoreDiscover || _state.value.isDiscoverLoading || !_state.value.hasMoreDiscover) return
 
         // First: reveal items from the pending buffer (no API call needed)
         if (pendingDiscoverItems.isNotEmpty()) {
@@ -386,7 +459,7 @@ class SearchViewModel @Inject constructor(
         }
 
         isLoadingMoreDiscover = true
-        viewModelScope.launch {
+        moreJob = viewModelScope.launch {
             try {
                 // Skip = total fetched count (visible + already consumed from pending)
                 val totalFetched = allFetchedIds.size
@@ -397,6 +470,7 @@ class SearchViewModel @Inject constructor(
                     genre = _state.value.selectedGenre,
                     skip = totalFetched
                 )
+                ensureActive()
                 // Deduplicate against all previously fetched items
                 val newUniqueItems = newItems.filter { item ->
                     allFetchedIds.add("${item.type}:${item.id}")

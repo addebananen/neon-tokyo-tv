@@ -216,7 +216,9 @@ private data class SetWhere(val page: OsSetPage?, val choosing: String?) {
 /** What the left half shows for a row. */
 private data class Shown(
     val key: String, val glyph: Glyph, val line: String, val face: HomeProfile?,
-    val card: Triple<String, String, HomeProfile>? = null, val size: Float? = null, val tint: String? = null
+    val card: Triple<String, String, HomeProfile>? = null, val size: Float? = null, val tint: String? = null,
+    // (a row that only says something: no "OK Choose" at the foot beside it)
+    val info: Boolean = false
 )
 
 private val Night = Color(0xFF050A1A)
@@ -268,7 +270,7 @@ internal fun OsSettingsSheet(
         Log.i("OsSettings", "finding $found")
         cameFromRow = null
         page = null
-        choosingTitle = "\u201c$found\u201d"
+        choosingTitle = "\u2018$found\u2019"
         choosing = FIND
     }
     LaunchedEffect(OsSetFind.ask) { OsSetFind.ask?.let { OsSetFind.ask = null; find(it) } }
@@ -362,7 +364,7 @@ internal fun OsSettingsSheet(
                     when {
                         // (a value that is one of the picker's cards: its picture, round t2)
                         card != null && showing != null -> CardShowcase(showing.line) { PickPicture(card.first, card.second, card.third) }
-                        // (a text size: words at that size, round t2: "As the box is drawn" said nothing)
+                        // (a text size: words at that size, round t2: osTv("As the box is drawn") said nothing)
                         size != null && showing != null -> SizeShowcase(size, showing.line)
                         // (a colour filter: colours as it draws them apart)
                         tint != null && showing != null -> TintShowcase(tint, showing.line)
@@ -374,7 +376,9 @@ internal fun OsSettingsSheet(
                     // The keys at the foot on the left, where every sheet of the OS says them
                     // (round 28: under the list here alone)
                     Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                        SheetHint("OK", "Choose")
+                        // (a row that only says something has nothing for OK to do: no "OK Choose"
+                        // beside it, round t6 read one under "‘Screensaver’ is back")
+                        if (showing?.info != true) SheetHint("OK", "Choose")
                         // (says where Back goes: the page a value list came from, the page above, Settings)
                         SheetHint("Back", when {
                             choosing != null -> titleOf(page)
@@ -478,10 +482,10 @@ internal fun OsSettingsSheet(
                                     }
                                 }
                             }
-                            // (the title says how many: "“sleep” · 2 found")
-                            val said = "\u201c$found\u201d" + if (hits.isEmpty()) "" else " \u00b7 ${hits.size} found"
+                            // (the title says how many: "‘sleep’ · 2 found")
+                            val said = "\u2018$found\u2019" + if (hits.isEmpty()) "" else " \u00b7 ${hits.size} found"
                             SideEffect { if (choosing == FIND) choosingTitle = said }
-                            hits.ifEmpty { listOf(OsSetRow("found:none", "Nothing in Settings says \u201c$found\u201d", null, RowKind.Info, glyph = Glyph.Search, note = "Back, then Find a setting, to try another word")) }
+                            hits.ifEmpty { listOf(OsSetRow("found:none", "Nothing in Settings says \u2018$found\u2019", null, RowKind.Info, glyph = Glyph.Search, note = "Back, then Find a setting, to try another word")) }
                         } else if (w.choosing == null) pageRows else {
                             val of = pageRows.firstOrNull { it.key == w.choosing }
                             of?.choices.orEmpty().map { c ->
@@ -512,7 +516,9 @@ internal fun OsSettingsSheet(
                         val target = when {
                             w.choosing != null -> rows.indexOfFirst { it.on }
                             // (the main list opens on its first page, past Find and Undo: never one press from undoing)
-                            else -> rows.indexOfFirst { it.key == cameFromRow }.let { if (it < 0) rows.indexOfFirst { r -> r.key != FIND && r.key != "undo" } else it }
+                            // (and a page on its first row that does something, past rows that only tell:
+                            // round 60 found System opening on its version)
+                            else -> rows.indexOfFirst { it.key == cameFromRow }.let { if (it < 0) rows.indexOfFirst { r -> r.key != FIND && r.key != "undo" && r.kind != RowKind.Info }.let { a -> if (a < 0) 0 else a } else it }
                         }.coerceAtLeast(0)
                         // The picture on the left says the row the focus is going to from the start
                         // (round 32: a gear and "Neon Tokyo OS" stood there until the focus arrived)
@@ -524,7 +530,8 @@ internal fun OsSettingsSheet(
                                     r.key, r.glyph ?: chooser?.glyph ?: p?.glyph ?: Glyph.Gear, r.note ?: p?.blurb ?: "", r.face,
                                     card = chooser?.cards?.takeIf { value.isNotEmpty() }?.let { (tab, who) -> Triple(tab, value, who) },
                                     size = if (chooser?.sizes == true && value.isNotEmpty()) OsAccess.textScales.firstOrNull { it.second == value }?.first else null,
-                                    tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() }
+                                    tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() },
+                                    info = r.kind == RowKind.Info
                                 )
                             }
                             SideEffect { shownRows = said; shownFirst = target }
@@ -540,8 +547,10 @@ internal fun OsSettingsSheet(
                         LazyColumn(
                             state = list,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            // (room for a row's growth in focus; rows past the foot melt away, not cut)
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
+                            // (room for a row's growth in focus; rows past the foot melt away, not cut; at
+                            // the list's end its last row stands clear of the screen's edge, round t6
+                            // found it flush against the foot)
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 30.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .osBottomFade(36.dp) { list.canScrollForward }
@@ -670,6 +679,15 @@ private fun rowsOf(
     @Suppress("UNUSED_VARIABLE") val t = tick
     // Forget all phones asks twice: the first OK says what it does, the second does it
     var forgetArmed by remember(page) { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // (an undone Undo row says so for a few seconds, then goes: round t8 found it standing in the
+    // list for good, every row under it 77 px lower; the focus has gone on to the row under it)
+    val undone = OsSetUndo.now()?.undone == true
+    LaunchedEffect(undone) {
+        if (!undone) return@LaunchedEffect
+        kotlinx.coroutines.delay(6_000)
+        if (OsSetUndo.now()?.undone == true) { OsSetUndo.last = null; changed() }
+    }
     val still = OsAccess.reduceMotion
     val contrast = OsAccess.moreContrast
     val gameMode = OsGames.modeNow
@@ -701,14 +719,21 @@ private fun rowsOf(
             // (its value is what OK puts back: "Back to After 5 minutes" read twice over)
             // (once undone it stays where it is, saying so, until its ten minutes are up: the row the
             // focus stood on going away left the list with nothing in focus)
-            if (u.undone) OsSetRow("undo", "\u201c${u.row}\u201d is back", u.was, kind = RowKind.Act, glyph = Glyph.Check,
-                note = "Put back to ${u.was}") {}
-            else OsSetRow("undo", "Undo \u201c${u.row}\u201d", u.was, kind = RowKind.Act, glyph = Glyph.Undo,
-                note = "Changed to ${u.now} in the last few minutes. OK puts back ${u.was}") {
+            // (no value at the right: round t5 read the old value standing there, "Never", as what
+            // the setting is now; the line under the row says what OK puts back)
+            // (undone, the row only says so: an info row, OK does nothing on it; quotes are the OS's
+            // single curly ones, as Find and the picker's Back say them, round t6)
+            if (u.undone) OsSetRow("undo", "\u2018${u.row}\u2019 is back", null, kind = RowKind.Info, glyph = Glyph.Check,
+                note = "Put back to \u2018${u.was}\u2019.") {}
+            else OsSetRow("undo", "Undo \u2018${u.row}\u2019", null, kind = RowKind.Act, glyph = Glyph.Undo,
+                note = "Set to \u2018${u.now}\u2019 ${if (System.currentTimeMillis() - u.at < 60_000L) "just now" else "a few minutes ago"}. OK puts back \u2018${u.was}\u2019.") {
                 android.util.Log.i("OsSettings", "undid ${u.row}")
                 u.undo()
                 OsSetUndo.last = OsSetUndo.Last(u.row, u.was, u.now, u.at, undone = true, undo = {})
                 changed()
+                // (undone, the row only tells: the focus goes on to the row under it, round t7 found
+                // it left on a row OK did nothing on)
+                runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
             }
         }) + OsSetPage.entries.filter { it.parent == null && (com.lumera.app.os.NeonOs.box || it !in OsSetPage.boxOnly) }.map { p ->
             val value = when (p) {
@@ -753,7 +778,7 @@ private fun rowsOf(
                 @Suppress("UNUSED_VARIABLE") val r = restTick
                 val after = com.lumera.app.os.OsRest.saverMinutes(context)
                 // (what plays and when, round t1: "No screen saver" stood against the screensaver chosen)
-                OsSetRow("page:Rest", "Screensaver & sleep", "${dreamName(context, active)} · ${if (after <= 0) "No sleep" else "Sleeps after " + com.lumera.app.os.OsRest.name(after)}", glyph = Glyph.Dream,
+                OsSetRow("page:Rest", "Screensaver & sleep", "${dreamName(context, active)} · ${if (after <= 0) "Never sleeps" else "Sleeps after " + com.lumera.app.os.OsRest.name(after)}", glyph = Glyph.Dream,
                     note = OsSetPage.Rest.blurb) { open(OsSetPage.Rest) }
             }
         )
@@ -799,8 +824,9 @@ private fun rowsOf(
                 "profile:${pr.id}", pr.name, (wornLookName(context, pr) ?: osThemeName(pr.style)) + if (pr.id == active?.id) " \u00b7 In use" else "", face = pr,
                 note = (if (pr.id == active?.id) "Your name, photo and own Home" else "Their name, photo and own Home") + " \u00b7 ${wornLookName(context, pr) ?: osThemeName(pr.style)}"
             ) { editProfile(pr.id) }
-        } + listOf(
-            OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
+        } + listOfNotNull(
+            // (six at most, as "Who's watching?" has room for)
+            if (profileList.size >= MaxProfiles) null else OsSetRow("profiles:add", "Add a profile", null, glyph = Glyph.PersonAdd,
                 note = "Someone else’s own Home: their name, photo, wallpaper and looks, their own Continue watching") { editProfile(NEW_PROFILE) },
             OsSetRow("profiles:wake", osTv("As the box wakes"), if (com.lumera.app.os.OsProfilesWake.ask(context)) "Ask who’s watching" else "Last one watching",
                 glyph = Glyph.People,
@@ -813,7 +839,7 @@ private fun rowsOf(
                 choose = { com.lumera.app.os.OsProfilesWake.setAsk(context, it == "ask") }),
             com.lumera.app.os.OsProfilesWake.greets(context).let { greet ->
                 OsSetRow("profiles:greet", "Greet by name", if (greet) "On" else "Off", kind = RowKind.Toggle, on = greet, glyph = Glyph.Hello,
-                    note = "The wake says “${com.lumera.app.os.OsGreeting.now()}, ${active?.name ?: "you"}” to the profile it wakes on") {
+                    note = "The wake says ‘${com.lumera.app.os.OsGreeting.now()}, ${active?.name ?: "you"}’ to the profile it wakes on") {
                     com.lumera.app.os.OsProfilesWake.setGreets(context, !greet); changed()
                 }
             }
@@ -902,11 +928,6 @@ private fun rowsOf(
                 // A mix of the person's own kept under a name, first among the Looks
                 if (pr != null && nowLook == null) OsSetRow("look:save", "Save as a look", null, kind = RowKind.Act, glyph = Glyph.Star,
                     note = "Keep this mix under a name of its own, first among the Looks, to come back to after trying others") { saveLook() } else null,
-                if (mine != null) OsSetRow("look:forget", if (forgetting) "OK again to forget it" else "Forget \u2018${mine.name}\u2019", null, kind = RowKind.Act, glyph = Glyph.Bin,
-                    note = osTv("It goes from the Looks; what the box wears now stays on")) {
-                    if (!forgetting) forgetting = true
-                    else { forgetting = false; OsMyLooks.forget(context, mine.key); changed() }
-                } else null,
                 if (dayNight) OsSetRow("look:day", "By day", OsDayNight.nameOf(OsDayNight.day), glyph = Glyph.Sun,
                     note = osTv("The whole look Day & night puts on while the sun is up where the box is") + (OsDayNight.nextTurn()?.let { ". $it" } ?: ""),
                     choices = wholeLooks, cards = pr?.let { "Looks" to it }, chosen = OsDayNight.day,
@@ -923,7 +944,7 @@ private fun rowsOf(
                 // (for a late film or friends round: the day look stays this one evening, round t2's idea)
                 if (dayNight) run {
                     val kept = OsDayNight.keptDay()
-                    OsSetRow("look:tonight", "Keep the day look tonight", if (kept) "On" else "Off", kind = RowKind.Toggle, on = kept, glyph = Glyph.Bulb,
+                    OsSetRow("look:tonight", "Keep the day look tonight", if (kept) "On" else "Off", kind = RowKind.Toggle, on = kept, glyph = Glyph.DayKept,
                         note = "This evening stays in ${OsDayNight.nameOf(OsDayNight.day)}; tomorrow it turns with the sun again") {
                         OsDayNight.keepDayTonight(context, !kept); changed()
                     }
@@ -932,7 +953,7 @@ private fun rowsOf(
                 // night left it unclear what a change would touch)
                 if (dayNight) OsSetRow(
                     "look:wearing", "Worn now", OsDayNight.nameOf(if (OsDayNight.nightNow() && !OsDayNight.keptDay()) OsDayNight.night else OsDayNight.day),
-                    kind = RowKind.Info, glyph = Glyph.DayNight,
+                    kind = RowKind.Info, glyph = Glyph.NowWorn,
                     note = "The parts below are this look\u2019s. Choosing one keeps them as a mix of your own and turns Day & night off"
                 ) else null,
                 OsSetRow("look:wallpaper", "Wallpaper", worn("Wallpaper"), glyph = Glyph.Picture,
@@ -952,6 +973,13 @@ private fun rowsOf(
                 OsSetRow("look:youtube", "YouTube", worn("YouTube"), glyph = Glyph.YouTube, note = osTv("YouTube’s night and its light in focus, for the whole box")) { themes("YouTube") },
                 OsSetRow("look:films", "Films", worn("Films"), glyph = Glyph.Clapper, note = "Deep Blue’s glass in the film app, in another light") { themes("Films") },
                 OsSetRow("look:motion", "How Home moves", null, glyph = Glyph.Motion, note = "How far Home’s picture leans, how tiles grow, the apps\u2019 own icons, the intro") { panel("motion") },
+                // (forgetting a look of your own stands at the foot with the other way back, asked
+                // twice: round t6 found it second on the page, one press under the Look row)
+                if (mine != null) OsSetRow("look:forget", if (forgetting) "OK again to forget it" else "Forget \u2018${mine.name}\u2019", null, kind = RowKind.Act, glyph = Glyph.Bin,
+                    note = osTv("It goes from the Looks; what the box wears now stays on")) {
+                    if (!forgetting) forgetting = true
+                    else { forgetting = false; OsMyLooks.forget(context, mine.key); changed() }
+                } else null,
                 // A way back from any mix: every part as the OS was made, asked twice
                 if (pr != null) OsSetRow("look:reset", if (resetting) "OK again to put it all back" else "Start again from Neon Tokyo", null, kind = RowKind.Act, glyph = Glyph.NeonTokyo,
                     note = "Every part of the look back as the OS was made. Looks of your own stay among the Looks") {
@@ -1089,7 +1117,7 @@ private fun rowsOf(
             OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.TextSize,
                 note = osTv("Larger words on every screen of the box, and in the apps"),
                 choices = OsAccess.textScales.map { (scale, name) ->
-                    SetChoice(name, name, if (scale == 1f) "As the box is drawn" else "Every word ${((scale - 1f) * 100).toInt()}% larger")
+                    SetChoice(name, name, if (scale == 1f) osTv("As the box is drawn") else "Every word ${((scale - 1f) * 100).toInt()}% larger")
                 },
                 chosen = textSize(context),
                 sizes = true,
@@ -1188,8 +1216,12 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
     // (critic round 31: on a slow box the sheet stood seconds with no row lit until its window had
     // the focus)
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 150 else 220), label = "OsSetRowLit")
-    val ink = lerp(Color.White, Ink, lit)
-    val dim = lerp(Color.White.copy(alpha = if (OsAccess.contrast) 0.85f else 0.6f), Ink.copy(alpha = 0.66f), lit)
+    // A row that only says something (Worn now) is quieter, and in focus it takes a faint plate of
+    // glass, not the white one OK presses (round t5 read "Worn now" as something to choose)
+    val info = row.kind == RowKind.Info
+    val ink = if (info) Color.White.copy(alpha = (if (OsAccess.contrast) 0.85f else 0.72f) + 0.18f * lit) else lerp(Color.White, Ink, lit)
+    val dim = if (info) Color.White.copy(alpha = (if (OsAccess.contrast) 0.8f else 0.55f) + 0.15f * lit)
+    else lerp(Color.White.copy(alpha = if (OsAccess.contrast) 0.85f else 0.6f), Ink.copy(alpha = 0.66f), lit)
     Surface(
         onClick = { if (row.kind != RowKind.Info) row.act() },
         modifier = modifier
@@ -1210,7 +1242,9 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
                 if (it.isFocused) onFocus()
             },
         shape = ClickableSurfaceDefaults.shape(shape = RowShape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.025f, pressedScale = 0.98f),
+        // (one width for every row in focus, a row that only tells too: round 60 and t7 found its
+        // plate narrower than the rest, the list's edge jumping as the focus passed)
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.025f, pressedScale = if (info) 1f else 0.98f),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent, contentColor = Color.White,
             focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
@@ -1226,7 +1260,16 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
                     // Bare at rest, as Apple's are (a white wash read grey over Home's light);
                     // Increase contrast lays a little night under the words instead
                     if (OsAccess.contrast && lit < 1f) drawRoundRect(Night.copy(alpha = 0.42f * (1f - lit)), cornerRadius = r)
-                    if (lit > 0f) drawRoundRect(Color.White.copy(alpha = 0.95f * lit), cornerRadius = r)
+                    if (lit > 0f) drawRoundRect(Color.White.copy(alpha = (if (info) 0.2f else 0.95f) * lit), cornerRadius = r)
+                    // (a row that only tells: a clear plate with a white rim, the same size as OK's white one)
+                    if (info && lit > 0f) {
+                        val w = 1.dp.toPx()
+                        drawRoundRect(
+                            Color.White.copy(alpha = 0.42f * lit), topLeft = Offset(w / 2, w / 2),
+                            size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), cornerRadius = r,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(w)
+                        )
+                    }
                 }
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically

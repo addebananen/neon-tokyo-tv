@@ -258,9 +258,8 @@ object RetroCovers {
             if (names.isEmpty()) continue
             val crcs = listCrcs(text)
             runCatching {
-                dir.mkdirs()
-                kept.writeText(names.joinToString("\n"))
-                keptCrcs.writeText(crcs.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+                com.lumera.app.data.WholeFile.text(keptCrcs, crcs.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+                com.lumera.app.data.WholeFile.text(kept, names.joinToString("\n"))
                 none.delete()
             }
             Log.i(TAG, "$db: ${names.size} games, ${crcs.size} dumps in libretro's list")

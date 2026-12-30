@@ -255,6 +255,8 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): LumeraDatabase {
+        com.lumera.app.data.local.NewerDatabase.settle(context.getDatabasePath("lumera_db"), com.lumera.app.data.local.LUMERA_DB_VERSION)
+            ?.let { android.util.Log.w("NewerDatabase", it) }
         return Room.databaseBuilder(
             context,
             LumeraDatabase::class.java,

@@ -38,6 +38,17 @@ class HomeWatchingTest {
         assertEquals(0.5f, entries[1].progress, 0.001f)
     }
 
+    /** A video sent from a phone has no id; a row of it kept by an earlier version led nowhere. */
+    @Test
+    fun aVideoWithNoIdIsNothingToCarryOnWith() {
+        val history = listOf(
+            WatchHistoryEntity(id = "", title = "Holiday", poster = null, position = 30, duration = 100, lastWatched = 20, type = "movie"),
+            WatchHistoryEntity(id = "", title = "S1 E1", poster = null, position = 30, duration = 100, lastWatched = 21, type = "series"),
+            WatchHistoryEntity(id = "tt9", title = "Film", poster = null, position = 50, duration = 100, lastWatched = 10, type = "movie")
+        )
+        assertEquals(listOf("tt9"), continueWatching(history).map { it.id })
+    }
+
     @Test
     fun theNextEpisodeShowsOnceItHasAired() {
         val nextUp = listOf(

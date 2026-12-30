@@ -7,7 +7,6 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.graphics.Bitmap
-import android.os.HandlerThread
 import android.os.Handler
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
@@ -115,6 +114,11 @@ class NowPlaying(context: Context) {
         hub.toggle()
     }
 
+    /** Plays or pauses, whatever it does now: two quick presses are then a pause and a play again. */
+    fun play(on: Boolean) {
+        hub.play(on)
+    }
+
     fun next() {
         hub.next()
     }
@@ -126,6 +130,11 @@ class NowPlaying(context: Context) {
     /** Moves [ms] on (or back, when negative) from where it is now, as far as the app lets it. */
     fun seekBy(ms: Long) {
         hub.seekBy(ms)
+    }
+
+    /** Moves it to [ms] into it (Neon Tokyo OS: the Control Center's time line). */
+    fun seekTo(ms: Long) {
+        hub.seekTo(ms)
     }
 
     /** One of the app's own buttons ([TrackExtra.action]), as its own remote would press it. */
@@ -183,7 +192,7 @@ class NowPlaying(context: Context) {
 internal class NowPlayingHub private constructor(private val context: Context) {
     private val sessions = context.getSystemService(MediaSessionManager::class.java)
     private val component = ComponentName(context, NowPlayingListener::class.java)
-    private val thread = HandlerThread("NowPlaying", android.os.Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
+    private val thread = com.lumera.app.os.OsLane("NowPlaying", android.os.Process.THREAD_PRIORITY_BACKGROUND).apply { start() }
     private val handler = Handler(thread.looper)
     private val _track = MutableStateFlow<Track?>(null)
     val track: StateFlow<Track?> = _track.asStateFlow()
@@ -399,6 +408,10 @@ internal class NowPlayingHub private constructor(private val context: Context) {
         }
     }
 
+    fun play(on: Boolean) {
+        handler.post { runCatching { current?.transportControls?.run { if (on) play() else pause() } } }
+    }
+
     fun next() {
         handler.post { runCatching { current?.transportControls?.skipToNext() } }
     }
@@ -454,6 +467,10 @@ internal class NowPlayingHub private constructor(private val context: Context) {
                 else if (ms > 0 && actions and PlaybackState.ACTION_FAST_FORWARD != 0L) controller.transportControls.fastForward()
             }
         }
+    }
+
+    fun seekTo(ms: Long) {
+        handler.post { runCatching { current?.transportControls?.seekTo(ms) } }
     }
 
     /** The app's own way back to what plays (its session's activity), else its launch page. */

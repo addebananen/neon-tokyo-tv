@@ -14,6 +14,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -293,10 +295,14 @@ fun SearchScreen(
 
                     Spacer(modifier = Modifier.height(if (isTopNav) 8.dp else 16.dp))
 
+                    // (what doesn't fit under the keys scrolls in as the focus comes to it: the decade
+                    // and the rating stood below the screen's edge, one half there and one not at all)
                     Column(
                         modifier = Modifier
+                            .weight(1f)
                             .graphicsLayer { alpha = filterAlpha }
                             .focusProperties { canFocus = isDiscoverActive }
+                            .verticalScroll(rememberScrollState())
                     ) {
                         Text(
                             text = "Discover",

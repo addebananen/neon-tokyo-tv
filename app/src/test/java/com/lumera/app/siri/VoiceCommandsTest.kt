@@ -31,6 +31,12 @@ class VoiceCommandsTest {
         assertEquals(VoiceCommand.PlayIn("spotify", "city pop"), VoiceCommands.parse("play city pop on Spotify", apps))
     }
 
+    @Test fun searchesInAnApp() {
+        assertEquals(VoiceCommand.PlayIn("youtube", "lofi"), VoiceCommands.parse("search for lofi on YouTube", apps, os = true))
+        assertEquals(VoiceCommand.PlayIn("youtube", "tåg"), VoiceCommands.parse("Sök efter tåg på YouTube", apps, os = true))
+        assertEquals(VoiceCommand.Search("Search for paper lanterns"), VoiceCommands.parse("Search for paper lanterns", apps, os = true))
+    }
+
     @Test fun anythingElseIsASearch() {
         assertEquals(VoiceCommand.Search("Blade Runner 2049"), VoiceCommands.parse("Blade Runner 2049", apps))
         assertEquals(VoiceCommand.Search("öppna dörren"), VoiceCommands.parse("öppna dörren", apps))

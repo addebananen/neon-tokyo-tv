@@ -17,16 +17,14 @@ class TraktAuthInterceptor @Inject constructor(
         private const val TAG = "TraktAuthInterceptor"
     }
 
-    // Fix #14: prevent hammering the refresh endpoint
-    @Volatile private var refreshAttemptedForRequest = false
-
     override fun intercept(chain: Interceptor.Chain): Response {
         var token = traktAuthManager.getAccessToken()
 
         // Fix #7: proactively refresh if token is expired or about to expire
         if (token != null && traktAuthManager.needsRefresh) {
             Log.d(TAG, "Token expiring soon, proactive refresh")
-            val newToken = runBlocking { traktAuthManager.refreshAccessToken() }
+            val sent: String = token
+            val newToken = runBlocking { traktAuthManager.refreshAccessToken(sent) }
             if (newToken != null) {
                 token = newToken
             }
@@ -34,14 +32,14 @@ class TraktAuthInterceptor @Inject constructor(
 
         val response = chain.proceed(buildRequest(chain.request(), token))
 
-        // If we get a 401, try refreshing the token and retry once
-        if (response.code == 401 && token != null && !refreshAttemptedForRequest) {
+        // If we get a 401, try refreshing the token and retry once (TraktAuthManager fetches one
+        // at a time, and not again at once after a failure)
+        if (response.code == 401 && token != null) {
             Log.d(TAG, "Got 401, attempting token refresh")
-            refreshAttemptedForRequest = true
             response.close()
 
-            val newToken = runBlocking { traktAuthManager.refreshAccessToken() }
-            refreshAttemptedForRequest = false
+            val sent: String = token
+            val newToken = runBlocking { traktAuthManager.refreshAccessToken(sent) }
 
             if (newToken != null) {
                 Log.d(TAG, "Token refreshed, retrying request")

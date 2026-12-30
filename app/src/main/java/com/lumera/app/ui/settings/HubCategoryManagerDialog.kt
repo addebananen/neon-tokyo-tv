@@ -185,7 +185,8 @@ fun HubCategoryManagerDialog(
                 VoidButton(
                     "Remove",
                     {
-                        val targetId = confirmRemoveItem!!.configUniqueId
+                        // (null: the second of two quick presses in a busy moment, which finds nothing)
+                        val targetId = confirmRemoveItem?.configUniqueId
                         currentItems = currentItems.filterNot { it.configUniqueId == targetId }
                         confirmRemoveItem = null
                         managingItem = null
@@ -221,7 +222,7 @@ fun HubCategoryManagerDialog(
                 VoidButton(
                     "Remove",
                     {
-                        val targetId = confirmRemoveImageItem!!.configUniqueId
+                        val targetId = confirmRemoveImageItem?.configUniqueId
                         val mutable = currentItems.toMutableList()
                         val idx = mutable.indexOfFirst { it.configUniqueId == targetId }
                         if (idx != -1) {
@@ -256,7 +257,7 @@ fun HubCategoryManagerDialog(
                 VoidButton("Save", {
                     // Update item title
                     val mutable = currentItems.toMutableList()
-                    val idx = mutable.indexOfFirst { it.configUniqueId == renameItem!!.configUniqueId }
+                    val idx = mutable.indexOfFirst { it.configUniqueId == renameItem?.configUniqueId }
                     if (idx != -1) {
                         mutable[idx] = mutable[idx].copy(title = newRenameName)
                         currentItems = mutable

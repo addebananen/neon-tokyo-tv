@@ -20,6 +20,26 @@ class HomeRowsTest {
     }
 
     @Test
+    fun aLaterRowGivesUpWhatAnEarlierOneShows() {
+        val begun = row("Continue watching", v("a", 40))
+        val rows = listOf(begun, row("Trains", v("a"), v("b"), v("c")), row("Boats", v("b"), v("d"), v("e"), v("f"), v("g")), row("Few", v("c"), v("h"), v("i")))
+        val out = HomeRows.once(rows, listOf(begun))
+        // (what is begun stays in its row too, for Back to land on; a row of three stays as it came)
+        assertEquals(listOf("a", "b", "c"), out[1].items.map { it.id })
+        assertEquals(listOf("d", "e", "f", "g"), out[2].items.map { it.id })
+        assertEquals(3, out[3].items.size)
+    }
+
+    @Test
+    fun aFilmForSaleIsToldByItsLine() {
+        fun said(channel: String, line: String) = HomeRows.forSale(v("x").copy(channel = channel, subtitle = line))
+        assertTrue(said("", "Drama \u2022 1980"))
+        assertTrue(said("Action & adventure", "1994"))
+        assertTrue(!said("Harbour Days", "12K views \u2022 3 years ago"))
+        assertTrue(!said("Ola Berg", ""))
+    }
+
+    @Test
     fun shortsFetchedApartWhenTheFeedHasNone() {
         val feed = listOf(row("A", v("a")), row("B", v("b")))
         val out = HomeRows.arrange(feed, HomeExtras(shorts = row("Shorts från YouTube", v("s", shorts = true))))
@@ -50,6 +70,62 @@ class HomeRowsTest {
         val history = row("History", v("done", 99), v("half", 50), v("new", 0), v("start", 5))
         assertEquals(listOf("half", "start"), HomeRows.resume(history)!!.items.map { it.id })
         assertNull(HomeRows.resume(row("History", v("x", 0))))
+    }
+
+    /** A fresh page takes over under the remote: the card in focus stays where it is (gap critic, 25 Dec). */
+    @Test
+    fun aFreshPageLeavesTheFocusWhereItIs() {
+        if (!com.lumera.app.os.NeonOs.active) return
+        fun kept(title: String, vararg items: YtVideo) = row(title, *items).copy(seat = "kept|$title")
+        val now = listOf(kept("Recommended", v("a"), v("b"), v("c")), kept("Mixes", v("m1"), v("m2")), kept("Old", v("o")))
+        val fresh = listOf(row("News", v("n")), row("Mixes", v("m3"), v("m4"), v("m5")), row("Recommended", v("d"), v("e"), v("b")))
+        val keys = HomeRows.keys(now)
+        // Nothing chosen yet: the fresh page as it came, its rows in the old ones' seats
+        val plain = HomeRows.freshen(now, fresh)
+        assertEquals(listOf("News", "Mixes", "Recommended"), plain.map { it.title })
+        assertEquals(keys[1], HomeRows.keys(plain)[1])
+        assertEquals(keys[0], HomeRows.keys(plain)[2])
+        // The second card of the first row in focus: same row, same place, fresh cards round it
+        val first = HomeRows.freshen(now, fresh, keys[0], v("b").key)
+        assertEquals(listOf("Recommended", "News", "Mixes"), first.map { it.title })
+        assertEquals(listOf("d", "b", "e"), first[0].items.map { it.id })
+        assertEquals(keys[0], HomeRows.keys(first)[0])
+        // A card YouTube no longer sends, and a whole row it no longer sends, stay while in focus
+        assertEquals(listOf("m3", "m2", "m4", "m5"), HomeRows.freshen(now, fresh, keys[1], v("m2").key).first { it.title == "Mixes" }.items.map { it.id })
+        val gone = HomeRows.freshen(now, fresh, keys[2], v("o").key)
+        assertEquals("Old", gone[2].title)
+        assertEquals(keys[2], HomeRows.keys(gone)[2])
+        // Nothing came: what is there stays
+        assertEquals(now, HomeRows.freshen(now, emptyList(), keys[0], v("b").key))
+        // Landed twice, the same page changes nothing
+        assertEquals(HomeRows.keys(first), HomeRows.keys(HomeRows.freshen(first, fresh, keys[0], v("b").key)))
+    }
+
+    /** When the last visit's rows are from, said as one says it. */
+    @Test
+    fun keptPagesSayWhenTheyAreFrom() {
+        val z = java.util.TimeZone.getTimeZone("UTC")
+        val day = 24 * 3_600_000L
+        val now = 20_000 * day + 20 * 3_600_000L // 2024-10-04, a Friday, 20:00
+        assertEquals("at 19:40", KeptPages.whenWas(now - 20 * 60_000L, now, z))
+        assertEquals("yesterday at 23:00", KeptPages.whenWas(now - 21 * 3_600_000L, now, z))
+        assertEquals("on Tuesday at 20:00", KeptPages.whenWas(now - 3 * day, now, z))
+        assertEquals("on 14 Sep", KeptPages.whenWas(now - 20 * day, now, z))
+        assertEquals("-", KeptPages.who(null))
+        assertEquals(16, KeptPages.who("ola@example.com").length)
+    }
+
+    /** Songs and minute-long clips are nothing to go on with, a long video is (gap critic, 25 Dec). */
+    @Test
+    fun songsStayOutOfContinueWatching() {
+        if (!com.lumera.app.os.NeonOs.active) return
+        fun long(id: String, title: String, ms: Long, kind: YtVideo.Kind = YtVideo.Kind.Video) = v(id, 50, title = title, kind = kind).copy(durationMs = ms)
+        val history = row("History",
+            long("song", "Mira Vale - Paper Lanterns (Official Video)", 220_000),
+            long("clip", "A cat on a bus", 95_000),
+            long("film", "Mira Vale - a day in the studio", 1_500_000),
+            long("talk", "How bread rises", 700_000))
+        assertEquals(listOf("film", "talk"), HomeRows.resume(history)!!.items.map { it.id })
     }
 
     @Test
@@ -112,5 +188,15 @@ class HomeRowsTest {
         assertTrue(!HomeRows.looksLikeMusic(liked("MV Agusta ride on the coast", "Moto Ola", 600_000)))
         assertTrue(!HomeRows.looksLikeMusic(liked("Our trip / day 3", "Ola Berg", 600_000)))
         assertTrue(HomeRows.isMusicTitle("Liked music") && !HomeRows.isMusicTitle("Liked videos"))
+    }
+
+    /** A search in one channel: the video named by the words first, the Shorts in a row of their own (function critic round 46). */
+    @Test
+    fun aChannelsSearchPutsWhatWasAskedForFirst() {
+        val found = Feed(listOf(row("On Mira Vale", v("s1", shorts = true, title = "Paper Lanterns"), v("a", title = "A walk"), v("s2", shorts = true), v("b", title = "How the paper lanterns were made"))))
+        val (shown, shorts) = HomeRows.inChannel(found, "Paper  lanterns")
+        assertEquals(listOf("b", "a"), shown.rows.single().items.map { it.id })
+        assertEquals(listOf("s1", "s2"), shorts!!.items.map { it.id })
+        assertNull(HomeRows.inChannel(Feed(listOf(row("On Mira Vale", v("a")))), "walk").second)
     }
 }

@@ -1,7 +1,10 @@
 package com.lumera.app.os.emoji
 
+import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.emoji2.bundled.BundledEmojiCompatConfig
 import androidx.emoji2.text.EmojiCompat
@@ -11,11 +14,17 @@ import androidx.emoji2.text.EmojiCompat
  * one (Android 11 draws newer emoji as empty boxes): both critics of round 24 found them in live
  * chat and in video titles.
  *
- * Set up before androidx.startup's own emoji set-up, which then finds this one and only loads it,
- * 500 ms after the first screen comes up (so the load strategy is manual, as its own is).
+ * Set up as the process starts, loaded once Home stands still or as YouTube opens ([now]), which is
+ * where the emoji are (androidx.startup, which loads it half a second into Home's first frames, has
+ * its line taken out of the OS's manifest; the speed critic, round 21).
  */
 internal object OsEmoji {
+    /** How long after the start it is loaded when YouTube isn't opened before. */
+    private const val LATER_MS = 15_000L
+
     fun init(base: Context) {
+        // (not in the processes beside the app's own: a crash report's, the root shell's)
+        if (android.os.Build.VERSION.SDK_INT >= 28 && Application.getProcessName() != base.packageName) return
         runCatching {
             // (the application's context is not set yet while it attaches: the font is read from
             // the base context's assets, so it stands in for the application's own)
@@ -30,17 +39,16 @@ internal object OsEmoji {
                     })
             )
         }.onFailure { Log.w("NeonEmoji", "bundled emoji not set up", it) }
-        // (loaded by itself too, a moment after the start, should androidx.startup's own load never
-        // come: run 665 logged neither loaded nor failed 12 s after the music tab's fresh start)
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            runCatching {
-                val e = EmojiCompat.get()
-                val state = e.loadState
-                if (state == EmojiCompat.LOAD_STATE_DEFAULT || state == EmojiCompat.LOAD_STATE_FAILED) {
-                    Log.i("NeonEmoji", "bundled emoji font: loading (state was $state)")
-                    e.load()
-                }
-            }.onFailure { Log.w("NeonEmoji", "bundled emoji font could not be loaded", it) }
-        }, 1_500L)
+        Handler(Looper.getMainLooper()).postDelayed({ now() }, LATER_MS)
+    }
+
+    /** The font loaded, on a thread of its own, unless it is or is being already. */
+    fun now() {
+        runCatching {
+            if (!EmojiCompat.isConfigured()) return
+            val e = EmojiCompat.get()
+            val state = e.loadState
+            if (state == EmojiCompat.LOAD_STATE_DEFAULT || state == EmojiCompat.LOAD_STATE_FAILED) e.load()
+        }.onFailure { Log.w("NeonEmoji", "bundled emoji font could not be loaded", it) }
     }
 }

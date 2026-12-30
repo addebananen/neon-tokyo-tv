@@ -35,18 +35,39 @@ object RetroSaveFiles {
 
     /**
      * The shell script that says, for each slot of [base] in [dir] that has a save, a line
-     * "slot|<slot>|<seconds>|<picture as base64>", then "done".
+     * "slot|<slot>|<seconds>|<picture as base64>", then "done" ([pictures] false: with no picture).
      */
-    fun script(dir: String, base: String): String = buildString {
+    fun script(dir: String, base: String, pictures: Boolean = true): String = buildString {
         append("d=${quote(dir)}; ")
         for (slot in SLOTS) {
             val f = "\"\$d\"/${quote(stateName(base, slot))}"
             append("if [ -f $f ]; then t=\$(stat -c %Y $f); p=''; ")
-            append("[ -f $f.png ] && p=\$(base64 -w 0 $f.png 2>/dev/null || base64 $f.png | tr -d '\\n'); ")
+            if (pictures) append("[ -f $f.png ] && p=\$(base64 -w 0 $f.png 2>/dev/null || base64 $f.png | tr -d '\\n'); ")
             append("echo \"slot|$slot|\$t|\$p\"; fi; ")
         }
         append("echo done")
     }
+
+    /** Every slot RetroArch may have written for a game: the menu's and those its own menu adds. */
+    val ALL_SLOTS = (AUTO..9).toList()
+
+    /**
+     * The shell script that takes [slots]' save states of [base], with their pictures, out of each
+     * of [dirs]; the game's own battery save is never touched. [stop]: that RetroArch ended first
+     * (one still open behind would write where it was again as it closes). Says "forgotten" once every one is gone, else "left".
+     */
+    fun forgetScript(dirs: List<String>, base: String, slots: List<Int>, stop: String? = null): String = buildString {
+        append("left=; ")
+        if (stop != null) append("am force-stop ${quote(stop)}; sleep 0.3; ")
+        for (dir in dirs.distinct()) for (slot in slots) {
+            val f = "${quote(dir)}/${quote(stateName(base, slot))}"
+            append("rm -f $f $f.png; [ ! -e $f ] || left=1; ")
+        }
+        append("[ -z \"\$left\" ] && echo forgotten || echo left")
+    }
+
+    /** Whether the script behind [output] came to its end (cut off, it says nothing of the slots left). */
+    fun whole(output: String): Boolean = output.lineSequence().lastOrNull { it.isNotBlank() }?.trim() == "done"
 
     /** The saves in [output] (the script's lines), newest first. */
     fun parse(output: String): List<Found> =

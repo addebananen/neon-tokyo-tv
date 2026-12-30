@@ -5,6 +5,7 @@
 set -u
 APK="$1"
 OUT="$2"
+. "$(dirname "$0")/os-clock.sh"
 PKG=${NT_PKG:-com.neontokyo.os}
 # The Google TV app wearing the OS (NeonOs.lite): no NeonGlass GLES, no relit tide, no decoder
 # report (SK3 only), so those checks are the box's alone
@@ -12,16 +13,17 @@ LITE=""; [ "$PKG" = com.neontokyo.tv ] && LITE=1
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c
 PART="${3:-all}"
-want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
+# (a letter may be in pieces, b1, b2, b3, each on a runner of its own: "b" runs them all in one go)
+want() { [ "$PART" = all ] || [ "${PART%%[0-9]*}" = "$1" ]; }
+piece() { [ "$PART" = all ] || [ "$PART" = "$1" ] || [ "$PART" = "${1%%[0-9]*}" ]; }
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
-case "$PART" in b) step=50 ;; c) step=100 ;; esac
+case "$PART" in a2) step=30 ;; a3) step=18 ;; b|b1) step=50 ;; b2) step=62 ;; c|c1) step=100 ;; c2) step=128 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
-# One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
-# crashed the first ("already registered", the speed critic, round 7)
-ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 20 adb shell uiautomator dump "$@"; }
+# (ui_dump, the look at the screen: os-dump.sh)
+. "$(dirname "$0")/os-dump.sh"
 shot() {
   step=$((step + 1))
   local name w; name=$(printf "%02d-%s" "$step" "$1")
@@ -41,8 +43,21 @@ shot() {
     adb exec-out screencap -p > "$OUT/$name.png"
     echo "$(date +%T) $name taken again: the isn't responding dialog came up as it was taken" >> "$OUT/retaken.txt"
   fi
+  # (the last dump is taken away first: uiautomator says nothing went wrong when it can't get the
+  # screen still, and the shot before's words were kept as this one's; run 51381611851's 86 held
+  # the pairing sheet's words under a shot of Home)
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
   ui_dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   echo "step $name"
+}
+# reshoot <name> <words> <seconds>: the shot just taken again, once, when its screen doesn't have
+# the words yet (the 4K emulator's RenderThread can lag a sheet seconds behind the app saying it
+# was drawn: run 51381611851's game options shot caught Home alone, mid "isn't responding")
+reshoot() {
+  local f; f=$(printf "%02d-%s" "$step" "$1")
+  grep -qE "$2" "$OUT/$f.xml" 2>/dev/null && return 0
+  echo "::warning::$1 had no \"$2\" on screen; once more in $3 s"
+  sleep "$3"; step=$((step - 1)); shot "$1"
 }
 # No key while the system's "isn't responding" dialog is up: the watcher answers it with Wait
 # within seconds, and a key sent meanwhile goes to the dialog (run 51230352976: a mood picked with
@@ -75,7 +90,8 @@ glass_caught_up() {
 anr_wait() { if anr_up; then for _ in $(seq 1 12); do sleep 2; anr_up || break; done; sleep 3; fi; }
 quick() { anr_wait; for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
-wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# (a look at the screen is quick now: the seconds are three to a try, what a try used to take)
+wait_for() { local end=$((SECONDS + $2 * 3)); while :; do screen_has "$1" && return 0; [ "$SECONDS" -ge "$end" ] && return 1; sleep 0.7; done; }
 # hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
 # the down, the repeats and the up; `input keyevent` can only tap)
 hold_keys() {
@@ -205,9 +221,9 @@ anr_watch() {
     fi
   done
 }
-anr_watch &
+CLOCK_OFF=1 anr_watch &
 ANR_WATCH=$!
-trap 'kill $ANR_WATCH 2>/dev/null' EXIT
+trap 'kill $ANR_WATCH ${FAULTS_PID:-} $(jobs -p) 2>/dev/null' EXIT
 # The emulator runs with a 3840x2160 skin; the SK3 UI density on top (Neon Tokyo OS module sets 640)
 adb shell wm size reset
 adb shell wm size 3840x2160
@@ -231,6 +247,8 @@ adb shell setprop log.tag.NeonGlassPanes D > /dev/null 2>&1 || true
 
 # Home as Neon Tokyo OS opens it: Deep Blue, NeonGlass on
 adb logcat -c
+. "$(dirname "$0")/os-faults.sh"
+faults_follow
 # A big log, so the early lines (glass, tide) are still there at the checks after many sounds and dumps
 adb logcat -G 16M > /dev/null 2>&1 || true
 # Deep Blue's light: the shaders compiled, the set look and the clock's looks followed
@@ -246,8 +264,15 @@ return 0
 }
 
 if want a; then
+# a1: Home, its panels and sheets; a2: the theme picker over Home; a3: Deep Blue through the day and the year
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
-sleep 12
+sleep 8
+# (the weather and hockey cards are off on a new profile on the SK3 since 2026-12-25: turned on
+# here for the Today row's shots, its sky and hockey panels; time for the row to come and the
+# system bar the second start showed to go)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_today all > /dev/null 2>&1
+sleep 10
+if piece a1; then
 shot home
 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
@@ -329,9 +354,14 @@ adb logcat -d -s NeonDecoders:* NeonMode:* > "$OUT/decoders-log.txt" 2>&1
 [ -n "$LITE" ] || { grep -q "NeonDecoders: video/hevc" "$OUT/decoders-log.txt" && grep -q "NeonDecoders: hdmi owner:" "$OUT/decoders-log.txt"; } || fail "no decoder report"
 
 # Home's menus: the profile sheet behind the N button (the focus is on it after home-top)
+f_in0=$(adb logcat -d -s HomeProfiles:I | grep -c "face in focus")
 key DPAD_CENTER
 # The face in focus lifts over 220 ms, but the 4K emulator draws a frame only every second or two
 sleep 6
+# (and the sheet's window can take the focus seconds late on the 4K emulator: round 58's shot had
+# the faces standing with none lifted and the blur still coming in; until a face has it, at most 20 s)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeProfiles:I | grep -c "face in focus")" -gt "$f_in0" ] && break; sleep 0.5; done
+[ "$(adb logcat -d -s HomeProfiles:I | grep -c "face in focus")" -gt "$f_in0" ] && sleep 4 || echo "::warning::Who's watching? came up with no face in focus"
 shot home-profiles
 key DPAD_DOWN
 # (the face's lift going takes the emulator seconds: round 21 caught the ring half gone)
@@ -345,15 +375,22 @@ for _ in $(seq 1 20); do [ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed"
 [ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed")" -gt "$n0" ] || { echo "::warning::the profiles sheet stayed after Back"; key BACK; sleep 4; }
 sleep 2
 
+fi
+if piece a3; then
 # Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
+# (the still is drawn only while the film isn't showing: once the relit film itself covers it, as in
+# run 729, its line never comes, so after the first look without one the rest wait 3 s,
+# not 20 s each, and it is no warning)
+tide_tries=40
+no_still() { [ "$tide_tries" -lt 40 ] || echo "the $1 still never showed: the film is on the screen, relit live"; tide_tries=6; }
 for look in night predawn dawn golden dusk winter sakura holiday newyear aurora moon; do
   seen0=$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$look" > /dev/null 2>&1
   # Until Home says the look's still is read and drawn, at most 20 s (run 50379615568's slower
   # emulator was still reading each one at 8 s, and nine shots showed the unlit painting), then
   # the crossfade: at 4K the emulator's software GPU draws a frame every second or two
-  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] && break; sleep 0.5; done
-  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] || echo "::warning::the $look still never showed"
+  for _ in $(seq 1 $tide_tries); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $look")" -gt "$seen0" ] || no_still "$look"
   if [ "$look" = night ]; then sleep 8; else sleep 5; fi
   shot "tide-$look"
 done
@@ -362,8 +399,8 @@ done
 clock_shot() {
   seen0=$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide "$1" > /dev/null 2>&1
-  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] && break; sleep 0.5; done
-  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] || echo "::warning::the $2 still never showed for $1"
+  for _ in $(seq 1 $tide_tries); do [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s NeonHome:I | grep -c "tide still $2")" -gt "$seen0" ] || no_still "$2 ($1)"
   sleep 6
   shot "$3"
 }
@@ -372,6 +409,9 @@ clock_shot "12@350" winter tide-clock-winter-noon
 # New Year's Eve by the clock: half past eleven on the year's last night takes the fireworks
 clock_shot "23.5@365" newyear tide-clock-newyear
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide clock > /dev/null 2>&1
+{ [ "$PART" = a ] || [ "$PART" = a3 ]; } && [ -z "$LITE" ] && tide_checks
+fi
+if piece a2; then
 
 # Themes: the picker over Home (the panel the Control Center can ask for), the card in focus
 # tried on Home behind it: Deep Blue following the sun, held at golden hour, then Aurora
@@ -505,13 +545,20 @@ grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's 
 grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
 grep -q "trying youtube:" "$OUT/themes.txt" || echo "::warning::the theme picker's YouTube tab never showed a look"
 grep -q "trying films:" "$OUT/themes.txt" || echo "::warning::the theme picker's Films tab never showed a look"
-[ "$PART" = a ] && [ -z "$LITE" ] && tide_checks
-
+fi
 fi
 
 if want b; then
 # (on a runner of its own, this part opens Home once first, as the box does at its start)
-want a || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 14; }
+# (and the Today cards on, as part a has them: the hook is read by a Home already running, so a
+# second start; on a new profile's defaults the row was empty and the wake shots read as the
+# Today row gone after a wake, rounds 58-59)
+want a || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 10
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_today all > /dev/null 2>&1; sleep 6; }
+# b1: the quiet Home, waking, the welcome, accessibility and Settings (on the SK3 parts t and u walk
+# the same and more, so its full set leaves this piece out; the Google TV app has no t or u);
+# b2: Games
+if piece b1; then
 # Home goes quiet: the rows, shelves and glass fade away over the film and a large clock comes in;
 # the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now > /dev/null 2>&1
@@ -591,7 +638,9 @@ grep -q "os intro done" "$OUT/intro.txt" || echo "::warning::the wake intro neve
 grep -q "os intro: tide" "$OUT/intro.txt" || echo "::warning::the rising tide wake never played"
 # (the looks by the clock were set in part a: checked there when the parts run apart)
 if [ "$PART" = all ]; then tide_checks; fi
+fi
 
+if piece b2; then
 # Games (Neon Tokyo OS): the Games tab, with the owner's own controllers standing in (a DualSense
 # and an 8BitDo: the emulator has none), game mode, and the ways to play that aren't on the box yet
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
@@ -786,6 +835,10 @@ s.close()
 print('cut the send at 5 MB')
 PY2
   sleep 2
+  # (the whole one of that name from before stands until the new one is in: it went first, and a phone
+  # that left the Wi-Fi half way took the game with it)
+  old_box=$(adb shell md5sum "'/sdcard/Download/Neon Tokyo Games/SNES/$cut_name'" 2>/dev/null | awk '{print $1}')
+  [ "$old_box" = "$(md5sum "/tmp/drop/$cut_name" | awk '{print $1}')" ] || echo "::warning::a send cut half way took the game of that name with it"
   cut_q=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$cut_name")
   cut_have=$(curl -s "http://127.0.0.1:$drop_port/$drop_token/have?name=$cut_q&size=6291456")
   echo "have after the cut: $cut_have" >> "$OUT/game-drop.txt"
@@ -813,6 +866,13 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "unveiled$")
 glass_caught_up 30 || true
 sleep 2
 shot home-games-classic-sent
+# (the page stays up a while after its sheet has closed, at the same address: a folder half sent
+# from a computer goes on; function critic 10 found it gone with the sheet)
+if [ -n "${drop_url:-}" ]; then
+  drop_after=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$drop_port/$drop_token" || true)
+  echo "page after the sheet closed: $drop_after" >> "$OUT/game-drop.txt"
+  [ "$drop_after" = "200" ] || echo "::warning::the Add games page went with its sheet ($drop_after)"
+fi
 # Play from your PC: the setup and the PCs found on the network (stand-ins: an Apollo PC Moonlight
 # already knows, a Sunshine PC streaming), the first in focus
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
@@ -831,7 +891,9 @@ for _ in $(seq 1 30); do adb logcat -d -s PadTest:I | grep -q "open" && break; s
 adb logcat -d -s PadTest:I | grep -q "open" || echo "::warning::the controller test never opened"
 # (Home faded right out under it first, at most 20 s: round 36 shot it over Home's words mid-fade)
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
-sleep 4
+# (and Home's blur drawn under it: the slow 4K emulator draws it seconds after it says veiled, and
+# whole-OS round 58 and games visual critic 8 shot Home's titles sharp under the test)
+sleep 9
 shot games-pad-test
 key BACK; sleep 3
 key BACK; sleep 3
@@ -840,6 +902,11 @@ key BACK; sleep 3
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padpair 1 > /dev/null 2>&1
 for _ in $(seq 1 30); do adb logcat -d -s PadPair:I | grep -q "open" && break; sleep 0.5; done
+# (round 60: the ask came while Home was still taking the controller test's Back, and was lost: once more)
+if ! adb logcat -d -s PadPair:I | grep -q "open"; then
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es padpair 1 > /dev/null 2>&1
+  for _ in $(seq 1 30); do adb logcat -d -s PadPair:I | grep -q "open" && break; sleep 0.5; done
+fi
 adb logcat -d -s PadPair:I | grep -q "open" || echo "::warning::the pairing sheet never opened"
 # (until the first chip has the focus, at most 20 s: the slow emulator gives the sheet's window
 # the focus late, and a Right before that only lands on the first chip)
@@ -873,6 +940,7 @@ for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" 
 adb logcat -d -s NeonHome:I | grep -E "sheet over Home|veiled" | tail -n 6 > "$OUT/veil-options.txt"
 sleep 3
 shot games-options
+reshoot games-options "text=\"(Play|Favourite)\"" 10
 # (what the sheet and Home said about it, for a shot without the sheet in it)
 adb logcat -d -s GameOptions:I NeonHome:I HomeVeil:I AndroidRuntime:E | tail -n 60 > "$OUT/gameopts-log-b.txt" 2>&1
 # (the windows on screen then: round 33's shot had Home blurred and no sheet over it)
@@ -884,11 +952,15 @@ key BACK; sleep 3
 v0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$")
 g0=$(adb logcat -d -s GameOptions:I | grep -c "drawn")
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo --es pcopts 1 > /dev/null 2>&1
+# (the sheet's own word that it opened, then drawn: the 4K emulator took over 20 s to bring it up
+# after the box game's options, and the shot a moment later had it, so the wait was too short)
+for _ in $(seq 1 60); do adb logcat -d -s GameOptions:I | grep -q "open shortcut" && break; sleep 0.5; done
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s GameOptions:I | grep -c "drawn")" -gt "$g0" ] && break; sleep 0.5; done
 adb logcat -d -s GameOptions:I | grep -q "open shortcut" || echo "::warning::a kept game's options never opened"
 for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$v0" ] && break; sleep 0.5; done
 sleep 3
 shot games-pc-options
+reshoot games-pc-options "Remove from Games" 10
 # (round 50: after a stall the sheet stayed under the welcome and Settings shots: Back until the
 # sheet says it closed, at most three presses)
 c0=$(adb logcat -d -s GameOptions:I | grep -c "closed")
@@ -903,6 +975,10 @@ sleep 3
 key BACK; sleep 3
 # Any crash so far, whole (round 50 kept only the tail of one, past its cause)
 adb logcat -d -b crash > "$OUT/crashes-b.txt" 2>&1 || true
+fi
+
+if piece b1; then
+[ "$PART" = b1 ] && step=87
 # The welcome the box opens with the first time it comes up (never on its own on the emulator):
 # each step asked for in turn, shot once its first button has the focus (at most 20 s)
 welcome_step() {
@@ -1049,10 +1125,16 @@ settings_close
 { adb shell getprop ro.surface_flinger.supports_background_blur; adb shell settings get global disable_window_blurs; adb logcat -d -s HomeVeil:I | tail -n 2; } > "$OUT/blur-b.txt" 2>&1
 
 fi
+fi
 
 if want c; then
 # (on a runner of its own, this part opens Home once first, as the box does at its start)
-want b || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 14; }
+# (the Today cards on, as part a has them: a part on its own emulator started Home on a new profile's
+# defaults, weather and hockey off, and its shots read as the Today row gone after a wake, round 58;
+# a second start, as the hook is read by a Home already running, round 59)
+want b || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 10
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_today all > /dev/null 2>&1; sleep 6; }
+if piece c1; then
 # The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
 # profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
@@ -1266,6 +1348,16 @@ adb logcat -d | grep -E "HomeCaptures|MediaProvider" | tail -12 || true
 key DPAD_CENTER; sleep 3
 cc_shot games-capture-full
 key BACK; sleep 3
+# Up shows the code that sends it to a phone, Up again puts it away
+codes0=$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")
+key DPAD_UP
+for _ in $(seq 1 24); do [ "$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")" -gt "$codes0" ] && break; sleep 0.5; done
+[ "$(adb logcat -d -s HomeCaptures:I | grep -c "code shown")" -gt "$codes0" ] || echo "::warning::Up never showed the code that sends a capture to a phone ($(adb logcat -d -s HomeCaptures:I | tail -n 1))"
+# (the code on the screen, not only made: the shot caught a loading dot in its place)
+for _ in $(seq 1 60); do adb logcat -d -s HomeCaptures:I | grep -q "code drawn" && break; sleep 0.5; done
+sleep 4
+cc_shot games-capture-send
+key DPAD_UP; sleep 2
 # Down asks before the capture goes; Back keeps it and leaves the viewer open
 # (round 53: the ask never showed in the shot: wait for the viewer's word, once more at most)
 asks0=$(adb logcat -d -s HomeCaptures:I | grep -c "asking to delete")
@@ -1307,8 +1399,9 @@ adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 # (the overlay's windows take a while to leave the slow emulator: run 152 caught one as a grey
 # slab over YouTube's first frame)
 key BACK; sleep 6
+fi
 
-
+if piece c2; then
 # YouTube
 # (the looks below are asked through a test hook, which answers only on a box marked for tests)
 adb shell setprop debug.neon.ci 1 > /dev/null 2>&1 || true
@@ -1325,7 +1418,11 @@ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-all.txt"
 # YouTube's looks (box-wide, from the theme picker's YouTube tab): the same screen in each, the focus
 # where it was; the ambient look lights the night with the video in focus once a card has it
 for look in classic oled tokyo_red synthwave theatre ambient; do
+  l0=$(adb logcat -d -s NeonYouTube:I | grep -c "look $look drawn")
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es ytlook "$look" > /dev/null 2>&1
+  # (until the look says it has been drawn: round 60 found every shot one look behind its name)
+  for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonYouTube:I | grep -c "look $look drawn")" -gt "$l0" ] && break; sleep 0.5; done
+  [ "$(adb logcat -d -s NeonYouTube:I | grep -c "look $look drawn")" -gt "$l0" ] || echo "::warning::YouTube's $look look never said it was drawn"
   sleep 4
   [ "$look" = ambient ] && { key DPAD_RIGHT DPAD_LEFT; sleep 4; }
   # (the first change after the frame-time dump lands seconds late on the 4K emulator: round 45 shot Classic as Deep Blue)
@@ -1474,8 +1571,14 @@ adb logcat -d -s ScreenShare:I | tail -n 12 >> "$ss"
 # (how long the receiver's stop held the main thread, where it stopped there; 16 ms on the box,
 # the speed critic, round 8: the stop was budgeted but never read)
 sleep 2
+if [ -n "$port" ]; then
+  adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es share switch-off > /dev/null 2>&1
+  for _ in $(seq 1 20); do adb logcat -d -s AirPlayService:I | grep -q "stop took" && break; sleep 0.5; done
+fi
 st_ms=$(adb logcat -d -s AirPlayService:I | sed -n 's/.*stop took \([0-9]*\) ms on the main thread.*/\1/p' | tail -n 1)
-if [ -n "$st_ms" ]; then echo "receiver stop on the main thread: $st_ms ms" >> "$ss"; else echo "receiver stop on the main thread: no stop logged (the receiver kept running)" >> "$ss"; fi
+if [ -n "$st_ms" ]; then echo "receiver stop on the main thread: $st_ms ms" >> "$ss"; else echo "receiver stop on the main thread: no stop logged" >> "$ss"; fi
+if [ -n "$port" ] && [ -z "$st_ms" ]; then echo "::warning::screen sharing: turned off in Settings, the receiver logged no stop on the main thread"; fi
+[ -n "$port" ] && adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es share switch-on > /dev/null 2>&1
 if [ -n "$st_ms" ] && [ "$st_ms" -gt 16 ]; then echo "::warning::screen sharing: the receiver's stop held the main thread $st_ms ms (16 ms on the box)"; fi
 cat "$ss"
 key BACK; sleep 3
@@ -1574,11 +1677,14 @@ sleep 3
 shot phone-connect
 # The page by name: the box answers to neontokyo.local (multicast DNS). A plain resolver's
 # question from the emulator's own shell gets its answer back to it alone, with the box's address.
-{ echo "--- neontokyo.local"; adb logcat -d -s LocalName:I LocalName:W | tail -n 4; } >> "$pc"
+{ echo "--- neontokyo.local"; adb logcat -d -s LocalName:I NetChange:I | tail -n 8; } >> "$pc"
 if adb logcat -d -s LocalName:I | grep -q "answering for neontokyo.local"; then
   adb exec-out sh -c "(printf '\022\064\000\000\000\001\000\000\000\000\000\000\011neontokyo\005local\000\000\001\000\001'; sleep 2) | timeout 4 nc -u 224.0.0.251 5353" > "$OUT/local-name.bin" 2>/dev/null || true
   echo "answer from the shell: $(od -An -tx1 "$OUT/local-name.bin" | tr -d '\n' | head -c 200)" >> "$pc"
-  grep -a -q neontokyo "$OUT/local-name.bin" || echo "::warning::neontokyo.local: a question from the emulator's shell got no answer (nc or multicast in the emulator, or the name)"
+  # (nc's socket belongs to the group's address, so the box's answer, sent from its own, may never
+  # reach it: that the box took the question and told the asker is as good)
+  adb logcat -d -s LocalName:I | grep "told .* where neontokyo" | tail -n 2 >> "$pc"
+  grep -a -q neontokyo "$OUT/local-name.bin" || adb logcat -d -s LocalName:I | grep -q "told .* where neontokyo" || echo "::warning::neontokyo.local: a question from the emulator's shell got no answer (nc or multicast in the emulator, or the name)"
 else
   echo "::warning::neontokyo.local: the box does not answer to its name ($(adb logcat -d -s LocalName:W | tail -n 1))"
 fi
@@ -1614,9 +1720,19 @@ if [ -n "$rkey" ]; then
   rm -f "$OUT/.siri.so"
   adb shell "cd /data/local/tmp; CLASSPATH=$apk setsid app_process /system/bin com.lumera.app.siri.SiriBridge $PKG sim > /data/local/tmp/neon-siri.log 2>&1 < /dev/null &" > /dev/null 2>&1
   sleep 4
+  # (the screen awake first: runs 806 and 813 had it asleep by here, Settings came up behind the
+  # sleep, the phone's first arrow only woke the box and Home was in front for the typing)
+  adb shell input keyevent KEYCODE_WAKEUP; sleep 1
   adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1
   sleep 4
-  for k in down down up; do
+  adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity" | tr -d '\r' | sed 's/^ */in front for the bridge: /' >> "$pc"
+  # (a bridge just started on a slow emulator answers late: the first key is pressed until it does)
+  for i in $(seq 1 8); do
+    r=$(curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"key":"down"}' "http://127.0.0.1:18765/api/key"); echo "$r" >> "$pc"
+    case "$r" in *'"ok"'*) break ;; esac
+    sleep 3
+  done
+  for k in down up; do
     curl -s -m 8 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d "{\"key\":\"$k\"}" "http://127.0.0.1:18765/api/key" >> "$pc"; echo >> "$pc"
     sleep 1
   done
@@ -1661,7 +1777,7 @@ if [ -n "$rkey" ]; then
   ri=$(curl -s -m 15 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"phone":"iphone"}' "http://127.0.0.1:18765/api/share")
   echo "share from an iPhone: $ri" >> "$pc"
   echo "$ri" | grep -q '"result":"ok"' || fail "share my screen: an iPhone's ask did not open the TV's page ($ri)"
-  for _ in $(seq 1 40); do [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] && break; sleep 0.5; done
+  for _ in $(seq 1 90); do [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] && break; sleep 0.5; done
   [ "$(adb logcat -d -s ScreenShare:I | grep -c "drawn ready")" -gt "$s0" ] || echo "::warning::share my screen: the TV's page for an iPhone was not drawn"
   key BACK; sleep 2
   # Neon Home back in front as the box has it (the emulator's Home key goes to its own launcher:
@@ -1676,6 +1792,7 @@ fi
 wm="$OUT/watch-match.txt"
 wlog() { adb logcat -d -s WatchMatch:I; }
 o0=$(wlog | grep -c "sheet: open")
+wv0=$(adb logcat -d -s NeonHome:I | grep -c "veiled$"); ws0=$(adb logcat -d -s HomeVeil:I | grep -c "still ")
 if [ -n "$rkey" ]; then
   r=$(curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:18765/api/watch")
   echo "from the phone remote: $r" >> "$wm"
@@ -1701,6 +1818,10 @@ if [ -z "$wport" ] && [ -n "$rkey" ] && [ -n "${r:-}" ]; then
   wtoken=$(echo "$r" | sed -n 's/.*"url":"http:\/\/[0-9.]*:\([0-9]*\)\/\([a-z0-9]*\)".*/\2/p')
   [ -n "$wport" ] && echo "::warning::what should we watch: the TV's sheet had not opened yet; the phones use the room the phone was sent to"
 fi
+# (Home veiled under it and its still kept before the shot, as for the hockey panel: run 806 shot
+# the sheet's words over a sharp Home, round 57)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -c "veiled$")" -gt "$wv0" ] && break; sleep 0.5; done
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s HomeVeil:I | grep -c "still ")" -gt "$ws0" ] && break; sleep 0.5; done
 sleep 3
 shot watch-match
 # A mood for the pile: from Films (the focus) Down to the moods' row, Right to Comedy, OK; a new
@@ -1761,7 +1882,10 @@ else
     for _ in $(seq 1 30); do [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of .* shown")" -gt "$s0" ] && break; sleep 0.5; done
     adb logcat -d -s HandoffOpen:I | tail -n 4 >> "$wm"
     [ "$(adb logcat -d -s HandoffOpen:I | grep -c "page of .* shown")" -gt "$s0" ] || fail "what should we watch: Watch it did not show the film's page ($(adb logcat -d -s HandoffOpen:I | tail -n 2 | tr '\n' ' '))"
-    sleep 6
+    # (and the page itself drawn, not the wipe to it or its loading name: round 60's shot)
+    for _ in $(seq 1 40); do adb logcat -d -s HandoffOpen:I | awk '/page of .* shown/{u=0} /page up/{u=1} END{exit !u}' && break; sleep 0.5; done
+    adb logcat -d -s HandoffOpen:I | awk '/page of .* shown/{u=0} /page up/{u=1} END{exit !u}' || echo "::warning::what should we watch: the film's page was not up 20 s after it was shown"
+    sleep 3
     shot watch-match-opened
   fi
   adb forward --remove tcp:18111 > /dev/null 2>&1
@@ -1770,13 +1894,16 @@ wlog | tail -n 14 >> "$wm"
 cat "$wm"
 key BACK; sleep 2
 fi
+fi
 
 
 # A thread's own part of the pass, in a file of its own (2026-12-22: the OS threads work side by
 # side): os-4k-<letter>.sh, run for that letter (e.g. "[os-ci 4k:h]" for os-4k-h.sh), after the
 # setup above; it numbers its own shots and starts Home itself
-own_part="$(dirname "$0")/os-4k-$PART.sh"
+own_part="$(dirname "$0")/os-4k-${PART%%[0-9]*}.sh"
 if [ "$PART" != all ] && [ -f "$own_part" ]; then . "$own_part"; fi
+
+faults_judge
 
 # Only a crash of the OS app itself fails the run (the emulator's own Google services crash now and then).
 # The crash buffer as well as the main log: a long pass rolls an early crash out of the main one
@@ -1800,19 +1927,31 @@ adb shell cat "/sdcard/Android/data/$PKG/files/health/journal.txt" > "$OUT/journ
 # Freezes over 5 s with the main thread in the app or in Compose (not waiting on the emulator's
 # software draw): told here, as the 4K emulator is too slow for a verdict; the health pass fails
 # on them (the speed critic, round 8: the 4K parts judged no freezes at all)
+# (one where main stood in plain code but was hardly on a core is the machine's, as in the health
+# pass: run 768 told of 16.7 s "in Compose" with main on a core for 1 % of it)
 own_stalls=$(awk '
-  function out() { if (own && !draw) print head }
-  /^[0-9-]+ [0-9:]+ .* STALL / { if (head != "") out(); head = $2 " " $5 " ms"; n = 0; draw = 0; own = 0; next }
+  function out() { if (own && !draw && !starved) print head }
+  /^[0-9-]+ [0-9:]+ .* STALL / { if (head != "") out(); head = $2 " " $5 " ms"; n = 0; draw = 0; own = 0; starved = 0
+    core = 100; if (match($0, /on a core [0-9]+/)) core = substr($0, RSTART + 10, RLENGTH - 10) + 0
+    next }
   /^[0-9-]+ [0-9:]+ / { if (head != "") out(); head = ""; next }
   head != "" && n < 40 && /^ +at / {
     n++
     if (n <= 2 && $0 ~ /HardwareRenderer[.]n|RenderProxy|ThreadedRenderer|nativePollOnce|dequeueBuffer|eglSwapBuffers|DrawFrameTask/) draw = 1
+    if (n == 1 && core < 35 && $0 !~ /Native Method|:-2|[.]wait\(|[.]park/) starved = 1
     if ($0 ~ /at com[.]lumera[.]|at androidx[.]compose[.]/) own = 1
   }
   END { if (head != "") out() }' "$OUT/journal.txt" 2>/dev/null)
 [ -n "$own_stalls" ] && echo "::warning::the main thread froze in the app or Compose (not on the draw) $(echo "$own_stalls" | grep -c .) time(s): $(echo "$own_stalls" | tr '\n' ',' | sed 's/,$//') (journal.txt)"
-if [ -s "$OUT/pids.txt" ]; then
-  echo "::warning::the OS app's process ended and started again $(grep -c . "$OUT/pids.txt") time(s) ($(tr '\n' ' ' < "$OUT/pids.txt")); why: exit-info.txt"
+# (the walk's own force-stops are not the app's doing: part h stops it four times and warned of all
+# four each run)
+own_stops=$(adb logcat -d -b system -s ActivityManager:I 2>/dev/null | grep -c "Force stopping $PKG " || true)
+# (nor is the permission part j takes away to see the question: Android ends the app for it)
+own_stops=$(( ${own_stops:-0} + $(adb shell dumpsys activity exit-info "$PKG" 2>/dev/null | grep -c "permissions revoked" || true) ))
+if [ -s "$OUT/pids.txt" ] && [ "$(grep -c . "$OUT/pids.txt")" -le "${own_stops:-0}" ]; then
+  echo "the OS app's process began again $(grep -c . "$OUT/pids.txt") time(s), the walk's own force-stops: $own_stops"
+elif [ -s "$OUT/pids.txt" ]; then
+  echo "::warning::the OS app's process ended and started again $(grep -c . "$OUT/pids.txt") time(s) ($(tr '\n' ' ' < "$OUT/pids.txt")), $own_stops of them the walk's own force-stops; why: exit-info.txt"
   grep -E "reason=|description=" "$OUT/exit-info.txt" | head -n 12 | sed 's/^ */  /'
 fi
 # The emulator's own system starting again takes every app with it: why, in the Watchdog's words
@@ -1825,4 +1964,5 @@ if [ -s "$OUT/system-restarts.txt" ]; then
 fi
 [ -s "$OUT/retaken.txt" ] && echo "::notice::$(grep -c . "$OUT/retaken.txt") shot(s) taken again after the isn't responding dialog came up as they were taken (retaken.txt)"
 adb shell wm density reset
+clock_told "$OUT/clock.txt"
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

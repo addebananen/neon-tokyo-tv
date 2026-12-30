@@ -83,6 +83,7 @@ import com.lumera.app.domain.episodeDisplayTitle
 import com.lumera.app.domain.episodePlaybackId
 import com.lumera.app.domain.episodeStreamId
 import com.lumera.app.domain.findNextEpisode
+import com.lumera.app.domain.seriesIdOf
 import com.lumera.app.ui.navigation.NavDestination
 import com.lumera.app.ui.navigation.NavDrawer
 import com.lumera.app.ui.navigation.TopNavigationBar
@@ -131,6 +132,23 @@ private data class PlayerSubtitlePayload(
     val language: String?
 )
 
+/** Neon Tokyo OS: what was picked when a film went into the corner, given back when it comes out. */
+private data class MiniSnap(
+    val playbackId: String,
+    val playbackType: String,
+    val playbackTitle: String,
+    val playbackPoster: String,
+    val videoUrl: String,
+    val trailerAudioUrl: String,
+    val movieId: String,
+    val movieType: String,
+    val movieTitle: String,
+    val moviePoster: String,
+    val movieBackground: String,
+    val movieLogo: String,
+    val addonBaseUrl: String?
+)
+
 private data class PendingSourceSelection(
     val playbackId: String,
     val launchedStream: Stream,
@@ -145,6 +163,10 @@ private data class PendingEpisodeSwitch(
     val playerCurrentSourceUrl: String?
 )
 
+/** The episode on its way, in the words beside its ring: "S2 E5  ·  The Harbour at Night". */
+private fun episodeSwitchLine(episode: MetaVideo): String =
+    "S${episode.season} E${episode.episode}" + (episode.title.takeIf { it.isNotBlank() && it != "Episode" }?.let { "  ·  $it" } ?: "")
+
 @Stable
 private class PlayerState {
     var selectedPlayerSubtitles by mutableStateOf<List<PlayerSubtitlePayload>>(emptyList())
@@ -155,6 +177,8 @@ private class PlayerState {
     var currentStream by mutableStateOf<Stream?>(null)
     var pendingEpisodeSwitch by mutableStateOf<PendingEpisodeSwitch?>(null)
     var isEpisodeSwitchLoading by mutableStateOf(false)
+    // What is on its way, said beside the ring
+    var episodeSwitchName by mutableStateOf<String?>(null)
     // Looking up the sources of the next episode; stopped when the player closes or another switch starts
     var episodeSwitchJob: Job? = null
 }
@@ -387,8 +411,8 @@ private fun UpdateAvailableDialog(
 }
 
 @Composable
-private fun UpdateDownloadingDialog(progress: Float, downloadedMb: Float, totalMb: Float) {
-    Dialog(onDismissRequest = {}) {
+private fun UpdateDownloadingDialog(progress: Float, downloadedMb: Float, totalMb: Float, onHide: () -> Unit) {
+    Dialog(onDismissRequest = onHide) {
         Box(
             modifier = Modifier
                 .width(480.dp)
@@ -721,16 +745,24 @@ class MainActivity : ComponentActivity() {
     private var ntPlayTitle: String? = null
     /** With [ntPlay]: play the file as this episode ("S2:E4 - Name") of a series named as the file. */
     private var ntEpisode: String? = null
+    /**
+     * With [ntPlay], for CI: the test file kept under this id ("ci:…") in the history, as a title of
+     * the catalog is. A loose file has no id and is never kept (the speed critic, round 20), so the
+     * Watchlist's "Watched lately" had nothing to show in the walk.
+     */
+    private var ntPlayId: String? = null
     private fun takeNtPlay(intent: Intent?) {
         if (!com.lumera.app.os.NeonOs.active) return
         intent?.getStringExtra("nt_play")?.takeIf { it.isNotBlank() }?.let {
             ntEpisode = intent.getStringExtra("nt_episode")?.takeIf { e -> e.isNotBlank() }
+            ntPlayId = intent.getStringExtra("nt_play_id")?.takeIf { id -> id.startsWith("ci:") }
             ntPlay.value = it
             com.lumera.app.os.OsPlayerPreview.testFile = it
         }
         // A video file or stream sent from the phone (a link to a .mp4 or .m3u8): the same player, not a test file
         intent?.getStringExtra(EXTRA_PLAY_URL)?.takeIf { it.isNotBlank() }?.let {
             ntEpisode = null
+            ntPlayId = null
             ntPlay.value = it
             ntPlayTitle = intent?.getStringExtra(EXTRA_PLAY_TITLE)
             com.lumera.app.os.WakeTv.forPhone(this, "a video from a phone")
@@ -743,9 +775,15 @@ class MainActivity : ComponentActivity() {
         // still a while off can be seen coming up); a minute otherwise
         com.lumera.app.livetv.LiveReminders.leadMs = (intent?.getIntExtra("nt_remind_lead", 0) ?: 0).takeIf { it > 0 }?.let { it * 60_000L } ?: 60_000L
         intent?.removeExtra("nt_play")
+        // A made-up SHL game on now for Live TV's score (the CI's OS pass: "Luleå 2–1 Frölunda")
+        intent?.getStringExtra("nt_score")?.let { com.lumera.app.livetv.OsLiveScore.fake = it.takeIf(String::isNotBlank) }
+        intent?.removeExtra("nt_score")
         // A search to open the Search page on (the CI's OS pass), as the phone remote's search does
         intent?.getStringExtra("nt_search")?.takeIf { it.isNotBlank() }?.let { com.lumera.app.remote_input.phone.RemoteSearch.want(it) }
         intent?.removeExtra("nt_search")
+        // A tab to open (the CI's OS pass: "watchlist" for its Watched lately row)
+        intent?.getStringExtra("nt_tab")?.takeIf { it.isNotBlank() }?.let { NtTab.wanted.value = it }
+        intent?.removeExtra("nt_tab")
         // A playlist and guide to open Live TV on (the CI's OS pass serves made-up channels)
         intent?.getStringExtra("nt_iptv")?.takeIf { it.isNotBlank() }?.let { url ->
             val epg = intent.getStringExtra("nt_epg").orEmpty()
@@ -784,6 +822,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(KEY_PROCESS, PROCESS)
         if (splashOverlay == null) {
             outState.putBoolean(KEY_SPLASH_SHOWN, true)
             outState.putLong(KEY_SPLASH_SHOWN_AT, SystemClock.elapsedRealtime())
@@ -890,7 +929,8 @@ class MainActivity : ComponentActivity() {
      * behind the intro. Only the very first launch asks the database while starting.
      */
     private fun splashEnabledAtLaunch(): Boolean {
-        val prefs = getSharedPreferences("ui_look", MODE_PRIVATE)
+        // (the application's own: an activity's context looks for the settings folder on flash first)
+        val prefs = applicationContext.getSharedPreferences("ui_look", MODE_PRIVATE)
         if (!prefs.contains(KEY_SPLASH_ON)) return splashEnabled()
         lifecycleScope.launch(Dispatchers.IO) { splashEnabled() }
         return prefs.getBoolean(KEY_SPLASH_ON, true)
@@ -955,7 +995,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        poweringOff || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { super.dispatchKeyEvent(it) }
+        poweringOff || com.lumera.app.os.OneBack.begins(this, event) || com.lumera.app.ui.player.os.OsMini.key(event) || com.lumera.app.ui.motion.KeyPace.drop(event) || com.lumera.app.os.OsSounds.around(event) { com.lumera.app.os.OsFocus.key { super.dispatchKeyEvent(it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         com.lumera.app.os.OsSounds.init(this)
@@ -973,8 +1013,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(safeState)
         restoredFromState = safeState != null
         com.lumera.app.os.NeonOs.fullScreen(this)
-        OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
-        takeNtPlay(intent)
+        // (as it is really started, not as Android opens it again after its process was put away: the
+        // intent is then still the one that first started it, and the film or link sent from the
+        // phone days ago began by itself; the speed critic, round 18)
+        if (savedInstanceState == null) {
+            OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
+            takeNtPlay(intent)
+        }
         window.setFormat(android.graphics.PixelFormat.RGBA_8888)
 
         // Fix sideload launch bug: pressing Home and returning re-creates the activity
@@ -1003,7 +1048,8 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.DisposableEffect(mainViewModel) {
                 val resumeObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
                     if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) mainViewModel.onResumed()
-                    if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) mainViewModel.onStopped()
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { mainViewModel.onStopped(); com.lumera.app.ui.AppAway.left() }
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_START) com.lumera.app.ui.AppAway.back()
                 }
                 this@MainActivity.lifecycle.addObserver(resumeObserver)
                 onDispose { this@MainActivity.lifecycle.removeObserver(resumeObserver) }
@@ -1046,6 +1092,53 @@ class MainActivity : ComponentActivity() {
                 }
                 0
             }
+            // (what the player was given, its sources and episodes, went with the old process)
+            remember {
+                if (safeState != null && safeState.getString(KEY_PROCESS) != PROCESS) {
+                    activeView = com.lumera.app.domain.viewInNewProcess(activeView, selectedMovieId)
+                }
+                true
+            }
+            // Neon Tokyo OS: a film in the corner. The page it came from comes back under it; what
+            // was picked then is held, so pages opened meanwhile never change what plays, and given
+            // back when it comes out full screen
+            var viewBeforePlayer by remember { mutableStateOf("menu") }
+            LaunchedEffect(activeView) { if (activeView != "player") viewBeforePlayer = activeView }
+            var miniSnap by remember { mutableStateOf<MiniSnap?>(null) }
+            val osMini = com.lumera.app.ui.player.os.OsMini
+            SideEffect {
+                osMini.full = {
+                    miniSnap?.let { m ->
+                        selectedPlaybackId = m.playbackId
+                        selectedPlaybackType = m.playbackType
+                        selectedPlaybackTitle = m.playbackTitle
+                        selectedPlaybackPoster = m.playbackPoster
+                        selectedVideoUrl = m.videoUrl
+                        selectedTrailerAudioUrl = m.trailerAudioUrl
+                        selectedMovieId = m.movieId
+                        selectedMovieType = m.movieType
+                        selectedMovieTitle = m.movieTitle
+                        selectedMoviePoster = m.moviePoster
+                        selectedMovieBackground = m.movieBackground
+                        selectedMovieLogo = m.movieLogo
+                        selectedAddonBaseUrl = m.addonBaseUrl
+                    }
+                    miniSnap = null
+                    osMini.on = false
+                    activeView = "player"
+                }
+            }
+            val goMini: () -> Unit = {
+                miniSnap = MiniSnap(
+                    selectedPlaybackId, selectedPlaybackType, selectedPlaybackTitle, selectedPlaybackPoster,
+                    selectedVideoUrl, selectedTrailerAudioUrl, selectedMovieId, selectedMovieType,
+                    selectedMovieTitle, selectedMoviePoster, selectedMovieBackground, selectedMovieLogo,
+                    selectedAddonBaseUrl
+                )
+                osMini.on = true
+                // (a loose file started from nowhere has no page of its own: the film app's home)
+                activeView = viewBeforePlayer.takeIf { it != "player" && (it != "details" || selectedMovieId.isNotBlank()) } ?: "menu"
+            }
 
 
             LaunchedEffect(currentProfile?.id) {
@@ -1054,6 +1147,21 @@ class MainActivity : ComponentActivity() {
                     sessionProfileId = profileId
                     sessionRestoreAttemptedProfileId = null
                 }
+            }
+
+            // What a player leaves behind, put away when it closes and when something asked for from
+            // outside (Home, a phone, a search) takes its place: a next episode still being looked up
+            // started over the new page, and the old series' source list stood over the next film
+            // (the speed critic, round 20)
+            val leavePlayer = {
+                playerState.episodeSwitchJob?.cancel()
+                playerState.episodeSwitchJob = null
+                playerState.isEpisodeSwitchLoading = false
+                playerState.pendingEpisodeSwitch = null
+                playerState.pendingSourceSelection = null
+                playerState.showPlayerChoiceDialog = false
+                if (activeView == "player" || torrentProgress != null) stopService(Intent(this@MainActivity, TorrentService::class.java))
+                torrentProgress = null
             }
 
             // Continue watching on Neon Home: log in as the profile whose row it was, then open the title
@@ -1078,15 +1186,18 @@ class MainActivity : ComponentActivity() {
                 if (open.type == com.lumera.app.livetv.LiveTv.OPEN_TYPE) {
                     // A channel from Neon Home's Live TV row: the Live TV tab plays it
                     com.lumera.app.livetv.LiveTv.want(open.id)
+                    // (a film in the corner has nothing open on the screen to leave)
+                    if (!osMini.on) leavePlayer()
                     activeView = "menu"
                     pendingOpen.value = null
                     return@LaunchedEffect
                 }
+                leavePlayer()
                 val wasOnDetails = activeView == "details"
                 // (the art the opener already knows stands in on the page while it loads, as when a
                 // poster in the app opens it: from "What should we watch?" the page came up as a dark
                 // blank, whole-OS critic round 53)
-                com.lumera.app.ui.components.DetailsHint.put("${open.type}:${open.id}", open.background.ifBlank { null }, open.poster.ifBlank { null })
+                com.lumera.app.ui.components.DetailsHint.put("${open.type}:${open.id}", open.background.ifBlank { null }, open.poster.ifBlank { null }, open.name)
                 selectedMovieId = open.id
                 selectedMovieType = open.type
                 selectedMovieTitle = open.name
@@ -1097,8 +1208,10 @@ class MainActivity : ComponentActivity() {
                 // A hand-off names the episode to pick up; the page plays it when it is open
                 detailsResumePlaybackHint = open.video.takeIf { open.autoPlay && open.type == "series" && it.isNotBlank() && it != open.id }
                 handoffAutoPlayId = if (open.autoPlay) open.id else null
+                // (every title asked for from outside, not only a hand-off: with another title's page still
+                // open here, one chosen on Home showed that old page; run 784 of the OS)
+                handoffNavToken++
                 if (open.autoPlay) {
-                    handoffNavToken++
                     android.widget.Toast.makeText(
                         this@MainActivity,
                         if (open.from.isNotBlank()) osEn("Fortsätter från ${open.from}", "Continuing from ${open.from}") else osEn("Fortsätter där du slutade", "Picking up where you left off"),
@@ -1174,7 +1287,15 @@ class MainActivity : ComponentActivity() {
                 }
                 ntPlay.value = null
                 android.util.Log.i("NeonSignal", "play $url")
-                selectedPlaybackId = ""
+                osMini.close("another film")
+                leavePlayer()
+                // (its sources, subtitles and episodes are the last film's)
+                playerState.selectedPlayerSources = emptyList()
+                playerState.selectedPlayerSubtitles = emptyList()
+                playerState.currentEpisodeList = emptyList()
+                playerState.currentStream = null
+                selectedPlaybackId = ntPlayId.orEmpty()
+                ntPlayId = null
                 // (a video sent from the phone goes by its own name; a test file by the file's)
                 val fileName = ntPlayTitle?.takeIf { it.isNotBlank() }
                     ?: android.net.Uri.decode(url.substringAfterLast('/')).substringBeforeLast('.')
@@ -1237,12 +1358,40 @@ class MainActivity : ComponentActivity() {
                         // MAIN APP CONTENT
                         LaunchedEffect(Unit) { onSplashAppReady() }
                         var currentNav by remember { mutableStateOf(NavDestination.Home) }
+                        // (Live TV plays its own picture: the corner film stops there, its place kept)
+                        LaunchedEffect(currentNav) { if (currentNav == NavDestination.LiveTv) osMini.close("Live TV") }
                         val wantedChannel by com.lumera.app.livetv.LiveTv.wanted.collectAsState()
-                        LaunchedEffect(wantedChannel) { if (wantedChannel != null) currentNav = NavDestination.LiveTv }
+                        LaunchedEffect(wantedChannel) {
+                            if (wantedChannel != null) {
+                                // (asked for with a film or a title's page still up here: "Watch now" on a
+                                // match opened that page, and the channel came once it was backed out of;
+                                // "On TV now" on a title page tunes the channel, so the page gives way.
+                                // A film in the corner keeps what it plays with)
+                                if (activeView != "menu") {
+                                    if (!osMini.on) leavePlayer()
+                                    activeView = "menu"
+                                }
+                                currentNav = NavDestination.LiveTv
+                            }
+                        }
                         // A search typed or said on the phone remote: the Search tab takes it
+                        val ntTab by NtTab.wanted.collectAsState()
+                        LaunchedEffect(ntTab) {
+                            if (ntTab == "watchlist") {
+                                activeView = "menu"
+                                currentNav = NavDestination.Watchlist
+                                NtTab.wanted.value = null
+                            } else if (ntTab == "home" && com.lumera.app.os.NeonOs.active) {
+                                // (OS test hook: the film app's home, as the corner film's test starts from it)
+                                activeView = "menu"
+                                currentNav = NavDestination.Home
+                                NtTab.wanted.value = null
+                            }
+                        }
                         val remoteSearch by com.lumera.app.remote_input.phone.RemoteSearch.wanted.collectAsState()
                         LaunchedEffect(remoteSearch) {
                             if (remoteSearch != null) {
+                                if (!osMini.on) leavePlayer()
                                 activeView = "menu"
                                 currentNav = NavDestination.Search
                             }
@@ -1252,6 +1401,8 @@ class MainActivity : ComponentActivity() {
                         var gridViewTitle by rememberSaveable { mutableStateOf("") }
                         var gridViewItems by remember { mutableStateOf<List<MetaItem>>(emptyList()) }
                         var gridViewConfigId by rememberSaveable { mutableStateOf("") }
+                        // (the tab whose rows the grid's page came from)
+                        var rowsTab by rememberSaveable { mutableStateOf("home") }
                         val gridRestoreState = remember { GridRestoreState() }
 
                         // Search focus restoration
@@ -1264,6 +1415,15 @@ class MainActivity : ComponentActivity() {
 
                         // Track where we came from for proper back navigation
                         val uiScope = rememberCoroutineScope()
+                        val episodeAhead = remember(playerState, uiScope) {
+                            com.lumera.app.ui.player.EpisodeAhead(
+                                uiScope,
+                                askSources = { id -> addonRepository.getStreams("series", id, patienceMs = if (com.lumera.app.os.NeonOs.active) 5_000L else null, waitFor = playerState.currentStream?.addonTransportUrl,
+                                    // (picked by itself, it is picked from the add-on being watched: once that one has answered the rest get a moment)
+                                    graceMs = if (com.lumera.app.os.NeonOs.active && (currentProfile?.autoplayNextEpisode == true || currentProfile?.autoSelectSource == true)) 700L else null) },
+                                askSubtitles = { id -> subtitleRepository.getSubtitles("series", id) }
+                            )
+                        }
 
                         // Focus Traffic Control
                         val drawerRequesters = remember { NavDestination.values().associateWith { FocusRequester() } }
@@ -1272,6 +1432,16 @@ class MainActivity : ComponentActivity() {
                         val settingsEntryRequester = remember { FocusRequester() }
                         val watchlistEntryRequester = remember { FocusRequester() }
                         val liveTvEntryRequester = remember { FocusRequester() }
+
+                        // (Neon Tokyo OS: a tab the focus rests on in the menu has its rows ready before OK)
+                        if (com.lumera.app.os.NeonOs.active) {
+                            val rows = mapOf(NavDestination.Home to rowsOf("home"), NavDestination.Movies to rowsOf("movies"), NavDestination.Series to rowsOf("series"))
+                            DisposableEffect(currentProfile) {
+                                val ahead: (NavDestination) -> Unit = { to -> rows[to]?.loadScreen(if (to == NavDestination.Home) "home" else if (to == NavDestination.Movies) "movies" else "series", currentProfile, returned = true) }
+                                OsTabAhead.rested = ahead
+                                onDispose { if (OsTabAhead.rested === ahead) OsTabAhead.rested = null }
+                            }
+                        }
 
                         // STATE CHANGE TRIGGER:
                         LaunchedEffect(currentNav, activeView) {
@@ -1282,6 +1452,19 @@ class MainActivity : ComponentActivity() {
                                 // cause a brief nav -> content -> nav -> content flicker.
                                 NavDestination.Home, NavDestination.Movies, NavDestination.Series -> Unit
                                 NavDestination.Search -> {
+                                    if (com.lumera.app.os.NeonOs.active) {
+                                        // (the OS: the focus is on the page in its first frame)
+                                        val to = when (searchFocusTarget) {
+                                            "movies" -> searchMoviesViewMoreRequester
+                                            "series" -> searchSeriesViewMoreRequester
+                                            "poster" -> searchResultsRequester
+                                            "discover" -> searchDiscoverRequester
+                                            else -> searchEntryRequester
+                                        }
+                                        searchFocusTarget = null
+                                        if (!com.lumera.app.os.OsFocus.whenThere(to) && to !== searchEntryRequester) com.lumera.app.os.OsFocus.whenThere(searchEntryRequester)
+                                        return@LaunchedEffect
+                                    }
                                     delay(200) // Increased for stability
                                     val target = searchFocusTarget
                                     if (target != null) {
@@ -1297,14 +1480,17 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 NavDestination.Settings -> {
+                                    if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsFocus.whenThere(settingsEntryRequester); return@LaunchedEffect }
                                     delay(200) // Increased for stability
                                     settingsEntryRequester.requestFocus()
                                 }
                                 NavDestination.Watchlist -> {
+                                    if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsFocus.whenThere(watchlistEntryRequester); return@LaunchedEffect }
                                     delay(200)
                                     watchlistEntryRequester.requestFocus()
                                 }
                                 NavDestination.LiveTv -> {
+                                    if (com.lumera.app.os.NeonOs.active) { com.lumera.app.os.OsFocus.whenThere(liveTvEntryRequester); return@LaunchedEffect }
                                     delay(200)
                                     runCatching { liveTvEntryRequester.requestFocus() }
                                 }
@@ -1374,7 +1560,10 @@ class MainActivity : ComponentActivity() {
                                                 // frame between two quick presses can't split them
                                                 val now = event.nativeKeyEvent.eventTime
                                                 if (now - lastBackPressMs < DOUBLE_BACK_EXIT_WINDOW_MS) {
-                                                    powerOff()
+                                                    // (with a film in the corner, Back twice brings it back full
+                                                    // screen rather than leaving the app)
+                                                    if (!osMini.toFull()) powerOff()
+                                                    lastBackPressMs = 0L
                                                     true
                                                 } else {
                                                     lastBackPressMs = now
@@ -1396,7 +1585,8 @@ class MainActivity : ComponentActivity() {
                                         onLogout = {
                                             sessionProfileId = null
                                             sessionRestoreAttemptedProfileId = null
-
+                                            // (it is that profile's film: its place is kept to them)
+                                            osMini.close("another profile")
                                             activeView = "menu"
                                             themeManager.resetTheme()
                                             mainViewModel.logout()
@@ -1405,12 +1595,15 @@ class MainActivity : ComponentActivity() {
                                         content = {
                                             when (currentNav) {
                                                 NavDestination.Home, NavDestination.Movies, NavDestination.Series -> {
-                                                    val vm = hiltViewModel<HomeViewModel>()
                                                     val tab = if(currentNav == NavDestination.Home) "home" else if(currentNav == NavDestination.Movies) "movies" else "series"
+                                                    val vm = rowsOf(tab)
+                                                    androidx.compose.runtime.SideEffect { if (rowsTab != tab) rowsTab = tab }
                                                     val dashboardTab = DashboardTab.fromString(tab)
 
                                                     key(tab) {
                                                         LaunchedEffect(tab, currentProfile?.id) { vm.loadScreen(tab, currentProfile) }
+                                                        val returnsBefore = remember { com.lumera.app.ui.AppAway.returns }
+                                                        LaunchedEffect(com.lumera.app.ui.AppAway.returns) { if (com.lumera.app.ui.AppAway.returns != returnsBefore) vm.cameBack(tab, currentProfile) }
                                                         HomeScreen(
                                                             tab = dashboardTab,
                                                             viewModel = vm,
@@ -1445,7 +1638,7 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                                 NavDestination.Search -> {
-                                                    val searchHomeVm = hiltViewModel<HomeViewModel>()
+                                                    val searchHomeVm = rowsOf(rowsTab)
                                                     SearchScreen(
                                                         currentProfile = currentProfile,
                                                         watchedIds = searchHomeVm.state.collectAsState().value.watchedIds,
@@ -1517,6 +1710,7 @@ class MainActivity : ComponentActivity() {
                                                 NavDestination.Profile -> {
                                                     sessionProfileId = null
                                                     sessionRestoreAttemptedProfileId = null
+                                                    osMini.close("another profile")
                                                     activeView = "menu"
                                                     themeManager.resetTheme()
                                                     mainViewModel.logout()
@@ -1527,16 +1721,32 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = liveTvEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.LiveTv]!!,
                                                         // (the box's recordings play in Neon's own film player, as a file)
-                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null
+                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null,
+                                                        // (OS: a programme's own film or series page, from the channel menu)
+                                                        onOpenTitle = if (com.lumera.app.os.NeonOs.active) { hit ->
+                                                            pendingOpen.value = OpenRequest(
+                                                                profileId = OPEN_ANY_PROFILE,
+                                                                type = hit.type,
+                                                                id = "tmdb:${hit.tmdbId}",
+                                                                name = hit.name,
+                                                                poster = hit.poster.orEmpty(),
+                                                                background = hit.background.orEmpty(),
+                                                                logo = ""
+                                                            )
+                                                        } else null
                                                     )
                                                 }
                                                 NavDestination.Watchlist -> {
-                                                    val watchlistHomeVm = hiltViewModel<HomeViewModel>()
+                                                    val watchlistHomeVm = rowsOf(rowsTab)
                                                     WatchlistScreen(
                                                         currentProfile = currentProfile,
                                                         entryRequester = watchlistEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Watchlist]!!,
                                                         watchedIds = watchlistHomeVm.state.collectAsState().value.watchedIds,
+                                                        onBrowse = {
+                                                            currentNav = NavDestination.Movies
+                                                            drawerRequesters[NavDestination.Movies]?.requestFocus()
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1556,7 +1766,7 @@ class MainActivity : ComponentActivity() {
                                                     )
                                                 }
                                                 NavDestination.Settings -> {
-                                                    val homeVm = hiltViewModel<HomeViewModel>()
+                                                    val homeVms = if (com.lumera.app.os.NeonOs.active) listOf(rowsOf("home"), rowsOf("movies"), rowsOf("series")) else listOf(rowsOf("home"))
                                                     SettingsScreen(
                                                         currentProfile = currentProfile,
                                                         onBack = {
@@ -1565,7 +1775,7 @@ class MainActivity : ComponentActivity() {
                                                         },
                                                         entryRequester = settingsEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Settings]!!,
-                                                        onDashboardChanged = { homeVm.invalidate() },
+                                                        onDashboardChanged = { homeVms.forEach { it.invalidate() } },
                                                         onContentFocusChanged = { settingsContentFocused = it }
                                                     )
                                                 }
@@ -1589,12 +1799,15 @@ class MainActivity : ComponentActivity() {
                                         content = {
                                             when (currentNav) {
                                                 NavDestination.Home, NavDestination.Movies, NavDestination.Series -> {
-                                                    val vm = hiltViewModel<HomeViewModel>()
                                                     val tab = if(currentNav == NavDestination.Home) "home" else if(currentNav == NavDestination.Movies) "movies" else "series"
+                                                    val vm = rowsOf(tab)
+                                                    androidx.compose.runtime.SideEffect { if (rowsTab != tab) rowsTab = tab }
                                                     val dashboardTab = DashboardTab.fromString(tab)
 
                                                     key(tab) {
                                                         LaunchedEffect(tab, currentProfile?.id) { vm.loadScreen(tab, currentProfile) }
+                                                        val returnsBefore = remember { com.lumera.app.ui.AppAway.returns }
+                                                        LaunchedEffect(com.lumera.app.ui.AppAway.returns) { if (com.lumera.app.ui.AppAway.returns != returnsBefore) vm.cameBack(tab, currentProfile) }
                                                         HomeScreen(
                                                             tab = dashboardTab,
                                                             viewModel = vm,
@@ -1628,7 +1841,7 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                                 NavDestination.Search -> {
-                                                    val searchHomeVm = hiltViewModel<HomeViewModel>()
+                                                    val searchHomeVm = rowsOf(rowsTab)
                                                     SearchScreen(
                                                         currentProfile = currentProfile,
                                                         watchedIds = searchHomeVm.state.collectAsState().value.watchedIds,
@@ -1700,6 +1913,7 @@ class MainActivity : ComponentActivity() {
                                                 NavDestination.Profile -> {
                                                     sessionProfileId = null
                                                     sessionRestoreAttemptedProfileId = null
+                                                    osMini.close("another profile")
                                                     activeView = "menu"
                                                     themeManager.resetTheme()
                                                     mainViewModel.logout()
@@ -1710,16 +1924,32 @@ class MainActivity : ComponentActivity() {
                                                         entryRequester = liveTvEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.LiveTv]!!,
                                                         // (the box's recordings play in Neon's own film player, as a file)
-                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null
+                                                        onPlayRecording = if (com.lumera.app.BuildConfig.NEON_OS) { uri -> ntPlay.value = uri } else null,
+                                                        // (OS: a programme's own film or series page, from the channel menu)
+                                                        onOpenTitle = if (com.lumera.app.os.NeonOs.active) { hit ->
+                                                            pendingOpen.value = OpenRequest(
+                                                                profileId = OPEN_ANY_PROFILE,
+                                                                type = hit.type,
+                                                                id = "tmdb:${hit.tmdbId}",
+                                                                name = hit.name,
+                                                                poster = hit.poster.orEmpty(),
+                                                                background = hit.background.orEmpty(),
+                                                                logo = ""
+                                                            )
+                                                        } else null
                                                     )
                                                 }
                                                 NavDestination.Watchlist -> {
-                                                    val watchlistHomeVm = hiltViewModel<HomeViewModel>()
+                                                    val watchlistHomeVm = rowsOf(rowsTab)
                                                     WatchlistScreen(
                                                         currentProfile = currentProfile,
                                                         entryRequester = watchlistEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Watchlist]!!,
                                                         watchedIds = watchlistHomeVm.state.collectAsState().value.watchedIds,
+                                                        onBrowse = {
+                                                            currentNav = NavDestination.Movies
+                                                            drawerRequesters[NavDestination.Movies]?.requestFocus()
+                                                        },
                                                         onMovieClick = { movie ->
                                                             selectedMovieId = movie.id
                                                             selectedMovieType = movie.type
@@ -1739,7 +1969,7 @@ class MainActivity : ComponentActivity() {
                                                     )
                                                 }
                                                 NavDestination.Settings -> {
-                                                    val homeVm = hiltViewModel<HomeViewModel>()
+                                                    val homeVms = if (com.lumera.app.os.NeonOs.active) listOf(rowsOf("home"), rowsOf("movies"), rowsOf("series")) else listOf(rowsOf("home"))
                                                     SettingsScreen(
                                                         currentProfile = currentProfile,
                                                         onBack = {
@@ -1748,7 +1978,7 @@ class MainActivity : ComponentActivity() {
                                                         },
                                                         entryRequester = settingsEntryRequester,
                                                         drawerRequester = drawerRequesters[NavDestination.Settings]!!,
-                                                        onDashboardChanged = { homeVm.invalidate() },
+                                                        onDashboardChanged = { homeVms.forEach { it.invalidate() } },
                                                         onContentFocusChanged = { settingsContentFocused = it }
                                                     )
                                                 }
@@ -1760,10 +1990,19 @@ class MainActivity : ComponentActivity() {
                                 } // Crossfade end
                                 } // Double-back Box end
                         } else if (view == "grid") {
-                            val gridVm = hiltViewModel<HomeViewModel>()
+                            val gridVm = rowsOf(rowsTab)
+                            val gridRows by gridVm.state.collectAsState()
+                            // Neon Tokyo OS: a service's page opens at the press, its titles come into it (critic round 25)
+                            val gridComing = com.lumera.app.os.NeonOs.active && gridViewItems.isEmpty() && gridViewConfigId.isNotEmpty()
+                            val gridHeld = com.lumera.app.os.rememberOsWait(gridComing)
+                            if (gridComing) LaunchedEffect(gridViewConfigId) { gridVm.bringHub(gridViewConfigId, gridViewTitle) }
                             GridViewScreen(
                                 title = gridViewTitle,
-                                items = gridViewItems,
+                                items = if (gridHeld) emptyList() else gridViewItems,
+                                coming = gridComing || gridHeld,
+                                ghosts = gridHeld,
+                                failed = gridComing && gridRows.hubFailed == gridViewConfigId,
+                                onRetry = { gridVm.bringHub(gridViewConfigId, gridViewTitle) },
                                 sortKey = gridViewConfigId.ifEmpty { "grid" },
                                 lastFocusedIndex = gridRestoreState.focusedIndex,
                                 onFocusChange = { gridRestoreState.focusedIndex = it },
@@ -1828,14 +2067,23 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            // A hand-off while another title's page is open: go to the handed-off one
+                            // A title sent here (from Home, a phone, a hand-off) while another one's page is
+                            // open: that one's page takes its place, so Back goes where it goes from a page
+                            // opened alone, and an evening of them doesn't pile up behind it
                             LaunchedEffect(handoffNavToken) {
                                 if (handoffNavToken == 0) return@LaunchedEffect
-                                val entry = detailsNavController.currentBackStackEntry ?: return@LaunchedEffect
-                                val shownId = entry.arguments?.getString("id")?.let { java.net.URLDecoder.decode(it, "UTF-8") }
-                                if (entry.destination.route != "detail_start" && shownId != selectedMovieId) {
-                                    detailsNavController.navigate(startRoute)
+                                val entry = detailsNavController.currentBackStackEntry
+                                val shownId = entry?.arguments?.getString("id")?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+                                    ?: entry?.arguments?.getString("personId")?.let { "person:$it" }
+                                // (the same series' page too, when another episode than the one it was opened for is asked for)
+                                val otherEpisode = !openedFor(entry?.arguments?.getString("resume"), detailsResumePlaybackHint)
+                                if (entry != null && entry.destination.route != "detail_start" && (shownId != selectedMovieId || otherEpisode)) {
+                                    detailsNavController.navigate(startRoute) {
+                                        popUpTo(detailsNavController.graph.id) { inclusive = true }
+                                    }
                                 }
+                                // (done with: a page entered later from the rows is not taken for one sent here)
+                                handoffNavToken = 0
                             }
 
                             BackHandler {
@@ -1845,7 +2093,14 @@ class MainActivity : ComponentActivity() {
                             }
 
                             // Shared onPlayClick lambda for all detail screens
-                            val onPlayClick: (String, String, String, String, String, String, com.lumera.app.data.model.stremio.Stream, List<com.lumera.app.domain.AddonSubtitle>, List<com.lumera.app.data.model.stremio.Stream>, List<com.lumera.app.data.model.stremio.MetaVideo>) -> Unit = { url, playbackId, playbackType, playbackTitle, seriesTitle, logo, stream, addonSubtitles, availableStreams, episodes ->
+                            val onPlayClick: (String, String, String, String, String, String, com.lumera.app.data.model.stremio.Stream, List<com.lumera.app.domain.AddonSubtitle>, List<com.lumera.app.data.model.stremio.Stream>, List<com.lumera.app.data.model.stremio.MetaVideo>) -> Unit = play@{ url, playbackId, playbackType, playbackTitle, seriesTitle, logo, stream, addonSubtitles, availableStreams, episodes ->
+                                // (Neon Tokyo OS: Play on the page of the film in the corner brings it
+                                // back full screen; anything else stops it first, its place kept)
+                                if (osMini.on) {
+                                    val m = miniSnap
+                                    if (m != null && m.playbackId == playbackId && m.videoUrl == url && osMini.toFull()) return@play
+                                    osMini.close("another film")
+                                }
                                 val resolvedPlaybackTitle = playbackTitle.ifBlank { selectedMovieTitle }
                                 val resolvedSeriesTitle = seriesTitle.ifBlank { selectedMovieTitle }
                                 val isSeriesPlayback = playbackType.equals("series", ignoreCase = true) ||
@@ -1853,6 +2108,22 @@ class MainActivity : ComponentActivity() {
                                 if (isSeriesPlayback && resolvedSeriesTitle.isNotBlank()) {
                                     selectedMovieTitle = resolvedSeriesTitle
                                 }
+                                // (a page opened from another title's: the next episode, and the page the
+                                // player goes back to, are this one's; they were the first one's, so a
+                                // series went on as another; the speed critic, round 19)
+                                detailsNavController.currentBackStackEntry
+                                    ?.takeIf { it.destination.route?.startsWith("detail/") == true }?.arguments
+                                    ?.let { page ->
+                                        val pageId = java.net.URLDecoder.decode(page.getString("id").orEmpty(), "UTF-8")
+                                        if (pageId.isNotBlank() && pageId != selectedMovieId) {
+                                            selectedMovieId = pageId
+                                            selectedMovieType = java.net.URLDecoder.decode(page.getString("type") ?: "movie", "UTF-8")
+                                            selectedAddonBaseUrl = page.getString("addon")?.takeIf { it.isNotEmpty() }
+                                            detailsResumePlaybackHint = null
+                                            selectedMovieLogo = ""
+                                            selectedMovieBackground = ""
+                                        }
+                                    }
                                 if (logo.isNotBlank()) selectedMovieLogo = logo
                                 playerState.currentEpisodeList = episodes
                                 playerState.currentStream = stream
@@ -1932,6 +2203,14 @@ class MainActivity : ComponentActivity() {
                                     val detailId = java.net.URLDecoder.decode(backStackEntry.arguments?.getString("id") ?: "", "UTF-8")
                                     val detailAddon = backStackEntry.arguments?.getString("addon")?.takeIf { it.isNotEmpty() }
                                     val detailResume = backStackEntry.arguments?.getString("resume")?.takeIf { it.isNotEmpty() }
+                                    // (a Play that was asked for and never came, the page left before it had
+                                    // loaded, is forgotten: the title started by itself the next time)
+                                    androidx.compose.runtime.DisposableEffect(detailId) {
+                                        onDispose {
+                                            if (com.lumera.app.ui.home.OsTitleMenu.playNow == detailId) com.lumera.app.ui.home.OsTitleMenu.playNow = null
+                                            if (handoffAutoPlayId == detailId && openedFor(detailResume, detailsResumePlaybackHint)) handoffAutoPlayId = null
+                                        }
+                                    }
 
                                     DetailsScreen(
                                         type = detailType,
@@ -1939,7 +2218,9 @@ class MainActivity : ComponentActivity() {
                                         addonBaseUrl = detailAddon,
                                         resumePlaybackHint = detailResume,
                                         // (Neon Tokyo OS: Play in the film home's title menu plays the page at once too)
-                                        autoPlay = (handoffAutoPlayId != null && handoffAutoPlayId == detailId) ||
+                                        // (only the page opened for the episode asked for: the one it takes the
+                                        // place of is still here for a moment and would play its own)
+                                        autoPlay = (handoffAutoPlayId != null && handoffAutoPlayId == detailId && openedFor(detailResume, detailsResumePlaybackHint)) ||
                                             (com.lumera.app.os.NeonOs.active && com.lumera.app.ui.home.OsTitleMenu.playNow == detailId),
                                         onAutoPlayStarted = { handoffAutoPlayId = null; com.lumera.app.ui.home.OsTitleMenu.playNow = null },
                                         autoSelectSource = currentProfile?.autoSelectSource ?: false,
@@ -1970,6 +2251,7 @@ class MainActivity : ComponentActivity() {
                                                     val source = extractor.extractPlaybackSource(youtubeKey)
                                                     isTrailerLoading = false
                                                     if (source != null) {
+                                                        osMini.close("a trailer")
                                                         selectedVideoUrl = source.videoUrl
                                                         selectedTrailerAudioUrl = source.audioUrl ?: ""
                                                         selectedPlaybackId = "trailer_$youtubeKey"
@@ -2052,8 +2334,10 @@ class MainActivity : ComponentActivity() {
                         com.lumera.app.ui.components.PosterFlightLayer()
                         // Neon Tokyo OS: the lights go down before a film
                         com.lumera.app.ui.motion.LightsOutLayer()
-                        if (view == "player") {
-                            com.lumera.app.ui.motion.FreeKeys()
+                        // (and where a corner film stopped by Back held stood, for 4 s)
+                        if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.player.os.OsMiniStopped()
+                        if (view == "player" || osMini.on) {
+                            if (!osMini.on) com.lumera.app.ui.motion.FreeKeys()
                             if (selectedVideoUrl.isBlank() && torrentProgress == null) {
                                 LaunchedEffect(Unit) { activeView = "details" }
                             } else {
@@ -2077,7 +2361,7 @@ class MainActivity : ComponentActivity() {
                             val shouldAutoplay = currentProfile?.autoplayNextEpisode == true && isSeries
                             val nextEpisode = remember(selectedPlaybackId, selectedMovieId, playerState.currentEpisodeList, isSeries) {
                                 if (isSeries && playerState.currentEpisodeList.isNotEmpty()) {
-                                    findNextEpisode(selectedMovieId, selectedPlaybackId, playerState.currentEpisodeList)
+                                    findNextEpisode(seriesIdOf(selectedPlaybackId, selectedMovieId), selectedPlaybackId, playerState.currentEpisodeList)
                                 } else null
                             }
                             val nextEpisodeInfo = remember(nextEpisode) {
@@ -2178,8 +2462,9 @@ class MainActivity : ComponentActivity() {
                                             rememberSourceSelection = currentProfile?.rememberSourceSelection ?: true
                                         )
 
-                                        val nextPlaybackId = episodePlaybackId(selectedMovieId, nextEpisode)
-                                        val nextStreamId = episodeStreamId(selectedMovieId, nextEpisode)
+                                        val seriesId = seriesIdOf(selectedPlaybackId, selectedMovieId)
+                                        val nextPlaybackId = episodePlaybackId(seriesId, nextEpisode)
+                                        val nextStreamId = episodeStreamId(seriesId, nextEpisode)
                                         val nextPlaybackTitle = episodeDisplayTitle(nextEpisode)
 
                                         playerState.episodeSwitchJob?.cancel()
@@ -2191,6 +2476,7 @@ class MainActivity : ComponentActivity() {
 
                                             if (willAutoResolve) {
                                                 playerState.isEpisodeSwitchLoading = true
+                                                playerState.episodeSwitchName = episodeSwitchLine(nextEpisode)
                                             } else {
                                                 playerState.pendingEpisodeSwitch = PendingEpisodeSwitch(
                                                     playbackId = nextPlaybackId,
@@ -2201,11 +2487,13 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
 
-                                            val streamsDeferred = async { try { addonRepository.getStreams("series", nextStreamId) } catch (_: Exception) { emptyList() } }
-                                            val subtitlesDeferred = async { try { subtitleRepository.getSubtitles("series", nextStreamId) } catch (_: Exception) { emptyList() } }
+                                            val streamsDeferred = async { episodeAhead.sourcesOf(nextStreamId) }
+                                            val subtitlesDeferred = async { episodeAhead.subtitlesOf(nextStreamId) }
 
                                             val rawStreams = streamsDeferred.await()
-                                            val addonSubs = subtitlesDeferred.await()
+                                            // (subtitles are extra: one that hangs held the episode back for up to 14 s)
+                                            val addonSubs = if (com.lumera.app.os.NeonOs.active) kotlinx.coroutines.withTimeoutOrNull(2_000L) { subtitlesDeferred.await() }.orEmpty()
+                                            else subtitlesDeferred.await()
 
                                             val streams = if (currentProfile?.sourceSortingEnabled == true) {
                                                 val enabledQ = StreamSortingService.parseEnabledQualities(currentProfile?.sourceEnabledQualities ?: "4k,1080p,720p,unknown")
@@ -2328,12 +2616,20 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 } else null,
+                                onNextEpisodeNear = nextEpisode?.takeIf { com.lumera.app.os.NeonOs.active }?.let { next ->
+                                    { episodeAhead.want(episodeStreamId(seriesIdOf(selectedPlaybackId, selectedMovieId), next)) }
+                                },
+                                // (the box: on the TCL every add-on asked beside a 4K film is felt; the next one is still read near the end)
+                                onEpisodeRested = if (com.lumera.app.os.NeonOs.box) {
+                                    { episode -> episodeAhead.on(episode?.let { episodeStreamId(seriesIdOf(selectedPlaybackId, selectedMovieId), it) }) }
+                                } else null,
                                 episodes = playerState.currentEpisodeList,
                                 currentPlaybackId = selectedPlaybackId,
                                 onEpisodeSelected = if (playerState.currentEpisodeList.isNotEmpty()) {
                                     { episode, playerCurrentSourceUrl ->
-                                        val epPlaybackId = episodePlaybackId(selectedMovieId, episode)
-                                        val epStreamId = episodeStreamId(selectedMovieId, episode)
+                                        val seriesId = seriesIdOf(selectedPlaybackId, selectedMovieId)
+                                        val epPlaybackId = episodePlaybackId(seriesId, episode)
+                                        val epStreamId = episodeStreamId(seriesId, episode)
                                         val epTitle = episodeDisplayTitle(episode)
 
                                         playerState.episodeSwitchJob?.cancel()
@@ -2345,6 +2641,7 @@ class MainActivity : ComponentActivity() {
 
                                             if (willAutoResolve) {
                                                 playerState.isEpisodeSwitchLoading = true
+                                                playerState.episodeSwitchName = episodeSwitchLine(episode)
                                             } else {
                                                 playerState.pendingEpisodeSwitch = PendingEpisodeSwitch(
                                                     playbackId = epPlaybackId,
@@ -2355,11 +2652,13 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
 
-                                            val streamsDeferred = async { try { addonRepository.getStreams("series", epStreamId) } catch (_: Exception) { emptyList() } }
-                                            val subtitlesDeferred = async { try { subtitleRepository.getSubtitles("series", epStreamId) } catch (_: Exception) { emptyList() } }
+                                            val streamsDeferred = async { episodeAhead.sourcesOf(epStreamId) }
+                                            val subtitlesDeferred = async { episodeAhead.subtitlesOf(epStreamId) }
 
                                             val rawStreams2 = streamsDeferred.await()
-                                            val addonSubs = subtitlesDeferred.await()
+                                            // (subtitles are extra: one that hangs held the episode back for up to 14 s)
+                                            val addonSubs = if (com.lumera.app.os.NeonOs.active) kotlinx.coroutines.withTimeoutOrNull(2_000L) { subtitlesDeferred.await() }.orEmpty()
+                                            else subtitlesDeferred.await()
 
                                             val streams = if (currentProfile?.sourceSortingEnabled == true) {
                                                 val enabledQ = StreamSortingService.parseEnabledQualities(currentProfile?.sourceEnabledQualities ?: "4k,1080p,720p,unknown")
@@ -2513,7 +2812,7 @@ class MainActivity : ComponentActivity() {
                                     }?.distinctBy { it.url }
                                 },
                                 isEpisodeSwitchLoading = playerState.isEpisodeSwitchLoading,
-                                episodeSwitchTitle = playerState.pendingEpisodeSwitch?.playbackTitle,
+                                episodeSwitchTitle = playerState.pendingEpisodeSwitch?.playbackTitle ?: playerState.episodeSwitchName,
                                 onEpisodeSwitchSourceSelected = playerState.pendingEpisodeSwitch?.let { pending ->
                                     { sourceUrl: String ->
                                         val streamToPlay = pending.streams?.firstOrNull { resolvePlayableSourceUrl(it) == sourceUrl }
@@ -2625,28 +2924,37 @@ class MainActivity : ComponentActivity() {
                                     detailsResumePlaybackHint = null
                                     android.util.Log.i("NeonMoments", "film end: page of $type $id")
                                 },
+                                // Neon Tokyo OS: the film plays on in the corner while the viewer looks round
+                                mini = osMini.on,
+                                onMini = if (com.lumera.app.os.NeonOs.osPlayer) goMini else null,
                                 onBack = { sessionResult ->
-                                    torrentProgress = null
-                                    // A next episode still being looked up must not start after the player is gone
-                                    playerState.episodeSwitchJob?.cancel()
-                                    playerState.episodeSwitchJob = null
-                                    playerState.isEpisodeSwitchLoading = false
-                                    playerState.pendingEpisodeSwitch = null
+                                    // (stopped in the corner: what it was started with, the page shown stays)
+                                    val snap = miniSnap.takeIf { osMini.on }
+                                    miniSnap = null
+                                    if (snap != null) osMini.saidStopped(sessionResult.positionMs, sessionResult.isCompleted)
+                                    val endedUrl = snap?.videoUrl ?: selectedVideoUrl
+                                    val endedId = snap?.playbackId ?: selectedPlaybackId
+                                    // (a kept Live TV recording remembers where it was left)
+                                    if (com.lumera.app.BuildConfig.NEON_OS && endedUrl.startsWith("file:")) {
+                                        com.lumera.app.livetv.LiveRecordings.watched(endedUrl, sessionResult.positionMs, sessionResult.durationMs, sessionResult.isCompleted)
+                                    }
                                     handlePlayerSessionEnd(
                                         sessionResult = sessionResult,
-                                        selectedPlaybackId = selectedPlaybackId,
+                                        selectedPlaybackId = endedId,
                                         playbackTrackSelectionStore = playbackTrackSelectionStore,
                                         sourceSelectionStore = sourceSelectionStore,
                                         pendingSourceSelection = playerState.pendingSourceSelection,
                                         onConsumePendingSelection = { playerState.pendingSourceSelection = null },
-                                        onResumeHintResolved = { detailsResumePlaybackHint = it },
+                                        // (the page under a corner film may be another title's)
+                                        onResumeHintResolved = { if (snap == null || snap.movieId == selectedMovieId) detailsResumePlaybackHint = it },
                                         rememberSourceSelection = currentProfile?.rememberSourceSelection ?: true
                                     )
-                                    stopService(Intent(this@MainActivity, TorrentService::class.java))
-                                    if (selectedPlaybackId.startsWith("trailer_")) {
+                                    leavePlayer()
+                                    if (endedId.startsWith("trailer_")) {
                                         trailerReturnToken++
                                     }
-                                    activeView = "details"
+                                    // (a video sent from a phone has no page: Back showed the last film's)
+                                    if (snap == null) activeView = if (endedId.isBlank()) "menu" else "details"
                                 }
                             )
                             }
@@ -2714,7 +3022,7 @@ class MainActivity : ComponentActivity() {
                                     info = state.info,
                                     onUpdate = {
                                         updateDownloadStarted = true
-                                        updateScope.launch { appUpdateManager.downloadAndInstall(state.info.apkUrl) }
+                                        appUpdateManager.downloadAndInstall(state.info.apkUrl)
                                     },
                                     onDismiss = { updateDismissed = true },
                                     onDontShowAgain = {
@@ -2723,11 +3031,14 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                             }
-                            is UpdateState.Downloading -> {
+                            // (one begun on Home or in Settings goes on by itself there: this page
+                            // stood over the film app until it was done, and Back did nothing)
+                            is UpdateState.Downloading -> if (updateDownloadStarted) {
                                 UpdateDownloadingDialog(
                                     progress = state.progress,
                                     downloadedMb = state.downloadedMb,
-                                    totalMb = state.totalMb
+                                    totalMb = state.totalMb,
+                                    onHide = { updateDismissed = true }
                                 )
                             }
                             // A failed background check (TV still joining Wi-Fi, GitHub down) stays silent;
@@ -2766,6 +3077,10 @@ class MainActivity : ComponentActivity() {
         OpenRequest.from(intent)?.let { pendingOpen.value = it; wakeFor(it) }
         takeNtPlay(intent)
     }
+
+    /** Whether a series' page opened with [shown] as its episode is the one for [asked] (none asked for: any page). */
+    private fun openedFor(shown: String?, asked: String?): Boolean =
+        asked == null || shown?.replace('+', ' ') == asked.replace('+', ' ')
 
     /** A title sent from a phone (a link, a hand-off, the room's match) wakes the box and the TV (OS only). */
     private fun wakeFor(open: OpenRequest) = com.lumera.app.os.WakeTv.forPhone(this, "the page of ${open.id}")
@@ -2822,6 +3137,9 @@ class MainActivity : ComponentActivity() {
             java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "films-own-picture").apply { isDaemon = true } }
         }
 
+        /** This process, to tell a screen only rebuilt from an app Android ended and started again. */
+        private val PROCESS = java.util.UUID.randomUUID().toString()
+        private const val KEY_PROCESS = "process"
         private const val KEY_SPLASH_SHOWN = "splash_shown"
         private const val KEY_SPLASH_SHOWN_AT = "splash_shown_at"
         private const val KEY_SPLASH_ON = "splash_on"
@@ -2845,4 +3163,22 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_AUTOPLAY = "nt_open_autoplay"
         const val EXTRA_OPEN_FROM = "nt_open_from"
     }
+}
+
+/**
+ * The rows of one of the film app's tabs. In Neon Tokyo OS each tab keeps its own: the one left a
+ * second ago stands there again at once, with its rows, its place and its focus, where one set of
+ * rows shared by all three was emptied and fetched anew at every change (critic round 25).
+ */
+@Composable
+private fun rowsOf(tab: String): HomeViewModel = hiltViewModel(key = if (com.lumera.app.os.NeonOs.active) "rows:$tab" else null)
+
+/** Neon Tokyo OS: the focus rests on a tab in the menu; its rows are fetched before OK. */
+internal object OsTabAhead {
+    var rested: ((NavDestination) -> Unit)? = null
+}
+
+/** A tab the CI's OS pass asked for by intent ("nt_tab"), taken by the app's navigation once. */
+internal object NtTab {
+    val wanted = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }

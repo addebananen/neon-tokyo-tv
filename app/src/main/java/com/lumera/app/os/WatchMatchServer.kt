@@ -245,7 +245,7 @@ class WatchMatchServer(
         if (kind != what || mood != genre) return
         room.setDeck(titles)
         loading = false
-        problem = if (titles.isEmpty()) "The box couldn't get the films. Is it online?" else null
+        problem = if (titles.isEmpty()) osTv("The box couldn't get the films. Is it online?") else null
         android.util.Log.i(TAG, "pile: ${titles.size} ($what${genre?.let { ", $it" } ?: ""})")
         titles.take(8).forEach { t -> posters.execute { runCatching { posterFile(t.id) } } }
         tell()

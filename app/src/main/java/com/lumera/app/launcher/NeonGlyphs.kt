@@ -60,6 +60,10 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // mark; the popcorn tub read as a bin at row size, round 54)
     Match(rect(44, 26, 36, 56, 8) + "M40 20 H28 A8 8 0 0 0 20 28 V68 A8 8 0 0 0 28 76 H38", solidData = "M62 65 L52 55 A6.5 6.5 0 0 1 62 46.5 A6.5 6.5 0 0 1 72 55 Z", accent = true),
     Gamepad("M27 34 H73 A16 16 0 0 1 88 52 L85 70 A10 10 0 0 1 67 74 L61 64 H39 L33 74 A10 10 0 0 1 15 70 L12 52 A16 16 0 0 1 27 34 Z M30 46 V58 M24 52 H36" + circle(66, 48, 3) + circle(74, 56, 3)),
+    // A handheld (a Game Boy, a PSP) and a disc (PlayStation, GameCube, Saturn): a plain classic
+    // cover says what kind of machine it is (games visual critic 8: ten of twelve wore one gamepad)
+    Handheld(rect(28, 10, 44, 80, 8) + rect(35, 18, 30, 26, 3) + "M40 60 v14 M33 67 h14" + circle(62, 70, 3.5f) + circle(68, 61, 3.5f)),
+    Disc(circle(50, 50, 36) + circle(50, 50, 9) + "M50 24 A26 26 0 0 1 76 50"),
     Ball(circle(58, 52, 24) + "M48 58 Q58 66 68 58" + circle(50, 46, 2) + circle(64, 46, 2) + "M10 40 H24 M8 52 H22 M12 64 H26"),
     Download("M50 14 V60 M32 44 L50 62 L68 44 M18 66 V84 H82 V66"),
     // Motion: a ball with its speed lines behind it (Reduce motion; the figure is for the screen reader)
@@ -228,7 +232,13 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // The evening's start: the sun going down under the line, an arrow sinking to it
     Sunset("M12 74 H88 M28 74 A22 22 0 0 1 72 74 M50 14 V38 M41 29 L50 38 L59 29 M22 48 L28 54 M78 48 L72 54"),
     // Late at night: a clock with the moon's crescent at its shoulder
-    LateClock(circle(44, 56, 30) + "M44 38 V56 L56 64 M74 10 A14 14 0 1 0 90 30 A11 11 0 0 1 74 10 Z"),
+    // (the clock smaller and lower, the moon further up and out: round t5 saw the two fused)
+    LateClock(circle(40, 60, 27) + "M40 44 V60 L51 67 M80 5 A14 14 0 1 0 96 25 A11 11 0 0 1 80 5 Z"),
+    // The day kept on into the evening: the whole sun held up above the line it would set under
+    // (round t6: "Keep the day look tonight" wore By day's own sun)
+    DayKept(circle(50, 46, 14) + "M12 76 H88 M50 18 V25 M28.8 26.8 L33.7 31.7 M71.2 26.8 L66.3 31.7 M21 46 H28 M72 46 H79 M30 64 L34 61 M70 64 L66 61"),
+    // What is on now: a ring round the one in wear (round t6: "Worn now" took Day & night's sign)
+    NowWorn(circle(50, 50, 30) + circle(50, 50, 10)),
     // Home's tiles: a wide one over two smaller
     Tiles(rect(14, 22, 72, 24, 7) + rect(14, 54, 33, 24, 7) + rect(53, 54, 33, 24, 7));
 

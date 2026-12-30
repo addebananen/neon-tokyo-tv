@@ -43,6 +43,15 @@ class DialServer(
     @Volatile private var http: ServerSocket? = null
     @Volatile private var running = false
     @Volatile private var appRunning = false
+    private val ssdpWait = RetryWait()
+    private val httpWait = RetryWait()
+
+    /** On another network, or on one at last: the searches are listened for there. */
+    private val rejoin: () -> Unit = {
+        ssdpWait.poke()
+        httpWait.poke()
+        runCatching { ssdp?.close() }
+    }
 
     fun start() {
         if (running) return
@@ -54,10 +63,14 @@ class DialServer(
         }.onFailure { Log.w(TAG, "No multicast lock: ${it.message}") }
         Thread(::runHttp, "DialHttp").apply { isDaemon = true }.start()
         Thread(::runSsdp, "DialSsdp").apply { isDaemon = true }.start()
+        NetChange.watch(app, rejoin)
     }
 
     fun stop() {
         running = false
+        NetChange.unwatch(rejoin)
+        ssdpWait.poke()
+        httpWait.poke()
         runCatching { ssdp?.close() }
         runCatching { http?.close() }
         runCatching { lock?.takeIf { it.isHeld }?.release() }
@@ -69,14 +82,25 @@ class DialServer(
 
     // SSDP: answer searches for a DIAL device (and "everything")
 
+    // (again after a failure: Home is up before the network at boot, and the join has none to join
+    // on then. The box was missing from the phone's Cast list until its next start)
     private fun runSsdp() {
+        while (running) {
+            listenForSearches()
+            if (running) ssdpWait.await()
+        }
+    }
+
+    private fun listenForSearches() {
+        var made: MulticastSocket? = null
         try {
-            val socket = MulticastSocket(null).apply {
+            val socket = MulticastSocket(null).also { made = it }.apply {
                 reuseAddress = true
                 bind(InetSocketAddress(SSDP_PORT))
                 @Suppress("DEPRECATION") joinGroup(InetAddress.getByName(SSDP_ADDRESS))
             }
             ssdp = socket
+            ssdpWait.worked()
             Log.i(TAG, "SSDP listening as ${friendlyName()}")
             val buffer = ByteArray(2048)
             while (running) {
@@ -91,7 +115,7 @@ class DialServer(
         } catch (e: Exception) {
             if (running) Log.w(TAG, "SSDP stopped: ${e.message}")
         } finally {
-            runCatching { ssdp?.close() }
+            runCatching { made?.close() }
         }
     }
 
@@ -113,9 +137,18 @@ class DialServer(
     // HTTP: the device description, the YouTube app's state, launching it
 
     private fun runHttp() {
+        while (running) {
+            serve()
+            if (running) httpWait.await()
+        }
+    }
+
+    private fun serve() {
+        var made: ServerSocket? = null
         try {
-            val server = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(PORT)) }
+            val server = ServerSocket().also { made = it }.apply { reuseAddress = true; bind(InetSocketAddress(PORT)) }
             http = server
+            httpWait.worked()
             Log.i(TAG, "HTTP listening on $PORT")
             while (running) {
                 val client = server.accept()
@@ -123,6 +156,8 @@ class DialServer(
             }
         } catch (e: Exception) {
             if (running) Log.w(TAG, "HTTP stopped: ${e.message}")
+        } finally {
+            runCatching { made?.close() }
         }
     }
 

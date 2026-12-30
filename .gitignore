@@ -63,6 +63,7 @@ screen.png
 recovery/
 android-file-chooser/
 app/src/main/jniLibs/*/libneon_siri.so
+app/src/os/jniLibs/
 native/siri-remote/target/
 native/siri-remote/sim/out/
 __pycache__/

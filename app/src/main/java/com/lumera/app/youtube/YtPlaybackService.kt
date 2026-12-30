@@ -73,5 +73,49 @@ class YtPlaybackService : MediaSessionService() {
         override fun seekToNextMediaItem() = YtPlayback.next(applicationContext)
         override fun seekToPrevious() = YtPlayback.previous(applicationContext)
         override fun seekToPreviousMediaItem() = YtPlayback.previous(applicationContext)
+
+        // Neon Tokyo OS: Play from a headset, Bluetooth or the TV's media controls at a video's end
+        // does what the remote's Play does there (the countdown's video, the replay, what is next),
+        // never the dead stream prepared again or a video started over under its countdown. The
+        // session asks prepare or a seek to the start before play at an end, so all three ask
+        // first (function critic round 34).
+        private var endTakenAt = 0L
+        private fun tookEnd(): Boolean {
+            if (android.os.SystemClock.uptimeMillis() - endTakenAt < 600) return true
+            if (!com.lumera.app.os.NeonOs.active || !YtPlayback.hasEnded()) return false
+            if (YtPlayback.playAtEnd(applicationContext)) endTakenAt = android.os.SystemClock.uptimeMillis()
+            else if (YtPlayback.state.value.video?.isLive == true) { YtPlayback.say("The stream is over"); endTakenAt = android.os.SystemClock.uptimeMillis() }
+            else return false
+            return true
+        }
+        // (Neon Tokyo OS: the session's prepare before play over a failed video is the retry too,
+        // never the dead item loaded again first; one retry for the pair: function critic round 38)
+        private var retriedAt = 0L
+        private fun triedAgain(): Boolean {
+            if (android.os.SystemClock.uptimeMillis() - retriedAt < 600) return true
+            val s = YtPlayback.state.value
+            if (!com.lumera.app.os.NeonOs.active || s.problem == null || s.loading || isPlaying) return false
+            android.util.Log.i("NeonYouTube", "session play: tries ${s.video?.id} again")
+            retriedAt = android.os.SystemClock.uptimeMillis()
+            YtPlayback.retry(applicationContext)
+            return true
+        }
+        // (nor the last song's item under one whose streams are on their way: Play in a headset
+        // sounded it a moment; code critic, 25 Dec)
+        // (nor a video that stands behind Home: play, which comes with it, brings YouTube forward)
+        override fun prepare() { if (!YtPlayback.opening() && !behindHome() && !tookEnd() && !triedAgain()) super.prepare() }
+        private fun behindHome() = com.lumera.app.os.NeonOs.active && YtPlayback.behindHome()
+        override fun seekToDefaultPosition() { if (!tookEnd()) super.seekToDefaultPosition() }
+        // (and Play over a video that failed tries it again, as the remote's Play does: a headset's
+        // or Neon Home's Play did nothing there; function critic round 37)
+        override fun play() {
+            if (YtPlayback.playInFront("session") || tookEnd() || triedAgain()) return
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonYouTube", "session play: ${if (isPlaying) "kept playing" else "plays"}")
+            super.play()
+        }
+        override fun pause() {
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("NeonYouTube", "session pause: ${if (isPlaying || playWhenReady) "paused" else "kept paused"}")
+            super.pause()
+        }
     }
 }

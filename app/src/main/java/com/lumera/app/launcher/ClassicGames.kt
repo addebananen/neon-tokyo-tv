@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -97,6 +96,20 @@ private fun rememberArt(game: RetroLibrary.Game): ImageBitmap? {
 }
 
 /**
+ * What kind of machine a console is, for a plain cover's glyph: a handheld, a disc console, an
+ * arcade board, a PC, else a controller (games visual critic 8: ten of twelve plain covers wore
+ * the same gamepad).
+ */
+internal fun consoleGlyph(console: RetroLibrary.Console): Glyph = when (console.short) {
+    "GBA", "GB Color", "Game Boy", "DS", "Game Gear", "PSP", "Neo Geo Pocket", "Lynx", "WonderSwan" -> Glyph.Handheld
+    "GameCube", "Mega-CD", "Saturn", "Dreamcast", "PS2", "PlayStation", "Famicom Disk" -> Glyph.Disc
+    "Wii" -> Glyph.Wii
+    "Arcade" -> Glyph.Arcade
+    "DOS" -> Glyph.Pc
+    else -> Glyph.Gamepad
+}
+
+/**
  * A console's mark for a small plain cover, short enough for one line in 50 dp at 11 sp: its own
  * short name where that is short, else the mark retro players know it by.
  */
@@ -145,25 +158,33 @@ private fun BoxFace(game: RetroLibrary.Game, art: ImageBitmap?, shape: RoundedCo
         if (art != null && art.width > art.height * 1.1f) {
             // A wide box (Super Nintendo's) whole in the upright slot, on a soft field of itself,
             // never cut to "RIO WORLD" (games critic 4)
-            Image(
-                art, null, contentScale = ContentScale.Crop, alpha = 0.38f,
-                modifier = Modifier.fillMaxSize().blur(8.dp)
-            )
+            // (the same field as the game view's covers, [CoverFace]: a dim blurred copy read as two
+            // dark bands here; visual critic 10)
+            val field = remember(art) { runCatching { coloursOf(art) }.getOrNull() }
+            if (field != null) Image(field, null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
             Image(art, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         } else if (art != null) {
             Image(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            // (in a card's small slot: the console's mark alone, as a cartridge's label: always one
-            // line in the middle; round 38 saw "SNES" on one line and "MEGA / DRIVE" on two)
+            // (in a card's small slot: the console's mark small at the top, one line, and the
+            // glyph of what it is, as the game view's and the library's plain covers draw it;
+            // games visual critic 9 read lettered tiles here beside the glyph covers there)
+            Box(Modifier.fillMaxWidth().height(3.dp).background(console.color.copy(alpha = 0.9f)))
             BasicText(
                 cartridgeTag(console),
                 style = TextStyle(
-                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.5.sp,
-                    color = Color.White.copy(alpha = 0.92f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 9.sp, letterSpacing = 0.5.sp,
+                    color = Color.White.copy(alpha = 0.86f), textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 ),
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
+            )
+            NeonGlyph(
+                consoleGlyph(console),
+                lerp(console.color, Color.White, 0.55f).copy(alpha = 0.7f),
+                Modifier.align(Alignment.Center).padding(top = 10.dp).size(24.dp),
+                plain = true, lines = true
             )
         }
     }
@@ -177,6 +198,7 @@ internal fun ClassicCard(
     focus: FocusRequester?,
     onFocusColor: (String?, String, Color) -> Unit,
     onSpot: (Spot) -> Unit,
+    onHold: () -> Unit,
     onPlay: () -> Unit
 ) {
     val look = LocalHomeLook.current
@@ -190,7 +212,8 @@ internal fun ClassicCard(
         onClick = onPlay,
         onFocus = { onFocusColor(null, game.name, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
-        focusRequester = focus
+        focusRequester = focus,
+        onHold = onHold
     ) { _ ->
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BoxFace(game, art, RoundedCornerShape(7.dp), modifier = Modifier.size(width = 50.dp, height = 64.dp))
@@ -203,10 +226,13 @@ internal fun ClassicCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                // The console under a box of art; a plain cover already names it, so there the
-                // dump's region instead, or nothing (round 37: "SNES" under an SNES cover)
-                val line = if (art != null) game.console.short else RetroLibrary.region(game.label)
-                if (line != null) {
+                // The console under every card: its short name under a box of art, its whole name
+                // under a plain cover that already wears the short one (round 37: "SNES" under an
+                // SNES cover; visual critic 6: the dump's region, "World", read as the console)
+                // (the whole name always, short marks only on covers: games visual critic 8 read "SNES"
+                // beside "Game Boy Color" in one row)
+                val line = game.console.name
+                run {
                     Spacer(Modifier.height(3.dp))
                     BasicText(
                         line,
@@ -232,9 +258,14 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
     DisposableEffect(Unit) { onDispose { Log.i("ClassicGames", "closed") } }
     // The boxes of what is shown, brought into the cache as the console is chosen
     LaunchedEffect(shown) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RetroLibrary.fetchArt(context, shown) }
+        com.lumera.app.os.OsHealth.behind("the classics' boxes", Unit) { RetroLibrary.fetchArt(context, shown) }
     }
     VeilsHome()
+    // OK held on a box: that game's own options, over the library (function critic 14: held here it did nothing)
+    var held by remember { mutableStateOf<RetroLibrary.Game?>(null) }
+    held?.let { g ->
+        ClassicOptions(g, onPlay = { held = null; RetroLibrary.play(context, g); onDone() }, onDone = { held = null })
+    }
 
     Dialog(
         onDismissRequest = onDone,
@@ -251,7 +282,9 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing)) }
         val told = remember { booleanArrayOf(false) }
-        Box(Modifier.fillMaxSize().drawBehind {
+        // (the library steps back while a game's options stand over it, as the view of every game does)
+        val away by animateFloatAsState(if (held != null) 0f else 1f, tween(if (held != null) 120 else 260), label = "ClassicAway")
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = away }.drawBehind {
             sheetNight(rise.value)
             if (!told[0] && rise.value >= 1f) { told[0] = true; Log.i("ClassicGames", "drawn") }
         }) {
@@ -277,7 +310,10 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     )
                     Spacer(Modifier.height(4.dp))
                     BasicText(
-                        "${library.games.size} games · ${library.consoles.size} consoles",
+                        // (what is shown: one console's count once it is chosen; visual critic 6
+                        // read "12 games · 6 consoles" over Mega Drive's one game)
+                        if (chosen == null) "${library.games.size} games · ${library.consoles.size} consoles"
+                        else (if (shown.size == 1) "1 game" else "${shown.size} games") + " · " + (shown.firstOrNull()?.console?.name ?: chosen),
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
                         maxLines = 1,
                         modifier = Modifier.padding(start = 16.dp)
@@ -303,6 +339,7 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(26.dp), modifier = Modifier.padding(start = 16.dp)) {
                         // (in the list OK shows a console's games; in the boxes it plays: round 41)
                         SheetHint("OK", if (inList) "Show" else "Play")
+                        if (!inList) SheetHint("Hold OK", "Options")
                         SheetHint("Back", "Close")
                     }
                 }
@@ -314,13 +351,12 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                 var landed by remember { mutableStateOf(false) }
                 FocusOnceShown(first) { landed }
                 val grid = rememberLazyGridState()
-                // (round 50: a wide box, a Super Nintendo's, two columns at the row's height, as in
-                // the game view, so it fills its cover instead of standing small in a tall one)
-                val wide by produceState(emptySet<String>(), shown, RetroLibrary.artCame) {
-                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        shown.filter { RetroLibrary.isWide(context, it) == true }.map { it.path }.toSet()
-                    }
-                }
+                // (another console starts at its first game, not as far down as the last one stood)
+                LaunchedEffect(chosen) { grid.scrollToItem(0) }
+                // (a wide box, a Super Nintendo's, in a 2:3 cover like the rest, whole over a field
+                // of its own colours, as in the game view: spanning two columns broke the grid;
+                // games visual critics 4 and 5)
+                val wide = emptySet<String>()
                 LazyVerticalGrid(
                     // (five across, 16 dp apart, as the game view's covers: round 43 found 3:4 plain
                     // covers here beside the game view's 2:3 ones)
@@ -343,18 +379,32 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                                 size = androidx.compose.ui.geometry.Size(size.width, f),
                                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                             )
+                            // and a row scrolled up past the top melts there too, only the part of
+                            // it that is cut (the box in focus is always whole, so never faded):
+                            // games visual critic 8 read the top row cut straight at y 58
+                            val info = grid.layoutInfo
+                            val top = info.visibleItemsInfo.firstOrNull()
+                            if (top != null && top.offset.y < info.viewportStartOffset) {
+                                val left = (top.offset.y + top.size.height - info.viewportStartOffset).toFloat()
+                                val t = (left + 8.dp.toPx()).coerceIn(1f, 64.dp.toPx())
+                                drawRect(
+                                    Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = t),
+                                    size = androidx.compose.ui.geometry.Size(size.width, t),
+                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                )
+                            }
                         }
                 ) {
                     itemsIndexed(shown, key = { _, g -> g.path }, span = { _, g -> GridItemSpan(if (g.path in wide) minOf(2, maxLineSpan) else 1) }) { i, g ->
                         BoxCard(
                             g,
                             wide = g.path in wide,
-                            showConsole = chosen == null,
                             modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                             waiting = i == 0 && !landed,
                             onFocus = {
                                 if (!landed) { landed = true; Log.i("ClassicGames", "in focus ${g.name}") }
                             },
+                            onHold = { held = g },
                             onPlay = {
                                 RetroLibrary.play(context, g)
                                 onDone()
@@ -457,10 +507,10 @@ internal fun ClassicBox(game: RetroLibrary.Game, modifier: Modifier = Modifier) 
 private fun BoxCard(
     game: RetroLibrary.Game,
     wide: Boolean,
-    showConsole: Boolean,
     modifier: Modifier,
     waiting: Boolean,
     onFocus: () -> Unit,
+    onHold: () -> Unit,
     onPlay: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -473,6 +523,7 @@ private fun BoxCard(
     Column(modifier.fillMaxWidth()) {
         Surface(
             onClick = onPlay,
+            onLongClick = onHold,
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
@@ -501,7 +552,7 @@ private fun BoxCard(
                 color = game.console.color,
                 art = art,
                 tag = cartridgeTag(game.console),
-                glyph = Glyph.Gamepad,
+                glyph = consoleGlyph(game.console),
                 title = game.name,
                 lit = lit,
                 modifier = Modifier.fillMaxSize(),
@@ -511,22 +562,15 @@ private fun BoxCard(
         Spacer(Modifier.height(6.dp))
         // The name under the box in focus only, as tvOS names the poster in focus: at rest the box
         // says it (its art, or the plain cover's own words; round 36 read every name twice). One
-        // line, the console after it, so the rows sit close (round 43: 70 px between rows)
+        // line, the whole width for the name (games visual critic 8 read "Super Bos… SNES": the
+        // console there took the room; the list beside it and the box itself say the console)
         val said = if (art == null) 0f else lit
-        Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(
-                game.name,
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = said)),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (showConsole) BasicText(
-                "  ${game.console.short}",
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f * said)),
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        BasicText(
+            game.name,
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Color.White.copy(alpha = said)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
     }
 }

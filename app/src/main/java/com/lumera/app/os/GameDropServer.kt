@@ -31,6 +31,10 @@ class GameDropServer(
         fun onChanged(files: List<Arrival>)
         /** A file started or stopped arriving; on the main thread. */
         fun onReceiving(now: Boolean) {}
+        /** The page asked for anything (any thread). */
+        fun onRequest() {}
+        /** One capture's own page was opened ([share]: its token); on the main thread. */
+        fun onShareOpened(share: String) {}
     }
 
     /** One file sent: how far it has come, and what the box made of it. */
@@ -58,7 +62,11 @@ class GameDropServer(
     override fun serve(session: IHTTPSession): Response {
         val uri = session.uri
         if (uri == "/ping") return DisconnectBanner.pingResponse()
+        if (uri.startsWith("$SHARE/")) return shared(session, uri.removePrefix("$SHARE/"))
         if (uri != base && !uri.startsWith("$base/")) return plain(Response.Status.NOT_FOUND, "Not found")
+        // (every ask under the token keeps the page awake, a capture being downloaded too;
+        // function critic 12 found only the page itself and files counted)
+        listener.onRequest()
         return when (uri.removePrefix(base)) {
             "", "/" -> if (session.method == Method.GET) {
                 main.post { listener.onOpened() }
@@ -72,7 +80,7 @@ class GameDropServer(
             // (the box's captures and clips, to keep on the phone or the computer: function critic
             // 4 found no way to get them off the box)
             "/captures" -> json(captures())
-            "/capture" -> capture(session.parameters["k"]?.firstOrNull().orEmpty(), thumb = false)
+            "/capture" -> capture(session.parameters["k"]?.firstOrNull().orEmpty(), thumb = false, range = session.headers["range"])
             "/thumb" -> capture(session.parameters["k"]?.firstOrNull().orEmpty(), thumb = true)
             "/skyline.webp" -> resource(R.drawable.nt_skyline, "image/webp")
             "/outfit.ttf" -> resource(R.font.outfit_medium, "font/ttf")
@@ -107,8 +115,42 @@ class GameDropServer(
         kept().forEach { (k, c) -> put(JSONObject().put("k", k).put("game", c.game).put("at", c.at).put("clip", c.clip).put("ms", c.videoMs)) }
     }).toString()
 
-    /** One capture or clip whole, as a file to keep, or its small picture ([thumb]). */
-    private fun capture(k: String, thumb: Boolean): Response {
+    /**
+     * One capture's own page, from the code beside it in the viewer: the picture or the clip, and
+     * the way to keep it. Its token opens that capture alone, never the Add games page, so a
+     * friend who scans it gets one picture and nothing else on the box.
+     */
+    private fun shared(session: IHTTPSession, rest: String): Response {
+        val token = rest.substringBefore('/')
+        val k = shares[token] ?: return plain(Response.Status.NOT_FOUND, "This code has run out. Show it on the TV again.")
+        listener.onRequest()
+        return when (rest.substringAfter('/', "")) {
+            "" -> {
+                val c = kept().firstOrNull { it.first == k }?.second ?: return plain(Response.Status.NOT_FOUND, "It isn't on the TV any more")
+                main.post { listener.onShareOpened(token) }
+                val at = java.text.SimpleDateFormat("d MMMM, HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(c.at))
+                val page = context.assets.open("capture_share.html").bufferedReader().use { it.readText() }
+                    .replace("{{BASE}}", "$SHARE/$token")
+                    .replace("{{GAME}}", html(c.game))
+                    .replace("{{WHEN}}", html((if (c.clip) "Clip" else "Screenshot") + " · " + at))
+                    .replace("{{KIND}}", if (c.clip) "clip" else "shot")
+                newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page).apply { addHeader("Cache-Control", "no-store") }
+            }
+            "file" -> capture(k, thumb = false, range = session.headers["range"], keep = session.parameters.containsKey("keep"))
+            "thumb" -> capture(k, thumb = true)
+            "outfit.ttf" -> resource(R.font.outfit_medium, "font/ttf")
+            else -> plain(Response.Status.NOT_FOUND, "Not found")
+        }
+    }
+
+    private fun html(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+    /**
+     * One capture or clip whole, as a file to keep ([keep]) or shown on the page, or its small
+     * picture ([thumb]). [range]: the part of it asked for, "bytes=0-1": an iPhone plays no clip
+     * from a server that can't send a part.
+     */
+    private fun capture(k: String, thumb: Boolean, range: String? = null, keep: Boolean = true): Response {
         val c = kept().firstOrNull { it.first == k }?.second ?: return plain(Response.Status.NOT_FOUND, "Not found")
         if (thumb) {
             val small = runCatching {
@@ -123,8 +165,24 @@ class GameDropServer(
         val at = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.ROOT).format(java.util.Date(c.at))
         val name = GameDrop.safeName("${c.game} $at.${if (c.clip) "mp4" else "jpg"}")
         val mime = if (c.clip) "video/mp4" else "image/jpeg"
-        val res = if (size > 0) newFixedLengthResponse(Response.Status.OK, mime, input, size) else newChunkedResponse(Response.Status.OK, mime, input)
-        return res.apply { addHeader("Content-Disposition", "attachment; filename=\"${name.replace("\"", "")}\"") }
+        val part = if (size > 0) ByteRange.of(range, size) else null
+        val res = when {
+            part != null -> {
+                var left = part.first
+                while (left > 0L) { val n = input.skip(left); if (n <= 0L) break; left -= n }
+                newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, mime, input, part.last - part.first + 1)
+                    .apply { addHeader("Content-Range", "bytes ${part.first}-${part.last}/$size") }
+            }
+            size > 0 -> newFixedLengthResponse(Response.Status.OK, mime, input, size)
+            else -> newChunkedResponse(Response.Status.OK, mime, input)
+        }
+        return res.apply {
+            if (size > 0) addHeader("Accept-Ranges", "bytes")
+            // (a name with letters outside ASCII said the way a browser reads it whole, RFC 6266)
+            val plain = name.replace("\"", "").map { if (it.code in 32..126) it else '_' }.joinToString("")
+            val whole = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+            if (keep) addHeader("Content-Disposition", "attachment; filename=\"$plain\"; filename*=UTF-8''$whole")
+        }
     }
 
     private fun have(name: String, size: Long, path: String? = null): String {
@@ -237,11 +295,27 @@ class GameDropServer(
         /** How many captures and clips each the page lists. */
         private const val MOST_SHOWN = 60
         private val random = SecureRandom()
+        /** Where one capture's own page is, before its token. */
+        private const val SHARE = "/c"
+        /** The captures given out by a code, token to capture: gone with the OS app, never written down. */
+        private val shares = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        /** The token of [capture]'s own page (one each, the same as long as the box is on). */
+        internal fun shareToken(capture: com.lumera.app.overlay.GameCapture.Capture): String {
+            val k = (if (capture.clip) "v" else "p") + capture.uri.lastPathSegment
+            shares.entries.firstOrNull { it.value == k }?.let { return it.key }
+            return newToken().also { shares[it] = k }
+        }
+
+        /** The address of [token]'s page beside the page at [page]. */
+        fun shareAddress(page: String, token: String): String = page.substringBeforeLast('/') + "$SHARE/$token"
+
+        /** A new random token for a page's addresses. */
+        fun newToken(): String = String(CharArray(5) { TOKEN_CHARS[random.nextInt(TOKEN_CHARS.length)] })
 
         /** Starts a page on the first free port; its address, or null without a network. Never on the main thread. */
-        fun start(context: Context, listener: Listener): Pair<GameDropServer, String>? {
+        fun start(context: Context, listener: Listener, token: String = newToken()): Pair<GameDropServer, String>? {
             val ip = com.lumera.app.remote_input.NetworkUtils.getLocalIpAddress() ?: return null
-            val token = String(CharArray(5) { TOKEN_CHARS[random.nextInt(TOKEN_CHARS.length)] })
             for (port in PORT_START..PORT_END) {
                 try {
                     val s = GameDropServer(port, context.applicationContext, token, listener)
@@ -259,5 +333,123 @@ class GameDropServer(
             }
             return null
         }
+    }
+}
+
+/**
+ * Neon Tokyo OS: the Add games page kept up between openings of its sheet. It goes on for
+ * [LINGER_MS] after the sheet closes, longer while a file is still arriving, and keeps one token
+ * for the box, so a computer's bookmark and a folder half sent go on when the sheet is closed or
+ * opened again (function critic 10: the page died with its sheet, a new address each time).
+ */
+object GameDropPage {
+    private const val LINGER_MS = 30 * 60_000L
+    /** How long the page must have been quiet before it stops. */
+    private const val QUIET_MS = 2 * 60_000L
+    private const val PREFS = "neon_game_drop"
+    private val main = Handler(Looper.getMainLooper())
+    private var server: GameDropServer? = null
+    private var address: String? = null
+    @Volatile private var sheet: GameDropServer.Listener? = null
+    @Volatile private var receiving = false
+    @Volatile private var last: List<GameDropServer.Arrival> = emptyList()
+
+    /** When the page was last asked for anything, or a file moved (uptime ms). */
+    @Volatile private var lastHeard = 0L
+
+    private fun heard() { lastHeard = android.os.SystemClock.uptimeMillis() }
+
+    private val relay = object : GameDropServer.Listener {
+        override fun onOpened() { heard(); sheet?.onOpened() }
+        override fun onChanged(files: List<GameDropServer.Arrival>) { heard(); last = files; sheet?.onChanged(files) }
+        override fun onReceiving(now: Boolean) { heard(); receiving = now; sheet?.onReceiving(now) }
+        override fun onRequest() { heard() }
+        override fun onShareOpened(share: String) { heard(); shareOpened?.invoke(share) }
+    }
+
+    /** Told as a capture's own page is opened on a phone, by its token (the viewer, while its code shows). */
+    @Volatile private var shareOpened: ((String) -> Unit)? = null
+
+    /**
+     * [capture]'s own page put up and its address, or null with no network: the same server as
+     * the Add games page, started if it isn't up, with a token of its own. Never on the main
+     * thread. [opened] runs (on the main thread) as a phone opens it.
+     */
+    internal fun share(context: Context, capture: com.lumera.app.overlay.GameCapture.Capture, opened: () -> Unit): String? {
+        val token = GameDropServer.shareToken(capture)
+        shareOpened = { if (it == token) opened() }
+        val page = synchronized(this) { up(context) } ?: return null
+        heard()
+        main.removeCallbacks(stopLater)
+        if (sheet == null) main.postDelayed(stopLater, LINGER_MS)
+        return GameDropServer.shareAddress(page, token)
+    }
+
+    /** The viewer's code is gone from the TV: the page stays up a while, for the phone still taking the file. */
+    fun shareClosed() { shareOpened = null }
+
+    private val stopLater: Runnable = object : Runnable {
+        override fun run() {
+            if (sheet != null) return
+            // (and never between two files of a batch: only once it has been quiet a while;
+            // function critic 11 found a long batch stopped between files)
+            if (receiving || android.os.SystemClock.uptimeMillis() - lastHeard < QUIET_MS) { main.postDelayed(this, 60_000L); return }
+            synchronized(this@GameDropPage) {
+                server?.stop()
+                server = null
+                address = null
+            }
+            last = emptyList()
+            android.util.Log.i("GameDrop", "page stopped (the sheet long closed)")
+        }
+    }
+
+    /** The page for the sheet [listener] (its address, or null with no network); started if it isn't up. Never on the main thread. */
+    @Synchronized
+    fun open(context: Context, listener: GameDropServer.Listener): String? {
+        main.removeCallbacks(stopLater)
+        sheet = listener
+        val was = server
+        val page = up(context) ?: return null
+        // (what came while the sheet was closed, shown again)
+        val shown = last
+        if (server === was && shown.isNotEmpty()) main.post { listener.onChanged(shown) }
+        return page
+    }
+
+    /** The server's page address on the network the box is on now, started if it isn't up there; null with no network. */
+    private fun up(context: Context): String? {
+        val ip = com.lumera.app.remote_input.NetworkUtils.getLocalIpAddress() ?: return null
+        val now = server
+        if (now != null && now.isAlive && address?.contains("//$ip:") == true) return address
+        now?.stop()
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val token = prefs.getString("token", null) ?: GameDropServer.newToken().also { prefs.edit().putString("token", it).apply() }
+        val started = GameDropServer.start(context, relay, token) ?: return null
+        server = started.first
+        address = started.second
+        last = emptyList()
+        return address
+    }
+
+    /** The sheet closed: the page stays up a while for what is still on its way. */
+    fun closed() {
+        sheet = null
+        main.removeCallbacks(stopLater)
+        main.postDelayed(stopLater, LINGER_MS)
+    }
+}
+
+/** The part of a file a browser asked for ("bytes=0-1", "bytes=500-", "bytes=-500"); null for the whole of it. */
+internal object ByteRange {
+    fun of(header: String?, size: Long): LongRange? {
+        val said = header?.trim()?.takeIf { it.startsWith("bytes=") && ',' !in it }?.removePrefix("bytes=") ?: return null
+        val from = said.substringBefore('-', "").trim()
+        val to = said.substringAfter('-', "").trim()
+        val range = when {
+            from.isEmpty() -> to.toLongOrNull()?.takeIf { it > 0L }?.let { (size - it).coerceAtLeast(0L)..(size - 1) }
+            else -> from.toLongOrNull()?.let { it..(to.toLongOrNull() ?: (size - 1)).coerceAtMost(size - 1) }
+        } ?: return null
+        return range.takeIf { !it.isEmpty() && it.first in 0L until size }
     }
 }

@@ -329,6 +329,18 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     LaunchedEffect(Unit) {
         delay(if (com.lumera.app.os.NeonOs.active) 30_000 else 4000)
         if (updates.state.value is UpdateState.Idle) updates.checkForUpdate()
+        // (and once a day after that: a box that is never switched off looked once, and one that
+        // had no network just then not at all)
+        var looked = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            delay(30 * 60_000L)
+            val failed = updates.state.value is UpdateState.Error
+            if (!failed && updates.state.value !is UpdateState.UpToDate) continue
+            if (failed || android.os.SystemClock.elapsedRealtime() - looked > 24 * 60 * 60_000L) {
+                looked = android.os.SystemClock.elapsedRealtime()
+                updates.checkForUpdate()
+            }
+        }
     }
     // Only a move the remote made ticks: not the focus the screen sets itself as it opens
     val lastArrow = remember { longArrayOf(0L) }
@@ -622,8 +634,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         quietLife.repeatOnLifecycle(Lifecycle.State.STARTED) {
         while (true) {
             delay(1_000)
-            // A window over Home (a Today panel, a menu) has the keys: Home isn't left alone
-            if (!homeView.hasWindowFocus()) {
+            // A window over Home (a Today panel, a menu) has the keys: Home isn't left alone; nor
+            // while the bass panel is open (its window takes no focus: the remote reaches it
+            // through the overlay service, and Home never hears those keys)
+            // (nor while the bass plays: hands on strings press no keys, and the quiet clock came
+            // up over Home with the bass live, run 445)
+            if (!homeView.hasWindowFocus() || com.lumera.app.jam.JamPanel.isOpen || com.lumera.app.jam.Jam.playedWithin(5 * 60_000L)) {
                 HomeAmbient.lastKey = android.os.SystemClock.uptimeMillis()
                 continue
             }
@@ -819,6 +835,11 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             withFrameNanos { }
             if (runCatching { back.requestFocus() }.isSuccess) return@LaunchedEffect
         }
+        // (the place asked for isn't there, a tile row not drawn yet: the profile button, never nowhere)
+        if (back != profilePill) repeat(10) {
+            withFrameNanos { }
+            if (runCatching { profilePill.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
     }
     // Neon Tokyo OS: a panel the Control Center asked for (its buttons left the top bar);
     // closing it gives the focus back to the profile button
@@ -826,7 +847,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     LaunchedEffect(askedPanel) {
         val panel = askedPanel ?: return@LaunchedEffect
         HomePanelAsk.want = null
-        reopen = profilePill
+        // (Who's watching? as the box wakes hands over to Home's first tile, where a wake without it
+        // lands too: round t6 found the focus on the avatar after picking a face)
+        reopen = if (panel == "profiles") firstFavourite else profilePill
         // Neon Tokyo OS: one panel at a time; the one asked for takes the place of any other open
         // (round 39: Settings asked for over an open Motion panel stood with the panel drawn under it)
         if (com.lumera.app.os.NeonOs.active) {
@@ -1131,7 +1154,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                 ) {
                     // (quiet, the small clock gives way to the large one at the foot)
                     Column(Modifier.graphicsLayer { alpha = 1f - maxOf(hush, clockHush) }) {
-                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() })
+                        HomeClock({ resumes }, light = { clockLight.value }, ignite = { topShown() }, pool = { sheetHush })
                         // The profile's own widgets, if it picked any: none of the styles has them
                         val widgetsVersion by HomeWidgets.version.collectAsState()
                         val widgets = remember(profile.id, widgetsVersion) { HomeWidgets.shown(appContext, profile.id) }
@@ -1194,7 +1217,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             ButtonGlyph(Glyph.Bluetooth, ink)
                         }
                         // A newer version says so in words, whatever the profile's buttons show
-                        val newer = updateState is UpdateState.UpdateAvailable
+                        val newer = updateState is UpdateState.UpdateAvailable || (updateState as? UpdateState.ReadyToInstall)?.waits == true
                         RoundButton(
                             if (newer) "Update" else if (com.lumera.app.os.NeonOs.active) "Updates" else shortVersion(),
                             namesAlways || newer,
@@ -1219,6 +1242,15 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     }
                 }
 
+                // (h9: on the dawn look's bright pink the pool left "Inputs" at about 1.9:1: as deep as
+                // the hour's sea is bright, read from the tide's own colour every ten minutes)
+                val tabPool = remember(System.currentTimeMillis() / 600_000L) {
+                    if (!com.lumera.app.os.NeonOs.active) 1f
+                    else com.lumera.app.launcher.glass.DeepBlueTide.midColour()?.let { c ->
+                        val lum = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
+                        (1f + 3.2f * (lum - 0.18f)).coerceIn(1f, 2.1f)
+                    } ?: 1f
+                }
                 Box(
                     modifier = Modifier
                         .padding(start = Side, top = tabsTop)
@@ -1226,6 +1258,20 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .graphicsLayer {
                             alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack))
                             translationY = (1f - shown()) * 14.dp.toPx()
+                        }
+                        // Neon Tokyo OS: a soft pool of night right behind the tabs' words, wide and
+                        // low, so they hold on the brightest of the sea's lights (h8: "Games" and
+                        // "Inputs" on the dawn look's pink glow)
+                        .drawBehind {
+                            if (com.lumera.app.os.NeonOs.active) {
+                                val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                                val r = size.height * 1.5f
+                                // (and on past the last word by about 24 px before it thins out)
+                                val wide = size.width * 0.5f + 96.dp.toPx()
+                                withTransform({ scale((wide / r).coerceAtLeast(1f), 1f, pivot = c) }) {
+                                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = (0.24f * tabPool).coerceAtMost(0.5f)), 0.6f to Color.Black.copy(alpha = (0.14f * tabPool).coerceAtMost(0.32f)), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
+                                }
+                            }
                         }
                         .onFocusChanged { onTabs = it.hasFocus }
                         // Up from the tiles lands on the open tab, never on the other one, which would open it
@@ -1954,6 +2000,8 @@ private fun ContinueRow(
 ) {
     val look = LocalHomeLook.current
     val color = look.accent
+    // Neon Tokyo OS: what a card opens is read while it has the focus
+    val ahead = com.lumera.app.ui.details.rememberTitleAhead()
     RowTitle("Continue watching")
     Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         watching.entries.forEach { entry ->
@@ -1964,7 +2012,10 @@ private fun ContinueRow(
                     shape = shape,
                     color = color,
                     onClick = { onOpen(watching.profileId, entry) },
-                    onFocus = { onFocusColor(null, entry.name, color) },
+                    onFocus = {
+                        onFocusColor(null, entry.name, color)
+                        ahead?.title(entry.type, entry.id, null, entry.name, entry.background, entry.poster, watching.profileId)
+                    },
                     modifier = Modifier.animatePlacement(),
                     onFocusRect = { onSpot(Spot(it, color)) }
                 ) { focused ->
@@ -2305,6 +2356,13 @@ internal fun NeonTile(
     front: @Composable BoxScope.(focused: Boolean) -> Unit = {},
     // Drawn on the card itself, under what lifts off it in focus (a picture filling the card)
     onGlass: (@Composable BoxScope.(focused: Boolean) -> Unit)? = null,
+    // Where across the card it grows from in focus (0.5 its middle): the Games tab's wide Continue
+    // card grows from its right edge, into the margin, so it never closes the gap to the card
+    // beside it (whole-OS round 56: 4 px left of "All your games")
+    growFrom: Float = 0.5f,
+    // How far a wide card comes out each side in focus at most (the Games tab's Continue card
+    // grows from its middle by less, so both its sides move as every other card's do)
+    wideGrow: Dp = 10.dp,
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     val look = LocalHomeLook.current
@@ -2335,7 +2393,7 @@ internal fun NeonTile(
                 // Neon Tokyo OS: a wide card (a Today widget) comes forward by less, so it never
                 // closes the gap to its neighbour: two thirds as much, and at most 10 dp out each
                 // side (round 22: at half it read as hardly in focus)
-                if (com.lumera.app.os.NeonOs.active && width > 200.dp) 1f + minOf((s - 1f) * 0.65f, 20f / width.value) else s
+                if (com.lumera.app.os.NeonOs.active && width > 200.dp) 1f + minOf((s - 1f) * 0.65f, wideGrow.value * 2f / width.value) else s
             }
             else -> 1f
         },
@@ -2529,7 +2587,8 @@ internal fun NeonTile(
                     translationY = bumpWay[1] * b * 5.dp.toPx()
                 }
                 // Glass grows round its own middle rather than that of it and its name
-                if (captionRoom > 0.dp) transformOrigin = TransformOrigin(0.5f, height / (height + captionRoom) / 2f)
+                if (captionRoom > 0.dp) transformOrigin = TransformOrigin(growFrom, height / (height + captionRoom) / 2f)
+                else if (growFrom != 0.5f) transformOrigin = TransformOrigin(growFrom, 0.5f)
             }
     ) {
         if (glass) {
@@ -3391,6 +3450,8 @@ internal fun rememberFocusClock(focused: Boolean): State<Float> {
         if (!focused) return@LaunchedEffect
         // (Neon Tokyo OS: slows to a rest when the remote is left alone, see FocusRest)
         val rest = FocusRest()
+        // (counted as a Double, as Home's scenes are: see SCENE_TURN_S)
+        var at = seconds.floatValue.toDouble()
         var last = withFrameNanos { it }
         while (true) {
             // On the beat the little lights keep, so the two never take turns redrawing the screen
@@ -3402,7 +3463,8 @@ internal fun rememberFocusClock(focused: Boolean): State<Float> {
                 last = withFrameNanos { it }
                 continue
             }
-            seconds.floatValue += dt * pace
+            at = (at + dt * pace) % SCENE_TURN_S
+            seconds.floatValue = at.toFloat()
         }
     }
     return seconds
@@ -3831,7 +3893,7 @@ private fun skySpot(random: Random): Offset {
  * [light] is the sign's power, which flickers on when the home screen first shows.
  */
 @Composable
-private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Float) {
+private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Float, pool: () -> Float = { 0f }) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Read here, so coming back to the home screen sets the clock without redrawing all of it
@@ -3859,7 +3921,26 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
         else SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale).format(Date(now))).uppercase(locale)
     }
     val look = LocalHomeLook.current
-    Column {
+    // Neon Tokyo OS: while the theme picker is up, a soft pool of night under the clock and date
+    // (under the text, never over it), so a bright film being tried never swallows the date (round t6 305)
+    Column(Modifier.drawBehind {
+        val p = pool()
+        if (p > 0.01f) {
+            val c = Offset(size.width * 0.42f, size.height * 0.56f)
+            val r = size.width * 0.78f
+            scale(1f, (size.height * 1.05f) / r, c) {
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to Color(0xFF040914).copy(alpha = 0.5f * p),
+                        0.55f to Color(0xFF040914).copy(alpha = 0.28f * p),
+                        1f to Color.Transparent,
+                        center = c, radius = r
+                    ),
+                    radius = r, center = c
+                )
+            }
+        }
+    }) {
         NeonText(
             text = time,
             style = TextStyle(
@@ -3889,7 +3970,9 @@ private fun HomeClock(resumes: () -> Int, light: () -> Float, ignite: () -> Floa
                 fontStyle = look.fontStyle,
                 fontSize = 13.sp,
                 letterSpacing = 0.6.sp,
-                color = if (look.glowingText) look.dim else look.text.copy(alpha = 0.82f),
+                // (Neon Tokyo OS: under the theme picker the date comes up near the clock's own light,
+                // as the film being tried can be bright behind it; round t7 measured it at 69 %)
+                color = if (look.glowingText) look.dim else look.text.copy(alpha = 0.82f + 0.15f * pool()),
                 shadow = look.shade?.let { Shadow(it, blurRadius = 10f) }
             ),
             modifier = Modifier.graphicsLayer { alpha = ignite() }
@@ -4250,11 +4333,14 @@ private fun ambientLine(context: android.content.Context, now: Long, music: Stri
     val team = HomeHockey.team(context)
     if (music == null) HomeHockey.kept(context)?.first?.let { HomeHockey.pick(it, team, now) }?.let { h ->
         val g = h.game
-        val us = g.side(team).short
-        val them = g.other(team).short
+        // (Neon Tokyo OS: the home side first, as the Today card and its panel write a game: h8
+        // read "Luleå vs Skellefteå" here and "Skellefteå vs Luleå" on the card)
+        val os = com.lumera.app.os.NeonOs.active
+        val us = if (os) g.home.short else g.side(team).short
+        val them = if (os) g.away.short else g.other(team).short
         when (h.mode) {
             HockeyNow.Mode.Live -> {
-                val home = g.home.code.equals(team, true)
+                val home = os || g.home.code.equals(team, true)
                 val ours = if (home) g.homeScore else g.awayScore
                 val theirs = if (home) g.awayScore else g.homeScore
                 parts += if (ours != null && theirs != null) "$us $ours\u2013$theirs $them · Live" else "$us vs $them · Live now"

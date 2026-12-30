@@ -59,11 +59,11 @@ class OsBackupServer(
             val result = OsBackup.restore(context, text)
             if (result.problem != null) answer.put("ok", false).put("error", result.problem)
             else {
-                answer.put("ok", true).put("said", "Restored ${result.restored} settings. The box starts again in a moment.")
+                answer.put("ok", true).put("said", osTv("Restored ${result.restored} settings. The box starts again in a moment."))
                 main.post { onEvent(Event.Restored(result.restored)) }
             }
         } catch (e: Exception) {
-            answer.put("ok", false).put("error", "The box could not read that file")
+            answer.put("ok", false).put("error", osTv("The box could not read that file"))
         }
         return newFixedLengthResponse(Response.Status.OK, "application/json", answer.toString())
     }
@@ -132,7 +132,15 @@ ${DisconnectBanner.htmlSnippet}
     class Manager {
         @Volatile private var server: OsBackupServer? = null
 
-        suspend fun start(context: Context, onEvent: (Event) -> Unit): ServerInfo? = withContext(Dispatchers.IO) {
+        // Set once the page is gone, so a server that finishes starting after that stops right away
+        @Volatile private var closed = false
+
+        suspend fun start(context: Context, onEvent: (Event) -> Unit): ServerInfo? {
+            closed = false
+            return serve(context, onEvent)
+        }
+
+        private suspend fun serve(context: Context, onEvent: (Event) -> Unit): ServerInfo? = withContext(Dispatchers.IO) {
             val ip = NetworkUtils.getLocalIpAddress() ?: return@withContext null
             val token = AvatarServerManager.newToken()
             for (port in 8101..8109) {
@@ -140,6 +148,10 @@ ${DisconnectBanner.htmlSnippet}
                     val s = OsBackupServer(port, context.applicationContext, token, onEvent)
                     s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
                     server = s
+                    if (closed) {
+                        stop()
+                        return@withContext null
+                    }
                     return@withContext ServerInfo(ip, port, "/$token")
                 } catch (e: BindException) {
                     continue
@@ -151,6 +163,7 @@ ${DisconnectBanner.htmlSnippet}
         }
 
         fun stop() {
+            closed = true
             server?.stop()
             server = null
         }

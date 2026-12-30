@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -196,6 +197,9 @@ internal fun FilmLookSample(theme: ThemeEntity) {
             val u = size.width / 164f
             // Night along the left, under the hero's words
             drawRect(Brush.horizontalGradient(listOf(night.copy(alpha = 0.72f), night.copy(alpha = 0.2f), Color.Transparent), endX = size.width * 0.7f))
+            // Each look's own light in the sky at the right, so the cards differ by more than their
+            // tint (round t5: "the Films cards differ only by tint")
+            filmLookMotif(theme.id, light, u)
             // The menu's capsules up top, the open one in white glass
             listOf(13f, 11f, 15f, 10f).foldIndexed(10f) { i, x, w ->
                 val c = if (i == 0) Color.White.copy(alpha = 0.88f) else text.copy(alpha = 0.18f)
@@ -299,6 +303,84 @@ internal fun DayLookSample(playing: Boolean, look: @Composable (phase: String) -
                 drawCircle(dot, 2.4f * u, m)
                 drawCircle(Color(0xFF0B1424), 2.1f * u, Offset(m.x + 1.2f * u, m.y - 0.6f * u))
             }
+        }
+    }
+}
+
+/**
+ * A film look's mark in the sky of its card: Midnight's stars, Ice's frost, Aurora's two bands,
+ * Ember's lamplight and sparks, Sakura's petals, Ultraviolet's rain lit violet. Deep Blue and Neon
+ * Night carry their own (the sea's light, the second tube).
+ */
+private fun DrawScope.filmLookMotif(id: String, light: Color, u: Float) {
+    when (id) {
+        // (round t7: four or five dots and one small flake didn't read at card size; now a night
+        // sky with one bright star, and frost growing in from the corner)
+        "glass_midnight" -> {
+            // (round t8: still read as empty: a faint navy over the sky's corner, a crescent moon)
+            drawCircle(Brush.radialGradient(listOf(Color(0xFF2A3A6A).copy(alpha = 0.45f), Color.Transparent), Offset(150f * u, 12f * u), 44f * u), 44f * u, Offset(150f * u, 12f * u))
+            val moon = androidx.compose.ui.graphics.Path().apply {
+                op(
+                    androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(158f * u, 16f * u), 7f * u)) },
+                    androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(161.5f * u, 13.5f * u), 6.2f * u)) },
+                    androidx.compose.ui.graphics.PathOperation.Difference
+                )
+            }
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFEAF0FF).copy(alpha = 0.3f), Color.Transparent), Offset(158f * u, 16f * u), 14f * u), 14f * u, Offset(158f * u, 16f * u))
+            drawPath(moon, Color(0xFFF2F5FF).copy(alpha = 0.95f))
+            listOf(
+                Triple(112f, 8f, 0.7f), Triple(121f, 18f, 0.45f), Triple(129f, 5f, 0.8f), Triple(136f, 14f, 0.5f),
+                Triple(143f, 24f, 0.4f), Triple(149f, 7f, 0.75f), Triple(157f, 17f, 0.55f), Triple(164f, 4f, 0.6f),
+                Triple(104f, 22f, 0.4f), Triple(117f, 30f, 0.35f), Triple(132f, 34f, 0.3f), Triple(160f, 30f, 0.4f),
+                Triple(168f, 13f, 0.5f), Triple(108f, 13f, 0.55f), Triple(152f, 36f, 0.3f), Triple(125f, 25f, 0.45f)
+            ).forEachIndexed { i, (x, y, a) -> drawCircle(Color.White.copy(alpha = a), (if (i % 4 == 0) 0.95f else 0.65f) * u, Offset(x * u, y * u)) }
+            val star = Offset(140f * u, 11f * u)
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.5f), Color.Transparent), star, 7f * u), 7f * u, star)
+            drawLine(Color.White.copy(alpha = 0.8f), Offset(star.x - 4.5f * u, star.y), Offset(star.x + 4.5f * u, star.y), 0.5f * u)
+            drawLine(Color.White.copy(alpha = 0.8f), Offset(star.x, star.y - 4.5f * u), Offset(star.x, star.y + 4.5f * u), 0.5f * u)
+            drawCircle(Color.White, 1.2f * u, star)
+        }
+        "glass_ice" -> {
+            val corner = Offset(172f * u, 0f)
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.1f), Color.Transparent), corner, 46f * u), 46f * u, corner)
+            listOf(Triple(150f, 12f, 8f), Triple(163f, 30f, 5.5f), Triple(132f, 7f, 4.5f)).forEach { (x, y, r) ->
+                val c = Offset(x * u, y * u)
+                for (k in 0 until 3) rotate(k * 60f, c) {
+                    drawLine(Color.White.copy(alpha = 0.85f), Offset(c.x, c.y - r * u), Offset(c.x, c.y + r * u), 0.8f * u)
+                    // (a flake's little branches near each tip)
+                    for (sgn in listOf(-1f, 1f)) {
+                        val t = Offset(c.x, c.y + sgn * r * 0.55f * u)
+                        drawLine(Color.White.copy(alpha = 0.7f), t, Offset(t.x - r * 0.3f * u, t.y + sgn * r * 0.28f * u), 0.6f * u)
+                        drawLine(Color.White.copy(alpha = 0.7f), t, Offset(t.x + r * 0.3f * u, t.y + sgn * r * 0.28f * u), 0.6f * u)
+                    }
+                }
+            }
+        }
+        "glass_aurora" -> listOf(Color(0xFF5CFFB0), Color(0xFF39D4E0)).forEachIndexed { i, band ->
+            val dy = i * 7f
+            val path = Path().apply { moveTo(64f * u, (22f + dy) * u); cubicTo(92f * u, (8f + dy) * u, 122f * u, (30f + dy) * u, 170f * u, (10f + dy) * u) }
+            drawPath(path, band.copy(alpha = 0.26f), style = Stroke(7f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            drawPath(path, band.copy(alpha = 0.55f), style = Stroke(1.2f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        "glass_ember" -> {
+            val c = Offset(150f * u, 44f * u)
+            drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.4f), Color.Transparent), c, 32f * u), 32f * u, c)
+            listOf(Offset(128f, 38f), Offset(137f, 28f), Offset(146f, 34f), Offset(121f, 22f), Offset(154f, 24f), Offset(132f, 14f))
+                .forEachIndexed { i, o -> drawCircle(Color(0xFFFFC27A).copy(alpha = 0.85f - i * 0.1f), (0.8f - i * 0.07f) * u, Offset(o.x * u, o.y * u)) }
+        }
+        "glass_sakura" -> listOf(
+            Triple(116f, 12f, 20f), Triple(130f, 25f, -30f), Triple(145f, 9f, 50f), Triple(153f, 31f, 10f), Triple(123f, 37f, -60f), Triple(139f, 19f, 75f)
+        ).forEach { (x, y, a) ->
+            rotate(a, Offset(x * u, y * u)) { drawOval(Color(0xFFFFB7D5).copy(alpha = 0.85f), Offset((x - 1.7f) * u, (y - 0.9f) * u), Size(3.4f * u, 1.8f * u)) }
+        }
+        "glass_ultraviolet" -> for (k in 0 until 11) {
+            val x = (104f + k * 6.4f) * u
+            val top = (2f + (k % 3) * 5f) * u
+            val bottom = (28f + (k % 2) * 10f) * u
+            drawLine(
+                Brush.verticalGradient(listOf(Color.Transparent, light.copy(alpha = 0.7f), Color.Transparent), startY = top, endY = bottom),
+                Offset(x, top), Offset(x - 2.6f * u, bottom), 1.5f * u, cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
         }
     }
 }

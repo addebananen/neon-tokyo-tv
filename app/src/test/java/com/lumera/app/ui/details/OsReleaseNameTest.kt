@@ -89,6 +89,10 @@ class OsReleaseNameTest {
         assertEquals(null, osSourceLanguages("Dune Part Two 2024 2160p UHD Remux"))
         // (a word that only holds the letters is not a language)
         assertEquals(null, osSourceLanguages("Sweeney Todd 2007 Multitude 1080p"))
+        // (access: subtitles for the hard of hearing, a described track)
+        assertEquals("Multi-audio, SDH", osSourceLanguages("Dune.Part.Two.2024.MULTi.SDH.1080p"))
+        assertEquals("Audio description", osSourceLanguages("Dune Part Two 2024 Audio.Description 1080p"))
+        assertEquals(null, osSourceLanguages("Shadhavar 2019 1080p"))
         assertEquals("4K  ·  Web  ·  Multi-audio", osSourceHeadline("Dune.2024.MULTi.2160p.WEB-DL", listOf("4K", "18 GB")))
     }
 }

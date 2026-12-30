@@ -96,7 +96,8 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     val videoLocation = _videoLocation.asStateFlow()
 
     private val prefs: SharedPreferences by lazy {
-        getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        // (the application's own: a service's context looks for the settings folder on flash first)
+        applicationContext.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
     }
     private val _serverState = MutableStateFlow(ServerState.STOPPED)
     val serverState = _serverState.asStateFlow()
@@ -256,7 +257,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
                     if (_videoPlaybackActive.value) {
-                        airPlayVideoPlayer.setPlaying(true)
+                        setVideoPlaying(true)
                         return
                     }
                     _setPlaying(true)
@@ -681,6 +682,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     fun setVideoPlaying(playing: Boolean) {
+        if (playing) _takeFocus()
         airPlayVideoPlayer.setPlaying(playing)
     }
 
@@ -713,12 +715,15 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         _videoPlaybackActive.value = false
         airPlayVideoPlayer.stop()
         if (!_audioOnly.value) mediaSession?.isActive = false
+        // (Neon Tokyo: a video that came with no sound session of its own gives the sound back here)
+        if (!_playing.value && !_mirroringActive.value) _leaveFocus()
         log(message)
     }
 
     override fun onDestroy() {
         _destroyed = true
         stopServer()
+        _leaveFocus()
         _serverWork.shutdown()
         dacpPlayer.release()
         mediaReceiver?.let {
@@ -756,6 +761,9 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         _videoPlaybackSize.value = null
         _videoTitle.value = ""
         _videoPlaybackActive.value = true
+        // (Neon Tokyo: the video's sound and the phone's silent session beside it are one owner of the
+        // sound. The player asked for it on its own, and each paused the other: the speed critic, round 16)
+        _takeFocus()
         airPlayVideoPlayer.play(location, startPositionSeconds)
         // claim media-button routing for keys that arrive as media-session events
         mediaSession?.isActive = true
@@ -767,13 +775,56 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     override fun onVideoRate(rate: Float) {
+        if (rate > 0f) _takeFocus()
         airPlayVideoPlayer.setRate(rate)
     }
 
     override fun onVideoStop() = _endVideoPlayback("AirPlay Video stopped")
 
+    // (Neon Tokyo: the phone's sound is the box's sound while it comes: the film or the music that
+    // played pauses, as it does for any other app. It played on underneath.)
+    private val _focus by lazy {
+        android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setOnAudioFocusChangeListener({ change ->
+                // (something on the box plays now: the phone is asked to pause its music)
+                if (change == AudioManager.AUDIOFOCUS_LOSS) {
+                    _focusHeld = false
+                    if (_videoPlaybackActive.value) {
+                        log("sound: something else plays, the video is paused")
+                        airPlayVideoPlayer.setPlaying(false)
+                    } else if (_audioOnly.value && _connectionCount.value > 0 && _playing.value) {
+                        log("sound: something else plays, the sender is asked to pause")
+                        _setPlaying(false)
+                        dacpController?.pause()
+                    }
+                }
+            }, _mainHandler)
+            .build()
+    }
+    @Volatile private var _focusHeld = false
+    @Volatile private var _pausedAt = 0L
+
+    private fun _takeFocus() {
+        if (_focusHeld) return
+        _focusHeld = runCatching { audioManager.requestAudioFocus(_focus) }.getOrDefault(0) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        log("sound: focus ${if (_focusHeld) "taken" else "not given"}")
+    }
+
+    private fun _leaveFocus() {
+        if (!_focusHeld) return
+        _focusHeld = false
+        runCatching { audioManager.abandonAudioFocusRequest(_focus) }
+    }
+
     override fun onAudioFormat(ct: Int, spf: Int, usingScreen: Boolean) {
         clearPin()
+        _takeFocus()
         audioRenderer.start()
         audioRenderer.setFormat(ct, spf)
         if (!usingScreen) _setPlaying(true)
@@ -905,6 +956,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             _endVideoPlayback("AirPlay Video stopped (disconnect)")
             // last client gone: release audio output devices to save power
             audioRenderer.stop()
+            _leaveFocus()
             _audioOnly.value = false
             _lastVideoPollAt = 0
             _videoPollSuppressed = false
@@ -968,6 +1020,11 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         _durationMs.value = durMs
         _progressBaseMs = posMs
         _progressBaseTime = SystemClock.elapsedRealtime()
+        // (Neon Tokyo: play pressed on the phone after a pause takes the sound back. Not within two
+        // seconds of it, which is late news from before the pause, nor for the silence beside a video)
+        if (!_playing.value && !_videoPlaybackActive.value && _connectionCount.value > 0 &&
+            SystemClock.elapsedRealtime() - _pausedAt > 2_000
+        ) _takeFocus()
         _playing.value = true
         _updatePlaybackState()
         _refreshDacpPlayer()
@@ -975,6 +1032,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
 
     override fun onAudioTeardown() {
         _setPlaying(false)
+        _leaveFocus()
     }
 
     override fun onDacpId(dacpId: String, activeRemote: String) {
@@ -1027,6 +1085,9 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     }
 
     private fun _setPlaying(playing: Boolean) {
+        // (Neon Tokyo: going on again after something else took the sound takes it back)
+        if (playing && _connectionCount.value > 0) _takeFocus()
+        val wasPlaying = _playing.value
         _playing.value = playing
         _refreshDacpPlayer()
         if (playing) {
@@ -1034,6 +1095,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             _progressBaseMs = _positionMs.value
             _progressBaseTime = SystemClock.elapsedRealtime()
         } else {
+            if (wasPlaying) _pausedAt = SystemClock.elapsedRealtime()
             // freeze position
             _positionMs.value = currentPositionMs()
             _progressBaseTime = 0

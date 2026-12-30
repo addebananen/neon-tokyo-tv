@@ -51,4 +51,22 @@ class RetroCoreListTest {
         assertTrue(s.trimEnd().endsWith("echo installed || echo failed"))
         assertEquals("/data/data/com.retroarch/neon-cores", RetroCoreList.ownFolder("com.retroarch"))
     }
+
+    @Test
+    fun theBuildBeforeIsKeptAndComesBack() {
+        val dir = "/data/data/com.retroarch.aarch64/neon-cores"
+        val file = "snes9x_libretro_android.so"
+        val kept = RetroCoreList.keptName(file)
+        val s = RetroCoreList.installScript("com.retroarch.aarch64", dir, "/cache/$file", file)
+        assertTrue(s.contains("cp -p '$dir/$file' '$dir/$kept'"))
+        // (kept before the new one is copied over it)
+        assertTrue(s.indexOf("'$dir/$kept'") < s.indexOf("cp '/cache/$file'"))
+        // (its name is no core's, or RetroArch's list would have the player twice)
+        assertFalse(kept.endsWith(".so"))
+        assertTrue(s.contains("chcon \"\$c\" '$dir/$kept'"))
+        val back = RetroCoreList.backScript("com.retroarch.aarch64", dir, file)
+        assertTrue(back.contains("mv '$dir/$kept' '$dir/$file'"))
+        // (labelled as RetroArch's again, or RetroArch isn't let to open it)
+        assertTrue(back.contains("chcon \"\$c\" '$dir/$file' '$dir/$kept'"))
+    }
 }
