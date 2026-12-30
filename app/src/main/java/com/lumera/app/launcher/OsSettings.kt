@@ -235,14 +235,14 @@ private data class Shown(
     // (what the room acts for this row, where it has no picture of its own)
     val scene: RoomScene = RoomScene(RoomAct.Home)
 ) {
-    /** The kind of picture: within one kind it plays on in place, between two they melt. */
-    val kind: String get() = when {
+    /** What the room's TV holds up close: within one kind it plays on in place, between two they melt; null: the whole room. */
+    val near: String? get() = when {
         card != null -> "card:$key"
         size != null -> "size"
         tint != null -> "tint"
         version != null -> "version"
         face != null -> "face:${face.id}"
-        else -> "room"
+        else -> null
     }
 }
 
@@ -252,8 +252,8 @@ private val Sea = Color(0xFF040D2A)
 private val Faint = Color.White.copy(alpha = 0.72f)
 
 /** Where the room's TV is in the room's own picture, and the point a picture grows from to come out of it. */
-private val RoomTvAt = androidx.compose.ui.graphics.TransformOrigin(0.28f, 0.33f)
-private val RoomTvFrom = androidx.compose.ui.graphics.TransformOrigin(0.133f, 0.217f)
+private val RoomTvAt = androidx.compose.ui.graphics.TransformOrigin(0.275f, 0.335f)
+private val RoomTvFrom = androidx.compose.ui.graphics.TransformOrigin(0.11f, 0.31f)
 /** The same TV on the whole sheet: Settings comes out of it and goes back in. */
 private val SheetTvAt = androidx.compose.ui.graphics.TransformOrigin(0.152f, 0.333f)
 private val Ink = Color(0xFF0A1222)
@@ -411,39 +411,26 @@ internal fun OsSettingsSheet(
                         ?: Shown(page?.name ?: "main", page?.glyph ?: Glyph.Gear, page?.blurb ?: "Neon Tokyo OS", null, scene = roomOf("page:${page?.name}", true))
                     // One picture height for every row, the line under it on one place always
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // One room all along (round 62 counted four forms here): the whole of it for a row
+                        // that does something, and up at its own TV for what is to be looked at. Going in
+                        // to a list of values is walking up to the TV, Back is stepping away from it
+                        val sitting = profileShown.takeIf { page == OsSetPage.Profile } ?: profileList.firstOrNull { it.id == activeProfile } ?: profileList.firstOrNull()
                         AnimatedContent(
                             targetState = showing,
-                            contentKey = { it.kind },
+                            contentKey = { it.near == null },
                             transitionSpec = {
-                                // (from the room to a picture of its own: the eye goes in to the room's TV,
-                                // and out of it again on the way back, so it is one room all along: critic t10)
-                                val into = initialState.kind == "room" && targetState.kind != "room" && targetState.face == null
-                                val outOf = targetState.kind == "room" && initialState.kind != "room" && initialState.face == null
-                                if (OsAccess.still || (!into && !outOf)) fadeIn(tween(if (OsAccess.still) 120 else 260)) togetherWith fadeOut(tween(if (OsAccess.still) 120 else 180)) using null
-                                else if (into) (fadeIn(tween(160, delayMillis = 40)) + scaleIn(tween(340, easing = FastOutSlowInEasing), 0.4f, RoomTvFrom)) togetherWith
-                                    (fadeOut(tween(200)) + scaleOut(tween(340, easing = FastOutSlowInEasing), 1.9f, RoomTvAt)) using null
-                                else (fadeIn(tween(240, delayMillis = 60)) + scaleIn(tween(340, easing = FastOutSlowInEasing), 1.9f, RoomTvAt)) togetherWith
-                                    (fadeOut(tween(200, delayMillis = 60)) + scaleOut(tween(340, easing = FastOutSlowInEasing), 0.4f, RoomTvFrom)) using null
+                                val into = targetState.near != null
+                                if (OsAccess.still) fadeIn(tween(120)) togetherWith fadeOut(tween(120)) using null
+                                else if (into) (fadeIn(tween(150, delayMillis = 60)) + scaleIn(tween(360, easing = FastOutSlowInEasing), 0.42f, RoomTvFrom)) togetherWith
+                                    (fadeOut(tween(190, delayMillis = 40)) + scaleOut(tween(360, easing = FastOutSlowInEasing), 2.1f, RoomTvAt)) using null
+                                else (fadeIn(tween(220, delayMillis = 40)) + scaleIn(tween(360, easing = FastOutSlowInEasing), 2.1f, RoomTvAt)) togetherWith
+                                    (fadeOut(tween(170)) + scaleOut(tween(360, easing = FastOutSlowInEasing), 0.42f, RoomTvFrom)) using null
                             },
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.size(width = 324.dp, height = ROOM_HEIGHT),
                             label = "OsSettingsPicture"
                         ) { s ->
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                when {
-                                    // (a value that is one of the picker's cards: its picture, round t2)
-                                    s.card != null -> CardPicture { PickPicture(s.card.first, s.card.second, s.card.third) }
-                                    // (a text size: words at that size, round t2: "As the box is drawn" said nothing)
-                                    s.size != null -> SizePicture(s.size)
-                                    // (a colour filter: colours as it draws them apart)
-                                    s.tint != null -> TintPicture(s.tint)
-                                    // (a version of the OS: Home as it looked then, the ones before it behind)
-                                    s.version != null -> HomesInDepth(s.version)
-                                    s.face != null -> FacePicture(s.face)
-                                    // Everything else: the room, acting out what the row does
-                                    else -> OsRoom(s.scene, profileShown.takeIf { page == OsSetPage.Profile } ?: profileList.firstOrNull { it.id == activeProfile } ?: profileList.firstOrNull())
-                                }
-                            }
+                            if (s.near == null) OsRoom(s.scene, sitting) else OnRoomTv(s, sitting)
                         }
                         Spacer(Modifier.height(14.dp))
                         ShowcaseLine(showing.line)
@@ -501,7 +488,7 @@ internal fun OsSettingsSheet(
                             panel = { onPanel(it, pg) },
                             control = { cc ->
                                 if (!NeonOverlayService.openControlPage(cc)) {
-                                    android.widget.Toast.makeText(context, "Turn on Neon Tokyo’s overlay to open the Control Center", android.widget.Toast.LENGTH_SHORT).show()
+                                    com.lumera.app.os.OsNote.say(context, "Turn on Neon Tokyo’s overlay to open the Control Center")
                                 }
                             },
                             changed = { tick++ },
@@ -547,7 +534,11 @@ internal fun OsSettingsSheet(
                                     // (its own value at the right, as on its page, and the page it is on
                                     // in the words at the left: round t4 read the page in the value's
                                     // place as hiding what the row was set to)
-                                    OsSetRow(
+                                    // (a switch turns right here; everything else opens on its own page)
+                                    if (r.kind == RowKind.Toggle) OsSetRow(
+                                        "found:${pg.name}:${r.key}", r.title, null, RowKind.Toggle, r.on, r.glyph,
+                                        listOfNotNull("In ${pg.title}", r.note).joinToString(". "), r.face, act = r.act
+                                    ) else OsSetRow(
                                         "found:${pg.name}:${r.key}", r.title, r.value ?: pg.title, RowKind.Go, glyph = r.glyph,
                                         note = listOfNotNull("In ${pg.title}", r.note).joinToString(". "), face = r.face
                                     ) {
@@ -1189,7 +1180,7 @@ private fun rowsOf(
                     else {
                         com.lumera.app.remote_input.phone.PhoneRemote.forgetPhones(context)
                         forgetArmed = false
-                        android.widget.Toast.makeText(context, "Every phone is forgotten: connect each with the code again", android.widget.Toast.LENGTH_SHORT).show()
+                        com.lumera.app.os.OsNote.say(context, "Every phone is forgotten: connect each with the code again")
                         changed()
                     }
                 }
@@ -1397,7 +1388,7 @@ private fun versionRows(context: Context): List<OsSetRow> {
 /**
  * Earlier versions as Homes standing behind each other, the newest nearest: down the list the
  * camera goes back through them, past the ones left, until [v]'s stands in front. Going to one,
- * the others fall away, it comes closer, and a line fills under it until the box goes dark.
+ * the others fall away and it comes slowly forward until it fills the TV and the box goes dark.
  * One without a kept picture shows the wallpaper Home wears, its name on it.
  */
 @Composable
@@ -1415,48 +1406,65 @@ private fun HomesInDepth(v: com.lumera.app.os.OsVersions.Version) {
     val leaving = (going as? com.lumera.app.os.OsVersions.Going.Readying)?.code == v.code
     val into = animateFloatAsState(if (leaving) 1f else 0f, tween(1600, easing = FastOutSlowInEasing), label = "HomesInto")
     val fetched = (going as? com.lumera.app.os.OsVersions.Going.Fetching)?.takeIf { it.code == v.code }?.part
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // How far the way there has come: fetched so far, or the half minute it takes to go. The old Home
+    // coming forward out of the depth is itself the progress (round 62: a full bar said nothing)
+    val full = remember { Animatable(0f) }
+    LaunchedEffect(leaving) { if (leaving) full.animateTo(1f, tween(24_000, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) else full.snapTo(0f) }
+    val far = animateFloatAsState(if (fetched != null) 1f else 0f, tween(420), label = "HomesFar")
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            drawRect(Brush.radialGradient(listOf(Color(0xFF16307E), Color(0xFF070D2E)), center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.42f), radius = size.width * 0.62f))
+            // (the way on back into the dark: frames of light, so the depth is there with one version too)
+            val edge = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+            for (n in 6 downTo 0) {
+                val d = n - 0.0f + (all.size - at.value).coerceAtLeast(0f)
+                val k = depthScale(d)
+                val w = size.width * k; val h = size.height * k
+                val left = (size.width - w) / 2f; val top = (size.height - h) / 2f + depthRise(d) * size.height
+                drawRoundRect(
+                    Color(0xFF7FC4FF).copy(alpha = (0.5f - 0.075f * d).coerceIn(0f, 1f) * (1f - into.value)),
+                    androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Size(w, h),
+                    androidx.compose.ui.geometry.CornerRadius(edge.topStart.toPx(size, this) * k), style = Stroke(1.dp.toPx())
+                )
+            }
+        },
+        contentAlignment = Alignment.Center
+    ) {
         // (the farthest first, four of them behind the one in front; those passed are behind the camera)
         for (i in all.indices.reversed()) if (i in index - 2..index + 4) androidx.compose.runtime.key(all[i].code) {
             Box(
                 Modifier
-                    .size(width = 312.dp, height = 175.5.dp)
+                    .fillMaxSize()
                     .graphicsLayer {
                         val d = i - at.value
                         val go = into.value
-                        val k = (if (d >= 0f) 1f / (1f + 0.16f * d) else 1f - d * 0.7f) * (1f + 0.08f * go)
+                        // (its own part of the way: from the depth it is fetched in, up to the glass)
+                        val near = if (i != index) 0f else if (leaving) 0.16f * go + 0.84f * full.value else 0f
+                        val back = if (i == index && fetched != null) 1.6f * far.value * (1f - fetched) else 0f
+                        val k0 = if (d >= 0f) depthScale(d + back) else depthScale(0f) - d * 0.7f
+                        val k = k0 + (1f - k0) * near
                         scaleX = k; scaleY = k
-                        translationY = (26.dp.toPx() - (if (d >= 0f) d / (1f + 0.16f * d) * 27.dp.toPx() else d * 70.dp.toPx())) * (1f - go * 0.6f)
-                        alpha = (if (d >= 0f) (1f - 0.2f * d) else 1f + d * 1.7f).coerceIn(0f, 1f) * (if (i == index) 1f else 1f - go)
-                        shadowElevation = if (d > -0.5f && d < 1f) 22.dp.toPx() else 0f
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                        translationY = (if (d >= 0f) depthRise(d + back) else -d * 0.3f) * size.height * (1f - near)
+                        alpha = (if (d >= 0f) (1f - 0.16f * d) else 1f + d * 1.7f).coerceIn(0f, 1f) * (if (i == index) 1f else 1f - go)
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp * (1f - near))
                         clip = true
                     }
                     .drawWithContent {
                         drawContent()
-                        // (the farther back, the deeper in the night)
+                        // (the farther back, the deeper in the night; one on its way here comes out of it)
                         val d = (i - at.value).coerceAtLeast(0f)
-                        if (d > 0f) drawRect(Night.copy(alpha = (0.34f * d).coerceAtMost(0.8f)))
+                        val dim = 0.3f * d + (if (i == index && fetched != null) 0.55f * far.value * (1f - fetched) else 0f)
+                        if (dim > 0f) drawRect(Night.copy(alpha = dim.coerceAtMost(0.8f)))
                     }
-                    .border(1.dp, Color.White.copy(alpha = 0.26f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.4f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             ) { HomeThenPicture(all[i]) }
-        }
-        if (leaving || fetched != null) {
-            // The way there: as far as it is fetched, or the half minute it takes to go
-            val full = remember { Animatable(0f) }
-            LaunchedEffect(leaving) { if (leaving) full.animateTo(1f, tween(26_000, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
-            Canvas(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(width = 240.dp, height = 4.dp)) {
-                val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
-                drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = r)
-                val part = (fetched ?: full.value).coerceIn(0f, 1f)
-                if (part > 0f) drawRoundRect(
-                    Brush.horizontalGradient(listOf(com.lumera.app.os.OsOn.from, com.lumera.app.os.OsOn.to)),
-                    size = androidx.compose.ui.geometry.Size((size.width * part).coerceAtLeast(size.height), size.height), cornerRadius = r
-                )
-            }
         }
     }
 }
+
+/** How large, and how far up the TV, a Home stands [d] steps back in the depth. */
+private fun depthScale(d: Float): Float = 0.8f / (1f + 0.17f * d)
+private fun depthRise(d: Float): Float = 0.072f - 0.15f * d / (1f + 0.17f * d)
 
 /** Home as it looked on [v]; the wallpaper it wears with the version's name where no picture was kept. */
 @Composable
@@ -1474,8 +1482,9 @@ private fun HomeThenPicture(v: com.lumera.app.os.OsVersions.Version) {
     Box(Modifier.fillMaxSize().background(Color(0xFF0B1B4A)), contentAlignment = Alignment.BottomStart) {
         if (l != null) androidx.compose.foundation.Image(l, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (look == null) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Night.copy(alpha = 0.7f))))
-            BasicText(v.short, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 22.sp, color = Color.White), modifier = Modifier.padding(start = 16.dp, bottom = 12.dp))
+            // (no picture kept: Home drawn small on it, and which version it is)
+            Box(Modifier.fillMaxSize()) { MiniHomeOn() }
+            BasicText(v.short, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color.White), modifier = Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = 9.dp))
         }
     }
 }
@@ -1702,81 +1711,141 @@ internal fun Showcase(what: Pair<Glyph, String>, face: HomeProfile? = null) {
     }
 }
 
-/** A profile's face, large, as Who's watching? shows it. */
+/** Up at the room's TV: what [s] is about on its screen, that picture's own light on the room round it. */
 @Composable
-private fun FacePicture(person: HomeProfile) {
-    Box(
-        Modifier.size(224.dp).drawBehind {
-            // (a face stands on its own: round t1 found a circle in a rounded square, a double frame)
-            val c = center.copy(y = center.y + 10.dp.toPx())
-            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.4f), 0.7f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent, center = c, radius = size.minDimension * 0.52f), radius = size.minDimension * 0.52f, center = c)
-        },
-        contentAlignment = Alignment.Center
-    ) {
-        ProfileFace(person, Modifier.size(190.dp).border(1.5.dp, Color.White.copy(alpha = 0.3f), androidx.compose.foundation.shape.CircleShape), letterSize = 80.sp)
+private fun OnRoomTv(s: Shown, sitting: HomeProfile?) {
+    val worn = rememberRoomLight(sitting)
+    val light = when {
+        s.face != null -> faceLight(s.face)
+        s.tint != null -> Color(0xFFB9A4FF)
+        s.card?.first == "Wake" -> Color(0xFF3EF0FF)
+        else -> worn
+    }
+    RoomFront(light, s.near to s.size) {
+        AnimatedContent(
+            targetState = s,
+            contentKey = { it.near },
+            transitionSpec = { fadeIn(tween(if (OsAccess.still) 100 else 150)) togetherWith fadeOut(tween(if (OsAccess.still) 100 else 150)) using null },
+            label = "OnRoomTv"
+        ) { t ->
+            Box(Modifier.fillMaxSize()) {
+                when {
+                    // (a value that is one of the picker's cards: its picture, round t2)
+                    t.card != null -> PickPicture(t.card.first, t.card.second, t.card.third)
+                    // (a text size: words at that size, round t2: "As the box is drawn" said nothing)
+                    t.size != null -> SizePicture(t.size)
+                    // (a colour filter: colours as it draws them apart)
+                    t.tint != null -> TintPicture(t.tint)
+                    // (a version of the OS: Home as it looked then, the ones before it behind)
+                    t.version != null -> HomesInDepth(t.version)
+                    t.face != null -> PersonOnTv(t.face)
+                }
+            }
+        }
     }
 }
 
-/** A picker card's picture at 16:9 on a soft shadow. */
+/** The light a person's own colour throws (their face's, as Who's watching? draws it). */
 @Composable
-private fun CardPicture(picture: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .size(width = 320.dp, height = 180.dp)
-            .graphicsLayer {
-                shadowElevation = 24.dp.toPx()
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-                clip = true
+internal fun faceLight(person: HomeProfile): Color {
+    val list by HomeProfiles.get(LocalContext.current).profiles.collectAsState()
+    return faceColours(list.indexOfFirst { it.id == person.id }.coerceAtLeast(0)).first
+}
+
+/** A person on the room's TV: their face over their own Home's wallpaper, their name under it (as it is typed, too). */
+@Composable
+internal fun PersonOnTv(person: HomeProfile) {
+    val context = LocalContext.current
+    val key = remember(person) { roomWallpaper(person) }
+    val wallpaper by androidx.compose.runtime.produceState(roomPicture(null, key), key) {
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { roomPicture(context.applicationContext, key) }
+    }
+    val light = faceLight(person)
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B1B4A)), contentAlignment = Alignment.Center) {
+        wallpaper?.let { androidx.compose.foundation.Image(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        // (their colour over the picture, deep at the edges, so the face stands out of its own light)
+        Box(Modifier.fillMaxSize().drawBehind {
+            drawRect(Sea.copy(alpha = 0.46f))
+            val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.42f)
+            drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.75f), light.copy(alpha = 0f)), center = c, radius = size.height * 0.66f), radius = size.height * 0.66f, center = c)
+        })
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 6.dp)) {
+            ProfileFace(person, Modifier.size(92.dp).border(2.dp, Color.White.copy(alpha = 0.92f), androidx.compose.foundation.shape.CircleShape), letterSize = 40.sp)
+            Spacer(Modifier.height(9.dp))
+            BasicText(
+                person.name.ifBlank { " " },
+                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 21.sp, color = Color.White, shadow = androidx.compose.ui.graphics.Shadow(Color(0x99020820), blurRadius = 10f)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp)
+            )
+        }
+    }
+}
+
+/** Words on the room's TV as they are typed (the box's name, a look's, a setting to find), under the [mark] of what they name. */
+@Composable
+internal fun WordsOnTv(mark: Glyph, words: String) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF14307F), Color(0xFF081240)))), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            NeonGlyph(mark, Color.White.copy(alpha = 0.92f), Modifier.size(if (words.isBlank()) 64.dp else 40.dp), plain = true, lines = true)
+            if (words.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                BasicText(
+                    words.trimEnd().let { if (it.length > 20) "\u2026" + it.takeLast(19) else it }, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 25.sp, color = Color.White),
+                    maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.padding(horizontal = 20.dp)
+                )
             }
-            .border(1.dp, Color.White.copy(alpha = 0.22f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-    ) { picture() }
+        }
+    }
 }
 
 /** A text size: the same words as the box writes them, growing to that size as the focus lands on it. */
 @Composable
 private fun SizePicture(scale: Float) {
     val grown by animateFloatAsState(scale, if (OsAccess.still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 260f), label = "TextGrows")
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF14307F), Color(0xFF081240)))).padding(start = 22.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
         // (sized against the box's own scale, so each value shows as it will read)
         val now = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        BasicText("Aa", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (92f * grown / now).sp, color = Color.White))
-        Spacer(Modifier.height(12.dp))
-        BasicText("Continue watching", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (20f * grown / now).sp, color = Color.White.copy(alpha = 0.9f)))
-        BasicText("Episode 4 \u00b7 32 min left", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (15f * grown / now).sp, color = Faint))
+        BasicText("Aa", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (54f * grown / now).sp, color = Color.White))
+        Spacer(Modifier.height(4.dp))
+        BasicText("Continue watching", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (20f * grown / now).sp, color = Color.White), maxLines = 1)
+        BasicText("Episode 4 \u00b7 32 min left", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (15f * grown / now).sp, color = Faint), maxLines = 1)
     }
 }
 
 /**
- * A colour filter: the colours of the spectrum as they are drawn, and under them as the filter
- * draws them ([key] as in [OsAccess.colourFilters]). The correction is worked out as Android's own
- * is (the colours a viewer would miss moved into those they see; round t3: the picture showed
- * plain colours, nothing corrected).
+ * A colour filter on the room's TV: the colours of the spectrum as they are drawn in its upper half,
+ * and in the lower one as the filter draws them ([key] as in [OsAccess.colourFilters]). The
+ * correction is worked out as Android's own is (the colours a viewer would miss moved into those
+ * they see; round t3: the picture showed plain colours, nothing corrected).
  */
 @Composable
 private fun TintPicture(key: String) {
     val bars = remember {
         listOf(0xFFE5484D, 0xFFF5A524, 0xFFF2D94E, 0xFF3FB950, 0xFF39C6FF, 0xFF4C6FFF, 0xFFB45CFF).map { Color(it) }
     }
-    val through = remember(key) { bars.map { filtered(it, key) } }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        SwatchRow(bars, "As drawn")
-        if (key != "off") {
-            Spacer(Modifier.height(20.dp))
-            SwatchRow(through, "Through the filter")
-        }
+    // (each bar on its way to its new colour as the focus moves from filter to filter)
+    val through = bars.map { androidx.compose.animation.animateColorAsState(filtered(it, key), tween(if (OsAccess.still) 100 else 260), label = "Filtered").value }
+    val split by animateFloatAsState(if (key == "off") 1f else 0.5f, tween(if (OsAccess.still) 100 else 260, easing = FastOutSlowInEasing), label = "FilterSplit")
+    Box(Modifier.fillMaxSize().drawBehind {
+        val w = size.width / bars.size
+        val at = size.height * split
+        bars.forEachIndexed { i, c -> drawRect(c, androidx.compose.ui.geometry.Offset(i * w, 0f), androidx.compose.ui.geometry.Size(w + 1f, at)) }
+        through.forEachIndexed { i, c -> drawRect(c, androidx.compose.ui.geometry.Offset(i * w, at), androidx.compose.ui.geometry.Size(w + 1f, size.height - at)) }
+        if (split < 0.99f) drawRect(Color(0xFF04071A), androidx.compose.ui.geometry.Offset(0f, at - 1.5.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 3.dp.toPx()))
+    }) {
+        FilterSaid("As drawn", Modifier.align(Alignment.TopStart))
+        if (key != "off") FilterSaid("Through the filter", Modifier.align(Alignment.BottomStart))
     }
 }
 
 @Composable
-private fun SwatchRow(colours: List<Color>, said: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
-            colours.forEach { c -> Box(Modifier.size(width = 38.dp, height = 76.dp).background(c)) }
-        }
-        Spacer(Modifier.height(6.dp))
-        BasicText(said, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Faint))
-    }
-}
+private fun FilterSaid(said: String, modifier: Modifier) = BasicText(
+    said, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Color.White),
+    modifier = modifier.padding(10.dp).background(Color(0xCC040D2A), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp)
+)
 
 /** [c] as the colour filter [key] draws it: greyscale, or the daltonizer's correction for one kind of colour blindness. */
 private fun filtered(c: Color, key: String): Color {

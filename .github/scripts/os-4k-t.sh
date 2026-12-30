@@ -197,6 +197,26 @@ shot themes-looks
 t_walk look:daynight 4
 sleep 8
 shot themes-looks-daynight
+# Looks of one's own: a mix dealt, the next one, kept under its name (it goes on), then its menu
+t_open_tab looks
+key DPAD_LEFT; sleep 7
+shot themes-look-mix
+key DPAD_CENTER; sleep 7
+shot themes-look-mix-next
+adb shell input keyevent --longpress DPAD_CENTER; sleep 5
+shot themes-look-name
+n0=$(t_count OsThemes "chose mine:")
+adb shell input keyevent ENTER; sleep 3
+t_wait OsThemes "chose mine:" "$n0" 12 || echo "::warning::the mix was never kept and put on"
+sleep 8
+shot home-look-own
+t_open_tab looks
+shot themes-look-own
+adb shell input keyevent --longpress DPAD_CENTER; sleep 5
+shot themes-look-own-menu
+key BACK; sleep 2
+t_open_tab looks
+t_walk look:neontokyo 4; key DPAD_CENTER; sleep 6
 key BACK
 sleep 4
 # Opened on a tab of its own, as Settings' Look & feel rows open it (the CI's themes:wake)
@@ -671,4 +691,9 @@ t_settings settings:system
 t_to_row system:updates 5
 t_room update
 t_close
+# ---- A word in passing, in the OS's one place for it ----
+sleep 3
+t_home --es say "'Do Not Disturb on'"; SHOT_NOW=1 shot note
+sleep 6
+t_home --es say "'The kitchen lamp didn’t answer'"; SHOT_NOW=1 shot note-refused
 fi

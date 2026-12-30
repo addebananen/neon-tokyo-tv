@@ -11,7 +11,6 @@ import android.media.AudioTrack
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
-import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -113,7 +112,7 @@ object SoundOutputs {
         }
         if (!helped) {
             val pick = if (to == WiredOutput.Speakers) "TV speakers" else "the HDMI sound system (ARC)"
-            Toast.makeText(context, "Pick $pick under Audio output", Toast.LENGTH_LONG).show()
+            com.lumera.app.os.OsNote.say(context, "Pick $pick under Audio output", long = true)
         }
         return true
     }
