@@ -488,7 +488,7 @@ internal fun OsSettingsSheet(
                             panel = { onPanel(it, pg) },
                             control = { cc ->
                                 if (!NeonOverlayService.openControlPage(cc)) {
-                                    android.widget.Toast.makeText(context, "Turn on Neon Tokyo’s overlay to open the Control Center", android.widget.Toast.LENGTH_SHORT).show()
+                                    com.lumera.app.os.OsNote.say(context, "Turn on Neon Tokyo’s overlay to open the Control Center")
                                 }
                             },
                             changed = { tick++ },
@@ -1180,7 +1180,7 @@ private fun rowsOf(
                     else {
                         com.lumera.app.remote_input.phone.PhoneRemote.forgetPhones(context)
                         forgetArmed = false
-                        android.widget.Toast.makeText(context, "Every phone is forgotten: connect each with the code again", android.widget.Toast.LENGTH_SHORT).show()
+                        com.lumera.app.os.OsNote.say(context, "Every phone is forgotten: connect each with the code again")
                         changed()
                     }
                 }

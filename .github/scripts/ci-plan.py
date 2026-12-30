@@ -87,7 +87,7 @@ RULES = [
     # going back to an earlier version (the way itself is walked by the versions job, with the module)
     ([J + "os/OsVersions*", J + "os/OsDowngrade*", J + "launcher/OsVersions*"], "k:u"),
     # the OS's Settings
-    ([J + "launcher/OsSettings*", J + "launcher/OsRoom*", J + "os/OsSwitch*", J + "launcher/OsBackup*", J + "launcher/OsName*", J + "os/OsBackup*",
+    ([J + "launcher/OsSettings*", J + "launcher/OsRoom*", J + "os/OsSwitch*", J + "os/OsNote.kt", J + "launcher/OsBackup*", J + "launcher/OsName*", J + "os/OsBackup*",
       J + "launcher/HomeProfiles*", J + "os/OsPrefs*", J + "os/OsShortcuts*", J + "os/OsNet*", J + "launcher/HomeUpdates*"], "k:u"),
     # sharing, the phone, one search, watch match
     ([J + "os/share/*", J + "os/WatchMatch*", J + "launcher/WatchMatch*", J + "launcher/PhoneConnect*", J + "launcher/ScreenShare*",

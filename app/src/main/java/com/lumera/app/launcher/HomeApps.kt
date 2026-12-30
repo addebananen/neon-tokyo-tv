@@ -8,7 +8,6 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
-import android.widget.Toast
 
 /** Finding and opening the TV's apps. */
 object HomeApps {
@@ -117,7 +116,7 @@ object HomeApps {
         HomeExtraApps.of(packageName)?.let { extra ->
             runCatching { extra.open(context) }.onFailure {
                 Log.w(TAG, "Could not open ${extra.label}", it)
-                Toast.makeText(context, "${extra.label} could not open", Toast.LENGTH_SHORT).show()
+                com.lumera.app.os.OsNote.say(context, "${extra.label} could not open")
             }
             return
         }
@@ -130,7 +129,7 @@ object HomeApps {
         try {
             context.startActivity(store)
         } catch (e: Exception) {
-            Toast.makeText(context, "That app is no longer on the TV", Toast.LENGTH_SHORT).show()
+            com.lumera.app.os.OsNote.say(context, "That app is no longer on the TV")
         }
     }
 
@@ -144,11 +143,11 @@ object HomeApps {
             if (intent.action == Intent.ACTION_MAIN && pkg != null && pkg != context.packageName) RecentApps.seen(context, pkg)
             true
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(context, "Nothing on this TV can open that", Toast.LENGTH_SHORT).show()
+            com.lumera.app.os.OsNote.say(context, "Nothing on this TV can open that")
             false
         } catch (e: SecurityException) {
             Log.w(TAG, "Not allowed to open $intent", e)
-            Toast.makeText(context, "Nothing on this TV can open that", Toast.LENGTH_SHORT).show()
+            com.lumera.app.os.OsNote.say(context, "Nothing on this TV can open that")
             false
         }
     }

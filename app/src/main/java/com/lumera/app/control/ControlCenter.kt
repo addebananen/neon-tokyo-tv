@@ -17,7 +17,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -596,7 +595,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         // The last minute before the sleep timer turns the TV off: any button keeps it on
         if (warning != null && action == KeyEvent.ACTION_DOWN && !isOpen) {
             setSleep(0, quiet = true)
-            Toast.makeText(service, "Sleep timer off", Toast.LENGTH_SHORT).show()
+            com.lumera.app.os.OsNote.say(service, "Sleep timer off")
             swallowUp = code
             return true
         }
@@ -724,7 +723,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 val on = !Quiet.on(service)
                 Quiet.set(service, on)
                 model.quiet = on
-                Toast.makeText(service, if (on) "Do Not Disturb on" else "Do Not Disturb off", Toast.LENGTH_SHORT).show()
+                com.lumera.app.os.OsNote.say(service, if (on) "Do Not Disturb on" else "Do Not Disturb off")
             }
             Shortcut.Picture -> { closeNow(); actions.diagnostics() }
             Shortcut.Gaming -> { closeNow(); actions.hud() }
@@ -1089,7 +1088,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                     val app = service.applicationContext
                     sendSound(now, disconnect = true, then = if (switchWired) fun() { SoundOutputs.switch(app, to, back = true) } else null)
                 } else if (!SoundOutputs.switch(service, to, back = true)) {
-                    Toast.makeText(service, "Nothing on this TV can open that", Toast.LENGTH_SHORT).show()
+                    com.lumera.app.os.OsNote.say(service, "Nothing on this TV can open that")
                 }
             }
             row.key.startsWith("bt:") -> {
@@ -1105,7 +1104,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 val name = row.key.removePrefix("wifi:")
                 val helped = BluetoothHelper.request(service, name, BluetoothHelper.Task.Wifi, back = true)
                 if (!start(Intent(Settings.ACTION_WIFI_SETTINGS))) BluetoothHelper.cancel()
-                else if (!helped) Toast.makeText(service, "Pick $name in the list", Toast.LENGTH_LONG).show()
+                else if (!helped) com.lumera.app.os.OsNote.say(service, "Pick $name in the list", long = true)
             }
             row.key == "wifi-settings" || row.key == "eth" -> { closeNow(); start(Intent(Settings.ACTION_WIFI_SETTINGS)) }
             row.key == "allow-names" -> { closeNow(); ControlSetupActivity.open(service, names = true) }
@@ -1284,7 +1283,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         Log.i(TAG, "notice ${n.title}: $label")
         val key = n.key
         closeNow()
-        if (key == null || !com.lumera.app.os.OsAppNotices.press(key, index - lead)) Toast.makeText(service, "Couldn't do that", Toast.LENGTH_SHORT).show()
+        if (key == null || !com.lumera.app.os.OsAppNotices.press(key, index - lead)) com.lumera.app.os.OsNote.say(service, "Couldn't do that")
         else com.lumera.app.os.OsNotices.drop(service, n)
     }
 
@@ -1295,7 +1294,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         when (to) {
             NoticeRules.To.App -> {
                 closeNow()
-                if (!com.lumera.app.os.OsAppNotices.open(service, n)) Toast.makeText(service, "Couldn't open it", Toast.LENGTH_SHORT).show()
+                if (!com.lumera.app.os.OsAppNotices.open(service, n)) com.lumera.app.os.OsNote.say(service, "Couldn't open it")
                 else com.lumera.app.os.OsNotices.drop(service, n)
             }
             NoticeRules.To.Sound -> { audioFrom = CcPage.Notices; show(CcPage.Audio) }
@@ -1322,7 +1321,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                             .putExtra("title", n.detail.orEmpty())
                     )
                 }.isSuccess
-                if (open) com.lumera.app.os.OsNotices.drop(service, n) else Toast.makeText(service, "Couldn't open it", Toast.LENGTH_SHORT).show()
+                if (open) com.lumera.app.os.OsNotices.drop(service, n) else com.lumera.app.os.OsNote.say(service, "Couldn't open it")
             }
             NoticeRules.To.Nowhere -> Unit
         }
@@ -1456,7 +1455,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             NowRules.Key.Ahead -> np?.seekBy(NowRules.STEP_MS)
             NowRules.Key.Open -> {
                 closeNow()
-                if (demo == null && np?.open() != true) Toast.makeText(service, "Couldn't open it", Toast.LENGTH_SHORT).show()
+                if (demo == null && np?.open() != true) com.lumera.app.os.OsNote.say(service, "Couldn't open it")
             }
             NowRules.Key.Sound -> {
                 audioFrom = CcPage.Playing
@@ -1632,7 +1631,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 val name = model.devices.firstOrNull { "bt:${it.address}" == to }?.name
                 closeNow()
                 val note = if (name != null) "Pick $name and press Connect" else now?.let { "Pick ${it.name} and press Disconnect" }
-                note?.let { Toast.makeText(service, it, Toast.LENGTH_LONG).show() }
+                note?.let { com.lumera.app.os.OsNote.say(service, it, long = true) }
             }
             BtConnect.Failed -> soundOver(false)
         }
@@ -1651,7 +1650,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             // (the hand never found it: its page is still up under the panel, for the remote)
             BluetoothHelper.cancel()
             closeNow()
-            Toast.makeText(service, "Pick it here with the remote", Toast.LENGTH_LONG).show()
+            com.lumera.app.os.OsNote.say(service, "Pick it here with the remote", long = true)
             return
         }
         model.covering = false
@@ -1696,7 +1695,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             BtConnect.Settings -> if (disconnect) "Pick ${device.name} and press Disconnect" else "Pick ${device.name} and press Connect"
             BtConnect.Failed -> "Couldn't reach ${device.name}"
         }
-        note?.let { Toast.makeText(service, it, Toast.LENGTH_LONG).show() }
+        note?.let { com.lumera.app.os.OsNote.say(service, it, long = true) }
     }
 
     /** Brings Neon Home forward with one of its panels open (inputs, Bluetooth, motion). */
@@ -1712,7 +1711,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.onFailure {
         Log.w(TAG, "Could not open $intent", it)
-        Toast.makeText(service, "Nothing on this TV can open that", Toast.LENGTH_SHORT).show()
+        com.lumera.app.os.OsNote.say(service, "Nothing on this TV can open that")
     }.isSuccess
 
     /** The TV's screensaver now: Android's own way in, or Neon Tokyo's when the TV has none. */
@@ -1729,7 +1728,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         handler.postDelayed({
             com.lumera.app.os.SleepQuiet.now(service)
             val asleep = Build.VERSION.SDK_INT >= 28 && service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
-            if (!asleep) Toast.makeText(service, "This TV doesn't let apps turn it off", Toast.LENGTH_LONG).show()
+            if (!asleep) com.lumera.app.os.OsNote.say(service, "This TV doesn't let apps turn it off", long = true)
             closeNow()
         }, POWER_OFF_MS)
     }
@@ -1748,7 +1747,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         }
         sleepEndsAt[0] = SystemClock.elapsedRealtime() + minutes * 60_000L
         model.sleepLeft = minutes * 60_000L
-        if (!quiet) Toast.makeText(service, "The TV turns off in ${SleepRules.label(minutes)}", Toast.LENGTH_SHORT).show()
+        if (!quiet) com.lumera.app.os.OsNote.say(service, "The TV turns off in ${SleepRules.label(minutes)}")
         handler.post(sleepTick)
     }
 

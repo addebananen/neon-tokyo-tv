@@ -510,7 +510,7 @@ internal fun TodayRow(
     val scope = rememberCoroutineScope()
     val lamps = if (!com.lumera.app.os.NeonOs.active || demo) null else remember(scope) {
         LampsAtOnce(scope, context) { light ->
-            android.widget.Toast.makeText(context, "${light.name} didn't answer", android.widget.Toast.LENGTH_SHORT).show()
+            com.lumera.app.os.OsNote.say(context, "${light.name} didn't answer")
         }
     }
     if (lamps != null) LaunchedEffect(lights) { lamps.told(lights.lights) }

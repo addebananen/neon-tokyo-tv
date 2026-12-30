@@ -15,7 +15,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.provider.Settings
 import android.text.format.DateFormat
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.expandHorizontally
@@ -591,12 +590,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     fun connectBluetooth(device: BtDevice) {
         if (device.address.startsWith(PREVIEW_DEVICE)) return
         val result = bt.connect(device.address)
-        btConnectNote(result, device.name)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+        btConnectNote(result, device.name)?.let { com.lumera.app.os.OsNote.say(context, it, long = true) }
     }
     fun disconnectBluetooth(device: BtDevice) {
         if (device.address.startsWith(PREVIEW_DEVICE)) return
         val result = bt.connect(device.address, disconnect = true)
-        btConnectNote(result, device.name, disconnect = true)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+        btConnectNote(result, device.name, disconnect = true)?.let { com.lumera.app.os.OsNote.say(context, it, long = true) }
     }
     LaunchedEffect(previewWake) {
         previewWake?.let { id -> HomeCatalog.consoles.firstOrNull { it.id == id }?.let { woke = it } }
@@ -1635,9 +1634,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             // The Bluetooth device lets go first, then the TV's own output is picked if it must change
                             val next: (() -> Unit)? = if (switchWired) fun() { SoundOutputs.switch(app, to) } else null
                             val result = bt.connect(playing.address, disconnect = true, then = next)
-                            btConnectNote(result, playing.name, disconnect = true)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                            btConnectNote(result, playing.name, disconnect = true)?.let { com.lumera.app.os.OsNote.say(context, it, long = true) }
                         } else if (switchWired) {
-                            if (!SoundOutputs.switch(app, to)) Toast.makeText(context, "This TV's sound settings wouldn't open", Toast.LENGTH_LONG).show()
+                            if (!SoundOutputs.switch(app, to)) com.lumera.app.os.OsNote.say(context, "This TV's sound settings wouldn't open", long = true)
                         }
                     },
                     onAll = {
@@ -4912,7 +4911,7 @@ internal fun Modifier.homePanel(look: HomeLook, shape: RoundedCornerShape): Modi
  */
 private fun startAirPlay(context: Context) {
     if (!HomeApps.isInstalled(context, HomeCatalog.AirPlay)) {
-        Toast.makeText(context, "Install AirScreen once, then this button turns AirPlay on", Toast.LENGTH_LONG).show()
+        com.lumera.app.os.OsNote.say(context, "Install AirScreen once, then this button turns AirPlay on", long = true)
     }
     HomeApps.open(context, HomeCatalog.AirPlay)
 }
@@ -4945,5 +4944,5 @@ private fun openSearch(context: Context) {
             // Try the next one
         }
     }
-    Toast.makeText(context, "Search isn't available on this TV", Toast.LENGTH_SHORT).show()
+    com.lumera.app.os.OsNote.say(context, "Search isn't available on this TV")
 }

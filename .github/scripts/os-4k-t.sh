@@ -671,4 +671,9 @@ t_settings settings:system
 t_to_row system:updates 5
 t_room update
 t_close
+# ---- A word in passing, in the OS's one place for it ----
+sleep 3
+t_home --es say "'Do Not Disturb on'"; SHOT_NOW=1 shot note
+sleep 6
+t_home --es say "'The kitchen lamp didn’t answer'"; SHOT_NOW=1 shot note-refused
 fi
