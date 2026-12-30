@@ -112,7 +112,9 @@ internal fun OsTitleMenuSheet(
             onDismiss()
             onOpen(item)
         })
-        if (inList != null) add(
+        // (always there: read a moment after the menu opened, its row pushed those under it down a
+        // step as the thumb was on its way to them)
+        add(
             // (the bookmark, as the title page, the rail and the Watchlist say it: a "+" here alone,
             // critic film round 45)
             if (inList == true) MenuAction("Remove from watchlist", Icons.Rounded.Bookmark) { viewModel.setInMyList(item, false); onDismiss() }

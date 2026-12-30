@@ -1,0 +1,131 @@
+package com.lumera.app.ui.details
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import com.lumera.app.os.NeonOs
+import com.lumera.app.ui.components.NeonPalette
+import kotlinx.coroutines.flow.collectLatest
+
+/**
+ * Neon Tokyo OS: Play turns the page's lights off, sign by sign, as a street closes for the night:
+ * the rows, the source, the facts, the story and last the button itself, each with a blink of its
+ * tube, until the title alone is lit over a dark picture. It starts with the press, so the wait for
+ * a source is part of the way into the film and not a ring over the page; a page whose source is
+ * known goes straight on into the player's own dark. Nothing found: every sign comes on again.
+ */
+internal object OsSignsOut {
+    const val ROWS = 0
+    const val SOURCE = 1
+    const val FACTS = 2
+    const val STORY = 3
+    const val BUTTONS = 4
+    private const val SIGNS = 5
+
+    /** All out in this long: the player's veil comes down over the last of them when all is ready. */
+    const val OUT_MS = 380
+    const val ON_MS = 200
+
+    /**
+     * How lit sign [order] is once the page has gone [p] of its way to dark (0 to 1): full, a dip,
+     * nearly full again, then out. Each has half its time to itself and half shared with the next.
+     */
+    fun light(p: Float, order: Int): Float {
+        if (p <= 0f) return 1f
+        if (p >= 1f) return 0f
+        val own = 2f / (SIGNS + 1)
+        val at = (p - order * own / 2f) / own
+        return when {
+            at <= 0f -> 1f
+            at < 0.25f -> 0.35f
+            at < 0.45f -> 0.85f
+            at < 1f -> 0.6f * (1f - (at - 0.45f) / 0.55f)
+            else -> 0f
+        }
+    }
+}
+
+/** 0 with the page lit, 1 with all but its title out: [off] while a source is found and the film opens. */
+@Composable
+internal fun rememberSignsOut(off: () -> Boolean): State<Float> {
+    val out = remember { Animatable(0f) }
+    val now by rememberUpdatedState(off)
+    // (watched here, not read by the page: its press need not compose it all again)
+    LaunchedEffect(Unit) {
+        snapshotFlow { now() }.collectLatest { dark ->
+            if (dark) out.animateTo(1f, tween(OsSignsOut.OUT_MS, easing = LinearEasing))
+            else if (out.value > 0f) out.animateTo(0f, tween(OsSignsOut.ON_MS))
+        }
+    }
+    return out.asState()
+}
+
+/** One of the page's signs ([OsSignsOut]'s orders), read as it is drawn. */
+internal fun Modifier.osSign(out: State<Float>, order: Int): Modifier =
+    if (!NeonOs.active) this else graphicsLayer { alpha = OsSignsOut.light(out.value, order) }
+
+/**
+ * The rows under the hero as one sign: night comes down over what lies below [top] (px from the
+ * list's top, read as it is drawn), down to [least] of its light.
+ */
+internal fun Modifier.osRowsOut(out: State<Float>, night: Color, top: () -> Float, least: () -> Float): Modifier =
+    if (!NeonOs.active) this else drawWithContent {
+        drawContent()
+        val lit = OsSignsOut.light(out.value, OsSignsOut.ROWS).coerceAtLeast(least())
+        if (lit >= 1f) return@drawWithContent
+        val from = top().coerceIn(0f, size.height)
+        // (over a step of the way, so the dark has no edge)
+        val soft = if (from <= 0f) 1f else 28.dp.toPx()
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Transparent, night.copy(alpha = 1f - lit)), startY = from - soft, endY = from),
+            topLeft = Offset(0f, (from - soft).coerceAtLeast(0f))
+        )
+    }
+
+/**
+ * The wait under the lit title: a thin dark tube with a light running through it, where the facts
+ * stood. Only once the signs are out, so a source that is there at once never shows it.
+ */
+@Composable
+internal fun Modifier.osTubeWait(waiting: Boolean): Modifier {
+    if (!NeonOs.active || !waiting) return this
+    val run = rememberInfiniteTransition(label = "tubeWait")
+    val at by run.animateFloat(0f, 1f, infiniteRepeatable(tween(1_100, easing = LinearEasing), RepeatMode.Restart), label = "tubeWaitAt")
+    return drawBehind {
+        val y = size.height / 2f
+        val long = 240.dp.toPx()
+        val w = 3.dp.toPx()
+        drawLine(Color.White.copy(alpha = 0.16f), Offset(w, y), Offset(long, y), strokeWidth = w, cap = StrokeCap.Round)
+        val reach = long * 0.34f
+        val mid = -reach + (long + 2 * reach) * at
+        val from = (mid - reach).coerceIn(w, long)
+        val to = (mid + reach).coerceIn(w, long)
+        if (to > from) {
+            val tube = Brush.horizontalGradient(
+                listOf(Color.Transparent, NeonPalette.Cyan, Color.White, NeonPalette.Cyan, Color.Transparent), startX = mid - reach, endX = mid + reach
+            )
+            drawLine(tube, Offset(from, y), Offset(to, y), strokeWidth = w * 3.5f, cap = StrokeCap.Round, alpha = 0.16f)
+            drawLine(tube, Offset(from, y), Offset(to, y), strokeWidth = w, cap = StrokeCap.Round)
+        }
+    }
+}

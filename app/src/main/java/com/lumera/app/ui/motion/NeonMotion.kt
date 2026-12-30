@@ -96,6 +96,9 @@ object NeonMotion {
     internal val dark = Animatable(0f)
     internal var going by mutableStateOf<(() -> Unit)?>(null)
 
+    /** Whether the way into the player is under way (the page's own lights are off until it is done). */
+    val leaving: Boolean get() = going != null
+
     /**
      * How dark to draw the veil: only while lights-out runs. A veil left at any darkness with
      * nothing running is never drawn, so it can never stand as a black screen over the app.

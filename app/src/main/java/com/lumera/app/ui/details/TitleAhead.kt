@@ -59,6 +59,8 @@ class TitleAhead @Inject constructor(
         if (DetailsHint.get(key)?.first == null) DetailsHint.put(key, background?.ifBlank { null }, poster?.ifBlank { null }, name)
         rested.on(key) {
             val began = android.os.SystemClock.elapsedRealtime()
+            // (and the poster's light, for the curtain a press draws from it)
+            poster?.takeIf { it.isNotBlank() }?.let { coil.Coil.imageLoader(context).enqueue(com.lumera.app.ui.components.PosterFlight.lightRequest(context, it)) }
             // ([profileId]: the profile the card opens the film app in, where it isn't the one there now)
             val profile = (profileId ?: profiles.getLastActiveProfileId())?.let { dao.getProfileById(it) }
             val tmdbOn = profile?.tmdbEnabled == true

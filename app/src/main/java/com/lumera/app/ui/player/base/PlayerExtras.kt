@@ -923,7 +923,7 @@ internal fun NextUpCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (os) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+            if (os) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 // Neon Tokyo OS: the countdown, then Back as a key the remote has, as in the OS's own hints
                 // (only once stopped: while it runs the ring beside the card counts, and "In 7 s"
                 // counted a second time, critic film round 7)
@@ -944,27 +944,35 @@ internal fun NextUpCard(
                 // seconds at its end: the ring stood at the card's far right, away from the key
                 // it counted down for, critic film round 35)
                 if (running) {
-                    val fill = com.lumera.app.ui.components.NeonPalette.Cyan
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(15.dp))
+                    // (the white pill with dark words that Skip intro, Start over and Keep watching
+                    // are in focus: a grey one round a dark keycap read as switched off, critic
+                    // film round 65)
+                    val fill = Color(0xFF0AB4CF)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
                             .drawBehind {
-                                drawRect(Color.White.copy(alpha = 0.08f))
+                                drawRect(Color(0xFFF5F5F7))
                                 // (the time left as Skip intro and Start over show theirs, a round
                                 // cyan line along the pill's foot clear of its ends: a fill behind
                                 // the keycap was a third way of counting, critic film round 36)
                                 val inset = 14.dp.toPx()
-                                val y = size.height - 3.dp.toPx()
+                                val y = size.height - 4.dp.toPx()
                                 val run = (size.width - 2 * inset).coerceAtLeast(0f)
                                 drawLine(fill.copy(alpha = 0.22f), Offset(inset, y), Offset(inset + run, y), strokeWidth = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                                 drawLine(fill, Offset(inset, y), Offset(inset + run * (1f - ring).coerceIn(0f, 1f), y), strokeWidth = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                             }
-                            .padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 7.dp)
+                            .height(36.dp)
+                            .padding(start = 12.dp, end = 16.dp, bottom = 4.dp)
                     ) {
-                        com.lumera.app.os.OsKeyHint(
-                            "OK",
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color(0xFF111114), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
                             if (countdownSeconds > 0) "Play now  \u00b7  $countdownSeconds s" else "Play now",
-                            wordColor = Color.White.copy(alpha = 0.9f)
+                            color = Color(0xFF111114),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                            maxLines = 1
                         )
                     }
                     Spacer(Modifier.width(14.dp))
@@ -973,7 +981,7 @@ internal fun NextUpCard(
                 // the next episode on the Still watching? card, critic film round 10)
                 // (on the OK group's own line: the room its countdown line takes under it lifted
                 // "OK Play now" 3 px above "Back Watch the credits", critic film round 64)
-                Box(Modifier.padding(top = if (running) 3.dp else 0.dp, bottom = if (running) 7.dp else 0.dp)) {
+                Box(Modifier.padding(bottom = if (running) 4.dp else 0.dp)) {
                     com.lumera.app.os.OsKeyHint(if (running) "Back" else "OK", if (running) "Watch the credits" else "Play", wordColor = Color.White.copy(alpha = 0.66f))
                 }
             } else Text(

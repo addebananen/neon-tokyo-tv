@@ -14,7 +14,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -25,14 +32,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.lumera.app.os.NeonOs
 
 /**
  * The poster you pick flies into its page: it lifts off the row, grows towards where the
  * artwork sits on the details page and melts into it as the page comes in. Drawn above
  * everything for half a second; the picture is the one already in memory from the row.
+ *
+ * Neon Tokyo OS: with it goes a curtain of light. The poster's own colours open out from the card to
+ * the screen's edges in a sixth of a second, and thin away over the page's picture as it stands: the
+ * room takes the film's colour before anything of the film is read ([OsCurtain]).
  */
 object PosterFlight {
-    internal data class Flight(val url: String, val from: Rect, val id: Long)
+    internal data class Flight(val url: String, val from: Rect, val id: Long, val poster: Boolean = true)
 
     internal var flight by mutableStateOf<Flight?>(null)
         private set
@@ -40,13 +52,28 @@ object PosterFlight {
     /** Where a card sits on screen, kept without recomposing anything. */
     class Anchor { var coordinates: LayoutCoordinates? = null }
 
-    fun launch(url: String?, anchor: Anchor) {
+    /** [poster] false: the curtain alone, from a card that is no poster (the search's top result). */
+    fun launch(url: String?, anchor: Anchor, poster: Boolean = true) {
         val coords = anchor.coordinates?.takeIf { it.isAttached } ?: return
         if (url.isNullOrBlank()) return
         val bounds = runCatching { coords.boundsInRoot() }.getOrNull() ?: return
         if (bounds.width <= 0f || bounds.height <= 0f) return
-        flight = Flight(url, bounds, System.nanoTime())
+        flight = Flight(url, bounds, System.nanoTime(), poster)
     }
+
+    /**
+     * The poster as six dots by nine: drawn over the whole screen its colours run into each other as
+     * light does. Asked for as the focus rests on a card (TitleAhead), so it is there at the press.
+     */
+    fun lightRequest(context: android.content.Context, url: String): ImageRequest = ImageRequest.Builder(context)
+        .data(url)
+        .crossfade(false)
+        .size(6, 9)
+        .precision(coil.size.Precision.EXACT)
+        .scale(coil.size.Scale.FILL)
+        // (its own key, or the row's sharp poster would be handed back for it)
+        .memoryCacheKey("$url#light")
+        .build()
 
     internal fun land(id: Long) {
         if (flight?.id == id) flight = null
@@ -60,9 +87,12 @@ fun PosterFlightLayer() {
     val density = LocalDensity.current
     val progress = remember(current.id) { Animatable(0f) }
     LaunchedEffect(current.id) {
-        progress.animateTo(1f, tween(durationMillis = 560, easing = FastOutSlowInEasing))
+        // (OS: a page is there in a fifth of a second, and nothing flies over it for much longer)
+        progress.animateTo(1f, tween(durationMillis = if (NeonOs.active) 420 else 560, easing = FastOutSlowInEasing))
         PosterFlight.land(current.id)
     }
+    if (NeonOs.active && com.lumera.app.ui.motion.NeonMotion.enabled) OsCurtain(current)
+    if (!current.poster) return
     val request = remember(current.url) {
         // The same request as the row's card, so the picture comes straight from memory
         ImageRequest.Builder(context)
@@ -106,4 +136,55 @@ fun PosterFlightLayer() {
                 }
         )
     }
+}
+
+/** How far the curtain has opened (0 to 1) and how much of it is left, [ms] after the press. */
+internal fun osCurtainAt(ms: Float): Pair<Float, Float> {
+    val open = (ms / OPEN_MS).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) }
+    val left = if (ms <= HOLD_UNTIL_MS) 1f else 1f - ((ms - HOLD_UNTIL_MS) / (GONE_MS - HOLD_UNTIL_MS)).coerceIn(0f, 1f)
+    return open to left * left
+}
+
+private const val OPEN_MS = 170f
+private const val HOLD_UNTIL_MS = 150f
+internal const val GONE_MS = 420f
+
+@Composable
+private fun OsCurtain(flight: PosterFlight.Flight) {
+    val context = LocalContext.current
+    val ms = remember(flight.id) { Animatable(0f) }
+    LaunchedEffect(flight.id) { ms.animateTo(GONE_MS, tween(GONE_MS.toInt(), easing = androidx.compose.animation.core.LinearEasing)) }
+    val light = remember(flight.url) { PosterFlight.lightRequest(context, flight.url) }
+    // (a little fuller than printed: a poster's middle tones alone make a grey room)
+    val fuller = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.45f) }) }
+    AsyncImage(
+        model = light,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        colorFilter = fuller,
+        filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+        modifier = Modifier
+            .fillMaxSize()
+            // (its own layer only while it stands: some twenty-five frames)
+            .graphicsLayer {
+                alpha = 0.92f * osCurtainAt(ms.value).second
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                val open = osCurtainAt(ms.value).first
+                if (open >= 1f) return@drawWithContent
+                val from = flight.from.center
+                val far = maxOf(
+                    (from - Offset.Zero).getDistance(), (from - Offset(size.width, 0f)).getDistance(),
+                    (from - Offset(0f, size.height)).getDistance(), (from - Offset(size.width, size.height)).getDistance()
+                )
+                // (a soft front: whole up to two thirds of the way out, nothing at its edge)
+                val r = (flight.from.height / 2f + (far * 1.5f - flight.from.height / 2f) * open).coerceAtLeast(1f)
+                drawRect(
+                    Brush.radialGradient(0f to Color.Black, 0.66f to Color.Black, 1f to Color.Transparent, center = from, radius = r),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+    )
 }

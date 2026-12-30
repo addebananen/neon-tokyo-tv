@@ -78,6 +78,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -1529,19 +1530,45 @@ private fun OsPosterCell(
 @Composable
 private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
+    val anchor = remember { com.lumera.app.ui.components.PosterFlight.Anchor() }
+    val open = {
+        com.lumera.app.ui.components.PosterFlight.launch(item.poster ?: item.background, anchor, poster = false)
+        onClick()
+    }
     val shape = RoundedCornerShape(18.dp)
     Box(
         // (the whole column, and in focus a rim and its glow, not grown: short of the line it read
         // as 18 px off while typing, grown it ran past, critic film rounds 10 and 14)
         modifier = modifier
             .fillMaxWidth()
-            .height(190.dp)
+            .height(TOP_HIT_TALL)
             .neonFocus(focused, shape, lift = 1f, breathe = false, pinLeft = true)
             .clip(shape)
             .background(Color(0xFF0A1530))
             .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f), shape)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .onPlaced { anchor.coordinates = it }
+            .onFocusChanged { focused = it.isFocused; if (!it.isFocused) held = false }
+            // (held: it plays at once, its page opening on the film's way in, as Play in the title
+            // menu of the rows does, critic film round 65)
+            .onPreviewKeyEvent { e ->
+                val k = e.nativeKeyEvent
+                val ok = k.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k.keyCode == android.view.KeyEvent.KEYCODE_ENTER || k.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                when {
+                    !ok -> false
+                    k.action == android.view.KeyEvent.ACTION_DOWN && k.repeatCount > 0 -> {
+                        if (!held && com.lumera.app.ui.home.OsTitleMenu.isHold(k)) {
+                            held = true
+                            android.util.Log.i("NeonFilm", "search: top result held, plays ${item.id}")
+                            com.lumera.app.ui.home.OsTitleMenu.playNow = item.id
+                            open()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { if (!held) open() })
     ) {
         val topArt = item.background ?: item.poster
         if (topArt.isNullOrBlank()) {
@@ -1567,11 +1594,20 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                 Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0x66050B1E))
             )
         )
+        // (its keys while it has the focus, on the label's line at the other end: nothing on the
+        // page's largest card said what a press or a hold does, critic film round 65)
+        val hintsOn by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(160), label = "topHitKeys")
+        if (hintsOn > 0.01f) Row(
+            Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 18.dp).graphicsLayer { alpha = hintsOn },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            com.lumera.app.os.OsKeyHint("OK", "Open  \u00B7  Hold to play", wordColor = Color.White.copy(alpha = 0.9f), shadow = true)
+        }
         // (the label at the same spot as a person's top result, 28 dp in and 18 dp down: it stood
         // top left on a film and beside the photo on a person, critic film round 20)
         // (as tall as the card less its margins, so the story takes the lines left in it: a fixed
         // two lines ran past the card's foot, the second sliced, whole-OS round 58, 4k-146)
-        Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp).width(420.dp).height(160.dp)) {
+        Column(Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 18.dp, end = 28.dp).width(460.dp).height(TOP_HIT_TALL - 30.dp)) {
             Text("TOP RESULT", fontFamily = GlassFamily, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, color = NeonPalette.Cyan)
             // (8, 6 and 6 dp between the lines: at 10, 10 and 8 the story's second line ran into
             // the card's foot, whole-OS round 56, 4k-145)
@@ -1583,7 +1619,9 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
             // (as tall as the logo whether the name or the logo shows, so nothing under it moves
             // when one gives way to the other: the name stood 18 px higher and the story took a
             // line more, whole-OS round 56; a name on two lines steps down a size to fit)
-            Box(Modifier.height(64.dp), contentAlignment = Alignment.CenterStart) {
+            // (84 dp tall, 280 wide: at 64 most logos came out some 110 dp wide, the smallest title
+            // on the page on its largest card, critic film round 65)
+            Box(Modifier.height(84.dp), contentAlignment = Alignment.CenterStart) {
                 if (!logoShown) {
                     var nameSize by remember(item.name) { mutableStateOf(30f) }
                     Text(
@@ -1603,7 +1641,7 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
                         alignment = Alignment.CenterStart,
                         onSuccess = { logoShown = true },
                         onError = { logoFailed = true },
-                        modifier = Modifier.height(64.dp).width(300.dp).graphicsLayer { alpha = if (logoShown) 1f else 0f }
+                        modifier = Modifier.height(84.dp).width(280.dp).graphicsLayer { alpha = if (logoShown) 1f else 0f }
                     )
                 }
             }
@@ -1660,6 +1698,9 @@ private fun OsTopHit(item: MetaItem, onClick: () -> Unit, modifier: Modifier) {
 }
 
 
+/** The top result's height, a title's and a person's alike. */
+private val TOP_HIT_TALL = 224.dp
+
 /**
  * The person a search is for, when the name was typed whole ("zendaya", "tom hanks") or all but
  * its last letters in two words or more ("tom hank"), and no title is called just that.
@@ -1690,7 +1731,7 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
             .fillMaxWidth()
             // (as tall as a film's top result: at 150 dp the rows under it jumped while typing
             // turned a title into a name, critic film round 7)
-            .height(190.dp)
+            .height(TOP_HIT_TALL)
             .neonFocus(focused, shape, lift = 1f, breathe = false, pinLeft = true)
             .clip(shape)
             .background(Brush.horizontalGradient(0f to Color(0xFF0E2140), 1f to Color(0xFF0A1530)))
@@ -1726,7 +1767,7 @@ private fun OsPersonTopHit(person: com.lumera.app.data.tmdb.TmdbPersonHit, art: 
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
                 modifier = Modifier
-                    .size(118.dp)
+                    .size(146.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.1f))
                     .border(2.dp, Color.White.copy(alpha = if (focused) 0.9f else 0.25f), RoundedCornerShape(50))

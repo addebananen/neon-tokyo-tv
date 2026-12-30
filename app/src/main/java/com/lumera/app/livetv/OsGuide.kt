@@ -219,12 +219,14 @@ internal fun OsGuideRuler(now: Long, modifier: Modifier = Modifier, shift: Long 
                 modifier = Modifier.offset(x = (-2).dp)
             ) else Box(
                 Modifier
-                    .offset(x = xNow - 22.dp, y = 0.dp)
+                    .offset(x = xNow - 22.dp, y = (-1).dp)
                     .clip(RoundedCornerShape(50))
                     .background(NeonPalette.Cyan)
-                    .padding(horizontal = 7.dp, vertical = 1.dp)
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
-                Text(hhmm(now), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                // (a line of its own height, on the marks' baseline: on the style's taller line the
+                // digits stood 13 px under the pill's top and 1 over its foot, critic film round 65)
+                Text(hhmm(now), color = Ink, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }

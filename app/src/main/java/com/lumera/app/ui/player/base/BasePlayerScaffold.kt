@@ -1292,8 +1292,13 @@ fun BasePlayerScaffold(
                         Color.Black.copy(alpha = 0.36f * recede),
                         topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = r
                     )
-                    // (no hairline on its edge: it read as a bezel round a window, not a lit
-                    // frame, critic film round 3; the film's own light past the edge draws it)
+                    // (a whole thin rim, faint: a bright one read as a bezel, critic film round 3,
+                    // and with none a dark line stood along the top edge alone, round 65)
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.12f * recede.coerceIn(0f, 1f)),
+                        topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = r,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())
+                    )
                 }
             )
         }
@@ -3040,7 +3045,7 @@ private fun BoxScope.OsScenesStrip(
             Modifier
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.32f to Color(0xC7050B1E), 1f to Color(0xF2050B1E)))
-                .padding(top = 64.dp, bottom = 44.dp)
+                .padding(top = 64.dp, bottom = 28.dp)
         ) {
             Column {
                 Row(
@@ -3072,12 +3077,16 @@ private fun BoxScope.OsScenesStrip(
                                 drawRoundRect(Color.White.copy(alpha = 0.9f), Offset(0f, y - h / 2f), androidx.compose.ui.geometry.Size(size.width * (now.toFloat() / durationMs).coerceIn(0f, 1f), h), r)
                                 // the scene in focus: a cyan span a little taller than the line
                                 val sh = 5.dp.toPx()
-                                drawRoundRect(
-                                    com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.85f),
-                                    Offset(size.width * spanFrom, y - sh / 2f),
-                                    androidx.compose.ui.geometry.Size((size.width * (spanTo - spanFrom) - 2.dp.toPx()).coerceAtLeast(2f), sh),
-                                    androidx.compose.ui.geometry.CornerRadius(sh / 2f)
-                                )
+                                // (full up to where the film is, the rest of the scene at a third: all
+                                // of it full, it ran past the white mark as if watched, critic film
+                                // round 65)
+                                val cyan = com.lumera.app.ui.components.NeonPalette.Cyan
+                                val spanX = size.width * spanFrom
+                                val spanW = (size.width * (spanTo - spanFrom) - 2.dp.toPx()).coerceAtLeast(2f)
+                                val sr = androidx.compose.ui.geometry.CornerRadius(sh / 2f)
+                                drawRoundRect(cyan.copy(alpha = 0.36f), Offset(spanX, y - sh / 2f), androidx.compose.ui.geometry.Size(spanW, sh), sr)
+                                val seenW = (size.width * (now.toFloat() / durationMs).coerceIn(0f, 1f) - spanX).coerceIn(0f, spanW)
+                                if (seenW > 0f) drawRoundRect(cyan.copy(alpha = 0.9f), Offset(spanX, y - sh / 2f), androidx.compose.ui.geometry.Size(seenW, sh), sr)
                                 for (k in 1 until count) {
                                     val x = size.width * starts[k] / durationMs
                                     drawRect(Color.White.copy(alpha = 0.7f), Offset(x - 1.dp.toPx(), y - 4.dp.toPx()), androidx.compose.ui.geometry.Size(2.dp.toPx(), 8.dp.toPx()))
@@ -3116,6 +3125,15 @@ private fun BoxScope.OsScenesStrip(
                         OsSceneTile(i + 1, starts[i], frame, i == playingNow, requesters[i], onFocus = { focusedScene = i }) { onPick(starts[i]) }
                     }
                 }
+                }
+                // (its keys, as every other strip says them, critic film round 65)
+                Row(
+                    Modifier.padding(start = PlayerEdge, top = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    com.lumera.app.os.OsKeyHint("OK", "Play from here")
+                    com.lumera.app.os.OsKeyHint("Back", "Close")
                 }
             }
         }
@@ -3292,7 +3310,7 @@ private fun BoxScope.OsTrackPopover(
             modifier = Modifier
                 .width(280.dp)
                 // (its top 48 dp or more from the screen's: 540 - 200 - 48)
-                .heightIn(min = cardMin, max = 292.dp)
+                .heightIn(min = cardMin, max = 300.dp)
                 .onSizeChanged { listTall = it.height }
                 // (the controls' deep night: at half black the film's orange and pink came through
                 // behind the grey words, critic film round 7)
@@ -3300,7 +3318,10 @@ private fun BoxScope.OsTrackPopover(
                 .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
                 .onPreviewKeyEvent { onKey(); false }
                 .padding(12.dp)
-                .verticalScroll(scroll)
+                .verticalScroll(scroll),
+            // (room between one row's plate and the next: two lines each and no gap, the white of
+            // the one in focus stood against its neighbours' words, critic film round 65)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
                 text = if (audio) "AUDIO" else "SUBTITLES",
@@ -3331,7 +3352,7 @@ private fun BoxScope.OsTrackPopover(
                     OsPopoverRow("From your phone", if (phoneQr == null) "Send a subtitle file" else "Scan the code beside this", checked = false, requester = requesters[rows.size + 3], chevron = phoneQr == null, onClick = onPhone)
                 }
                 // The look of the subtitles apart from the choice of them, under a hairline
-                Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 3.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
                 // With them off and some to choose: hear a line again with words under it, then
                 // they go off by themselves (Apple TV's "What did they say?", here on the remote)
                 val first = rows.getOrNull(1)?.id
@@ -3364,7 +3385,7 @@ private fun OsPopoverRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(if (detail.isNullOrBlank()) 42.dp else 51.dp)
             .osPress()
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }

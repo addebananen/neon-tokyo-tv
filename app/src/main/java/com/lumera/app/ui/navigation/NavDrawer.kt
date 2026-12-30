@@ -134,7 +134,10 @@ fun NavDrawer(
                                 1.0f to Color.Transparent
                             ),
                             startX = 0f,
-                            endX = 350f
+                            // (OS: gone before the rows' first card, 150 of 1280: past it, it greyed
+                            // the focused card's first half and the row heads' first letters,
+                            // critic film round 65)
+                            endX = if (com.lumera.app.os.NeonOs.active) with(androidx.compose.ui.platform.LocalDensity.current) { 112.dp.toPx() } else 350f
                         )
                     )
             )

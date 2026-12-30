@@ -858,8 +858,8 @@ fun CinematicLayout(
                     }
                     val fadeDensity = androidx.compose.ui.platform.LocalDensity.current
                     // (under the row's name, 18 dp over its posters, and gone at their top)
-                    val rankFadeFromPx = with(fadeDensity) { 30.dp.toPx() }
-                    val rankFadeGonePx = with(fadeDensity) { 46.dp.toPx() }
+                    val rankFadeFromPx = with(fadeDensity) { 26.dp.toPx() }
+                    val rankFadeGonePx = with(fadeDensity) { 40.dp.toPx() }
                     val defaultFadePx = with(fadeDensity) { 64.dp.toPx() }
                     LazyColumn(
                         state = verticalListState,

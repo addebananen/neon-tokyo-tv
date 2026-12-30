@@ -296,7 +296,10 @@ internal fun OsMultiview(
         }
         // (every picture in one place, laid out by where it stands: moving between the grid and
         // the big picture, each slides and grows to its new place, its player kept playing)
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        // (the strip of channels takes the foot: the pictures step up 30 dp for it, over the empty
+        // band they had above them, critic film round 65)
+        val lift by androidx.compose.animation.core.animateDpAsState(if (picking) (-30).dp else 0.dp, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f), label = "mvLift")
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { translationY = lift.toPx() }) {
             val addInGrid = !featured && channels.size == 3 && onAdd != null && choices.isNotEmpty()
             val spots = remember(channels.size, featured, framed, maxWidth, maxHeight, addInGrid) {
                 multiviewSpots(channels.size, featured, framed, maxWidth.value, maxHeight.value, addSlot = addInGrid)
@@ -370,7 +373,7 @@ internal fun OsMultiview(
                     val room = small.y - top - MV_GAP
                     if (room >= 72f) MultiviewAddTile(
                         focused = onAddTile,
-                        hint = "\u25B2  Up to add one",
+                        hint = "\u25B2  Add one",
                         modifier = Modifier.offset(x = small.x.dp, y = top.dp).width(small.w.dp).height(room.dp)
                     )
                 }
@@ -381,7 +384,7 @@ internal fun OsMultiview(
                 val third = spots.getOrNull(2)
                 if (second != null && third != null) MultiviewAddTile(
                     focused = onAddTile,
-                    hint = "\u25B6  Right to add one",
+                    hint = "\u25B6  Add one",
                     modifier = Modifier.offset(x = second.x.dp, y = third.y.dp).width(second.w.dp).height((second.w * 9f / 16f).dp)
                 )
             }
@@ -577,7 +580,7 @@ private fun MultiviewStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .width(220.dp)
-                        .height(62.dp)
+                        .height(75.dp)
                         .clip(shape)
                         .background(if (on) Color(0xFFF4FBFF) else Color.White.copy(alpha = 0.08f))
                         .border(1.dp, if (on) Color.Transparent else Color.White.copy(alpha = 0.12f), shape)
@@ -618,7 +621,7 @@ private fun MultiviewStrip(
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
         // (centred at the foot, where the multiview's own keys stand: at the strip's left edge the
         // keys moved sides as it opened, critic film round 28)
         Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -942,7 +945,10 @@ private fun MultiviewTile(
                 .align(Alignment.BottomStart)
                 // (on the tile's inner edge in both: framed, it stood 16 px in from the sides
                 // while the others ran to the rim, critic film round 55)
-                .padding(start = if (framed) 3.dp else 0.dp, end = if (framed) 3.dp else 0.dp, bottom = if (framed) 3.dp else 0.dp)
+                // (framed: clear of the white frame on every side, as the words over it stand, and
+                // cyan like the rest: a white line on the frame read as a thicker corner, critic
+                // film round 65)
+                .padding(start = if (framed) 14.dp else 0.dp, end = if (framed) 14.dp else 0.dp, bottom = if (framed) 7.dp else 0.dp)
                 .fillMaxWidth()
                 .height(2.dp)
                 .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(1.dp))
@@ -950,7 +956,7 @@ private fun MultiviewTile(
             // (cyan as every other live progress line, white on the framed one alone: white and
             // grey here stood apart from the guide's, the strip's and On TV now's, critic film
             // round 61)
-            Box(Modifier.fillMaxWidth(share).height(2.dp).background(if (framed) Color.White.copy(alpha = 0.92f) else com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f)))
+            Box(Modifier.fillMaxWidth(share).height(2.dp).background(com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.9f)))
         }
     }
 }
