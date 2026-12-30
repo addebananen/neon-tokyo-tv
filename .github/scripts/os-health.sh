@@ -753,6 +753,13 @@ if [ -z "$LITE" ]; then
     elif ! resumed | grep -q YouTubeActivity; then warn "YouTube wasn't in front after its process was put away ($(resumed))"
     else echo "YouTube put away and opened again: no old video"; fi
   fi
+  # A media key with nothing playing: the TV starts the service of whoever played last for it, in the
+  # foreground, and ten seconds later the app is ended if that was not answered (motion c2, run 927)
+  start_home > /dev/null; sleep 4; adb logcat -c 2>/dev/null || true
+  p0=$(adb shell pidof "$PKG" | tr -d '\r'); key MEDIA_NEXT; sleep 16
+  if adb logcat -d 2>/dev/null | grep -q "did not then call Service.startForeground"; then fail "a media key with nothing playing ended the app"
+  elif [ "$(adb shell pidof "$PKG" | tr -d '\r')" != "$p0" ]; then fail "the app's process was another one after a media key with nothing playing"
+  else echo "a media key with nothing playing: the app stands ($(adb logcat -d -s NeonYouTube:I 2>/dev/null | grep -c "nothing to play: let go") let go)"; fi
   # A title's page with no network: it says so and opens by itself once the box is online (a light
   # swept over it for ever), and one with more seasons than the screen is wide: the line moves
   # along to them, and Down from it finds the episodes (the speed critic, round 19)
