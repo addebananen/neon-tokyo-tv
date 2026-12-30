@@ -301,7 +301,7 @@ class GameDropServer(
         private val shares = java.util.concurrent.ConcurrentHashMap<String, String>()
 
         /** The token of [capture]'s own page (one each, the same as long as the box is on). */
-        fun shareToken(capture: com.lumera.app.overlay.GameCapture.Capture): String {
+        internal fun shareToken(capture: com.lumera.app.overlay.GameCapture.Capture): String {
             val k = (if (capture.clip) "v" else "p") + capture.uri.lastPathSegment
             shares.entries.firstOrNull { it.value == k }?.let { return it.key }
             return newToken().also { shares[it] = k }
@@ -375,7 +375,7 @@ object GameDropPage {
      * the Add games page, started if it isn't up, with a token of its own. Never on the main
      * thread. [opened] runs (on the main thread) as a phone opens it.
      */
-    fun share(context: Context, capture: com.lumera.app.overlay.GameCapture.Capture, opened: () -> Unit): String? {
+    internal fun share(context: Context, capture: com.lumera.app.overlay.GameCapture.Capture, opened: () -> Unit): String? {
         val token = GameDropServer.shareToken(capture)
         shareOpened = { if (it == token) opened() }
         val page = synchronized(this) { up(context) } ?: return null
