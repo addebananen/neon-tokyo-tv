@@ -79,13 +79,16 @@ internal fun DojoTodayCard(modifier: Modifier) {
                     val gap = 16f
                     for (i in 0 until goal) {
                         val from = -90f + i * each + gap / 2f
-                        drawArc(look.text.copy(alpha = 0.18f), from, each - gap, false, at, s, style = Stroke(w, cap = StrokeCap.Round))
+                        drawArc(look.text.copy(alpha = 0.35f), from, each - gap, false, at, s, style = Stroke(w, cap = StrokeCap.Round))
                         val k = (done - i).coerceIn(0f, 1f)
                         if (k > 0f) drawArc(if (today >= goal) Mint else color, from, (each - gap) * k, false, at, s, style = Stroke(w, cap = StrokeCap.Round))
                     }
                 },
                 contentAlignment = Alignment.Center
-            ) { BassMark(color, Modifier.size(38.dp)) }
+            ) {
+                // (the skill that waits, in its own colour: the live bass's card beside it has the bass, round 17)
+                if (go != null) Box(Modifier.size(40.dp).drawBehind { skillMark(go.first.id, color) }) else BassMark(color, Modifier.size(38.dp))
+            }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Line(
@@ -100,7 +103,7 @@ internal fun DojoTodayCard(modifier: Modifier) {
                     when {
                         go == null -> "OK to open"
                         today >= goal -> "Today’s goal done · one more?"
-                        else -> "${go.first.name} ${go.second + 1} · $today of $goal today"
+                        else -> "${go.first.name} · level ${go.second + 1}"
                     }, 11.sp, alpha = 0.72f
                 )
             }

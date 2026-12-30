@@ -1,5 +1,6 @@
 package com.lumera.app.dojo
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -57,7 +58,25 @@ internal fun DojoHomeScreen() {
             BeltLine(go, onGo)
             Spacer(Modifier.height(18.dp))
             // the skills: five over four
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // (one string through the skills, in their order, lit as far as the player has come, round 17)
+            val reached = skills.indexOfLast { s -> s.levels.indices.any { DojoProgress.stars(s.id, it) > 0 } }
+            val along by animateFloatAsState((reached + 1).toFloat(), tween(900, easing = FastOutSlowInEasing), label = "DojoWay")
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.drawBehind {
+                val gap = 14.dp.toPx()
+                val cw = (size.width - 4 * gap) / 5f
+                val ch = (size.height - gap) / 2f
+                for (i in skills.indices) {
+                    if (i % 5 == 4 || i == skills.lastIndex) continue
+                    val x = (i % 5) * (cw + gap) + cw
+                    val y = (i / 5) * (ch + gap) + ch / 2f
+                    val lit = (along - i).coerceIn(0f, 1f)
+                    drawLine(Color.White.copy(alpha = 0.16f), Offset(x, y), Offset(x + gap, y), 2.dp.toPx())
+                    if (lit > 0f) {
+                        drawLine(skills[i].color.copy(alpha = 0.35f), Offset(x, y), Offset(x + gap * lit, y), 7.dp.toPx())
+                        drawLine(lerp(skills[i].color, Color.White, 0.4f), Offset(x, y), Offset(x + gap * lit, y), 2.dp.toPx())
+                    }
+                }
+            }) {
                 skills.chunked(5).forEachIndexed { row, line ->
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         line.forEachIndexed { col, s -> SkillCard(s, row * 5 + col == focus, col) }
@@ -228,8 +247,11 @@ private fun ContinueLine(s: Skill, level: Int) {
         Box(Modifier.width(4.dp).height(34.dp).drawBehind { drawRoundRect(s.color, cornerRadius = CornerRadius(2.dp.toPx())) })
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Say("${s.name} · level ${level + 1}: ${l.name}", 16.sp, font = Heavy)
-            Say("${l.goal} · OK to play", 13.sp, color = Soft)
+            Say(l.goal, 16.sp, font = Heavy)
+            // (what the next star takes: the card itself says the level, round 17)
+            val got = DojoProgress.stars(s.id, level)
+            val at = if (l.game is Game.Groove || l.game is Game.Roots) listOf(55, 75, 90) else listOf(60, 80, 95)
+            Say("${listOf("First", "Second", "Third")[got.coerceIn(0, 2)]} star at ${at[got.coerceIn(0, 2)]}% accuracy · OK to play", 13.sp, color = Soft)
         }
         Say("1–${Jam.modes.size.coerceAtLeast(8)} change the bass sound", 12.sp, color = Soft)
     }
@@ -431,13 +453,23 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
             }
             .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
-        Say("LEVEL ${i + 1} · WHAT YOU PLAY", 11.sp, color = s.color, font = Heavy, spacing = 2.sp)
-        Spacer(Modifier.height(10.dp))
         val (strings, frets) = when (g) {
             is Game.Fret -> g.strings to g.frets
             is Game.Neck -> g.strings.let { if (g.all) listOf(0, 1, 2, 3) else it } to 0..Theory.FRETS
             else -> null to null
         }
+        val all = (g as? Game.Fret)?.naturals == false || (g as? Game.Neck)?.all == true
+        val spots = if (strings == null || frets == null) emptyList() else strings.flatMap { st -> frets.filter { f -> all || Theory.pc(Theory.STRING_MIDI[st] + f) in setOf(0, 2, 4, 5, 7, 9, 11) }.map { st to it } }
+        val weak = remember(spots, DojoProgress.version) { DojoProgress.weakest(spots) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Say(if (spots.isEmpty()) "LEVEL ${i + 1} · WHAT YOU PLAY" else "YOUR NECK", 11.sp, color = s.color, font = Heavy, spacing = 2.sp)
+            Spacer(Modifier.weight(1f))
+            if (spots.isNotEmpty()) {
+                if (weak != null) Say("Weakest: ${Theory.pcName(Theory.STRING_MIDI[weak.first] + weak.second)} on the ${Theory.STRING_NAMES[weak.first]} string", 12.sp, color = Pink, font = Heavy)
+                else Say("${spots.count { DojoProgress.knows(it.first, it.second) >= 2 }} of ${spots.size} places known", 12.sp, color = Soft, font = Heavy)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         val hits = when (g) {
             is Game.Groove -> Theory.RHYTHMS[g.pattern]
             is Game.Roots -> g.hits
@@ -457,13 +489,16 @@ private fun LevelPreview(s: Skill, i: Int, lv: Level) {
                 }
                 // the very notes it asks for, as the lesson rings them (four thick lines said
                 // "everything" and showed nothing to learn, round 16)
-                val all = (g as? Game.Fret)?.naturals == false || (g as? Game.Neck)?.all == true
                 for (st in strings) for (f in frets) {
                     if (!all && Theory.pc(Theory.STRING_MIDI[st] + f) !in setOf(0, 2, 4, 5, 7, 9, 11)) continue
                     val c = Offset(left + (f + 0.5f) * fw, y(st))
                     drawCircle(Night, 6.dp.toPx(), c)
-                    drawCircle(s.color.copy(alpha = 0.35f), 6.dp.toPx(), c)
-                    drawCircle(s.color, 6.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))
+                    // (how well the player knows the place: a ring, half lit, solid, and gold once it comes quickly)
+                    val k = DojoProgress.knows(st, f)
+                    val col = if (k == 3) Gold else s.color
+                    if (k > 0) drawCircle(col.copy(alpha = if (k == 1) 0.4f else 1f), 6.dp.toPx(), c)
+                    drawCircle(col.copy(alpha = if (k == 0) 0.55f else 1f), 6.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))
+                    if (weak == (st to f)) drawCircle(Pink, 9.5.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                 }
             }) {
                 Column(Modifier.height(70.dp).padding(vertical = 2.dp), verticalArrangement = Arrangement.SpaceBetween) {

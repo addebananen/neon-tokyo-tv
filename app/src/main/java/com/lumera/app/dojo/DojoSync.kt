@@ -317,7 +317,7 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
             Say("Pluck right on each click · OK to try again", 15.sp, color = Soft)
         } else {
             // (said as a result, over the figure: the finish read as the measuring itself, round 14)
-            Say(if (t.demo) "MEASURED · DEMO" else "MEASURED", 12.sp, color = Mint, font = Heavy, spacing = 2.sp)
+            Say("MEASURED", 12.sp, color = Mint, font = Heavy, spacing = 2.sp)
             Say(DojoSync.msText(ms), 64.sp, font = Display, glow = accent)
             Say(
                 when {

@@ -131,6 +131,26 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     /** This very note was missed once already (its mark on the result's strip). */
     private var slipped = false
     private val log = ArrayList<Mark>()
+
+    /** The string just plucked, as the neck swings it: which, from which fret, how loud (dB), right or not. */
+    class Swing(val string: Int, val fret: Int, val at: Long, val db: Float, val right: Boolean)
+    var swing by mutableStateOf<Swing?>(null)
+        private set
+
+    /** Where on the neck that note was: the place asked for if it is that note, else the lowest one in play. */
+    private fun swung(n: Heard, right: Boolean) {
+        val qq = question ?: return
+        val asked = target?.spot?.takeIf { it.midi == n.midi }
+        val at = asked?.let { it.s to it.f } ?: (0 until 4)
+            .filter { qq.strings.size != 1 || it == qq.strings[0] }
+            .map { it to n.midi - Theory.STRING_MIDI[it] }.filter { it.second in 0..Theory.FRETS }
+            .minByOrNull { it.second } ?: return
+        swing = Swing(at.first, at.second, SystemClock.uptimeMillis(), n.db, right)
+        // (the neck learnt: what the player finds, and how fast, place by place)
+        if (asked != null || qq.strings.size == 1) if (!demo || DojoProgress.demoSaves) {
+            if (right) DojoProgress.foundOnNeck(at.first, at.second, SystemClock.uptimeMillis() - askedAt < 2_000)
+        }
+    }
     override val marks: List<Mark> get() = log
     private var demoQueued = -1
     val game = level.game
@@ -278,6 +298,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     private fun heard(n: Heard) {
         val tg = target ?: return
         if (Theory.pc(n.midi) == tg.pc) {
+            swung(n, true)
             played += n.midi
             hits++
             val fast = SystemClock.uptimeMillis() - askedAt < 3_000
@@ -294,6 +315,8 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         } else {
             // (the note just asked for before this one, still ringing or played again: not wrong)
             if (t > 0 && Theory.pc(n.midi) == question?.targets?.getOrNull(t - 1)?.pc) return
+            swung(n, false)
+            tg.spot?.takeIf { question?.strings?.size == 1 && (!demo || DojoProgress.demoSaves) }?.let { DojoProgress.missedOnNeck(it.s, it.f) }
             misses++
             missedNow()
             missedThis = true
@@ -388,7 +411,8 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
     init {
         when (val g = level.game) {
             is Game.Groove -> {
-                bpm = g.bpm; bars = g.bars; chart = null
+                // (slow for the CI's picture of the count-in: at 90 it was over before the emulator showed it)
+                bpm = if (com.lumera.app.jam.JamWidgets.ciHoldMs > 0L) 40f else g.bpm; bars = g.bars; chart = null
                 val pat = Theory.RHYTHMS.getValue(g.pattern)
                 for (b in 0 until bars) for (h in pat) hits += Hit(4f + b * 4 + h, null, null, null)
             }

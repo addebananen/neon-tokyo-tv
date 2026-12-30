@@ -108,7 +108,8 @@ private val GUITAR_STRINGS = intArrayOf(40, 45, 50, 55, 59, 64)
  * nothing at rest (no frame is asked for), and with Reduce motion it glows instead of swinging.
  *
  * [wound]: how much of it is strung, 0..1 (it winds up while the sound card opens). [plucked]: the
- * string is plucked by the OS itself when this changes (a mode picked, the card open).
+ * string is plucked by the OS itself when this changes (a mode picked, the card open). [held]: the
+ * feedback guard's hand is on it, it hardly moves.
  */
 @Composable
 internal fun LiveString(
@@ -119,6 +120,7 @@ internal fun LiveString(
     wound: Float = 1f,
     rest: Float = 0.5f,
     plucked: Any? = Unit,
+    held: Boolean = false,
 ) {
     val still = OsAccess.still
     var swing by remember { mutableFloatStateOf(0f) }
@@ -162,7 +164,39 @@ internal fun LiveString(
     val w by rememberUpdatedState(wound.coerceIn(0f, 1f))
     val body = remember { Path() }
     val core = remember { Path() }
-    Spacer(modifier.drawBehind { string(accent, vertical, reach.toPx(), w, rest, if (still) 0f else s, s, ph, if (on < 0) 0 else on, strings.size, if (s > 0.02f) fret else 0, body, core) })
+    // (a layer of its own: its frames draw it alone, never the glass sheet beside it again)
+    Spacer(modifier.graphicsLayer().drawBehind { string(accent, vertical, reach.toPx(), w, rest, if (still) 0f else if (held) s * 0.15f else s, s, ph, if (on < 0) 0 else on, strings.size, if (s > 0.02f) fret else 0, body, core) })
+}
+
+/**
+ * A string swinging between [a] (the fret held, or the nut) and [b] (the bridge), [wide] px each
+ * way: the blur of all it passes over, then the string where it is now ([phase], radians).
+ */
+internal fun DrawScope.swing(a: Offset, b: Offset, wide: Float, phase: Float, color: Color, thick: Float, alpha: Float, body: Path, core: Path) {
+    val d = b - a
+    val len = d.getDistance()
+    if (len < 1f) return
+    val side = Offset(-d.y / len, d.x / len)
+    fun shape(u: Float) = sin(PI.toFloat() * u) + 0.18f * sin(3f * PI.toFloat() * u) * cos(phase * 0.37f)
+    val n = 32
+    body.rewind()
+    core.rewind()
+    for (i in 0..n) {
+        val u = i / n.toFloat()
+        val on = a + d * u
+        val p = on + side * (wide * shape(u))
+        val q = on + side * (wide * shape(u) * cos(phase))
+        if (i == 0) { body.moveTo(p.x, p.y); core.moveTo(q.x, q.y) } else { body.lineTo(p.x, p.y); core.lineTo(q.x, q.y) }
+    }
+    for (i in n downTo 0) {
+        val u = i / n.toFloat()
+        val p = a + d * u - side * (wide * shape(u))
+        body.lineTo(p.x, p.y)
+    }
+    body.close()
+    drawPath(body, color.copy(alpha = 0.14f * alpha))
+    drawPath(body, color.copy(alpha = 0.4f * alpha), style = Stroke(0.8f * density))
+    drawPath(core, lerp(color, Color.White, 0.55f).copy(alpha = alpha), style = Stroke(thick, cap = StrokeCap.Round))
 }
 
 private fun DrawScope.string(
@@ -181,36 +215,25 @@ private fun DrawScope.string(
     val thick = (2.6f - 1.3f * which / (of - 1f)) * density
     val from = 1f - 2f.pow(-fret / 12f)
     val a = reach * swing
-    val n = 32
     if (a > 0.3f && wound >= 1f) {
-        // the blur of a string that swings: all it passes over, then the string where it is now
-        fun shape(u: Float) = sin(PI.toFloat() * u) + 0.18f * sin(3f * PI.toFloat() * u) * cos(phase * 0.37f)
-        body.rewind()
-        core.rewind()
-        core.moveTo(at(0f, 0f).x, at(0f, 0f).y)
-        body.moveTo(at(from, 0f).x, at(from, 0f).y)
-        for (i in 0..n) {
-            val u = i / n.toFloat()
-            val p = at(from + (1f - from) * u, a * shape(u))
-            body.lineTo(p.x, p.y)
-            val q = at(from + (1f - from) * u, a * shape(u) * cos(phase))
-            core.lineTo(q.x, q.y)
-        }
-        for (i in n downTo 0) {
-            val u = i / n.toFloat()
-            val p = at(from + (1f - from) * u, -a * shape(u))
-            body.lineTo(p.x, p.y)
-        }
-        body.close()
-        drawPath(body, lit(0.2f, accent))
-        drawPath(body, lit(0.45f, accent), style = Stroke(0.8f * density))
-        drawPath(core, lit(1f, lerp(accent, Color.White, 0.55f)), style = Stroke(thick, cap = StrokeCap.Round))
+        drawLine(lit(1f, lerp(accent, Color.White, 0.3f)), at(0f, 0f), at(from, 0f), thick, StrokeCap.Round)
+        swing(at(from, 0f), at(1f, 0f), a, phase, accent, thick, 1f, body, core)
+    } else if (wound < 1f) {
+        // it winds up: its way faint, what is strung bright, its end a light
+        drawLine(lit(0.2f, Color.White), at(0f, 0f), at(1f, 0f), 1.5f * density, StrokeCap.Round)
+        drawLine(accent.copy(alpha = 0.3f), at(0.02f, 0f), at(wound, 0f), 9f * density, StrokeCap.Round)
+        drawLine(lerp(accent, Color.White, 0.35f), at(0.02f, 0f), at(wound, 0f), 3f * density, StrokeCap.Round)
+        drawCircle(accent.copy(alpha = 0.35f), 9f * density, at(wound, 0f))
+        drawCircle(Color.White, 4f * density, at(wound, 0f))
     } else {
         val c = lerp(accent, Color.White, 0.5f * glow)
         if (glow > 0.02f) drawLine(lit(0.35f * glow, accent), at(0f, 0f), at(wound, 0f), thick * 4f, StrokeCap.Round)
         drawLine(lit(rest + (1f - rest) * glow, c), at(0f, 0f), at(wound, 0f), thick, StrokeCap.Round)
-        // (while it winds up, a bright end shows where it has come to)
-        if (wound < 1f) drawCircle(Color.White, 2.2f * density, at(wound, 0f))
+    }
+    // (what it is strung between: a small nut and bridge)
+    if (vertical) for (e in floatArrayOf(0.03f, 0.97f)) {
+        val p = at(e, 0f)
+        drawLine(lerp(accent, Color.White, 0.4f).copy(alpha = maxOf(rest, glow)), p + Offset(-3.5f * density, 0f), p + Offset(3.5f * density, 0f), 2.5f * density, StrokeCap.Round)
     }
     // the finger on the neck
     if (fret > 0 && glow > 0.05f) {

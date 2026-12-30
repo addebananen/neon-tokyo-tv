@@ -188,6 +188,8 @@ sleep 2
 j_answers jampanel "The bass panel"
 jam --es page main --ei focus 2; sleep 3
 jam --es keydown DPAD_CENTER; sleep 2
+# (the software GPU shows a frame many seconds late: until the glass stands still)
+glass_caught_up 20 > /dev/null || true; sleep 6
 j_shot jam-panel-pressed
 jam --es keyup DPAD_CENTER
 j_close
@@ -196,6 +198,8 @@ j_close
 jam --es mode guitar:8 --es jam guitar-sim
 sleep 4
 j_open
+# (run 895 shot Home here, the panel drawn by the log but not on the screen yet)
+sleep 14; glass_caught_up 20 > /dev/null || true
 j_shot jam-panel-guitar
 j_close
 
@@ -213,6 +217,11 @@ sleep 4
 j_shot jam-panel-starting
 jam --es jam stop
 j_close
+# The first time: what the OS says before Android asks about the "microphone"
+jam --es jam allow
+sleep 9
+j_shot jam-allow
+adb shell input keyevent 4; sleep 3
 
 # Bass Dojo: its own app on Home's row, then the app itself, every lesson kind played by the demo
 # bass (no sound card here: the engine's own clock, the test source playing the notes asked)
@@ -226,7 +235,7 @@ j_shot dojo-home-tile
 dojo() { adb shell am start -n "$PKG/com.lumera.app.dojo.DojoActivity" "$@" > /dev/null 2>&1; }
 # a Dojo in use: some stars, 240 XP (the first lesson's XP takes it to the yellow belt)
 # (through the DUMP-protected debug broadcast; "saves": the demo's results are kept for these pictures)
-jam --es dojo "'fresh;saves;xp:240;stars:notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1'"
+jam --es dojo "'fresh;saves;xp:240;stars:notes:0:3,notes:1:2,groove:0:3,groove:1:1,echo:0:2,echo:1:1;neck'"
 sleep 2
 # (its card in Home's Today row, as its player adds it: the day's lessons, the next one on OK)
 jam --es dojocard on
@@ -270,12 +279,18 @@ for _ in $(seq 1 30); do adb logcat -d -s BassDojo:I | grep -q "stars landed" &&
 sleep 3
 j_shot dojo-note-result
 # Groove, the rock groove at 90: the count-in, the highway mid-bar, the result
-c0=$(d_count "groove count"); b2=$(d_count "groove bar 2"); b4=$(d_count "groove bar 4")
+# (first at a slow click, for the count-in's picture: at 90 it was over before the screen showed it)
+c2=$(d_count "groove count 2"); jam --ei bannerhold 1000
+dojo --es open lesson --es skill groove --ei level 2
+d_wait "groove count 2" 40 "$c2" && sleep 2
+j_now dojo-groove-count
+jam --ei bannerhold 0
+dojo --es open home
+sleep 5
+b2=$(d_count "groove bar 2"); b4=$(d_count "groove bar 4")
 dojo --es open lesson --es skill groove --ei level 2
 # (one frame a second here: the count's beats can skip one, so the first that comes; the screen
 # shows a frame or two late)
-d_wait "groove count" 25 "$c0" && sleep 1
-j_shot dojo-groove-count
 d_wait "groove bar 2" 20 "$b2" && sleep 1
 j_shot dojo-groove-play
 d_wait "groove bar 4" 20 "$b4" && sleep 0.5
@@ -308,7 +323,9 @@ j_shot dojo-echo-play
 # Tune up: the needle, then every string in tune
 t0=$(d_count "all in tune")
 dojo --es open tuner
-sleep 7
+sleep 2
+j_now dojo-tuner-wait
+sleep 5
 j_shot dojo-tuner
 # (the demo tunes the four strings in about 18 s: then the next step, said under it)
 d_wait "all in tune" 35 "$t0" && sleep 4

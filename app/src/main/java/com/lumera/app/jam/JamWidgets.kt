@@ -190,6 +190,7 @@ private fun TodayCard(modifier: Modifier) {
             }
             Box(
                 Modifier.size(58.dp).drawBehind {
+                    val accent = if (Jam.problem == JamProblem.Feedback) WarnAmber else accent
                     drawCircle(accent.copy(alpha = 0.16f))
                     // (the level as an arc round the mark, clockwise over a faint track: a closed
                     // ring that only thickened did not read as a level, round 12)

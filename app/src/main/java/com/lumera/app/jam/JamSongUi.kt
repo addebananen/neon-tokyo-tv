@@ -197,14 +197,14 @@ private fun intervalOf(q: Int, i: Int): String = when (i) {
 internal fun ChordName(chord: SongChord?, size: TextUnit, accent: Color, modifier: Modifier = Modifier, ink: Color = Color.White, glow: Boolean = true, font: androidx.compose.ui.text.font.FontFamily = Body, tight: Boolean = false) {
     val name = chord?.name ?: "–"
     val rise = remember(name) { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(name) { rise.animateTo(1f, tween(260, easing = LinearOutSlowInEasing)) }
+    LaunchedEffect(name) { rise.animateTo(1f, tween(160, easing = LinearOutSlowInEasing)) }
     // (full white from its first frame: a chord brightening from grey read as disabled, and at
     // the 4K emulator's frame a second, ten of seventeen pictures caught it grey; it only rises)
     val k = rise.value
     BasicText(
         name, maxLines = 1, overflow = TextOverflow.Clip,
         modifier = modifier.graphicsLayer {
-            translationY = (1f - k) * size.toPx() * 0.12f
+            translationY = (1f - k) * size.toPx() * 0.05f
         },
         // (tight: the line no taller than the letters, so a large chord sits close over its key)
         style = TextStyle(

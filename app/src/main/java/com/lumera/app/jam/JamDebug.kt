@@ -49,6 +49,7 @@ internal object JamDebug {
             "notes" -> Jam.startSim(c, 3)
             "stop" -> Jam.stop("asked over ADB")
             "waking" -> Jam.wakeForPictures()
+            "allow" -> JamAllowActivity.look(c)
             "start" -> Jam.start(c, "asked over ADB")
             "panel" -> JamPanel.open(c)
             "close" -> JamPanel.close()

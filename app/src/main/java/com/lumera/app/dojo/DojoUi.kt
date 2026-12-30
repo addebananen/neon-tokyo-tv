@@ -161,6 +161,8 @@ internal fun DojoBackdrop(accent: Color, modifier: Modifier = Modifier, walk: ((
                     Offset(0f, h * p * p), Offset(w, h * p * p), strokeWidth = stroke * if (first) 1.8f else 1f
                 )
             }
+            // (it dips into the dark under the line of words at the foot: a gold line ran through them, round 17)
+            drawRect(Brush.verticalGradient(0.56f to Color.Transparent, 0.68f to Night.copy(alpha = 0.8f), 0.84f to Night.copy(alpha = 0.8f), 0.97f to Color.Transparent))
         })
     }
 }

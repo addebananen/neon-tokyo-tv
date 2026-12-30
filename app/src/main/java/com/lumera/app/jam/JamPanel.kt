@@ -610,10 +610,10 @@ internal fun JamPanelUi(shown: Boolean) {
             }
             Box(Modifier.matchParentSize().padding(vertical = 26.dp)) {
                 LiveString(
-                    accentOf(Jam.guitar), vertical = true, reach = 9.dp,
+                    if (Jam.problem == JamProblem.Feedback) WarnAmber else accentOf(Jam.guitar), vertical = true, reach = 7.dp,
                     modifier = Modifier.offset(x = (-12).dp).width(24.dp).fillMaxHeight(),
                     wound = wind.value, rest = if (live) 0.8f else 0.35f,
-                    plucked = Triple(Jam.mode, Jam.guitar, live)
+                    plucked = Triple(Jam.mode, Jam.guitar, live), held = Jam.problem == JamProblem.Feedback
                 )
             }
             }
@@ -651,7 +651,9 @@ private fun MainPage() {
         Spacer(Modifier.height(10.dp))
         LevelLine("Level", dbText(Jam.levelDb), ((Jam.levelDb + 40f) / 46f).coerceIn(0f, 1f), JamPanel.row == JamRow.Level, accent, mark = 40f / 46f)
         Spacer(Modifier.height(6.dp))
-        LevelLine("YouTube music", pct(Jam.music), Jam.music, JamPanel.row == JamRow.Music, Color.White.copy(alpha = 0.85f))
+        LevelLine("YouTube music", pct(Jam.music), Jam.music, JamPanel.row == JamRow.Music,
+            // (not white: white is focus alone, critic round 61)
+            Color(0xFF9DB4DA))
         Spacer(Modifier.height(8.dp))
         Bottom()
     }
@@ -666,9 +668,10 @@ private fun Header(accent: Color) {
         val ring by animateFloatAsState(if (live) level else 0f, spring(stiffness = 900f), label = "JamRing")
         Box(
             Modifier.size(46.dp).drawBehind {
-                drawCircle(accent.copy(alpha = 0.16f))
+                val rim = if (Jam.problem == JamProblem.Feedback) WarnAmber else accent
+                drawCircle(rim.copy(alpha = 0.16f))
                 if (live) {
-                    drawCircle(accent.copy(alpha = 0.25f + 0.55f * ring), style = Stroke(width = (1.5f + 2.5f * ring) * density))
+                    drawCircle(rim.copy(alpha = 0.25f + 0.55f * ring), style = Stroke(width = (1.5f + 2.5f * ring) * density))
                 }
             },
             contentAlignment = Alignment.Center
@@ -683,7 +686,7 @@ private fun Header(accent: Color) {
                 val dot = when {
                     p != null -> WarnAmber
                     live -> LiveGreen
-                    Jam.waking -> LiveGreen.copy(alpha = 0.5f)
+                    Jam.waking -> WarnAmber
                     else -> Faint
                 }
                 Box(Modifier.size(7.dp).drawBehind { drawCircle(dot) })
@@ -691,7 +694,7 @@ private fun Header(accent: Color) {
                 val status = when {
                     p != null && !live -> p.title
                     // (the guard at work said here too: a plain "Live" stood over the warning, round 16)
-                    live && p == JamProblem.Feedback -> listOfNotNull("Held down", Jam.current?.name).joinToString(" · ")
+                    live && p == JamProblem.Feedback -> listOfNotNull("Turned down", Jam.current?.name).joinToString(" · ")
                     live -> listOfNotNull("Live", Jam.current?.name, Jam.latencyMs?.let { "${it.roundToInt()} ms" }).joinToString(" · ")
                     Jam.waking -> "Starting · ${Jam.current?.name ?: ""}"
                     else -> "Ready · ${Jam.current?.name ?: ""}"
@@ -819,7 +822,7 @@ private fun Meter(accent: Color) {
                     val now = System.nanoTime() / 1e9f
                     if (peak >= hold[0] || now - hold[1] > 1.2f) { hold[0] = peak; hold[1] = now }
                     val x = (size.width * hold[0]).coerceAtMost(size.width - 6.dp.toPx())
-                    if (hold[0] > 0.02f && !guarding) drawCircle(if (hold[0] >= hot) WarnAmber else Color.White, 3.dp.toPx(), Offset(x, size.height / 2f))
+                    if (hold[0] > 0.02f && !guarding) drawLine(if (hold[0] >= hot) WarnAmber else Color.White.copy(alpha = 0.85f), Offset(x, -1.dp.toPx()), Offset(x, size.height + 1.dp.toPx()), 2.dp.toPx())
                 }
             )
             Spacer(Modifier.width(8.dp))
@@ -912,7 +915,12 @@ private fun SongNow(chord: SongChord, accent: Color, plate: Boolean) {
             // (and under it the chord to come, once the song goes round in the same few, round 16)
             Column {
                 JamSong.key?.let { k -> Words("Key ${k.name}", 11.sp, ink.copy(alpha = 0.8f), shade = !plate) }
-                JamSong.next?.let { n -> Words("then ${n.name}", 12.sp, ink, shade = !plate) }
+                JamSong.next?.let { n ->
+                    Row {
+                        Words("then ", 12.sp, ink.copy(alpha = 0.6f), shade = !plate)
+                        Words(n.name, 12.sp, ink.copy(alpha = 0.92f), shade = !plate)
+                    }
+                }
             }
         }
         ChordTones(chord, accent, ink)
@@ -973,7 +981,7 @@ private fun TunerLine(accent: Color, plate: Boolean = false) {
         Words("Tuner", 13.sp, ink, shade = !plate)
         Spacer(Modifier.width(10.dp))
         if (n == null) {
-            Words(if (Jam.live) "Play an open string" else "—", 11.sp, ink.copy(alpha = 0.45f), shade = !plate)
+            Words(if (Jam.live) "Play an open string" else "—", 11.sp, ink.copy(alpha = 0.7f), shade = !plate)
             return@Row
         }
         Words("${n.name}${n.octave}", 15.sp, ink, shade = !plate)
@@ -1233,7 +1241,7 @@ private fun Bottom() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (i == 1) {
                         // (said as plainly as its neighbours: a grey "Output ·" read as disabled, round 11)
-                        Words("Output ", 11.sp, if (lit > 0.5f) Ink.copy(alpha = 0.7f) else Soft, shade = false)
+                        Words("Output · ", 12.sp, if (lit > 0.5f) Ink else Color.White, shade = false)
                     }
                     val ink = if (lit > 0.5f) Ink else if (primary) (if (playing) Color.White else Ink) else Color.White
                     // (the button's sign before its word: ■ stops, ▶ plays)
@@ -1244,7 +1252,7 @@ private fun Bottom() {
                         })
                         Spacer(Modifier.width(7.dp))
                     }
-                    Words(label, 12.sp, ink, shade = lit < 0.5f && !primary)
+                    Words(label, 12.sp, if (i == 1) ink.copy(alpha = 0.72f) else ink, shade = lit < 0.5f && !primary)
                 }
             }
         }
@@ -1321,7 +1329,10 @@ private fun ListPage(p: JamPage) {
             Spacer(Modifier.height(10.dp))
             Box(
                 Modifier.fillMaxWidth().height(44.dp)
-                    .drawBehind { drawRoundRect(Color.White.copy(alpha = 0.07f), cornerRadius = CornerRadius(14.dp.toPx())) }
+                    .drawBehind {
+                        drawRoundRect(Color.White.copy(alpha = 0.07f), cornerRadius = CornerRadius(14.dp.toPx()))
+                        drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.dp.toPx()))
+                    }
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart
             ) { TunerLine(accentOf(Jam.guitar)) }
