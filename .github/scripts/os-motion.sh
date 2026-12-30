@@ -2886,6 +2886,18 @@ grep -q "page: back on .*Shuffle" "$OUT/ytm-back.txt" || echo "::warning::Back f
 # (the top songs stand three beside three under the picture, which stays: Down, then Right to the fourth)
 key DPAD_DOWN DPAD_RIGHT; sleep 1.5
 shot ytm-artist-down; ycrash ytm-artist-down
+# (the picture is the door: an album's sleeve pressed travels to where its page keeps it, held part of the
+# way for the shot; looks critic round 73. The top songs are three deep, the albums under them)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 35 > /dev/null 2>&1; sleep 1
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+key DPAD_CENTER
+for i in $(seq 1 16); do yt_log | grep -q "door: held at" && break; sleep 0.4; done
+yt_log | grep "door: " | tail -n 3 > "$OUT/ytm-door.txt" 2>&1 || true
+grep -q "door: held" "$OUT/ytm-door.txt" || echo "::warning::No sleeve travelled from its card to its page ($(tr '\n' ' ' < "$OUT/ytm-door.txt" | cut -c1-160))"
+shot ytm-door; ycrash ytm-door
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 100 > /dev/null 2>&1; sleep 4
+shot ytm-door-in; ycrash ytm-door-in
+key BACK; sleep 2
 adb logcat -d -s NeonYtMusic:I | tail -n 24 > "$OUT/ytm-music.txt" 2>&1 || true
 # (a search gives its songs a shelf of their own, filled from YouTube Music's Songs filter)
 grep -qE "search 'queen':.*Songs ([6-9]|[1-9][0-9])" "$OUT/ytm-music.txt" || echo "::warning::YouTube Music's search for queen gave fewer than 6 songs"

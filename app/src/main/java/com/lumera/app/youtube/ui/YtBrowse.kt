@@ -924,13 +924,15 @@ fun FeedScreen(
     // (the mix has come to lead: on to its Play, and the row folds away behind)
     LaunchedEffect(who?.made, lead?.kind) {
         if (who?.made != true || (lead?.kind != com.lumera.app.youtube.HomeLead.Kind.Mix && lead?.kind != com.lumera.app.youtube.HomeLead.Kind.Session)) return@LaunchedEffect
-        if (feedFocused && focusedKey == "who") {
-            delay(80)
-            list.animateScrollToItem(0)
-            for (n in 1..10) { if (runCatching { first.requestFocus() }.isSuccess) break; delay(40) }
-            delay(260)
-        }
-        com.lumera.app.youtube.YtTastes.over()
+        // (an arrow that takes the list over ends this too: the question went on standing there answered)
+        try {
+            if (feedFocused && focusedKey == "who") {
+                delay(80)
+                list.animateScrollToItem(0)
+                for (n in 1..10) { if (runCatching { first.requestFocus() }.isSuccess) break; delay(40) }
+                delay(260)
+            }
+        } finally { com.lumera.app.youtube.YtTastes.over() }
     }
     val title = model.tab.collectAsState().value.label
     // Neon Tokyo OS: YouTube Music's moods over the music tab (Relax, Workout, Energize...)
