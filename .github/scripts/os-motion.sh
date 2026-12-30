@@ -494,8 +494,12 @@ PY
 adb shell settings put global animator_duration_scale 1
 for n in 1 2; do
   adb logcat -c
-  key DPAD_CENTER; sleep 10
+  # (round 1 also says that the sources closed back onto Play: faf344f1's run opened the story)
+  key DPAD_CENTER
+  for _ in $(seq 1 30); do adb logcat -d -s NeonStart:I | grep -q "done" && break; sleep 1; done
+  sleep 5
   adb exec-out screencap -p > "$OUT/film-from-page-$n.png"
+  adb logcat -d -s NeonStart:I | grep -q "done" || fail "OK on Play did not start the film from its page (round $n)"
   key BACK; sleep 2
   # (Back puts the film's controls away first when they are up)
   screen_has 'content-desc="Pause"' && { key BACK; sleep 2; }
