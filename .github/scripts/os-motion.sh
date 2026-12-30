@@ -1726,6 +1726,23 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist -
 sleep 8
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
 shot watchlist-tickets
+# (the row's first card in December and January: the year, its city's lights coming on, a month, a
+# title in it, then Back)
+if [ "$(adb shell date +%m | tr -dc 0-9)" = 12 ] || [ "$(adb shell date +%m | tr -dc 0-9)" = 01 ]; then
+  adb shell settings put global animator_duration_scale 6; sleep 0.5
+  adb shell input keyevent DPAD_CENTER; slow_caps slow-year 5
+  adb shell settings put global animator_duration_scale 0; sleep 2
+  key DPAD_LEFT DPAD_LEFT; sleep 1.5
+  shot year-month
+  key DPAD_UP DPAD_RIGHT; sleep 1.5
+  shot year-title
+  key DPAD_CENTER; sleep 6
+  shot year-title-page
+  key BACK; sleep 3
+  shot year-back
+  key BACK; sleep 2
+  key DPAD_RIGHT; sleep 1
+fi
 key DPAD_RIGHT DPAD_RIGHT; sleep 1.5
 shot watchlist-ticket-stub
 fi

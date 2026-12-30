@@ -7,9 +7,12 @@ import com.lumera.app.data.model.WatchlistEntity
 import com.lumera.app.data.model.stremio.MetaItem
 import com.lumera.app.data.repository.AddonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -81,6 +84,20 @@ class WatchlistViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Neon Tokyo OS: this profile's year (in January the one just ended), for the card in "Watched
+     * lately" and its page; null with little in it.
+     */
+    val yearSeen: StateFlow<OsYear?> = dao.getRecentHistory(4000)
+        .map { rows -> osYearOf(rows, System.currentTimeMillis()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** The year's page is up. */
+    var yearOpen by androidx.compose.runtime.mutableStateOf(false)
+    /** Where in it a title was opened from, and when: Back from that title's page comes back there. */
+    var yearLeft: Triple<Int, Int, Long>? = null
+
     /** The CI's OS pass ("nt_tickets"): some titles seen on other days, so the row has its tickets. */
     fun seedTickets() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -97,6 +114,17 @@ class WatchlistViewModel @Inject constructor(
                     row("tt0099785", "Home Alone", "tt0099785", "movie", 98, 0.97f, 103),
                     row("tt0816692", "Interstellar", "tt0816692", "movie", 400, 0.55f, 169)
                 ))
+                // (and a year behind them, for "Your 2026")
+                val year = osYearNow(now)
+                val films = listOf("tt1375666" to "Inception", "tt0468569" to "The Dark Knight", "tt0133093" to "The Matrix", "tt0111161" to "The Shawshank Redemption", "tt0110912" to "Pulp Fiction", "tt0137523" to "Fight Club", "tt0109830" to "Forrest Gump", "tt0245429" to "Spirited Away", "tt0482571" to "The Prestige", "tt0172495" to "Gladiator", "tt0407887" to "The Departed", "tt0076759" to "Star Wars", "tt0088763" to "Back to the Future", "tt0103064" to "Terminator 2")
+                val shows = listOf("tt11198330" to "House of the Dragon", "tt2788316" to "Shōgun", "tt14452776" to "The Bear")
+                fun day(month: Int, day: Int, hour: Int, min: Int) = java.time.ZonedDateTime.of(year, month, day, hour, min, 0, 0, java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                dao.upsertHistoryItems(films.mapIndexed { i, (tt, name) ->
+                    row(tt, name, tt, "movie", 0, 1f, 118 + i * 3).copy(lastWatched = day(1 + (i * 5) % 11, 3 + i, 22, 10 + i))
+                } + listOf(1 to 4, 2 to 9, 3 to 13, 4 to 6, 6 to 3, 7 to 2, 9 to 11, 10 to 21, 11 to 16).flatMapIndexed { s, (month, count) ->
+                    val (tt, name) = shows[s % shows.size]
+                    List(count) { e -> row("$tt:${1 + s / 3}:${e + 1}", name, tt, "series", 0, 1f, 48).copy(lastWatched = day(month, 1 + e, if (e == 7) 2 else 21, 41)) }
+                })
             }
         }
     }

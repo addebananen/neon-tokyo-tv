@@ -506,7 +506,27 @@ fun WatchlistScreen(
                 }
 
                 if (showWatched) {
+                    val year by viewModel.yearSeen.collectAsState()
+                    // (back from a title opened out of the year: the year again, where it was left)
+                    LaunchedEffect(Unit) {
+                        val left = viewModel.yearLeft ?: return@LaunchedEffect
+                        if (System.currentTimeMillis() - left.third < 15 * 60_000L) viewModel.yearOpen = true else viewModel.yearLeft = null
+                    }
+                    year?.takeIf { viewModel.yearOpen }?.let { y ->
+                        OsYearPage(
+                            y, currentProfile?.name.orEmpty(),
+                            at = remember { viewModel.yearLeft?.let { it.first to it.second } },
+                            onOpen = { item, month, title ->
+                                viewModel.yearLeft = Triple(month, title, System.currentTimeMillis())
+                                viewModel.yearOpen = false
+                                onMovieClick(item)
+                            },
+                            onClose = { viewModel.yearLeft = null; viewModel.yearOpen = false }
+                        )
+                    }
                     OsWatchedRow(
+                        year = year,
+                        onYear = { viewModel.yearLeft = null; viewModel.yearOpen = true },
                         list = watchedLately,
                         admit = currentProfile?.name.orEmpty(),
                         startPadding = startPadding,
@@ -601,6 +621,9 @@ private fun OsWatchedRow(
     list: List<OsWatched>,
     /** The profile the tickets are made out to. */
     admit: String,
+    /** The year they add up to, a card in the row: first in December and January, else last. */
+    year: OsYear?,
+    onYear: () -> Unit,
     startPadding: androidx.compose.ui.unit.Dp,
     drawerRequester: FocusRequester,
     entryRequester: FocusRequester?,
@@ -614,6 +637,7 @@ private fun OsWatchedRow(
     holdsOff: Boolean = false
 ) {
     val now = remember { System.currentTimeMillis() }
+    val yearFirst = year != null && remember { osYearLeads(now) }
     var focusedAt by remember { mutableStateOf(-1) }
     // (after a title is forgotten the focus goes to the one that takes its place)
     var refocus by remember { mutableStateOf<Int?>(null) }
@@ -662,6 +686,14 @@ private fun OsWatchedRow(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = startPadding, end = 160.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
+            if (year != null && yearFirst) item(key = "year") {
+                OsYearCard(
+                    year, onYear,
+                    Modifier
+                        .then(if (entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
+                        .focusProperties { left = drawerRequester }
+                )
+            }
             itemsIndexed(list, key = { _, w -> w.item.id }) { i, w ->
                 OsTicket(
                     w,
@@ -671,8 +703,8 @@ private fun OsWatchedRow(
                     modifier = Modifier
                             .graphicsLayer { alpha = if (going?.item?.id == w.item.id) 0.35f else 1f }
                             .focusRequester(requesters[i])
-                            .then(if (i == 0 && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
-                            .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
+                            .then(if (i == 0 && !yearFirst && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
+                            .then(if (i == 0 && !yearFirst) Modifier.focusProperties { left = drawerRequester } else Modifier)
                             .onFocusChanged { f -> if (f.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 }
                             .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster) }
                             .onPreviewKeyEvent { e ->
@@ -708,6 +740,7 @@ private fun OsWatchedRow(
                             }
                 )
             }
+            if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, onYear) }
         }
     }
 }
