@@ -219,7 +219,10 @@ fun NavDrawer(
                                         onClose()
                                         true
                                     } else {
-                                        false
+                                        // (nothing lies left of the menu: handed on, Android looked for
+                                        // something itself and put the focus on Search's last filter,
+                                        // below the screen's edge. The OS plays its edge sound by it)
+                                        it.key == Key.DirectionLeft && !com.lumera.app.os.NeonOs.active
                                     }
                                 } else {
                                     false
@@ -247,7 +250,7 @@ fun NavDrawer(
                                             onClose()
                                             true
                                         } else {
-                                            false
+                                            it.key == Key.DirectionLeft && !com.lumera.app.os.NeonOs.active
                                         }
                                     } else {
                                         false

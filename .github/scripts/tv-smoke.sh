@@ -444,8 +444,12 @@ menu_go() {
         key BACK
         sleep 2
         # (from Search's first poster there are six keys on the way to the menu)
-        key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
-        sleep 1
+        # (one at a time, each with where it took the focus, for the log)
+        local n
+        for n in 1 2 3 4 5 6 7 8; do
+          key DPAD_LEFT
+          ui_dump /sdcard/ui.xml >/dev/null 2>&1; echo "  left $n: $(where_focus)"
+        done
         continue
       fi
       echo "menu_go $1: given up, focus $(where_focus)"
