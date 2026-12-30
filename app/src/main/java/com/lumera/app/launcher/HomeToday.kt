@@ -101,6 +101,7 @@ import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import com.lumera.app.launcher.glass.DeepBlueTide
 import com.lumera.app.MainActivity
+import com.lumera.app.os.osPress
 import com.lumera.app.livetv.LiveTv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -125,19 +126,31 @@ enum class TodayCard(val title: String) {
 }
 
 /**
- * Which Today cards each home profile shows. All of them are on until a profile turns one off:
- * a card with nothing to say (no lights at home, say) keeps out of the row by itself.
+ * Which Today cards each home profile shows. In the Google TV app all of them are on until a
+ * profile turns one off; on the SK3 the weather and the hockey wait until a profile adds them
+ * (Adrian, 2026-12-25: not there from the start, but there to add). A card with nothing to say
+ * (no lights at home, say) keeps out of the row by itself, and with none the row is gone.
  */
 object HomeToday {
     private const val PREFS = "neon_home_today"
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
+    /** What a profile shows before it has chosen. */
+    internal fun defaults(box: Boolean = com.lumera.app.os.NeonOs.box): Set<TodayCard> =
+        if (box) TodayCard.entries.toSet() - setOf(TodayCard.Weather, TodayCard.Hockey) else TodayCard.entries.toSet()
+
     fun cards(context: Context, profileId: String): Set<TodayCard> = runCatching {
-        val text = context.prefsOf(PREFS).getString(profileId, null) ?: return TodayCard.entries.toSet()
+        val text = context.prefsOf(PREFS).getString(profileId, null) ?: return defaults()
         val off = JSONArray(text).let { a -> (0 until a.length()).mapNotNull { i -> runCatching { TodayCard.valueOf(a.getString(i)) }.getOrNull() } }
         TodayCard.entries.toSet() - off.toSet()
-    }.getOrDefault(TodayCard.entries.toSet())
+    }.getOrDefault(defaults())
+
+    /** Back to what a new profile shows ([defaults]). */
+    fun reset(context: Context, profileId: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(profileId).apply()
+        _version.update { it + 1 }
+    }
 
     fun set(context: Context, profileId: String, cards: Set<TodayCard>) {
         val off = TodayCard.entries.filter { it !in cards }.map { it.name }
@@ -258,7 +271,7 @@ private fun rememberForecast(on: Boolean): Forecast? {
                 got?.let { forecast = it }
                 // Neon Tokyo OS: a fetch that failed (the box just woke and its Wi-Fi is not up yet)
                 // is tried again soon, a little later each time, not half an hour on
-                val fresh = got != null && System.currentTimeMillis() - got.now.at < HomeWeather.FRESH_MS
+                val fresh = got != null && HomeWeather.fresh(got)
                 if (com.lumera.app.os.NeonOs.active && !fresh) {
                     delay(retry)
                     retry = (retry * 2).coerceAtMost(HomeWeather.FRESH_MS)
@@ -283,6 +296,7 @@ private fun rememberHockey(on: Boolean): HockeyState? {
     LaunchedEffect(on, lifecycle, version) {
         if (!on) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var retry = 15_000L
             while (true) {
                 val team = HomeHockey.team(context)
                 val games = HomeHockey.games(context)
@@ -295,7 +309,15 @@ private fun rememberHockey(on: Boolean): HockeyState? {
                 val now = System.currentTimeMillis()
                 val hot = games?.any { it.live(now) || (it.coming && it.start - now in 0..15 * 60_000L) } == true
                 // Each minute while a game is on for a fresh score, else now and then
-                delay(if (hot) HomeHockey.LIVE_FRESH_MS else 15 * 60_000L)
+                // (Neon Tokyo OS: a fetch that failed is tried again soon, as the forecast's is: at
+                // boot Home is up before the network)
+                if (com.lumera.app.os.NeonOs.active && !hot && HomeHockey.stale(context)) {
+                    delay(retry)
+                    retry = (retry * 2).coerceAtMost(15 * 60_000L)
+                } else {
+                    retry = 15_000L
+                    delay(if (hot) HomeHockey.LIVE_FRESH_MS else 15 * 60_000L)
+                }
             }
         }
     }
@@ -344,6 +366,9 @@ private fun rememberLights(on: Boolean, bump: Int): LightsState {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val lookedLately = os && TodayCache.noBridgeAt > 0L && now - TodayCache.noBridgeAt < 60 * 60_000L
                 var found = TodayCache.bridge
+                // (with no network yet there is nothing to look on: a box that came up before its
+                // router looked in vain and offered no bridge for the hour after)
+                while (os && found == null && !lookedLately && !com.lumera.app.data.Online.connected(context)) delay(10_000L)
                 if (found == null && !lookedLately) {
                     found = HomeLights.findHueBridge(context)
                     if (found != null) TodayCache.bridge = found
@@ -373,6 +398,8 @@ internal object TodayCache {
     /** Whether the TV lets Neon Tokyo see what plays, and whether Spotify is on it, as last asked. */
     @Volatile var listening: Boolean? = null
     @Volatile var spotify: Boolean? = null
+    /** Neon Tokyo OS: the cards the row last showed, so one just added waits for its answer in its place. */
+    @Volatile var seenCards: Set<TodayCard>? = null
     /** Neon Tokyo OS: the row has waited for its cards once since Home started. */
     @Volatile var settled = false
 }
@@ -447,6 +474,12 @@ internal fun TodayRow(
     val switched = remember { mutableStateOf(mapOf<String, HomeLight>()) }
     LaunchedEffect(lights) { switched.value = emptyMap() }
     val scope = rememberCoroutineScope()
+    val lamps = if (!com.lumera.app.os.NeonOs.active || demo) null else remember(scope) {
+        LampsAtOnce(scope, context) { light ->
+            android.widget.Toast.makeText(context, "${light.name} didn't answer", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    if (lamps != null) LaunchedEffect(lights) { lamps.told(lights.lights) }
     // Both are questions to the system, asked off the main thread: the row comes on as Home's tab
     // slides in, and the answers from the last visit stand in until the new ones come
     // The very first time they are asked here, at once (about a millisecond), so the music card
@@ -468,9 +501,15 @@ internal fun TodayRow(
     // Neon Tokyo OS: for the first few seconds a card still on its way keeps its place as a faint
     // pane, so the row never reflows from one card to two to three as the answers come in
     var waiting by remember { mutableStateOf(os && !TodayCache.settled) }
-    LaunchedEffect(Unit) {
-        if (!waiting) return@LaunchedEffect
-        delay(4_000)
+    // (and again for a card just added in Settings, or by the CI: h7 saw the row lay itself out
+    // three times as the weather, the game and the sky came one by one after the start's wait)
+    LaunchedEffect(cards) {
+        val seen = TodayCache.seenCards ?: cards
+        val added = cards.any { it !in seen }
+        TodayCache.seenCards = cards
+        if (!waiting && !(os && added)) return@LaunchedEffect
+        waiting = true
+        delay(if (added) 8_000 else 4_000)
         waiting = false
         TodayCache.settled = true
     }
@@ -585,12 +624,18 @@ internal fun TodayRow(
                 }
                 lights.lights.forEach { base ->
                     key(base.key) {
-                        val light = switched.value[base.key] ?: base
+                        val light = lamps?.shown(base) ?: switched.value[base.key] ?: base
                         val color = lightColor(light)
                         NeonTile(
                             width = 140.dp, height = TodayHeight, shape = shape, color = color,
                             onClick = {
                                 if (!light.reachable) return@NeonTile
+                                // (turned round from what it shows now, a second press in the same frame too)
+                                if (lamps != null) {
+                                    val now = lamps.shown(base)
+                                    lamps.ask(base, now.copy(on = !now.on), on = !now.on)
+                                    return@NeonTile
+                                }
                                 val next = light.copy(on = !light.on)
                                 switched.value = switched.value + (light.key to next)
                                 if (!demo) scope.launch { HomeLights.set(context, light, on = next.on) }
@@ -612,8 +657,12 @@ internal fun TodayRow(
         TodayPanel.Music -> MusicPanel(player, track, onDismiss = { panel = null })
         TodayPanel.Listen -> ListenPanel(onDismiss = { panel = null })
         is TodayPanel.Light -> {
-            val light = switched.value[open.key] ?: TodayCache.allLights.firstOrNull { it.key == open.key } ?: lights.lights.firstOrNull { it.key == open.key }
-            if (light != null) LightPanel(light, demo, onChange = { next -> switched.value = switched.value + (next.key to next) }, onDismiss = { panel = null })
+            val light = lamps?.shown(open.key) ?: switched.value[open.key] ?: TodayCache.allLights.firstOrNull { it.key == open.key } ?: lights.lights.firstOrNull { it.key == open.key }
+            if (light != null) LightPanel(
+                light, demo, onChange = { next -> switched.value = switched.value + (next.key to next) },
+                ask = lamps?.let { l -> { next: HomeLight, on: Boolean?, brightness: Float?, tone: LightTone? -> l.ask(light, next, on, brightness, tone) } },
+                onDismiss = { panel = null }
+            )
         }
         is TodayPanel.HuePair -> HuePairPanel(open.ip, onDone = { panel = null; lightsBump++ })
         TodayPanel.Sky -> sky?.let { SkyPanel(it, onDismiss = { panel = null }) }
@@ -1137,7 +1186,7 @@ private fun warmCrests(context: Context, games: List<HockeyGame>) {
     val loader = coil.Coil.imageLoader(context.applicationContext)
     games.asSequence().flatMap { sequenceOf(it.home.icon, it.away.icon) }.filterNotNull().distinct()
         .filter { warmedCrests.add(it) }
-        .forEach { url -> loader.enqueue(ImageRequest.Builder(context).data(url).decoderFactory(SvgDecoder.Factory()).size(96).build()) }
+        .forEach { url -> loader.enqueue(ImageRequest.Builder(context).data(url).decoderFactory(SvgDecoder.Factory()).size(HomeHockey.crestPx(context)).build()) }
 }
 
 /** The team's own colour, for its mark while no crest is there. */
@@ -1186,14 +1235,27 @@ private fun TeamMark(team: HockeyTeam, modifier: Modifier, alpha: Float = 1f) {
 private fun TeamBadge(team: HockeyTeam, modifier: Modifier) {
     val context = LocalContext.current
     var failed by remember(team.icon) { mutableStateOf(team.icon == null) }
+    // (Neon Tokyo OS: a crest that failed is asked for again, after 3, 10 and 30 s: h10 found
+    // Luleå's letters standing for good after one dropped connection, its crest cached minutes later)
+    var tries by remember(team.icon) { mutableStateOf(0) }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(failed, tries) {
+        if (failed && team.icon != null && tries < 3) {
+            kotlinx.coroutines.delay(longArrayOf(3_000L, 10_000L, 30_000L)[tries])
+            tries += 1
+            failed = false
+        }
+    }
     // OS: the team's letters in a ring hold the crest's place until the crest has come, so a
     // slow crest never leaves a hole in the list (critic 2026-12-17)
     var shown by remember(team.icon) { mutableStateOf(false) }
     // (Neon Tokyo OS: a faint disc of light behind every crest, so a dark one (Luleå's) still
     // reads on the dark glass: critic h1)
+    // (h9: the dark crests still sank into the glass: once a crest has come it stands on a plate
+    // of light, as a club's badge is printed on white; the letters before it keep the faint disc)
+    val plate by animateFloatAsState(if (shown) 1f else 0f, tween(320), label = "crestPlate")
     Box(
         modifier.then(if (com.lumera.app.os.NeonOs.active) Modifier.drawBehind {
-            drawCircle(Color.White.copy(alpha = 0.12f), radius = size.minDimension / 2f + 3.dp.toPx())
+            drawCircle(Color.White.copy(alpha = 0.12f + 0.76f * plate), radius = size.minDimension / 2f + 3.dp.toPx() + 1.dp.toPx() * plate)
         } else Modifier),
         contentAlignment = Alignment.Center
     ) {
@@ -1266,7 +1328,7 @@ private fun HockeyPanel(games: List<HockeyGame>, team: String, onDismiss: () -> 
             val live = current?.mode == HockeyNow.Mode.Live
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PanelNote(
-                    (if (live) "ON NOW  ·  " else "NEXT  ·  ") + game.home.short + " – " + game.away.short + "  ·  " +
+                    (if (live) "ON NOW  ·  " else "NEXT  ·  ") + game.home.short + (if (com.lumera.app.os.NeonOs.active) " vs " else " – ") + game.away.short + "  ·  " +
                         listOfNotNull(if (live) null else HomeHockey.whenText(game.start, now), game.venue).joinToString("  ·  "),
                     look
                 )
@@ -1610,7 +1672,12 @@ private fun BoxScope.HueFoundCard(color: Color, focused: Boolean) {
 }
 
 @Composable
-private fun LightPanel(light: HomeLight, demo: Boolean, onChange: (HomeLight) -> Unit, onDismiss: () -> Unit) {
+private fun LightPanel(
+    light: HomeLight, demo: Boolean, onChange: (HomeLight) -> Unit,
+    /** Neon Tokyo OS: shown at once, and the hub told behind it ([LampsAtOnce]). */
+    ask: ((next: HomeLight, on: Boolean?, brightness: Float?, tone: LightTone?) -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val scope = rememberCoroutineScope()
@@ -1619,9 +1686,12 @@ private fun LightPanel(light: HomeLight, demo: Boolean, onChange: (HomeLight) ->
     var sliderFocused by remember { mutableStateOf(false) }
     fun change(next: HomeLight, on: Boolean? = null, brightness: Float? = null, tone: LightTone? = null) {
         current = next
+        if (ask != null) return ask(next, on, brightness, tone)
         onChange(next)
         if (!demo) scope.launch { HomeLights.set(context, light, on, brightness, tone) }
     }
+    // (the hub didn't take it, or it was changed elsewhere)
+    if (ask != null) LaunchedEffect(light) { current = light }
     val color = lightColor(current)
     TodayDialog(onDismiss, width = 620.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1701,6 +1771,7 @@ private fun ToneDot(tone: LightTone, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
+                .osPress()
                 .size(30.dp)
                 .graphicsLayer { scaleX = grow; scaleY = grow }
                 .onFocusChanged { focused = it.isFocused }
@@ -1799,6 +1870,14 @@ private fun TodayDialog(onDismiss: () -> Unit, width: Dp = 760.dp, gap: Dp = 16.
                         // round it (round 28: the window took the top half, and the hockey panel
                         // cut through Home's date)
                         window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                        // (and no status bar over it: a dialog is a window of its own, and a box
+                        // build that has one showed its clock and icons over the panel's night, as
+                        // Home itself never does: run 551's sky panel)
+                        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+                        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                        }
                     }
                     onDispose { }
                 }

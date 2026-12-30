@@ -239,15 +239,18 @@ object NeonEq {
     private fun outputChanged() {
         val c = context ?: return
         val now = readOutput(c)
-        if (now == output) return
+        if (now == output) {
+            // (the panel opens: an effect the audio service has dropped since is made again)
+            if (!current.flat) applyAll()
+            return
+        }
         output = now
         current = EqRules.preset(saved(c, now))
         Log.i(TAG, "Sound now on ${now.title}: ${current.title}")
         // The whole-mix effect was made for the last output's channels: made again for this one's
-        if (global == true) {
-            detach(0)
-            global = null
-        }
+        // (and asked for again where the last output refused it: once was for good before)
+        detach(0)
+        global = null
         applyAll()
         onChange?.invoke()
     }
@@ -259,7 +262,15 @@ object NeonEq {
         }
         if (!effects.containsKey(0) && global != false) attach(0)
         if (global != true) players.forEach { if (!effects.containsKey(it)) attach(it) }
-        effects.forEach { (_, e) -> shape(e, current) }
+        effects.entries.toList().forEach { (session, e) ->
+            // (dead since the audio service started again: made anew, once: the speed critic, round 15)
+            if (effects[session] === e && !shape(e, current)) {
+                detach(session)
+                if (session == 0) global = null
+                attach(session)
+            }
+        }
+        if (global == false) players.forEach { if (!effects.containsKey(it)) attach(it) }
     }
 
     /** A player said it is playing: shaped on its own only when the whole mix isn't, never both (that would double every boost). */
@@ -306,11 +317,12 @@ object NeonEq {
             .getOrNull()
     }
 
-    private fun shape(e: AudioEffect, p: EqPreset) {
+    /** Whether [e] took [p]. */
+    private fun shape(e: AudioEffect, p: EqPreset): Boolean =
         runCatching {
             if (p.flat) {
                 e.enabled = false
-                return
+                return true
             }
             when (e) {
                 is DynamicsProcessing -> {
@@ -337,8 +349,7 @@ object NeonEq {
                 }
             }
             e.enabled = true
-        }.onFailure { Log.w(TAG, "Could not shape the sound: ${it.message}") }
-    }
+        }.onFailure { Log.w(TAG, "Could not shape the sound: ${it.message}") }.isSuccess
 
     /** True when some sound is shaped now: the whole mix, or at least one player. */
     fun working(): Boolean = effects.values.any { runCatching { it.enabled }.getOrDefault(false) }

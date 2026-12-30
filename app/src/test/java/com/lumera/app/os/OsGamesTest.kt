@@ -61,4 +61,15 @@ class OsGamesTest {
         val half = OsGames.mixLight(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0.5f)
         assertEquals(0xFF7F7F7F.toInt(), half)
     }
+
+    @Test
+    fun aWeekOfPlayTurnsOnMondayAndNotAtNewYear() {
+        val zone = java.time.ZoneId.of("Europe/Stockholm")
+        fun week(day: String, hour: Int = 12) = OsGames.weekOf(java.time.LocalDate.parse(day).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(), zone)
+        // Thursday 31 December 2026 and Friday 1 January 2027 are one week
+        assertEquals(week("2026-12-28", 0), week("2026-12-31"))
+        assertEquals(week("2026-12-31"), week("2027-01-01"))
+        assertEquals(week("2027-01-01"), week("2027-01-03", 23))
+        assertEquals(week("2027-01-03") + 1, week("2027-01-04", 0))
+    }
 }

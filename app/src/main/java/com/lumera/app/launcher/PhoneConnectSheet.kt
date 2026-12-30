@@ -165,7 +165,7 @@ internal fun PhoneConnectSheet(onClose: () -> Unit, onWatch: () -> Unit = {}) {
                             }
                             Spacer(Modifier.width(20.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                ConnectStep(1, "Scan the code with your camera", done = joined)
+                                ConnectStep(1, "Scan the code with\u00A0your\u00A0camera", done = joined)
                                 ConnectStep(2, "On an iPhone: Share\u00A0› Add\u00A0to\u00A0Home\u00A0Screen")
                                 ConnectStep(3, "Swipe, tap, type or talk")
                             }

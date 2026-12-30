@@ -1,0 +1,32 @@
+package com.lumera.app.os
+
+/**
+ * Neon Tokyo OS: the app-wide objects that hold Compose state and are written by workers (a match
+ * read in, a recording, a notice, a cover), made on the main thread as the process starts, before
+ * anything is drawn. One of them first touched by a worker while a screen was being composed ended
+ * the process Home lives in: "Reading a state that was created after the snapshot was taken" (the
+ * Games tab, CI run 52708183155). A new object of the kind belongs in this list.
+ */
+internal object OsStates {
+    /** How many there are (counted, so none is dropped as unused). */
+    fun make(): Int {
+        val all = listOf<Any>(
+            // Home, its Today row and what it says
+            com.lumera.app.launcher.HomeToday, com.lumera.app.launcher.TodayExtra, com.lumera.app.launcher.HomeExtraApps,
+            com.lumera.app.launcher.OsMyLooks, com.lumera.app.launcher.QuietClock, com.lumera.app.launcher.PictureStill,
+            com.lumera.app.launcher.HomeGamesHook, com.lumera.app.launcher.AppLeave, com.lumera.app.overlay.OsBanners,
+            OsNotices, OsAppLooks, OsAccess, OsRest,
+            // the film app and live TV
+            com.lumera.app.livetv.OsLiveScore, com.lumera.app.livetv.OsTeams, com.lumera.app.livetv.LiveRecordings,
+            com.lumera.app.livetv.LiveReminders, OsComingSoon, com.lumera.app.ui.home.OsHomeSeasons,
+            com.lumera.app.ui.details.OsSpoilers, com.lumera.app.remote_input.phone.RemoteSearch,
+            // YouTube
+            com.lumera.app.youtube.YtChannelNews, com.lumera.app.youtube.ui.YtPicture, com.lumera.app.youtube.ui.YtAmbient,
+            // the Control Center
+            com.lumera.app.control.CcExtra, com.lumera.app.control.CcLayout,
+        )
+        if (!NeonOs.box) return all.size
+        OsGames.states()
+        return all.size + listOf<Any>(com.lumera.app.jam.JamSong, com.lumera.app.launcher.glass.DeepBlueTide).size
+    }
+}

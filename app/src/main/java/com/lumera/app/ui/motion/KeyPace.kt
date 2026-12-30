@@ -19,16 +19,21 @@ object KeyPace {
     private const val UPDOWN_MS = 120L
     private const val HELD_GRACE_MS = 220L
 
-    /** True while a screen wants every repeat (the film player's scrubbing). */
+    /**
+     * How many screens want every repeat (a player's scrubbing). Counted: the film app and YouTube
+     * are one process, and one player going took it from the other, which then scrubbed in jerks.
+     */
     @Volatile
-    var free = false
+    internal var freeFor = 0
+    private val free get() = freeFor > 0
 
     private var lastAt = 0L
     @Volatile
     private var heldUntil = 0L
 
     /** True when this key press should be dropped to keep the pace. Call from dispatchKeyEvent. */
-    fun drop(event: KeyEvent): Boolean {
+    fun drop(event: KeyEvent, on: android.view.View? = null): Boolean {
+        com.lumera.app.os.OsAnswer.key(event, on)
         if (event.action != KeyEvent.ACTION_DOWN) return false
         NeonMotion.noteKey(event)
         val code = event.keyCode
@@ -63,12 +68,24 @@ object Glide {
     fun stiffness(): Float = if (KeyPace.held()) HELD else PRESS
 }
 
-/** Lets every key repeat through while this is on screen (the players' scrubbing counts on them). */
+/**
+ * Lets every key repeat through while this is on screen (the players' scrubbing counts on them).
+ * Neon Tokyo OS: only while it is the screen in front. A film or a video left with Home stays
+ * composed behind it for as long as the app lives, and Home, one process with it, lost its pace
+ * for held keys until then (the speed critic, round 24).
+ */
 @androidx.compose.runtime.Composable
 fun FreeKeys() {
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        KeyPace.free = true
-        onDispose { KeyPace.free = false }
+    if (com.lumera.app.os.NeonOs.active) androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        KeyPace.freeFor++
+        android.util.Log.i("NeonKeys", "held arrows: every repeat (${KeyPace.freeFor})")
+        onPauseOrDispose {
+            KeyPace.freeFor--
+            android.util.Log.i("NeonKeys", if (KeyPace.freeFor > 0) "held arrows: every repeat (${KeyPace.freeFor})" else "held arrows: paced")
+        }
+    } else androidx.compose.runtime.DisposableEffect(Unit) {
+        KeyPace.freeFor++
+        onDispose { KeyPace.freeFor-- }
     }
 }
 

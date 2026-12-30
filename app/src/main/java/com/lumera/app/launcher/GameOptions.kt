@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -88,7 +90,7 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     val context = LocalContext.current
     val cover = rememberClassicArt(game)
     val face: @Composable (Modifier) -> Unit = { m ->
-        CoverFace(game.console.color, null, cartridgeTag(game.console), Glyph.Gamepad, game.name, lit = 0f, modifier = m)
+        CoverFace(game.console.color, null, cartridgeTag(game.console), consoleGlyph(game.console), game.name, lit = 0f, modifier = m)
     }
     val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
     OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line) { _, changed ->
@@ -148,14 +150,23 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
     }
     return listOfNotNull(
         OsSetRow("classic:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
-            note = "Starts it in ${if (dolphin) "Dolphin" else "RetroArch"}, set for your controller") { onPlay() },
+            note = if (dolphin) "Starts it in Dolphin, set for your controller" else "Picks up where you left it, set for your controller") { onPlay() },
+        // (the game over from its title, and its save slots cleared: a save manager's two jobs,
+        // each asked once as Remove is; function critic 13)
+        if (dolphin) null else askedRow(
+            "classic:fresh", game.path, "Start from the beginning", "Start over? Press again", Glyph.Restart,
+            "Where you left it goes; its save slots and the game's own save stay", changed
+        ) {
+            com.lumera.app.os.RetroLibrary.playFromStart(context, game)
+            done()
+        },
         favouriteRow(context, "classic:${game.path}", changed),
         OsSetRow("classic:engine", "Plays in", engine, kind = RowKind.Info, glyph = Glyph.Arcade,
             note = if (dolphin) "Dolphin plays GameCube and Wii games best on this box" else "RetroArch's ${game.console.name} engine, chosen by itself"),
         // (Dolphin keeps no moment of its own as a game is left: only the game's own saves, on its
-        // memory card or the Wii's memory; function critic 3)
-        OsSetRow("classic:resume", if (dolphin) "Saves" else "Picks up where you left it", if (dolphin) "The game's own" else "On", kind = RowKind.Info, glyph = Glyph.Replay,
-            note = if (dolphin) "Save in the game as you would on the console; Dolphin keeps them" else "Saved as you quit and loaded as it starts"),
+        // memory card or the Wii's memory; function critic 3. RetroArch's: Play's own line says it)
+        if (!dolphin) null else OsSetRow("classic:resume", "Saves", "The game's own", kind = RowKind.Info, glyph = Glyph.Replay,
+            note = "Save in the game as you would on the console; Dolphin keeps them"),
         // (how the game is drawn: its own pixels, an old TV's lines, a handheld's grid; OK steps
         // through them, from the next start; function critic 7's flagship ask. The 2D consoles
         // only: a 3D one's picture six times over (an N64's 640x480 at 3840x2880) is more than the
@@ -172,26 +183,60 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         if (dolphin) null else run {
             val getting = com.lumera.app.os.RetroCores.getting?.takeIf { it.console == game.console.short }
             val said = playerSaid?.takeIf { it.first == game.path }?.second
-            OsSetRow("classic:player", "Get its player again", getting?.let { "${(it.fraction * 100).toInt()}%" } ?: said, kind = RowKind.Act, glyph = Glyph.Download,
-                note = "Fetches RetroArch's ${game.console.name} player again from libretro, should the game stop starting") {
+            OsSetRow("classic:player", "Get its newest player", getting?.let { "${(it.fraction * 100).toInt()}%" } ?: said, kind = RowKind.Act, glyph = Glyph.Download,
+                note = "Fetches the newest ${game.console.name} player from libretro, should the game stop starting. The one it has now is kept") {
                 if (getting == null) {
                     val app = context.applicationContext
                     Thread {
                         val ok = runCatching { com.lumera.app.os.RetroLibrary.playerAgain(app, game) }.getOrDefault(false)
-                        playerSaid = game.path to (if (ok) "Fetched again" else "Couldn't fetch it")
+                        playerSaid = game.path to (if (ok) "Fetched" else "Couldn't fetch it")
                         android.os.Handler(android.os.Looper.getMainLooper()).post { changed() }
                     }.start()
                     changed()
                 }
             }
         },
+        // (the newest is a nightly build: one that broke a console had no way back; function critic 13)
+        if (dolphin || !com.lumera.app.os.RetroLibrary.hasPlayerBefore(context, game)) null else OsSetRow(
+            "classic:player-before", "Go back to the previous player", backSaid?.takeIf { it.first == game.path }?.second, kind = RowKind.Act, glyph = Glyph.Replay,
+            note = "Should the newest ${game.console.name} player be worse: the two change places, and OK here changes them back"
+        ) {
+            val app = context.applicationContext
+            Thread {
+                val ok = runCatching { com.lumera.app.os.RetroLibrary.playerBefore(app, game) }.getOrDefault(false)
+                backSaid = game.path to (if (ok) "Changed" else "Couldn't change it")
+                android.os.Handler(android.os.Looper.getMainLooper()).post { changed() }
+            }.start()
+        },
         OsSetRow("classic:cover", "Find its cover again", null, kind = RowKind.Act, glyph = Glyph.Picture,
             note = "Looks it up again in libretro's lists, by its name and its own bytes") {
             Thread { com.lumera.app.os.RetroLibrary.findArtAgain(context.applicationContext, game) }.start()
             changed()
         },
+        if (dolphin) null else askedRow(
+            "classic:forget", game.path, "Delete its save slots", "Delete them? Press again", Glyph.Bin,
+            "The four slots and where you left it. The game's own save stays, and this can't be undone", changed,
+            value = forgetSaid?.takeIf { it.first == game.path }?.second
+        ) {
+            val app = context.applicationContext
+            Thread {
+                val ok = runCatching { com.lumera.app.os.RetroSaves.forget(app, game, com.lumera.app.os.RetroSaveFiles.ALL_SLOTS, stop = true) }.getOrDefault(false)
+                forgetSaid = game.path to (if (ok) "Deleted" else "Couldn't delete them")
+                android.os.Handler(android.os.Looper.getMainLooper()).post { changed() }
+            }.start()
+        },
         remove
     )
+}
+
+/** A row that asks once: OK turns [words] to [ask], a second OK within [REMOVE_ASK_MS] does it. */
+private fun askedRow(key: String, path: String, words: String, ask: String, glyph: Glyph, note: String, changed: () -> Unit, value: String? = null, act: () -> Unit): OsSetRow {
+    val id = "$key|$path"
+    val asking = rowAsked?.let { (k, at) -> k == id && System.currentTimeMillis() - at < REMOVE_ASK_MS } == true
+    return OsSetRow(key, if (asking) ask else words, if (asking) null else value, kind = RowKind.Act, glyph = glyph, note = note) {
+        if (!asking) { rowAsked = id to System.currentTimeMillis(); changed() }
+        else { rowAsked = null; changed(); act() }
+    }
 }
 
 /**
@@ -202,7 +247,8 @@ private fun favouriteRow(context: Context, key: String, changed: () -> Unit): Os
     val on = OsGames.isFavourite(context, key)
     return OsSetRow(
         "fav:$key", "Favourite", if (on) "On" else "Off", kind = RowKind.Toggle, on = on, glyph = Glyph.Star,
-        note = if (on) "In All your games under Favourites, after Continue playing" else "Puts it under Favourites in All your games, after Continue playing"
+        // (visual critic 6: "puts it under Favourites" was untrue below FAVOURITES_ROW_MIN, where a star is all it gets)
+        note = if (on) "Starred in All your games. From $FAVOURITES_ROW_MIN favourites they get their own row" else "Adds a star to its cover. From $FAVOURITES_ROW_MIN favourites they get their own row"
     ) {
         OsGames.setFavourite(context, key, !on)
         changed()
@@ -211,6 +257,11 @@ private fun favouriteRow(context: Context, key: String, changed: () -> Unit): Os
 
 /** The classic game asked about removing and when (a second OK within [REMOVE_ASK_MS] removes it). */
 @Volatile private var removeAsked: Pair<String, Long>? = null
+/** The row of a classic game's options asked about, by its key and the game's path, and when. */
+@Volatile private var rowAsked: Pair<String, Long>? = null
+/** What going back to the player before, and deleting its saves, came to, by the game's path. */
+@Volatile private var backSaid: Pair<String, String>? = null
+@Volatile private var forgetSaid: Pair<String, String>? = null
 /** What fetching a game's player again came to, by the game's path. */
 @Volatile private var playerSaid: Pair<String, String>? = null
 private const val REMOVE_ASK_MS = 6_000L
@@ -302,7 +353,9 @@ private fun OptionsSheet(
                     val rows = rowsOf(tick) { tick++ }
                     val first = remember { FocusRequester() }
                     FocusOnceShown(first) { rows.any { it.key == focusedKey } }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // (moves with the focus: a sent game's eight rows are taller than the sheet, and the
+                    // last, Remove from Games, was squashed to a line)
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         rows.forEachIndexed { i, r ->
                             SetRowView(
                                 r,

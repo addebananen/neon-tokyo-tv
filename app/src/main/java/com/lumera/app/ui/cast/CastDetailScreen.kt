@@ -64,12 +64,18 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.lumera.app.data.tmdb.TmdbMetaPreview
+import com.lumera.app.os.OsGhostLine
+import com.lumera.app.os.OsGhostPosters
+import com.lumera.app.os.osArrive
+import com.lumera.app.os.osGhost
+import androidx.compose.foundation.layout.wrapContentWidth
 import com.lumera.app.data.tmdb.TmdbPersonDetail
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.FocusPivotSpec
 
@@ -94,16 +100,19 @@ fun CastDetailScreen(
         onDispose { com.lumera.app.ui.details.OsPageTop.person = false }
     }
 
+    // (OS: asked for here, over the page's states, so its shape stays its moment once it is shown)
+    val coming = com.lumera.app.os.NeonOs.active && com.lumera.app.os.rememberOsWait(uiState is CastDetailState.Loading)
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
-        when (val state = uiState) {
+        if (coming) OsPersonComing(personName, textColor) else when (val state = uiState) {
             is CastDetailState.Loading -> {
-                CircularProgressIndicator(
+                if (!com.lumera.app.os.NeonOs.active) CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
                     color = accentColor
                 )
             }
             is CastDetailState.Error -> {
-                Text(
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.details.OsPageFailed("The film database didn't answer. It may work in a moment.") { viewModel.retry() }
+                else Text(
                     text = state.message,
                     color = textColor.copy(alpha = 0.7f),
                     modifier = Modifier.align(Alignment.Center)
@@ -136,6 +145,44 @@ fun CastDetailScreen(
                 )
             }
         }
+    }
+}
+
+/**
+ * Neon Tokyo OS: a person's page on its way: their name written at once where it will stand, and the
+ * page's own shape round it (the photo, the story, the row of films), so nothing moves when it comes.
+ */
+@Composable
+private fun OsPersonComing(name: String, textColor: Color) {
+    val breath = com.lumera.app.os.rememberOsBreath()
+    Column(Modifier.fillMaxSize().padding(top = 28.dp)) {
+        Row(Modifier.padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Box(Modifier.width(124.dp).height(186.dp).osGhost(breath, 16.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                    color = textColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                OsGhostLine(breath, 70.dp)
+                Spacer(Modifier.height(2.dp))
+                OsGhostLine(breath, 210.dp)
+                Spacer(Modifier.height(6.dp))
+                repeat(3) { OsGhostLine(breath, if (it == 2) 360.dp else 540.dp) }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "Filmography",
+            style = NeonType.rowTitle().themed(),
+            color = textColor.copy(alpha = 0.9f),
+            modifier = Modifier.padding(start = 48.dp)
+        )
+        Spacer(Modifier.height(18.dp))
+        OsGhostPosters(breath, modifier = Modifier.padding(start = 48.dp).wrapContentWidth(Alignment.Start, unbounded = true))
     }
 }
 
@@ -182,6 +229,7 @@ private fun CastDetailContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .osArrive()
             // (28 dp, a smaller photo and a three-line story: the filmography's year line stood below
             // the title-safe foot, critic film round 21)
             .padding(top = if (osPage) 28.dp else 48.dp)
@@ -270,10 +318,12 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
 
             // (Neon Tokyo OS: "Actor", not TMDB's "Acting", critic film round 7)
             (if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.search.osRoleOf(person.knownFor) else person.knownFor)?.let {
+                // (OS: in the grey of the facts under it, as search's top result writes the job:
+                // cyan here and grey there, critic film round 27)
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = accentColor
+                    color = if (com.lumera.app.os.NeonOs.active) textColor.copy(alpha = 0.78f) else accentColor
                 )
             }
 
@@ -291,7 +341,9 @@ private fun HeroSection(person: TmdbPersonDetail, accentColor: Color, textColor:
                 // (OS: a longer story ends in "More", which takes focus and opens the whole of it,
                 // critic film round 11: four lines and an ellipsis left the rest out of reach)
                 if (osHero) com.lumera.app.os.OsMoreText(
-                    text = it,
+                    // (TMDB's "(born December 27, 1995)" left out where the line over it gives the
+                    // birth date: the one date twice, in two orders, critic film round 63)
+                    text = if (birthInfo.isNotEmpty()) osBioWithoutBirth(it) else it,
                     heading = person.name,
                     subheading = birthInfo.takeIf { b -> b.isNotEmpty() },
                     style = MaterialTheme.typography.bodyMedium,
@@ -397,7 +449,7 @@ private fun FilmographySection(
                             restoreFocusRequester != null && index == restoreIndex -> Modifier.focusRequester(restoreFocusRequester)
                             initialFocusRequester != null && index == 0 -> Modifier.focusRequester(initialFocusRequester)
                             else -> Modifier
-                        }
+                        }.osAhead { this.title(if (item.type == "tv") "series" else item.type, "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) }
                     ) {
                         val stremioType = if (item.type == "tv") "series" else item.type
                         onNavigateToDetails(stremioType, "tmdb:${item.tmdbId}", index)
@@ -487,7 +539,7 @@ private fun FilmographyPoster(
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
                 // (OS: the white ring every other poster wears in focus, not the look's colour)
-                color = if (isFocused) (if (os) Color.White else accentColor) else Color.Transparent,
+                color = if (isFocused) (if (os) com.lumera.app.ui.motion.OsLookLight.ring else accentColor) else Color.Transparent,
                 shape = cardShape
             )
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
@@ -544,4 +596,14 @@ private fun calculateAge(birthday: String, deathday: String?): Int? {
         }
         if (age >= 0) age else null
     } catch (_: Exception) { null }
+}
+
+/**
+ * Neon Tokyo OS: a biography without the "(born December 27, 1995)" its first sentence carries,
+ * for a page that gives the birth date on its own line.
+ */
+internal fun osBioWithoutBirth(bio: String): String {
+    val head = bio.take(240)
+    val m = Regex("""\s*\([^()]*\bborn\b[^()]*\)""", RegexOption.IGNORE_CASE).find(head) ?: return bio
+    return bio.removeRange(m.range).replace(Regex(" {2,}"), " ")
 }

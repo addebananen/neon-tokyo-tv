@@ -152,7 +152,17 @@ fun NavDrawer(
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
-                            colorStops = arrayOf(
+                            // (the OS: dark under the whole menu, then away: the page's words read
+                            // through "Change Profile" and the pill in focus)
+                            colorStops = if (com.lumera.app.os.NeonOs.active) arrayOf(
+                                0.0f to backgroundColor.copy(alpha = 0.97f),
+                                0.22f to backgroundColor.copy(alpha = 0.96f),
+                                0.38f to backgroundColor.copy(alpha = 0.92f),
+                                0.52f to backgroundColor.copy(alpha = 0.72f),
+                                0.66f to backgroundColor.copy(alpha = 0.44f),
+                                0.82f to backgroundColor.copy(alpha = 0.18f),
+                                1.0f to Color.Transparent
+                            ) else arrayOf(
                                 0.0f to backgroundColor.copy(alpha = 0.95f),
                                 0.12f to backgroundColor.copy(alpha = 0.90f),
                                 0.25f to backgroundColor.copy(alpha = 0.82f),
@@ -164,7 +174,7 @@ fun NavDrawer(
                                 1.0f to Color.Transparent
                             ),
                             startX = 0f,
-                            endX = 900f
+                            endX = if (com.lumera.app.os.NeonOs.active) with(androidx.compose.ui.platform.LocalDensity.current) { 520.dp.toPx() } else 900f
                         )
                     )
             )
@@ -219,7 +229,10 @@ fun NavDrawer(
                                         onClose()
                                         true
                                     } else {
-                                        false
+                                        // (nothing lies left of the menu: handed on, Android looked for
+                                        // something itself and put the focus on Search's last filter,
+                                        // below the screen's edge. The OS plays its edge sound by it)
+                                        it.key == Key.DirectionLeft && !com.lumera.app.os.NeonOs.active
                                     }
                                 } else {
                                     false
@@ -247,7 +260,7 @@ fun NavDrawer(
                                             onClose()
                                             true
                                         } else {
-                                            false
+                                            it.key == Key.DirectionLeft && !com.lumera.app.os.NeonOs.active
                                         }
                                     } else {
                                         false
@@ -313,6 +326,8 @@ fun SidebarItem(
     var isFocused by remember { mutableStateOf(false) }
     val accentColor = MaterialTheme.colorScheme.primary
     val glass = isGlass
+    // (Neon Tokyo OS: a tab rested on is read before OK)
+    if (isFocused && com.lumera.app.os.NeonOs.active) LaunchedEffect(screen) { kotlinx.coroutines.delay(250); com.lumera.app.OsTabAhead.rested?.invoke(screen) }
 
     val showIndicator = if (isDrawerActive) isFocused else isSelected
 
@@ -324,6 +339,9 @@ fun SidebarItem(
             // barely lighter than the rail on Ice, Ember and Sakura, critic film round 19)
             glass && showIndicator && !isDrawerActive && com.lumera.app.os.NeonOs.active -> androidx.compose.ui.graphics.lerp(Color.White, accentColor, 0.45f)
             showIndicator -> Color.White
+            // (OS: a third of the way to white from the look's muted ink: on Midnight and Ice the
+            // grey icons sank into the rail, critic film round 29)
+            com.lumera.app.os.NeonOs.active -> androidx.compose.ui.graphics.lerp(LocalTextMuted.current, Color.White, 0.35f)
             else -> LocalTextMuted.current
         },
         label = "contentColor"
@@ -367,6 +385,7 @@ fun SidebarItem(
         // widens with the menu
         val osNarrow = glass && com.lumera.app.os.NeonOs.active
         val wide by animateFloatAsState(if (isMenuExpanded || !osNarrow) 1f else 0f, tween(300), label = "capsuleWide")
+        val railIn = if (osNarrow) 10.dp else 0.dp
         Surface(
             onClick = { onNavigate(screen) },
             modifier = Modifier
@@ -380,7 +399,9 @@ fun SidebarItem(
                         layout(w, placeable.height) { placeable.place(0, 0) }
                     } else Modifier.fillMaxWidth()
                 )
-                .padding(horizontal = inset, vertical = if (glass) 3.dp else 0.dp)
+                // (the open menu's capsule further in, inside title-safe: lifted on focus it began
+                // 6 px from the screen's edge; the icon keeps its place, critic film round 29)
+                .padding(start = inset + railIn * wide, end = inset, top = if (glass) 3.dp else 0.dp, bottom = if (glass) 3.dp else 0.dp)
                 .onFocusChanged { isFocused = it.isFocused },
             shape = ClickableSurfaceDefaults.shape(if (glass) CircleShape else RoundedCornerShape(12.dp)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = if (glass) Glass.LIFT_SMALL else 1.0f),
@@ -406,7 +427,7 @@ fun SidebarItem(
                     contentDescription = displayText,
                     tint = contentColor,
                     modifier = Modifier
-                        .padding(start = iconStartPadding - inset)
+                        .padding(start = (iconStartPadding - inset - railIn * wide).coerceAtLeast(0.dp))
                         .size(screen.iconSize)
                 )
 

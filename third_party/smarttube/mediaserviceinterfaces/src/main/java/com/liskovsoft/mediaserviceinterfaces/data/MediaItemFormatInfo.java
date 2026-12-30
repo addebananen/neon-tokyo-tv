@@ -82,6 +82,8 @@ public interface MediaItemFormatInfo extends FormatInfoProvision {
     boolean isUnplayable();
     boolean isUnknownError();
     String getPlayabilityReason();
+    /** Neon Tokyo: why it can't play in YouTube's own words, where {@link #getPlayabilityReason()} may be the status' name alone. */
+    String getPlayabilityWords();
     boolean isStreamSeekable();
     /**
      * Stream start time in UTC (!!!).<br/>

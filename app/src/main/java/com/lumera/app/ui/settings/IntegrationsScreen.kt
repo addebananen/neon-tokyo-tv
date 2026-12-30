@@ -853,7 +853,7 @@ private fun TmdbSettingsDialog(
         ) {
             Box(
                 modifier = Modifier
-                    .padding(top = 65.dp)
+                    .padding(top = 65.dp, bottom = 24.dp)
                     .width(460.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.background)
@@ -906,7 +906,9 @@ private fun TmdbSettingsDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(260.dp)
+                            // (as much as is left: at a fixed height it pushed Close off the screen)
+                            .weight(1f, fill = false)
+                            .heightIn(max = 260.dp)
                     ) {
                         itemsIndexed(TMDB_LANGUAGE_OPTIONS) { _, (displayName, code) ->
                             val isSelected = code == language

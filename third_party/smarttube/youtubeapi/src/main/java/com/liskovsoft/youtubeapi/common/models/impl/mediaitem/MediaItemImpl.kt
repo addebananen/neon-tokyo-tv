@@ -93,7 +93,8 @@ internal class GuideMediaItem(private val guideItem: GuideItem): BaseMediaItem()
 internal class TabMediaItem(private val tabItem: TabRenderer, private val groupType: Int): BaseMediaItem() {
     override val titleItem by lazy { tabItem.getTitle() }
     override val reloadPageKeyItem by lazy { tabItem.getReloadToken() }
-    //override val channelIdItem by lazy { tabItem.getBrowseId() }
+    // (Neon Tokyo OS: a followed channel's own id, so its card opens its page and is told from the next)
+    override val channelIdItem by lazy { if (com.liskovsoft.googlecommon.common.helpers.NeonEdition.os) tabItem.getBrowseId()?.takeIf { it.startsWith("UC") } else null }
     //override val playlistParamsItem by lazy { tabItem.getBrowseParams() }
     override val cardThumbImageUrl by lazy { tabItem.getThumbnails()?.getOptimalResThumbnailUrl() }
     override val backgroundThumbImageUrl by lazy { tabItem.getThumbnails()?.getHighResThumbnailUrl() }

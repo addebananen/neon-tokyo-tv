@@ -90,8 +90,8 @@ object ShizukuBridge {
             }
             runCatching { Shizuku.bindUserService(userService, conn) }
                 .onFailure { Log.w(TAG, "bindUserService failed", it); return null }
-            val deadline = System.currentTimeMillis() + 8000
-            while (bound == null && System.currentTimeMillis() < deadline) {
+            val deadline = android.os.SystemClock.elapsedRealtime() + 8000
+            while (bound == null && android.os.SystemClock.elapsedRealtime() < deadline) {
                 runCatching { lock.wait(500) }
             }
             return bound

@@ -185,4 +185,24 @@ class GameDropTest {
         assertTrue(!GameDrop.idName("Super Smash Bros. Melee (USA).rvz"))
         assertNull(GameDrop.discTitle("x.iso", ByteArray(0x400)))
     }
+
+    @Test
+    fun aDiscsFolderSaysItsConsole() {
+        fun said(name: String, console: String?, head: ByteArray? = null) = GameDrop.kindOf(name, head, console)?.folder
+        // (nothing said: a PlayStation's, the most common)
+        assertEquals("PlayStation", said("Panzer Dragoon.cue", null))
+        assertEquals("Saturn", said("Panzer Dragoon.cue", "Saturn"))
+        assertEquals("Saturn", said("Panzer Dragoon (Track 2).bin", "Sega - Saturn"))
+        assertEquals("Mega-CD", said("Sonic CD.chd", "segacd"))
+        assertEquals("Dreamcast", said("Shenmue.gdi", null))
+        assertEquals("Dreamcast", said("track03.bin", null))
+        assertEquals("Dreamcast", said("track02.raw", null))
+        // (a cartridge's .bin too, and never a cartridge console for a disc's sheet)
+        assertEquals("Atari 2600", said("Pitfall!.bin", "atari2600"))
+        assertEquals("Mega Drive", said("Sonic.bin", null))
+        assertEquals("PlayStation", said("Crash.cue", "snes"))
+        // (what the file itself says stands)
+        assertEquals("NES", said("Metroid.nes", "Saturn"))
+        assertEquals("Saturn", said("Nights.iso", null, "SEGA SEGASATURN ".toByteArray()))
+    }
 }

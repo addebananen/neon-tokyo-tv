@@ -11,6 +11,7 @@ import com.liskovsoft.youtubeapi.app.models.cached.ClientDataCached;
 import com.liskovsoft.youtubeapi.app.playerdata.PlayerDataExtractor;
 import com.liskovsoft.youtubeapi.common.helpers.AppClient;
 import com.liskovsoft.youtubeapi.common.helpers.AppConstants;
+import com.liskovsoft.googlecommon.common.helpers.NeonEdition;
 
 class AppServiceCoreCached extends AppServiceCore {
     private static final String TAG = AppServiceCoreCached.class.getSimpleName();
@@ -33,7 +34,10 @@ class AppServiceCoreCached extends AppServiceCore {
     }
 
     private AppInfo getAppInfoSync(String userAgent) {
-        if (mAppInfo != null && System.currentTimeMillis() - mAppInfoUpdateTimeMs < CACHE_REFRESH_PERIOD_MS) {
+        long age = System.currentTimeMillis() - mAppInfoUpdateTimeMs;
+
+        // Neon Tokyo: a clock set back since (a box starts before the network tells the time) is no fresh answer
+        if (mAppInfo != null && age < CACHE_REFRESH_PERIOD_MS && (age >= 0 || !NeonEdition.os)) {
             return mAppInfo;
         }
 
@@ -94,12 +98,27 @@ class AppServiceCoreCached extends AppServiceCore {
 
         Log.d(TAG, "updateClientData");
 
-        ClientData clientData = super.getClientData(clientUrl);
+        ClientData clientData;
+
+        try {
+            clientData = super.getClientData(clientUrl);
+        } catch (IllegalStateException e) {
+            if (!NeonEdition.os || !check(clientDataCached)) {
+                throw e;
+            }
+            // No answer: the pair kept from the last script still signs in
+            return clientDataCached;
+        }
 
         mClientData = ClientDataCached.from(clientUrl, clientData);
 
         if (check(mClientData)) {
             getData().setClientData(mClientData);
+        } else if (NeonEdition.os && check(clientDataCached)) {
+            // Neon Tokyo: YouTube wrote its script anew and the pair is not found in it. The one from
+            // the last script still signs in: without it every signed-in page went dark.
+            Log.e(TAG, "No client id in the new script, the last one is kept");
+            mClientData = ClientDataCached.from(clientUrl, clientDataCached);
         }
 
         return mClientData;

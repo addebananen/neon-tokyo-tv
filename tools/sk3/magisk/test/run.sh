@@ -164,6 +164,16 @@ expect "Home handed back for this boot after it came up" has "$ROOT/calls" "pm d
 expect "the log names the kinds (an ANR once up does not count)" has "$ROOT/data/adb/neon-os/log" "came up but then crashed 3 times (java 1, native 2, not answering 0)"
 expect "stopped for this boot too" has "$ROOT/calls" "am force-stop com.neontokyo.os"
 
+echo "== 5f. Home came up, and lived through three faults in its threads (each logged as a crash): kept"
+fresh livedthrough
+echo 1 > "$ROOT/data/adb/neon-os/boots"
+cp "$ROOT/boot_id" "$ROOT/data/user/0/com.neontokyo.os/files/home-ok"
+printf '12-22 10:00:00.000  7 9 E AndroidRuntime: Process: com.neontokyo.os, PID: 77\n12-22 10:03:00.000  7 9 E AndroidRuntime: Process: com.neontokyo.os, PID: 77\n12-22 10:05:00.000  7 9 E AndroidRuntime: Process: com.neontokyo.os, PID: 77\n12-22 10:05:00.000  8 9 E AndroidRuntime: Process: com.neontokyo.os, PID: 81\n' > "$ROOT/crashes"
+run service.sh
+expect "Home kept: one process three times is no crash loop" bash -c "! grep -q 'pm disable' '$ROOT/calls'"
+expect "nothing stopped" bash -c "! grep -q 'am force-stop' '$ROOT/calls'"
+: > "$ROOT/crashes"
+
 echo "== 5e. Home came up, then did not answer three times (the first boot's compile): kept"
 fresh lateanr
 echo 1 > "$ROOT/data/adb/neon-os/boots"

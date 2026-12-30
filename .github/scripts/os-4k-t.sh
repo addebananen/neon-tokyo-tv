@@ -20,8 +20,13 @@ t_wait() {
 adb shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS > /dev/null 2>&1 || echo "::warning::WRITE_SECURE_SETTINGS not granted"
 # (Home takes the screensaver as it starts: started again if it began before the grant)
 adb shell settings get secure screensaver_components 2>/dev/null | grep -q NeonDreamService || { adb shell am force-stop "$PKG"; sleep 2; }
+# (with the Today cards on, as part a has them: on a new profile's defaults the row was empty and
+# the shots read as the Today row gone after a wake, round 58; a second start, as the hook is read
+# by a Home already running, round 59)
 t_home
-sleep 14
+sleep 10
+t_home --es os_today all
+sleep 6
 [ "${T_HALF:-themes}" = settings ] && step=400
 shot home
 # (Home's first start on the box makes Neon's screensaver the system's)
@@ -40,6 +45,8 @@ if [ "$T_HALF" = settings ]; then
 fi
 
 if [ "$T_HALF" = themes ]; then
+# (in two pieces: t1 the picker, t2 the quiet clock, the wakes, the welcome and accessibility)
+if piece t1; then
 # ---- The theme picker: every tab, the card in focus tried on Home behind it ----
 n0=$(t_count OsThemes "shown")
 t_home --es panel themes
@@ -102,18 +109,38 @@ adb shell input keyevent KEYCODE_MEDIA_PLAY
 if t_wait OsThemes "watching screensaver" "$w0" 10; then
   sleep 8
   shot themes-screensaver-watch
-  key DPAD_LEFT; sleep 5
+  # (run 809's was black: the dream's first frame comes late on the slow emulator. A black 4K
+  # picture packs into a few kilobytes, a screensaver's into megabytes: taken again while small)
+  f="$OUT/$(printf "%02d" "$step")-themes-screensaver-watch.png"
+  for _ in 1 2 3; do
+    [ "$(stat -c %s "$f" 2>/dev/null || echo 0)" -gt 400000 ] && break
+    sleep 6
+    adb exec-out screencap -p > "$f"
+  done
+  key DPAD_LEFT
+  # (until Home is in front again: on the slow emulator the screensaver took 45 s to let go of its
+  # last frame, run 738, and every key and tab after it came a step too early)
+  for _ in $(seq 1 45); do
+    adb shell dumpsys activity activities 2>/dev/null | grep -m1 "ResumedActivity" | grep -q NeonHomeActivity && break
+    sleep 2
+  done
+  sleep 5
 else
   echo "::warning::Play never showed the screensaver full screen"
 fi
 # (back from the screensaver the picker's focus is not where the tab walk expects it: run 51079084501
-# walked on to Sound, so the picker is turned to its Wake tab as Look & feel turns it, and Down
-# brings the focus from the tabs onto the cards; run 51129730792 left it on the tabs)
-w0=$(t_count OsThemes "trying wake:")
-t_home --es panel themes:wake
-t_wait OsThemes "trying wake:" "$w0" 30 || echo "::warning::the picker never turned to its Wake tab"
-sleep 4
-key DPAD_DOWN; sleep 4
+# walked on to Sound, so the picker is closed and opened again on its Wake tab, as Look & feel opens
+# it, the focus on the card in use; asked for while it still stood, it never turned, runs 759 and 764)
+# (closed and asked for once more where the first Back was lost on a screen still held by the
+# screensaver's last frame, run 773)
+for a in 1 2; do
+  key BACK; sleep 4
+  w0=$(t_count OsThemes "shown")
+  t_home --es panel themes:wake
+  t_wait OsThemes "shown" "$w0" 45 && break
+  [ "$a" = 2 ] && echo "::warning::the picker never opened on its Wake tab"
+done
+sleep 5
 # The Old TV's card playing, then on to the still "Straight to Home" before the next tab (the slow
 # emulator draws a playing sample frame by frame)
 t_walk wake:crt 3
@@ -123,12 +150,13 @@ shot themes-wake-crt
 p0=$(t_count OsThemes "playing wake crt")
 adb shell input keyevent KEYCODE_MEDIA_PLAY
 t_wait OsThemes "playing wake crt" "$p0" 15 || echo "::warning::Play never played the old TV wake full screen"
-sleep 1.5
+# (run 809 shot the picker still there 1.5 s in: the slow emulator's first frames of it come late)
+sleep 3
 shot themes-wake-played
 # (left to end by itself: a key that ends it went on to move the picker's focus, run 51129730792)
 sleep 8
 shot themes-wake-played-back
-t_walk wake:day 3
+t_walk wake:day 5
 sleep 4
 shot themes-wake-day
 t_walk wake:off 3
@@ -138,26 +166,35 @@ t_tab youtube 3 youtube
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 5
 shot themes-youtube-ambient
+# Films and Looks each opened on their own tab, as Look & feel's rows open them (the tab walk lost
+# its way after YouTube in runs 806 and 809: 320 and 323 caught the YouTube tab, 322 the Screensaver tab)
+t_open_tab() {
+  local w0 a
+  for a in 1 2; do
+    key BACK; sleep 4
+    w0=$(t_count OsThemes "shown")
+    t_home --es panel "themes:$1"
+    t_wait OsThemes "shown" "$w0" 45 && break
+    [ "$a" = 2 ] && echo "::warning::the picker never opened on its $1 tab"
+  done
+  sleep 6
+}
+t_open_tab films
 n0=$(t_count OsThemes "trying films:")
-key DPAD_UP DPAD_RIGHT
-sleep 4
-key DPAD_DOWN
-t_wait OsThemes "trying films:" "$n0" 20 || echo "::warning::the Films tab never tried a card"
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
+t_wait OsThemes "trying films:" "$n0" 20 || echo "::warning::the Films tab never tried a card"
 sleep 3
 shot themes-films
 quick DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
 sleep 5
 shot themes-films-day
-# The Looks tab, first of all: Left along the tabs to it, Right tries the next look on Home
-key DPAD_UP
-key DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT
-sleep 5
-key DPAD_DOWN DPAD_RIGHT
+# The Looks tab: Right tries the next look on Home
+t_open_tab looks
+key DPAD_RIGHT
 sleep 8
 shot themes-looks
 # Day & night, the look that turns with the sun (in focus the sun crosses its arc)
-t_walk look:daynight 3
+t_walk look:daynight 4
 sleep 8
 shot themes-looks-daynight
 key BACK
@@ -174,7 +211,10 @@ adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
 for kind in glass motion clock dream icons sound wake look youtube films; do
   grep -q "trying $kind:" "$OUT/themes.txt" || echo "::warning::the picker's $kind tab never tried a card"
 done
+fi
 
+if piece t2; then
+[ "$PART" = t2 ] && step=324
 # ---- The quiet Home and its clock faces ----
 t_home --es ambient now
 t_wait HomeAmbient "quiet" 0 20 || echo "::warning::Home never went quiet"
@@ -254,8 +294,11 @@ t_wait HomeProfiles "open" "$p0" 30 || fail "Who's watching? didn't come up as t
 # (the sheet fades in over the blurred Home: run 51129730792 shot the blur before it came; round
 # t4's shot came before any face had the focus, so it waits for one, then for its lift)
 t_wait HomeProfiles "face in focus" "$f0" 40 || echo "::warning::Who's watching? came up with no face in focus"
-sleep 5
+# (run 809's sheet said its face was lifted a few seconds before the shot, and the shot still had
+# the frame before it: the 4K emulator draws the blurred sheet slowly)
+sleep 12
 shot wake-whos-watching
+{ adb logcat -d -s HomeProfiles:I | tail -n 30; adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp|mFocusedWindow"; } > "$OUT/whos-watching.txt" 2>&1
 key BACK
 sleep 3
 t_home --es os_ask_wake off
@@ -333,13 +376,15 @@ sleep 6
 shot home-bold
 
 fi
+fi
 if [ "$T_HALF" = settings ]; then
 # ---- Settings ----
 t_settings() {
   local n0 v0
   n0=$(t_count OsSettings "in focus"); v0=$(t_count NeonHome "veiled$")
   t_home --es panel "$1"
-  t_wait OsSettings "in focus" "$n0" 20 || echo "::warning::Settings ($1) opened with nothing in focus"
+  # (one drawn frame of the emulator's can take 14 s at 4K)
+  t_wait OsSettings "in focus" "$n0" 40 || echo "::warning::Settings ($1) opened with nothing in focus"
   t_wait NeonHome "veiled$" "$v0" 20
   sleep 7
 }
@@ -433,7 +478,8 @@ if t_up_to undo; then
   n0=$(t_count OsSettings "undid")
   key DPAD_CENTER
   t_wait OsSettings "undid" "$n0" 10 || echo "::warning::Undo put nothing back"
-  sleep 4
+  # (shot while the undone row still says so: it goes six seconds after)
+  sleep 2.5
   shot settings-main-undone
 else
   echo "::warning::the main list had no Undo row in focus ($(adb logcat -d -s OsSettings:I | grep 'in focus' | tail -n 1))"
@@ -495,6 +541,8 @@ t_ok_until "values look:wakelate"
 sleep 4
 shot settings-look-wakelate
 key BACK; sleep 3
+# (Settings closed first: asked for the page it already stood on, it had no new focus to tell of)
+t_close
 # An own look: what is worn kept under a name (the hook stands in for the name sheet), named by
 # Look & feel's Look row and first among the picker's looks, then forgotten again
 t_home --es os_my_look save:Evenings; sleep 3
@@ -519,7 +567,7 @@ t_ok_until "values access:text"
 sleep 5
 shot settings-access-text
 key BACK; sleep 3
-# Colour filters: the list, Down onto Red-green (seen, not chosen: the colours it draws apart)
+# Colour filters: the list, Down onto Green weak (seen, not chosen: the colours it draws apart)
 t_to_row access:colour 3
 t_ok_until "values access:colour"
 sleep 3
@@ -533,9 +581,13 @@ t_close
 adb logcat -d -s OsSettings:I OsRest:I OsProfiles:I OsCiHooks:I HomeProfiles:I | tail -n 120 > "$OUT/settings-t.txt" 2>&1
 
 # ---- Day & night: put on, then the evening (the sea held at night stands in for sunset) ----
+# (the sea held at day first: run after sunset, run 759, the night look went on with the switch itself)
+t_home --es tide day; sleep 3
 t_home --es os_daynight on; sleep 4
-t_home --es tide night; sleep 3
+# (counted before the sea is held at night: Home puts the look for now on as it comes back up, so
+# the night look was already on when this was counted after it, runs 729 and 738)
 n0=$(t_count OsDayNight "put on the night look")
+t_home --es tide night; sleep 3
 t_home --es os_daynight follow
 t_wait OsDayNight "put on the night look" "$n0" 15 || echo "::warning::Day & night never put on the night look"
 sleep 12

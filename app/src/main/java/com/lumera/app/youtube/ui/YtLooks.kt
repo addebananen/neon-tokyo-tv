@@ -86,7 +86,7 @@ object YtLooks {
             halo = 1.5f, scene = YtScene.Lanterns
         ),
         YtLook(
-            "synthwave", "Night Drive", "Violet night and a hot pink focus, as an 80s record sleeve.",
+            "synthwave", "Synthwave", "Violet night and a hot pink focus, as an 80s record sleeve.",
             listOf("80s", "Pink neon"),
             top = Color(0xFF1A1036), night = Color(0xFF0D0820), deep = Color(0xFF08051A),
             panel = Color(0xFF160F33), raised = Color(0xFF221A48),

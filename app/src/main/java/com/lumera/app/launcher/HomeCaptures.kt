@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
@@ -197,6 +198,7 @@ private fun ClipPlayer(
         player.addListener(listener)
         onDispose { player.removeListener(listener); player.release() }
     }
+    com.lumera.app.livetv.PlayerRests(player, live = false)
     // OK pauses and plays it again
     LaunchedEffect(player, playing) { player.playWhenReady = playing }
     // Where it is, for the line under it and the time in its words
@@ -215,8 +217,8 @@ private fun ClipPlayer(
 
 /**
  * A capture over the whole screen: the picture as it was kept, the game and when at its foot.
- * Left and right go through the others, OK asks to delete the one shown (OK again deletes it),
- * Back leaves.
+ * Left and right go through the others, OK shows a still whole or pauses a clip, Up puts up the
+ * code that takes it to a phone, Down asks to delete it, Back leaves.
  */
 @Composable
 internal fun CaptureViewer(
@@ -235,6 +237,7 @@ internal fun CaptureViewer(
     if (at > captures.size - 1) at = captures.size - 1
     // OK pressed once: the foot asks before the picture goes (OK again deletes, Back keeps it)
     var asking by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     // The answer lit while it asks: Keep first, so OK pressed twice by habit never loses a picture
     // (critic round 33: Delete was lit and OK said Delete); Left and Right choose
     var deleteLit by remember { mutableStateOf(false) }
@@ -248,6 +251,28 @@ internal fun CaptureViewer(
     var full by remember { mutableStateOf(false) }
     val fullShown by androidx.compose.animation.core.animateFloatAsState(if (full) 1f else 0f, tween(if (full) 280 else 220), label = "captureFull")
     LaunchedEffect(at) { paused = false; clipAt = 0L; clipOf = 0L; full = false }
+    // Up: the code that takes this one to a phone, beside it where its words are (whole-OS rounds
+    // 58-60 and games visual critic 9: the way there was four steps in words)
+    var sending by remember { mutableStateOf(false) }
+    // (the code by the capture it is for: browsing on, the next one's comes, never one under another's words)
+    var code by remember { mutableStateOf<Pair<android.net.Uri, android.graphics.Bitmap>?>(null) }
+    var noNetwork by remember { mutableStateOf(false) }
+    var taken by remember { mutableStateOf<android.net.Uri?>(null) }
+    LaunchedEffect(sending, at, captures) {
+        if (!sending) { com.lumera.app.os.GameDropPage.shareClosed(); return@LaunchedEffect }
+        val c = captures.getOrNull(at) ?: return@LaunchedEffect
+        taken = null
+        val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.lumera.app.os.GameDropPage.share(context, c) {
+                taken = c.uri
+                android.util.Log.i("HomeCaptures", "opened on a phone")
+            }?.let { com.lumera.app.ui.profiles.qrCode(it, 360) }
+        }
+        noNetwork = made == null
+        if (made != null) code = c.uri to made
+        android.util.Log.i("HomeCaptures", if (made != null) "code shown ${at + 1}" else "code: no network")
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.lumera.app.os.GameDropPage.shareClosed() } }
     val focus = remember { FocusRequester() }
     // Every picture starts as the small copy its card already drew, so the frame is never empty
     // while the whole one is read (runs 50430717427 and 50434394743: the viewer stood an empty
@@ -269,6 +294,14 @@ internal fun CaptureViewer(
                 if (!pictures.containsKey(now.uri)) pictures[now.uri] = it
                 android.util.Log.i("HomeCaptures", "shown ${at + 1} (small)")
             }
+        }
+        // (only the one shown and its neighbours whole: a 4K picture is 33 MB, and paging through
+        // all 48 held a gigabyte and a half; the others go back to their small copies)
+        val near = listOfNotNull(captures.getOrNull(at - 1), now, captures.getOrNull(at + 1)).map { it.uri }
+        for (uri in whole.filter { it !in near }) {
+            whole -= uri
+            val small = CaptureThumbs.small[uri]
+            if (small != null) pictures[uri] = small else pictures.remove(uri)
         }
         for (i in listOf(at, at + 1, at - 1)) {
             val c = captures.getOrNull(i) ?: continue
@@ -296,8 +329,15 @@ internal fun CaptureViewer(
     }
     fun delete() {
         val c = captures.getOrNull(at) ?: return
+        // (OK twice: the second found the picture gone already and said it couldn't be deleted)
+        if (deleting) return
+        deleting = true
         scope.launch {
-            val gone = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
+            val gone = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
+            } finally {
+                deleting = false
+            }
             asking = false
             if (gone) {
                 android.util.Log.i("HomeCaptures", "deleted ${at + 1} of ${captures.size}")
@@ -334,6 +374,11 @@ internal fun CaptureViewer(
                         if (e.type == KeyEventType.KeyUp) full = false
                         return@onPreviewKeyEvent true
                     }
+                    // (Back with the code up puts it away first)
+                    if (e.key == Key.Back && sending) {
+                        if (e.type == KeyEventType.KeyUp) sending = false
+                        return@onPreviewKeyEvent true
+                    }
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
                         Key.DirectionLeft -> {
@@ -360,8 +405,14 @@ internal fun CaptureViewer(
                             }
                             true
                         }
+                        Key.DirectionUp -> {
+                            if (!asking) { full = false; failed = false; sending = !sending }
+                            true
+                        }
                         Key.DirectionDown -> {
-                            if (!asking) {
+                            // (Down with the code up puts it away, as it came; only then it asks)
+                            if (!asking && sending) sending = false
+                            else if (!asking) {
                                 full = false; asking = true; deleteLit = false; failed = false
                                 android.util.Log.i("HomeCaptures", "asking to delete ${at + 1}")
                             }
@@ -394,7 +445,11 @@ internal fun CaptureViewer(
             }
             // (games critic round 2: the room still read nearly flat, about a fifth of the picture's
             // light; now about a third, the night deeper only behind the words)
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.16f), 0.6f to Color(0xFF04070F).copy(alpha = 0.22f), 0.74f to Color(0xFF04070F).copy(alpha = 0.46f), 1f to Color(0xFF04070F).copy(alpha = 0.5f))))
+            // (games visual critic 5: the words' column at 2.5-3.4:1 over a bright capture's glow: a
+            // floor of night behind it, and a pool under the keys at the foot, so every word holds
+            // 4.5:1 whatever the capture shows)
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF04070F).copy(alpha = 0.16f), 0.6f to Color(0xFF04070F).copy(alpha = 0.24f), 0.72f to Color(0xFF04070F).copy(alpha = 0.62f), 1f to Color(0xFF04070F).copy(alpha = 0.7f))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.8f to Color.Transparent, 1f to Color(0xFF04070F).copy(alpha = 0.62f))))
             val band = 78.dp
             val words = 176.dp
             val w = minOf(maxWidth - Side * 2 - words - 24.dp, (maxHeight - 88.dp - band) * (16f / 9f))
@@ -416,7 +471,17 @@ internal fun CaptureViewer(
                     // Each picture decoded whole at the screen's width, off the main thread; the one
                     // beside it is read ahead so browsing never waits (run 164: the viewer stood black
                     // while the image loader was still busy with a 4K picture)
-                    Crossfade(targetState = captures.getOrNull(at), animationSpec = tween(260), label = "capture") { c ->
+                    // (to and from a clip at once: a player's own picture can't be faded, so the
+                    // clip stood under the still's words for the length of the turn; games visual
+                    // critic 10)
+                    val wasClip = remember { BooleanArray(1) }
+                    val turn: androidx.compose.animation.core.FiniteAnimationSpec<Float> = remember(at, captures) {
+                        val clip = captures.getOrNull(at)?.clip == true
+                        val cut = clip || wasClip[0]
+                        wasClip[0] = clip
+                        if (cut) androidx.compose.animation.core.snap() else tween(260)
+                    }
+                    Crossfade(targetState = captures.getOrNull(at), animationSpec = turn, label = "capture") { c ->
                         val pic = c?.let { pictures[it.uri] }
                         if (pic != null) {
                             Image(pic, contentDescription = c?.game, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -464,6 +529,14 @@ internal fun CaptureViewer(
                                 .background(Color.White)
                         )
                     }
+                    // Its time right under the line: how far in at the start, its length at the
+                    // end (games visual critic 8: said 400 px away in the column beside it)
+                    Row(Modifier.width(w).padding(top = 6.dp)) {
+                        val clock = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.74f), fontFeatureSettings = "tnum")
+                        BasicText(clipClock(clipAt), style = clock, maxLines = 1)
+                        Spacer(Modifier.weight(1f))
+                        BasicText(clipLength(clipOf.takeIf { it > 0L } ?: clipNow.videoMs), style = clock, maxLines = 1)
+                    }
                 }
                 }
                 Spacer(Modifier.width(24.dp))
@@ -477,23 +550,19 @@ internal fun CaptureViewer(
                     when {
                         asking -> BasicText(
                             // (the question a line of its own: round 52 found "It" left alone at the end of the first)
-                            if (c.clip) "Delete this clip?\nIt can\u2019t be brought back." else "Delete this capture?\nIt can\u2019t be brought back.",
+                            if (c.clip) "Delete this clip?\nIt can\u2019t be brought back." else "Delete this screenshot?\nIt can\u2019t be brought back.",
                             style = quiet.copy(color = Color.White.copy(alpha = 0.85f))
                         )
-                        failed -> BasicText(if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this capture", style = quiet)
+                        // (one name for a still everywhere, "Screenshot", Captures being where they and clips go; visual critic 6)
+                        failed -> BasicText(if (c.clip) "Couldn\u2019t delete this clip" else "Couldn\u2019t delete this screenshot", style = quiet)
                         else -> {
                             BasicText(captureWhen(context, c.at), style = quiet, maxLines = 1)
                             // (where this one is among them, with its facts, not alone at the foot:
                             // round 53 and games round 3 found the column empty down to it)
                             // (one form for both: "Clip · 1 of 2" as "Screenshot · 1 of 2", its time under it; games critic 4)
                             BasicText((if (c.clip) "Clip · " else "Screenshot · ") + "${at + 1} of ${captures.size}", style = quiet, maxLines = 1)
-                            // (a clip's time as it plays, out of its length: one way of saying a length everywhere)
-                            if (c.clip) BasicText(
-                                // (out of the length the line under the frame goes by, the file's own once it
-                                // is open: round 49 read 0:00 of the kept 0:29 with the dot well along)
-                                (if (paused) "Paused " else "") + "${clipClock(clipAt)} / ${clipLength(clipOf.takeIf { it > 0L } ?: c.videoMs)}",
-                                style = quiet, maxLines = 1
-                            )
+                            // (a clip's time is under its line now; here only that it is paused)
+                            if (c.clip && paused) BasicText("Paused", style = quiet, maxLines = 1)
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (asking) 14.dp else 0.dp)) {
@@ -501,30 +570,33 @@ internal fun CaptureViewer(
                         // white plate, Delete red once chosen (critic round 32: the ask was red words
                         // alone; round 33: Delete must not be what OK does first)
                         if (asking) {
-                            BasicText(
-                                "Delete",
-                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White else Color(0xFFFF8A8D)),
-                                modifier = Modifier.clip(RoundedCornerShape(50))
-                                    .background(if (deleteLit) Color(0xFFE5484D) else Color.White.copy(alpha = 0.08f))
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            BasicText(
-                                "Keep",
-                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (deleteLit) Color.White.copy(alpha = 0.85f) else Color(0xFF0A1530)),
-                                modifier = Modifier.clip(RoundedCornerShape(50))
+                            // (the sheets' own button height, 46 dp, not half of it: visual critic 6
+                            // read 32 px answers beside 46-50 px buttons on every other sheet)
+                            Box(
+                                // (unlit on a deep plate of its own: on 8 % white over the glow its
+                                // red read at 2.5:1; games visual critic 5)
+                                Modifier.heightIn(min = AnswerHeight).clip(RoundedCornerShape(50))
+                                    .background(if (deleteLit) Color(0xFFE5484D) else Color(0xFF2A1116).copy(alpha = 0.9f))
+                                    .padding(horizontal = 18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                // (one line, always: visual critic 7 read "Ke / ep" in the narrow column)
+                                BasicText("Delete", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = if (deleteLit) Color.White else Color(0xFFFF9EA1)), maxLines = 1, softWrap = false)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Box(
+                                Modifier.heightIn(min = AnswerHeight).clip(RoundedCornerShape(50))
                                     .background(if (deleteLit) Color.White.copy(alpha = 0.12f) else Color.White)
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
+                                    .padding(horizontal = 18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                BasicText("Keep", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = if (deleteLit) Color.White.copy(alpha = 0.85f) else Color(0xFF0A1530)), maxLines = 1, softWrap = false)
+                            }
                         }
                     }
-                    if (!asking && !failed) {
+                    if (sending && !asking) {
                         Spacer(Modifier.height(18.dp))
-                        // (how it reaches a phone: the Add games page lists what the TV kept)
-                        BasicText(
-                            "To get it on your phone: Games, Add games, scan the code, then Captures from the TV",
-                            style = quiet.copy(fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.5f))
-                        )
+                        SendCode(code?.takeIf { it.first == c.uri }?.second, noNetwork, opened = taken == c.uri, clip = c.clip)
                     }
                 }
             }
@@ -542,8 +614,8 @@ internal fun CaptureViewer(
                     if (captures.size > 1) SheetHint("\u25C0 \u25B6", "Browse")
                     if (captures.getOrNull(at)?.clip == true) SheetHint("OK", if (paused) "Play" else "Pause")
                     else SheetHint("OK", "Full screen")
-                    SheetHint("Down", "Delete")
-                    SheetHint("Back", "Close")
+                    if (!sending) { SheetHint("Up", "Send to phone"); SheetHint("Down", "Delete") }
+                    SheetHint("Back", if (sending) "Hide the code" else "Close")
                 }
             }
             // A still on the whole screen, over its frame and words
@@ -566,6 +638,49 @@ internal fun CaptureViewer(
                 }
             }
         }
+    }
+}
+
+/**
+ * The code that takes the capture shown to a phone: scanned, that one picture or clip opens there
+ * with a Save button. Said under it once the phone has it open, and in words with no network.
+ */
+@Composable
+private fun SendCode(code: android.graphics.Bitmap?, noNetwork: Boolean, opened: Boolean, clip: Boolean) {
+    val rise = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (com.lumera.app.os.OsAccess.still) 0 else 260)) }
+    Column(Modifier.graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 14.dp.toPx() }) {
+        val words = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White, lineBreak = androidx.compose.ui.text.style.LineBreak.Heading)
+        if (noNetwork) {
+            BasicText("Connect the box to your network to send it to a phone", style = words.copy(color = Color.White.copy(alpha = 0.8f)))
+            return@Column
+        }
+        Box(
+            Modifier.size(144.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // (said once it stands on the screen: the CI shot a loading dot where the code was coming)
+            if (code != null) LaunchedEffect(code) {
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
+                android.util.Log.i("HomeCaptures", "code drawn")
+            }
+            if (code != null) Image(
+                code.asImageBitmap(), "Code for your phone", modifier = Modifier.fillMaxSize(),
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.None
+            ) else LookingDot()
+        }
+        Spacer(Modifier.height(12.dp))
+        if (opened) Row(verticalAlignment = Alignment.CenterVertically) {
+            NeonGlyph(Glyph.Check, OsChosen, Modifier.size(15.dp), plain = true)
+            Spacer(Modifier.width(6.dp))
+            BasicText("Open on your phone", style = words, maxLines = 1)
+        } else BasicText(if (clip) "Scan to keep the clip on your phone" else "Scan to keep it on your phone", style = words)
+        BasicText(
+            if (opened) "Tap Save there to keep it" else "On the same Wi-Fi as the TV",
+            style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = 0.66f)),
+            modifier = Modifier.padding(top = 3.dp)
+        )
     }
 }
 
@@ -603,3 +718,6 @@ private fun decodeCapture(context: android.content.Context, uri: android.net.Uri
         if (w > width) decoder.setTargetSize(width, (info.size.height.toLong() * width / w).toInt())
     }.asImageBitmap()
 }.getOrNull()
+
+/** The height of the delete question's two answers: the sheets' own buttons'. */
+private val AnswerHeight = 46.dp

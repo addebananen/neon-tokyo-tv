@@ -98,17 +98,24 @@ private fun rememberAmbientTime(): State<Float> {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // Back from an app, the rain and lights wait for the screen to settle first
             delay(RETURN_SETTLE_MS / 2)
+            // (counted as a Double: a Float's steps grow with it, so after a day or two in front
+            // the rain went in jerks and after a week it stood still; the speed critic, round 18)
+            var at = seconds.floatValue.toDouble()
             var last = withFrameNanos { it }
             while (true) {
                 val now = awaitBeat()
                 // A long gap, as after the screen was away, is not a jump forward
-                seconds.floatValue += ((now - last) / 1_000_000_000f).coerceAtMost(0.25f)
+                at = (at + ((now - last) / 1e9).coerceAtMost(0.25)) % SCENE_TURN_S
+                seconds.floatValue = at.toFloat()
                 last = now
             }
         }
     }
     return seconds
 }
+
+/** How long a slow scene's clock runs before it begins again, in seconds: a Float still tells its frames apart. */
+internal const val SCENE_TURN_S = 7_200.0
 
 // The beat the slow animations keep: 30 frames a second, which they need no more than
 private const val BEAT_NANOS = 1_000_000_000L / 30

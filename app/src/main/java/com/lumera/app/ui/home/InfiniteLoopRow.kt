@@ -533,6 +533,10 @@ private fun LinearContent(
                         } else false
                     }
             ) {
+                // (the first poster grows to the right only, its rim on the row head's line: grown
+                // from its middle it stood 6 dp past the line when the row came in from above,
+                // critic film round 34)
+                androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides (isFirstItem || com.lumera.app.ui.components.LocalCardPinLeft.current)) {
                 if (isLandscapeCards) {
                     val enriched = enrichedItems["${item.type}:${item.id}"]
                     LumeraLandscapeCard(
@@ -577,7 +581,7 @@ private fun LinearContent(
                         )
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -699,7 +703,9 @@ private fun InfiniteGridContent(
                 val generation = scrollIndex / sectionSize
                 val item = baseDataList[logicalIndex]
                 when (item) {
-                    is GridRowItem.MovieItem -> "${rowIndex}_${item.movie.id}_g$generation"
+                    // (its place too: an add-on may list a title twice, and TMDB numbers films and
+                    // series apart, so an id alone can come twice; the same key twice ends the app)
+                    is GridRowItem.MovieItem -> "${rowIndex}_${item.movie.id}_${logicalIndex}_g$generation"
                     is GridRowItem.ViewMoreItem -> "${rowIndex}_viewmore_g$generation"
                 }
             },

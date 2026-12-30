@@ -58,6 +58,7 @@ class ProfileConfigurationManager @Inject constructor(
         private const val KEY_LAST_ACTIVE_PROFILE_ID = "last_active_profile_id"
         private const val KEY_SHARED_CATALOG_READY = "shared_catalog_ready"
         private const val KEY_PROFILES_SPLIT = "profiles_split_v45"
+        private const val KEY_STARTER_LACKS_ANIME = "starter_lacks_anime"
         private const val SNAPSHOT_DIR = "profile_snapshots"
         private const val SNAPSHOT_BACKUP_DIR = "profile_snapshots_before_v45"
         private const val TAG = "NeonTokyoStarter"
@@ -154,6 +155,32 @@ class ProfileConfigurationManager @Inject constructor(
             dao.saveCatalogConfigs(starter.catalogConfigs)
             dao.insertHubRows(starter.hubRows)
             dao.insertHubRowItems(starter.hubRowItems)
+        }
+        if (starter.addons.none { it.transportUrl == NeonTokyoStarterPack.ANIME_URL }) {
+            prefs.edit().putBoolean(KEY_STARTER_LACKS_ANIME, true).apply()
+        }
+    }
+
+    /**
+     * Adds the anime rows a new TV was set up without: they are known only from their addon, and
+     * the first profile may be made before the network is there (the others are known here). They
+     * were missing for good then; now each start asks until the addon has answered once.
+     */
+    suspend fun finishStarterCatalog() {
+        if (!prefs.getBoolean(KEY_STARTER_LACKS_ANIME, false)) return
+        setupLock.withLock {
+            val starter = createDefaultRuntimeSnapshot()
+            val anime = starter.addons.filter { it.transportUrl == NeonTokyoStarterPack.ANIME_URL }
+            if (anime.isEmpty()) return
+            // (one added by hand since is left as it is)
+            if (dao.getAllAddons().first().none { it.transportUrl == NeonTokyoStarterPack.ANIME_URL }) {
+                database.withTransaction {
+                    dao.insertAddons(anime)
+                    dao.saveCatalogConfigs(starter.catalogConfigs.filter { it.transportUrl == NeonTokyoStarterPack.ANIME_URL })
+                }
+                Log.i(TAG, "Starter catalog finished: the anime rows are in")
+            }
+            prefs.edit().remove(KEY_STARTER_LACKS_ANIME).apply()
         }
     }
 

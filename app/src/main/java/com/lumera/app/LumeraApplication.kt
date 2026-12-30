@@ -57,6 +57,8 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // Neon Tokyo OS: ACRA's report sender runs in a process of its own after a crash; it needs
         // none of the app's warm-up, servers or polling
         if (com.lumera.app.os.NeonOs.active && org.acra.ACRA.isACRASenderServiceProcess()) return
+        // Neon Tokyo OS: the shared state workers write, made here and never by one of them mid-frame
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsStates.make()
         // Neon Tokyo OS: settings read in off the main thread before Home asks for them
         com.lumera.app.os.OsWarm.start(this)
         com.lumera.app.os.OsScreen.init(this)
@@ -68,6 +70,16 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // Neon Tokyo OS: a premiere asked to be reminded of is looked for from the box's start, not
         // only once YouTube has been opened (it ends by itself when no reminder is left)
         if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtReminders.watch(this)
+        // Neon Tokyo OS on the box: Live TV recordings set for later go again as the app starts,
+        // not only once Live TV is opened (speed round 12), off the main thread
+        if (BuildConfig.NEON_OS) Thread { runCatching { com.lumera.app.livetv.LiveRecordings.init(this) } }.start()
+        // Neon Tokyo OS: the bass & guitar mode watches for a sound card from the start (after the
+        // first frame, so it never slows the way in)
+        if (com.lumera.app.os.NeonOs.box) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ com.lumera.app.jam.Jam.init(this) }, 1_500L)
+            // Bass Dojo, the bass practice app, as an app of its own on Home
+            com.lumera.app.dojo.DojoEntry.register()
+        }
     }
 
     override fun newImageLoader(): ImageLoader = imageLoader

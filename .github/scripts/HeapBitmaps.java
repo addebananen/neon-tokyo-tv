@@ -74,6 +74,7 @@ public class HeapBitmaps {
         // The chains: each level one pass over the heap for what holds the level below
         Map<Long, String> held = new HashMap<>();       // object -> "Holder.field" of its first holder
         Map<Long, Long> holder = new HashMap<>();       // object -> its first holder
+        Map<Long, String> weak = new HashMap<>();       // object -> a Reference class that refers to it
         Set<Long> want = new HashSet<>();
         for (Big b : bigs) want.add(b.id);
         for (int level = 0; level < UP && !want.isEmpty(); level++) {
@@ -83,6 +84,14 @@ public class HeapBitmaps {
                     HeapObject.HeapInstance i = (HeapObject.HeapInstance) o;
                     for (HeapField f : each(i.readFields())) {
                         Long to = f.getValue().getAsObjectId();
+                        // (a Reference's referent holds nothing: every Bitmap is a Cleaner's referent,
+                        // NativeAllocationRegistry's, and as the first holder found it hid the real one,
+                        // run 51414984524's four 14 MB pictures "held by sun.misc.Cleaner")
+                        if (to != null && "referent".equals(f.getName())
+                                && "java.lang.ref.Reference".equals(f.getDeclaringClass().getName())) {
+                            if (want.contains(to)) weak.putIfAbsent(to, i.getInstanceClassName());
+                            continue;
+                        }
                         if (to != null && want.contains(to) && !holder.containsKey(to)) {
                             holder.put(to, i.getObjectId());
                             held.put(to, i.getInstanceClassName() + "." + f.getName());
@@ -122,7 +131,12 @@ public class HeapBitmaps {
             long at = b.id;
             for (int level = 0; level < UP; level++) {
                 String by = held.get(at);
-                if (by == null) { if (roots.contains(at)) line.append("  <- (a GC root)"); break; }
+                if (by == null) {
+                    if (roots.contains(at)) line.append("  <- (a GC root)");
+                    else if (weak.containsKey(at)) line.append("  <- only a ").append(weak.get(at)).append(" (no strong holder: garbage the next GC takes)");
+                    else if (level == 0) line.append("  <- (no holder found)");
+                    break;
+                }
                 line.append("  <- ").append(by);
                 Long up = holder.get(at);
                 if (up == null || by.startsWith("com.lumera.") || by.startsWith("static ")) break;

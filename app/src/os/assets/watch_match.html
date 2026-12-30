@@ -244,6 +244,8 @@ input.name::placeholder { color: var(--faint); }
   if (!me) { me = ""; var c = "abcdefghjkmnpqrstuvwxyz23456789"; var r = new Uint32Array(12); (window.crypto || window.msCrypto).getRandomValues(r); for (var i = 0; i < 12; i++) me += c[r[i] % c.length]; sessionStorage.setItem("wm-id" + BASE, me); }
   var misses = 0;
   var joined = false, v = -1, queue = [], shown = [], matchId = null, opened = false, pollT = null, busy = false, askedMore = false, lastState = null;
+  // what was swiped here, newest last (for Undo), and the votes on their way, one at a time in order
+  var gone = [], line = Promise.resolve();
 
   $("name").value = localStorage.getItem("wm-name") || "";
 
@@ -474,25 +476,37 @@ input.name::placeholder { color: var(--faint); }
       c.style.opacity = 0;
     }
     if (navigator.vibrate) navigator.vibrate(like ? 12 : 6);
-    post("/vote", { id: me, title: t.id, like: like }).then(take).catch(function () {});
+    gone.push(t);
+    line = line.then(function () { return post("/vote", { id: me, title: t.id, like: like }); }).then(take).catch(function () {});
     $("undoBtn").disabled = false;
     setTimeout(function () { busy = false; draw(); }, 230);
   }
-  // The last swipe back (a slipped thumb): the box forgets it and the card comes back on top
+  // The last swipe back (a slipped thumb): the card is on top at once, and the box forgets the
+  // vote behind it (after the votes before it: they go one at a time, in order)
   function undo() {
     if (busy || matchId || !shown.length) return;
-    busy = true;
-    post("/undo", { id: me }).then(function (s) {
-      if (s.back) {
-        shown = shown.filter(function (id) { return id !== s.back.id; });
-        queue = queue.filter(function (t) { return t.id !== s.back.id; });
-        queue.unshift(s.back);
-        if (navigator.vibrate) navigator.vibrate(8);
-      } else $("undoBtn").disabled = true;
-      take(s);
-      busy = false;
+    var t = gone.pop();
+    if (t) {
+      onTop(t);
+      if (navigator.vibrate) navigator.vibrate(8);
       draw();
-    }).catch(function () { busy = false; });
+    } else busy = true;
+    line = line.then(function () { return post("/undo", { id: me }); }).then(function (s) {
+      if (s.back && (!t || s.back.id !== t.id)) onTop(s.back);
+      else if (!s.back) {
+        // (the box has nothing to take back: the card goes as it came)
+        $("undoBtn").disabled = true;
+        if (t && queue.length && queue[0].id === t.id) { queue.shift(); shown.push(t.id); }
+      }
+      take(s);
+      if (!t) busy = false;
+      if (!t || !s.back || s.back.id !== t.id) draw();
+    }).catch(function () { if (!t) busy = false; });
+  }
+  function onTop(t) {
+    shown = shown.filter(function (id) { return id !== t.id; });
+    queue = queue.filter(function (q) { return q.id !== t.id; });
+    queue.unshift(t);
   }
   $("undoBtn").addEventListener("click", undo);
   $("yesBtn").addEventListener("click", function () { vote(true); });
@@ -532,10 +546,13 @@ input.name::placeholder { color: var(--faint); }
   })();
   if (back) $("backBtn").href = back;
   $("openBtn").addEventListener("click", function () {
-    post("/open", {}).then(function () {
-      opened = true; $("mActions").style.display = "none"; $("mDone").style.display = "block";
-      if (back) $("backBtn").hidden = false;
-    });
+    // (said at once; the way back to the choice if the box didn't answer)
+    function said(on) {
+      opened = on; $("mActions").style.display = on ? "none" : ""; $("mDone").style.display = on ? "block" : "none";
+      if (back) $("backBtn").hidden = !on;
+    }
+    said(true);
+    post("/open", {}).catch(function () { said(false); });
   });
   $("againBtn").addEventListener("click", function () { post("/again", {}).then(take); });
 

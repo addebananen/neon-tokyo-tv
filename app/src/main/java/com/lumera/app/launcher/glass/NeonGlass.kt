@@ -231,8 +231,12 @@ object NeonGlass {
             val ch = c.size.height.toFloat()
             // (clipped first: a pane scrolled out of sight (19 on the Games tab) is passed over
             // before its four corners are worked out, the speed critic, round 8)
-            val clip = c.boundsInWindow()
-            if (clip.width <= 0f || clip.height <= 0f) continue
+            val whole = c.boundsInWindow()
+            if (whole.width <= 0f || whole.height <= 0f) continue
+            val trail = node.trail()
+            val cutAt = trail?.let { t -> if (t.left.isNaN()) null else t.startCut()?.let { t.left + node.px(it) } }
+            val clip = if (cutAt == null) whole else whole.copy(left = maxOf(whole.left, cutAt))
+            if (clip.width <= 0f) continue
             val p0 = c.localToWindow(Offset.Zero)
             val p1 = c.localToWindow(Offset(cw, 0f))
             val p2 = c.localToWindow(Offset(0f, ch))
@@ -252,7 +256,6 @@ object NeonGlass {
             out[n++] = p0.x + dx; out[n++] = p0.y + dy; out[n++] = p1.x + dx; out[n++] = p1.y + dy
             out[n++] = p2.x + dx; out[n++] = p2.y + dy; out[n++] = p3.x + dx; out[n++] = p3.y + dy
             out[n++] = cw; out[n++] = ch
-            val trail = node.trail()
             val right = trail?.right ?: Float.NaN
             if (trail != null && !right.isNaN() && trail.on() && !com.lumera.app.os.OsAccess.contrast) {
                 out[n++] = right - node.px(trail.width) + dx
@@ -302,15 +305,24 @@ object NeonGlass {
  * so a card still to come melts into the margin glass and all, not its words alone. [right] is the
  * row's right edge in its window, kept by [paneTrail].
  */
-internal class PaneTrail(val width: androidx.compose.ui.unit.Dp, val clear: androidx.compose.ui.unit.Dp, val on: () -> Boolean) {
+internal class PaneTrail(
+    val width: androidx.compose.ui.unit.Dp,
+    val clear: androidx.compose.ui.unit.Dp,
+    val on: () -> Boolean,
+    // Where the row's words are cut at its start once it has moved (the gap before the keyline),
+    // or null: the glass of a card scrolled past is cut there too, not left standing in the margin
+    // with no words on it (games visual critic 8: a pane at x 20-55 beside the Games tab's rows)
+    val startCut: () -> androidx.compose.ui.unit.Dp? = { null },
+) {
     @Volatile var right: Float = Float.NaN
+    @Volatile var left: Float = Float.NaN
 }
 
 internal val LocalPaneTrail = androidx.compose.runtime.compositionLocalOf<PaneTrail?> { null }
 
 /** Keeps [trail]'s right edge where this row ends. */
 internal fun Modifier.paneTrail(trail: PaneTrail): Modifier =
-    this.onGloballyPositioned { trail.right = it.boundsInWindow().right }
+    this.onGloballyPositioned { val b = it.boundsInWindow(); trail.right = b.right; trail.left = b.left }
 
 /** False over content on its way out (a Home tab being left): its panes are not drawn. */
 internal val LocalPanesLive = androidx.compose.runtime.compositionLocalOf { true }

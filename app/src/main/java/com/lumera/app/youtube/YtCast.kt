@@ -52,6 +52,7 @@ object YtCast {
     private var dial: DialServer? = null
     private var listening: Disposable? = null
     private var watched: ExoPlayer? = null
+    private var following: kotlinx.coroutines.Job? = null
 
     private val _phone = MutableStateFlow<String?>(null)
     /** The phones in the lounge now, by name, the latest last. */
@@ -74,7 +75,9 @@ object YtCast {
         started = true
         val ctx = context.applicationContext
         app = ctx
-        YtEngine.init(ctx)
+        // (not warmed for a phone that may never come: that is a web page of Google's running
+        // hidden in memory on every box, from every start; the speed critic, round 21)
+        YtEngine.init(ctx, warm = false)
         // Phones list the box by the name the box goes by everywhere ("Neon Tokyo")
         LoungeService.setScreenName(ScreenShare.name(ctx))
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -114,6 +117,7 @@ object YtCast {
         started = false
         listening?.dispose(); listening = null
         dial?.stop(); dial = null
+        following?.cancel(); following = null
         synchronized(connected) { connected.clear() }
         _phone.value = null
         Log.i(TAG, "stopped")
@@ -138,6 +142,7 @@ object YtCast {
 
     /** A phone's YouTube app chose the box under Cast: its code joins it to our lounge. */
     private fun paired(code: String) {
+        app?.let { YtEngine.init(it) }
         Thread({
             val ok = runCatching { remote.registerPairingCode(code) }.getOrDefault(false)
             Log.i(TAG, if (ok) "phone joined from Cast" else "pairing code refused")
@@ -148,6 +153,7 @@ object YtCast {
         if (command.type != Command.TYPE_IDLE) Log.i(TAG, "command ${name(command.type)}")
         when (command.type) {
             Command.TYPE_CONNECTED -> {
+                YtEngine.init(context)
                 val who = command.deviceName?.takeIf { it.isNotBlank() } ?: "A phone"
                 if (_phone.value != who) com.lumera.app.overlay.NeonOverlayService.phoneYouTube("$who is connected")
                 synchronized(connected) { connected.remove(who); connected.add(who) }
@@ -168,7 +174,7 @@ object YtCast {
             Command.TYPE_OPEN_VIDEO, Command.TYPE_SUBTITLES -> open(context, command)
             Command.TYPE_PLAY -> {
                 val player = YtPlayback.playerOrNull
-                if (player != null && YtPlayback.state.value.video != null) { if (!player.isPlaying) YtPlayback.togglePause() } else reopen(context)
+                if (player != null && YtPlayback.state.value.video != null) { if (com.lumera.app.os.NeonOs.active) YtPlayback.resume("phone") else if (!player.isPlaying) YtPlayback.togglePause() } else reopen(context)
             }
             Command.TYPE_PAUSE -> YtPlayback.playerOrNull?.let { if (it.isPlaying || it.playWhenReady) it.pause() }
             Command.TYPE_SEEK -> YtPlayback.playerOrNull?.let { it.seekTo(command.currentTimeMs.coerceAtLeast(0)); post(it) }
@@ -195,6 +201,15 @@ object YtCast {
         val player = YtPlayback.playerOrNull
         val at = command.currentTimeMs.coerceAtLeast(0)
         if (YtPlayback.state.value.video?.id == id && player != null) {
+            // (Neon Tokyo OS: captions turned on or off on the phone leave a paused video paused, and one
+            // still filling its buffer isn't paused by the same video sent once more)
+            if (com.lumera.app.os.NeonOs.active) {
+                if (command.type == Command.TYPE_SUBTITLES) return
+                if (at > 0 && kotlin.math.abs(player.currentPosition - at) > 3_000) player.seekTo(at)
+                front(context, null)
+                YtPlayback.resume("phone")
+                return
+            }
             // The same video again (the phone moved on in it): only the place changes
             if (at > 0 && kotlin.math.abs(player.currentPosition - at) > 3_000) player.seekTo(at)
             if (!player.isPlaying) YtPlayback.togglePause()
@@ -248,7 +263,9 @@ object YtCast {
 
     /** Follows the player: a new video, play and pause, a jump, so the phone's controls match. */
     private fun watchPlayback() {
-        scope.launch {
+        // (one at a time: each Cast turned off and on left another telling the phone the same)
+        following?.cancel()
+        following = scope.launch {
             YtPlayback.state.map { it.video?.id to it.loading }.distinctUntilChanged().collect { (id, loading) ->
                 val player = YtPlayback.playerOrNull
                 if (player != null && player !== watched) {
