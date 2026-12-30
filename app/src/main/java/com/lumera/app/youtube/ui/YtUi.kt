@@ -416,6 +416,17 @@ internal fun barsZoom(url: String?): Float {
 internal const val YT_REST = 400L
 
 /**
+ * Neon Tokyo OS: [v] has the focus: what it plays, or its page, is asked for once it is rested on.
+ * A minute's asks run out when one browses, just when they are wanted: the last of them go to the
+ * cards rested on for longer, and a card still in focus is asked for as soon as there is room.
+ */
+internal suspend fun restThenWarm(v: YtVideo, page: Boolean = false, rest: Long = YT_REST) {
+    delay(rest)
+    if (!page && com.lumera.app.youtube.YtPlayback.warmedALot) delay(500)
+    while (!(if (page) com.lumera.app.youtube.YtPagesKept.warm(v) else com.lumera.app.youtube.YtPlayback.warm(v))) delay(1_500)
+}
+
+/**
  * A YouTube card: 16:9 picture (square for music, round for channels), title and channel under it.
  * Focus lifts it with a spring and lights a neon edge; the picture zooms in slowly behind the edge.
  * Everything that moves is read while drawing, so focus never recomposes the row.
@@ -584,7 +595,7 @@ fun YtCard(
             // Neon Tokyo OS: a video's card rested on asks for its streams, so OK starts it at once
             // (a song's too: every one began with a silence; critic of an evening with music, 26 Dec)
             if (com.lumera.app.os.NeonOs.active && !channel && video.playable) LaunchedEffect(focused, video.id) {
-                if (focused) { delay(YT_REST); com.lumera.app.youtube.YtPlayback.warm(video) }
+                if (focused) restThenWarm(video)
             }
             // (and an album's, a playlist's or an artist's card for its page)
             if (com.lumera.app.os.NeonOs.active && !video.playable) LaunchedEffect(focused, video.id) {

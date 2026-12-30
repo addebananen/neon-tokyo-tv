@@ -95,7 +95,7 @@ RULES = [
       "third_party/airplay/*", "web/remote/*"], "k:c2"),
     # the Control Center, banners, what plays
     ([J + "control/*", J + "overlay/*", J + "os/OsNotices*", J + "os/OsAppNotices*", J + "launcher/NowPlaying*",
-      J + "launcher/SoundOutputs*", J + "launcher/HomeBluetooth*", J + "launcher/BluetoothHelper*"], "k:c1,h"),
+      J + "launcher/SoundOutputs*", J + "launcher/NowGuess*", J + "launcher/HomeBluetooth*", J + "launcher/BluetoothHelper*"], "k:c1,h"),
     ([J + "launcher/AppSwitcher*", J + "launcher/RecentApps*", J + "launcher/AppLeave*", J + "launcher/HomeBackTo*",
       J + "launcher/MusicShelf*", J + "launcher/TopShelf*", J + "launcher/YtShelf*", J + "launcher/HomeExtraApps*"], "k:h m:a"),
     # Home itself (the light on Deep Blue; the picker's own files are above)

@@ -3790,6 +3790,10 @@ answers() {
   adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 0.5
 }
 # (keys from adb never reach the overlay's own filter: the Control Center's come as its own words)
+# (the keys go to whatever window has the focus: run 921 sent Home thirteen and the app got none)
+in_front() { for _ in $(seq 1 30); do adb shell dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" | grep -q "$1" && return 0; sleep 1; done
+  echo "::warning::$1 never had the keys: $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r')"; return 1; }
+arrows_told() { grep -oE "^arrow: [0-9]+" "$OUT/answers-$1.txt" 2>/dev/null | grep -oE "[0-9]+$" || echo 0; }
 over_keys() { for k in "$@"; do adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:key --es key "$k" > /dev/null 2>&1; sleep 0.7; done; }
 over() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" > /dev/null 2>&1; }
 walk() { for k in "$@"; do timeout 20 adb shell input keyevent "$k"; sleep 0.6; done; }
@@ -3798,11 +3802,28 @@ adb logcat -G 16M > /dev/null 2>&1 || true
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
 adb shell settings put secure accessibility_enabled 1
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 25
+in_front NeonHomeActivity || true
+# (first a walk that isn't timed: the emulator links every shader of a new install in software, half a
+# minute in one frame, and Android ended the app for it with the count, runs 921 and 928)
+for _ in 1 2 3 4 5; do
+  walk DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_LEFT; sleep 3
+  t=$(adb logcat -d -s NeonAnswer:I | grep "arrow answered" | tail -n 4 | grep -oE "in [0-9]+ ms" | grep -oE "[0-9]+" | sort -n | tail -n 1)
+  [ -n "$t" ] && [ "$t" -lt 2500 ] && in_front NeonHomeActivity && break
+done
+home_pid=$(adb shell pidof "$PKG" | tr -d '\r')
 adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
 record answer-home 25
 walk DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_UP DPAD_UP
 record_end answer-home
 answers home "Home"
+if [ "$(arrows_told home)" -lt 4 ]; then
+  echo "::warning::Home told of $(arrows_told home) of 13 arrows, walked again ($([ "$(adb shell pidof "$PKG" | tr -d '\r')" = "$home_pid" ] || echo "Android ended the app meanwhile, ")$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r'))"
+  adb logcat -d -s NeonAnswer:I HomeAmbient:I NeonHome:I | tail -n 40 > "$OUT/answers-home-why.txt" 2>&1 || true
+  in_front NeonHomeActivity || true
+  walk DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_LEFT DPAD_UP
+  answers home "Home, once more"
+  [ "$(arrows_told home)" -ge 4 ] || fail "Home's presses are not counted: $(arrows_told home) of 8 (answers-home-why.txt)"
+fi
 over control:main; sleep 5
 over_keys DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_UP DPAD_DOWN DPAD_CENTER; sleep 1; over_keys DPAD_CENTER; sleep 1
 step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d" "$step")-answer-control.png"
@@ -3828,6 +3849,7 @@ answers films "The film app's rows"
 # (a first page opened and left, so what is timed is the page and not the app's code being read in)
 key DPAD_CENTER; sleep 8; key BACK; sleep 3; walk DPAD_RIGHT
 # A title rested on for four seconds, then OK; then one more to the right and OK at once
+adb logcat -d -s NeonAnswer:I | tr -d '\r' | grep -v "^-" > "$OUT/answers-each.txt" || true
 adb logcat -c
 sleep 4
 record answer-title 14
@@ -3856,7 +3878,7 @@ shot answer-youtube
 walk BACK
 answers youtube "YouTube"
 # (each press by itself, for the slowest)
-adb logcat -d -s NeonAnswer:I | tr -d '\r' | grep -v "^-" > "$OUT/answers-each.txt" || true
+adb logcat -d -s NeonAnswer:I | tr -d '\r' | grep -v "^-" >> "$OUT/answers-each.txt" || true
 # (this machine draws in software, half a second a frame: judged by when the frame was begun, which
 # is the app's own share, and only what is far off: half the presses of a screen later than 400 ms)
 for f in "$OUT"/answers-*.txt; do

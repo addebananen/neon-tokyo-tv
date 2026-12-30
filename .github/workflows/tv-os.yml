@@ -339,7 +339,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Test film for the player
-        if: startsWith(matrix.part, 'b') && matrix.part != 'b2'
+        if: startsWith(matrix.part, 'b')
         continue-on-error: true
         run: |
           sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null

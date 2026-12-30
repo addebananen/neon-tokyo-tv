@@ -59,8 +59,8 @@ internal object OsSignsOut {
     /** All out in this long; what is left of the picture and the title goes last, with the veil. */
     const val OUT_MS = 250
 
-    /** The way into the player from a page with signs: they go out where they stand, then the veil. */
-    const val LEAVE_MS = 330
+    /** The way into the player from a page with signs: they go out where they stand, then the veil. (The player is not there before it: 330 were ninety more to wait for every film; speed critic 26.) */
+    const val LEAVE_MS = 240
 
     /** A page with signs is in view, and whether they are out already (a source had to be found). */
     internal val here: Boolean get() = pages > 0

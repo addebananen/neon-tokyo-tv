@@ -99,6 +99,18 @@ g_wait "showing " "$s0" 80; sleep 4
 s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 30; sleep 5
 SHOT_NOW=1 shot channel-start-pc
 sleep 16
+# A game that never comes (its PC asleep, its player gone): the channel is back with its words and
+# buttons by itself, never a black screen; and Back while it is waited for calls it off
+s0=$(g_said "showing ")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Cyberpunk 2077'" --ez channelfails true > /dev/null 2>&1
+g_wait "showing " "$s0" 80; sleep 4
+s0=$(g_said "stands again"); key DPAD_CENTER
+g_wait "stands again" "$s0" 60 || fail "a game that didn't open left the channel dark"
+sleep 4; shot channel-did-not-open
+s0=$(g_said "stands again"); key DPAD_CENTER; sleep 1; key BACK
+g_wait "stands again" "$s0" 40 || fail "Back while a game starts did nothing"
+adb logcat -d -s GameChannel:I | grep -q "start left\|start called off" || echo "::warning::Back came too late to call the start off"
+sleep 2; key BACK; sleep 3
 adb logcat -d -s GameChannel:V GameThemes:V AllGames:I RetroLibrary:I HomeVeil:I > "$OUT/game-channel.txt" 2>&1
 grep -q "AllGames.*play " "$OUT/game-channel.txt" || echo "::warning::Start in a channel never started the game"
 grep -q "GameThemes.*playing " "$OUT/game-channel.txt" || echo "::warning::no theme ever played in a channel"

@@ -380,7 +380,9 @@ fun LiveTvScreen(
                 }
             }
     ) {
-        when (val s = state) {
+        // (asked here, not in the wait itself: its shortest time ended with it, and the ring only flashed)
+        val tuning = com.lumera.app.os.rememberOsWait(state == LiveTv.State.Loading, after = 350L)
+        when (val s = if (osGuide && tuning) LiveTv.State.Loading else state) {
             LiveTv.State.Empty -> Invite(
                 eyebrow = "LIVE TV",
                 headline = "Add your IPTV service",
@@ -392,7 +394,7 @@ fun LiveTvScreen(
             LiveTv.State.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val progress by LiveTv.progress.collectAsState()
                 // (the OS: the list kept from last time is read in a moment, and then this page never shows)
-                if (!osGuide || com.lumera.app.os.rememberOsWait(true, after = 350L)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!osGuide || tuning) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = NeonPalette.Magenta, modifier = Modifier.size(44.dp))
                     Spacer(Modifier.height(18.dp))
                     NeonText("Tuning in the channels", style = NeonType.headline(24.sp))

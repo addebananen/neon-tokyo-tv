@@ -467,7 +467,7 @@ private fun AlbumPage(
                                         } }
                                         return@TextChip
                                     }
-                                    if (busy) return@TextChip
+                                    if (busy && account == null) return@TextChip
                                     if (account != null) { chose = true; saved = true; model.toast("Saved to your library") }
                                     busy = true
                                     scope.launch {
@@ -487,7 +487,7 @@ private fun AlbumPage(
                                             })
                                             return@launch
                                         }
-                                        val ok = signedIn && kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { com.lumera.app.youtube.YtEngine.savePlaylist(card) }
+                                        val ok = signedIn && kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtAtOnce.saveList(listId, card) else com.lumera.app.youtube.YtEngine.savePlaylist(card) }
                                         busy = false
                                         if (ok && com.lumera.app.os.NeonOs.active) return@launch
                                         if (!ok) saved = false
@@ -1005,7 +1005,7 @@ private fun TrackRow(
     var focused by remember { mutableStateOf(false) }
     PlaysOnPlay(focused)
     // (rested on, its streams are asked for: OK is heard at once)
-    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(focused, v.id) { if (focused) { kotlinx.coroutines.delay(YT_REST); com.lumera.app.youtube.YtPlayback.warm(v) } }
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(focused, v.id) { if (focused) restThenWarm(v) }
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "track")
     // (Neon Tokyo OS: a numbered list with no lengths, the artist's top songs, as wide as its words
     // need, not the page's whole width: looks critic round 14 found a white plate to the screen's

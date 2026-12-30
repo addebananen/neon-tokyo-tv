@@ -94,7 +94,9 @@ object OsVersions {
     @Volatile private var system = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val busy = Any()
-    @Volatile private var stop = false
+    /** Counts the goings and their stops: a fetch whose number has passed is over, whatever it still finds. */
+    @Volatile private var run = 0
+    @Volatile private var fetching: okhttp3.Call? = null
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     // ---- the list
@@ -245,15 +247,18 @@ object OsVersions {
         synchronized(busy) {
             if (going is Going.Fetching || going is Going.Readying) return
             if (com.lumera.app.livetv.LiveRecordings.busy()) { going = Going.No(v.code, "A recording is under way. Go back when it is done"); return }
-            stop = false
+            run++
             going = Going.Readying(v.code)
         }
+        val mine = run
         Log.i(TAG, "back to ${v.name} (${v.code}), as then $asThen")
         scope.launch {
-            val no = try { change(app, v, asThen) } catch (e: No) { e.message } catch (e: Exception) {
+            val no = try { change(app, v, asThen, mine) } catch (e: No) { e.message } catch (e: Exception) {
                 Log.w(TAG, "not gone back", e)
                 "It didn\u2019t go through, and nothing has changed. Try again"
             }
+            // (stopped: said at the press already, and another version may be on its way)
+            if (run != mine) { Log.i(TAG, "stopped"); return@launch }
             runCatching { OsHandover.dir(app.filesDir).deleteRecursively() }
             Log.w(TAG, "no: $no")
             going = no?.let { Going.No(v.code, it) }
@@ -261,7 +266,14 @@ object OsVersions {
     }
 
     /** Stops fetching a version; nothing has been changed until it is here whole. */
-    fun stop() { stop = true }
+    fun stop() {
+        synchronized(busy) {
+            if (going !is Going.Fetching) return
+            run++
+            going = null
+        }
+        fetching?.let { c -> kotlin.concurrent.thread(name = "versions-stop") { runCatching { c.cancel() } } }
+    }
 
     /** Whether going to [v] restarts the whole box (it is older than the module, whose own copy goes back too). */
     fun restarts(v: Version): Boolean = system != 0L && v.code < system
@@ -273,7 +285,7 @@ object OsVersions {
      * Doesn't come back when the box goes (this process ends with it). Gives why it didn't, or null
      * when there is nothing to say: the owner stopped it, or it waits for a better moment.
      */
-    private fun change(app: Context, v: Version, asThen: Boolean): String? {
+    private fun change(app: Context, v: Version, asThen: Boolean, mine: Int): String? {
         RootShell.askAgain()
         if (!ready(app)) return "Neon Tokyo OS needs root for this: allow it in Magisk, under Superuser"
         readKept(RootShell.run("sh $SCRIPT list", 10_000).orEmpty())
@@ -282,8 +294,8 @@ object OsVersions {
         if (!v.kept || (whole && !v.module)) {
             val asset = if (whole) v.zip else v.apk ?: v.zip
             if (asset == null) return "This version can\u2019t be put on this box any more"
-            fetch(app, v, asset, if (asset == v.zip) "zip" else "apk")?.let { return it }
-            if (stop) return null
+            fetch(app, v, asset, if (asset == v.zip) "zip" else "apk", mine)?.let { return it }
+            if (run != mine) return null
             // (a film or a game begun while it was fetched is not ended by it)
             if (com.lumera.app.livetv.LiveRecordings.busy() || runCatching { com.lumera.app.launcher.homeUpdates(app).watching() }.getOrDefault(false)) {
                 Log.i(TAG, "fetched, kept until the owner asks again: something is on")
@@ -294,7 +306,7 @@ object OsVersions {
                 return null
             }
         }
-        going = Going.Readying(v.code)
+        synchronized(busy) { if (run != mine) return null; going = Going.Readying(v.code) }
         leave(app)
         // What the version finds: the database in its form, and its settings
         val files = app.filesDir
@@ -337,16 +349,17 @@ object OsVersions {
         return "The box didn\u2019t answer. Restart it, then try again"
     }
 
-    private fun fetch(app: Context, v: Version, asset: Asset, end: String): String? {
-        val dir = File(app.cacheDir, "versions").apply { deleteRecursively(); mkdirs() }
+    private fun fetch(app: Context, v: Version, asset: Asset, end: String, mine: Int): String? {
+        // (a folder of its own: one just stopped clears up only after itself)
+        val dir = File(app.cacheDir, "versions").apply { deleteRecursively() }.let { File(it, "$mine") }.apply { mkdirs() }
         val file = File(dir, "version.$end")
         try {
             // (the file, the box's own copy of it, Android's, and the app it makes)
             val room = dir.usableSpace
             if (room in 1 until asset.size * 4) return "The box needs ${(asset.size * 4 - room) / 1_000_000 + 1} MB more free room"
-            going = Going.Fetching(v.code, 0f)
+            synchronized(busy) { if (run != mine) return null; going = Going.Fetching(v.code, 0f) }
             val digest = MessageDigest.getInstance("SHA-256")
-            http.newCall(Request.Builder().url(asset.url).build()).execute().use { r ->
+            http.newCall(Request.Builder().url(asset.url).build()).also { fetching = it }.execute().use { r ->
                 if (!r.isSuccessful) return "GitHub answered ${r.code}. Try again in a while"
                 val body = r.body ?: return "GitHub sent nothing. Try again in a while"
                 val total = body.contentLength().takeIf { it > 0 } ?: asset.size
@@ -358,9 +371,9 @@ object OsVersions {
                     while (true) {
                         val n = input.read(buffer)
                         if (n < 0) break
-                        if (stop) return null
+                        if (run != mine) return null
                         out.write(buffer, 0, n); digest.update(buffer, 0, n); got += n
-                        if (got - told > total / 100) { told = got; going = Going.Fetching(v.code, (got.toFloat() / total).coerceIn(0f, 1f)) }
+                        if (got - told > total / 100) { told = got; synchronized(busy) { if (run == mine) going = Going.Fetching(v.code, (got.toFloat() / total).coerceIn(0f, 1f)) } }
                     }
                 }
                 if (got < total) return "The download was cut short. Try again"

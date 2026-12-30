@@ -117,42 +117,44 @@ internal object YtPagesKept {
         }.also { listsGoing[key] = it }
     }
 
-    /** [card], a channel's or a playlist's of YouTube's, is rested on: its page read ahead, six a minute at most. */
-    private fun warmYouTube(card: YtVideo) {
+    /** [card], a channel's or a playlist's of YouTube's, is rested on: its page read ahead, ten a minute at most (false: that many, ask again). */
+    private fun warmYouTube(card: YtVideo): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
         while (askedYt.isNotEmpty() && now - askedYt.first() > 60_000L) askedYt.removeFirst()
-        if (askedYt.size >= 6) return
+        if (askedYt.size >= 10) return false
         if (card.kind == YtVideo.Kind.Channel) {
-            val id = (card.channelId ?: card.id).takeIf { it.startsWith("UC") } ?: return
-            if (id in channelsGoing || channels[id]?.let { fresh(it, back = false) } == true) return
+            val id = (card.channelId ?: card.id).takeIf { it.startsWith("UC") } ?: return true
+            if (id in channelsGoing || channels[id]?.let { fresh(it, back = false) } == true) return true
             askedYt.addLast(now)
             Log.i("NeonYouTube", "page: channel $id read ahead, its card is rested on")
             askChannel(id)
         } else if (card.kind == YtVideo.Kind.Playlist && card.raw != null && YtLocalLists.keyOfCard(card.id) == null) {
-            val key = listKey(card) ?: return
-            if (key in listsGoing || lists[key]?.let { fresh(it, back = false, list = true) } == true) return
+            val key = listKey(card) ?: return true
+            if (key in listsGoing || lists[key]?.let { fresh(it, back = false, list = true) } == true) return true
             askedYt.addLast(now)
             Log.i("NeonYouTube", "page: list $key read ahead, its card is rested on")
             askList(key, card)
         }
+        return true
     }
     private val askedYt = ArrayDeque<Long>()
 
     /** An album's, a playlist's or an artist's page, kept once it comes. */
     suspend fun read(id: String): YtMusicApi.MusicPage? = ask(id).await()
 
-    /** A card that opens a page of YouTube Music's is rested on: its page read ahead, ten a minute at most. */
-    @Synchronized fun warm(card: YtVideo) {
-        if (!com.lumera.app.os.NeonOs.active || card.playable || !YtPlayback.onlineNow()) return
-        if (YtMusicApi.pageOf(card) == null) { warmYouTube(card); return }
-        if (card.id in going) return
-        if (music[card.id]?.let { fresh(it, back = false, list = card.id.startsWith("VL")) } == true) return
+    /** A card that opens a page of YouTube Music's is rested on: its page read ahead, ten a minute at most (false: that many, ask again). */
+    @Synchronized fun warm(card: YtVideo): Boolean {
+        if (!com.lumera.app.os.NeonOs.active || card.playable || !YtPlayback.onlineNow()) return true
+        if (YtMusicApi.pageOf(card) == null) return warmYouTube(card)
+        if (card.id in going) return true
+        if (music[card.id]?.let { fresh(it, back = false, list = card.id.startsWith("VL")) } == true) return true
         val now = android.os.SystemClock.elapsedRealtime()
         while (asked.isNotEmpty() && now - asked.first() > 60_000L) asked.removeFirst()
-        if (asked.size >= 10) return
+        if (asked.size >= 10) return false
         asked.addLast(now)
         Log.i("NeonYouTube", "page: ${card.id} read ahead, its card is rested on")
         ask(card.id)
+        return true
     }
 
     @Synchronized fun channel(id: String): Kept? = channels[id]

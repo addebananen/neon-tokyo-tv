@@ -196,6 +196,9 @@ fun YtMusicScreen(
     val seekScope = rememberCoroutineScope()
     val seekTo = remember { longArrayOf(-1L) }
     val seekJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    // (left within the third of a second it waits: the song jumps all the same)
+    val seekFor = remember { arrayOfNulls<String>(1) }
+    DisposableEffect(player) { onDispose { if (seekTo[0] >= 0 && seekFor[0] == YtPlayback.state.value.video?.id) player.seekTo(seekTo[0]) } }
     val playRequester = remember { FocusRequester() }
     // Neon Tokyo OS: More, and where the focus goes back to when its menu closes
     val moreRequester = remember { FocusRequester() }
@@ -571,6 +574,7 @@ fun YtMusicScreen(
                                 seekTo[0] = t
                                 pos.longValue = t
                                 val on = now.video?.id
+                                seekFor[0] = on
                                 seekJob[0]?.cancel()
                                 seekJob[0] = seekScope.launch {
                                     delay(320)
@@ -1801,8 +1805,9 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onRecord: (YtVideo, c
         value = com.lumera.app.youtube.LyricsFinder.find(v, now.title, now.channel)?.let { LyricsLoad.Found(it) } ?: LyricsLoad.Missing
         unreached = NeonOs.active && value == LyricsLoad.Missing && com.lumera.app.youtube.LyricsFinder.lastUnreached == v.id
     }
-    when (val l = load) {
-        LyricsLoad.Looking -> if (NeonOs.active) WordsComing() else Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val looking = com.lumera.app.os.rememberOsWait(load == LyricsLoad.Looking)
+    when (val l = if (NeonOs.active && looking) LyricsLoad.Looking else load) {
+        LyricsLoad.Looking -> if (NeonOs.active) { if (looking) WordsComing() } else Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             NeonSpinner(size = 34.dp)
             Text(osEn("Letar efter texten…", "Looking for lyrics…"), style = Yt.body(14.sp, Yt.Muted), modifier = Modifier.padding(top = 14.dp))
         }
@@ -1824,7 +1829,6 @@ private fun LyricsPane(now: YtNowPlaying, pos: () -> Long, onRecord: (YtVideo, c
 /** Neon Tokyo OS: words on their way: lines where the words will stand, as large as they will be, rather than a ring in the middle. */
 @Composable
 private fun WordsComing() {
-    if (!com.lumera.app.os.rememberOsWait(true)) return
     val breath = com.lumera.app.os.rememberOsBreath()
     Column(Modifier.fillMaxWidth().padding(start = 8.dp, top = 22.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         listOf(212.dp, 164.dp, 236.dp, 132.dp, 196.dp, 150.dp, 220.dp).forEach { w -> com.lumera.app.os.OsGhostLine(breath, w, 15.dp) }
