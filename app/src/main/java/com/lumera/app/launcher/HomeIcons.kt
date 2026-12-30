@@ -257,6 +257,22 @@ internal fun BoxScope.GlassFace(
                     .graphicsLayer { translationY = -1.5f * density * lit() }
                     .clip(RoundedCornerShape(size * 0.22f))
             )
+            // (Neon Tokyo OS: an app with no icon on the box, as the box's own YouTube, as a painted icon
+            // like the rest of the row: round 62 read a neon sign beside full-colour icons as two sets)
+            art.done && osGlassIcon && pack != IconPack.Neon -> {
+                val big = size * 1.45f
+                Box(
+                    Modifier.align(Alignment.Center).size(big).osIconGlass(big, lit)
+                        .drawWithContent {
+                            drawIntoCanvas { c ->
+                                c.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, this.size.width, this.size.height), androidx.compose.ui.graphics.Paint().apply { colorFilter = filter })
+                                drawContent()
+                                c.restore()
+                            }
+                        }
+                        .background(Brush.verticalGradient(listOf(lerp(brand, Color.White, 0.12f), brand, lerp(brand, Color.Black, 0.34f))))
+                ) { glyph { Color.White } }
+            }
             art.done -> glyph(ink)
             // (Neon Tokyo OS: the icon still being read: its place on the glass, so a tile never
             // stands as a bare pane: 4k-181's third app)

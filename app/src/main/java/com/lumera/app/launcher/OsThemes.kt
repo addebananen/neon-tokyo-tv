@@ -1015,7 +1015,7 @@ internal fun WelcomeLooks(
                 }
             ) { _ ->
                 pick.theme?.let { ThemePicture(it) }
-                IconSample(pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
+                LookHome(pick.glass ?: HomeGlass.Liquid, pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
             }
         }
     }
@@ -1173,15 +1173,13 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                         )
                     )
                 })
-            // What Home behind can't wear while it is tried (a clock for the quiet Home, YouTube's and the
-            // film app's looks), larger in a frame of its own at the right once the focus rests on one:
-            // critic t10 judged them from the small cards alone
-            val large = focused.takeIf { it.clock != null || it.yt != null || it.film != null }
-            var rested by remember { mutableStateOf<ThemePick?>(null) }
-            LaunchedEffect(large) { if (large != null) kotlinx.coroutines.delay(if (rested == null) 260 else 140); rested = large }
+            // The card in focus, large in a frame of its own at the right, on every tab but the
+            // wallpaper's (Home itself wears that). It is the focused card's from the press on: round 62
+            // found Ember in focus beside a green Aurora, the frame having waited for the focus to rest
+            val large = focused.takeIf { tab != ThemeTab.Wallpaper }
             androidx.compose.animation.Crossfade(
-                rested, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 160 else 260), label = "PickerLarge",
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 210.dp).size(width = 267.dp, height = 150.dp)
+                large, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 80 else 130), label = "PickerLarge",
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 206.dp).size(width = 278.dp, height = 156.4.dp)
             ) { pick ->
                 if (pick != null) Box(
                     Modifier
@@ -1193,15 +1191,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                             clip = true
                         }
                         .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
-                ) {
-                    val k = 267f / 164f
-                    Box(
-                        Modifier
-                            .wrapContentSize(Alignment.TopStart, unbounded = true)
-                            .requiredSize(164.dp, 92.2.dp)
-                            .graphicsLayer { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
-                    ) { CardPicture(pick, inUse, 0f) }
-                }
+                ) { LargePicture(pick, inUse, profile) }
             }
             Column(
                 Modifier
@@ -1401,6 +1391,105 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
     }
 }
 
+/** A card's picture (164 dp across) at [width], everything in it as much larger. */
+@Composable
+private fun Magnified(width: androidx.compose.ui.unit.Dp, picture: @Composable () -> Unit) {
+    val k = width / 164.dp
+    Box(
+        Modifier
+            .wrapContentSize(Alignment.TopStart, unbounded = true)
+            .requiredSize(164.dp, 92.25.dp)
+            .graphicsLayer { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
+    ) { picture() }
+}
+
+/** What a whole look dresses, one after the other in the large picture while its card has the focus. */
+private enum class LookPart(val said: String) { Home("Home"), Quiet("Home gone quiet"), YouTube("YouTube"), Films("Films") }
+
+/**
+ * The card in focus as its large picture. The glass and the icons are shown on a whole little Home;
+ * a look goes once round everything it dresses (Home, the clock when Home goes quiet, YouTube, the
+ * films) and comes to rest on Home again.
+ */
+@Composable
+private fun LargePicture(pick: ThemePick, inUse: OsTheme, profile: HomeProfile) {
+    val wide = 278.dp
+    when {
+        pick.look && !pick.dayNight && pick.theme != null -> {
+            var part by remember(pick) { mutableStateOf(LookPart.Home) }
+            LaunchedEffect(pick) {
+                if (com.lumera.app.os.OsAccess.still) return@LaunchedEffect
+                for (p in listOf(LookPart.Quiet, LookPart.YouTube, LookPart.Films, LookPart.Home)) { delay(if (part == LookPart.Home) 2600 else 2000); part = p }
+            }
+            androidx.compose.animation.Crossfade(part, animationSpec = tween(420), label = "LookPart") { p ->
+                Box(Modifier.fillMaxSize()) {
+                    Magnified(wide) {
+                        when (p) {
+                            LookPart.Home -> CardPicture(pick, inUse, 1f)
+                            LookPart.Quiet -> { ThemePicture(pick.theme); QuietClockSample(pick.clock ?: "classic") }
+                            LookPart.YouTube -> YtLookSample(com.lumera.app.youtube.ui.YtLooks.of(pick.yt ?: "deep_blue"), playing = false)
+                            LookPart.Films -> FilmLookSample(com.lumera.app.ui.theme.DefaultThemes.getById(pick.film ?: com.lumera.app.os.NeonOs.baseThemeId))
+                        }
+                    }
+                    if (p != LookPart.Home) BasicText(
+                        p.said,
+                        style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 10.5.sp, color = Color.White),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).background(Color(0xB3060C1C), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+        pick.glass != null -> Magnified(wide) { ThemePicture(inUse); LookHome(pick.glass, profile.icons, profile.tint) }
+        pick.icons != null -> Magnified(wide) { ThemePicture(inUse); LookHome(profile.glassLook, pick.icons, pick.tint ?: IconTint.Own) }
+        else -> Magnified(wide) { CardPicture(pick, inUse, 1f) }
+    }
+}
+
+/**
+ * Home small, on a card (164 dp across): the clock, the tabs and the row of apps on [glass], the
+ * first of them in focus, their icons as [pack] and [tint] draw them.
+ */
+@Composable
+private fun LookHome(glass: HomeGlass, pack: IconPack, tint: IconTint) {
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(0f to Color(0x33040914), 0.4f to Color.Transparent, 1f to Color(0x66040914))) }) {
+        BasicText(
+            rememberOsClock(),
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Color.White),
+            modifier = Modifier.padding(start = 9.dp, top = 5.dp)
+        )
+        Canvas(Modifier.fillMaxSize()) {
+            val d = 1.dp.toPx()
+            fun bar(x: Float, y: Float, w: Float, h: Float, a: Float) = drawRoundRect(Color.White.copy(alpha = a), Offset(x * d, y * d), Size(w * d, h * d), CornerRadius(h * d / 2f))
+            bar(9.5f, 21.5f, 25f, 1.8f, 0.55f)
+            for (i in 0..2) drawCircle(Color.White.copy(alpha = 0.4f), 2.6f * d, Offset((154f - i * 8f) * d, 12f * d))
+            // the tabs, Home's own open
+            bar(9f, 41.5f, 17f, 6.4f, 0.24f); bar(12.5f, 43.8f, 10f, 1.8f, 0.95f)
+            for (i in 0..2) bar(32f + i * 16f, 43.8f, 10f, 1.8f, 0.5f)
+            val r = CornerRadius(4.2f * d)
+            for (i in 0..3) {
+                val lit = i == 0
+                val g = if (lit) 1.6f else 0f
+                val at = Offset((9f + i * 37.4f - g) * d, (53f - g) * d); val box = Size((33.8f + 2 * g) * d, (25f + 2 * g) * d)
+                when (glass) {
+                    HomeGlass.Off -> { drawRoundRect(Color(0xF20A1222), at, box, r); drawRoundRect(NeonPalette.Cyan.copy(alpha = if (lit) 1f else 0.42f), at, box, r, style = Stroke((if (lit) 1.3f else 0.8f) * d)) }
+                    HomeGlass.Frost -> if (lit) drawRoundRect(Color.White.copy(alpha = 0.94f), at, box, r) else { drawRoundRect(Color(0x9E070D1C), at, box, r); drawRoundRect(Color.White.copy(alpha = 0.12f), at, box, r, style = Stroke(0.7f * d)) }
+                    else -> {
+                        val soft = glass == HomeGlass.Soft
+                        if (soft) drawRoundRect(Color(0xFF0E1A30).copy(alpha = if (lit) 0.6f else 0.46f), at, box, r)
+                        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (lit) 0.42f else if (soft) 0.12f else 0.22f), Color.White.copy(alpha = if (lit) 0.16f else 0.05f)), startY = at.y, endY = at.y + box.height), at, box, r)
+                        drawRoundRect(Color.White.copy(alpha = if (lit) 0.85f else 0.3f), at, box, r, style = Stroke((if (lit) 1.1f else 0.7f) * d))
+                    }
+                }
+            }
+            bar(18f, 84f, 16f, 1.8f, 0.95f)
+        }
+        listOf(HomeCatalog.YouTube, HomeCatalog.YtMusic, HomeCatalog.Spotify, HomeCatalog.NeonTokyo).forEachIndexed { i, app ->
+            val s = if (i == 0) 18.5f else 17f
+            AppIconSample(app, pack, tint, Modifier.offset(x = (9f + i * 37.4f + 16.9f - s / 2f).dp, y = (65.5f - s / 2f).dp).size(s.dp), painted = true)
+        }
+    }
+}
+
 /** A card's picture in the picker, at [k] in focus (above a half: its sample plays). */
 @Composable
 private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float) {
@@ -1408,7 +1497,8 @@ private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float) {
         pick.dayNight -> DayNightSample(playing = k > 0.5f)
         pick.look && pick.theme != null -> {
             ThemePicture(pick.theme)
-            IconSample(pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
+            // (Home itself, small: round 62 still read a look as three icons)
+            LookHome(pick.glass ?: HomeGlass.Liquid, pick.icons ?: IconPack.Original, pick.tint ?: IconTint.Own)
             // A look of your own carries its name and a star on its picture (round t3: "Evenings"
             // was the Neon Tokyo card to the pixel)
             if (pick.key.startsWith("mine:")) OwnLookMark(pick.label)
@@ -1477,7 +1567,11 @@ internal fun PickPicture(tab: String, key: String, profile: HomeProfile) {
     val t = remember(tab) { ThemeTab.entries.firstOrNull { it.name == tab } } ?: return
     val inUse = remember(profile) { inUseOf(profile) }
     val pick = remember(t, key, profile) { runCatching { picksOf(app, t, profile, inUse).firstOrNull { it.key == key } }.getOrNull() } ?: return
-    Box(Modifier.fillMaxSize()) { CardPicture(pick, inUse, 1f) }
+    Magnified(300.dp) {
+        if (pick.glass != null) { ThemePicture(inUse); LookHome(pick.glass, profile.icons, profile.tint) }
+        else if (pick.icons != null && !pick.look) { ThemePicture(inUse); LookHome(profile.glassLook, pick.icons, pick.tint ?: IconTint.Own) }
+        else CardPicture(pick, inUse, 1f)
+    }
 }
 
 /** A screensaver card's own screensaver, full screen at once (any key ends it), before it is chosen. */
@@ -1906,11 +2000,11 @@ private fun DayNightSample(playing: Boolean) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             if (dayLight != null) ThemePicture(dayLight)
-            IconSample(looks.first.icons ?: IconPack.Original, looks.first.tint ?: IconTint.Own)
+            LookHome(looks.first.glass ?: HomeGlass.Liquid, looks.first.icons ?: IconPack.Original, looks.first.tint ?: IconTint.Own)
         }
         Box(Modifier.fillMaxSize().clip(night)) {
             if (nightLight != null) ThemePicture(nightLight)
-            IconSample(looks.second.icons ?: IconPack.Original, looks.second.tint ?: IconTint.Night)
+            LookHome(looks.second.glass ?: HomeGlass.Soft, looks.second.icons ?: IconPack.Original, looks.second.tint ?: IconTint.Night)
         }
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
@@ -1921,8 +2015,9 @@ private fun DayNightSample(playing: Boolean) {
                 Offset(w * top, 0f), Offset(w * foot, h), 1.4.dp.toPx()
             )
             // the sun's arc over the day, and the sun on it
-            val r = w * 0.15f
-            val c = Offset(w * 0.24f, h * 0.36f)
+            val r = w * 0.13f
+            // (clear of the little Home's clock)
+            val c = Offset(w * 0.4f, h * 0.36f)
             drawArc(Color.White.copy(alpha = 0.45f), 180f, 180f, false, Offset(c.x - r, c.y - r), Size(2 * r, 2 * r), style = Stroke(1.2.dp.toPx()))
             drawLine(Color.White.copy(alpha = 0.35f), Offset(c.x - r - 6.dp.toPx(), c.y), Offset(c.x + r + 6.dp.toPx(), c.y), 1.dp.toPx())
             val a = Math.PI * (1.0 + k)
@@ -1931,7 +2026,7 @@ private fun DayNightSample(playing: Boolean) {
             drawCircle(warm.copy(alpha = 0.3f), 9.dp.toPx(), p)
             drawCircle(warm, 4.5.dp.toPx(), p)
             // the moon over the night, and a few stars
-            val m = Offset(w * 0.84f, h * 0.24f)
+            val m = Offset(w * 0.76f, h * 0.27f)
             val mr = 7.dp.toPx()
             drawCircle(Color(0xFFE6EEFF).copy(alpha = 0.25f), mr * 1.9f, m)
             drawCircle(Color(0xFFE6EEFF), mr, m)
@@ -1940,6 +2035,10 @@ private fun DayNightSample(playing: Boolean) {
         }
     }
 }
+
+/** Home drawn small on whatever is under it, 300 dp across, as Settings' room shows it on its TV. */
+@Composable
+internal fun MiniHomeOn() = Magnified(300.dp) { LookHome(HomeGlass.Liquid, IconPack.Original, IconTint.Own) }
 
 /** Home drawn small over the wallpaper: the clock and the row of tiles, there at once. */
 @Composable
