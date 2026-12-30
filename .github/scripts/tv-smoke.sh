@@ -9,10 +9,19 @@ PKG=com.neontokyo.tv
 ACTIVITY=com.lumera.app.MainActivity
 # SMOKE_MODE=quick, for everyday builds, leaves out the second profile and the scroll stress; the build for a release runs it all
 MODE="${SMOKE_MODE:-full}"
+# The walk in five pieces, each on a runner of its own, so the whole takes as long as the longest
+# (2026-12-30: in one piece it held every release up for an hour): 1 the film app and live TV,
+# 2 its Settings, screensaver, theme and the phone remote, 3 Neon Home and its styles, 4 Neon Home's
+# icons, corners, Today and the Home button, 5 the overlays, Optimize TV, YouTube and the Siri
+# bridge. Each makes its own profile first. No third word: all of it in one go, as before
+PART="${3:-all}"
+piece() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 RUN="${GITHUB_RUN_NUMBER:-0}"
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
+# (each piece numbers its shots from its own place, so together they sort as one walk)
+case "$PART" in [2-5]) step=$((PART * 100)) ;; esac
 
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 
@@ -29,6 +38,10 @@ alive() {
   fi
 }
 
+# (ui_dump, the quick look at the screen: os-dump.sh)
+. "$(dirname "$0")/os-clock.sh"
+. "$(dirname "$0")/os-dump.sh"
+
 # shot <name> [noalive]: screenshot + UI tree (texts help reading the screen without the image).
 # noalive skips the foreground check, for the screensaver, which is a system window.
 shot() {
@@ -40,7 +53,7 @@ shot() {
   # state" and still exits 0, and the step before's file was pulled as this one's; run 441's
   # console card was on screen, its dump was scene 8's)
   adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
-  if timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; then
+  if ui_dump /sdcard/ui.xml >/dev/null 2>&1; then
     adb pull /sdcard/ui.xml "$OUT/$name.xml" >/dev/null 2>&1
   fi
   [ "${2:-}" = noalive ] || alive "$name"
@@ -88,13 +101,13 @@ PY
 
 # screen_has <text>: true when the current UI tree contains the text
 screen_has() {
-  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
+  ui_dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
   adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qi -- "$1"
 }
 
 # focus_and_target <label>: prints "<focused center y> <menu entry center y>" from the UI tree
 focus_and_target() {
-  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
+  ui_dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
   adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c '
 import re, sys
 xml = sys.stdin.read()
@@ -115,7 +128,7 @@ print(center(focused[-1]) if focused else -1, center(target[0]) if target else -
 
 # focused_label: the text inside the element that has the D-pad focus
 focused_label() {
-  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
+  ui_dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
   adb shell cat /sdcard/ui.xml 2>/dev/null | focused_text
 }
 
@@ -142,7 +155,7 @@ if focused and focused[-1]:
 
 # focused_poster: the content description inside the focused element (a poster's title)
 focused_poster() {
-  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
+  ui_dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
   adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c '
 import re, sys
 xml = sys.stdin.read()
@@ -185,7 +198,7 @@ find_poster() {
 
 # focused_width: the width in pixels of the element that has the D-pad focus
 focused_width() {
-  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
+  ui_dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
   adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c '
 import re, sys
 nodes = re.findall(r"<node [^>]*>", sys.stdin.read())
@@ -221,7 +234,7 @@ focus_right_to() {
 
 # photo_address: "<ip> <port> <token>" of the page the profile photo dialog shows
 photo_address() {
-  timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
+  ui_dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
   adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c '
 import re, sys
 m = re.search(r"text=\"http://([0-9.]+):([0-9]+)/([a-z0-9]{6})\"", sys.stdin.read())
@@ -436,13 +449,13 @@ type_grid() {
 
 # wait_for <text> <seconds>
 wait_for() {
-  local t=0
-  while [ "$t" -lt "$2" ]; do
-    if screen_has "$1"; then return 0; fi
-    sleep 3
-    t=$((t + 3))
+  # (a look at the screen is quick now: twice the seconds asked for is what they used to come to)
+  local end=$((SECONDS + $2 * 2))
+  while :; do
+    screen_has "$1" && return 0
+    [ "$SECONDS" -ge "$end" ] && return 1
+    sleep 1
   done
-  return 1
 }
 
 adb wait-for-device
@@ -464,6 +477,7 @@ sleep 2
 adb logcat -v time > "$OUT/logcat-full.txt" 2>&1 &
 LOGCAT_PID=$!
 
+if [ "$PART" = all ] || [ "$PART" = 1 ]; then
 # nt_ci turns off the update popup for this session. The emulator runs with animations off, so
 # they are switched on for the intro, which is held still a little way in to photograph it and
 # filmed with what follows.
@@ -491,6 +505,11 @@ adb pull /sdcard/intro.mp4 "$OUT/intro.mp4" > /dev/null 2>&1 || true
 grep -q "NeonIntro.*played" "$OUT/logcat-full.txt" || fail "the intro did not finish"
 grep "NeonIntro" "$OUT/logcat-full.txt" > "$OUT/intro-log.txt" || true
 grep -q "the intro stopped early" "$OUT/logcat-full.txt" && fail "the intro stopped early: $(grep -A3 'the intro stopped early' "$OUT/logcat-full.txt" | head -4)"
+else
+  # (the intro is piece 1's to look at)
+  adb shell am start -n "$PKG/$ACTIVITY" --ez nt_ci true > /dev/null 2>&1
+  wait_for "Create First Profile" 30 || fail "the first run's page never showed"
+fi
 
 # --- First run: create a profile -------------------------------------------
 if screen_has "Create First Profile"; then
@@ -504,6 +523,7 @@ if screen_has "Create First Profile"; then
   if screen_has "Enter Name"; then key ENTER; sleep 2; fi
   shot avatar-step
   # A photo of yourself instead of an avatar, sent from a phone through the QR code
+  if ! piece 1; then key DPAD_CENTER; else
   key DPAD_DOWN
   if [ "$(focused_label)" = "Use a Photo From Your Phone" ]; then
     key DPAD_CENTER
@@ -516,6 +536,7 @@ if screen_has "Create First Profile"; then
   else
     fail "the phone photo button is not below the avatars"
     key DPAD_UP DPAD_CENTER
+  fi
   fi
   sleep 2
   shot theme-step
@@ -532,6 +553,7 @@ fi
 sleep 8
 shot home
 
+if piece 1; then
 # --- Hub folders: open the first streaming service card --------------------
 key DPAD_CENTER
 sleep 8
@@ -661,7 +683,7 @@ else
     key DPAD_RIGHT
     sleep 2
     shot livetv-channel-focus
-    timeout 20 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    ui_dump /sdcard/ui.xml >/dev/null 2>&1
     adb shell cat /sdcard/ui.xml 2>/dev/null | grep -o '<node [^>]*>' | grep 'focused="true"' | grep -q 'content-desc="Neon One"' ||
       fail "the first channel did not take the focus, focus on: $(focused_label)"
     hold_ok 1.2 >/dev/null || fail "could not hold OK on a channel"
@@ -850,6 +872,9 @@ else
   fi
 fi
 kill "$IPTV_PID" 2>/dev/null
+fi
+
+if piece 2; then
 menu_go Settings
 sleep 5
 shot settings
@@ -984,6 +1009,9 @@ adb shell input keyevent DPAD_UP
 sleep 3
 adb shell settings delete secure screensaver_components
 
+fi
+
+if piece 3; then
 # --- Neon Home: the home screen the TV setup script can turn on ---------------
 # Nothing answers the Home button with it until the script turns its alias on
 if adb shell cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | grep -q "$PKG"; then
@@ -1166,7 +1194,6 @@ fi
 # Källor for the style being reviewed
 # Six styles, few enough to review them all on every run
 styles=(clean nature dusk deepblue icelake)
-dreams=(dusk nature deepblue icelake)
 echo "home styles under test ($MODE): ${styles[*]}"
 for style in "${styles[@]}"; do
   adb logcat -c
@@ -1347,6 +1374,9 @@ for motion in glow breathe tilt liquid rim drop layers; do
   key BACK; sleep 2
 done
 
+fi
+
+if piece 4; then
 # The app icon packs: the apps' own icons and banners, read from the apps on the TV, on Home and
 # on the All apps tab. Apps the emulator lacks keep their neon face
 for pack in original banner glass; do
@@ -1566,6 +1596,7 @@ sleep 2
 # A home style's own screensaver: its picture, its little lights and a quiet clock, or for a
 # style that is a film (Deep Blue, Ice Lake) the film alone. The preview opens over the app the
 # way its Preview button does; clearing the task would close the app too
+dreams=(dusk nature deepblue icelake)
 for style in "${dreams[@]}"; do
   adb shell am start -n "$PKG/com.lumera.app.dream.NeonDreamPreviewActivity" --es style "$style" >/dev/null 2>&1
   sleep 6
@@ -1674,6 +1705,9 @@ fi
 adb shell am start -n "$PKG/$ACTIVITY" > /dev/null 2>&1
 sleep 3
 
+fi
+
+if piece 5; then
 # --- Overlays: picture diagnostics and the gaming HUD over whatever shows ---------
 # The TV turns the overlay service on under Accessibility; the shell may do the same. Holding Up
 # and Down together opens diagnostics and Back puts it away; Left and Right bring the HUD, which
@@ -1817,7 +1851,9 @@ sleep 1
 
 adb logcat -d -s NeonOverlay Dumps ControlCenter NeonEq >> "$OUT/overlay.txt" 2>&1
 
-if [ "$MODE" = full ]; then
+fi
+
+if piece 1 && [ "$MODE" = full ]; then
 # --- Fast scrolling stress: hold-down equivalent ------------------------------
 menu_go Home
 sleep 8
@@ -1902,6 +1938,7 @@ else
 fi
 fi
 
+if piece 2; then
 # --- Deep Blue: the calm glass theme, picked in Settings › Theme ----------------
 menu_go Settings
 sleep 4
@@ -2052,6 +2089,9 @@ adb forward --remove tcp:18765 > /dev/null 2>&1
 adb logcat -d -s PhoneRemote:I | tail -20 >> "$pr"
 cat "$pr"
 
+fi
+
+if piece 5; then
 # --- YouTube mode: SmartTube's engine under Neon Tokyo's screens ------------------
 # Signed out on the emulator, so this checks YouTube's public feed, a real video playing through
 # the engine's streams, the music player and the sign-in code; Adrian's account only on the TV
@@ -2169,7 +2209,10 @@ if [ -n "${SIRI_LIB:-}" ] && [ -f "$SIRI_LIB" ]; then
   adb shell "echo stop | nc -w 2 127.0.0.1 47391" > /dev/null 2>&1 || true
 fi
 
+fi
+
 # --- Results ----------------------------------------------------------------
+clock_told "$OUT/clock.txt"
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfxinfo.txt" 2>&1
 adb shell dumpsys meminfo "$PKG" > "$OUT/meminfo.txt" 2>&1
 kill "$LOGCAT_PID" 2>/dev/null

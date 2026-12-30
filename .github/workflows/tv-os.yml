@@ -8,15 +8,19 @@ name: Google TV app, Neon Tokyo OS look
 on:
   workflow_dispatch:
     inputs:
+      full:
+        description: "Every part and the health pass"
+        type: boolean
+        default: false
       shots:
-        description: "Stills parts (a,b,c), or none"
-        default: a,b,c
+        description: "Stills parts (a,b1,b2,c1,c2), none, or auto: what the change touches"
+        default: auto
       motion:
-        description: "Motion parts (a,b,c), or none"
-        default: a,b,c
+        description: "Motion parts (a,b1,b2,b3,c1,c2,c3), none, or auto"
+        default: auto
       health:
-        description: "Health pass: yes or no"
-        default: "yes"
+        description: "Health pass: yes, no or auto"
+        default: auto
   workflow_call:
     inputs:
       apk_artifact:
@@ -39,14 +43,16 @@ on:
     branches: ['dev', 'claude/project-thread-v7hi0t']
     paths:
       - .github/workflows/tv-os.yml
-      - .github/scripts/os-4k.sh
-      - .github/scripts/os-motion.sh
-      - .github/scripts/os-health.sh
+      - .github/scripts/os-*
+      - .github/scripts/UiDump.java
+      - .github/scripts/yt-s*
+      - .github/scripts/ci-*
       - app/**
       - native/**
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: tv-os-${{ github.ref }}-${{ inputs.apk_artifact || 'own' }}
@@ -66,33 +72,30 @@ jobs:
       shots: ${{ steps.p.outputs.shots }}
       motion: ${{ steps.p.outputs.motion }}
       health: ${{ steps.p.outputs.health }}
+      tests: ${{ steps.p.outputs.tests }}
+      apk_key: ${{ steps.p.outputs.apk_key }}
+      apk_run: ${{ steps.p.outputs.apk_run }}
     steps:
+      # The parts that show what changed since the branch's last green run (ci-plan.py); a push may
+      # say more: "[tv-ci full]", "[tv-ci shots:a motion:none health:no]", "[tv-ci +motion:b3]"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
       - id: p
         env:
+          EVENT: ${{ inputs.apk_artifact && 'call' || github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          MSG: ${{ github.event.head_commit.message }}
+          IN_FULL: ${{ inputs.full }}
           IN_SHOTS: ${{ inputs.shots }}
           IN_MOTION: ${{ inputs.motion }}
           IN_HEALTH: ${{ inputs.health }}
-          MSG: ${{ github.event.head_commit.message }}
-        run: |
-          tojson() {
-            local out="" p
-            for p in $(echo "$1" | tr ',' ' '); do
-              case "$p" in none|"") ;; [a-c]) out="$out${out:+,}\"$p\"" ;; *) echo "not a part: $p" >&2 ;; esac
-            done
-            echo "[$out]"
-          }
-          s="${IN_SHOTS:-a,b,c}"; m="${IN_MOTION:-a,b,c}"; h="${IN_HEALTH:-yes}"
-          # (a push may pick: "[tv-ci shots:a motion:none health:no]")
-          tag=$(printf '%s' "$MSG" | grep -o '\[tv-ci [^]]*\]' | head -n 1 | tr -d '[]' || true)
-          for w in $tag; do
-            case "$w" in shots:*) s="${w#shots:}" ;; motion:*) m="${w#motion:}" ;; health:*) h="${w#health:}" ;; esac
-          done
-          echo "shots=$(tojson "$s")" >> "$GITHUB_OUTPUT"
-          echo "motion=$(tojson "$m")" >> "$GITHUB_OUTPUT"
-          case "$h" in yes|true) echo "health=true" >> "$GITHUB_OUTPUT" ;; *) echo "health=false" >> "$GITHUB_OUTPUT" ;; esac
-          echo "stills: $(tojson "$s") · motion: $(tojson "$m") · health: $h" | tee -a "$GITHUB_STEP_SUMMARY"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/ci-plan.py tv
 
   apk:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -100,16 +103,36 @@ jobs:
       OWN: ${{ inputs.apk_artifact == '' }}
     steps:
       - uses: actions/checkout@v4
+      # (an earlier run built the very same files: its test APK is taken as it is)
+      - name: The APK an earlier run built from the same files
+        id: kept
+        if: env.OWN == 'true' && needs.plan.outputs.apk_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          r=${{ needs.plan.outputs.apk_run }}
+          if gh run download "$r" -n tvos-test-apk -D . && [ -s neon-tvos-test.apk ]; then
+            mkdir -p app/build/outputs/mapping/release
+            gh run download "$r" -n tvos-mapping -D app/build/outputs/mapping/release || true
+            echo "kept=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::the APK of run $r could not be fetched: built here"
+          fi
       - name: Fetch assrender module
-        if: env.OWN == 'true'
+        if: steps.kept.outputs.kept != 'yes' && env.OWN == 'true'
         run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
       - uses: actions/setup-java@v4
+        if: steps.kept.outputs.kept != 'yes'
         with:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-        if: env.OWN == 'true'
+        if: steps.kept.outputs.kept != 'yes' && env.OWN == 'true'
+      - name: Gradle's room on this runner (16 GB, 4 cores)
+        if: steps.kept.outputs.kept != 'yes'
+        run: bash .github/scripts/ci-gradle.sh
       - name: Install NDK
+        if: steps.kept.outputs.kept != 'yes'
         run: |
           for i in 1 2 3 4; do
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
@@ -117,6 +140,7 @@ jobs:
           done
           test -f "$ANDROID_HOME/ndk/27.0.12077973/source.properties"
       - name: Rust engines (Siri Remote, Neon core) for the TV's ARM cores and the emulators
+        if: steps.kept.outputs.kept != 'yes'
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
           cargo install cargo-ndk --locked --version 3.5.4
@@ -129,16 +153,17 @@ jobs:
           done
           ls -R app/src/main/jniLibs emu-libs
       - name: Rust core's own tests
+        if: steps.kept.outputs.kept != 'yes'
         run: |
           [ -d native/neon-jni ] && (cd native/neon-jni && cargo test --release --quiet 2>&1 | tail -n 20) || true
       - name: Write local.properties
-        if: env.OWN == 'true'
+        if: steps.kept.outputs.kept != 'yes' && env.OWN == 'true'
         run: echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
       - name: Build the Google TV app
-        if: env.OWN == 'true'
+        if: steps.kept.outputs.kept != 'yes' && env.OWN == 'true'
         run: ./gradlew :app:assembleRelease -PntVersionCode=${{ github.run_number }}1 -PntVersionName=$VERSION_NAME-tvos --stacktrace
       - name: Its APK
-        if: env.OWN == 'true'
+        if: steps.kept.outputs.kept != 'yes' && env.OWN == 'true'
         run: |
           APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
           aapt="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)"
@@ -149,15 +174,16 @@ jobs:
           unzip -l "$APK" | grep -E "lib/armeabi-v7a/" || true
           cp "$APK" "neon-tokyo-tvos-$VERSION_NAME.apk"
       - uses: actions/download-artifact@v4
-        if: env.OWN != 'true'
+        if: steps.kept.outputs.kept != 'yes' && env.OWN != 'true'
         with:
           name: ${{ inputs.apk_artifact }}
       - name: The caller's APK
-        if: env.OWN != 'true'
+        if: steps.kept.outputs.kept != 'yes' && env.OWN != 'true'
         run: |
           APK=$(ls neon-tokyo-*.apk | head -1)
           [ "$APK" = "neon-tokyo-tvos-$VERSION_NAME.apk" ] || cp "$APK" "neon-tokyo-tvos-$VERSION_NAME.apk"
       - name: Test APK (the emulators' own libraries, a test key)
+        if: steps.kept.outputs.kept != 'yes'
         run: |
           APK="neon-tokyo-tvos-$VERSION_NAME.apk"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -187,12 +213,19 @@ jobs:
           path: app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: ignore
           retention-days: 7
+      - run: echo "run ${{ github.run_number }} ${{ github.sha }}" > apk-of.txt
+      - uses: actions/upload-artifact@v4
+        if: env.OWN == 'true'
+        with:
+          name: apk-of-${{ needs.plan.outputs.apk_key }}
+          path: apk-of.txt
+          retention-days: 3
 
   tests:
-    if: inputs.apk_artifact == ''
+    needs: plan
+    if: inputs.apk_artifact == '' && needs.plan.outputs.tests == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    continue-on-error: true
     env:
       TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
     steps:
@@ -265,6 +298,7 @@ jobs:
           disk-size: 4096M
           force-avd-creation: true
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          cores: 4
           disable-animations: true
           script: bash .github/scripts/os-4k.sh neon-tvos-test.apk tv-shots ${{ matrix.part }}
       - name: Keep this part's files
@@ -302,7 +336,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Test film for the player
-        if: matrix.part == 'b'
+        if: startsWith(matrix.part, 'b') && matrix.part != 'b2'
         continue-on-error: true
         run: |
           sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null
@@ -314,7 +348,7 @@ jobs:
           || ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=s=960x540:r=24:d=360" -f lavfi -i "sine=d=360" \
             -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -c:a aac "film/Tokyo Nights.mp4"
       - name: YouTube stand-in for the player
-        if: matrix.part == 'c'
+        if: startsWith(matrix.part, 'c')
         continue-on-error: true
         run: bash .github/scripts/yt-standin.sh ytstandin
       - name: Motion pass at the TCL's 1080p
@@ -328,6 +362,7 @@ jobs:
           disk-size: 4096M
           force-avd-creation: true
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          cores: 4
           disable-animations: true
           script: bash .github/scripts/os-motion.sh neon-tvos-test.apk tv-shots ${{ matrix.part }}
       - name: Keep this part's clips
@@ -407,26 +442,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           pattern: tvos-*
           path: all
           merge-multiple: false
+      # (each part in a folder of its own; a part this run did not walk keeps what it had)
       - name: Publish to the tv-os-screens branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p out
+          mkdir -p parts
           for d in all/tvos-shots-* all/tvos-motion-* all/tvos-health; do
             [ -d "$d" ] || continue
             n=$(basename "$d"); n=${n#tvos-}
-            mkdir -p "out/$n" && cp -r "$d"/. "out/$n/"
+            mkdir -p "parts/$n/$n" && cp -r "$d"/. "parts/$n/$n/"
           done
-          cd out
-          echo "run ${{ github.run_number }} · ${{ github.sha }} · ${{ github.ref_name }}" > RUN.txt
-          cat */FAILURES*.txt > FAILURES.txt 2>/dev/null || true
-          git init -q -b tv-os-screens
-          git config user.name "neon-tokyo-ci"
-          git config user.email "ci@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Google TV app, OS look: screens, run ${{ github.run_number }}"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" tv-os-screens
+          python3 .github/scripts/ci-screens.py parts "" tv-os-screens "Google TV app, OS look: screens (${{ github.ref_name }})"

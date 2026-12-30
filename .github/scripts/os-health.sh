@@ -30,16 +30,8 @@ mkdir -p "$OUT"
 SUMMARY="$OUT/HEALTH-p.md"
 : > "$SUMMARY"
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
-# One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
-# crashed the first ("already registered", the speed critic, round 7)
-# (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
-# and the screen before was then read as the one now)
-ui_dump() {
-  local t r; t=$(_clock_at)
-  flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; r=$?
-  [ -n "${CLOCK_OFF:-}" ] || _clock_note dump "$t"
-  return $r
-}
+# (ui_dump, the look at the screen: os-dump.sh)
+. "$(dirname "$0")/os-dump.sh"
 warn() { echo "::warning::$*"; echo "- WARN: $*" >> "$OUT/health-warnings.txt"; }
 md() { echo "$*" >> "$SUMMARY"; }
 # No key while the system's "isn't responding" dialog is up: the watcher answers it with Wait
@@ -54,7 +46,8 @@ key() { for k in "$@"; do
   adb shell input keyevent "$k"; sleep 0.6; done; }
 pid() { adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
-wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# (a look at the screen is quick now: the seconds are three to a try, what a try used to take)
+wait_for() { local end=$((SECONDS + $2 * 3)); while :; do screen_has "$1" && return 0; [ "$SECONDS" -ge "$end" ] && return 1; sleep 0.7; done; }
 hlog() { adb logcat -d -s NeonHealth:I 2>/dev/null | tr -d '\r'; }
 resumed() { adb shell dumpsys activity activities 2>/dev/null | grep -m 1 -E 'mResumedActivity|ResumedActivity:' | tr -d '\r'; }
 overlay() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" > /dev/null 2>&1; }

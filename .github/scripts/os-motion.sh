@@ -11,23 +11,17 @@ PKG=${NT_PKG:-com.neontokyo.os}
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c (YouTube),
 # m (YouTube Music and the party; until run 766 the end of c, which ran past its forty minutes)
 PART="${3:-all}"
-want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
+# (a letter may be in pieces, b1, b2, b3, each on a runner of its own: "b" runs them all in one go)
+want() { [ "$PART" = all ] || [ "${PART%%[0-9]*}" = "$1" ]; }
+piece() { [ "$PART" = all ] || [ "$PART" = "$1" ] || [ "$PART" = "${1%%[0-9]*}" ]; }
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
 case "$PART" in b) step=20 ;; c) step=70 ;; m) step=179 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
-# One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
-# crashed the first ("already registered", the speed critic, round 7)
-# (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
-# and the screen before was then read as the one now)
-ui_dump() {
-  local t r; t=$(_clock_at)
-  flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; r=$?
-  [ -n "${CLOCK_OFF:-}" ] || _clock_note dump "$t"
-  return $r
-}
+# (ui_dump, the look at the screen: os-dump.sh)
+. "$(dirname "$0")/os-dump.sh"
 shot() {
   step=$((step + 1))
   local name w; name=$(printf "%02d-%s" "$step" "$1")
@@ -51,7 +45,8 @@ key() { for k in "$@"; do
   timeout 20 adb shell input keyevent "$k"; sleep 0.8; done; }
 quick() { anr_wait; for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -qi "$1"; }
-wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# (a look at the screen is quick now: the seconds are three to a try, what a try used to take)
+wait_for() { local end=$((SECONDS + $2 * 3)); while :; do screen_has "$1" && return 0; [ "$SECONDS" -ge "$end" ] && return 1; sleep 0.7; done; }
 # A line on the screen tapped by its words (a uiautomator dump: only what is on the screen)
 tap_text() {
   ui_dump /sdcard/ui.xml >/dev/null 2>&1
@@ -362,73 +357,6 @@ key DPAD_CENTER
 wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
 sleep 8
 shot film-home
-adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
-record film-focus 30
-# Down to the first poster row, a calm walk along it (each poster tips in from the side the
-# focus came from), then one film opened and closed again
-key DPAD_DOWN DPAD_DOWN
-sleep 1.2
-for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; do adb shell input keyevent $k; sleep 1.1; done
-sleep 1.5
-key DPAD_CENTER
-sleep 5
-key BACK
-sleep 2.5
-record_end film-focus
-adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
-shot film-after
-# (what the logo reader made of each title logo: round 40 still saw The Odyssey slate)
-adb logcat -d -s TitleLogo:I | tail -n 40 > "$OUT/title-logo.txt" 2>&1 || true
-adb shell input keyevent DPAD_RIGHT; sleep 0.18
-adb exec-out screencap -p > "$OUT/film-tilt.png"
-# OK held on a poster: its menu (Play, its page, My list, Mark as watched), then Back
-sleep 1.5
-hold_keys 23 1.4; sleep 1.5
-shot film-title-menu
-adb logcat -d -s TitleMenu:I | tail -n 4 > "$OUT/title-menu-log.txt"
-grep -q "open" "$OUT/title-menu-log.txt" || echo "::warning::OK held on a film home title opened no menu"
-key BACK; sleep 1.5
-# The film app's looks (box-wide, from the theme picker's Films tab): the same page in each, a poster
-# in focus glowing in the look's colour; then back to Deep Blue
-sleep 2
-for look in glass_midnight glass_ice glass_aurora glass_ember glass_sakura glass_ultraviolet glass_neon_night; do
-  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook "$look" > /dev/null 2>&1
-  sleep 4
-  shot "film-look-${look#glass_}"
-done
-adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_blue > /dev/null 2>&1
-sleep 3
-# Home's "Coming soon" (films not out yet, each with its day): walked down to, a bare cap of the
-# row with a film in focus (its place depends on the profile's own rows), then that film's page
-# with "Remind me" in Play's place, pressed once ("Reminder set") and once more to take it back
-adb logcat -d -s NeonComing:I | tail -n 4 > "$OUT/coming-log.txt" 2>&1 || true
-if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
-  for i in $(seq 1 14); do
-    adb shell input keyevent DPAD_DOWN; sleep 1.6
-    # (a second try when none came: a dump that found no idle screen left nothing new, the walk
-    # read on past the row and missed it, run 640)
-    ui_dump /sdcard/ui.xml >/dev/null 2>&1
-    adb shell test -s /sdcard/ui.xml || { sleep 1.5; ui_dump /sdcard/ui.xml >/dev/null 2>&1; }
-    if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="\(Out\|In cinemas\) \(tomorrow\|on \|[0-9]\)'; then
-      sleep 2; adb exec-out screencap -p > "$OUT/home-coming-soon.png"
-      key DPAD_CENTER
-      if wait_for "Remind me" 20; then
-        sleep 2.5; adb exec-out screencap -p > "$OUT/page-film-coming.png"
-        key DPAD_CENTER; sleep 1.5
-        adb exec-out screencap -p > "$OUT/page-film-coming-on.png"
-        key DPAD_CENTER; sleep 0.8
-        adb logcat -d -s NeonComing:I | grep "notify\|forget" | tail -n 2 >> "$OUT/coming-log.txt"
-      else
-        adb exec-out screencap -p > "$OUT/page-film-coming.png"
-        echo "::warning::a Coming soon film's page showed no Remind me"
-      fi
-      key BACK; sleep 2
-      break
-    fi
-  done
-  [ -f "$OUT/home-coming-soon.png" ] || { echo "::warning::walked down the film home and never reached Coming soon"; adb exec-out screencap -p > "$OUT/home-coming-miss.png"; adb shell cat /sdcard/ui.xml > "$OUT/home-coming-miss.xml" 2>/dev/null; }
-else echo "::warning::no Coming soon row was built (see coming-log.txt)"; fi
-
 # --- Film and series pages ---------------------------------------------------------------------
 # A film's page, the rows under it, a series' page with its seasons and episodes, and the sources
 # a held OK on Play opens. Opened the way Neon Home's Continue watching opens them (the profile
@@ -511,6 +439,150 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_addon "http://l
 for i in $(seq 1 15); do adb logcat -d -s NeonTokyoCI:I | grep -q "addon " && break; sleep 1; done
 adb logcat -d -s NeonTokyoCI:I | grep "addon " | tail -n 1 > "$OUT/addon-log.txt"
 grep -q "addon installed" "$OUT/addon-log.txt" || echo "::warning::the made-up sources addon never installed"
+# Live TV as a guide: made-up channels and programmes around now, served from the runner
+iptv_make() {
+mkdir -p /tmp/iptv
+python3 - /tmp/iptv <<'PY'
+import sys, time, random
+out = sys.argv[1]
+random.seed(7)
+chans = [("neon1", "Neon One", "Entertainment"), ("tokyo", "Tokyo Nights", "Entertainment"), ("sport", "Nordic Sport", "Sport"),
+         ("hockey", "Hockey Live", "Sport"), ("cinema", "Cinema Blue", "Film"), ("kids", "Kids Wave", "Kids"),
+         ("news", "News 24", "News"), ("docs", "Deep Docs", "Documentary"), ("music", "Music Neon", "Music"), ("retro", "Retro TV", "Entertainment")]
+shows = {"neon1": ["Night Kitchen", "City Lights Quiz", "The Late Desk", "Neon Stories"], "tokyo": ["Shibuya After Dark", "Ramen Roads", "Tokyo Drift Talk", "Midnight Trains"],
+         "sport": ["Football Tonight", "Studio: Matchday", "Ski Jumping World Cup", "Sport News"], "hockey": ["SHL: Luleå – Frölunda", "SHL Studio", "Hockey Highlights", "Overtime"],
+         "cinema": ["Blue Harbour", "The Long Winter", "Paper Moons", "Silent Coast"], "kids": ["Wave Pals", "Robot Garden", "Tiny Explorers", "Story Time"],
+         "news": ["News at Eight", "World Today", "Weather", "Night News"], "docs": ["Ocean Deep", "Northern Lights", "Machines of Tokyo", "Wild Sweden"],
+         "music": ["City Pop Hour", "Synthwave Live", "Charts", "Night Drive Mix"], "retro": ["Retro Sitcom", "Arcade Legends", "80s Video Hits", "Classic Cartoons"]}
+with open(out + "/demo.m3u", "w") as f:
+    f.write("#EXTM3U\n")
+    # (the hockey channel keeps three days of its past, as a provider with catch-up does: its
+    # archive address is the same test stream, the times in its query)
+    extra = {"hockey": ' catchup="default" catchup-days="3" catchup-source="http://localhost:8091/hockey.ts?utc={utc}&lutc={lutc}"'}
+    for n, (cid, name, group) in enumerate(chans, 1):
+        f.write('#EXTINF:-1 tvg-id="%s" tvg-name="%s" tvg-chno="%d" group-title="%s"%s,%s\nhttp://localhost:8091/%s.ts\n' % (cid, name, n, group, extra.get(cid, ""), name, cid))
+now = int(time.time())
+def t(s): return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(s))
+with open(out + "/guide.xml", "w") as f:
+    f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
+    for cid, name, _ in chans:
+        f.write('<channel id="%s"><display-name>%s</display-name></channel>\n' % (cid, name))
+    for cid, _, _ in chans:
+        at = now - random.choice([10, 25, 40, 55]) * 60
+        if cid == "hockey":
+            # (what it showed before, which its archive keeps: "Earlier on Hockey Live")
+            for back, title in ((100, "Morning Skate"), (50, "SHL Classics")):
+                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at - back * 60), t(at - (back - 50) * 60), cid, title))
+        i = 0
+        while at < now + 5 * 3600:
+            length = random.choice([30, 45, 60, 60, 90, 120]) * 60
+            # (the hockey match is on for the whole Live TV walk, its score on the banner: a
+            # short draw ended it before the walk began, run 652; the draw itself still made, so
+            # no other channel's times move)
+            if cid == "hockey" and i == 0: length = max(length, now - at + 40 * 60)
+            title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
+            # (what comes next on Cinema Blue is a film of the catalog, so the channel menu offers
+            # its page, "About the film · Dune: Part Two"; the title alone, no time moves)
+            if cid == "cinema" and i == 1: title = "Dune: Part Two"
+            f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + length), cid, title))
+            at += length; i += 1
+        if cid == "hockey":
+            # (each of its shows once more after that, as a channel repeats them: whatever is on
+            # when the walk opens its menu airs again, for "Also on"; no random draw, so the other
+            # channels' times stay as they were)
+            for title in shows[cid]:
+                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 1800), cid, title.replace("&", "&amp;")))
+                at += 1800
+        if cid == "cinema":
+            # (a film of the catalog later on, so its title page says "On TV ... · Cinema Blue";
+            # after the drawn hours, so no other channel's times move)
+            f.write('<programme start="%s" stop="%s" channel="%s"><title>Dune: Part Two</title><desc>A made-up airing for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 166 * 60), cid))
+    f.write("</tv>\n")
+PY
+# A channel that really plays: a minute and a half of the test film as a transport stream
+if command -v ffmpeg > /dev/null && [ -f "film/Tokyo Nights.mp4" ]; then
+  for c in hockey sport; do
+    ffmpeg -hide_banner -loglevel error -y -i "film/Tokyo Nights.mp4" -t 90 -c copy -bsf:v h264_mp4toannexb -f mpegts "/tmp/iptv/$c.ts" || true
+  done
+fi
+}
+iptv_up() {
+(cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
+adb reverse tcp:8091 tcp:8091 > /dev/null
+sleep 1
+adb logcat -c
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 --es nt_score "'Lulea 2-1 Frolunda'" > /dev/null 2>&1
+sleep 14
+}
+
+if piece b1; then
+adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
+record film-focus 30
+# Down to the first poster row, a calm walk along it (each poster tips in from the side the
+# focus came from), then one film opened and closed again
+key DPAD_DOWN DPAD_DOWN
+sleep 1.2
+for k in DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; do adb shell input keyevent $k; sleep 1.1; done
+sleep 1.5
+key DPAD_CENTER
+sleep 5
+key BACK
+sleep 2.5
+record_end film-focus
+adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
+shot film-after
+# (what the logo reader made of each title logo: round 40 still saw The Odyssey slate)
+adb logcat -d -s TitleLogo:I | tail -n 40 > "$OUT/title-logo.txt" 2>&1 || true
+adb shell input keyevent DPAD_RIGHT; sleep 0.18
+adb exec-out screencap -p > "$OUT/film-tilt.png"
+# OK held on a poster: its menu (Play, its page, My list, Mark as watched), then Back
+sleep 1.5
+hold_keys 23 1.4; sleep 1.5
+shot film-title-menu
+adb logcat -d -s TitleMenu:I | tail -n 4 > "$OUT/title-menu-log.txt"
+grep -q "open" "$OUT/title-menu-log.txt" || echo "::warning::OK held on a film home title opened no menu"
+key BACK; sleep 1.5
+# The film app's looks (box-wide, from the theme picker's Films tab): the same page in each, a poster
+# in focus glowing in the look's colour; then back to Deep Blue
+sleep 2
+for look in glass_midnight glass_ice glass_aurora glass_ember glass_sakura glass_ultraviolet glass_neon_night; do
+  adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook "$look" > /dev/null 2>&1
+  sleep 4
+  shot "film-look-${look#glass_}"
+done
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_filmlook deep_blue > /dev/null 2>&1
+sleep 3
+# Home's "Coming soon" (films not out yet, each with its day): walked down to, a bare cap of the
+# row with a film in focus (its place depends on the profile's own rows), then that film's page
+# with "Remind me" in Play's place, pressed once ("Reminder set") and once more to take it back
+adb logcat -d -s NeonComing:I | tail -n 4 > "$OUT/coming-log.txt" 2>&1 || true
+if grep -q "row: \([6-9]\|1[0-9]\) films" "$OUT/coming-log.txt"; then
+  for i in $(seq 1 14); do
+    adb shell input keyevent DPAD_DOWN; sleep 1.6
+    # (a second try when none came: a dump that found no idle screen left nothing new, the walk
+    # read on past the row and missed it, run 640)
+    ui_dump /sdcard/ui.xml >/dev/null 2>&1
+    adb shell test -s /sdcard/ui.xml || { sleep 1.5; ui_dump /sdcard/ui.xml >/dev/null 2>&1; }
+    if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q 'text="\(Out\|In cinemas\) \(tomorrow\|on \|[0-9]\)'; then
+      sleep 2; adb exec-out screencap -p > "$OUT/home-coming-soon.png"
+      key DPAD_CENTER
+      if wait_for "Remind me" 20; then
+        sleep 2.5; adb exec-out screencap -p > "$OUT/page-film-coming.png"
+        key DPAD_CENTER; sleep 1.5
+        adb exec-out screencap -p > "$OUT/page-film-coming-on.png"
+        key DPAD_CENTER; sleep 0.8
+        adb logcat -d -s NeonComing:I | grep "notify\|forget" | tail -n 2 >> "$OUT/coming-log.txt"
+      else
+        adb exec-out screencap -p > "$OUT/page-film-coming.png"
+        echo "::warning::a Coming soon film's page showed no Remind me"
+      fi
+      key BACK; sleep 2
+      break
+    fi
+  done
+  [ -f "$OUT/home-coming-soon.png" ] || { echo "::warning::walked down the film home and never reached Coming soon"; adb exec-out screencap -p > "$OUT/home-coming-miss.png"; adb shell cat /sdcard/ui.xml > "$OUT/home-coming-miss.xml" 2>/dev/null; }
+else echo "::warning::no Coming soon row was built (see coming-log.txt)"; fi
+
 open_title movie tt15239678 "Dune: Part Two"
 wait_for "Play\\|Resume" 30 || echo "::warning::the film's page never showed its Play button"
 sleep 6
@@ -835,77 +907,13 @@ key BACK; sleep 2
 adb logcat -d -s OsSearch:I | grep "back to Home" | tail -n 1 >> "$OUT/search-home.txt"
 grep -q "back to Home" "$OUT/search-home.txt" || echo "::warning::Back in a search from Home didn't go back to Home"
 
-# Live TV as a guide: made-up channels and programmes around now, served from the runner
-mkdir -p /tmp/iptv
-python3 - /tmp/iptv <<'PY'
-import sys, time, random
-out = sys.argv[1]
-random.seed(7)
-chans = [("neon1", "Neon One", "Entertainment"), ("tokyo", "Tokyo Nights", "Entertainment"), ("sport", "Nordic Sport", "Sport"),
-         ("hockey", "Hockey Live", "Sport"), ("cinema", "Cinema Blue", "Film"), ("kids", "Kids Wave", "Kids"),
-         ("news", "News 24", "News"), ("docs", "Deep Docs", "Documentary"), ("music", "Music Neon", "Music"), ("retro", "Retro TV", "Entertainment")]
-shows = {"neon1": ["Night Kitchen", "City Lights Quiz", "The Late Desk", "Neon Stories"], "tokyo": ["Shibuya After Dark", "Ramen Roads", "Tokyo Drift Talk", "Midnight Trains"],
-         "sport": ["Football Tonight", "Studio: Matchday", "Ski Jumping World Cup", "Sport News"], "hockey": ["SHL: Luleå – Frölunda", "SHL Studio", "Hockey Highlights", "Overtime"],
-         "cinema": ["Blue Harbour", "The Long Winter", "Paper Moons", "Silent Coast"], "kids": ["Wave Pals", "Robot Garden", "Tiny Explorers", "Story Time"],
-         "news": ["News at Eight", "World Today", "Weather", "Night News"], "docs": ["Ocean Deep", "Northern Lights", "Machines of Tokyo", "Wild Sweden"],
-         "music": ["City Pop Hour", "Synthwave Live", "Charts", "Night Drive Mix"], "retro": ["Retro Sitcom", "Arcade Legends", "80s Video Hits", "Classic Cartoons"]}
-with open(out + "/demo.m3u", "w") as f:
-    f.write("#EXTM3U\n")
-    # (the hockey channel keeps three days of its past, as a provider with catch-up does: its
-    # archive address is the same test stream, the times in its query)
-    extra = {"hockey": ' catchup="default" catchup-days="3" catchup-source="http://localhost:8091/hockey.ts?utc={utc}&lutc={lutc}"'}
-    for n, (cid, name, group) in enumerate(chans, 1):
-        f.write('#EXTINF:-1 tvg-id="%s" tvg-name="%s" tvg-chno="%d" group-title="%s"%s,%s\nhttp://localhost:8091/%s.ts\n' % (cid, name, n, group, extra.get(cid, ""), name, cid))
-now = int(time.time())
-def t(s): return time.strftime("%Y%m%d%H%M%S +0000", time.gmtime(s))
-with open(out + "/guide.xml", "w") as f:
-    f.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
-    for cid, name, _ in chans:
-        f.write('<channel id="%s"><display-name>%s</display-name></channel>\n' % (cid, name))
-    for cid, _, _ in chans:
-        at = now - random.choice([10, 25, 40, 55]) * 60
-        if cid == "hockey":
-            # (what it showed before, which its archive keeps: "Earlier on Hockey Live")
-            for back, title in ((100, "Morning Skate"), (50, "SHL Classics")):
-                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at - back * 60), t(at - (back - 50) * 60), cid, title))
-        i = 0
-        while at < now + 5 * 3600:
-            length = random.choice([30, 45, 60, 60, 90, 120]) * 60
-            # (the hockey match is on for the whole Live TV walk, its score on the banner: a
-            # short draw ended it before the walk began, run 652; the draw itself still made, so
-            # no other channel's times move)
-            if cid == "hockey" and i == 0: length = max(length, now - at + 40 * 60)
-            title = shows[cid][i % len(shows[cid])].replace("&", "&amp;")
-            # (what comes next on Cinema Blue is a film of the catalog, so the channel menu offers
-            # its page, "About the film · Dune: Part Two"; the title alone, no time moves)
-            if cid == "cinema" and i == 1: title = "Dune: Part Two"
-            f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + length), cid, title))
-            at += length; i += 1
-        if cid == "hockey":
-            # (each of its shows once more after that, as a channel repeats them: whatever is on
-            # when the walk opens its menu airs again, for "Also on"; no random draw, so the other
-            # channels' times stay as they were)
-            for title in shows[cid]:
-                f.write('<programme start="%s" stop="%s" channel="%s"><title>%s</title><desc>A made-up programme for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 1800), cid, title.replace("&", "&amp;")))
-                at += 1800
-        if cid == "cinema":
-            # (a film of the catalog later on, so its title page says "On TV ... · Cinema Blue";
-            # after the drawn hours, so no other channel's times move)
-            f.write('<programme start="%s" stop="%s" channel="%s"><title>Dune: Part Two</title><desc>A made-up airing for the Neon Tokyo OS guide test.</desc></programme>\n' % (t(at), t(at + 166 * 60), cid))
-    f.write("</tv>\n")
-PY
-# A channel that really plays: a minute and a half of the test film as a transport stream
-if command -v ffmpeg > /dev/null && [ -f "film/Tokyo Nights.mp4" ]; then
-  for c in hockey sport; do
-    ffmpeg -hide_banner -loglevel error -y -i "film/Tokyo Nights.mp4" -t 90 -c copy -bsf:v h264_mp4toannexb -f mpegts "/tmp/iptv/$c.ts" || true
-  done
 fi
-(cd /tmp/iptv && python3 -m http.server 8091 --bind 127.0.0.1 > /dev/null 2>&1) & IPTV=$!
-adb reverse tcp:8091 tcp:8091 > /dev/null
-sleep 1
-adb logcat -c
-adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_iptv "http://localhost:8091/demo.m3u" --es nt_epg "http://localhost:8091/guide.xml" --ei nt_remind_lead 240 --es nt_score "'Lulea 2-1 Frolunda'" > /dev/null 2>&1
-sleep 14
+
+if piece b2; then
+# Live TV as a guide, its channels made up on the runner (iptv_make, above)
+[ "$PART" = b2 ] && step=47
+iptv_make
+iptv_up
 adb logcat -d -s NeonGuide:* | tail -n 3 > "$OUT/guide-log.txt"
 shot live-guide
 # The guide and the playlist read by the Rust core (native/neon-jni) where its library loaded
@@ -1334,6 +1342,15 @@ key BACK; sleep 1.5
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
 
+fi
+
+if piece b3; then
+[ "$PART" = b3 ] && step=57
+# (on a runner of its own: the channels for the film home's "On TV now", which part b2 leaves behind)
+if [ "$PART" = b3 ]; then
+  iptv_make; iptv_up
+  kill "$IPTV" 2> /dev/null; adb reverse --remove tcp:8091 > /dev/null 2>&1
+fi
 # The film player as Neon Tokyo OS draws it (tvOS 26): a test film from the runner, the controls
 # coming up, the glass buttons, a scrub with its picture, and the subtitle and audio panels.
 # Plain screencaps: a uiautomator dump waits for an idle screen that a playing film never gives
@@ -1539,7 +1556,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
     sleep 8
     pshot "reenter-$1-back"
     [ "${3:-}" = kill ] && adb shell settings put global always_finish_activities 0
-    timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
+    ui_dump /sdcard/re.xml > /dev/null 2>&1
     adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-back.xml"
     adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity|ResumedActivity" | head -n 3 > "$OUT/reenter-$1.txt"
     local texts; texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-back.xml" | head -n 12 | tr '\n' ' ')
@@ -1550,7 +1567,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
     if grep -q "Who.s watching" "$OUT/reenter-$1-back.xml"; then
       adb shell input keyevent DPAD_CENTER; sleep 6
       pshot "reenter-$1-picked"
-      timeout 20 adb shell uiautomator dump /sdcard/re.xml > /dev/null 2>&1
+      ui_dump /sdcard/re.xml > /dev/null 2>&1
       adb shell cat /sdcard/re.xml 2>/dev/null > "$OUT/reenter-$1-picked.xml"
       texts=$(grep -o 'text="[^"]\+"' "$OUT/reenter-$1-picked.xml" | head -n 12 | tr '\n' ' ')
       echo "after the pick: $texts" >> "$OUT/reenter-$1.txt"
@@ -1585,7 +1602,8 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   # Dune set on its page, the record-every rule's next airing), the first tile in focus
   adb exec-out screencap -p > "$OUT/film-coming-up.png"
   adb logcat -d -s NeonFilm:* | grep "coming up:" | tail -n 2 > "$OUT/coming-up-log.txt"
-  grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
+  # (what is to come was set in part b2, so only a walk of both can tell)
+  [ "$PART" = b3 ] || grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
   for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
   sleep 1.2
   adb exec-out screencap -p > "$OUT/film-watched.png"
@@ -1661,6 +1679,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   kill "$SRV" 2> /dev/null
 else
   echo "no test film" > "$OUT/player-log.txt"
+fi
 fi
 key HOME; sleep 2
 fi
@@ -1753,6 +1772,19 @@ standin_wait() { local i; yt_wire wait; for i in $(seq 1 40); do [ "$(yt_seen)" 
 ytn=$(yt_seen)
 
 if want c; then
+# (a piece on a runner of its own: YouTube opened with the stand-in, and two videos seen long
+# enough to be in this box's history, which the pages after them list)
+if [ "$PART" = c2 ] || [ "$PART" = c3 ]; then
+  adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
+  sleep 12
+  for v in dQw4w9WgXcQ 9bZkp7q19f0; do
+    ytn=$(yt_seen)
+    adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --es video "$v" > /dev/null 2>&1
+    [ ${#YTS[@]} -gt 0 ] && standin_wait "$((ytn + 1))" 34
+  done
+  key BACK; sleep 1; key BACK; sleep 1
+fi
+if piece c1; then
 # YouTube: cards in focus, a tab change out of depth, and a video shrinking into the corner
 # while you browse (Back), then growing back (Up from the top of the page)
 adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
@@ -2114,7 +2146,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez autoplay true > /dev/null 2>&1
 fi
 record_end yt-motion
+fi
 
+if piece c2; then
 # A series: an episode opened by its link alone is followed by the next one, found among its
 # channel's own videos, and the countdown says so (gap critic, 25 Dec). A numbered public course.
 if [ ${#YTS[@]} -gt 0 ]; then
@@ -2368,6 +2402,9 @@ if [ ${#YTS[@]} -gt 0 ]; then
   grep -q "opening: first frame of" "$OUT/yt-opening.txt" || echo "::warning::A video's first frame was never told of ($(tr '\n' ' ' < "$OUT/yt-opening.txt" | cut -c1-200))"
   grep -q "warm: " "$OUT/yt-opening.txt" || echo "::warning::A card rested on never asked for its streams"
 fi
+fi
+
+if piece c3; then
 adb shell am start -S -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
 ytn=$(yt_seen)
 sleep 9
@@ -2691,6 +2728,7 @@ quick DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2.5
 yshot yt-reading-line
 key BACK; sleep 1
 
+fi
 fi
 
 if want m; then

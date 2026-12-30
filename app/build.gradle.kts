@@ -129,6 +129,8 @@ android {
             // (the app's own code: kept whole for the Google TV app, names and fields kept but
             // optimised for the OS; see proguard-tv.pro and proguard-os.pro)
             if ((project.findProperty("ntEdition") as String?) == "os") proguardFile("proguard-os.pro") else proguardFile("proguard-tv.pro")
+            // (a build only the CI's emulators walk: see proguard-quick.pro)
+            if ((project.findProperty("ntQuick") as String?) == "true") proguardFile("proguard-quick.pro")
         }
     }
 
