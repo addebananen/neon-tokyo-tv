@@ -872,7 +872,7 @@ class YouTubeActivity : ComponentActivity() {
                 })
             }
             // (the menu opens the playlists in its own place)
-            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep, com.lumera.app.youtube.ui.CardAction.SongFade, com.lumera.app.youtube.ui.CardAction.RadioLeans -> {}
+            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep, com.lumera.app.youtube.ui.CardAction.RestLook, com.lumera.app.youtube.ui.CardAction.SongFade, com.lumera.app.youtube.ui.CardAction.RadioLeans -> {}
             // (a song card listened to starts with nothing queued, so YouTube's radio follows it)
             com.lumera.app.youtube.ui.CardAction.StartRadio -> {
                 // (at a party it is asked where it goes as before: a guest's song is never cut off by itself)
@@ -2126,6 +2126,12 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("played")
             if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
             lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.playedAsked.tryEmit(Unit) }
+        }
+        // Neon Tokyo OS test hook: the resting screen's look being chosen, as its row in More does
+        if (intent?.getBooleanExtra("rest_look", false) == true && ciBox) {
+            intent.removeExtra("rest_look")
+            if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
+            lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.restLookAsked.tryEmit(Unit) }
         }
         // Neon Tokyo OS test hook: Now Playing at rest (the CI's shot of it)
         if (intent?.getBooleanExtra("rest", false) == true && ciBox) {

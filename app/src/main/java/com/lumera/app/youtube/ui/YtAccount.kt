@@ -367,6 +367,13 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                     rev++
                 }
             }
+            // (chosen on the screen itself from a song's More; here for who looks for it among the settings)
+            item {
+                remember { YtRestLook.init(context) }
+                SettingRow("Screen while music plays", "Sleeve, a turning record, a wall of your own covers or the artist", value = YtRestLook.now.title) {
+                    YtRestLook.set(context, with(RestLook) { YtRestLook.now.step(1) })
+                }
+            }
             item { ToggleRow("Same volume for everything", "Loud videos and songs are turned down, quiet ones up", settings.evenLoudness.also { rev }) { settings.evenLoudness = !settings.evenLoudness; YtPlayback.evenTurned(); rev++ } }
         }
         item { ToggleRow(osEn("Musik fortsätter i bakgrunden", "Music keeps playing in the background"), osEn("Även på Neon Home och i andra appar", "Also on Home and in other apps"), settings.musicInBackground.also { rev }) { settings.musicInBackground = !settings.musicInBackground; rev++ } }

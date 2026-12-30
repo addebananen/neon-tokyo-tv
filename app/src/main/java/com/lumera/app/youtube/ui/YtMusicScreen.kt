@@ -247,6 +247,10 @@ fun YtMusicScreen(
         resting = true
         android.util.Log.i("NeonYouTube", "now playing at rest")
     }
+    // Neon Tokyo OS: how it looks then is chosen on it, the song in it ([RestLook])
+    LaunchedEffect(Unit) { if (NeonOs.active) restLookAsked.collect { YtRestLook.init(context); resting = true; YtRestLook.choose(); android.util.Log.i("NeonYouTube", "rest look: chosen among, on ${YtRestLook.now.key}") } }
+    LaunchedEffect(resting) { if (!resting) YtRestLook.leave() }
+    DisposableEffect(Unit) { onDispose { YtRestLook.leave() } }
     LaunchedEffect(Unit) { if (NeonOs.active) restAsked.collect { resting = true; android.util.Log.i("NeonYouTube", "now playing at rest") } }
 
     DisposableEffect(player) {
@@ -386,6 +390,18 @@ fun YtMusicScreen(
                     // to the buttons every time someone turned it up; party critic, 26 Dec)
                     if (resting && (e.key == Key.VolumeUp || e.key == Key.VolumeDown || e.key == Key.VolumeMute)) return@onPreviewKeyEvent false
                     keyAt = System.currentTimeMillis()
+                    // (its look being chosen: Left and Right turn it over, OK keeps it and the music has the
+                    // screen, Back leaves it as it was)
+                    if (resting && YtRestLook.choosing) {
+                        val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                        val way = when (e.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; else -> 0 }
+                        if (way != 0 || ok || e.key == Key.DirectionUp || e.key == Key.DirectionDown) {
+                            if (e.type == KeyEventType.KeyDown && way != 0) YtRestLook.turn(way)
+                            // (on the lift, which would wake the screen it is kept for)
+                            if (e.type == KeyEventType.KeyUp && ok) YtRestLook.keep(context)
+                            return@onPreviewKeyEvent true
+                        }
+                    }
                     // (the key that wakes the screen from rest does nothing else, its lift included)
                     // (a media key wakes it and does its own job too: the remote's Pause did nothing on
                     // the first press after the rest came, when it is most wanted; function critic round 35)
