@@ -90,7 +90,8 @@ say "on $OLD, from the system"
 home() { adb shell cmd package set-home-activity "$PKG/$PKG.NeonHome" >> "$log" 2>&1; adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null 2>&1; }
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
 for p in WRITE_SECURE_SETTINGS; do adb shell pm grant "$PKG" android.permission.$p > /dev/null 2>&1; done
-home; sleep 20
+# (Android starts it by itself as the stock launcher goes; asked for on top, it opens the app switcher)
+sleep 15; home; sleep 10
 resolved=$(sh_ cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1)
 [ "${resolved%%/*}" = "$PKG" ] || { fail "Home is $resolved, not Neon Home"; exit 1; }
 # Home's picture kept with the version: root given (the page asks), then Home left alone
@@ -156,8 +157,9 @@ until_log OsVersions "back to" "$n0" 15 || fail "OK on Go back did nothing"
 t0=$SECONDS
 until_code "$OLD" 180 || fail "the box never went back to $OLD: $(sh_ tail -n 4 /data/adb/neon-os/log | tr '\n' ' ')"
 say "back on $(code) after $((SECONDS - t0)) s"
-for _ in $(seq 1 45); do [ "$(count OsVersions "arrived: back")" -gt 0 ] && break; sleep 2; done
-sleep 8
+for _ in $(seq 1 45); do [ "$(count OsVersions "arrived: back")" -gt 0 ] && break; sleep 1; done
+# (while what it says of it stands on the screen)
+sleep 5
 shot 04-back-on-the-old-one
 adb logcat -d -s OsVersions:* | tail -n 8 | tee -a "$log"
 adb logcat -d -s OsVersions:I | grep -q "hand-over: database $((has - 1))" || fail "the database was not handed over in the older form"

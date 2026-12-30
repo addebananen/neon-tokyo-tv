@@ -412,12 +412,14 @@ object OsVersions {
         if (RootShell.granted && ready(app)) RootShell.run("sh $SCRIPT keep", 120_000)
         // Home's picture with it, so the list shows what each version looked like: taken when Home
         // stands clear, and again twice a day, as Home is changed
-        while (true) Thread.sleep(if (RootShell.granted && homeClear && picture(app)) 12 * 3_600_000L else 60_000L)
+        while (true) Thread.sleep(if (RootShell.granted && homeClear && homeBare && picture(app)) 12 * 3_600_000L else 60_000L)
     }
     @Volatile private var keeping = false
 
     /** Home is on the screen with nothing over it (Home says so). */
     @Volatile var homeClear = false
+    /** And nothing of its own is up: no switcher, no panel, not the quiet clock. */
+    @Volatile var homeBare = false
 
     private fun pictures(c: Context) = File(c.filesDir, "versions-home")
 
@@ -427,7 +429,7 @@ object OsVersions {
         try {
             RootShell.run("sh $SCRIPT snap ${RootShell.quote(shot.path)}", 20_000) ?: return false
             // (something came over it meanwhile)
-            if (!homeClear) return false
+            if (!homeClear || !homeBare) return false
             val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeFile(shot.path, o)
             o.inJustDecodeBounds = false
