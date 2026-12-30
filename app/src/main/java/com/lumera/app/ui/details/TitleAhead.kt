@@ -50,7 +50,7 @@ class TitleAhead @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO +
         CoroutineExceptionHandler { _, e -> Log.w("NeonAhead", "not read ahead: ${e.message}") })
-    private val rested = OsRested(scope, afterMs = 300L)
+    private val rested = OsRested(scope, afterMs = if (NeonOs.lite) 700L else 300L)
 
     /** The focus is on this title's card. Called on the main thread, as often as the card likes. */
     fun title(type: String, id: String, addonBaseUrl: String? = null, name: String? = null, background: String? = null, poster: String? = null, profileId: Int? = null) {
@@ -74,9 +74,12 @@ class TitleAhead @Inject constructor(
                 val language = profile?.tmdbLanguage?.ifBlank { null } ?: "en"
                 val known = tmdb.ensureTmdbId(meta?.id?.takeIf { it.startsWith("tt") } ?: pageId, mediaType)
                 if (known != null) coroutineScope {
-                    launch { metadata.fetchRecommendations(known, mediaType, language) }
-                    launch { metadata.fetchBestTrailerKey(known, mediaType, language) }
-                    launch { metadata.fetchVideos(known, mediaType, language) }
+                    // (the TCL reads what the page opens on, and the rest as the page is there)
+                    if (!NeonOs.lite) {
+                        launch { metadata.fetchRecommendations(known, mediaType, language) }
+                        launch { metadata.fetchBestTrailerKey(known, mediaType, language) }
+                        launch { metadata.fetchVideos(known, mediaType, language) }
+                    }
                     metadata.fetchEnrichment(known, mediaType, language)?.backdrop?.let { picture = it }
                 }
             }

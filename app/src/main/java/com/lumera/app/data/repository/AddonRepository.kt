@@ -552,7 +552,7 @@ class AddonRepository @Inject constructor(
      * while that reading is under way waits for it (see [com.lumera.app.ui.details.TitleAhead]).
      */
     private val metas = com.lumera.app.os.OsAhead<MetaKey, MetaItem>(
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO), most = 32
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO), most = if (com.lumera.app.os.NeonOs.lite) 8 else 32
     ) { askMetaDetails(it.type, it.id, it.preferred.ifEmpty { null }) }
 
     /** Neon Tokyo OS: the add-ons changed, so a title's page may come from another one now. */

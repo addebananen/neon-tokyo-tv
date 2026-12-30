@@ -31,14 +31,14 @@ import kotlinx.coroutines.launch
  * then, so each press felt that much late. Here the button gives way under the thumb in the very
  * next frame, and springs back as it is let go, while what it started comes.
  *
- * Nothing to call: the OS build sends every `clickable` of the app through here by itself (see
+ * Nothing to call: the build sends every `clickable` of the app through here by itself (see
  * FocusGuard in app/build.gradle.kts). A button that draws its own press (tv-material's Surface with
  * a pressedScale, Home's tiles, the Control Center) is not a `clickable` and keeps its own.
  */
 @JvmName("clickable")
 fun osClickable(
     to: Modifier, source: MutableInteractionSource?, indication: Indication?, enabled: Boolean, label: String?, role: Role?, onClick: () -> Unit
-): Modifier = PressElement(enabled).then(to).clickable(source, indication, enabled, label, role, onClick)
+): Modifier = given(enabled, to).clickable(source, indication, enabled, label, role, onClick)
 
 /** As above, with what the caller left out ([left], a bit for each) as Compose fills it in. */
 @Suppress("UNUSED_PARAMETER")
@@ -51,7 +51,7 @@ fun osClickableDefault(
 
 @JvmName("clickablePlain")
 fun osClickablePlain(to: Modifier, enabled: Boolean, label: String?, role: Role?, source: MutableInteractionSource?, onClick: () -> Unit): Modifier =
-    PressElement(enabled).then(to).clickable(enabled, label, role, source, onClick)
+    given(enabled, to).clickable(enabled, label, role, source, onClick)
 
 @Suppress("UNUSED_PARAMETER")
 @JvmName("clickablePlainDefault")
@@ -60,6 +60,9 @@ fun osClickablePlainDefault(to: Modifier, enabled: Boolean, label: String?, role
 
 /** For a control that takes OK in its own onKeyEvent: the same give under the thumb. Put it first. */
 fun Modifier.osPress(on: Boolean = true): Modifier = if (NeonOs.active) this.then(PressElement(on)) else this
+
+/** The Google TV app is built with this too; its classic look keeps its buttons as they were. */
+private fun given(enabled: Boolean, to: Modifier): Modifier = if (NeonOs.active) PressElement(enabled).then(to) else to
 
 private data class PressElement(val on: Boolean) : ModifierNodeElement<PressNode>() {
     override fun create() = PressNode(on)

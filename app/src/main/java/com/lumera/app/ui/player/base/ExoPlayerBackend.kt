@@ -382,8 +382,8 @@ class ExoPlayerBackend(
                 val named = (error as? androidx.media3.exoplayer.ExoPlaybackException)
                     ?.takeIf { com.lumera.app.os.NeonOs.active && it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER }
                     ?.rendererFormat?.let(::osFormatName)
-                if (named != null && named.second) "This box can't decode its ${named.first} sound. Another audio track or source usually works."
-                else if (named != null) "This box can't decode ${named.first}. A 1080p source without HDR usually works."
+                if (named != null && named.second) "This ${if (com.lumera.app.os.NeonOs.box) "box" else "TV"} can't decode its ${named.first} sound. Another audio track or source usually works."
+                else if (named != null) "This ${if (com.lumera.app.os.NeonOs.box) "box" else "TV"} can't decode ${named.first}. A 1080p source without HDR usually works."
                 else "The TV can't play this video's format. A 1080p source without HDR or Dolby Vision usually works."
             }
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,

@@ -2615,7 +2615,8 @@ class MainActivity : ComponentActivity() {
                                 onNextEpisodeNear = nextEpisode?.takeIf { com.lumera.app.os.NeonOs.active }?.let { next ->
                                     { episodeAhead.want(episodeStreamId(seriesIdOf(selectedPlaybackId, selectedMovieId), next)) }
                                 },
-                                onEpisodeRested = if (com.lumera.app.os.NeonOs.active) {
+                                // (the box: on the TCL every add-on asked beside a 4K film is felt; the next one is still read near the end)
+                                onEpisodeRested = if (com.lumera.app.os.NeonOs.box) {
                                     { episode -> episodeAhead.on(episode?.let { episodeStreamId(seriesIdOf(selectedPlaybackId, selectedMovieId), it) }) }
                                 } else null,
                                 episodes = playerState.currentEpisodeList,
@@ -2919,7 +2920,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 // Neon Tokyo OS: the film plays on in the corner while the viewer looks round
                                 mini = osMini.on,
-                                onMini = if (com.lumera.app.os.NeonOs.active) goMini else null,
+                                onMini = if (com.lumera.app.os.NeonOs.osPlayer) goMini else null,
                                 onBack = { sessionResult ->
                                     // (stopped in the corner: what it was started with, the page shown stays)
                                     val snap = miniSnap.takeIf { osMini.on }

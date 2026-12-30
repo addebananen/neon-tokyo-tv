@@ -323,7 +323,7 @@ object YtPlayback {
         if (player != null && player.isPlaying && !s.songMode) return
         val now = android.os.SystemClock.uptimeMillis()
         while (warmTimes.isNotEmpty() && now - warmTimes.first() > 60_000L) warmTimes.removeFirst()
-        if (warmTimes.size >= 12) return
+        if (warmTimes.size >= if (com.lumera.app.os.NeonOs.lite) 4 else 12) return
         warmTimes.addLast(now)
         warmJob?.cancel()
         warmFor = video.id

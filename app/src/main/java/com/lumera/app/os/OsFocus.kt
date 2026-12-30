@@ -4,7 +4,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 
 /**
- * Neon Tokyo OS: where the app's `FocusRequester.requestFocus()` calls go in the OS build (see
+ * Neon Tokyo OS: where the app's `FocusRequester.requestFocus()` calls go (see
  * FocusGuard in app/build.gradle.kts). One asked while its control isn't on the screen is dropped,
  * so the focus stays where it was, instead of ending the process Home lives in.
  */
@@ -46,7 +46,7 @@ object OsFocus {
         try {
             press()
         } catch (e: IllegalStateException) {
-            if (!NeonOs.box || !notShown(e)) throw e
+            if (!NeonOs.active || !notShown(e)) throw e
             OsHealth.focusMissed(e)
             true
         }

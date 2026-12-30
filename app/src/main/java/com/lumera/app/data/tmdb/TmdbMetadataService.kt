@@ -480,7 +480,8 @@ class TmdbMetadataService @Inject constructor(
             .asSequence()
             .map { it.first }
             .filter { it.id !in leading && (it.mediaType == null || it.mediaType == "movie") }
-            .take(12)
+            // (twelve pages asked for one row: not on the TCL)
+            .take(if (com.lumera.app.os.NeonOs.box) 12 else 0)
             .toList()
             .map { r ->
                 async {

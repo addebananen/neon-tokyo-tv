@@ -120,7 +120,7 @@ fun PlayerScreen(
     }
     // Neon Tokyo OS: a scene the film keeps in or after its credits, said as they roll
     val filmEndScene by androidx.compose.runtime.produceState<String?>(null, movieId, mediaType) {
-        if (!com.lumera.app.os.NeonOs.active || isTrailer || mediaType.equals("series", ignoreCase = true) || onOpenTitle == null) return@produceState
+        if (!com.lumera.app.os.NeonOs.osPlayer || isTrailer || mediaType.equals("series", ignoreCase = true) || onOpenTitle == null) return@produceState
         val source = if (com.lumera.app.os.OsPlayerPreview.testFile != null) "tmdb:693134" else movieId
         val scenes = viewModel.creditsScenes(source)
         value = scenes?.line

@@ -201,7 +201,7 @@ val phoneRemoteAssets = tasks.register<PhoneRemoteAssets>("phoneRemoteAssets") {
  * The Google TV app wearing the OS (NeonOs.lite, the TCL edition): the OS's own assets it uses too,
  * its fonts (the film start's neon tube), its interface sounds, the room's "What should we watch?"
  * page and Deep Blue's looks, without what only the SK3 runs: the film's depth atlas for the GPU
- * relight (6 MB) and the games' drop page.
+ * relight (6 MB), the games' drop page and Bass Dojo.
  */
 abstract class OsLiteAssets : DefaultTask() {
     @get:InputDirectory
@@ -217,7 +217,7 @@ abstract class OsLiteAssets : DefaultTask() {
     fun copy() {
         files.sync {
             from(osAssets) {
-                exclude("tide/depth.bin*", "game_drop.html", "capture_share.html")
+                exclude("tide/depth.bin*", "game_drop.html", "capture_share.html", "dojo/**")
             }
             into(outputDir)
         }
@@ -251,6 +251,9 @@ abstract class OsManifestPermissions : DefaultTask() {
         // Instant replay: the recording service and the activity that asks Android for the screen
         val projection = "<uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION\" />"
         if ("FOREGROUND_SERVICE_MEDIA_PROJECTION" !in out) out = out.replaceFirst("<application", "$projection\n\n    <application")
+        // The bass & guitar mode keeps the sound card's input open while other apps play
+        val microphone = "<uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_MICROPHONE\" />"
+        if ("FOREGROUND_SERVICE_MICROPHONE" !in out) out = out.replaceFirst("<application", "$microphone\n\n    <application")
         // Settings › System › Restart (a privileged permission: tools/sk3/magisk/build.sh whitelists
         // every android.permission the APK asks for)
         val reboot = "<uses-permission android:name=\"android.permission.REBOOT\" />"
@@ -423,9 +426,12 @@ androidComponents {
         if ((project.findProperty("ntEdition") as String?) != "os") {
             variant.sources.assets?.addGeneratedSourceDirectory(osLiteAssets, OsLiteAssets::outputDir)
         }
-        if ((project.findProperty("ntEdition") as String?) == "os") {
+        // (both apps: a button answers as OK goes down, and a focus asked of what isn't there is let go)
+        run {
             variant.instrumentation.transformClassesWith(FocusGuard::class.java, com.android.build.api.instrumentation.InstrumentationScope.PROJECT) {}
             variant.instrumentation.setAsmFramesComputationMode(com.android.build.api.instrumentation.FramesComputationMode.COPY_FRAMES)
+        }
+        if ((project.findProperty("ntEdition") as String?) == "os") {
             val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
             val task = project.tasks.register<OsManifestPermissions>(name)
             variant.artifacts.use(task)
