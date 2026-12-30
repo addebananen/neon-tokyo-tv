@@ -50,7 +50,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -70,6 +72,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -357,7 +360,7 @@ private fun Button(model: CcModel, item: CcItem) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 NeonGlyph(Glyph.Power, { lerp(Color.White, Ink, lit) }, Modifier.size(34.dp), plain = true)
                 Spacer(Modifier.height(6.dp))
-                BasicText(com.lumera.app.os.osEn("Power Off", "Power off"), style = TextStyle(fontFamily = Body, fontSize = 10.sp, color = lerp(Color.White, Ink.copy(alpha = 0.8f), lit), shadow = shade(lit)))
+                BasicText(com.lumera.app.os.osEn("Power Off", "Power off"), style = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 10.sp, color = lerp(Color.White, Ink.copy(alpha = 0.8f), lit), shadow = shade(lit)))
             }
         }
         round(item) -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -396,14 +399,19 @@ private fun Button(model: CcModel, item: CcItem) {
                 if (extraIcon != null) Box(Modifier.size(17.dp), contentAlignment = Alignment.Center) { extraIcon(markInk()) }
                 else NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), markInk, Modifier.size(17.dp), plain = true)
                 if (unread > 0) Box(
-                    Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-4).dp).size(15.dp)
-                        .drawBehind { drawCircle(Color.White); drawCircle(Ink.copy(alpha = 0.12f), style = Stroke(0.8.dp.toPx())) },
+                    // (on the disc's own corner, a ring of the panel's night cut round it, clear of
+                    // the name beside it: h11 found it touching "Notifications")
+                    Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-2).dp).size(14.dp)
+                        .drawBehind {
+                            drawCircle(lerp(Color(0xFF22355A), Color(0xFFF1F2F5), lit), radius = size.minDimension / 2f + 1.8.dp.toPx())
+                            drawCircle(lerp(Color.White, Ink, lit))
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    BasicText(if (unread > 9) "9+" else "$unread", style = TextStyle(fontFamily = Body, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Ink))
+                    BasicText(if (unread > 9) "9+" else "$unread", style = TextStyle(fontFamily = Body, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, color = lerp(Ink, Color.White, lit)))
                 }
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(if (unread > 0) 8.dp else 6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them
             // (Neon Tokyo OS: "Off" said too, so every button has its name and its state on two
             // lines at one height: round 41 found Do not disturb and Sleep timer on one line beside
@@ -509,7 +517,8 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
         // (Neon Tokyo OS: "AirPods Pro and 2 more": "3 new · AirPods Pro" read as three from the
         // headphones, critic h4)
         // (h5: "AirPods Pro and 2 more" read as a list of devices: the count alone)
-        if (new > 1 && Os) "$new new notifications"
+        // (h11: "Notifications / 3 new notifications" said it twice)
+        if (new > 1 && Os) "$new new"
         else if (new > 0) (if (Os) n.title else "$new new \u00b7 " + n.title) else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
     } ?: "Nothing new"
     CcItem.Extra -> CcExtra.status
@@ -569,6 +578,10 @@ private fun ListPage(model: CcModel, page: CcPage) {
             EqCurve(EqRules.preset(focusedId ?: model.eqPreset), model.eqOutput, live = focusedId == null || focusedId == model.eqPreset)
             Spacer(Modifier.height(8.dp))
         }
+        // (Neon Tokyo OS: as tall as this list has stood while it holds these rows: a notice opening to
+        // all its words and closing again drew the panel's foot up and down with every step, h11)
+        val dense = androidx.compose.ui.platform.LocalDensity.current
+        var tallest by remember(page, rows.size) { mutableIntStateOf(0) }
         LazyColumn(
             state = list,
             // Neon Tokyo OS: room for a whole page of settings (Picture's last row ended on the
@@ -576,7 +589,8 @@ private fun ListPage(model: CcModel, page: CcPage) {
             // (Neon Tokyo OS: 6 dp wider than the page on each side, so the rows at rest span the
             // front page's tiles and the one in focus grows past them as a tile does, not clipped
             // by the fade's layer: h5 measured rows 831-1183 against tiles 825-1187)
-            modifier = (if (Os) Modifier.requiredWidth((LIST_W + 12).dp) else Modifier.fillMaxWidth()).heightIn(max = if (Os) 400.dp else 320.dp)
+            modifier = (if (Os) Modifier.requiredWidth((LIST_W + 12).dp) else Modifier.fillMaxWidth()).heightIn(min = if (Os) with(dense) { tallest.toDp() } else 0.dp, max = if (Os) 400.dp else 320.dp)
+                .then(if (Os) Modifier.onSizeChanged { if (it.height > tallest) tallest = it.height } else Modifier)
                 // Rows that go on below the panel's foot fade out there instead of being cut
                 .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                 .drawWithContent {
@@ -834,13 +848,18 @@ private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float, start: andr
             val on by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "CcChip")
             val grow by animateFloatAsState(if (i == at) 1.08f else 1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "CcChipGrow")
             val shape = RoundedCornerShape(50)
+            val main = i == 0 && label == NoticeRules.OPEN
             Box(
                 Modifier
                     .graphicsLayer { scaleX = grow; scaleY = grow }
                     .clip(shape)
                     .drawBehind {
-                        val idle = lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = 0.10f), rowLit)
+                        // (on the white row Open is the button OK presses: dark with white words; the
+                        // others an outline: h11 read both as one pale grey)
+                        val idle = lerp(Color.White.copy(alpha = 0.14f), Ink.copy(alpha = if (main) 0.88f else 0.08f), rowLit)
                         drawRect(lerp(idle, Color.White.copy(alpha = 0.96f), on))
+                        val rim = 0.3f * rowLit * (1f - on)
+                        if (!main && rim > 0.01f) drawRoundRect(Ink.copy(alpha = rim), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f), style = Stroke(2.dp.toPx()))
                     }
                     // (h6: the buttons' words read smaller than the notice's; 12 sp on a 24 dp capsule)
                     .padding(horizontal = 11.dp, vertical = 5.5.dp),
@@ -848,7 +867,7 @@ private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float, start: andr
             ) {
                 BasicText(
                     label, maxLines = 1,
-                    style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(lerp(Color.White, Ink, rowLit), Ink, on))
+                    style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(if (main) Color.White else lerp(Color.White, Ink, rowLit), Ink, on))
                 )
             }
         }
@@ -1086,7 +1105,7 @@ private fun EqCurve(preset: EqPreset, output: EqOutput, live: Boolean) {
  * own cut falls mid-word), as wide as the room it is given.
  */
 @Composable
-private fun WordCutLine(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+internal fun WordCutLine(text: String, style: TextStyle, modifier: Modifier = Modifier) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val max = constraints.maxWidth

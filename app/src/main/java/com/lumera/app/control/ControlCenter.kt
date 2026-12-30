@@ -306,7 +306,7 @@ class CcModel {
         add(CcRow("pic-best", "Best picture for this TV", if (bestPicture) "On · 4K 60 Hz, films at their own speed" else "4K 60 Hz, films at their own speed", CcRow.Kind.Display, checked = bestPicture))
         val home = homeMode
         add(CcRow("pic-format", "Resolution", (if (uiPick.isEmpty()) "Automatic · " else "") + (home?.let { DisplayPrefs.name(it) } ?: "Not reported"), CcRow.Kind.Display, opens = true))
-        add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at their own 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
+        add(CcRow("pic-match", "Match frame rate", if (ugoosAfr) "Ugoos AFR switches the rate" else "Films play at 24, 25 or 50 Hz", CcRow.Kind.Film, toggle = matchRate && !ugoosAfr))
         // Films under 4K: brought up by the box's own AI, or sent at their own size for the TV's
         // (Neon Tokyo OS: the choice at the right as the switches' On and Off are, what it does
         // under the name; round 42 read the row as one with no value and nowhere to go)

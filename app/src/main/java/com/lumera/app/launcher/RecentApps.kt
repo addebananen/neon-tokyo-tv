@@ -207,6 +207,17 @@ internal object SwitcherRules {
         val a = -d
         return if (a <= 1f) 0.08f * a else (0.08f + 0.55f * (a - 1f)).coerceAtMost(0.64f)
     }
+
+    /**
+     * Neon Tokyo OS: how far, in card widths, a card's icon slides toward the strip of it that is
+     * seen with the card at [d]: at the screen's right edge about a quarter of the card, and on the
+     * left only a [STACK]'s width beside the card in front (h11: slid as far as on the right, the
+     * icon stood across the front card's edge and showed as a sliver).
+     */
+    fun toStrip(d: Float): Float = if (d < 0f) 0.44f else 0.37f
+
+    /** How much smaller a card's icon stands in that strip at [d]: whole in it on either side. */
+    fun stripShrink(d: Float): Float = (if (d < 0f) 0.63f else 0.28f) * kotlin.math.abs(d).coerceAtMost(1f)
 }
 
 /**

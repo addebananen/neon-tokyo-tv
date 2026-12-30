@@ -160,4 +160,14 @@ class NowRulesTest {
         assertEquals("Captures", NoticeRules.source(Glyph.Picture))
         assertEquals("Neon Tokyo", NoticeRules.source(Glyph.Pulse))
     }
+
+    @Test
+    fun `a like is told from a dislike by its name`() {
+        assertTrue(NowRules.liking("Like"))
+        assertTrue(NowRules.liking("Liked"))
+        assertTrue(NowRules.liking("Add to favourites"))
+        assertFalse(NowRules.liking("Dislike"))
+        assertFalse(NowRules.liking("Thumbs down"))
+        assertFalse(NowRules.liking("Shuffle"))
+    }
 }
