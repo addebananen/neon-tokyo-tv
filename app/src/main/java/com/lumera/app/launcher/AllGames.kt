@@ -901,7 +901,9 @@ private fun HeroPicture(g: AnyGame) {
                 Image(
                     scene, null,
                     contentScale = ContentScale.Crop,
-                    alignment = Alignment.Center,
+                    // (from a little above its middle: who plays stands higher than the ground, and
+                    // was cut away; visual critic 12)
+                    alignment = androidx.compose.ui.BiasAlignment(0f, -0.62f),
                     filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
                     modifier = Modifier.fillMaxSize()
                 )

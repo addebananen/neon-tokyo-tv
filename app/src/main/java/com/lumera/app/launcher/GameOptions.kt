@@ -111,7 +111,7 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
     val context = LocalContext.current
     OptionsSheet(game.title, Glyph.Pc, "open pc game ${game.title}", onDone, cover, face, restLine = "On ${game.pcName}  \u00B7  ${if (game.hdr) "HDR" else "SDR"}") { _, changed ->
         listOfNotNull(
-            OsSetRow("pcgame:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
+            OsSetRow("pcgame:play", "Start", null, kind = RowKind.Act, glyph = Glyph.Play,
                 note = "Starts it on ${game.pcName} and plays it here; a sleeping PC is woken first") { onPlay() },
             // (the PC's desktop and Big Picture are ways in, not games to keep)
             favouriteRow(context, "pc:${game.key}", changed).takeUnless { game.isFrontEnd },
@@ -151,7 +151,7 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         }
     }
     return listOfNotNull(
-        OsSetRow("classic:play", "Play", null, kind = RowKind.Act, glyph = Glyph.Play,
+        OsSetRow("classic:play", if (!dolphin && com.lumera.app.os.RetroLibrary.lastGame(context)?.path == game.path) "Continue" else "Start", null, kind = RowKind.Act, glyph = Glyph.Play,
             note = if (dolphin) "Starts it in Dolphin, set for your controller" else "Picks up where you left it, set for your controller") { onPlay() },
         // (the game over from its title, and its save slots cleared: a save manager's two jobs,
         // each asked once as Remove is; function critic 13)

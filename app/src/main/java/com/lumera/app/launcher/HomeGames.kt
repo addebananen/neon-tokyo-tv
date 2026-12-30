@@ -283,7 +283,7 @@ internal fun GamesTab(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rowTop = remember(density) { RowTopSpec(with(density) { RowTileTop.toPx() }) }
     val sideways = remember(density) { with(density) { PitchSpec(Side.toPx(), (BigTile.first + Gap).toPx()) } }
-    val signs = remember(pcLibrary, classics) { signsOf(pcLibrary, classics) }
+    val signs = remember(classics) { signsOf(classics, com.lumera.app.os.RetroLibrary.lastGame(context)?.console?.short) }
     LaunchedEffect(landed) {
         if (landed == null) return@LaunchedEffect
         val pc = pcRow.indexOfFirst { anyGameOf(it).own == landed }
@@ -358,13 +358,13 @@ internal fun GamesTab(
             }
         }
 
-        // The street: a neon sign for each place games are played, the one in focus lit
+        // The street: a neon sign for each console there are games for, the one in focus lit
         if (signs.size > 1) item(key = "street") {
             Section("Consoles") {
                 items(signs, key = { "sign:${it.key}" }) { s ->
                     NeonSign(s, shape, onFocusColor, onSpot) {
                         android.util.Log.i("HomeGames", "sign ${s.name}")
-                        if (s.console == null) allGames = Shelf.Pc else console = s.console
+                        console = s.key
                     }
                 }
             }

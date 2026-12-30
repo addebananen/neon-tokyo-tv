@@ -109,6 +109,10 @@ internal fun consoleGlyph(console: RetroLibrary.Console): Glyph = when (console.
     "Wii" -> Glyph.Wii
     "Arcade" -> Glyph.Arcade
     "DOS" -> Glyph.Pc
+    "NES" -> Glyph.PadBrick
+    "SNES" -> Glyph.PadBone
+    "N64" -> Glyph.PadGrips
+    "Mega Drive", "32X" -> Glyph.PadBend
     else -> Glyph.Gamepad
 }
 

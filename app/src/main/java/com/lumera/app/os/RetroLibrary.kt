@@ -1079,16 +1079,17 @@ object RetroLibrary {
             }
     }
 
-    /** Where the last classic game runs and when it was started: "In RetroArch · started today". */
+    /** When the last classic game was started ("Started today"), else where it plays. */
     fun lastLine(context: Context, at: Long = System.currentTimeMillis()): String {
         val started = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("retro_last_at", 0L)
         val days = if (started > 0L) ((at - started) / 86_400_000L).toInt() else -1
-        return "In RetroArch" + when {
-            started <= 0L -> ""
-            days <= 0 -> " \u00b7 started today"
-            days == 1 -> " \u00b7 started yesterday"
-            days < 7 -> " \u00b7 started $days days ago"
-            else -> ""
+        // (in the words the game view and a game's channel use, not the engine's name)
+        return when {
+            started <= 0L -> "Plays here on the box"
+            days <= 0 -> "Started today"
+            days == 1 -> "Started yesterday"
+            days < 7 -> "Started $days days ago"
+            else -> "Plays here on the box"
         }
     }
 
