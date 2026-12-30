@@ -115,10 +115,10 @@ PIECES = {"k": {"a": ["a1", "a2", "a3"], "b": ["b1", "b2"], "c": ["c1", "c2"], "
           "m": {"b": ["b1", "b2", "b3", "b4"], "c": ["c1", "c2", "c3"], "m": ["m1", "m2"]}}
 # (b1 walks what t2 and u walk on the SK3, so the OS's full set leaves it out)
 # (l times every press on every screen: with the blocks each button is made of, and in the full set)
-FULL = {"os": {"k": "a,b2,c,t,u,h,j", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c", "m": "a,b,c"}}
+FULL = {"os": {"k": "a,b2,c,t,u,h,j", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c", "m": "a,b,c,l"}}
 # The Google TV app's walks have no sound system, themes, settings or notices parts of their own
 # (what those show is in these of its own)
-TV_PARTS = {"k": {"a1", "a2", "a3", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3"}}
+TV_PARTS = {"k": {"a1", "a2", "a3", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3", "l"}}
 TV_FOR = {"k": {"t1": "a2", "t2": "b1", "u": "b1", "h": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
 APK_PATHS = ["app", "native", "third_party", "web/remote", "gradle", "gradle.properties", "build.gradle.kts", "settings.gradle.kts"]
 BUILT_BY = "1"  # raise when a workflow builds the APK another way, so that no earlier one is taken

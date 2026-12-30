@@ -59,11 +59,11 @@ class OsBackupServer(
             val result = OsBackup.restore(context, text)
             if (result.problem != null) answer.put("ok", false).put("error", result.problem)
             else {
-                answer.put("ok", true).put("said", "Restored ${result.restored} settings. The box starts again in a moment.")
+                answer.put("ok", true).put("said", osTv("Restored ${result.restored} settings. The box starts again in a moment."))
                 main.post { onEvent(Event.Restored(result.restored)) }
             }
         } catch (e: Exception) {
-            answer.put("ok", false).put("error", "The box could not read that file")
+            answer.put("ok", false).put("error", osTv("The box could not read that file"))
         }
         return newFixedLengthResponse(Response.Status.OK, "application/json", answer.toString())
     }

@@ -2203,7 +2203,7 @@ object YtPlayback {
      * the log and Stats for nerds (looks critic round 12 read "ERROR_CODE_FAILED_RUNTIME_CHECK").
      */
     private fun stoppedText(error: PlaybackException): String =
-        if (com.lumera.app.os.NeonOs.active && (error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED || error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)) "The box's sound output stopped answering. Check the TV or receiver, then Try again"
+        if (com.lumera.app.os.NeonOs.active && (error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED || error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED)) (if (com.lumera.app.os.NeonOs.box) "The box's sound output stopped answering. Check the TV or receiver, then Try again" else "The TV's sound output stopped answering. Check the speakers, then Try again")
         else if (com.lumera.app.os.NeonOs.active) "Playback stopped. Try again"
         else osEn("Videon gick inte att spela (${error.errorCodeName})", "The video couldn't play (${error.errorCodeName})")
 

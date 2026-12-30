@@ -352,7 +352,9 @@ private fun LookLight(theme: OsTheme, alpha: () -> Float) {
 @Composable
 private fun StepPills(at: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        WelcomeStep.entries.forEachIndexed { i, _ ->
+        WelcomeStep.entries.forEachIndexed { i, step ->
+            // (no controllers in the Google TV app: a step passed over has no mark)
+            if (com.lumera.app.os.NeonOs.lite && step == WelcomeStep.Controllers) return@forEachIndexed
             val w by animateDpAsState(if (i == at) 24.dp else 6.dp, tween(420, easing = FastOutSlowInEasing), label = "WelcomePill")
             val c = when {
                 i == at -> Cyan

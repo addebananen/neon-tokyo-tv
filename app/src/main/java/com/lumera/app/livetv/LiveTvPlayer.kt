@@ -807,7 +807,7 @@ fun LiveTvPlayer(
                         poke = System.currentTimeMillis()
                     },
                     onHold = hold@{
-                        val later = if (com.lumera.app.os.NeonOs.active && banner && problem == null) aheadOf(ahead) else null
+                        val later = if (com.lumera.app.os.NeonOs.box && banner && problem == null) aheadOf(ahead) else null
                         if (later != null) {
                             Log.i("NeonLive", "ahead menu: ${later.title}")
                             aheadMenu = later

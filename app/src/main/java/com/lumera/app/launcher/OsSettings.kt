@@ -364,7 +364,7 @@ internal fun OsSettingsSheet(
                     when {
                         // (a value that is one of the picker's cards: its picture, round t2)
                         card != null && showing != null -> CardShowcase(showing.line) { PickPicture(card.first, card.second, card.third) }
-                        // (a text size: words at that size, round t2: "As the box is drawn" said nothing)
+                        // (a text size: words at that size, round t2: osTv("As the box is drawn") said nothing)
                         size != null && showing != null -> SizeShowcase(size, showing.line)
                         // (a colour filter: colours as it draws them apart)
                         tint != null && showing != null -> TintShowcase(tint, showing.line)
@@ -1117,7 +1117,7 @@ private fun rowsOf(
             OsSetRow("access:text", "Text size", textSize(context), glyph = Glyph.TextSize,
                 note = osTv("Larger words on every screen of the box, and in the apps"),
                 choices = OsAccess.textScales.map { (scale, name) ->
-                    SetChoice(name, name, if (scale == 1f) "As the box is drawn" else "Every word ${((scale - 1f) * 100).toInt()}% larger")
+                    SetChoice(name, name, if (scale == 1f) osTv("As the box is drawn") else "Every word ${((scale - 1f) * 100).toInt()}% larger")
                 },
                 chosen = textSize(context),
                 sizes = true,

@@ -152,7 +152,17 @@ fun NavDrawer(
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
-                            colorStops = arrayOf(
+                            // (the OS: dark under the whole menu, then away: the page's words read
+                            // through "Change Profile" and the pill in focus)
+                            colorStops = if (com.lumera.app.os.NeonOs.active) arrayOf(
+                                0.0f to backgroundColor.copy(alpha = 0.97f),
+                                0.22f to backgroundColor.copy(alpha = 0.96f),
+                                0.38f to backgroundColor.copy(alpha = 0.92f),
+                                0.52f to backgroundColor.copy(alpha = 0.72f),
+                                0.66f to backgroundColor.copy(alpha = 0.44f),
+                                0.82f to backgroundColor.copy(alpha = 0.18f),
+                                1.0f to Color.Transparent
+                            ) else arrayOf(
                                 0.0f to backgroundColor.copy(alpha = 0.95f),
                                 0.12f to backgroundColor.copy(alpha = 0.90f),
                                 0.25f to backgroundColor.copy(alpha = 0.82f),
@@ -164,7 +174,7 @@ fun NavDrawer(
                                 1.0f to Color.Transparent
                             ),
                             startX = 0f,
-                            endX = 900f
+                            endX = if (com.lumera.app.os.NeonOs.active) with(androidx.compose.ui.platform.LocalDensity.current) { 520.dp.toPx() } else 900f
                         )
                     )
             )

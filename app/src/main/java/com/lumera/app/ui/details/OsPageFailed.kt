@@ -83,7 +83,7 @@ internal fun OsPageFailed(
                 color = Color.White
             )
             Text(
-                text = if (offline) "It opens by itself when the box is online again."
+                text = if (offline) com.lumera.app.os.osTv("It opens by itself when the box is online again.")
                 else why,
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.72f)

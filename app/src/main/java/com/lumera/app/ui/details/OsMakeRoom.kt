@@ -11,7 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import com.lumera.app.ui.motion.NeonMotion
 
@@ -39,5 +40,11 @@ internal fun Modifier.osMakeRoom(row: OsRowFocus, index: Int, room: Dp): Modifie
         .onFocusChanged {
             if (it.hasFocus) row.at = index else if (row.at == index) row.at = -1
         }
-        .graphicsLayer { translationX = shift.value * room.toPx() }
+        // (drawn aside, not moved: a layer's shift counted as the card's own place, so the row
+        // scrolled to where a card stood parted and left it [room] short of the page's line, its
+        // first letters cut)
+        .drawWithContent {
+            val by = shift.value * room.toPx()
+            if (by == 0f) drawContent() else translate(left = by) { this@drawWithContent.drawContent() }
+        }
 }

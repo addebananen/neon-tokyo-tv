@@ -76,7 +76,7 @@ object OsBackup {
     fun restore(context: Context, text: String): Result {
         val root = runCatching { JSONObject(text) }.getOrNull() ?: return Result(0, "That isn't a backup file")
         if (root.optString("format") != FORMAT) return Result(0, "That isn't a Neon Tokyo OS backup")
-        if (root.optInt("version", 0) > 1) return Result(0, "That backup is from a newer Neon Tokyo OS: update the box first")
+        if (root.optInt("version", 0) > 1) return Result(0, osTv("That backup is from a newer Neon Tokyo OS: update the box first"))
         val files = root.optJSONObject("files") ?: return Result(0, "The backup is empty")
         // Read all of it first, so a bad entry leaves the box untouched
         val plan = mutableListOf<Triple<String, String, Pair<String, Any>>>()

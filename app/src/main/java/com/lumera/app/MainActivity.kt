@@ -1418,7 +1418,9 @@ class MainActivity : ComponentActivity() {
                         val episodeAhead = remember(playerState, uiScope) {
                             com.lumera.app.ui.player.EpisodeAhead(
                                 uiScope,
-                                askSources = { id -> addonRepository.getStreams("series", id, patienceMs = if (com.lumera.app.os.NeonOs.active) 5_000L else null, waitFor = playerState.currentStream?.addonTransportUrl) },
+                                askSources = { id -> addonRepository.getStreams("series", id, patienceMs = if (com.lumera.app.os.NeonOs.active) 5_000L else null, waitFor = playerState.currentStream?.addonTransportUrl,
+                                    // (picked by itself, it is picked from the add-on being watched: once that one has answered the rest get a moment)
+                                    graceMs = if (com.lumera.app.os.NeonOs.active && (currentProfile?.autoplayNextEpisode == true || currentProfile?.autoSelectSource == true)) 700L else null) },
                                 askSubtitles = { id -> subtitleRepository.getSubtitles("series", id) }
                             )
                         }
@@ -2489,7 +2491,9 @@ class MainActivity : ComponentActivity() {
                                             val subtitlesDeferred = async { episodeAhead.subtitlesOf(nextStreamId) }
 
                                             val rawStreams = streamsDeferred.await()
-                                            val addonSubs = subtitlesDeferred.await()
+                                            // (subtitles are extra: one that hangs held the episode back for up to 14 s)
+                                            val addonSubs = if (com.lumera.app.os.NeonOs.active) kotlinx.coroutines.withTimeoutOrNull(2_000L) { subtitlesDeferred.await() }.orEmpty()
+                                            else subtitlesDeferred.await()
 
                                             val streams = if (currentProfile?.sourceSortingEnabled == true) {
                                                 val enabledQ = StreamSortingService.parseEnabledQualities(currentProfile?.sourceEnabledQualities ?: "4k,1080p,720p,unknown")
@@ -2652,7 +2656,9 @@ class MainActivity : ComponentActivity() {
                                             val subtitlesDeferred = async { episodeAhead.subtitlesOf(epStreamId) }
 
                                             val rawStreams2 = streamsDeferred.await()
-                                            val addonSubs = subtitlesDeferred.await()
+                                            // (subtitles are extra: one that hangs held the episode back for up to 14 s)
+                                            val addonSubs = if (com.lumera.app.os.NeonOs.active) kotlinx.coroutines.withTimeoutOrNull(2_000L) { subtitlesDeferred.await() }.orEmpty()
+                                            else subtitlesDeferred.await()
 
                                             val streams = if (currentProfile?.sourceSortingEnabled == true) {
                                                 val enabledQ = StreamSortingService.parseEnabledQualities(currentProfile?.sourceEnabledQualities ?: "4k,1080p,720p,unknown")

@@ -518,6 +518,7 @@ fun PlayerScreen(
             currentPlaybackId = currentPlaybackId,
             onEpisodeSelected = pickEpisode,
             onEpisodeRested = onEpisodeRested,
+            onEpisodesOpened = onNextEpisodeNear,
             episodeSwitchSources = episodeSwitchSources,
             isEpisodeSwitchLoading = isEpisodeSwitchLoading,
             episodeSwitchTitle = episodeSwitchTitle,

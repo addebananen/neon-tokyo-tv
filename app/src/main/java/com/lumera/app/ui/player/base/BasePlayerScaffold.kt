@@ -221,6 +221,8 @@ fun BasePlayerScaffold(
     currentPlaybackId: String? = null,
     onEpisodeSelected: ((episode: MetaVideo, currentSourceUrl: String?) -> Unit)? = null,
     onEpisodeRested: ((MetaVideo?) -> Unit)? = null,
+    /** The episode list is opened: the one after this is the likeliest pick. */
+    onEpisodesOpened: (() -> Unit)? = null,
     episodeSwitchSources: List<PlayerSourceOption>? = null,
     isEpisodeSwitchLoading: Boolean = false,
     episodeSwitchTitle: String? = null,
@@ -1575,6 +1577,10 @@ fun BasePlayerScaffold(
             }
         )
 
+        val episodesOpened by androidx.compose.runtime.rememberUpdatedState(onEpisodesOpened)
+        LaunchedEffect(activePanel == PlayerPanel.EPISODES) {
+            if (activePanel == PlayerPanel.EPISODES) episodesOpened?.invoke()
+        }
         PlayerEpisodeSidebar(
             visible = activePanel == PlayerPanel.EPISODES && episodeSwitchSources == null && !isEpisodeSwitchLoading,
             episodes = episodes,
