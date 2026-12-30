@@ -135,6 +135,8 @@ private enum class WelcomeStep(val caption: String) {
     Hello("Welcome"), Network("Network"), Controllers("Controllers"), Phone("Phone"), You("You"), Look("Look"), Ready("Ready")
 }
 
+/** The night behind the words: deep sea, so warm light under it turns to dusk and never to brown. */
+private val Sea = Color(0xFF040E30)
 private val Night = Color(0xFF040914)
 private val Cyan = Color(0xFF39C6FF)
 private val Soft = Color.White.copy(alpha = 0.7f)
@@ -212,10 +214,12 @@ internal fun OsWelcomeSheet(profiles: HomeProfiles, profile: HomeProfile, start:
                     val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
                     drawRect(
                         Brush.horizontalGradient(
-                            0f to Night.copy(alpha = a * (0.5f - 0.1f * clear + more)),
-                            0.06f to Night.copy(alpha = a * (0.6f - 0.14f * clear + more)),
-                            0.46f to Night.copy(alpha = a * (0.6f - 0.3f * clear + more)),
-                            0.74f to Night.copy(alpha = a * (0.4f - 0.3f * clear + more)),
+                            // (deep under the look step's words too, clear at the right alone: critic t10
+                            // measured 1.9:1 for them on the golden light)
+                            0f to Sea.copy(alpha = a * (0.5f + 0.14f * clear + more)),
+                            0.06f to Sea.copy(alpha = a * (0.62f + 0.12f * clear + more)),
+                            0.46f to Sea.copy(alpha = a * (0.62f + 0.06f * clear + more)),
+                            0.74f to Sea.copy(alpha = a * (0.44f - 0.24f * clear + more)),
                             1f to Night.copy(alpha = a * (0.3f - 0.26f * clear + more))
                         )
                     )

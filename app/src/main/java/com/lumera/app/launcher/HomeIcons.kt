@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.runtime.LaunchedEffect
 import kotlin.math.cos
 import kotlin.math.sin
@@ -605,7 +606,7 @@ private fun Name(text: String, size: TextUnit, color: Color) {
  * own icon in the remix's colours, or its neon line sign (also where the app isn't on the TV).
  */
 @Composable
-internal fun AppIconSample(app: KnownApp, pack: IconPack, tint: IconTint, modifier: Modifier) {
+internal fun AppIconSample(app: KnownApp, pack: IconPack, tint: IconTint, modifier: Modifier, /** An app the box has no icon for as a painted icon in its colour, so the tint shows on it too (the Icons tab). */ painted: Boolean = false) {
     val filter = remember(tint, app.color) { tint.filter(app.color) }
     if (pack == IconPack.Neon) {
         NeonGlyph(app.glyph, app.color, modifier)
@@ -623,6 +624,20 @@ internal fun AppIconSample(app: KnownApp, pack: IconPack, tint: IconTint, modifi
         )
         // (an app the box has no icon for: its sign white, as Home draws it at rest; round 22 saw
         // the card's red YouTube and green Spotify beside white and grey ones on Home)
+        // (in the Icons tab as a painted icon: round 61 couldn't tell one set's card from the next)
+        art.done && painted -> Box(
+            modifier
+                .drawWithContent {
+                    drawIntoCanvas { c ->
+                        c.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height), androidx.compose.ui.graphics.Paint().apply { colorFilter = filter })
+                        drawContent()
+                        c.restore()
+                    }
+                }
+                .clip(RoundedCornerShape(26))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(app.color, Color.White, 0.12f), androidx.compose.ui.graphics.lerp(app.color, Color.Black, 0.28f)))),
+            contentAlignment = androidx.compose.ui.Alignment.Center
+        ) { NeonGlyph(app.glyph, Color.White, Modifier.fillMaxSize(0.62f), plain = true) }
         art.done -> NeonGlyph(app.glyph, if (com.lumera.app.os.NeonOs.active) Color.White.copy(alpha = 0.94f) else tint.glow(app.color), modifier, plain = true)
     }
 }

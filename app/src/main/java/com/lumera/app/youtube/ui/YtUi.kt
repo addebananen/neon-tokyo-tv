@@ -1571,8 +1571,11 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.ytScene(scene: YtS
             // screen's edge, the near lanterns to x 0.95, the far ones between them)
             // (no lantern where Home's time pill and its words stand, x 0.3 to 0.7: one hung over "1 h 2
             // min"; the far string there close under the screen's edge; whole-OS critic round 58)
-            string(w * 0.1f, w * 1.06f, h * 0.012f, -2f, 0.62f, 0.5f, listOf(0.03f, 0.201f, 0.353f, 0.505f, 0.657f, 0.809f))
-            string(w * 0.16f, w * 1.04f, h * 0.085f, 0f, 1f, 1f, listOf(0.05f, 0.132f, 0.655f, 0.77f, 0.9f))
+            // (round 61: they hung through the page's heading at the left and the buttons' words at
+            // the right: both strings now hang only over the middle of the street, x 0.35 to 0.75,
+            // the near one's lanterns at its two ends, clear of the time pill between them)
+            string(w * 0.33f, w * 0.77f, h * 0.012f, -2f, 0.62f, 0.5f, listOf(0.2f, 0.35f, 0.5f, 0.65f, 0.8f))
+            string(w * 0.34f, w * 0.76f, h * 0.05f, 0f, 0.86f, 1f, listOf(0.06f, 0.94f))
         }
     }
 }

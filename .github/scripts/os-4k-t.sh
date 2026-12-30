@@ -227,6 +227,19 @@ for face in neon stacked centre dial flip; do
   if [ "$face" = neon ]; then sleep 14; else sleep 4; fi
   shot "home-quiet-$face"
 done
+# A full hour: the fish gather into its figure (held there for the shot)
+seen=$(t_count QuietClock "face classic")
+t_home --es ambient now --es clock classic
+t_wait QuietClock "face classic" "$seen" 20 || true
+sleep 4
+h0=$(t_count HourShow "gathers"); h1=$(t_count HourShow "stands")
+t_home --es hourshow hold
+t_wait HourShow "gathers" "$h0" 20 || echo "::warning::the full hour showed nothing"
+sleep 1
+shot home-quiet-hour-coming
+t_wait HourShow "stands" "$h1" 40 || echo "::warning::the hour's figure never stood"
+shot home-quiet-hour
+sleep 12
 t_home --es ambient now --es clock chosen
 sleep 3
 key DPAD_DOWN
@@ -353,6 +366,8 @@ shot motion-panel-access
 n0=$(t_count HomeMotion "panel closed")
 key BACK
 t_wait HomeMotion "panel closed" "$n0" 15 || { key BACK; sleep 3; }
+# (round 61 shot it while Home was still blurred under the panel going)
+for _ in $(seq 1 40); do [ "$(adb logcat -d -s NeonHome:I | grep -o "unveiled\|veiled" | tail -n 1)" = unveiled ] && break; sleep 0.5; done
 sleep 6
 shot home-contrast
 t_access off; sleep 2
@@ -624,4 +639,36 @@ t_home --es tide clock; sleep 2
 t_home --es os_daynight follow; sleep 6
 t_home --es os_daynight off; sleep 2
 adb logcat -d -s OsDayNight:I > "$OUT/daynight.txt" 2>&1
+
+# ---- The room on Settings' left: a row of each kind acted out, and a switch as it is pressed ----
+# (each twice, a second or two apart: it plays)
+t_room() { sleep 3; SHOT_NOW=1 shot "room-$1"; sleep 1; SHOT_NOW=1 shot "room-$1-later"; }
+t_settings settings:access
+t_to_row access:bold 4
+t_room bold-off
+n0=$(t_count OsAccess "bold text on")
+key DPAD_CENTER; t_wait OsAccess "bold text on" "$n0" 10 || echo "::warning::the Bold text switch turned nothing on"
+sleep 2; shot room-bold-on
+key DPAD_CENTER; sleep 3
+t_close
+t_settings settings:video
+t_to_row video:eq 8
+t_room eq
+t_close
+t_settings settings:phone
+t_to_row phone:sharenow 4
+t_room share
+t_to_row phone:watch 6
+t_room watch
+t_close
+t_settings settings:rest
+t_to_row rest:hour 6
+t_room hour
+t_to_row rest:sleep 4
+t_room sleep
+t_close
+t_settings settings:system
+t_to_row system:updates 5
+t_room update
+t_close
 fi

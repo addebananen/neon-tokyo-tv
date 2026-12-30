@@ -1289,6 +1289,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                         .graphicsLayer {
                             alpha = shown() * (1f - maxOf(0.72f * ccHush, SwitchHush * switchBack))
                             translationY = (1f - shown()) * 14.dp.toPx()
+                            // (faded piece by piece: a layer of its own ends at the tabs' box, and the night
+                            // behind them stood as a hard-edged slab while Home came in, critic t10)
+                            if (com.lumera.app.os.NeonOs.active) compositingStrategy = CompositingStrategy.ModulateAlpha
                         }
                         // Neon Tokyo OS: a soft pool of night right behind the tabs' words, wide and
                         // low, so they hold on the brightest of the sea's lights (h8: "Games" and
@@ -1300,7 +1303,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                                 // (and on past the last word by about 24 px before it thins out)
                                 val wide = size.width * 0.5f + 96.dp.toPx()
                                 withTransform({ scale((wide / r).coerceAtLeast(1f), 1f, pivot = c) }) {
-                                    drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = (0.24f * tabPool).coerceAtMost(0.5f)), 0.6f to Color.Black.copy(alpha = (0.14f * tabPool).coerceAtMost(0.32f)), 1f to Color.Transparent, center = c, radius = r), radius = r, center = c)
+                                    drawCircle(Brush.radialGradient(0f to TabNight.copy(alpha = (0.24f * tabPool).coerceAtMost(0.4f)), 0.6f to TabNight.copy(alpha = (0.13f * tabPool).coerceAtMost(0.22f)), 1f to TabNight.copy(alpha = 0f), center = c, radius = r), radius = r, center = c)
                                 }
                             }
                         }
@@ -1497,6 +1500,20 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
 
             // The card of a console that was just switched on, kept on screen while it slides away
             if (quietAllowed) AmbientClock { hush }
+            // The evening look has come on (or the morning's): said once Home is awake, so a new
+            // Home after dark is no surprise (round 61)
+            if (com.lumera.app.os.NeonOs.active) OsDayNight.turned?.let { t ->
+                LaunchedEffect(t, HomeAmbient.on) {
+                    if (HomeAmbient.on) return@LaunchedEffect
+                    delay(1_200)
+                    OsDayNight.turned = null
+                    com.lumera.app.overlay.NeonOverlayService.versionBanner(
+                        if (t.evening) "Evening look" else "Day look",
+                        "${t.look} until ${if (t.evening) "the morning" else "the evening"}",
+                        if (t.evening) Glyph.Moon else Glyph.Sun
+                    )
+                }
+            }
             val wakeShown = remember { arrayOfNulls<Console>(1) }
             woke?.let { wakeShown[0] = it }
             AnimatedVisibility(
@@ -3199,6 +3216,9 @@ private fun BoxScope.TabGlide(to: TabSpot?, focused: () -> Boolean) {
     }
 }
 
+/** The night behind the tabs' words: deep sea, not black, so a clear sky is shaded and never smeared. */
+private val TabNight = Color(0xFF06183A)
+
 /**
  * A tab on glass: only its word while it is closed, on a pane of glass while open, white (or
  * brighter glass) in focus.
@@ -4380,11 +4400,13 @@ private fun BoxScope.AmbientClock(hush: () -> Float) {
     androidx.compose.runtime.CompositionLocalProvider(LocalCalmsMotes provides true) {
         QuietClockFace(QuietClock.shown, time, date, line) {
             // In after the rows have mostly gone, out at once on a key
+            // (and it steps back while the fish stand as the hour's own figure)
             val h = ((hush() - 0.35f) / 0.65f).coerceIn(0f, 1f)
-            alpha = h
+            alpha = h * (1f - HourShow.amount.floatValue)
             translationY = (1f - h) * 12.dp.toPx()
         }
     }
+    HourSchool(time) { ((hush() - 0.35f) / 0.65f).coerceIn(0f, 1f) }
 }
 
 /**

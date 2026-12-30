@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -115,7 +116,7 @@ internal object HomeMotion {
 
     internal val lateWakes = listOf(
         // (round t6: "As by day" read short, and on its own page nothing stands "above" it)
-        SetChoice("same", "Same as by day", "The wake chosen in Wake, at any hour"),
+        SetChoice("same", "Same as by day", "The wake you know from the day, at any hour"),
         // (named as its card in the theme picker's Wake tab, in its title case: round t5 read "The
         // rising tide" here and "Rising tide" there as two things, round t7 "Rising tide" against "Rising Tide")
         SetChoice("tide", "Rising Tide", "The calmest wake: the sea rising slowly out of the night, no sign to light"),
@@ -264,30 +265,20 @@ internal fun HomeMotionDialog(context: Context, onDismiss: () -> Unit) {
                         }
                         // (what holds for the whole box, beside what is Home's own)
                         BasicText("Everywhere", style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 15.sp, color = look.text))
-                        MotionRow("REDUCE MOTION", "Fades instead of zooms; Home and film starts held still") {
-                            // (Off before On, as every row of the panel goes from less to more: round 31)
-                            PanelButton("Off", look, primary = !access.reduceMotion, modifier = waitOut) { access.set(context, reduceMotion = false) }
-                            // With Reduce motion on, the rows on the left are paused, and the panel
-                            // opens on this, the choice that holds them
-                            PanelButton(
-                                "On", look, primary = access.reduceMotion,
-                                modifier = Modifier.focusRequester(reduceOn).onFocusChanged { reduceOnIn = it.isFocused }
-                                    .then(if (access.still) Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true } else waitOut),
-                                // (lit as where the focus goes while it is on its way there, also
-                                // when Reduce motion was turned on from outside and the focus
-                                // hasn't landed yet: round t5)
-                                waiting = access.still && ((!landed) || (!reduceOnIn && !rightHas))
-                            ) { access.set(context, reduceMotion = true) }
-                        }
-                        MotionRow("INCREASE CONTRAST", "Solid menus behind the words, and small writing brighter") {
-                            PanelButton("Off", look, primary = !access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = false) }
-                            PanelButton("On", look, primary = access.moreContrast, modifier = waitOut) { access.set(context, moreContrast = true) }
-                        }
+                        // (On and Off is the OS's one switch here too, as in Settings: critic t10 read four
+                        // pairs of Off/On pills as a wall)
+                        // (with Reduce motion on, the rows on the left are paused and the panel opens on this,
+                        // the switch that holds them; lit as where the focus goes while it is on its way
+                        // there, also when it was turned on from outside: round t5)
+                        PanelSwitch(
+                            "REDUCE MOTION", "Fades instead of zooms; Home and film starts held still", access.reduceMotion,
+                            modifier = Modifier.focusRequester(reduceOn).onFocusChanged { reduceOnIn = it.isFocused }
+                                .then(if (access.still) Modifier.focusRequester(first).onFocusChanged { if (it.isFocused) landed = true } else waitOut),
+                            waiting = access.still && ((!landed) || (!reduceOnIn && !rightHas))
+                        ) { access.set(context, reduceMotion = !access.reduceMotion) }
+                        PanelSwitch("INCREASE CONTRAST", "Solid menus behind the words, and small writing brighter", access.moreContrast, waitOut) { access.set(context, moreContrast = !access.moreContrast) }
                         // Bold text and the text size, here as in Settings › Accessibility (round t1)
-                        MotionRow("BOLD TEXT", osTv("Every word of the box\u2019s own screens heavier")) {
-                            PanelButton("Off", look, primary = !access.bold, modifier = waitOut) { access.setBold(context, false) }
-                            PanelButton("On", look, primary = access.bold, modifier = waitOut) { access.setBold(context, true) }
-                        }
+                        PanelSwitch("BOLD TEXT", osTv("Every word of the box\u2019s own screens heavier"), access.bold, waitOut) { access.setBold(context, !access.bold) }
                         var sizeNow by remember { mutableStateOf(access.textScaleName(context)) }
                         MotionRow("TEXT SIZE", osTv("Larger words on every screen of the box, and in the apps")) {
                             access.textScales.forEach { (scale, name) ->
@@ -343,13 +334,48 @@ private fun MotionRows(context: Context, first: FocusRequester, still: Boolean, 
             PanelButton(icons.title, look, primary = icons == HomeMotion.icons, modifier = after) { HomeMotion.set(context, icons = icons) }
         }
     }
-    if (wake) MotionRow(WakeTitle, WakeNote) {
+    if (wake && com.lumera.app.os.NeonOs.active) PanelSwitch(
+        WakeTitle, WakeNote, HomeMotion.wakeIntro, Modifier.focusProperties { canFocus = !waiting }
+    ) { HomeMotion.set(context, wakeIntro = !HomeMotion.wakeIntro) }
+    else if (wake) MotionRow(WakeTitle, WakeNote) {
         PanelButton(
             "Off", look, primary = !HomeMotion.wakeIntro,
             modifier = if (still) Modifier.focusRequester(first).then(lands) else Modifier.focusProperties { canFocus = !waiting },
             waiting = waiting && still
         ) { HomeMotion.set(context, wakeIntro = false) }
         PanelButton("On", look, primary = HomeMotion.wakeIntro, modifier = Modifier.focusProperties { canFocus = !waiting }) { HomeMotion.set(context, wakeIntro = true) }
+    }
+}
+
+/** One thing of the panel that is on or off: its name and what it does, the OS's switch at the right on a white plate in focus. */
+@Composable
+private fun PanelSwitch(title: String, note: String, on: Boolean, modifier: Modifier = Modifier, waiting: Boolean = false, act: () -> Unit) {
+    val look = LocalHomeLook.current
+    val turn = com.lumera.app.os.rememberOsTurn(title, on, act)
+    var focused by remember { mutableStateOf(false) }
+    val lit by androidx.compose.animation.core.animateFloatAsState(if (focused || waiting) 1f else 0f, androidx.compose.animation.core.tween(if (focused) 150 else 220), label = "PanelSwitchLit")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            PanelNote(title, look)
+            BasicText(note, style = TextStyle(fontFamily = look.font, fontWeight = look.weight, fontSize = 13.sp, lineHeight = 18.sp, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f)))
+        }
+        Spacer(Modifier.width(16.dp))
+        androidx.tv.material3.Surface(
+            onClick = { turn.press() },
+            modifier = modifier.onFocusChanged { focused = it.isFocused },
+            shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+            scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.04f, pressedScale = 0.97f),
+            colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent, focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                pressedContainerColor = androidx.compose.ui.graphics.Color.Transparent
+            )
+        ) {
+            Box(
+                Modifier
+                    .drawBehind { if (lit > 0f) drawRoundRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.95f * lit), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)) }
+                    .padding(horizontal = 9.dp, vertical = 6.dp)
+            ) { com.lumera.app.os.OsSwitch(turn.shown, { lit }) }
+        }
     }
 }
 
