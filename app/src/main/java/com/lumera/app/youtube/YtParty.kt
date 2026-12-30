@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.firstOrNull
@@ -276,7 +275,7 @@ object YtParty {
         clients = BROKERS.map { uri -> connect(uri, "nt-" + randomHex(8)) }
         // (Neon Tokyo OS: the first change at once, those close behind it together: every one waited 0.3 s
         // before it was even sent, and a line of them until it had ended; critic round 73)
-        if (NeonOs.active) s.launch { YtPlayback.state.conflate().collect { watchPlayer(); publishState(); delay(300) } }
+        if (NeonOs.active) s.launch { YtPlayback.state.collect { watchPlayer(); publishState(); delay(300) } }
         else s.launch { YtPlayback.state.collectLatest { delay(300); watchPlayer(); publishState() } }
         // (Neon Tokyo OS: what the party hears, each song once it has played a while, so the night
         // can be kept as a playlist when it ends)

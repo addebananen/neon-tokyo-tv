@@ -2787,7 +2787,7 @@ object YtPlayback {
             // (the buffer on the disk couldn't be opened: said, never a spinner without end)
             Log.w("NeonYouTube", "problem ${video.id}: what was read ahead can't be opened")
             _state.update { if (it.video?.id == video.id) it.copy(loading = false, problem = osEn("YouTube svarade inte", "YouTube didn't answer")) else it }
-            pastProblem(video, meta)
+            pastProblem(video) { meta.await() }
             return
         }
         audioWanted = null
