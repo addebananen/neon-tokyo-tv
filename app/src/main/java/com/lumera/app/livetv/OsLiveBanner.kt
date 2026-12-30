@@ -236,7 +236,7 @@ internal fun OsLiveBanner(
                                     val live = on.progress(now)
                                     Progress(at, Modifier.fillMaxWidth())
                                     // (none ahead of the picture: they would tell what is to come)
-                                    OsGoalMarks(on, upTo = now - behindMs, modifier = Modifier.fillMaxWidth())
+                                    OsGoalMarks(on, upTo = if (behindMs <= 0L) Long.MAX_VALUE else now - behindMs, modifier = Modifier.fillMaxWidth())
                                     if (live > at) Box(
                                         Modifier
                                             .offset(x = barW * at)
@@ -280,7 +280,7 @@ internal fun OsLiveBanner(
                                 }
                             } else Box(Modifier.width(180.dp), contentAlignment = Alignment.CenterStart) {
                                 Progress(on.progress(now), Modifier.fillMaxWidth())
-                                OsGoalMarks(on, upTo = now, modifier = Modifier.fillMaxWidth())
+                                OsGoalMarks(on, upTo = Long.MAX_VALUE, modifier = Modifier.fillMaxWidth())
                             }
                             Spacer(Modifier.width(14.dp))
                             // (played off the archive: how far behind live the picture is, beside the
@@ -1052,21 +1052,30 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
 }
 
 /**
- * Where goals fell in a match on now, as small lit dots on its line, as far as [upTo]: how the match
+ * Where goals fell in a match on now, as small cyan ticks standing on its line, as far as [upTo]: how the match
  * has gone at a glance, for one who comes in late (critic film round 65). Those the box saw itself.
+ * (Ticks in the goal chip's own cyan, the newest growing up beside it: as round white dots they read as
+ * the knob of a line that can be moved, critic film round 66.)
  */
 @Composable
 private fun OsGoalMarks(on: Programme, upTo: Long, modifier: Modifier = Modifier) {
     val marks = OsLiveScore.marks(on.title, on.start, on.stop).filter { it <= upTo }
     if (marks.isEmpty() || on.stop <= on.start) return
+    val grown = androidx.compose.animation.core.animateFloatAsState(marks.size.toFloat(), tween(420), label = "goalMarks")
     Box(
         modifier.height(10.dp).drawBehind {
-            val r = 3.dp.toPx()
-            marks.forEach { at ->
-                val x = (size.width * (at - on.start) / (on.stop - on.start)).coerceIn(r, size.width - r)
-                val mid = androidx.compose.ui.geometry.Offset(x, size.height / 2f)
-                drawCircle(Color(0xFF0A1426), r + 2.dp.toPx(), mid)
-                drawCircle(Color.White, r, mid)
+            val w = 2.5.dp.toPx()
+            val gap = 1.5.dp.toPx()
+            val foot = size.height / 2f + 1.5.dp.toPx()
+            marks.forEachIndexed { i, at ->
+                val tall = 9.dp.toPx() * (grown.value - i).coerceIn(0f, 1f)
+                if (tall <= 0f) return@forEachIndexed
+                val x = (size.width * (at - on.start) / (on.stop - on.start)).coerceIn(w, size.width - w) - w / 2f
+                drawRect(Color(0xFF0A1426), androidx.compose.ui.geometry.Offset(x - gap, foot - tall - gap), androidx.compose.ui.geometry.Size(w + 2 * gap, tall + 2 * gap))
+                drawRoundRect(
+                    NeonPalette.Cyan, androidx.compose.ui.geometry.Offset(x, foot - tall), androidx.compose.ui.geometry.Size(w, tall),
+                    androidx.compose.ui.geometry.CornerRadius(w / 2f)
+                )
             }
         }
     )

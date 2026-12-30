@@ -373,7 +373,7 @@ internal fun OsMultiview(
                     val room = small.y - top - MV_GAP
                     if (room >= 72f) MultiviewAddTile(
                         focused = onAddTile,
-                        hint = "\u25B2  Add one",
+                        hint = "\u25B2",
                         modifier = Modifier.offset(x = small.x.dp, y = top.dp).width(small.w.dp).height(room.dp)
                     )
                 }
@@ -384,7 +384,7 @@ internal fun OsMultiview(
                 val third = spots.getOrNull(2)
                 if (second != null && third != null) MultiviewAddTile(
                     focused = onAddTile,
-                    hint = "\u25B6  Add one",
+                    hint = "\u25B6",
                     modifier = Modifier.offset(x = second.x.dp, y = third.y.dp).width(second.w.dp).height((second.w * 9f / 16f).dp)
                 )
             }
@@ -447,20 +447,19 @@ private fun MultiviewAddTile(focused: Boolean, hint: String, modifier: Modifier)
                 tint = Color.White.copy(alpha = if (focused) 0.95f else 0.5f),
                 modifier = Modifier.size(30.dp)
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
+            Spacer(Modifier.height(if (focused) 6.dp else 10.dp))
+            // (the key and what it does on one line: "Add a channel" with "▲ Add one" under it said
+            // it twice, critic film round 66)
+            // (as a keycap, as every other hint: a bare glyph only here, critic film round 40)
+            if (!focused) com.lumera.app.os.OsKeyHint(hint, "Add a channel", wordColor = Color.White.copy(alpha = 0.6f))
+            else Text(
                 "Add a channel",
-                color = Color.White.copy(alpha = if (focused) 0.95f else 0.6f),
+                color = Color.White.copy(alpha = 0.95f),
                 fontFamily = com.lumera.app.ui.theme.GlassFamily,
                 fontSize = 15.sp,
                 lineHeight = 19.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            if (!focused) {
-                Spacer(Modifier.height(2.dp))
-                // (as a keycap, as every other hint: a bare glyph only here, critic film round 40)
-                com.lumera.app.os.OsKeyHint(hint.substringBefore("  "), hint.substringAfter("  "), wordColor = Color.White.copy(alpha = 0.5f))
-            }
         }
     }
 }
@@ -813,7 +812,7 @@ private fun MultiviewTile(
                 // ("\u25CF" first): plain "· 3 – 1" here alone, critic film round 42)
                 val scoreLive = score?.startsWith("\u25CF") == true
                 val scoreWords = score?.removePrefix("\u25CF")
-                val pillStyle = style.merge(androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold))
+                val pillStyle = style.merge(androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold))
                 val pillExtraPx = with(androidx.compose.ui.platform.LocalDensity.current) { (8.dp + 16.dp + if (scoreLive) 10.dp else 0.dp).roundToPx() }
                 // (with no picture the middle names the programme, so the foot the channel alone)
                 val programme = if (picture < 0.5f && onNow != null) null else onNow

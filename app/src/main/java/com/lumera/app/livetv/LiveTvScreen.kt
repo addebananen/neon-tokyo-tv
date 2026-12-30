@@ -2148,7 +2148,8 @@ internal fun ChoiceDialog(
                     .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f))), shape)
                     .padding(20.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = if (logo == null) 12.dp else 4.dp, bottom = 14.dp)) {
+                    // (with no tile before it the title starts on the groups' own line, critic film round 66)
                     if (logo != null) {
                         Box(
                             contentAlignment = Alignment.Center,
