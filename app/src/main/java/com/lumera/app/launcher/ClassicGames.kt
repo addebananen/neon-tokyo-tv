@@ -414,7 +414,7 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                             },
                             onHold = { held = g },
                             onPlay = { at ->
-                                if (channel == null) channel = ChannelAsk(anyGameOf(g), shown.map(::anyGameOf), at, cover = true)
+                                if (channel != null) channel?.again = true else channel = ChannelAsk(anyGameOf(g), shown.map(::anyGameOf), at, cover = true)
                             }
                         )
                     }

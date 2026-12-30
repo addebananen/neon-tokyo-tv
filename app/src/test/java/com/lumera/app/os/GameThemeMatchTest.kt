@@ -108,4 +108,25 @@ class GameThemeMatchTest {
         assertEquals("Mario Kart 64 OST - Title Screen", picked("Mario Kart 64", "N64",
             video("Mario Kart 64 - Main Theme", "Kyle Athayde", "1.7M views \u2022 10 years ago"), video("Mario Kart 64 OST - Title Screen", "Neutri Bros.", "737K views \u2022 8 years ago")))
     }
+
+    /** Games as ROM lists name them, and other consoles' music (function critic 15). */
+    @Test
+    fun romNamesAndOtherConsoles() {
+        fun video(t: String, by: String = "Someone") = Hit(t, t, by, "90K views \u2022 9 years ago", 150_000L, false)
+        for ((rom, console, t) in listOf(
+            Triple("Pokemon - Red Version", "Game Boy", "Pokemon Red - Title Theme"),
+            Triple("Donkey Kong Country 2 - Diddy's Kong Quest", "SNES", "Donkey Kong Country 2 OST - Stickerbush Symphony"),
+            Triple("Super Mario World 2 - Yoshi's Island", "SNES", "Yoshi's Island OST - Athletic Theme"),
+            Triple("Castlevania III - Dracula's Curse", "NES", "Castlevania III OST - Beginning"),
+            Triple("Legend of Zelda, The - Ocarina of Time", "N64", "Ocarina of Time OST - Title Theme"),
+            Triple("Final Fantasy III", "SNES", "Final Fantasy VI OST - Terra's Theme")
+        )) assertEquals(rom, t, picked(rom, console, video(t)))
+        assertEquals(null, picked("Aladdin", "SNES", video("Aladdin (Sega Genesis) OST - Main Theme")))
+        assertEquals(null, picked("Tetris", "NES", video("Tetris (Game Boy) OST - Type A")))
+        assertEquals(null, picked("GoldenEye 007", "N64", video("GoldenEye 007 (Wii) OST - Main Theme")))
+        assertEquals(null, picked("Super Mario Bros.", "NES", video("New Super Mario Bros. OST - Overworld Theme")))
+        assertEquals(null, picked("Donkey Kong Country", "SNES", video("Donkey Kong Country Returns OST - DK Island Swing")))
+        assertTrue(!GameThemeMatch.maker("Nintendo Metalheads") && GameThemeMatch.maker("Nintendo Music") && GameThemeMatch.maker("C418"))
+        assertTrue(GameThemeMatch.asks("Legend of Zelda, The - Ocarina of Time", "N64").first().contains("title theme"))
+    }
 }

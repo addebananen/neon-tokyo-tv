@@ -12,9 +12,9 @@ sleep 10
 
 # Which theme is found for each of these, for real, over the emulator's network: said in the log,
 # read by a person after the run (the right music for the right game is the point of it)
-THEMES="Super Mario World@SNES;Mario Kart 64@N64;The Legend of Zelda: Ocarina of Time@N64;The Legend of Zelda: A Link to the Past@SNES;Super Mario 64@N64;Pokemon Red@Game Boy;Tetris@Game Boy;Sonic the Hedgehog 2@Mega Drive;Donkey Kong Country@SNES;Final Fantasy VII@PlayStation;Super Mario Galaxy@Wii;Wii Sports@Wii;Mario Kart Wii@Wii;Super Smash Bros. Melee@GameCube;Halo: Combat Evolved;Halo 3;Elden Ring;Hades II;Cyberpunk 2077;Baldur's Gate 3;Hollow Knight;Forza Horizon 5;It Takes Two;Rocket League;Minecraft;The Witcher 3: Wild Hunt;Red Dead Redemption 2;Grand Theft Auto V;The Elder Scrolls V: Skyrim;Stardew Valley;Tobu Tobu Girl@GB Color;Starlight Arcade@SNES"
+THEMES="Super Mario World@SNES;Mario Kart 64@N64;The Legend of Zelda: Ocarina of Time@N64;The Legend of Zelda: A Link to the Past@SNES;Super Mario 64@N64;Pokemon Red@Game Boy;Tetris@Game Boy;Sonic the Hedgehog 2@Mega Drive;Donkey Kong Country@SNES;Final Fantasy VII@PlayStation;Super Mario Galaxy@Wii;Wii Sports@Wii;Mario Kart Wii@Wii;Super Smash Bros. Melee@GameCube;Halo: Combat Evolved;Halo 3;Elden Ring;Hades II;Cyberpunk 2077;Baldur's Gate 3;Hollow Knight;Forza Horizon 5;It Takes Two;Rocket League;Minecraft;The Witcher 3: Wild Hunt;Red Dead Redemption 2;Grand Theft Auto V;The Elder Scrolls V: Skyrim;Stardew Valley;Tobu Tobu Girl@GB Color;Starlight Arcade@SNES;Pokemon - Red Version@Game Boy;Donkey Kong Country 2 - Diddy's Kong Quest@SNES;Super Mario World 2 - Yoshi's Island@SNES;Castlevania III - Dracula's Curse@NES;Super Mario Bros.@NES;Metroid Prime@GameCube"
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es themes "'$(printf '%s' "$THEMES" | sed "s/'/'\\\\''/g")'" > /dev/null 2>&1
-for _ in $(seq 1 360); do adb logcat -d -s GameThemes:I | grep -q "probe done" && break; sleep 0.5; done
+for _ in $(seq 1 420); do adb logcat -d -s GameThemes:I | grep -q "probe done" && break; sleep 0.5; done
 adb logcat -d -s GameThemes:V > "$OUT/game-themes.txt" 2>&1
 grep "probe done" "$OUT/game-themes.txt" || echo "::warning::the themes' probe never finished"
 

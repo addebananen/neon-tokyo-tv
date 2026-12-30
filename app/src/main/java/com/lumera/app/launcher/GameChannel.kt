@@ -3,6 +3,7 @@ package com.lumera.app.launcher
 import android.util.Log
 import android.view.KeyEvent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -130,7 +131,10 @@ internal class ChannelAsk(
     val from: Rect?,
     /** A cover was pressed: its picture grows into the channel, rather than the tile melting into it. */
     val cover: Boolean = false
-)
+) {
+    /** OK pressed again before the channel had taken the keys: it starts the game. */
+    var again by mutableStateOf(false)
+}
 
 /** Whether [g] opens as a channel: every game does; a PC's desktop, Big Picture and the apps that only hold games open at once. */
 internal fun hasChannel(g: AnyGame): Boolean = when {
@@ -157,8 +161,10 @@ internal fun GameAhead(focused: Boolean, title: String?, console: String?) {
     }
 }
 
-/** Out fast, in slowly: the screen leaves its tile at the press and settles softly. */
+/** Out fast, in slowly: a page slides in and settles softly. */
 private val Arrive = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+/** The way in: it leaves the tile at the press, is seen on its way, and settles (visual critic 11: with [Arrive] seven tenths of it were over in seven frames). */
+private val Grow = CubicBezierEasing(0.3f, 0.2f, 0.1f, 1f)
 private val Leave = CubicBezierEasing(0.5f, 0f, 0.2f, 1f)
 private val Night = Color(0xFF050A1A)
 private val Ink = Color(0xFF0A1222)
@@ -194,11 +200,14 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     val pressed = remember { at }
     var way by remember { mutableIntStateOf(1) }
     val game = games[at]
-    val player = remember { GameThemePlayer(context) }
     val yours = remember { GameThemes.othersPlay(context) }
     val open = remember { Animatable(0f) }
     val tube = remember { Animatable(1f) }
     val lift = remember { Animatable(0f) }
+    // The one tube's way on from the TV's edges to the game's own screen, where it stays lit
+    val settle = remember { Animatable(0f) }
+    val player = remember { GameThemePlayer(context, scope) { while (open.value < 1f) delay(16) } }
+    val console = game.classic?.console?.short
     var closing by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf(false) }
     var slow by remember { mutableStateOf(false) }
@@ -212,11 +221,12 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     }
     VeilsHome()
 
-    // The music comes with the picture; another game's fades out for it
+    // The music comes with the picture; another game's fades out for it. A game only passed on the
+    // way to another asks nothing of the network
+    var turned by remember { mutableStateOf(false) }
     LaunchedEffect(game.own) {
         failed = false
-        if (player.now == GameThemePlayer.Now.Playing) player.quiet(200)
-        player.open(game.title, game.classic?.console?.short, yours)
+        player.show(game.title, console, yours, after = if (turned) 300 else 0).join()
         Log.i(TAG, "music ${player.now} ${player.theme?.title.orEmpty()}")
         // (and the games beside it are made ready, so the next one opens with its own)
         delay(1200)
@@ -230,16 +240,17 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         }
     }
 
-    val continues = remember(game.own) {
-        game.classic != null && RetroLibrary.ownEngine(game.classic.console.short) == null && RetroLibrary.lastGame(context)?.path == game.classic.path
-    }
+    // (the game left last goes on where it was: also Dolphin's, which is still running behind; only
+    // RetroArch's is promised to, as Dolphin may have been closed since)
+    val left = remember(game.own) { game.classic != null && RetroLibrary.lastGame(context)?.path == game.classic.path }
+    val continues = left && game.classic != null && RetroLibrary.ownEngine(game.classic.console.short) == null
 
     fun close() {
         if (closing || starting) return
         closing = true
         Log.i(TAG, "back")
         scope.launch {
-            launch { player.quiet(280) }
+            launch { player.hush(280).join() }
             launch { tube.snapTo(0.8f) }
             open.animateTo(0f, tween(if (still) 160 else 380, easing = Leave))
             onDone()
@@ -253,31 +264,42 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         Log.i(TAG, "start ${game.title}")
         // (asked for at the press; everything drawn here covers the wait)
         val c = game.classic
-        if (continues && c != null) {
+        if (left && c != null) {
             Log.i("AllGames", "play ${game.title} (${game.shelf.name}, goes on)")
             RetroLibrary.continueGame(context, c) { HomeApps.open(context, c.pkg) }
         } else playGame(context, game)
-        scope.launch { player.quiet(420) }
+        // (and nothing that was still being looked for is heard later, over the game)
+        player.hush(300)
         scope.launch {
             HomeGamesHook.channelLift?.let { h -> lift.snapTo(h); delay(1500); Log.i(TAG, "lifted"); delay(12_000); HomeGamesHook.channelLift = null }
-            lift.animateTo(1f, tween(if (still) 200 else 680, easing = FastOutLinearInEasing))
+            lift.animateTo(1f, tween(if (still) 200 else 440, easing = FastOutLinearInEasing))
         }
     }
+    LaunchedEffect(ask.again) { if (ask.again) start() }
 
     LaunchedEffect(starting) {
         if (!starting) return@LaunchedEffect
         if (OsGames.demo) { delay(if (HomeGamesHook.channelLift != null) 15_000 else 1600); onStarted(); return@LaunchedEffect }
-        delay(900)
+        delay(500)
         slow = true
-        // (a PC may have to wake first, but Moonlight's own screen is up long before that)
-        delay(5000)
+        // (a disc may be copied first, a player fetched, Magisk ask: that is counted as its way there,
+        // however long; the five seconds begin when the game itself has been asked for. A PC may have
+        // to wake too, but Moonlight's own screen is up long before that)
+        var alone = 0
+        while (alone < 5400) {
+            delay(100)
+            if (game.classic != null && RetroLibrary.underWay) alone = 0
+            else if (game.classic != null && !RetroLibrary.opened) break
+            else alone += 100
+        }
         // Nothing came over it: the channel comes back and says so, rather than a black screen
         Log.w(TAG, "${game.title} didn't open")
         slow = false
         failed = true
         starting = false
         lift.animateTo(0f, tween(320))
-        player.open(game.title, game.classic?.console?.short, yours)
+        player.again()
+        player.show(game.title, console, yours)
     }
 
     // The game over it: the channel is gone when the owner comes back. Any other app over it (Home
@@ -288,7 +310,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             when (e) {
                 Lifecycle.Event.ON_PAUSE -> player.pause()
                 Lifecycle.Event.ON_RESUME -> if (!starting) player.goOn()
-                Lifecycle.Event.ON_STOP -> if (starting) onStarted()
+                // (the game has the sound and the memory: nothing of the channel's is kept under it)
+                Lifecycle.Event.ON_STOP -> if (starting) { player.release(); onStarted() }
                 else -> Unit
             }
         }
@@ -296,17 +319,24 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         onDispose { owner.lifecycle.removeObserver(eye) }
     }
 
+    val turnedAt = remember { longArrayOf(0L) }
     fun turn(by: Int): Boolean {
         val to = at + by
+        // (a held key goes through the games at a pace the eye can follow)
+        val t = android.os.SystemClock.uptimeMillis()
+        if (t - turnedAt[0] < 220) return true
         if (closing || starting || music || to !in games.indices) return false
+        turnedAt[0] = t
         way = by
+        turned = true
         at = to
         Log.i(TAG, "turn to ${games[to].title}")
         return true
     }
 
     if (options) {
-        val done = { options = false }
+        // (taken off the box there: its channel closes too)
+        val done = { options = false; if (game.classic != null && !OsGames.demo && !RetroLibrary.has(game.classic)) { Log.i(TAG, "${game.title} is gone"); close() } }
         val play = { options = false; start() }
         when {
             game.classic != null -> ClassicOptions(game.classic, onPlay = play, onDone = done)
@@ -344,7 +374,16 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
             onDispose { }
         }
-        val color = glowOf(game.color, PcBlue)
+        val color = lightOf(game)
+        // Where the game's own screen stands, for the tube to settle round
+        val moment = game.classic?.let { rememberClassicScene(it) }
+        val framed by androidx.compose.runtime.rememberUpdatedState(moment != null)
+        fun Density.frame(size: Size): Rect? = moment?.let {
+            val h = ScreenTall.toPx()
+            val w = h * shapeOf(it, game)
+            Rect(Offset(size.width - Side.toPx() - w, ScreenTop.toPx()), Size(w, h))
+        }
+        val aside by animateFloatAsState(if (music) 1f else 0f, tween(if (still) 0 else 360, easing = FastOutSlowInEasing), label = "ChannelAside")
         val from = ask.from?.takeIf { !still && it.width > 12f && it.height > 12f }
         val picture = if (ask.cover) rememberCover(ask.game) else null
 
@@ -354,9 +393,12 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                 HomeGamesHook.channelAt = null
                 open.snapTo(h); delay(1500); Log.i(TAG, "held"); delay(20_000)
             }
-            open.animateTo(1f, tween(if (still) 200 else 600, easing = Arrive))
+            open.animateTo(1f, tween(if (still) 200 else 700, easing = if (still) FastOutSlowInEasing else Grow))
             Log.i(TAG, "zoomed")
-            tube.animateTo(0f, tween(700, easing = FastOutSlowInEasing))
+            if (framed && !still) settle.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
+            else tube.animateTo(0f, tween(600, easing = FastOutSlowInEasing))
+            settle.snapTo(1f)
+            tube.snapTo(0f)
         }
         // For the CI's pictures: said once the frame that shows the game whole has gone to the screen
         LaunchedEffect(game.own, options) {
@@ -426,14 +468,14 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         label = "Channel",
                         modifier = Modifier.fillMaxSize()
                     ) { i ->
-                        ChannelFace(games[i], first = i == pressed, lift = { lift.value }, clock = { clock.floatValue }, beat = { beat.floatValue })
+                        ChannelFace(games[i], first = !turned, lift = { lift.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue })
                     }
                     ChannelControls(
                         game, games.getOrNull(at - 1), games.getOrNull(at + 1), color, player,
                         continues = continues,
                         said = when { failed -> "It didn\u2019t open. Try again, or look in Options."; else -> null },
                         busy = starting,
-                        picking = music,
+                        picking = music, aside = { aside },
                         open = { open.value }, beat = { beat.floatValue }, clock = { clock.floatValue },
                         onStart = ::start,
                         onOptions = { if (!starting && !closing) { Log.i(TAG, "options"); options = true } },
@@ -441,7 +483,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         onBack = ::close,
                         onTurn = ::turn
                     )
-                    if (music) MusicPicker(game, player, color, onDone = { music = false })
+                    if (music) MusicPicker(game, player, color, yours, onDone = { music = false })
                 }
                 // The pressed cover's own picture, growing with the edges and melting into the screen behind it
                 if (picture != null && from != null) Box(Modifier.fillMaxSize().drawBehind {
@@ -460,15 +502,26 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             }
             // Its edge: a tube of the game's own colour, lit as it leaves the tile, dark once the screen is whole
             if (!still) Canvas(Modifier.fillMaxSize()) {
+                val f = frame(size)
+                val l = lift.value
+                if (l > 0f) {
+                    // (the start: out from the game's screen to the TV's own edges, as the game fills it)
+                    val g = (l / 0.6f).coerceAtMost(1f)
+                    if (f != null) neonTube(lerp(f, Rect(Offset.Zero, size), g), 20.dp.toPx() * (1f - g), color, (1f - (l - 0.6f) / 0.4f).coerceIn(0f, 1f))
+                    return@Canvas
+                }
                 val a = tube.value * (open.value / 0.06f).coerceAtMost(1f)
-                if (a > 0.01f) neonTube(edges(size, open.value), corner(this, open.value), color, a)
+                if (a <= 0.01f) return@Canvas
+                val g = settle.value
+                if (!closing && f != null && g > 0f) neonTube(lerp(edges(size, 1f), f, g), 20.dp.toPx() * g, color, a)
+                else neonTube(edges(size, open.value), corner(this, open.value), color, a)
             }
             // The start: the game's light over everything, then night for the game to open in
             Canvas(Modifier.fillMaxSize()) {
                 val l = lift.value
                 if (l <= 0f) return@Canvas
                 if (!still) {
-                    val glow = (1f - abs(l - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                    val glow = (if (l < 0.3f) l / 0.3f else 1f - (l - 0.3f) / 0.7f).coerceIn(0f, 1f)
                     drawRect(
                         Brush.radialGradient(
                             0f to lerp(color, Color.White, 0.75f).copy(alpha = 0.85f * glow), 0.35f to color.copy(alpha = 0.5f * glow), 1f to Color.Transparent,
@@ -478,7 +531,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                 }
                 drawRect(Night.copy(alpha = ((l - 0.3f) / 0.7f).coerceIn(0f, 1f) * 0.94f))
             }
-            if (slow) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { StartingWord(game.title, color) { clock.floatValue } }
+            val word by animateFloatAsState(if (slow) 1f else 0f, tween(if (slow) 220 else 120), label = "ChannelStarting")
+            if (word > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = word }, contentAlignment = Alignment.Center) { StartingWord(game.title, color) { clock.floatValue } }
         }
     }
 }
@@ -504,8 +558,8 @@ private fun DrawScope.neonTube(r: Rect, corner: Float, color: Color, a: Float) {
 
 /** Everything a channel shows of its game but the buttons: its light, its picture or its screen and box, its name. */
 @Composable
-private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, clock: () -> Float, beat: () -> Float) {
-    val color = glowOf(g.color, PcBlue)
+private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float) {
+    val color = lightOf(g)
     val steam = if (g.pc != null) rememberSteamArt(g.title) else Triple(null, null, null)
     val hero = steam.second
     val logo = steam.third
@@ -533,6 +587,8 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, clock: ()
             val field = remember(source) { source?.let { s -> runCatching { coloursOf(s, 1f) }.getOrNull() } }
             if (field != null) Image(
                 field, null, contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High,
+                // (blue sky and green pipes mixed are a grey room: its colours stronger than they are)
+                colorFilter = Vivid,
                 modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f; alpha = 0.74f + 0.26f * beat() }
             )
             Box(Modifier.fillMaxSize().drawBehind {
@@ -547,38 +603,47 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, clock: ()
             })
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
-                    val s = 1f + 0.22f * lift()
+                    // (the music chosen: the stage steps aside for the list and plays on)
+                    val s = (1f + 0.22f * lift()) * (1f - 0.12f * aside())
                     scaleX = s; scaleY = s
+                    translationX = -330.dp.toPx() * aside()
                     transformOrigin = TransformOrigin(0.68f, 0.45f)
                 }
             ) {
                 if (scene != null) GameScreen(
-                    scene, color, beat,
-                    // (a console for the TV showed 4:3 whatever its pixels; a handheld has its own screen's shape)
-                    aspect = (scene.width / scene.height.toFloat()).let { if (it in 1.05f..1.45f && !handheld(g)) 4f / 3f else it.coerceIn(0.64f, 1.8f) },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = Side, top = 78.dp)
+                    scene, color, beat, lit = { lit() * (1f - (lift() / 0.1f)).coerceIn(0f, 1f) },
+                    aspect = shapeOf(scene, g),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = Side, top = ScreenTop)
                 )
                 val spin = remember { Animatable(if (still) 0f else 1f) }
                 LaunchedEffect(Unit) { if (!still) { delay(if (first) 120 else 40); spin.animateTo(0f, tween(1100, easing = Arrive)) } }
-                val angle = { -26f + 118f * spin.value + (if (still) 0f else 4f * sin(clock() / 2.6f)) }
+                // (the way in: from flat, as its tile showed it; the next game's: turning in from its spine)
+                val angle = { -26f + (if (first) 26f else 118f) * spin.value + (if (still) 0f else 4f * sin(clock() / 2.6f)) }
                 val place = Modifier.align(Alignment.TopStart).offset(x = if (scene != null) 404.dp else 500.dp, y = if (scene != null) 176.dp else 84.dp)
                     .size(width = if (scene != null) 230.dp else 360.dp, height = if (scene != null) 214.dp else 300.dp)
+                    // (the start: the game goes into its screen)
+                    .graphicsLayer {
+                        val l = if (scene != null && !still) (lift() / 0.6f).coerceAtMost(1f) else 0f
+                        translationX = 190.dp.toPx() * l; translationY = -70.dp.toPx() * l
+                        scaleX = 1f - 0.45f * l; scaleY = scaleX; alpha = 1f - l * l
+                    }
                 // (no box known anywhere: one of the OS's own, in its console's colour)
                 val context = LocalContext.current
                 GameBox(cover ?: remember(g.key) { ownBox(context, g) }, color, angle, beat, place)
             }
         }
         // Its name, lit like a sign; where it plays over it, what is known of it under it
-        val ignite = remember { Animatable(if (still) 1f else 0f) }
+        // (once, as the channel opens: a sign that flickered at every game was restless)
+        val ignite = remember { Animatable(if (still || !first) 1f else 0f) }
         LaunchedEffect(Unit) {
-            if (still) return@LaunchedEffect
-            delay(if (first) 260 else 90)
+            if (still || !first) return@LaunchedEffect
+            delay(260)
             ignite.animateTo(1f, keyframes { durationMillis = 640; 0.8f at 60; 0.15f at 130; 0.9f at 220; 0.4f at 290; 1f at 430 })
         }
         val context = LocalContext.current
         val facts = remember(g.key) { factsOf(context, g, saves = false) }
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot + 74.dp).width(if (hero != null) 420.dp else 338.dp)
+            Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot + 74.dp).width(if (hero != null) 420.dp else 338.dp).graphicsLayer { alpha = 1f - aside() }
         ) {
             WhereLine(g)
             Spacer(Modifier.height(8.dp))
@@ -619,6 +684,31 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, clock: ()
     }
 }
 
+/** The game's screen in the channel: how tall, and how far from the top. */
+private val ScreenTall = 284.dp
+private val ScreenTop = 78.dp
+
+/** A console for the TV showed 4:3 whatever its pixels; a handheld has its own screen's shape. */
+private fun shapeOf(scene: ImageBitmap, g: AnyGame): Float =
+    (scene.width / scene.height.toFloat()).let { if (it in 1.05f..1.45f && !handheld(g)) 4f / 3f else it.coerceIn(0.64f, 1.8f) }
+
+private val Vivid = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(1.7f) })
+
+/** The light a game's channel is lit in: its console's, or a PC game's own, taken from its picture. */
+@Composable
+private fun lightOf(g: AnyGame): Color {
+    val plain = glowOf(g.color, PcBlue)
+    if (g.pc == null) return plain
+    val hero = rememberSteamArt(g.title).second ?: return plain
+    return remember(hero) {
+        runCatching {
+            val b = hero.asAndroidBitmap()
+            val soft = if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b
+            com.lumera.app.ui.player.os.strongest(android.graphics.Bitmap.createScaledBitmap(soft, 40, 22, true))
+        }.getOrNull()
+    } ?: plain
+}
+
 private fun handheld(g: AnyGame) = g.classic?.let { consoleGlyph(it.console) == Glyph.Handheld } == true
 
 /** Where the game plays, over its name: its console, or its PC and whether that is awake. */
@@ -652,8 +742,11 @@ private fun WhereLine(g: AnyGame) {
  * its name set as on a real one, so it stands and turns on the floor like the others.
  */
 private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
-    val w = 520
-    val h = 720
+    // (the shape such boxes had: the Game Boys' square, the Super Nintendo's and Nintendo 64's wide)
+    val console = g.classic?.console?.short
+    val w = when (console) { "SNES", "N64" -> 720; "Game Boy", "GB Color", "GBA" -> 600; else -> 520 }
+    val h = when (console) { "SNES", "N64" -> 510; "Game Boy", "GB Color", "GBA" -> 600; else -> 720 }
+    val at = 84f + (h - 84f - h * 0.24f) / 2f
     val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(b)
     val color = glowOf(g.color, PcBlue)
@@ -665,12 +758,12 @@ private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
     )
     c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
     // (the light its mark throws on it)
-    p.shader = android.graphics.RadialGradient(w / 2f, 292f, 300f, lerp(color, Color.White, 0.2f).copy(alpha = 0.6f).toArgb(), color.copy(alpha = 0f).toArgb(), android.graphics.Shader.TileMode.CLAMP)
+    p.shader = android.graphics.RadialGradient(w / 2f, at, 300f, lerp(color, Color.White, 0.2f).copy(alpha = 0.6f).toArgb(), color.copy(alpha = 0f).toArgb(), android.graphics.Shader.TileMode.CLAMP)
     c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
     p.shader = null
     val medium = androidx.core.content.res.ResourcesCompat.getFont(context, com.lumera.app.R.font.outfit_medium)
     // The console's name across the top, as every maker had its own strip there
-    p.color = Night.copy(alpha = 0.72f).toArgb()
+    p.color = lerp(color, Night, 0.52f).toArgb()
     c.drawRect(0f, 0f, w.toFloat(), 84f, p)
     p.color = lerp(color, Color.White, 0.3f).toArgb()
     c.drawRect(0f, 84f, w.toFloat(), 89f, p)
@@ -682,9 +775,9 @@ private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
     c.drawText(tag, 36f, 42f - (text.ascent() + text.descent()) / 2f, text)
     // Its mark, a tube of light
     val mark = (g.classic?.let { consoleGlyph(it.console) } ?: Glyph.Gamepad).path.asAndroidPath()
-    val s = 2.5f
+    val s = h / 290f
     val kept = c.save()
-    c.translate(w / 2f - 50f * s, 292f - 50f * s)
+    c.translate(w / 2f - 50f * s, at - 50f * s)
     c.scale(s, s)
     p.style = android.graphics.Paint.Style.STROKE
     p.strokeCap = android.graphics.Paint.Cap.ROUND
@@ -701,24 +794,29 @@ private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
         .setMaxLines(3).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
     val longest = g.title.split(' ').maxByOrNull { it.length }.orEmpty()
     var name = set()
-    while (text.textSize > 34f && (text.measureText(longest) > w - 72f || name.height > 200)) { text.textSize -= 3f; name = set() }
+    while (text.textSize > 34f && (text.measureText(longest) > w - 72f || name.height > h * 0.27f)) { text.textSize -= 3f; name = set() }
     c.save()
     c.translate(36f, h - 40f - name.height)
     name.draw(c)
     c.restore()
+    // (its edge catches the light, so it stands off the night)
+    p.style = android.graphics.Paint.Style.STROKE
+    p.strokeWidth = 5f
+    p.color = lerp(color, Color.White, 0.4f).copy(alpha = 0.42f).toArgb()
+    c.drawRect(2.5f, 2.5f, w - 2.5f, h - 2.5f, p)
     return b.asImageBitmap()
 }
 
 /** The game's own moment on a screen of its own: its pixels sharp, faint lines across them as its TV had, a tube of its colour round it. */
 @Composable
-private fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, aspect: Float, modifier: Modifier) {
+private fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit: () -> Float, aspect: Float, modifier: Modifier) {
     Box(
         modifier
-            .height(284.dp)
+            .height(ScreenTall)
             .aspectRatio(aspect)
             .drawBehind {
                 val b = beat()
-                neonTube(Rect(Offset.Zero, size), 20.dp.toPx(), color, 0.62f + 0.38f * b)
+                neonTube(Rect(Offset.Zero, size), 20.dp.toPx(), color, (0.62f + 0.38f * b) * lit())
                 // (its light on the floor under it)
                 val y = size.height + 26.dp.toPx()
                 drawOval(
@@ -868,7 +966,7 @@ private val ButtonsFoot = 86.dp
 @Composable
 private fun ChannelControls(
     g: AnyGame, before: AnyGame?, after: AnyGame?, color: Color, player: GameThemePlayer,
-    continues: Boolean, said: String?, busy: Boolean, picking: Boolean,
+    continues: Boolean, said: String?, busy: Boolean, picking: Boolean, aside: () -> Float,
     open: () -> Float, beat: () -> Float, clock: () -> Float,
     onStart: () -> Unit, onOptions: () -> Unit, onMusic: () -> Unit, onBack: () -> Unit, onTurn: (Int) -> Boolean
 ) {
@@ -882,14 +980,19 @@ private fun ChannelControls(
         if (picking) picked = true
         else if (picked) { picked = false; repeat(6) { if (runCatching { musicButton.requestFocus() }.isSuccess && on == 2) return@LaunchedEffect; delay(40) } }
     }
+    // Another game: Start again, so OK plays the one that is seen (the focus stayed on "Games", and
+    // OK closed the channel; function critic 15)
+    val shownFirst = remember { g.key }
+    LaunchedEffect(g.key) { if (g.key != shownFirst || on > 0) runCatching { first.requestFocus() } }
+    val pads = rememberPads()
     /** Each thing a moment after the one before it, as the screen settles. */
     fun Modifier.comes(i: Int) = graphicsLayer {
-        val p = ((open() - 0.55f - 0.07f * i) / 0.24f).coerceIn(0f, 1f)
+        val p = ((open() - 0.55f - 0.05f * i) / 0.22f).coerceIn(0f, 1f)
         alpha = p
         if (!OsAccess.still) translationY = (1f - p) * 16.dp.toPx()
     }
     Box(
-        Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+        Modifier.fillMaxSize().graphicsLayer { alpha = 1f - aside() }.onPreviewKeyEvent { e ->
             val k = e.nativeKeyEvent
             if (k.action != KeyEvent.ACTION_DOWN || picking) return@onPreviewKeyEvent false
             when (k.keyCode) {
@@ -902,23 +1005,25 @@ private fun ChannelControls(
             }
         }
     ) {
-        if (before != null) Peek(before, left = true, Modifier.align(Alignment.CenterStart).comes(3))
-        if (after != null) Peek(after, left = false, Modifier.align(Alignment.CenterEnd).comes(3))
+        // (over a PC game's art they cut into its picture: there only once the owner goes along the row)
+        val beside by animateFloatAsState(if (g.pc == null || on > 0) 1f else 0f, tween(200), label = "ChannelBeside")
+        if (before != null) Peek(before, left = true, Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = beside }.comes(3))
+        if (after != null) Peek(after, left = false, Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = beside }.comes(3))
         Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot - 34.dp)) {
             Row(
                 Modifier.focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
             ) {
-                ChannelButton(Glyph.Play, if (continues) "Continue" else "Start", color, Modifier.focusRequester(first).comes(0), { if (it) on = 0 }, onStart)
-                ChannelButton(Glyph.Sliders, null, color, Modifier.comes(1), { if (it) on = 1 }, onOptions)
-                ChannelButton(Glyph.Note, null, color, Modifier.focusRequester(musicButton).comes(2), { if (it) on = 2 }, onMusic)
-                ChannelButton(Glyph.Grid, null, color, Modifier.comes(3), { if (it) on = 3 }, onBack)
+                ChannelButton(Glyph.Play, if (continues) "Continue" else "Start", color, Modifier.focusRequester(first).comes(0), { if (it) on = 0 }, onStart, always = true)
+                ChannelButton(Glyph.Sliders, "Options", color, Modifier.comes(1), { if (it) on = 1 }, onOptions)
+                ChannelButton(Glyph.Note, "Music", color, Modifier.focusRequester(musicButton).comes(2), { if (it) on = 2 }, onMusic)
+                ChannelButton(Glyph.Undo, "Games", color, Modifier.comes(3), { if (it) on = 3 }, onBack)
             }
             // What the button in focus does, in words (three of them wear only a mark)
             BasicText(
                 said ?: when (on) {
-                    1 -> "Options"
-                    2 -> "Its music"
+                    1 -> "More for this game"
+                    2 -> "Choose what plays here"
                     3 -> "Back to your games"
                     else -> when {
                         continues -> "Picks up where you left it"
@@ -937,30 +1042,36 @@ private fun ChannelControls(
             horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically
         ) {
             SheetHint("Back", "Your games")
-            if (before != null || after != null) SheetHint("L1  R1", "Next game")
+            if (before != null || after != null) SheetHint(if (pads.isEmpty()) "\u2039  \u203A" else "L1  R1", "Other games")
         }
         NowPlaying(g, player, color, beat, clock, Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = 22.dp).comes(4))
     }
 }
 
-/** A button of the channel's: a white plate in focus, night glass at rest; with no [label] it is round. */
+/** A button of the channel's: a white plate in focus, night glass at rest; round until the focus opens it to its word, but for the first ([always]). */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ChannelButton(glyph: Glyph, label: String?, color: Color, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
+private fun ChannelButton(glyph: Glyph, label: String, color: Color, modifier: Modifier, onFocus: (Boolean) -> Unit, onClick: () -> Unit, always: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 120 else 180), label = "ChannelButtonLit")
     val shape = RoundedCornerShape(50)
+    val said = always || focused
     Surface(
         onClick = onClick,
         modifier = modifier
             .height(48.dp)
-            .then(if (label == null) Modifier.width(48.dp) else Modifier.widthIn(min = 142.dp))
+            .widthIn(min = if (always) 142.dp else 48.dp)
             .onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }
             .drawBehind {
-                if (lit > 0f) drawRoundRect(
-                    Brush.radialGradient(0f to color.copy(alpha = 0.6f * lit), 1f to Color.Transparent, center = center, radius = size.width * 0.5f + 22.dp.toPx()),
-                    topLeft = Offset(-22.dp.toPx(), -16.dp.toPx()), size = Size(size.width + 44.dp.toPx(), size.height + 32.dp.toPx()), cornerRadius = CornerRadius(40.dp.toPx())
-                )
+                // (its light: plates one round another, each fainter, so it ends in nothing; a gradient
+                // cut by its own bounds drew a line over the button)
+                if (lit > 0f) repeat(8) { i ->
+                    val g = (2f + 2.1f * i).dp.toPx()
+                    drawRoundRect(
+                        color.copy(alpha = 0.085f * lit * (1f - i / 9f)), topLeft = Offset(-g, -g),
+                        size = Size(size.width + g * 2f, size.height + g * 2f), cornerRadius = CornerRadius(size.height / 2f + g)
+                    )
+                }
             },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.06f, pressedScale = 0.94f),
@@ -973,17 +1084,18 @@ private fun ChannelButton(glyph: Glyph, label: String?, color: Color, modifier: 
         Row(
             Modifier
                 .fillMaxHeight()
-                .then(if (label == null) Modifier.fillMaxWidth() else Modifier.widthIn(min = 142.dp))
+                .widthIn(min = if (always) 142.dp else 48.dp)
+                .then(if (always || OsAccess.still) Modifier else Modifier.animateContentSize(tween(170, easing = FastOutSlowInEasing)))
                 .drawBehind {
                     val c = CornerRadius(size.height / 2f)
                     drawRoundRect(lerp(Color(0xFF16233F), Color.White, lit).copy(alpha = 0.72f + 0.28f * lit), cornerRadius = c)
                     if (lit < 1f) drawRoundRect(Color.White.copy(alpha = 0.2f * (1f - lit)), cornerRadius = c, style = Stroke(1.dp.toPx()))
                 }
-                .padding(horizontal = if (label == null) 0.dp else 24.dp),
+                .padding(horizontal = if (always) 24.dp else if (said) 18.dp else 13.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
         ) {
-            NeonGlyph(glyph, { lerp(Color.White, Ink, lit) }, Modifier.size(if (label == null) 22.dp else 18.dp), plain = true)
-            if (label != null) {
+            NeonGlyph(glyph, { lerp(Color.White, Ink, lit) }, Modifier.size(if (always) 18.dp else 22.dp), plain = true)
+            if (said) {
                 Spacer(Modifier.width(11.dp))
                 BasicText(label, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = lerp(Color.White, Ink, lit)), maxLines = 1)
             }
@@ -1012,7 +1124,7 @@ private fun NowPlaying(g: AnyGame, player: GameThemePlayer, color: Color, beat: 
         GameThemePlayer.Now.Playing -> player.name
         GameThemePlayer.Now.Looking -> player.name ?: "Finding its theme"
         GameThemePlayer.Now.Yours -> "Your own music plays on"
-        GameThemePlayer.Now.None -> "No theme found for it"
+        GameThemePlayer.Now.Failed -> "No connection for its music"
         else -> null
     } ?: return
     // (whose it is only where that is one who made it: a rip's uploader is no composer)
@@ -1072,9 +1184,8 @@ private fun StartingWord(title: String, color: Color, clock: () -> Float) {
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, onDone: () -> Unit) {
+private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val console = g.classic?.console?.short
     var tick by remember { mutableIntStateOf(0) }
     val found = remember(tick, player.now, g.own) { GameThemes.known(context, g.title, console) }
@@ -1089,10 +1200,9 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, onDon
         GameThemes.choose(context, g.title, console, t)
         if (!GameThemes.on(context)) GameThemes.turn(context, true)
         tick++
-        scope.launch { if (player.now == GameThemePlayer.Now.Playing) player.quiet(160); if (t != null) player.play(t, g.title) else player.quiet(0, GameThemePlayer.Now.Off) }
+        player.choose(t, g.title)
     }
     Box(Modifier.fillMaxSize().drawBehind {
-        drawRect(Night.copy(alpha = 0.5f * rise))
         drawRect(Brush.horizontalGradient(0.4f to Color.Transparent, 0.62f to Night.copy(alpha = 0.9f * rise), 1f to Night.copy(alpha = 0.97f * rise)))
     }) {
         Column(
@@ -1106,32 +1216,52 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, onDon
                 .focusProperties { exit = { d -> if (d == FocusDirection.Left || d == FocusDirection.Right || d == FocusDirection.Up || d == FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }
                 .focusGroup()
         ) {
-            BasicText("Its music", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color.White), modifier = Modifier.padding(start = 14.dp))
+            BasicText("Music", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color.White), modifier = Modifier.padding(start = 14.dp))
             BasicText(
-                if (others.isEmpty()) (if (player.now == GameThemePlayer.Now.Looking) "Finding its theme\u2026" else "Nothing on YouTube is surely this game\u2019s theme") else "What YouTube has for ${g.title}",
+                when {
+                    others.isNotEmpty() -> "For ${g.title}"
+                    player.now == GameThemePlayer.Now.Looking -> "Finding its theme\u2026"
+                    found == null -> "YouTube can\u2019t be reached now"
+                    else -> "Nothing found is surely this game\u2019s theme, so none plays"
+                },
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 14.dp)
             )
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                val silent = !on || (found?.chosen == true && found.now == null)
+            val silent = !on || (found?.chosen == true && found.now == null)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 others.forEachIndexed { i, t ->
                     val chosen = !silent && found?.now?.id == t.id
                     MusicRow(
-                        GameThemeMatch.shown(t.title, g.title), listOfNotNull(t.by.removeSuffix(" - Topic").ifBlank { null }, if (t.ms > 0) "%d:%02d".format(t.ms / 60_000, t.ms / 1000 % 60) else null).joinToString("  \u00B7  "),
+                        GameThemeMatch.shown(t.title, g.title),
+                        // (whose it is where that is its maker; else what tells it from the others, never an uploader's name)
+                        listOfNotNull(
+                            t.by.removeSuffix(" - Topic").takeIf { GameThemeMatch.maker(it) },
+                            when { t.ms in 1..74_999 -> "Short"; t.ms > 6 * 60_000 -> "Long"; else -> null },
+                            if (t.ms > 0) "%d:%02d".format(t.ms / 60_000, t.ms / 1000 % 60) else null
+                        ).joinToString("  \u00B7  "),
                         chosen, color, if (i == 0) Modifier.focusRequester(first) else Modifier
                     ) { Log.i(TAG, "music chosen ${t.title}"); play(t) }
                 }
-                MusicRow("No music for this game", null, silent && on, color, if (others.isEmpty()) Modifier.focusRequester(first) else Modifier) { Log.i(TAG, "music none"); play(null) }
-                MusicRow("Music when a game opens", if (on) "On" else "Off", false, color, Modifier) {
-                    val to = !on
-                    GameThemes.turn(context, to)
-                    tick++
-                    Log.i(TAG, "music in channels ${if (to) "on" else "off"}")
-                    scope.launch { if (to) player.open(g.title, console) else player.quiet(200, GameThemePlayer.Now.Off) }
-                }
             }
+            Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
+            MusicRow("No music for this game", null, silent && on, color, if (others.isEmpty()) Modifier.focusRequester(first) else Modifier) { Log.i(TAG, "music none"); play(null) }
+            MusicRow("Look again", null, false, color, Modifier) {
+                Log.i(TAG, "music looked for again")
+                GameThemes.forget(context, g.title, console)
+                if (!GameThemes.on(context)) GameThemes.turn(context, true)
+                tick++
+                player.show(g.title, console, yours)
+            }
+            MusicRow("Music when a game opens", if (on) "On" else "Off", false, color, Modifier) {
+                val to = !on
+                GameThemes.turn(context, to)
+                tick++
+                Log.i(TAG, "music in channels ${if (to) "on" else "off"}")
+                if (to) player.show(g.title, console, yours) else player.choose(null, g.title)
+            }
+            Spacer(Modifier.weight(1f))
             Row(Modifier.padding(start = 14.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                SheetHint("OK", "Play it here")
+                SheetHint("OK", "Choose")
                 SheetHint("Back", "Close")
             }
         }
@@ -1146,7 +1276,7 @@ private fun MusicRow(title: String, line: String?, chosen: Boolean, color: Color
     val shape = RoundedCornerShape(14.dp)
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(54.dp).onFocusChanged { focused = it.isFocused },
+        modifier = modifier.fillMaxWidth().height(if (line == null) 42.dp else 52.dp).onFocusChanged { focused = it.isFocused },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.02f, pressedScale = 0.98f),
         colors = ClickableSurfaceDefaults.colors(

@@ -31,12 +31,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
@@ -82,6 +85,9 @@ internal object GameThemes {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val asking = ConcurrentHashMap<String, Deferred<Found?>>()
+    private val lanes = Semaphore(2)
+    /** Sounds YouTube wouldn't give, and until when they are left alone. */
+    private val refused = ConcurrentHashMap<String, Long>()
     private val reading = ConcurrentHashMap<String, Deferred<Boolean>>()
     private val http by lazy {
         com.lumera.app.os.OsNet.builder().connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS).readTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build()
@@ -121,6 +127,9 @@ internal object GameThemes {
         return f
     }
 
+    /** What was found or chosen for a game let go of: asked for anew the next time. */
+    fun forget(context: Context, title: String, console: String?) = prefs(context).edit().remove(keyOf(title, console)).apply()
+
     /**
      * The theme of [title]: what is known, else asked for (one ask at a time a game, shared by who
      * waits for it). Null: YouTube didn't answer, which is not kept.
@@ -129,7 +138,8 @@ internal object GameThemes {
         known(context, title, console)?.let { return it }
         val app = context.applicationContext
         val key = keyOf(title, console)
-        val job = once(asking, key) { runCatching { ask(app, title, console) }.onFailure { Log.w(TAG, "\"$title\": ${it.message}") }.getOrNull() }
+        // (two games asked for at once at the most, however fast somebody goes through them)
+        val job = once(asking, key) { runCatching { lanes.withPermit { ask(app, title, console) } }.onFailure { Log.w(TAG, "\"$title\": ${it.message}") }.getOrNull() }
         return try { job.await() } finally { if (job.isCompleted) asking.remove(key, job) }
     }
 
@@ -152,7 +162,7 @@ internal object GameThemes {
         for (q in GameThemeMatch.asks(title, console)) {
             coroutineScope {
                 val songs = async { withTimeoutOrNull(9_000L) { runCatching { YtMusicApi.searchKind(q, -1) }.getOrNull() } }
-                val videos = async { withTimeoutOrNull(9_000L) { runCatching { YtEngine.search(q).firstOrNull() }.getOrNull() } }
+                val videos = async { withTimeoutOrNull(9_000L) { runCatching { YtEngine.searchQuietly(q) }.getOrNull() } }
                 val v = videos.await()
                 val s = songs.await()
                 if (v != null || s != null) answered = true
@@ -161,12 +171,16 @@ internal object GameThemes {
             }
             best = GameThemeMatch.pick(title, console, hits)
             // (a theme by its own name, or plainly the main theme: no need to ask further)
-            if (best != null && best!!.score >= GameThemeMatch.SURE + 1.6f) break
+            if (best != null && best!!.first && best!!.score >= GameThemeMatch.SURE + 1.6f) break
         }
         if (!answered) { Log.w(TAG, "\"$title\": no answer from YouTube"); return null }
         val all = GameThemeMatch.ranked(title, console, hits)
+        // (to choose among: those that are surely it, one of a kind; where none is, the nearest few)
+        val sure = all.filter { it.score >= GameThemeMatch.SURE }
+        val offered = sure.distinctBy { GameThemeMatch.shown(it.hit.title, title).lowercase().removeSuffix(" theme") to it.hit.ms / 60_000 }.take(4)
+            .ifEmpty { all.filter { it.score >= GameThemeMatch.SURE - 2f }.take(3) }
         fun theme(p: GameThemeMatch.Picked) = Theme(p.hit.id, p.hit.title, p.hit.by, p.hit.ms)
-        val f = Found(best?.let(::theme), all.take(6).map(::theme), chosen = false, at = System.currentTimeMillis(), sure = all.take(6).count { it.score >= GameThemeMatch.SURE })
+        val f = Found(best?.let(::theme), offered.map(::theme), chosen = false, at = System.currentTimeMillis(), sure = if (sure.isEmpty()) 0 else offered.size)
         // (the CI reads what else there was, to judge the choice)
         if (com.lumera.app.os.OsGames.demo) all.take(6).forEach { p -> Log.i(TAG, "    ${"%.1f".format(java.util.Locale.US, p.score)} ${if (p.hit.song) "song" else "video"} ${p.hit.title} / ${p.hit.by} / ${p.hit.line.take(60)}") }
         keep(context, title, console, f)
@@ -178,7 +192,7 @@ internal object GameThemes {
         if (!v.playable || v.isLive || v.isShorts) GameThemeMatch.Hit(v.id, "", "", "", 1L, song)
         else GameThemeMatch.Hit(v.id, v.title, v.channel, v.subtitle, v.durationMs, song)
 
-    private fun file(context: Context, id: String) = File(File(context.cacheDir, "game_themes"), "$id.sound")
+    private fun file(context: Context, id: String) = File(File(context.filesDir, "game_themes"), "$id.sound")
 
     /** Whether [id]'s sound is on the box: it starts with the picture. */
     fun here(context: Context, id: String): Boolean = file(context, id).exists()
@@ -191,7 +205,7 @@ internal object GameThemes {
         // (the CI: YouTube gives its machines no streams, so a sound of its own stands in there)
         if (com.lumera.app.os.OsGames.demo) File("/data/local/tmp/theme.m4a").takeIf { it.canRead() }?.let { return@withContext Sound(Uri.fromFile(it), null) }
         val formats = withTimeoutOrNull(15_000L) { runCatching { YtEngine.formats(theme.id) }.onFailure { if (it is CancellationException) throw it; Log.w(TAG, "${theme.id}: ${it.javaClass.simpleName} ${it.message?.take(120)}") }.getOrNull() }
-            ?: return@withContext null
+        if (formats == null) { refused[theme.id] = System.currentTimeMillis() + 3_600_000L; return@withContext null }
         // (AAC first: every box decodes it in a moment, and a file of it is read from anywhere)
         val s = YtAhead.soundOf(formats, "140") ?: return@withContext null
         val agent = formats.clientInfo?.userAgent?.takeIf { it.isNotBlank() } ?: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
@@ -233,7 +247,7 @@ internal object GameThemes {
     }
 
     private fun tidy(context: Context) {
-        val all = File(context.cacheDir, "game_themes").listFiles().orEmpty().filter { it.name.endsWith(".sound") }.sortedByDescending { it.lastModified() }
+        val all = File(context.filesDir, "game_themes").listFiles().orEmpty().filter { it.name.endsWith(".sound") }.sortedByDescending { it.lastModified() }
         var sum = 0L
         all.forEach { f -> sum += f.length(); if (sum > KEPT_BYTES) f.delete() }
     }
@@ -245,7 +259,7 @@ internal object GameThemes {
     suspend fun ahead(context: Context, title: String, console: String?) {
         if (!on(context) || !com.lumera.app.os.NeonOs.box) return
         val theme = find(context, title, console)?.now ?: return
-        if (!here(context, theme.id)) runCatching { sound(context, theme) }.onFailure { if (it is CancellationException) throw it }
+        if (!here(context, theme.id) && (refused[theme.id] ?: 0L) < System.currentTimeMillis()) runCatching { sound(context, theme) }.onFailure { if (it is CancellationException) throw it }
     }
 
     /**
@@ -257,7 +271,7 @@ internal object GameThemes {
         var new = 0
         for ((title, console) in games) {
             val was = known(context, title, console)
-            if (was != null && (was.now == null || here(context, was.now.id))) continue
+            if (was != null && (was.now == null || here(context, was.now.id) || (refused[was.now.id] ?: 0L) > System.currentTimeMillis())) continue
             ahead(context, title, console)
             known(context, title, console)?.now?.id?.let { id -> reading[id]?.let { job -> runCatching { job.await() }.onFailure { if (it is CancellationException) throw it } } }
             new++
@@ -288,7 +302,13 @@ internal object GameThemes {
  * for the light that moves with it. Main thread only.
  */
 @OptIn(UnstableApi::class)
-internal class GameThemePlayer(private val context: Context) {
+internal class GameThemePlayer(
+    private val context: Context,
+    /** The channel's own: what is under way ends with it. */
+    private val scope: CoroutineScope,
+    /** Waited for before a player is made (the way in is drawn first: making one holds the main thread a moment). */
+    private val ready: suspend () -> Unit
+) {
     enum class Now { Quiet, Looking, Playing, None, Off, Yours, Failed }
 
     var now by mutableStateOf(Now.Quiet)
@@ -301,6 +321,10 @@ internal class GameThemePlayer(private val context: Context) {
     var maker by mutableStateOf<String?>(null)
         private set
     private var player: ExoPlayer? = null
+    /** The one thing it does now: looking for a theme and playing it, or going quiet. */
+    private var job: Job? = null
+    /** Nothing is heard while this holds: the game starts, or another app is in front. */
+    private var held = false
     private var loops = 0
     private val ear = Ear()
 
@@ -311,8 +335,34 @@ internal class GameThemePlayer(private val context: Context) {
         return ear.at(p.currentPosition + loops * p.duration.coerceAtLeast(0L)) * p.volume / LOUD
     }
 
+    /** Another game's theme, the one before it faded out; [after] ms are waited first (a game only passed asks nothing). */
+    fun show(title: String, console: String?, yours: Boolean, after: Long = 0): Job = instead {
+        if (now == Now.Playing) quiet(200) else player?.stop()
+        name = null; maker = null; theme = null
+        now = Now.Looking
+        delay(after)
+        open(title, console, yours)
+    }
+
+    /** The owner's choice for [title], heard at once; null: silence. */
+    fun choose(t: GameThemes.Theme?, title: String): Job = instead {
+        if (now == Now.Playing) quiet(160) else player?.stop()
+        if (t != null) play(t, title) else { name = null; maker = null; theme = null; now = Now.Off }
+    }
+
+    /** Quiet from now on: nothing that was under way is heard later. */
+    fun hush(ms: Int, to: Now = Now.Quiet): Job { held = true; return instead { quiet(ms, to) } }
+
+    /** Heard again, after [hush]. */
+    fun again() { held = false }
+
+    private fun instead(work: suspend () -> Unit): Job {
+        job?.cancel()
+        return scope.launch { work() }.also { job = it }
+    }
+
     /** Finds and plays the theme of [title]; returns once it plays, or it is known that none will. */
-    suspend fun open(title: String, console: String?, yours: Boolean = false) {
+    private suspend fun open(title: String, console: String?, yours: Boolean = false) {
         player?.stop()
         theme = null
         name = null
@@ -329,7 +379,7 @@ internal class GameThemePlayer(private val context: Context) {
     }
 
     /** Plays [t], a theme of the game [title], from its start; false: it wouldn't. */
-    suspend fun play(t: GameThemes.Theme, title: String): Boolean {
+    private suspend fun play(t: GameThemes.Theme, title: String): Boolean {
         theme = t
         name = GameThemeMatch.shown(t.title, title)
         maker = t.by.removeSuffix(" - Topic").takeIf { GameThemeMatch.maker(it) }
@@ -337,6 +387,7 @@ internal class GameThemePlayer(private val context: Context) {
         val t0 = android.os.SystemClock.elapsedRealtime()
         val s = runCatching { GameThemes.sound(context, t) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         if (s == null) { now = Now.Failed; return false }
+        ready()
         val p = player ?: make().also { player = it }
         p.volume = 0f
         loops = 0
@@ -344,8 +395,11 @@ internal class GameThemePlayer(private val context: Context) {
         val from = if (s.agent == null) DefaultDataSource.Factory(context) else OkHttpDataSource.Factory(com.lumera.app.os.OsNet.builder().build()).setUserAgent(s.agent)
         p.setMediaSource(ProgressiveMediaSource.Factory(from).createMediaSource(MediaItem.fromUri(s.uri)))
         p.prepare()
-        p.playWhenReady = true
-        val heard = withTimeoutOrNull(12_000L) { while (!p.isPlaying && p.playerError == null) delay(16); p.playerError == null } ?: false
+        p.playWhenReady = !held
+        // (twelve seconds of its own to begin; time under another app doesn't count)
+        var waited = 0
+        while (!p.isPlaying && p.playerError == null && waited < 12_000) { delay(16); if (!held) waited += 16 }
+        val heard = p.isPlaying
         if (!heard) { now = Now.Failed; Log.w("GameThemes", "${t.id} didn't play: ${p.playerError?.errorCodeName ?: "no sound in time"}"); p.stop(); return false }
         now = Now.Playing
         Log.i("GameThemes", "playing ${t.title} (${if (s.agent == null) "from the box" else "from YouTube"}) after ${android.os.SystemClock.elapsedRealtime() - t0} ms")
@@ -353,7 +407,7 @@ internal class GameThemePlayer(private val context: Context) {
         return true
     }
 
-    suspend fun fade(to: Float, ms: Int) {
+    private suspend fun fade(to: Float, ms: Int) {
         val p = player ?: return
         val from = p.volume
         val t0 = android.os.SystemClock.uptimeMillis()
@@ -365,17 +419,19 @@ internal class GameThemePlayer(private val context: Context) {
         }
     }
 
-    suspend fun quiet(ms: Int, to: Now = Now.Quiet) {
+    private suspend fun quiet(ms: Int, to: Now = Now.Quiet) {
         fade(0f, ms)
         player?.stop()
         now = to
         if (to != Now.Quiet) theme = null
     }
 
-    fun pause() { player?.playWhenReady = false }
-    fun goOn() { if (now == Now.Playing) player?.playWhenReady = true }
+    fun pause() { held = true; player?.playWhenReady = false }
+    fun goOn() { held = false; if (now == Now.Playing || now == Now.Looking) player?.playWhenReady = true }
 
     fun release() {
+        job?.cancel()
+        now = Now.Quiet
         player?.release()
         player = null
     }

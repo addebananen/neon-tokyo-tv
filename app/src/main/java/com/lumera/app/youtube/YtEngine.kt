@@ -766,6 +766,11 @@ object YtEngine {
     @Volatile var failedAt = 0L
         private set
 
+    /** A search the box makes for itself: without the owner's account and history. Null: no answer. */
+    suspend fun searchQuietly(query: String): List<YtRow>? = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+        com.liskovsoft.youtubeapi.search.v2.QuietSearch.search(query)
+    }?.mapNotNull { YtRow.from(it) }
+
     private fun rows(source: Observable<List<MediaGroup>>, seconds: Long = ROWS_S): Flow<List<YtRow>> = source.off(seconds).asFlow()
         // (a source that went quiet past ROWS_S ends as if it had no more, never as a crash)
         .catch { e -> if (e is java.util.concurrent.TimeoutException) { noAnswerAt = System.currentTimeMillis(); Log.w(TAG, "rows: no answer in $seconds s") } else throw e }

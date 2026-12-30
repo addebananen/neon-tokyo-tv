@@ -241,7 +241,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     // Picture, which are ways in and no games, open at once
     var channel by remember { mutableStateOf<ChannelAsk?>(null) }
     fun press(g: AnyGame, at: androidx.compose.ui.geometry.Rect?, among: List<AnyGame>) {
-        if (channel != null) return
+        channel?.let { it.again = true; return }
         if (hasChannel(g)) channel = ChannelAsk(g, among, at, cover = true)
         else { play(context, g); searching = false; onDone() }
     }

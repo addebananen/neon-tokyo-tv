@@ -324,6 +324,9 @@ object RetroLibrary {
     /** How many games were sent to the box last time the library was read. */
     @Volatile private var sentSeen = -1
 
+    /** Whether [game] is still in the lists. */
+    fun has(game: Game): Boolean = now.games.any { it.path == game.path }
+
     /** [game] out of the lists at once, as it is asked to go ([dropped] then reads what is really there). */
     fun takenOff(game: Game) {
         val l = now
@@ -558,7 +561,7 @@ object RetroLibrary {
         if (!RootShell.possible) RootShell.askAgain()
         val own = ownEngine(game.console.short)
         if (own != null && has(app, own)) {
-            kotlin.concurrent.thread(name = "retro-play") { startOwn(app, game, own) }
+            starting { startOwn(app, game, own) }
             return
         }
         if (game.pkg.isEmpty()) {
@@ -568,7 +571,35 @@ object RetroLibrary {
             store(app, wanted)
             return
         }
-        kotlin.concurrent.thread(name = "retro-play") { start(app, game) }
+        starting { start(app, game) }
+    }
+
+    private val under = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** A game is on its way: its disc copied, its player fetched, Magisk asking (minutes at the worst). */
+    val underWay: Boolean get() = under.get()
+
+    /** How the last start went: false where no game was opened (a banner has said why). */
+    @Volatile var opened = true
+        private set
+
+    /**
+     * One start at a time: a second press while a disc is still copied began it all again, and
+     * restarted the game the first had just opened (function critic 15).
+     */
+    private fun starting(work: () -> Boolean) {
+        // (asked by a continue already under way: part of it)
+        if (Thread.currentThread().name == "retro-continue") { opened = runCatching(work).getOrDefault(false); return }
+        if (!under.compareAndSet(false, true)) { Log.i(TAG, "a game is on its way already"); return }
+        kotlin.concurrent.thread(name = "retro-play") {
+            try { opened = runCatching(work).onFailure { Log.w(TAG, "start: ${it.message}") }.getOrDefault(false) } finally { under.set(false) }
+        }
+    }
+
+    private fun continuing(work: () -> Unit) {
+        if (!under.compareAndSet(false, true)) { Log.i(TAG, "a game is on its way already"); return }
+        opened = true
+        kotlin.concurrent.thread(name = "retro-continue") { try { work() } finally { under.set(false) } }
     }
 
     /**
@@ -588,7 +619,7 @@ object RetroLibrary {
             // with, so Android put a new game list on top of the running game; the same intent
             // again, without clearing the task, brings that task forward as it is, and where
             // Dolphin isn't running it starts the game, so it needs no root to tell)
-            kotlin.concurrent.thread(name = "retro-continue") {
+            continuing {
                 val down = RootShell.possible && RootShell.run("pidof ${RootShell.quote(engine)} >/dev/null && echo up || echo down", 3_000)?.contains("down") == true
                 if (down) play(app, game)
                 else {
@@ -599,7 +630,7 @@ object RetroLibrary {
             }
             return
         }
-        kotlin.concurrent.thread(name = "retro-continue") {
+        continuing {
             val status = RetroCommand.status()
             // (RetroArch left in the background stops its loop and answers no command: still
             // running, it is brought back as it is, never started over; function critic 4)

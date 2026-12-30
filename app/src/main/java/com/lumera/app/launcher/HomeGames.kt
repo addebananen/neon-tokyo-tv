@@ -198,6 +198,8 @@ internal fun GamesTab(
     val spot = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
     val spotted: (Spot) -> Unit = { s -> spot[0] = s.bounds; onSpot(s) }
     var channel by remember { mutableStateOf<ChannelAsk?>(null) }
+    // (pressed again before the channel has the keys: that press is its Start)
+    val show: (ChannelAsk) -> Unit = { a -> channel?.let { it.again = true } ?: run { channel = a } }
     channel?.let { c -> GameChannel(c, onStarted = { channel = null }, onDone = { channel = null }) }
     LaunchedEffect(HomeGamesHook.channel, pcLibrary, classics) {
         val asked = HomeGamesHook.channel ?: return@LaunchedEffect
@@ -302,7 +304,7 @@ internal fun GamesTab(
                 Section(if (last != null) "Play" else "Your games") {
                     if (last != null) item(key = "last:${last.packageName}") {
                         GameTile(last, pack, shape, wide = true, focus = lead, onFocusColor = onFocusColor, onSpot = spotted, onHold = { options = last }) { g ->
-                            channel = ChannelAsk(g, if (g.classic != null) classicRow.map(::anyGameOf) else listOf(g), spot[0])
+                            show(ChannelAsk(g, if (g.classic != null) classicRow.map(::anyGameOf) else listOf(g), spot[0]))
                         }
                     }
                     // Every game in one view, in the OS's own style
@@ -323,7 +325,7 @@ internal fun GamesTab(
                         )
                     }
                     itemsIndexed(others, key = { _, g -> g.packageName }) { _, g ->
-                        GameTile(g, pack, shape, focus = null, onFocusColor = onFocusColor, onSpot = spotted, onHold = { options = g }) { a -> channel = ChannelAsk(a, listOf(a), spot[0]) }
+                        GameTile(g, pack, shape, focus = null, onFocusColor = onFocusColor, onSpot = spotted, onHold = { options = g }) { a -> show(ChannelAsk(a, listOf(a), spot[0])) }
                     }
                     items(fill, key = { "get:${it.name}" }) { s -> WayTile(s, shape, onFocusColor, onSpot) }
                 }
@@ -338,7 +340,7 @@ internal fun GamesTab(
                     // The PCs' own games (Moonlight's lists): OK starts one on its PC
                     itemsIndexed(pcRow, key = { _, g -> "pcgame:${g.key}" }) { i, g ->
                         PcGameTile(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = spotted, onHold = { pcHeld = g }) {
-                            channel = ChannelAsk(anyGameOf(g), pcRow.map(::anyGameOf), spot[0])
+                            show(ChannelAsk(anyGameOf(g), pcRow.map(::anyGameOf), spot[0]))
                         }
                     }
                     itemsIndexed(streamedShown, key = { _, e -> "pc:${e.key}" }) { i, e ->
@@ -380,7 +382,7 @@ internal fun GamesTab(
                 Section("Classic games") {
                     itemsIndexed(classicRow, key = { _, g -> "classic:${g.path}" }) { i, g ->
                         ClassicCard(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = spotted, onHold = { classicHeld = g }) {
-                            channel = ChannelAsk(anyGameOf(g), classicRow.map(::anyGameOf), spot[0])
+                            show(ChannelAsk(anyGameOf(g), classicRow.map(::anyGameOf), spot[0]))
                         }
                     }
                     if (classicRow.isNotEmpty()) item(key = "classic:all") {

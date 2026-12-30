@@ -15,7 +15,7 @@ internal object GameThemeMatch {
     /** One answer of a search. */
     class Hit(val id: String, val title: String, val by: String, val line: String, val ms: Long, /** a song of YouTube Music's, not a video */ val song: Boolean)
 
-    class Picked(val hit: Hit, val score: Float)
+    class Picked(val hit: Hit, val score: Float, /** its likeliest name, or plainly the main theme: no need to ask further */ val first: Boolean = true)
 
     /** Fewest points for a hit to be played without being asked. */
     const val SURE = 5f
@@ -324,18 +324,47 @@ internal object GameThemeMatch {
 
     fun keyOf(title: String): String = gameWords(title).joinToString(" ")
 
+    private val VERSION = Regex("(?i)\\s+version\\b")
+    private val TAIL = Regex("\\s+-\\s+|:\\s+")
+
+    /**
+     * The names a game goes by, its whole one first: ROMs are named by a list that writes more than
+     * anybody says ("Pokemon - Red Version", "Donkey Kong Country 2 - Diddy's Kong Quest"), and two of
+     * the Super Nintendo's Final Fantasies had other numbers there.
+     */
+    fun names(title: String, console: String?): List<String> {
+        val whole = plain(title)
+        val short = whole.replace(VERSION, "").trim()
+        val out = LinkedHashSet<String>()
+        if (console == "SNES") when (keyOf(whole)) { "final fantasy 3" -> return listOf("Final Fantasy VI"); "final fantasy 2" -> return listOf("Final Fantasy IV") }
+        out += short
+        val parts = short.split(TAIL, limit = 2)
+        if (parts.size == 2) {
+            // (before the dash only where that is a game by itself, its number in it: "Castlevania III";
+            // "The Legend of Zelda" is a whole family)
+            if (gameWords(parts[0]).size > 1 && gameWords(parts[0]).any { it.toIntOrNull() != null }) out += parts[0].trim()
+            if (words(parts[1]).size > 1 || keyOf(parts[1]) in KNOWN) out += parts[1].trim()
+        }
+        return out.toList()
+    }
+
     /** The theme's own names, for the games that have them. */
-    fun known(title: String): List<String> = KNOWN[keyOf(title)].orEmpty()
+    fun known(title: String, console: String? = null): List<String> = names(title, console).firstNotNullOfOrNull { KNOWN[keyOf(it)] }.orEmpty()
+
+    private fun madeBy(title: String, console: String?): String? = names(title, console).firstNotNullOfOrNull { MADE_BY[keyOf(it)] }
 
     /** What to ask for, the best first. */
     fun asks(title: String, console: String?): List<String> {
-        val name = plain(title)
-        val own = known(title).firstOrNull { it !in setOf("title", "main theme", "theme", "opening", "intro", "menu") }
-        val maker = MADE_BY[keyOf(title)]
+        val all = names(title, console)
+        // (as people write it: the name the table knows it by, else the shortest whole one)
+        val name = all.firstOrNull { keyOf(it) in KNOWN } ?: all.first()
+        val own = known(title, console).firstOrNull() ?: "main theme"
+        val said = when (own) { "title" -> "title theme"; "opening", "intro", "menu" -> "$own theme"; else -> own }
+        val maker = madeBy(title, console)
         return listOfNotNull(
             // (the maker's own record first, where there is one)
-            maker?.let { "$name ${own ?: "main theme"} $it" },
-            own?.let { "$name $it ost" },
+            maker?.let { "$name $said $it" },
+            "$name $said ost" + (console?.let { " $it" } ?: ""),
             "$name main theme" + (console?.let { " $it" } ?: " ost"),
             "$name title theme ost"
         ).distinct()
@@ -353,6 +382,39 @@ internal object GameThemeMatch {
         val n = (if (m.groupValues[2].isEmpty()) m.groupValues[1].replace(",", "").replace(".", "") else m.groupValues[1].replace(",", ".")).toDoubleOrNull()
         n?.times(when (m.groupValues[2].uppercase()) { "K" -> 1e3; "M" -> 1e6; "B" -> 1e9; else -> 1.0 })
     }
+
+    /** What each console is called in an upload's title: the same game's music on another one is other music. */
+    private val CONSOLES: List<Pair<Set<String>, List<String>>> = listOf(
+        setOf("NES", "Famicom Disk") to listOf("nes", "famicom", "nintendo entertainment system"),
+        setOf("SNES") to listOf("snes", "super nintendo", "super famicom", "super nes"),
+        setOf("N64") to listOf("n64", "nintendo 64"),
+        setOf("Game Boy", "GB Color") to listOf("gb", "gbc", "game boy", "gameboy", "game boy color", "gameboy color"),
+        setOf("GBA") to listOf("gba", "game boy advance", "gameboy advance"),
+        setOf("DS") to listOf("nds", "nintendo ds", "ds", "3ds"),
+        setOf("GameCube") to listOf("gamecube", "gcn", "ngc"),
+        setOf("Wii") to listOf("wii", "wii u"),
+        setOf("Mega Drive", "Mega-CD", "32X") to listOf("genesis", "mega drive", "megadrive", "sega cd", "mega cd", "32x"),
+        setOf("Master System", "Game Gear") to listOf("master system", "game gear", "sms"),
+        setOf("Saturn") to listOf("saturn"), setOf("Dreamcast") to listOf("dreamcast"),
+        setOf("PlayStation") to listOf("psx", "ps1", "playstation"), setOf("PS2") to listOf("ps2", "playstation 2"), setOf("PSP") to listOf("psp"),
+        setOf("Arcade", "Neo Geo") to listOf("arcade", "neo geo"),
+        emptySet<String>() to listOf("switch", "ps3", "ps4", "ps5", "xbox", "amiga", "c64", "commodore 64")
+    ).map { (who, says) -> who to says.map { words(it).joinToString(" ") }.sortedByDescending { it.length } }
+
+    /** Whether [said] names another console than [console], and not that one too. */
+    private fun elsewhere(said: List<String>, console: String, game: List<String>): Boolean {
+        var t = " " + said.filter { it !in game || it == "64" }.joinToString(" ") + " "
+        var own = false
+        var other = false
+        // (the longest names first, each taken out as it is found: "game boy advance" is no "game boy")
+        CONSOLES.flatMap { (who, says) -> says.map { who to it } }.sortedByDescending { it.second.length }.forEach { (who, name) ->
+            if (" $name " in t) { t = t.replace(" $name ", " "); if (console in who) own = true else other = true }
+        }
+        return other && !own
+    }
+
+    /** Beside a game's name they make another game of it. */
+    private val ANOTHER = setOf("new", "returns", "wonder", "odyssey", "maker", "3d", "deluxe", "advance", "remake", "reignited", "tropical", "land", "party", "tour", "2d", "anniversary", "rebirth", "crossbell", "allstars")
 
     /** Someone else's take on it, or something that is no music at all. */
     private val NOT_IT = setOf(
@@ -409,7 +471,10 @@ internal object GameThemeMatch {
     ).map { words(it) }
 
     /** Whether [by] is one of those who make games' music (a rip's uploader is not, and isn't named as if they were). */
-    fun maker(by: String): Boolean = words(by).let { w -> (MAKERS + MADE).any { w.holds(it) >= 0 } }
+    fun maker(by: String): Boolean = words(by).let { w -> (MAKERS + MADE).any { w.isBy(it) } }
+    /** (a name of one word is the whole channel's: "Nintendo Metalheads" is a band, no Nintendo) */
+    private fun List<String>.isBy(m: List<String>): Boolean = if (m.size > 1) holds(m) >= 0 else m.isNotEmpty() && this - OF_A_CHANNEL == m
+    private val OF_A_CHANNEL = setOf("music", "official", "topic", "channel", "vevo", "soundtrack", "soundtracks", "ost", "america", "europe", "games", "studios")
     private val MADE by lazy { MADE_BY.values.distinct().map { words(it) } }
 
     private fun List<String>.holds(part: List<String>): Int {
@@ -421,18 +486,24 @@ internal object GameThemeMatch {
     /**
      * How surely [hit] is the main theme of [title] (played on [console]), in points; null: it isn't.
      */
-    fun score(title: String, console: String?, hit: Hit): Float? {
-        val game = gameWords(title)
+    fun score(title: String, console: String?, hit: Hit): Float? = judge(title, console, hit)?.score
+
+    private fun judge(title: String, console: String?, hit: Hit): Picked? =
+        names(title, console).mapIndexedNotNull { i, n -> judge(n, title, console, hit)?.let { if (i == 0) it else Picked(hit, it.score - 0.2f, it.first) } }.maxByOrNull { it.score }
+
+    private fun judge(name: String, title: String, console: String?, hit: Hit): Picked? {
+        val game = gameWords(name)
         if (game.isEmpty() || hit.ms !in 20_000L..15 * 60_000L && hit.ms != 0L) return null
         val said = gameTitleWords(hit.title, game)
         val rest = words(hit.by) + words(hit.line)
         val around = said + rest
         val who = words(hit.by)
         if (NOT_BY.any { who.holds(it) >= 0 }) return null
-        val its = MADE_BY[keyOf(title)]?.let { words(it) }?.let { m -> who.holds(m) >= 0 } == true
-        val real = its || MAKERS.any { m -> who.holds(m) >= 0 || (m.size > 1 && said.holds(m) >= 0) }
-        val tracks = known(title).map { words(it) }.filter { it.isNotEmpty() }
+        val its = madeBy(title, console)?.let { words(it) }?.let { m -> who.isBy(m) } == true
+        val real = its || MAKERS.any { m -> who.isBy(m) || (m.size > 1 && said.holds(m) >= 0) }
+        val tracks = known(title, console).map { words(it) }.filter { it.isNotEmpty() }
 
+        if (console != null && elsewhere(said, console, game)) return null
         // Someone else's take, or a piece that says it is another
         val allowed = (game + tracks.flatten()).toSet()
         if (said.any { it in NOT_IT && it !in allowed }) return null
@@ -450,6 +521,8 @@ internal object GameThemeMatch {
         // (its sequel: the name with a number after it)
         val after = if (inTitle) said.getOrNull(at + game.size) else rest.getOrNull(rest.holds(game) + game.size)
         if (!loose && after != null && after.toIntOrNull()?.let { it in 2..20 } == true && game.last().toIntOrNull() == null && "$after" !in tracks.flatten()) return null
+
+        if (inTitle && (after in ANOTHER || said.getOrNull(at - 1) in ANOTHER)) return null
 
         val left = if (inTitle) said.subList(0, at) + said.subList(at + game.size, said.size) else said
         var p = 0f
@@ -502,7 +575,7 @@ internal object GameThemeMatch {
         if (loose) p -= 0.8f
         // (a name of one common word needs the game said somewhere: "Journey", "Control")
         if (game.size == 1 && !real && around.none { it in CONTEXT }) p -= 2f
-        return p
+        return Picked(hit, p, first = tracks.isEmpty() || ti == 0 || plainTheme >= 3.8f)
     }
 
     /** A hit's title in words, its one-letter numerals read as the game's own name reads them. */
@@ -521,7 +594,7 @@ internal object GameThemeMatch {
     /** [hits] that are the game's theme, the surest first, one of each recording; earlier in a search's answer breaks a tie. */
     fun ranked(title: String, console: String?, hits: List<Hit>): List<Picked> =
         hits.distinctBy { it.id }.withIndex()
-            .mapNotNull { (i, h) -> score(title, console, h)?.let { Picked(h, it - 0.03f * i.coerceAtMost(20)) } }
+            .mapNotNull { (i, h) -> judge(title, console, h)?.let { Picked(h, it.score - 0.03f * i.coerceAtMost(20), it.first) } }
             .sortedByDescending { it.score }
 
     /** The one to play, or null where none is sure enough. */
