@@ -305,6 +305,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         scope.launch {
             launch { lift.animateTo(0f, tween(260)) }
             leave.animateTo(0f, tween(220))
+            Log.i(TAG, "stands again")
         }
         player.again()
         player.show(shown.title, shown.classic?.console?.short, yours)
@@ -360,7 +361,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
 
     LaunchedEffect(starting) {
         if (!starting) return@LaunchedEffect
-        if (OsGames.demo) { delay(if (HomeGamesHook.channelLift != null) 15_000 else 1600); onStarted(); return@LaunchedEffect }
+        if (OsGames.demo && !HomeGamesHook.channelFails) { delay(if (HomeGamesHook.channelLift != null) 15_000 else 1600); onStarted(); return@LaunchedEffect }
         // (most games are up before this: a word that flashed on its way was one more thing to see)
         delay(1100)
         slow = true

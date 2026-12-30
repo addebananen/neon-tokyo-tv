@@ -196,6 +196,9 @@ fun YtMusicScreen(
     val seekScope = rememberCoroutineScope()
     val seekTo = remember { longArrayOf(-1L) }
     val seekJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    // (left within the third of a second it waits: the song jumps all the same)
+    val seekFor = remember { arrayOfNulls<String>(1) }
+    DisposableEffect(player) { onDispose { if (seekTo[0] >= 0 && seekFor[0] == YtPlayback.state.value.video?.id) player.seekTo(seekTo[0]) } }
     val playRequester = remember { FocusRequester() }
     // Neon Tokyo OS: More, and where the focus goes back to when its menu closes
     val moreRequester = remember { FocusRequester() }
@@ -571,6 +574,7 @@ fun YtMusicScreen(
                                 seekTo[0] = t
                                 pos.longValue = t
                                 val on = now.video?.id
+                                seekFor[0] = on
                                 seekJob[0]?.cancel()
                                 seekJob[0] = seekScope.launch {
                                     delay(320)

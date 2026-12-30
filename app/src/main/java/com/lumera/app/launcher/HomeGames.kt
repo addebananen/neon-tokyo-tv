@@ -93,6 +93,8 @@ internal object HomeGamesHook {
     var channelAt by mutableStateOf<Float?>(null)
     /** and holds its start there the same way, once OK is pressed (`--ef channellift 0.4`). */
     var channelLift by mutableStateOf<Float?>(null)
+    /** The game asked for never comes: what the channel does then. */
+    @Volatile var channelFails = false
     /** The CI opens "Play from your PC" over the tab (`--es pcsetup 1`). */
     var pcSetup by mutableStateOf(false)
 }
