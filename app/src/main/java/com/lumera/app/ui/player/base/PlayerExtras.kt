@@ -971,7 +971,11 @@ internal fun NextUpCard(
                 }
                 // ("Watch the credits", as the film end says it: "Keep watching" meant going on to
                 // the next episode on the Still watching? card, critic film round 10)
-                com.lumera.app.os.OsKeyHint(if (running) "Back" else "OK", if (running) "Watch the credits" else "Play", wordColor = Color.White.copy(alpha = 0.66f))
+                // (on the OK group's own line: the room its countdown line takes under it lifted
+                // "OK Play now" 3 px above "Back Watch the credits", critic film round 64)
+                Box(Modifier.padding(top = if (running) 3.dp else 0.dp, bottom = if (running) 7.dp else 0.dp)) {
+                    com.lumera.app.os.OsKeyHint(if (running) "Back" else "OK", if (running) "Watch the credits" else "Play", wordColor = Color.White.copy(alpha = 0.66f))
+                }
             } else Text(
                 text = if (running) "Plays in $countdownSeconds s  ·  Back to stay" else "Paused  ·  OK to play",
                 style = MaterialTheme.typography.labelSmall,
