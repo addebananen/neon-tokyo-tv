@@ -130,14 +130,25 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
 
     private fun back() {
         when {
-            watching -> watching = false
+            watching -> unwatch()
             row == Row.Actions -> toCards()
             else -> close()
         }
     }
 
+    private var before = AlbumView.Mix
+
+    /** The shelf again, on the view the arrows went to if they went to another. */
+    fun unwatch() {
+        watching = false
+        val now = AlbumStore.setup.value.view
+        if (now != before) { viewAt = now.ordinal; saver = NeonDreamStyle.get(context) == NeonDreamStyle.ALBUM }
+        Log.i(TAG, "shelf")
+    }
+
     fun watch() {
         watching = true
+        before = AlbumStore.setup.value.view
         if (tab == Tab.View) surface.choose(AlbumView.entries[viewAt]) else surface.choose(AlbumStore.setup.value.view)
         Log.i(TAG, "watching")
     }
@@ -298,7 +309,7 @@ class AlbumActivity : ComponentActivity() {
             if (!used) {
                 // (volume, the number keys and the like stay the box's own)
                 if (event.keyCode !in ENDS) return super.dispatchKeyEvent(event)
-                if (event.repeatCount == 0) { ui.watching = false; ui.viewAt = AlbumStore.setup.value.view.ordinal; OsSounds.play(OsSounds.Kind.Back, claim = true) }
+                if (event.repeatCount == 0) { ui.unwatch(); OsSounds.play(OsSounds.Kind.Back, claim = true) }
             }
             mine += event.keyCode
             return true

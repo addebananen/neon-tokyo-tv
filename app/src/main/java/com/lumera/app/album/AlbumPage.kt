@@ -81,7 +81,7 @@ import com.lumera.app.os.noWidow
 import com.lumera.app.remote_input.AlbumUploadServer
 import com.lumera.app.remote_input.ServerInfo
 import com.lumera.app.ui.profiles.qrCode
-import com.lumera.app.ui.theme.OutfitFamily
+import com.lumera.app.launcher.OutfitFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob

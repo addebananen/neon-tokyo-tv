@@ -165,7 +165,7 @@ p { color: var(--dim); font-size: 16px; line-height: 1.45; margin-top: 10px; }
 
   function over(item, why) { item.cell.className = "cell bad"; item.cell.setAttribute("data-why", why); failed++; going--; tell(); next(); }
 
-  function finish() { letSleep(); tell(); }
+  function finish() { letSleep(); tell(); if (total) fetch(BASE + "/status?done=1", { cache: "no-store" }).catch(function () {}); }
 
   function tell() {
     var left = total - sent - failed;

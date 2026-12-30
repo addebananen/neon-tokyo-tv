@@ -33,7 +33,7 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
         if (uri != base && !uri.startsWith("$base/")) return refuse(Response.Status.NOT_FOUND, "Not found")
         return when (uri.removePrefix(base)) {
             "", "/" -> { listener.onPhone(); newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page).apply { addHeader("Cache-Control", "no-store") } }
-            "/status" -> json("{\"count\":${AlbumStore.photos.value.size},\"most\":${AlbumStore.MOST}}")
+            "/status" -> { if (session.queryParameterString?.contains("done") == true) listener.onLeft(0); json("{\"count\":${AlbumStore.photos.value.size},\"most\":${AlbumStore.MOST}}") }
             "/photo" -> if (session.method == Method.POST) take(session) else refuse(Response.Status.NOT_FOUND, "Not found")
             "/awake.mp4" -> stream(context.assets.open("dream_video_awake.mp4"), "video/mp4")
             "/kanit-medium.ttf" -> stream(context.resources.openRawResource(R.font.kanit_medium), "font/ttf")
