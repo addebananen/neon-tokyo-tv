@@ -203,13 +203,13 @@ object LiveTv {
     private val tidying = java.util.concurrent.atomic.AtomicBoolean()
 
     /**
-     * Neon Tokyo OS on the box: the guide (27 hours of every channel, tens of MB with a big
+     * Neon Tokyo OS: the guide (27 hours of every channel, tens of MB with a big
      * service) leaves the memory once nothing on the screen has shown it for half an hour; it is
      * read from its file again as Live TV or the search opens. The box's process runs for weeks,
      * and one search kept the whole guide for all of them.
      */
     private fun letGoOfTheGuide() {
-        if (!com.lumera.app.os.NeonOs.box || !tidying.compareAndSet(false, true)) return
+        if (!com.lumera.app.os.NeonOs.active || !tidying.compareAndSet(false, true)) return
         CoroutineScope(SupervisorJob() + Dispatchers.Default + com.lumera.app.os.OsHealth.guard("the guide's rest")).launch {
             combine(_guide, showing) { guide, screens -> guide.isNotEmpty() && screens == 0 }
                 .distinctUntilChanged()

@@ -250,7 +250,8 @@ fun HomeScreen(
                     isLandscapeContinueWatching = isLandscapeContinueWatching,
                     heroTrailer = viewModel.heroTrailer.collectAsState().value,
                     onHeroRest = { viewModel.requestHeroTrailer(it) },
-                    showOnTvNow = com.lumera.app.os.NeonOs.active && tab == DashboardTab.HOME
+                    // (the box: every channel and the guide read on Home, and a second picture decoded, is too much for the TCL)
+                    showOnTvNow = com.lumera.app.os.NeonOs.box && tab == DashboardTab.HOME
                 )
             } else {
                 val heroConfig = currentProfile?.heroFor(tab) ?: HeroConfig(null, 10, 0)

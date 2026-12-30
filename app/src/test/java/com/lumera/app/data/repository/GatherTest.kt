@@ -32,6 +32,19 @@ class GatherTest {
     }
 
     @Test
+    fun theBestAnswerEndsTheWaitAfterAMoment() = runBlocking {
+        val from = System.nanoTime()
+        // (the one watched from answered at once: the slow one still makes it, the hanging one is left)
+        assertEquals(
+            listOf("a", "b", "c"),
+            gather(listOf(hanging, quick, slow), patienceMs = 5_000, enough = { it[1] != null }, graceMs = 400, best = { !it[1].isNullOrEmpty() })
+        )
+        assertTrue((System.nanoTime() - from) / 1_000_000 < 3_000)
+        // (it answered with nothing: the others get the whole patience)
+        assertEquals(listOf("c"), gather(listOf(broken, slow), patienceMs = 5_000, graceMs = 10, best = { !it[0].isNullOrEmpty() }))
+    }
+
+    @Test
     fun tellsWhatHasComeSoFar() = runBlocking {
         val told = ArrayList<List<String>>()
         gather(listOf(slow, quick), soFar = { told += it })

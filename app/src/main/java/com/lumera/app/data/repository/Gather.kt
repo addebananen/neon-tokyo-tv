@@ -14,12 +14,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * With [patienceMs] a silent one no longer holds the others back for its whole time-out: once that
  * long has gone, what has come is handed back as soon as it is [enough] (told of the answers, null
- * where one is still awaited). [soFar] gets everything there is after each answer.
+ * where one is still awaited). With [graceMs] too, the wait ends that long after the [best] answer is
+ * in, whatever is left of the patience. [soFar] gets everything there is after each answer.
  */
 internal suspend fun <T> gather(
     asks: List<suspend () -> List<T>>,
     patienceMs: Long? = null,
     enough: (List<List<T>?>) -> Boolean = { all -> all.any { !it.isNullOrEmpty() } },
+    graceMs: Long? = null,
+    best: (List<List<T>?>) -> Boolean = { false },
     soFar: (List<T>) -> Unit = {}
 ): List<T> = coroutineScope {
     val answers = arrayOfNulls<List<T>>(asks.size)
@@ -43,7 +46,13 @@ internal suspend fun <T> gather(
     }
     if (patienceMs == null) jobs.awaitAll()
     else {
-        withTimeoutOrNull(patienceMs) { jobs.awaitAll() }
+        withTimeoutOrNull(patienceMs) {
+            if (graceMs == null) jobs.awaitAll()
+            else {
+                while (jobs.any { it.isActive } && !best(now())) delay(50L)
+                withTimeoutOrNull(graceMs) { jobs.awaitAll() }
+            }
+        }
         while (jobs.any { it.isActive } && !enough(now())) delay(100L)
         jobs.forEach { it.cancel() }
     }

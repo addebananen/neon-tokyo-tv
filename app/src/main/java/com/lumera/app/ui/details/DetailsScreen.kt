@@ -1898,7 +1898,8 @@ private var lastAiring: Pair<String, Pair<com.lumera.app.livetv.IptvChannel, com
  */
 @Composable
 private fun OsOnTvButton(title: String) {
-    if (!com.lumera.app.os.NeonOs.active || title.isBlank()) return
+    // (the box: the TCL would read every channel and the guide for a title's page)
+    if (!com.lumera.app.os.NeonOs.box || title.isBlank()) return
     val live by com.lumera.app.livetv.LiveTv.state.collectAsState()
     val guide = com.lumera.app.livetv.seenGuide()
     val context = androidx.compose.ui.platform.LocalContext.current

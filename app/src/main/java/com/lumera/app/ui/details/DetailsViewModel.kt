@@ -881,6 +881,8 @@ class DetailsViewModel @Inject constructor(
         @Volatile var service: List<Stream> = emptyList()
         @Volatile var addons: List<Stream> = emptyList()
         @Volatile var subtitles: List<AddonSubtitle> = emptyList()
+        /** When every source was in (0: not yet), the subtitles perhaps still on their way. */
+        @Volatile var sourcesAt = 0L
         /** Everything, once everyone has answered (or run out of time). */
         @Volatile var all: Pair<List<Stream>, List<AddonSubtitle>>? = null
         fun now(): Pair<List<Stream>, List<AddonSubtitle>> = all ?: ((service + addons) to subtitles)
@@ -1023,7 +1025,9 @@ class DetailsViewModel @Inject constructor(
                 emptyList()
             }
         }
-        ((service.await() + streams.await()) to subtitles.await()).also { coming.all = it }
+        val sources = service.await() + streams.await()
+        coming.sourcesAt = android.os.SystemClock.elapsedRealtime()
+        (sources to subtitles.await()).also { coming.all = it }
     }
 
     private fun playable(stream: Stream) = !stream.url.isNullOrBlank() || !stream.infoHash.isNullOrBlank()
@@ -1037,7 +1041,11 @@ class DetailsViewModel @Inject constructor(
     private suspend fun awaitSources(fetch: Job, coming: SourcesSoFar, rememberedFor: String?) {
         if (!com.lumera.app.os.NeonOs.active) return fetch.join()
         fun waited() = android.os.SystemClock.elapsedRealtime() - coming.since
-        withTimeoutOrNull((SOURCES_PATIENCE_MS - waited()).coerceAtLeast(1L)) { fetch.join() }
+        withTimeoutOrNull((SOURCES_PATIENCE_MS - waited()).coerceAtLeast(1L)) {
+            // (every source in, the subtitles get a moment more and no longer: slow ones alone
+            // held Play back for the whole of it)
+            while (fetch.isActive && coming.sourcesAt.let { it == 0L || android.os.SystemClock.elapsedRealtime() - it < SUBTITLES_PATIENCE_MS }) delay(50L)
+        }
         while (fetch.isActive) {
             val here = coming.now().first
             if (here.any(::playable) && (rememberedFor == null || waited() > REMEMBERED_PATIENCE_MS ||
@@ -1334,5 +1342,6 @@ private const val SERVICE_TIMEOUT_MS = 20_000L
 private const val WARM_DELAY_MS = 900L
 /** How long an add-on that hangs holds the others' sources back, and a remembered source's own. */
 private const val SOURCES_PATIENCE_MS = 4_000L
+private const val SUBTITLES_PATIENCE_MS = 1_500L
 private const val REMEMBERED_PATIENCE_MS = 9_000L
 

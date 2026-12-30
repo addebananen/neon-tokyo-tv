@@ -16,7 +16,7 @@ on:
         description: "Stills parts (a,b1,b2,c1,c2), none, or auto: what the change touches"
         default: auto
       motion:
-        description: "Motion parts (a,b1,b2,b3,b4,c1,c2,c3), none, or auto"
+        description: "Motion parts (a,b1,b2,b3,b4,c1,c2,c3,l), none, or auto"
         default: auto
       health:
         description: "Health pass: yes, no or auto"
@@ -171,6 +171,9 @@ jobs:
           "$aapt" dump badging "$APK" | grep -q "name='com.neontokyo.tv'" || { echo "not com.neontokyo.tv"; exit 1; }
           unzip -l "$APK" | grep -E "assets/(fonts|sounds|tide)/" | head -n 40
           unzip -l "$APK" | grep -q "assets/tide/depth" && { echo "the SK3's depth atlas is in the TV app"; exit 1; }
+          # (Adrian: no bass in the Google TV app)
+          unzip -l "$APK" | grep -E "assets/dojo/|neon_jam" && { echo "Bass Dojo is in the TV app"; exit 1; }
+          "$aapt" dump permissions "$APK" | grep "SERVICE_MICROPHONE" && { echo "the bass mode's permission is in the TV app"; exit 1; }
           unzip -l "$APK" | grep -E "lib/armeabi-v7a/" || true
           cp "$APK" "neon-tokyo-tvos-$VERSION_NAME.apk"
       - uses: actions/download-artifact@v4

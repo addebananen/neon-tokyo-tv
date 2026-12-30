@@ -221,6 +221,8 @@ fun BasePlayerScaffold(
     currentPlaybackId: String? = null,
     onEpisodeSelected: ((episode: MetaVideo, currentSourceUrl: String?) -> Unit)? = null,
     onEpisodeRested: ((MetaVideo?) -> Unit)? = null,
+    /** The episode list is opened: the one after this is the likeliest pick. */
+    onEpisodesOpened: (() -> Unit)? = null,
     episodeSwitchSources: List<PlayerSourceOption>? = null,
     isEpisodeSwitchLoading: Boolean = false,
     episodeSwitchTitle: String? = null,
@@ -1154,7 +1156,7 @@ fun BasePlayerScaffold(
                     }
 
                     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                        val canHold = com.lumera.app.os.NeonOs.active && !isTrailer &&
+                        val canHold = com.lumera.app.os.NeonOs.osPlayer && !isTrailer &&
                             com.lumera.app.overlay.PlaybackSignal.current?.audioPassthrough != true
                         if (!canHold) {
                             playbackController.seekBy(10_000L)
@@ -1575,6 +1577,10 @@ fun BasePlayerScaffold(
             }
         )
 
+        val episodesOpened by androidx.compose.runtime.rememberUpdatedState(onEpisodesOpened)
+        LaunchedEffect(activePanel == PlayerPanel.EPISODES) {
+            if (activePanel == PlayerPanel.EPISODES) episodesOpened?.invoke()
+        }
         PlayerEpisodeSidebar(
             visible = activePanel == PlayerPanel.EPISODES && episodeSwitchSources == null && !isEpisodeSwitchLoading,
             episodes = episodes,
@@ -2787,7 +2793,7 @@ private fun OsPlayerControls(
                         iconSize = 24.dp,
                         glass = true
                     ) }
-                    if (showSubtitleControl) Box(Modifier.osRise(enter, 0.09f)) { ControlButton(Icons.Default.ClosedCaption, if (OsSubtitlesOn.value) "Subtitles on" else "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.SUBTITLES, on = OsSubtitlesOn.value) }
+                    if (showSubtitleControl) Box(Modifier.osRise(enter, 0.09f)) { ControlButton(Icons.Default.ClosedCaption, if (com.lumera.app.os.NeonOs.active && OsSubtitlesOn.value) "Subtitles on" else "Subtitles", onShowSubtitlePanel, focusRequester = subtitleButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.SUBTITLES, on = OsSubtitlesOn.value) }
                     if (showAudioControl) Box(Modifier.osRise(enter, 0.12f)) { ControlButton(Icons.Default.RecordVoiceOver, "Audio and language", onShowAudioPanel, focusRequester = audioButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.AUDIO) }
                     if (showEpisodesControl) Box(Modifier.osRise(enter, 0.15f)) { ControlButton(Icons.Default.VideoLibrary, "Episodes", onShowEpisodesPanel, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true) }
                     if (showToolsControl) Box(Modifier.osRise(enter, 0.18f)) { ControlButton(Icons.Default.Tune, "Picture and sound", onShowToolsPanel, focusRequester = toolsButtonFocusRequester, onFocused = onResetHideTimer, downFocusRequester = seekBarFocusRequester, buttonSize = 44.dp, iconSize = 20.dp, glass = true, open = open == PlayerPanel.TOOLS) }
@@ -3478,7 +3484,7 @@ private fun ControlButton(
             val shown by animateFloatAsState(if (focused && !open) 1f else 0f, tween(if (focused) 180 else 120), label = "controlLabel")
             Text(
                 contentDescription,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = if (com.lumera.app.os.NeonOs.active) 12.sp else 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
                 color = Color.White.copy(alpha = 0.9f),
                 maxLines = 1,
                 modifier = Modifier

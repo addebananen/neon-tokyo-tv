@@ -13,8 +13,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- YouTube music keeps playing on Neon Home and in other apps -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <!-- Neon Tokyo OS: the bass & guitar mode keeps the sound card's input open while other apps play -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Neon Home asks the TV to uninstall an app; the TV asks to be sure itself -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />

@@ -411,13 +411,15 @@ class AddonRepository @Inject constructor(
     /**
      * The sources every add-on has for a title. With [patienceMs], one that hangs is left behind once
      * that long has gone and others have answered; [waitFor] (an add-on's address) is waited for all
-     * the same. [soFar] gets what has come after each answer.
+     * the same, and with [graceMs] the others get only that long once it has answered with something.
+     * [soFar] gets what has come after each answer.
      */
     suspend fun getStreams(
         type: String,
         id: String,
         patienceMs: Long? = null,
         waitFor: String? = null,
+        graceMs: Long? = null,
         soFar: (List<Stream>) -> Unit = {}
     ): List<Stream> = withContext(Dispatchers.IO) {
         val addons = dao.getAllAddons().firstOrNull()
@@ -441,6 +443,8 @@ class AddonRepository @Inject constructor(
         gather(
             asks, patienceMs,
             enough = { all -> all.any { !it.isNullOrEmpty() } && (awaited < 0 || all[awaited] != null) },
+            graceMs = graceMs.takeIf { awaited >= 0 },
+            best = { all -> awaited >= 0 && !all[awaited].isNullOrEmpty() },
             soFar = soFar
         )
     }
@@ -552,7 +556,7 @@ class AddonRepository @Inject constructor(
      * while that reading is under way waits for it (see [com.lumera.app.ui.details.TitleAhead]).
      */
     private val metas = com.lumera.app.os.OsAhead<MetaKey, MetaItem>(
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO), most = 32
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO), most = if (com.lumera.app.os.NeonOs.lite) 8 else 32
     ) { askMetaDetails(it.type, it.id, it.preferred.ifEmpty { null }) }
 
     /** Neon Tokyo OS: the add-ons changed, so a title's page may come from another one now. */

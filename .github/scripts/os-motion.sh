@@ -7,6 +7,9 @@ APK="$1"
 OUT="$2"
 . "$(dirname "$0")/os-clock.sh"
 PKG=${NT_PKG:-com.neontokyo.os}
+# The Google TV app leaves out what its TV can't run beside the rest (On TV now, the film in the
+# corner, moving cards, On TV on a title's page): those steps are the box's alone
+LITE=""; [ "$PKG" = com.neontokyo.tv ] && LITE=1
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c (YouTube),
 # m (YouTube Music and the party; until run 766 the end of c, which ran past its forty minutes)
@@ -1331,7 +1334,7 @@ adb logcat -c
 open_title movie tt15239678 "Dune: Part Two"
 if wait_for "Play\\|Resume" 30; then
   sleep 4
-  if focus_seek "On TV" DPAD_RIGHT 6; then
+  if [ -z "$LITE" ] && focus_seek "On TV" DPAD_RIGHT 6; then
     sleep 1; adb exec-out screencap -p > "$OUT/page-film-on-tv.png"
     # Held: Record / Remind me for that airing; OK on "Record", and the button says "Will record"
     hold_keys 23 1.4; sleep 1.5
@@ -1343,8 +1346,8 @@ fi
 adb logcat -d -s NeonFilm:I | grep "on tv:" | tail -n 6 > "$OUT/on-tv-log.txt"
 kill "$ADDON" 2> /dev/null
 adb reverse --remove tcp:8092 > /dev/null 2>&1
-grep -q "on tv: Dune" "$OUT/on-tv-log.txt" || echo "::warning::Dune's page never said it is on TV"
-grep -q "on tv: recording Dune" "$OUT/on-tv-log.txt" || echo "::warning::holding On TV recorded nothing"
+[ -n "$LITE" ] || grep -q "on tv: Dune" "$OUT/on-tv-log.txt" || echo "::warning::Dune's page never said it is on TV"
+[ -n "$LITE" ] || grep -q "on tv: recording Dune" "$OUT/on-tv-log.txt" || echo "::warning::holding On TV recorded nothing"
 key BACK; sleep 1.5
 kill "$IPTV" 2> /dev/null
 adb reverse --remove tcp:8091 > /dev/null 2>&1
@@ -1630,6 +1633,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   adb exec-out screencap -p > "$OUT/film-watched-undo.png"
   adb logcat -d -s NeonWatched:* | grep "undo:" | tail -n 1 >> "$OUT/watched-log.txt"
   grep -q "undo: " "$OUT/watched-log.txt" || echo "::warning::OK on the Watched lately notice undid nothing"
+  if [ -z "$LITE" ]; then
   # The film home's "On TV now": after its first row, what is on across the test channels (the
   # match first), a tile in focus and the hero saying the programme; OK tunes the channel (bare
   # caps, and the log). Down from the first row, or Up from a row further down
@@ -1689,6 +1693,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   grep -q "stopped (Back held)" "$OUT/corner-log.txt" || echo "::warning::Back held never stopped the corner film"
   grep -q "notice stopped at" "$OUT/corner-log.txt" || echo "::warning::the stopped corner film said nothing of where it stood"
   key BACK; sleep 1
+  fi
 fi
 fi
 [ -n "${SRV:-}" ] && { adb reverse --remove tcp:8090 > /dev/null 2>&1; kill "$SRV" 2> /dev/null; }
@@ -2360,7 +2365,7 @@ yt_log | grep -E "menu: (open|shut)" | tail -n "+$((menusaid + 1))" | tail -n 1 
 key DPAD_DOWN; sleep 6
 yshot yt-preview
 yt_log | grep "preview: " | tail -n 4 > "$OUT/yt-preview.txt" 2>&1 || true
-grep -q "preview: .* moves" "$OUT/yt-preview.txt" || echo "::warning::A card rested on for six seconds played no preview ($(tr '\n' ' ' < "$OUT/yt-preview.txt" | cut -c1-160))"
+[ -n "$LITE" ] || grep -q "preview: .* moves" "$OUT/yt-preview.txt" || echo "::warning::A card rested on for six seconds played no preview ($(tr '\n' ' ' < "$OUT/yt-preview.txt" | cut -c1-160))"
 key DPAD_UP; sleep 1
 key DPAD_RIGHT; sleep 1
 yshot yt-home-something

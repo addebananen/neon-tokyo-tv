@@ -35,9 +35,9 @@ import java.util.concurrent.ConcurrentHashMap
 @OptIn(UnstableApi::class)
 internal object YtAhead {
     private const val TAG = "NeonYouTube"
-    private const val BYTES = 192L * 1024 * 1024
+    private val BYTES = (if (com.lumera.app.os.NeonOs.box) 192L else 64L) * 1024 * 1024
     /** How many songs after the one playing are read ahead. */
-    const val SONGS = 8
+    val SONGS = if (com.lumera.app.os.NeonOs.box) 8 else 2
     /** YouTube sends a whole file asked for at once slowly, and a megabyte at a time as fast as it can. */
     private const val PART = 1024L * 1024
     /** Songs only: an hour's mix is streamed as it plays. */

@@ -80,6 +80,8 @@ internal object YtBells {
         val list = all()
         val now = android.os.SystemClock.elapsedRealtime()
         if (list.isEmpty() || YtGuest.has() || (lookedAt != 0L && now - lookedAt < EVERY_MS)) return
+        // (the TCL plays a film and nothing beside it; the round comes after)
+        if (!com.lumera.app.os.NeonOs.box && com.lumera.app.overlay.PlaybackSignal.current != null) return
         if (ctx.getSystemService(PowerManager::class.java)?.isInteractive == false || !YtPlayback.onlineNow()) return
         lookedAt = now
         YtEngine.init(ctx, warm = false)

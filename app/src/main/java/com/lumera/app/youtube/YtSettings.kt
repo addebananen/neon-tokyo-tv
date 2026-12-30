@@ -119,9 +119,9 @@ class YtSettings private constructor(private val own: SharedPreferences, private
         get() = prefs.getBoolean("shorts_flow", false)
         set(value) = prefs.edit().putBoolean("shorts_flow", value).apply()
 
-    /** Neon Tokyo OS: a card rested on plays a few silent seconds of its video. */
+    /** Neon Tokyo OS: a card rested on plays a few silent seconds of its video (on the TCL only when chosen). */
     var movingPreviews: Boolean
-        get() = prefs.getBoolean("moving_previews", true)
+        get() = prefs.getBoolean("moving_previews", com.lumera.app.os.NeonOs.box)
         set(value) = prefs.edit().putBoolean("moving_previews", value).apply()
 
     /** Neon Tokyo OS: how many visits have been told that OK held opens a card's menu, and whether it has been opened. */

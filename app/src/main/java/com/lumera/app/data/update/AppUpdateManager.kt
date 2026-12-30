@@ -287,7 +287,7 @@ class AppUpdateManager @Inject constructor(
         // filled the last of it and failed at the end with "write failed")
         val needs = (response.body?.contentLength() ?: 0L) * 3
         val room = updateDir.usableSpace
-        if (needs > 0 && room in 1 until needs) throw Exception("the box needs ${(needs - room) / (1024 * 1024) + 1} MB more free room")
+        if (needs > 0 && room in 1 until needs) throw Exception(com.lumera.app.os.osTv("the box needs ${(needs - room) / (1024 * 1024) + 1} MB more free room"))
         val apkFile = File(updateDir, "lumera-update.apk")
 
         val totalBytes = response.body?.contentLength() ?: -1L
