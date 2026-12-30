@@ -81,10 +81,11 @@ internal object GameThemes {
     )
 
     /** Where a theme's sound is read: a file on the box, or YouTube's address and who it was made for. */
-    class Sound(val uri: Uri, val agent: String?)
+    class Sound(val uri: Uri, val agent: String?, /** how much of its strength is played, so one theme is as loud as the next */ val gain: Float = 1f)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val asking = ConcurrentHashMap<String, Deferred<Found?>>()
+    private val sounding = ConcurrentHashMap<String, Deferred<Sound?>>()
     private val lanes = Semaphore(2)
     /** Sounds YouTube wouldn't give, and until when they are left alone. */
     private val refused = ConcurrentHashMap<String, Long>()
@@ -94,6 +95,9 @@ internal object GameThemes {
     }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** How loud YouTube says a sound is, kept beside it: a quiet old recording and a loud remaster play alike. */
+    private fun gain(context: Context, id: String): Float = prefs(context).getFloat("g:$id", 1f)
 
     fun on(context: Context): Boolean = prefs(context).getBoolean(ON, true)
     fun turn(context: Context, to: Boolean) = prefs(context).edit().putBoolean(ON, to).apply()
@@ -109,7 +113,8 @@ internal object GameThemes {
         val others = o.optJSONArray("o") ?: JSONArray()
         val f = Found(o.optJSONObject("n")?.theme(), (0 until others.length()).map { others.getJSONObject(it).theme() }, o.optBoolean("c"), o.optLong("at"), o.optInt("s"))
         val age = System.currentTimeMillis() - f.at
-        f.takeIf { it.chosen || age in 0..(if (it.now == null) NONE_MS else FOUND_MS) }
+        // (a sound that is on the box is played for as long as it is there, with or without a network)
+        f.takeIf { it.chosen || age in 0..(if (it.now == null) NONE_MS else FOUND_MS) || it.now?.let { t -> here(context, t.id) } == true }
     }.getOrNull()
 
     private fun keep(context: Context, title: String, console: String?, f: Found) {
@@ -140,7 +145,7 @@ internal object GameThemes {
         val key = keyOf(title, console)
         // (two games asked for at once at the most, however fast somebody goes through them)
         val job = once(asking, key) { runCatching { lanes.withPermit { ask(app, title, console) } }.onFailure { Log.w(TAG, "\"$title\": ${it.message}") }.getOrNull() }
-        return try { job.await() } finally { if (job.isCompleted) asking.remove(key, job) }
+        return job.await()
     }
 
     /** One job a [key] at a time, however many ask for it at once (the tab's card and its channel). */
@@ -149,6 +154,8 @@ internal object GameThemes {
         val mine = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY, block = work)
         val first = jobs.putIfAbsent(key, mine)
         if (first != null) { mine.cancel(); return first }
+        // (gone as it ends, whoever still waits: an old answer was given to the next that asked)
+        mine.invokeOnCompletion { jobs.remove(key, mine) }
         mine.start()
         return mine
     }
@@ -158,6 +165,7 @@ internal object GameThemes {
         YtEngine.init(context, warm = false)
         val hits = ArrayList<GameThemeMatch.Hit>()
         var answered = false
+        var whole = true
         var best: GameThemeMatch.Picked? = null
         for (q in GameThemeMatch.asks(title, console)) {
             coroutineScope {
@@ -166,6 +174,7 @@ internal object GameThemes {
                 val v = videos.await()
                 val s = songs.await()
                 if (v != null || s != null) answered = true
+                if (v == null || s == null) whole = false
                 v.orEmpty().flatMap { it.items }.take(20).forEach { hits += hit(it, song = false) }
                 s.orEmpty().flatMap { it.items }.take(12).forEach { hits += hit(it, song = true) }
             }
@@ -183,7 +192,10 @@ internal object GameThemes {
         val f = Found(best?.let(::theme), offered.map(::theme), chosen = false, at = System.currentTimeMillis(), sure = if (sure.isEmpty()) 0 else offered.size)
         // (the CI reads what else there was, to judge the choice)
         if (com.lumera.app.os.OsGames.demo) all.take(6).forEach { p -> Log.i(TAG, "    ${"%.1f".format(java.util.Locale.US, p.score)} ${if (p.hit.song) "song" else "video"} ${p.hit.title} / ${p.hit.by} / ${p.hit.line.take(60)}") }
-        keep(context, title, console, f)
+        // (the owner chose while it was looked for: that stands. And "none" is only kept when both of
+        // YouTube's searches answered, not for two days after one that timed out)
+        known(context, title, console)?.takeIf { it.chosen }?.let { return it }
+        if (best != null || whole) keep(context, title, console, f)
         Log.i(TAG, "\"$title\" (${console ?: "PC"}): ${best?.let { "%.1f ".format(java.util.Locale.US, it.score) + it.hit.title + " / " + it.hit.by + " " + it.hit.ms / 1000 + " s" } ?: "none sure of ${hits.size}, nearest ${all.firstOrNull()?.let { "%.1f ".format(java.util.Locale.US, it.score) + it.hit.title } ?: "-"}"} in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
         return f
     }
@@ -198,9 +210,15 @@ internal object GameThemes {
     fun here(context: Context, id: String): Boolean = file(context, id).exists()
 
     /** [theme]'s sound: from the box, else YouTube's address for it (kept on the box behind). */
-    suspend fun sound(context: Context, theme: Theme): Sound? = withContext(Dispatchers.IO) {
+    suspend fun sound(context: Context, theme: Theme): Sound? {
+        // (one ask a sound at a time: the card in focus and its channel wait for the same one)
+        val app = context.applicationContext
+        return once(sounding, theme.id) { runCatching { soundOf(app, theme) }.onFailure { if (it is CancellationException) throw it; Log.w(TAG, "${theme.id}: ${it.message}") }.getOrNull() }.await()
+    }
+
+    private suspend fun soundOf(context: Context, theme: Theme): Sound? = withContext(Dispatchers.IO) {
         val f = file(context, theme.id)
-        if (f.exists()) { f.setLastModified(System.currentTimeMillis()); return@withContext Sound(Uri.fromFile(f), null) }
+        if (f.exists()) { f.setLastModified(System.currentTimeMillis()); return@withContext Sound(Uri.fromFile(f), null, gain(context, theme.id)) }
         YtEngine.init(context, warm = false)
         // (the CI: YouTube gives its machines no streams, so a sound of its own stands in there)
         if (com.lumera.app.os.OsGames.demo) File("/data/local/tmp/theme.m4a").takeIf { it.canRead() }?.let { return@withContext Sound(Uri.fromFile(it), null) }
@@ -209,8 +227,12 @@ internal object GameThemes {
         // (AAC first: every box decodes it in a moment, and a file of it is read from anywhere)
         val s = YtAhead.soundOf(formats, "140") ?: return@withContext null
         val agent = formats.clientInfo?.userAgent?.takeIf { it.isNotBlank() } ?: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
+        val level = runCatching { formats.volumeLevel }.getOrDefault(0.5f)
+        // (a loud one down, a quiet one up as far as there is room over [GameThemePlayer]'s own strength)
+        val gain = com.lumera.app.youtube.YtAv.volumeOf(level) * Math.pow(10.0, com.lumera.app.youtube.YtAv.raiseDbOf(level) / 20.0).toFloat().coerceAtMost(1.7f)
+        prefs(context).edit().putFloat("g:${theme.id}", gain).apply()
         read(context, theme.id, s, agent)
-        Sound(Uri.parse(s.url), agent)
+        Sound(Uri.parse(s.url), agent, gain)
     }
 
     /** Reads a theme's sound whole to the box, behind. */
@@ -241,7 +263,6 @@ internal object GameThemes {
                 check(part.renameTo(to)) { "not renamed" }
             }.onFailure { part.delete(); if (it is CancellationException) throw it; Log.i(TAG, "$id not kept: ${it.message}") }.isSuccess
             if (ok) { Log.i(TAG, "$id kept, ${to.length() / 1024} kB"); tidy(app) }
-            reading.remove(id)
             ok
         }
     }
@@ -326,13 +347,15 @@ internal class GameThemePlayer(
     /** Nothing is heard while this holds: the game starts, or another app is in front. */
     private var held = false
     private var loops = 0
-    private val ear = Ear()
+    private var ear = Ear()
+    /** The strength this theme is played at. */
+    private var loud = LOUD
 
     /** The level of what is heard now: the sound's own, read where the player is in it. */
     fun level(): Float {
         val p = player ?: return 0f
         if (!p.isPlaying) return 0f
-        return ear.at(p.currentPosition + loops * p.duration.coerceAtLeast(0L)) * p.volume / LOUD
+        return ear.at(p.currentPosition + loops * p.duration.coerceAtLeast(0L)) * p.volume / loud
     }
 
     /** Another game's theme, the one before it faded out; [after] ms are waited first (a game only passed asks nothing). */
@@ -387,8 +410,10 @@ internal class GameThemePlayer(
         val t0 = android.os.SystemClock.elapsedRealtime()
         val s = runCatching { GameThemes.sound(context, t) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         if (s == null) { now = Now.Failed; return false }
-        ready()
-        val p = player ?: make().also { player = it }
+        // (one made while the focus rested is there already: the music comes with the picture)
+        if (player == null && spare == null) ready()
+        val p = player ?: take().also { player = it }
+        loud = LOUD * s.gain
         p.volume = 0f
         loops = 0
         ear.restart()
@@ -403,7 +428,7 @@ internal class GameThemePlayer(
         if (!heard) { now = Now.Failed; Log.w("GameThemes", "${t.id} didn't play: ${p.playerError?.errorCodeName ?: "no sound in time"}"); p.stop(); return false }
         now = Now.Playing
         Log.i("GameThemes", "playing ${t.title} (${if (s.agent == null) "from the box" else "from YouTube"}) after ${android.os.SystemClock.elapsedRealtime() - t0} ms")
-        fade(LOUD, 900)
+        fade(loud, 900)
         return true
     }
 
@@ -429,32 +454,44 @@ internal class GameThemePlayer(
     fun pause() { held = true; player?.playWhenReady = false }
     fun goOn() { held = false; if (now == Now.Playing || now == Now.Looking) player?.playWhenReady = true }
 
-    fun release() {
+    /** Ends it. [keep]: the player stays ready a while for the next channel; false: the game has the memory. */
+    fun release(keep: Boolean = false) {
         job?.cancel()
+        inUse = false
         now = Now.Quiet
-        player?.release()
+        val p = player
         player = null
+        if (p == null) { if (!keep) letGo(); return }
+        p.removeListener(eye)
+        if (keep && spare == null) {
+            p.stop()
+            p.clearMediaItems()
+            spare = Kit(p, ear)
+            later()
+        } else p.release()
+        if (!keep) letGo()
     }
 
-    private fun make(): ExoPlayer {
-        val renderers = object : DefaultRenderersFactory(context) {
-            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(TeeAudioProcessor(ear))).build()
+    init { inUse = true }
+
+    private val eye = object : Player.Listener {
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) loops++
         }
-        val p = ExoPlayer.Builder(context, renderers)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
-            .build()
-        p.repeatMode = Player.REPEAT_MODE_ONE
-        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
-        p.addListener(object : Player.Listener {
-            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) loops++
-            }
-            override fun onPlayerError(error: PlaybackException) { if (now == Now.Playing) now = Now.Failed }
-        })
-        com.lumera.app.control.NeonEq.ownPlayer(context, p.audioSessionId)
-        return p
+        override fun onPlayerError(error: PlaybackException) { if (now == Now.Playing) now = Now.Failed }
     }
+
+    private fun take(): ExoPlayer {
+        val kit = spare ?: build(context.applicationContext)
+        spare = null
+        ear = kit.ear
+        kit.player.addListener(eye)
+        com.lumera.app.control.NeonEq.ownPlayer(context, kit.player.audioSessionId)
+        return kit.player
+    }
+
+    /** A player and the ear on its sound. */
+    private class Kit(val player: ExoPlayer, val ear: Ear)
 
     /** Hears the sound on its way out: one level for every 20 ms of it, read back where the player is. */
     private class Ear : TeeAudioProcessor.AudioBufferSink {
@@ -499,8 +536,41 @@ internal class GameThemePlayer(
         private companion object { const val HOP_MS = 20 }
     }
 
-    private companion object {
+    companion object {
         /** Music under a menu, not a concert. */
-        const val LOUD = 0.55f
+        private const val LOUD = 0.55f
+        private const val KEPT_MS = 180_000L
+
+        /** A player made ahead, for the next channel to open with its music at once; let go when none has for three minutes. */
+        private var spare: Kit? = null
+        private var inUse = false
+        private val main = android.os.Handler(android.os.Looper.getMainLooper())
+        private val end = Runnable { letGo() }
+
+        /** Main thread, while nothing moves: making a player holds it a moment. */
+        fun warm(context: Context) {
+            // (never while a channel is open: it has one, or is just making it)
+            if (inUse) return
+            if (spare == null) spare = build(context.applicationContext)
+            later()
+        }
+
+        private fun later() { main.removeCallbacks(end); main.postDelayed(end, KEPT_MS) }
+
+        fun letGo() { main.removeCallbacks(end); spare?.player?.release(); spare = null }
+
+        private fun build(app: Context): Kit {
+            val ear = Ear()
+            val renderers = object : DefaultRenderersFactory(app) {
+                override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                    DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(TeeAudioProcessor(ear))).build()
+            }
+            val p = ExoPlayer.Builder(app, renderers)
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+                .build()
+            p.repeatMode = Player.REPEAT_MODE_ONE
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+            return Kit(p, ear)
+        }
     }
 }

@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -384,7 +385,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                 // A PC that lists only its desktop and Big Picture so far: how its games get here
                 if (shelf != Shelf.Classic && shelf != Shelf.Box && pcLibrary.games.isNotEmpty() && pcLibrary.games.all { it.isFrontEnd }) {
                     BasicText(
-                        "Your PC lists only its desktop so far. Add games in Apollo or Sunshine (Applications), or let Playnite's ApolloSync list them all.",
+                        "Your PC shows only its desktop so far. Games you add to Apollo on the PC come here by themselves.",
                         style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.72f)),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -402,6 +403,8 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     if (landed && inCovers && focused != null && shown.none { it.key == focused?.key }) runCatching { first.requestFocus() }
                 }
                 val grid = rememberLazyGridState()
+                val landing = remember { FocusRequester() }
+                val turned = channel?.turnedTo
                 LaunchedEffect(shelf) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
                 val groups = remember(shown, shelf) {
                     val by = shown.groupBy { it.group }
@@ -412,6 +415,19 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     if (shelf == Shelf.Classic && consoles.size > 1 && consoles.values.all { it.size < 6 })
                         by.filterKeys { it == LATELY || it == FAVOURITES } + mapOf(EVERY_CLASSIC to consoles.values.flatten())
                     else by
+                }
+                // (another game turned to in the channel: its own cover takes the focus behind it)
+                val turnedKey = turned?.let { t -> shown.firstOrNull { it.own == t.own }?.key }
+                LaunchedEffect(turnedKey) {
+                    if (turnedKey == null) return@LaunchedEffect
+                    var at = 0
+                    for ((_, list) in groups) {
+                        val i = list.indexOfFirst { it.key == turnedKey }
+                        if (i >= 0) { at += 1 + i; break }
+                        at += 1 + list.size
+                    }
+                    if (grid.layoutInfo.visibleItemsInfo.none { it.index == at }) grid.scrollToItem(at)
+                    com.lumera.app.os.OsFocus.whenThere(landing)
                 }
                 // (a classic game whose box lies wide, Super Nintendo's and Nintendo 64's, stands
                 // in a 2:3 cover like every other, the whole box over a field of its own colours
@@ -478,7 +494,11 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                                             // (Continue playing's keys carry "lately:" before the game's own: visual
                                             // critic 6 saw Super Mario World unstarred there)
                                             starred = g.group != FAVOURITES && g.key.removePrefix("lately:") in favouriteKeys,
-                                            modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                                            modifier = when {
+                                                turned != null && g.key == turnedKey -> Modifier.focusRequester(landing).onGloballyPositioned { channel?.land(turned, it.boundsInWindow()) }
+                                                i == 0 -> Modifier.focusRequester(first)
+                                                else -> Modifier
+                                            },
                                             waiting = i == 0 && !landed,
                                             onFocus = {
                                                 if (!landed) { landed = true }
@@ -881,7 +901,9 @@ private fun HeroPicture(g: AnyGame) {
                 Image(
                     scene, null,
                     contentScale = ContentScale.Crop,
-                    alignment = Alignment.Center,
+                    // (from a little above its middle: who plays stands higher than the ground, and
+                    // was cut away; visual critic 12)
+                    alignment = androidx.compose.ui.BiasAlignment(0f, -0.62f),
                     filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -919,28 +941,11 @@ private fun HeroPicture(g: AnyGame) {
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer { alpha = 0.42f }
+                        .graphicsLayer { alpha = 0.6f }
                         .then(if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blurSoft() else Modifier.graphicsLayer { alpha = 0.18f })
                 )
-                // The box itself, standing at the right as a box on a shelf
-                val aspect = cover.width / cover.height.toFloat()
-                Box(Modifier.fillMaxSize().padding(end = Side, top = 38.dp, bottom = 62.dp), contentAlignment = Alignment.TopEnd) {
-                    Image(
-                        cover, null,
-                        contentScale = ContentScale.Fit,
-                        // (on the right keyline and larger, as a box on a shelf, not a thumbnail
-                        // floating off it: games visual critic 8 measured 116x155 px ending at x 1180)
-                        modifier = Modifier
-                            .heightIn(max = 150.dp)
-                            .widthIn(max = 260.dp)
-                            .aspectRatio(aspect)
-                            .graphicsLayer {
-                                shadowElevation = 24.dp.toPx()
-                                shape = RoundedCornerShape(8.dp)
-                                clip = true
-                            }
-                    )
-                }
+                // (the box itself isn't drawn here: it stands in the grid right under it, and twice it
+                // read as a fault; whole-OS round 61)
             } else g.classic?.let { c ->
                 // (no box, no scene anywhere: a soft field of the console's colour over the right
                 // and its plain cover standing where a box would, as in the grid below; the large
@@ -959,24 +964,6 @@ private fun HeroPicture(g: AnyGame) {
                         )
                     }
                 )
-                Box(Modifier.fillMaxSize().padding(end = Side, top = 38.dp, bottom = 62.dp), contentAlignment = Alignment.TopEnd) {
-                    CoverFace(
-                        color = g.color,
-                        art = null,
-                        tag = cartridgeTag(c.console),
-                        glyph = consoleGlyph(c.console),
-                        title = "",
-                        lit = 0f,
-                        modifier = Modifier
-                            .heightIn(max = 150.dp)
-                            .aspectRatio(CoverShape)
-                            .graphicsLayer {
-                                shadowElevation = 24.dp.toPx()
-                                shape = RoundedCornerShape(10.dp)
-                                clip = true
-                            }
-                    )
-                }
             }
         }
         // Night from the left behind the words (a bright picture would take them: round 42), and

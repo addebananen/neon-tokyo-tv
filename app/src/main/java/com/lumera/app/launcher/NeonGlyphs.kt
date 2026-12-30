@@ -60,6 +60,12 @@ enum class Glyph(pathData: String, solidData: String? = null, private val holes:
     // mark; the popcorn tub read as a bin at row size, round 54)
     Match(rect(44, 26, 36, 56, 8) + "M40 20 H28 A8 8 0 0 0 20 28 V68 A8 8 0 0 0 28 76 H38", solidData = "M62 65 L52 55 A6.5 6.5 0 0 1 62 46.5 A6.5 6.5 0 0 1 72 55 Z", accent = true),
     Gamepad("M27 34 H73 A16 16 0 0 1 88 52 L85 70 A10 10 0 0 1 67 74 L61 64 H39 L33 74 A10 10 0 0 1 15 70 L12 52 A16 16 0 0 1 27 34 Z M30 46 V58 M24 52 H36" + circle(66, 48, 3) + circle(74, 56, 3)),
+    // The pads each console came with, so its sign and its plain covers say which it is: the NES's
+    // brick, the Super Nintendo's bone, the Nintendo 64's three grips, the Mega Drive's boomerang
+    PadBrick(rect(8, 30, 84, 40, 5) + "M26 42 V58 M18 50 H34 M44 56 H50" + circle(64, 54, 5) + circle(79, 54, 5)),
+    PadBone("M30 29 H70 A21 21 0 1 1 57 67 H43 A21 21 0 1 1 30 29 Z M30 42 V58 M22 50 H38" + circle(70, 41, 2.6f) + circle(79, 50, 2.6f) + circle(70, 59, 2.6f) + circle(61, 50, 2.6f)),
+    PadGrips("M22 26 Q50 16 78 26 Q90 30 90 44 L85 72 Q81 82 74 75 L66 56 H58 L55 82 Q50 90 45 82 L42 56 H34 L26 75 Q19 82 15 72 L10 44 Q10 30 22 26 Z M27 34 V46 M21 40 H33" + circle(50, 44, 5) + circle(71, 44, 3) + circle(79, 37, 3)),
+    PadBend("M26 28 H74 A20 20 0 0 1 84 65 Q74 70 66 62 Q50 54 34 62 Q26 70 16 65 A20 20 0 0 1 26 28 Z M27 39 V53 M20 46 H34" + circle(64, 50, 3.4f) + circle(73, 46, 3.4f) + circle(81, 40, 3.4f)),
     // A handheld (a Game Boy, a PSP) and a disc (PlayStation, GameCube, Saturn): a plain classic
     // cover says what kind of machine it is (games visual critic 8: ten of twelve wore one gamepad)
     Handheld(rect(28, 10, 44, 80, 8) + rect(35, 18, 30, 26, 3) + "M40 60 v14 M33 67 h14" + circle(62, 70, 3.5f) + circle(68, 61, 3.5f)),

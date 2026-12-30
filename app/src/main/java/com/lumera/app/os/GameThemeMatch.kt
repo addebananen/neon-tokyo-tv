@@ -196,8 +196,8 @@ internal object GameThemeMatch {
         elder scrolls 4 oblivion=reign of septims|main theme@jeremy soule
         elder scrolls 5 skyrim=dragonborn|main theme@jeremy soule
         skyrim=dragonborn|main theme@jeremy soule
-        witcher 3 wild hunt=trail|main theme|geralt of rivia|sword of destiny@marcin przybylowicz
-        witcher 3=trail|main theme|geralt of rivia@marcin przybylowicz
+        witcher 3 wild hunt=main theme|trail|geralt of rivia|sword of destiny@marcin przybylowicz
+        witcher 3=main theme|trail|geralt of rivia@marcin przybylowicz
         cyberpunk 2077=rebel path|v|main menu|main theme@p t adamczyk
         elden ring=elden ring|main theme|title
         dark souls=main theme|firelink shrine|character creation@motoi sakuraba
@@ -289,8 +289,11 @@ internal object GameThemeMatch {
     private val BRACKETS = Regex("[(\\[][^)\\]]*[)\\]]")
     private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
     private val ROMAN = mapOf("ii" to "2", "iii" to "3", "iv" to "4", "vi" to "6", "vii" to "7", "viii" to "8", "ix" to "9", "xi" to "11", "xii" to "12", "xiii" to "13", "xiv" to "14", "xv" to "15", "xvi" to "16")
-    /** What a store adds to a name that the game's music never says. */
-    private val EDITIONS = Regex("(?i)[\\s:\\-–]*\\b(game of the year|goty|definitive|complete|special|anniversary|enhanced|ultimate|deluxe|gold|legendary|standard|premium|digital|director'?s cut)( edition)?\\b.*$|\\b(remastered|hd remaster)\\b.*$")
+    /**
+     * What a store adds to a name that the game's music never says. (Gold, Ultimate, Deluxe only as
+     * an "edition": Pokemon Gold and Super Smash Bros. Ultimate are games; function critic 16.)
+     */
+    private val EDITIONS = Regex("(?i)[\\s:\\-–]*\\b((game of the year|goty|director'?s cut)( edition)?|(definitive|complete|special|anniversary|enhanced|ultimate|deluxe|gold|legendary|standard|premium|digital)( \\w+)? edition)\\b.*$|\\b(remastered|hd remaster)\\b.*$")
 
     /** A text's words, plain: no accents, no case, roman numerals as numbers, no small words. */
     fun words(t: String): List<String> =
@@ -430,6 +433,41 @@ internal object GameThemeMatch {
         return false
     }
 
+    /** Games made in pairs and threes, whose music is put up under all their names at once: "Pokemon Red & Blue - Title Screen". */
+    private val PAIRS: List<Set<String>> = listOf(
+        setOf("red", "blue", "yellow", "green"), setOf("gold", "silver", "crystal"), setOf("ruby", "sapphire", "emerald"), setOf("firered", "leafgreen"),
+        setOf("diamond", "pearl", "platinum"), setOf("black", "white"), setOf("sun", "moon"), setOf("sword", "shield"), setOf("scarlet", "violet"), setOf("heartgold", "soulsilver")
+    )
+
+    /** [w] with a pair's names read as [game]'s own, where [game] is one of them. */
+    private fun paired(w: List<String>, game: List<String>): List<String> {
+        if (game.size != 2) return w
+        val set = PAIRS.firstOrNull { game[1] in it } ?: return w
+        val i = w.indexOf(game[0])
+        if (i < 0) return w
+        var j = i + 1
+        while (j < w.size && (w[j] in set || w[j] == "and" || w[j] == "version" || w[j] == "versions")) j++
+        return if (game[1] in w.subList(i + 1, j)) w.subList(0, i) + game + w.subList(j, w.size) else w
+    }
+
+    /** Later games of the families in [KNOWN] that have no line of their own there. */
+    private val LATER = listOf(
+        "legend of zelda breath of the wild", "legend of zelda tears of the kingdom", "legend of zelda echoes of wisdom", "legend of zelda spirit tracks", "legend of zelda phantom hourglass",
+        "legend of zelda link between worlds", "legend of zelda four swords", "legend of zelda tri force heroes", "final fantasy x 2", "final fantasy 11", "final fantasy 14", "final fantasy 15", "final fantasy 16",
+        "final fantasy crystal chronicles", "final fantasy type 0", "super smash bros ultimate", "super smash bros wii u", "super smash bros 3ds", "donkey kong bananza", "donkey kong jungle beat", "donkey kong land"
+    ).map { words(it) }
+    private val EVERY by lazy { KNOWN.keys.map { it.split(' ') } + LATER }
+
+    /** The longer names in [EVERY] that begin with [game]'s, or have it in them: its family's other games. */
+    private fun family(game: List<String>) = EVERY.filter { it.size > game.size && it.holds(game) >= 0 && it !in SAME }
+    /** Longer names of the very same game (or of one with the same music). */
+    private val SAME by lazy {
+        listOf("halo combat evolved", "witcher 3 wild hunt", "elder scrolls 5 skyrim", "legend of zelda link to past", "legend of zelda link awakening dx", "mike tyson punch out", "secret of monkey island",
+            "street fighter 2 turbo", "super street fighter 2", "last of us part 1", "sid meier civilization 4", "sid meier civilization 6").map { words(it) }.toSet()
+    }
+
+    private val PARTS = Regex("\\s+[-\u2013\u2014|\u2022~]+\\s+|[(\\[)\\]\"]|\\s*//\\s*")
+
     /** Beside a game's name they make another game of it. */
     private val ANOTHER = setOf("new", "returns", "wonder", "odyssey", "maker", "3d", "deluxe", "advance", "remake", "reignited", "tropical", "land", "party", "tour", "2d", "anniversary", "rebirth", "crossbell", "allstars")
 
@@ -511,8 +549,8 @@ internal object GameThemeMatch {
     private fun judge(name: String, title: String, console: String?, hit: Hit): Picked? {
         val game = gameWords(name)
         if (game.isEmpty() || hit.ms !in 20_000L..15 * 60_000L && hit.ms != 0L) return null
-        val said = gameTitleWords(hit.title, game)
-        val rest = words(hit.by) + words(hit.line)
+        val said = paired(gameTitleWords(hit.title, game), game)
+        val rest = words(hit.by) + paired(words(hit.line), game)
         val around = said + rest
         val who = words(hit.by)
         if (NOT_BY.any { who.holds(it) >= 0 }) return null
@@ -522,7 +560,9 @@ internal object GameThemeMatch {
 
         if (console != null && elsewhere(said, console, game)) return null
         // Someone else's take, or a piece that says it is another
-        val allowed = (game + tracks.flatten()).toSet()
+        // (the same game by its longer name: that name's words are its own)
+        val longer = SAME.filter { said.holds(it) >= 0 && it.holds(game) >= 0 }.flatten()
+        val allowed = (game + tracks.flatten() + longer).toSet()
         if (said.any { it in NOT_IT && it !in allowed }) return null
         val flat = " " + said.joinToString(" ") + " "
         if (NOT_PAIRS.any { " ${words(it).joinToString(" ")} " in flat && !allowed.containsAll(words(it)) }) return null
@@ -543,6 +583,20 @@ internal object GameThemeMatch {
 
         val left = if (inTitle) said.subList(0, at) + said.subList(at + game.size, said.size) else said
         if (sister(left, game, tracks.flatten())) return null
+        // (the first of a family, whose name every later one begins with: not where a later one is
+        // named, nor where a word of its own follows the name; function critic 16)
+        val itself = gameWords(title)
+        val others = family(game).filter { itself.holds(it) < 0 }
+        if (others.isNotEmpty()) {
+            val text = said + listOf("|") + rest
+            if (others.any { o -> text.holds(o) >= 0 }) return null
+            for (piece in hit.title.split(PARTS)) {
+                val w = gameTitleWords(piece, game)
+                if (SAME.any { w.holds(it) >= 0 }) continue
+                val next = w.holds(game).takeIf { it >= 0 }?.let { w.getOrNull(it + game.size) } ?: continue
+                if (next !in HARMLESS && next !in tracks.flatten() && next.toIntOrNull() == null && MAKERS.none { m -> next in m } && next !in who) return null
+            }
+        }
         var p = 0f
         // What says it is the theme: its own name first, else the plain words for one
         val ti = tracks.indexOfFirst { t -> left.holds(t) >= 0 || (t == game && (left - HARMLESS).isEmpty()) }
@@ -585,9 +639,11 @@ internal object GameThemeMatch {
         if (" switch 2 " in flat && "switch" !in game) p -= 1f
         if ("remastered" in said && "remastered" !in game) p -= 0.5f
         if (LATER_PART.containsMatchIn(hit.title)) p -= 0.6f
+        // (made longer by whoever put it up)
+        if ("extended" in said && !real) p -= 0.4f
         if (hit.ms in 40_000L..6 * 60_000L) p += 0.4f else if (hit.ms > 8 * 60_000L) p -= 0.6f
         // Words that are neither the game's, the theme's nor any upload's: another piece, or another game
-        val own = (tracks.getOrNull(ti).orEmpty() + game).toSet()
+        val own = (tracks.getOrNull(ti).orEmpty() + game + longer).toSet()
         val strange = left.filter { it !in HARMLESS && it !in own && !it.all { c -> c.isDigit() } }.distinct()
         p -= 0.55f * strange.size
         if (loose) p -= 0.8f

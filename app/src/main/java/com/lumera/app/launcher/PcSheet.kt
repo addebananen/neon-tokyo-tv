@@ -123,25 +123,31 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 BasicText(
                     // (two balanced lines, no word left alone on the second; games critic 4)
-                    "Your PC runs the game and the TV shows it.\nWith a cable at both ends and the TV in game mode, about 40 to 60 ms from button to screen at 4K.",
+                    "Your PC runs the game and the TV shows it.\nWith a cable to both and the TV in game mode, about 40 to 60 ms from button to screen.",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     Column(Modifier.width(400.dp)) {
-                        BasicText("SET UP ONCE", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        // (one paired already: what is done isn't told again, only what is left to know)
+                        val ready = finder.found.firstOrNull { it.name in known }?.name
+                        BasicText(if (ready == null) "SET UP ONCE" else "SET UP WITH ${ready.uppercase()}", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(10.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (ready != null) BasicText(
+                            "Another PC: install Apollo on it, choose it here, and type the PIN from the TV at localhost:47990/pin in its browser.\n\n" +
+                                "Playnite with its Apollo add-on on the PC brings every Steam game here by itself.",
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, lineHeight = 20.sp, color = Color.White.copy(alpha = 0.86f))
+                        ) else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             // (Apollo's own screen for the stream, so the PC draws at the TV's 4K 60 and
                             // HDR, not its monitor's; function critic 7)
-                            Step(1, "On the PC, install Apollo (free) with its controller driver, and turn on its virtual display")
+                            Step(1, "On the PC, install Apollo (free). Say yes to its controller driver and its virtual display")
                             // (its page, by its address: Moonlight shows a PIN and says no more, and nobody
                             // finds the page, or gets past the browser's warning, alone; function critic 14)
-                            Step(2, "Open https://localhost:47990/pin on the PC. The first time, go past the browser's warning and pick a name and password")
-                            Step(3, "Choose the PC here, and type the PIN the TV shows on that page")
+                            Step(2, "Open localhost:47990/pin in the PC's browser, past its warning, and pick a name and password")
+                            Step(3, "Choose the PC here. Type the PIN from the TV on that page")
                             // (Apollo lists only what it is given: Playnite with ApolloSync gives it every
                             // Steam game on its own; function critic 7)
-                            Step(4, "For every Steam game on the TV by itself, add Playnite and its ApolloSync on the PC")
+                            Step(4, "Every Steam game here by itself: add Playnite on the PC, with its Apollo add-on")
                         }
                         Spacer(Modifier.height(18.dp))
                         BasicText(if (reach) "SET UP BY THE BOX" else "SET THIS IN MOONLIGHT", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
@@ -150,7 +156,7 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         // (a plain line: as chips they read as five buttons nothing could reach; visual critic 9)
                         if (reach) {
                             BasicText(
-                                com.lumera.app.os.MoonlightTune.words(tune),
+                                com.lumera.app.os.MoonlightTune.tags(tune).filter { "HEVC" !in it && "Mbps" !in it }.joinToString("  \u00B7  "),
                                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.92f)),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )

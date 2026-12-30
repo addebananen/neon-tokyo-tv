@@ -250,13 +250,13 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                     val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
                     val night = Color(0xFF050A1A)
                     drawRect(
-                        Brush.radialGradient(
-                            // (at least 70 % to the corners: whole-OS round 58 read the sticks'
-                            // lines over Home's titles where its blur hadn't come yet)
-                            0f to night.copy(alpha = (0.84f + more).coerceAtMost(0.95f)),
-                            0.6f to night.copy(alpha = (0.78f + more).coerceAtMost(0.95f)),
-                            1f to night.copy(alpha = (0.72f + more).coerceAtMost(0.95f)),
-                            center = center, radius = size.maxDimension * 0.6f
+                        // (the sheet of Pair a controller, side to side, and dense enough by itself: a
+                        // box still busy blurring Home showed its titles through the sticks' lines;
+                        // whole-OS rounds 58 and 61)
+                        Brush.horizontalGradient(
+                            0f to night.copy(alpha = (0.9f + more).coerceAtMost(0.98f)),
+                            0.5f to night.copy(alpha = (0.94f + more).coerceAtMost(0.98f)),
+                            1f to night.copy(alpha = (0.88f + more).coerceAtMost(0.98f))
                         )
                     )
                 }
@@ -442,9 +442,6 @@ private fun DrawScope.drawPad(
     val gripR = Path().apply { addRoundRect(RoundRect(r(458f, 112f, 642f, 376f), CornerRadius(92f * u, 112f * u))) }
     val both = Path().apply { op(body, gripL, PathOperation.Union) }
     val shape = Path().apply { op(both, gripR, PathOperation.Union) }
-    drawPath(shape, Brush.verticalGradient(listOf(Color(0xFF1A2648), Color(0xFF0B1228)), startY = 50f * u, endY = 380f * u))
-    drawPath(shape, Color.White.copy(alpha = 0.2f), style = Stroke(1.5f * u))
-
     // The lit look of a part: down = lit with a glow, tested once = a faint lit edge
     // (games critic round 2: a button tested once looked as one never pressed: now it keeps a
     // cyan wash and a clear cyan edge, so the count under the drawing can be read off it)
@@ -464,37 +461,52 @@ private fun DrawScope.drawPad(
         clipRect(left = edge, right = rect.right + 1f) { label(name, rect.center, 16f, Color.White.copy(alpha = 0.9f)) }
         if (v > 0.01f) clipRect(left = rect.left, right = edge) { label(name, rect.center, 16f, if (v > 0.45f) OnLit else Color.White) }
     }
-    trigger(KeyEvent.KEYCODE_BUTTON_L2, a.l2, r(160f, 0f, 252f, 22f), if (nintendo) "ZL" else if (ps) "L2" else "LT")
-    trigger(KeyEvent.KEYCODE_BUTTON_R2, a.r2, r(468f, 0f, 560f, 22f), if (nintendo) "ZR" else if (ps) "R2" else "RT")
+    trigger(KeyEvent.KEYCODE_BUTTON_L2, a.l2, r(160f, 4f, 252f, 26f), if (nintendo) "ZL" else if (ps) "L2" else "LT")
+    trigger(KeyEvent.KEYCODE_BUTTON_R2, a.r2, r(468f, 4f, 560f, 26f), if (nintendo) "ZR" else if (ps) "R2" else "RT")
     // Shoulders
     fun shoulder(code: Int, rect: Rect, name: String) {
         val cr = CornerRadius(8f * u)
         if (isDown(code)) drawRoundRect(Lit.copy(alpha = 0.3f), Offset(rect.left - 4f * u, rect.top - 4f * u), Size(rect.width + 8f * u, rect.height + 8f * u), CornerRadius(12f * u))
         drawRoundRect(fillOf(code), rect.topLeft, rect.size, cr)
         drawRoundRect(edgeOf(code), rect.topLeft, rect.size, cr, style = Stroke(1.2f * u))
-        label(name, rect.center, 14f, if (isDown(code)) OnLit else Color.White.copy(alpha = 0.88f))
+        label(name, Offset(rect.center.x, rect.top + 10.5f * u), 14f, if (isDown(code)) OnLit else Color.White.copy(alpha = 0.88f))
     }
-    shoulder(KeyEvent.KEYCODE_BUTTON_L1, r(150f, 27f, 262f, 47f), if (nintendo) "L" else if (ps) "L1" else "LB")
-    shoulder(KeyEvent.KEYCODE_BUTTON_R1, r(458f, 27f, 570f, 47f), if (nintendo) "R" else if (ps) "R1" else "RB")
+    shoulder(KeyEvent.KEYCODE_BUTTON_L1, r(150f, 32f, 262f, 90f), if (nintendo) "L" else if (ps) "L1" else "LB")
+    shoulder(KeyEvent.KEYCODE_BUTTON_R1, r(458f, 32f, 570f, 90f), if (nintendo) "R" else if (ps) "R1" else "RB")
+    // (the body over their lower half: they come out from behind it, as on the pad itself; they
+    // hung loose above it, visual critic 12)
+    drawPath(shape, Brush.verticalGradient(listOf(Color(0xFF1A2648), Color(0xFF0B1228)), startY = 50f * u, endY = 380f * u))
+    drawPath(shape, Color.White.copy(alpha = 0.2f), style = Stroke(1.5f * u))
 
-    // The D-pad: four arms, lit by keys or the hat
+    // The D-pad: one cross, its four arms lit by keys or the hat (four boxes with a line round each
+    // crossed one another in the middle; visual critic 12)
     val dc = p(205f, 160f)
+    val cross = Path().apply {
+        val across = Path().apply { addRoundRect(RoundRect(Rect(dc.x - 40f * u, dc.y - 13f * u, dc.x + 40f * u, dc.y + 13f * u), CornerRadius(6f * u))) }
+        val tall = Path().apply { addRoundRect(RoundRect(Rect(dc.x - 13f * u, dc.y - 40f * u, dc.x + 13f * u, dc.y + 40f * u), CornerRadius(6f * u))) }
+        op(across, tall, PathOperation.Union)
+    }
+    drawPath(cross, Idle)
     fun arm(code: Int, hat: Boolean, dx: Float, dy: Float) {
         val lit = isDown(code) || hat
         val w = 26f * u
-        val len = 34f * u
-        val cx = dc.x + dx * (len / 2f + 6f * u)
-        val cy = dc.y + dy * (len / 2f + 6f * u)
+        val len = 27f * u
+        val cx = dc.x + dx * (len / 2f + 13f * u)
+        val cy = dc.y + dy * (len / 2f + 13f * u)
         val sz = if (dx != 0f) Size(len, w) else Size(w, len)
         val tl = Offset(cx - sz.width / 2f, cy - sz.height / 2f)
         if (lit) drawRoundRect(Lit.copy(alpha = 0.28f), Offset(tl.x - 5f * u, tl.y - 5f * u), Size(sz.width + 10f * u, sz.height + 10f * u), CornerRadius(10f * u))
-        drawRoundRect(if (lit) Lit else if (isSeen(code)) SeenFill else Idle, tl, sz, CornerRadius(6f * u))
-        drawRoundRect(if (lit) LitCore else if (isSeen(code)) Lit.copy(alpha = 0.9f) else Edge, tl, sz, CornerRadius(6f * u), style = Stroke(1.2f * u))
+        if (lit || isSeen(code)) drawRoundRect(if (lit) Lit else SeenFill, tl, sz, CornerRadius(5f * u))
     }
     arm(KeyEvent.KEYCODE_DPAD_UP, a.hy < -0.5f, 0f, -1f)
     arm(KeyEvent.KEYCODE_DPAD_DOWN, a.hy > 0.5f, 0f, 1f)
     arm(KeyEvent.KEYCODE_DPAD_LEFT, a.hx < -0.5f, -1f, 0f)
     arm(KeyEvent.KEYCODE_DPAD_RIGHT, a.hx > 0.5f, 1f, 0f)
+    drawPath(
+        cross,
+        if (listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT).any { isSeen(it) }) Lit.copy(alpha = 0.9f) else Edge,
+        style = Stroke(1.2f * u)
+    )
 
     // The face buttons, where they sit (south, east, west, north), with each kind's own marks
     val fc = p(515f, 160f)
