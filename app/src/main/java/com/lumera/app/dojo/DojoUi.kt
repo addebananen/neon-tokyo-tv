@@ -88,7 +88,10 @@ internal fun Say(
     // (dark words, on a white plate in focus, carry no shadow: it would smear them)
     val dark = glow == null && (color.red + color.green + color.blue) / 3f < 0.45f && color.alpha > 0.5f
     BasicText(
-        text, modifier, maxLines = lines, overflow = TextOverflow.Ellipsis,
+        text, modifier, maxLines = lines,
+        // (the italic display words lean and glow past their own measure: clipped to it, a big C
+        // ended in a straight cut, round 16)
+        overflow = if (font === Display) TextOverflow.Visible else TextOverflow.Ellipsis,
         style = TextStyle(
             color = color, fontSize = size, fontFamily = font, textAlign = align, letterSpacing = spacing,
             lineHeight = if (lines > 1) size * 1.3f else TextUnit.Unspecified,
@@ -107,9 +110,13 @@ internal fun Say(
  * At 4K every full-screen redraw costs the GPU a lot, so the sky (the gradient and its lights)
  * redraws only when its lights have moved a step of about two pixels, some ten times a second,
  * and the running floor is its own layer over the bottom third. Reduce motion stills both.
+ *
+ * In a lesson the floor is the player's own way: [walk] is how many lines they have come, a step
+ * for each beat of a groove (its [bars]' first beats brighter) or each right note, and [heat]
+ * (0..1, the run of right notes) turns it from the skill's colour to gold.
  */
 @Composable
-internal fun DojoBackdrop(accent: Color, modifier: Modifier = Modifier) {
+internal fun DojoBackdrop(accent: Color, modifier: Modifier = Modifier, walk: (() -> Float)? = null, bars: Boolean = false, heat: () -> Float = { 0f }) {
     val still = OsAccess.still
     val t = rememberInfiniteTransition(label = "DojoSky")
     val drift = t.animateFloat(0f, 1f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse), label = "DojoDrift")
@@ -136,16 +143,26 @@ internal fun DojoBackdrop(accent: Color, modifier: Modifier = Modifier) {
         Spacer(Modifier.fillMaxWidth().fillMaxHeight(0.3f).align(Alignment.BottomCenter).drawBehind {
             val w = size.width
             val h = size.height
-            val floorColor = accent.copy(alpha = 0.16f)
+            val gold = heat().coerceIn(0f, 1f)
+            val lit = lerp(accent, Gold, gold)
+            val floorColor = lit.copy(alpha = 0.16f + 0.16f * gold)
             val stroke = 1.2f * density
             for (i in -10..10) {
                 drawLine(floorColor, Offset(w / 2f + i * w * 0.02f, 0f), Offset(w / 2f + i * w * 0.16f, h), strokeWidth = stroke)
             }
-            val r = if (still) 0.5f else run.value
+            val way = walk?.invoke()?.coerceAtLeast(0f)
+            // (a step at a time, with Reduce motion too: the line is where they are, it just doesn't glide)
+            val r = if (way != null) (if (still) 0f else way - way.toInt()) else if (still) 0.5f else run.value
             for (k in 0 until 9) {
                 val p = (k + r) / 9f
-                drawLine(floorColor.copy(alpha = 0.16f * p), Offset(0f, h * p * p), Offset(w, h * p * p), strokeWidth = stroke)
+                val first = bars && way != null && Math.floorMod(way.toInt() - k, 4) == 0
+                drawLine(
+                    floorColor.copy(alpha = floorColor.alpha * p * if (first) 3f else if (way != null) 1.5f else 1f),
+                    Offset(0f, h * p * p), Offset(w, h * p * p), strokeWidth = stroke * if (first) 1.8f else 1f
+                )
             }
+            // (it dips into the dark under the line of words at the foot: a gold line ran through them, round 17)
+            drawRect(Brush.verticalGradient(0.56f to Color.Transparent, 0.68f to Night.copy(alpha = 0.8f), 0.84f to Night.copy(alpha = 0.8f), 0.97f to Color.Transparent))
         })
     }
 }

@@ -216,7 +216,13 @@ internal object Jam {
     private fun prefs() = app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** A card's stream is being opened (on the engine's thread); each open has its token. */
-    private var starting = false
+    private var starting by mutableStateOf(false)
+    /**
+     * Play was pressed (or the card plugged in) and its sound is on the way, up to a second: every
+     * surface shows it as playing from the press ("Starting · Warm", Stop on the button), and
+     * goes back, saying why, if it can't.
+     */
+    val waking: Boolean get() = starting && !live
     /** The opening is on the engine's thread now ([starting] is also the wait for the service). */
     private var opening = false
     private var startToken = 0
@@ -249,14 +255,26 @@ internal object Jam {
         route = r
         if (r.input == null) {
             problem = JamProblem.NoCard
+            JamWidgets.publish()
             return
         }
+        // (the last try's trouble is over: this one shows from the press)
+        problem = null
         Log.i(TAG, "start ($why): ${r.inName} -> ${r.outName}")
         // (never into a click left on by whoever played before)
         set(JamP.METRO_ON, 0f)
         // (until the service has opened it: a second start, a second plug event, waits)
         starting = true
+        JamWidgets.publish()
         JamService.start(c)
+    }
+
+    /** For the CI's pictures: a card on its way that never comes (Stop takes it back). */
+    internal fun wakeForPictures() {
+        if (live) return
+        problem = null
+        starting = true
+        JamWidgets.publish()
     }
 
     /**

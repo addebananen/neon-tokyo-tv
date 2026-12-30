@@ -39,6 +39,10 @@ internal abstract class Lesson(val skill: Skill, val index: Int, val demo: Boole
         protected set
 
     abstract val accuracy: Float
+    /** One note of the run, in order, for the result's strip: how it went, where it lay in time, its name. */
+    class Mark(val judge: Judge, val errMs: Float?, val name: String?)
+    /** The run note by note, oldest first. */
+    open val marks: List<Mark> get() = emptyList()
     /** What the run says to practise (the notes missed most, the bar furthest off the beat), or null. */
     open val practise: String? get() = null
     abstract fun start()
@@ -124,6 +128,30 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     var phaseAt = 0L
         private set
     private var missedThis = false
+    /** This very note was missed once already (its mark on the result's strip). */
+    private var slipped = false
+    private val log = ArrayList<Mark>()
+
+    /** The string just plucked, as the neck swings it: which, from which fret, how loud (dB), right or not. */
+    class Swing(val string: Int, val fret: Int, val at: Long, val db: Float, val right: Boolean)
+    var swing by mutableStateOf<Swing?>(null)
+        private set
+
+    /** Where on the neck that note was: the place asked for if it is that note, else the lowest one in play. */
+    private fun swung(n: Heard, right: Boolean) {
+        val qq = question ?: return
+        val asked = target?.spot?.takeIf { it.midi == n.midi }
+        val at = asked?.let { it.s to it.f } ?: (0 until 4)
+            .filter { qq.strings.size != 1 || it == qq.strings[0] }
+            .map { it to n.midi - Theory.STRING_MIDI[it] }.filter { it.second in 0..Theory.FRETS }
+            .minByOrNull { it.second } ?: return
+        swing = Swing(at.first, at.second, SystemClock.uptimeMillis(), n.db, right)
+        // (the neck learnt: what the player finds, and how fast, place by place)
+        if (asked != null || qq.strings.size == 1) if (!demo || DojoProgress.demoSaves) {
+            if (right) DojoProgress.foundOnNeck(at.first, at.second, SystemClock.uptimeMillis() - askedAt < 2_000)
+        }
+    }
+    override val marks: List<Mark> get() = log
     private var demoQueued = -1
     val game = level.game
     val bpm = 92f
@@ -202,7 +230,15 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     override fun start() {
         phase = Phase.Ready
         phaseAt = SystemClock.uptimeMillis()
+        early = false
     }
+
+    /** OK or a pluck on the opening page: it starts at once, not when its own moment is over. */
+    private var early = false
+    /** Where in the engine's time the first question was asked: the pluck that started it is no answer. */
+    private var from = 0L
+    /** How far the opening page's moment has come, 0..1. */
+    fun readyAt(): Float = ((SystemClock.uptimeMillis() - phaseAt) / READY_MS.toFloat()).coerceIn(0f, 1f)
 
     private fun ask() {
         val qq = question ?: return finish()
@@ -210,6 +246,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         played.clear()
         wrong = null
         missedThis = false
+        slipped = false
         if (qq.play.isNotEmpty()) {
             phase = Phase.Listen
             phaseAt = SystemClock.uptimeMillis()
@@ -231,12 +268,16 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         when (phase) {
             // (a question that is played waits for its sounds, decoded anew once the Dojo has
             // been left a while: the first of them was silence, the speed critic, round 24)
-            Phase.Ready -> if (now - phaseAt > 1_600 && (DojoSound.loaded || now - phaseAt > 5_000)) ask()
+            Phase.Ready -> {
+                val waited = now - phaseAt
+                if (!demo && waited > 250 && onsets.isNotEmpty()) early = true
+                if ((waited > READY_MS || early) && (DojoSound.loaded || waited > 5_000)) { from = Jam.frame(); ask() }
+            }
             Phase.Between -> if (now - phaseAt > 750) { q++; if (q >= questions.size) finish() else ask() }
             Phase.Listen -> {}
             Phase.Play -> {
                 if (demo) autoplay()
-                for (n in notes) heard(n)
+                for (n in notes) if (n.frame >= from) heard(n)
                 val qq = question
                 if (phase == Phase.Play && qq != null && qq.seconds > 0f) {
                     clock = 1f - (now - askedAt) / (qq.seconds * 1000f)
@@ -244,6 +285,7 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
                         // out of time: a miss, and on to the next
                         misses++
                         missedNow()
+                        log += Mark(Judge.Miss, null, target?.name)
                         judged(Judge.Miss)
                         phase = Phase.Between
                         phaseAt = now
@@ -256,10 +298,14 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     private fun heard(n: Heard) {
         val tg = target ?: return
         if (Theory.pc(n.midi) == tg.pc) {
+            swung(n, true)
             played += n.midi
             hits++
             val fast = SystemClock.uptimeMillis() - askedAt < 3_000
-            judged(if (!missedThis && fast) Judge.Perfect else Judge.Nice)
+            val how = if (!missedThis && fast) Judge.Perfect else Judge.Nice
+            log += Mark(if (slipped) Judge.Wrong else how, null, tg.name)
+            slipped = false
+            judged(how)
             wrong = null
             askedAt = SystemClock.uptimeMillis()
             if (t + 1 >= (question?.targets?.size ?: 0)) {
@@ -269,9 +315,12 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
         } else {
             // (the note just asked for before this one, still ringing or played again: not wrong)
             if (t > 0 && Theory.pc(n.midi) == question?.targets?.getOrNull(t - 1)?.pc) return
+            swung(n, false)
+            tg.spot?.takeIf { question?.strings?.size == 1 && (!demo || DojoProgress.demoSaves) }?.let { DojoProgress.missedOnNeck(it.s, it.f) }
             misses++
             missedNow()
             missedThis = true
+            slipped = true
             wrong = n
             wrongAt = SystemClock.uptimeMillis()
             judged(Judge.Wrong)
@@ -292,6 +341,10 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     }
 
     override fun key(code: Int): Boolean {
+        if (phase == Phase.Ready && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            early = true
+            return true
+        }
         // Up (or play/pause) plays the question again
         if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY) {
             val qq = question ?: return false
@@ -304,6 +357,10 @@ internal class NoteLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(skil
     }
 
     override fun stop() { super.stop(); DojoSound.stop(); if (demo) Jam.testClear() }
+
+    private companion object {
+        const val READY_MS = 1_600L
+    }
 }
 
 /**
@@ -354,7 +411,8 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
     init {
         when (val g = level.game) {
             is Game.Groove -> {
-                bpm = g.bpm; bars = g.bars; chart = null
+                // (slow for the CI's picture of the count-in: at 90 it was over before the emulator showed it)
+                bpm = if (com.lumera.app.jam.JamWidgets.ciHoldMs > 0L) 40f else g.bpm; bars = g.bars; chart = null
                 val pat = Theory.RHYTHMS.getValue(g.pattern)
                 for (b in 0 until bars) for (h in pat) hits += Hit(4f + b * 4 + h, null, null, null)
             }
@@ -375,6 +433,8 @@ internal class GrooveLesson(skill: Skill, index: Int, demo: Boolean) : Lesson(sk
     }
 
     val lastBeat: Float get() = 4f + bars * 4
+
+    override val marks: List<Mark> get() = hits.map { h -> Mark(h.judge ?: Judge.Miss, if (h.onset >= 0) h.errMs else null, null) }
 
     override val practise: String?
         get() {

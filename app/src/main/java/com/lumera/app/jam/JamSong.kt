@@ -56,6 +56,11 @@ internal object JamSong {
     /** The chords before this one, oldest first (at most three). */
     var recent by mutableStateOf<List<String>>(emptyList())
         private set
+    /** The chord to come, while the song goes round in the same two to four (else null: never a guess from nothing). */
+    var next by mutableStateOf<SongChord?>(null)
+        private set
+    /** Every change heard, oldest first (the last sixteen), for [next]. */
+    private val heard = ArrayDeque<SongChord>()
     /** When the chord last changed (the views animate from it). */
     var changedAt by mutableLongStateOf(0L)
         private set
@@ -123,8 +128,58 @@ internal object JamSong {
         if (!keepKey) key = null
         held = null
         recent = emptyList()
+        next = null
+        heard.clear()
+        loop = null
         if (had) JamWidgets.publish()
         JamSongHud.update()
+    }
+
+    /**
+     * One more chord heard. The one to come is known once the last changes have gone round the same
+     * two to four chords twice over; the first change that breaks the round takes it away.
+     */
+    private fun heard(c: SongChord) {
+        val l = heard.lastOrNull()
+        if (l == null || l.root != c.root || l.q != c.q) {
+            heard.addLast(c)
+            while (heard.size > 16) heard.removeFirst()
+        }
+        val was = next
+        val sure = nextOf(heard)
+        val round = loop
+        if (sure != null) {
+            // (the round, from the chord to come to the one now)
+            val n = (2..4).first { k -> heard[heard.size - k].let { it.root == sure.root && it.q == sure.q } }
+            loop = heard.takeLast(n)
+            astray = 0
+            next = sure
+        } else if (round != null) {
+            // one missed or misheard in a round it knows: its place is found again, so the line
+            // doesn't come and go; three astray, or a chord from outside twice, and it is another part
+            val at = round.indices.filter { round[it].root == c.root && round[it].q == c.q }
+            if (was != null && was.root == c.root && was.q == c.q) astray = (astray - 1).coerceAtLeast(0) else astray++
+            if (astray > 3) { loop = null; next = null }
+            else if (at.size == 1) next = round[(at[0] + 1) % round.size]
+            else next = null
+        } else next = null
+    }
+
+    /** The two to four chords the song goes round in, once known. */
+    private var loop: List<SongChord>? = null
+    /** Changes since that did not follow the round. */
+    private var astray = 0
+
+    internal fun nextOf(h: List<SongChord>): SongChord? {
+        fun same(a: SongChord, b: SongChord) = a.root == b.root && a.q == b.q
+        for (n in 2..4) {
+            // (two chords over and over: three rounds of them, a passing pair is no loop yet)
+            val need = if (n == 2) 6 else 2 * n
+            if (h.size < need) continue
+            val last = h.size - 1
+            if ((0 until need - n).all { same(h[last - it], h[last - it - n]) }) return h[h.size - n]
+        }
+        return null
     }
 
     private val lookOut = FloatArray(14)
@@ -156,7 +211,10 @@ internal object JamSong {
         if (before != recent) { recent = before; JamWidgets.publish() }
         if (c != chord) {
             chord = c
-            if (c != null) held = c
+            if (c != null) {
+                held = c
+                heard(c)
+            }
             changedAt = android.os.SystemClock.uptimeMillis()
             JamWidgets.publish()
             val said = c?.name ?: "none"

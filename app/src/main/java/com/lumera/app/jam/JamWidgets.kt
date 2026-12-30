@@ -77,7 +77,7 @@ internal object JamWidgets {
         CcExtra.open = { JamPanel.open(it) }
         CcExtra.title = if (Jam.guitar) "Guitar" else "Bass"
         CcExtra.status = statusLine()
-        CcExtra.live = Jam.live
+        CcExtra.live = Jam.live || Jam.waking
         CcExtra.shown = show
         if (show) TodayExtra.put(TodayExtra.Card("mode", CcExtra.title, content = todayCard)) else TodayExtra.remove("mode")
         JamSong.update()
@@ -91,6 +91,7 @@ internal object JamWidgets {
         // (the song's chord has its own place at the tile's right end)
         Jam.live && Jam.problem == JamProblem.Feedback -> "Feedback caught"
         Jam.live -> liveWords()
+        Jam.waking -> "Starting · ${Jam.current?.name ?: ""}"
         Jam.problem != null -> Jam.problem!!.title
         Jam.cardIn -> "Ready · OK to play"
         else -> "Plug in a sound card"
@@ -189,6 +190,7 @@ private fun TodayCard(modifier: Modifier) {
             }
             Box(
                 Modifier.size(58.dp).drawBehind {
+                    val accent = if (Jam.problem == JamProblem.Feedback) WarnAmber else accent
                     drawCircle(accent.copy(alpha = 0.16f))
                     // (the level as an arc round the mark, clockwise over a faint track: a closed
                     // ring that only thickened did not read as a level, round 12)
@@ -239,9 +241,9 @@ private fun TodayCard(modifier: Modifier) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 CardWords(if (Jam.guitar) "Guitar" else "Bass", 13.sp, bold = true)
                 run {
-                    CardWords(Jam.problem?.title ?: "Sound card ready", 11.sp, alpha = 0.75f)
+                    CardWords(Jam.problem?.title ?: if (Jam.waking) Jam.current?.name ?: "" else "Sound card ready", 11.sp, alpha = 0.75f)
                     Spacer(Modifier.height(3.dp))
-                    CardWords("OK to play", 10.sp, color = accent, alpha = 0.95f)
+                    CardWords(if (Jam.waking) "Starting" else "OK to play", 10.sp, color = accent, alpha = 0.95f)
                 }
             }
         }

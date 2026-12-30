@@ -147,6 +147,9 @@ internal class DojoSync(val demo: Boolean) {
         }
     }
 
+    /** Measured, and steady enough to keep: finishing is the way on, measuring again the second choice. */
+    val sure: Boolean get() = doneAt > 0L && resultMs != null && spreadMs <= 15
+
     fun stop() {
         stopped = true
         DojoClick.stop()
@@ -185,7 +188,8 @@ internal fun SyncScreen(t: DojoSync) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Say("PLAY IN SYNC", 11.sp, color = accent, font = Heavy, spacing = 2.sp)
-                    Say("Pluck the open E on every click", 22.sp, font = Heavy)
+                    // (the heading follows: it still asked for plucks over the finished figure, round 16)
+                    Say(if (t.doneAt == 0L) "Pluck the open E on every click" else if (t.resultMs != null) "Delay measured" else "Not measured", 22.sp, font = Heavy)
                 }
                 if (t.demo) Box(Modifier.drawBehind { drawRoundRect(Amber.copy(alpha = 0.18f), cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 12.dp, vertical = 5.dp)) {
                     Say("DEMO · it plays itself", 11.sp, color = Amber, font = Heavy)
@@ -262,14 +266,24 @@ internal fun SyncScreen(t: DojoSync) {
             Spacer(Modifier.weight(1f))
             // (measured: what the keys do now, as keys, as the tuner's finish says it; a grey hint
             // line was no action, round 12)
-            if (t.doneAt > 0L && !t.leaking) Row(verticalAlignment = Alignment.CenterVertically) {
+            // (steady: OK finishes, Left measures again; only an uneven run offers another go first, round 16)
+            if (t.doneAt > 0L && !t.leaking && t.sure) Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.drawBehind { drawRoundRect(Color.White, cornerRadius = CornerRadius(6.dp.toPx())) }.padding(horizontal = 8.dp, vertical = 3.dp)) { Say("OK", 12.sp, color = Ink, font = Heavy) }
+                Spacer(Modifier.width(10.dp))
+                Say(if (t.demo) "Done" else "Keep ${DojoSync.msText(t.resultMs ?: 0)} for ${t.label}", 15.sp, font = Heavy)
+                Spacer(Modifier.width(28.dp))
+                Box(Modifier.drawBehind { drawRoundRect(Color.White.copy(alpha = 0.18f), cornerRadius = CornerRadius(6.dp.toPx())) }.padding(horizontal = 8.dp, vertical = 3.dp)) { Say("Left", 12.sp, font = Heavy) }
+                Spacer(Modifier.width(10.dp))
+                Say("Measure again", 15.sp, color = Soft, font = Heavy)
+            }
+            else if (t.doneAt > 0L && !t.leaking) Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.drawBehind { drawRoundRect(Color.White, cornerRadius = CornerRadius(6.dp.toPx())) }.padding(horizontal = 8.dp, vertical = 3.dp)) { Say("OK", 12.sp, color = Ink, font = Heavy) }
                 Spacer(Modifier.width(10.dp))
                 Say("Measure again", 15.sp, font = Heavy)
                 Spacer(Modifier.width(28.dp))
                 Box(Modifier.drawBehind { drawRoundRect(Color.White.copy(alpha = 0.18f), cornerRadius = CornerRadius(6.dp.toPx())) }.padding(horizontal = 8.dp, vertical = 3.dp)) { Say("Back", 12.sp, font = Heavy) }
                 Spacer(Modifier.width(10.dp))
-                Say(if (t.demo) "Done" else "Done · keep ${t.label}’s ${DojoSync.msText(t.resultMs ?: 0)}", 15.sp, color = Soft, font = Heavy)
+                Say(if (t.demo || t.resultMs == null) "Done" else "Done · keep ${t.label}’s ${DojoSync.msText(t.resultMs ?: 0)}", 15.sp, color = Soft, font = Heavy)
             }
             else Say(
                 when {
@@ -303,7 +317,7 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
             Say("Pluck right on each click · OK to try again", 15.sp, color = Soft)
         } else {
             // (said as a result, over the figure: the finish read as the measuring itself, round 14)
-            Say(if (t.demo) "MEASURED · DEMO" else "MEASURED", 12.sp, color = Mint, font = Heavy, spacing = 2.sp)
+            Say("MEASURED", 12.sp, color = Mint, font = Heavy, spacing = 2.sp)
             Say(DojoSync.msText(ms), 64.sp, font = Display, glow = accent)
             Say(
                 when {
@@ -338,11 +352,13 @@ private fun Spread(t: DojoSync, accent: Color, modifier: Modifier) {
     Box(modifier.drawBehind {
         val mid = size.width / 2f
         val y = size.height / 2f
-        val span = 250f // ms either side
+        // (ms either side: closer in while all of them fit, the dots merged on the wide scale, round 17)
+        val span = if (t.errs.all { it == null || kotlin.math.abs(it) < 138f }) 150f else 250f
         fun x(ms: Float) = mid + (ms / span).coerceIn(-1f, 1f) * (size.width / 2f - 8.dp.toPx())
         drawRoundRect(Color.White.copy(alpha = 0.05f), cornerRadius = CornerRadius(size.height / 2))
         // 50 ms marks, the click itself in the middle
         for (m in -200..200 step 50) {
+            if (kotlin.math.abs(m) >= span) continue
             val big = m == 0
             drawLine(
                 if (big) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f),
@@ -362,7 +378,7 @@ private fun Spread(t: DojoSync, accent: Color, modifier: Modifier) {
             drawCircle(accent.copy(alpha = 0.3f), 9.dp.toPx(), Offset(x(e), y + dy))
             drawCircle(accent, 5.dp.toPx(), Offset(x(e), y + dy))
         }
-        for ((m, l) in marks) drawText(l, topLeft = Offset(x(m.toFloat()) - l.size.width / 2f, size.height + 6.dp.toPx()))
+        for ((m, l) in marks) if (kotlin.math.abs(m) < span) drawText(l, topLeft = Offset(x(m.toFloat()) - l.size.width / 2f, size.height + 6.dp.toPx()))
     }) {
         Say("early", 12.sp, color = Faint, modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp))
         Say("late", 12.sp, color = Faint, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp))

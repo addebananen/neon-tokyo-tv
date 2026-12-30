@@ -167,6 +167,15 @@ internal object DojoProgress {
 
     const val DAILY_GOAL = 3
 
+    /** The first look at the file waits for the disk: from a worker, before [init] on the main thread. */
+    fun warm(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains("xp")
+    }
+
+    /** Read at least once ([init]). */
+    var ready by mutableStateOf(false)
+        private set
+
     fun init(context: Context) {
         val c = context.applicationContext
         app = c
@@ -179,6 +188,7 @@ internal object DojoProgress {
         // (a day missed ends the streak)
         if (last != null && last != day && last != LocalDate.now().minusDays(1).toString()) streak = 0
         lastBelt = beltIndex(xp)
+        ready = true
         version++
     }
 
@@ -209,6 +219,30 @@ internal object DojoProgress {
         val last = prefs()?.getString("last", null)?.let { id -> DojoData.SKILLS.firstOrNull { it.id == id } }
         val s = last?.takeIf { playable(it) } ?: DojoData.SKILLS.firstOrNull { playable(it) } ?: return null
         return s to next(s)
+    }
+
+    // the neck, place by place ("n_string_fret": found, quickly, missed)
+    private fun place(s: Int, f: Int): List<Int> = prefs()?.getString("n_${s}_$f", null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 3 } ?: listOf(0, 0, 0)
+    private fun keep(s: Int, f: Int, v: List<Int>) { prefs()?.edit()?.putString("n_${s}_$f", v.joinToString(","))?.apply() }
+    fun foundOnNeck(s: Int, f: Int, fast: Boolean) { val p = place(s, f); keep(s, f, listOf(p[0] + 1, p[1] + if (fast) 1 else 0, p[2])) }
+    fun missedOnNeck(s: Int, f: Int) { val p = place(s, f); keep(s, f, listOf(p[0], p[1], p[2] + 1)) }
+
+    /** How well a place on the neck is known: 0 never found, 1 found, 2 found three times over its misses, 3 quickly too. */
+    fun knows(s: Int, f: Int): Int {
+        version
+        val (found, fast, missed) = place(s, f)
+        return when {
+            found == 0 -> 0
+            found - missed < 3 -> 1
+            fast < 3 -> 2
+            else -> 3
+        }
+    }
+
+    /** The place among [spots] missed most against its finds, or null when none has been missed more than found. */
+    fun weakest(spots: List<Pair<Int, Int>>): Pair<Int, Int>? {
+        version
+        return spots.map { it to place(it.first, it.second).let { p -> p[2] * 2 - p[0] } }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
     }
 
     /** The delay measured for an output (OutKind's name), ms; null before it was. */
@@ -263,6 +297,13 @@ internal object DojoProgress {
             when {
                 k == "fresh" -> sp.edit().clear().commit()
                 k == "saves" -> demoSaves = true
+                // (a neck in use, for the pictures: the low strings known, the fifth fret quick, one place weak)
+                k == "neck" -> {
+                    val ed = sp.edit()
+                    for (st in 0..1) for (f in 0..12) ed.putString("n_${st}_$f", if (f == 0 || f == 3 || f == 5) "6,5,0" else if (f < 8) "4,1,0" else "1,0,0")
+                    ed.putString("n_1_10", "1,0,3")
+                    ed.putString("n_2_0", "4,4,0").putString("n_2_2", "2,0,0").commit()
+                }
                 k.startsWith("xp:") -> sp.edit().putInt("xp", k.removePrefix("xp:").toIntOrNull() ?: 0).commit()
                 k.startsWith("stars:") -> {
                     val ed = sp.edit()
