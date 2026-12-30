@@ -132,7 +132,15 @@ ${DisconnectBanner.htmlSnippet}
     class Manager {
         @Volatile private var server: OsBackupServer? = null
 
-        suspend fun start(context: Context, onEvent: (Event) -> Unit): ServerInfo? = withContext(Dispatchers.IO) {
+        // Set once the page is gone, so a server that finishes starting after that stops right away
+        @Volatile private var closed = false
+
+        suspend fun start(context: Context, onEvent: (Event) -> Unit): ServerInfo? {
+            closed = false
+            return serve(context, onEvent)
+        }
+
+        private suspend fun serve(context: Context, onEvent: (Event) -> Unit): ServerInfo? = withContext(Dispatchers.IO) {
             val ip = NetworkUtils.getLocalIpAddress() ?: return@withContext null
             val token = AvatarServerManager.newToken()
             for (port in 8101..8109) {
@@ -140,6 +148,10 @@ ${DisconnectBanner.htmlSnippet}
                     val s = OsBackupServer(port, context.applicationContext, token, onEvent)
                     s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
                     server = s
+                    if (closed) {
+                        stop()
+                        return@withContext null
+                    }
                     return@withContext ServerInfo(ip, port, "/$token")
                 } catch (e: BindException) {
                     continue
@@ -151,6 +163,7 @@ ${DisconnectBanner.htmlSnippet}
         }
 
         fun stop() {
+            closed = true
             server?.stop()
             server = null
         }

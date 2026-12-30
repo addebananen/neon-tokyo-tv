@@ -37,7 +37,8 @@ fun continueWatching(
     val seriesIdsIncluded = mutableSetOf<String>()
 
     // 1. In-progress items (partially watched, not completed)
-    val inProgress = history.filter { !it.watched }
+    // (one with no id is a video sent from a phone, kept by an earlier version: its card led nowhere)
+    val inProgress = history.filter { !it.watched && it.id.isNotBlank() }
 
     val seriesByCanonicalId = mutableMapOf<String, MutableList<WatchHistoryEntity>>()
     val movieById = mutableMapOf<String, WatchHistoryEntity>()

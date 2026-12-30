@@ -1,0 +1,195 @@
+package com.lumera.app.youtube.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.KeyboardCapslock
+import androidx.compose.material.icons.rounded.SpaceBar
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+/** How many times a name's keys have left the screen: the search behind them takes the phone's words again. */
+internal object YtNaming { var closed by mutableIntStateOf(0) }
+
+/** The longest name YouTube takes. */
+internal const val NAME_MOST = 150
+
+private const val SHIFT = 32
+private const val SIGNS = 33
+private const val SPACE = 34
+private const val DELETE = 35
+private const val CLEAR = 36
+
+/**
+ * Neon Tokyo OS: a playlist's name, typed on the same keys as the search's. The box's own keyboard
+ * came up over the buttons, and once put away it could keep every key of the remote (run 778). A
+ * phone on the same network types into it too, and so does a real keyboard, whose Enter is [done].
+ * [ideas] are names ready to take; [onDone] null: left as it was.
+ */
+@Composable
+internal fun NameTyping(
+    was: String,
+    done: String,
+    hint: String,
+    active: Boolean = true,
+    note: String? = null,
+    ideas: List<String> = emptyList(),
+    onDone: (String?) -> Unit
+) {
+    var name by remember { mutableStateOf(was) }
+    // (a name begins with a capital by itself; Shift gives one more)
+    var caps by remember { mutableStateOf(was.isBlank()) }
+    var signs by remember { mutableStateOf(false) }
+    // (one press makes one playlist: a second OK while YouTube answers made two; function critic round 16)
+    var sent by remember { mutableStateOf(false) }
+    // (Enter is Done only after letters from a real keyboard: some remotes send it for OK)
+    val byHand = remember { booleanArrayOf(false, false) }
+    val keys = remember { List(CLEAR + 1) { FocusRequester() } }
+    val doneChip = remember { FocusRequester() }
+    var last by remember { mutableIntStateOf(0) }
+    var inside by remember { mutableStateOf(false) }
+
+    fun set(to: String) { name = to.take(NAME_MOST); if (name.isBlank()) caps = true }
+    fun put(s: String) { set(name + s); if (s.isNotBlank()) caps = false }
+    fun space() { if (name.isNotEmpty() && !name.endsWith(" ")) put(" ") }
+    fun finish() { if (name.isNotBlank() && !sent) { sent = true; onDone(name.trim()) } }
+
+    // (asked again while the page under it has the focus: a menu or a card that lets go later than
+    // this came took it back, and the typing went nowhere)
+    LaunchedEffect(active, inside) { while (active && !inside) { delay(120); runCatching { keys[last].requestFocus() } } }
+    if (active) com.lumera.app.remote_input.phone.PhoneTypes(name, hint = hint, app = "YouTube", onSubmit = { finish() }) { set(it) }
+    DisposableEffect(Unit) { onDispose { YtNaming.closed++ } }
+
+    Column(
+        Modifier
+            .onFocusChanged { inside = it.hasFocus }
+            .onPreviewKeyEvent { e ->
+                if (e.key == Key.Enter && byHand[0]) {
+                    // (on its way up, so the card that gets the focus back is not pressed by it)
+                    if (e.type == KeyEventType.KeyDown) byHand[1] = true
+                    else if (byHand[1]) { byHand[1] = false; finish() }
+                    return@onPreviewKeyEvent true
+                }
+                val down = e.type == KeyEventType.KeyDown
+                if (e.key == Key.Backspace) { if (down) { byHand[0] = true; set(name.dropLast(1)) }; return@onPreviewKeyEvent true }
+                val c = e.nativeKeyEvent.unicodeChar
+                if (c <= 0 || Character.isISOControl(c)) return@onPreviewKeyEvent false
+                if (down) { byHand[0] = true; if (c == ' '.code) space() else put(String(Character.toChars(c))) }
+                true
+            }
+    ) {
+        NameBox(name, hint)
+        if (note != null) Text(note, style = Yt.body(13.sp, Yt.Muted), modifier = Modifier.padding(top = 8.dp))
+        if (ideas.isNotEmpty()) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ideas.forEachIndexed { i, idea ->
+                TextChip(idea, modifier = Modifier.focusProperties {
+                    up = FocusRequester.Cancel
+                    if (i == 0) left = FocusRequester.Cancel
+                    if (i == ideas.lastIndex) right = FocusRequester.Cancel
+                }) { byHand[0] = false; set(idea); caps = false; runCatching { doneChip.requestFocus() } }
+            }
+        }
+        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            (if (signs) SYMBOLS else LETTERS).chunked(8).forEachIndexed { r, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    row.forEachIndexed { c, k ->
+                        val i = r * 8 + c
+                        val shown = if (caps && !signs) k.uppercase() else k
+                        KbKey(shown, keys[i], { last = i }, edge = Modifier.focusProperties {
+                            if (c == 0) left = FocusRequester.Cancel
+                            if (c == row.lastIndex) right = FocusRequester.Cancel
+                            if (r == 0 && ideas.isEmpty()) up = FocusRequester.Cancel
+                        }) { byHand[0] = false; put(shown) }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                val low = Modifier.focusProperties { down = doneChip }
+                KbKey(null, keys[SHIFT], { last = SHIFT }, icon = Icons.Rounded.KeyboardCapslock, label = "Capital letter", weight = 1.2f, lit = caps && !signs,
+                    edge = Modifier.focusProperties { down = doneChip; left = FocusRequester.Cancel }) { if (signs) signs = false else caps = !caps }
+                KbKey(if (signs) "ABC" else "&123", keys[SIGNS], { last = SIGNS }, weight = 1.4f, small = true, edge = low) { signs = !signs }
+                KbKey(null, keys[SPACE], { last = SPACE }, icon = Icons.Rounded.SpaceBar, label = "Space", weight = 2.6f, edge = low) { byHand[0] = false; space() }
+                KbKey(null, keys[DELETE], { last = DELETE }, icon = Icons.AutoMirrored.Rounded.Backspace, label = "Delete", weight = 1.2f, edge = low) { byHand[0] = false; set(name.dropLast(1)) }
+                KbKey(null, keys[CLEAR], { last = CLEAR }, icon = Icons.Rounded.Clear, label = "Clear", weight = 1.2f,
+                    edge = Modifier.focusProperties { down = doneChip; right = FocusRequester.Cancel }) { byHand[0] = false; set("") }
+            }
+        }
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextChip(done, lit = name.isNotBlank(), modifier = Modifier.focusRequester(doneChip).focusProperties { left = FocusRequester.Cancel; down = FocusRequester.Cancel; up = keys[SHIFT] }) { finish() }
+            TextChip("Cancel", modifier = Modifier.focusProperties { right = FocusRequester.Cancel; down = FocusRequester.Cancel; up = keys[SIGNS] }) { onDone(null) }
+        }
+    }
+}
+
+/** The name so far, its end by the caret however long it is. */
+@Composable
+private fun NameBox(name: String, hint: String) {
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // (a still caret: nothing redraws the screen for good; see the search's)
+        val caret = @Composable { Box(Modifier.padding(horizontal = 1.dp).width(2.dp).height(22.dp).background(Yt.Glow)) }
+        if (name.isEmpty()) {
+            caret()
+            Text(hint, style = Yt.body(17.sp, Yt.Muted), maxLines = 1)
+        } else {
+            val run = rememberScrollState()
+            LaunchedEffect(name, run.maxValue) { run.scrollTo(run.maxValue) }
+            Text(name, style = Yt.body(17.sp, Yt.Text, FontWeight.Medium), maxLines = 1, softWrap = false, modifier = Modifier.weight(1f, fill = false).horizontalScroll(run, enabled = false))
+            caret()
+        }
+    }
+}
+
+/**
+ * Names ready for a new playlist that begins with [video]: who made it, the evening it is made, and
+ * for music what most are made for. Typing on a TV is slow.
+ */
+internal fun nameIdeas(video: com.lumera.app.youtube.YtVideo?, music: Boolean, now: Long = System.currentTimeMillis(), zone: java.util.TimeZone = java.util.TimeZone.getDefault()): List<String> {
+    // (as many as one line of chips holds)
+    var room = 36
+    val who = video?.channel.orEmpty().removeSuffix(" - Topic").let { if (music) com.lumera.app.youtube.CoverRules.lead(it) else it }.trim()
+    return listOfNotNull(who.takeIf { it.length in 2..15 }, com.lumera.app.youtube.MusicDiary.nameOf(now, now, zone), if (music) "Party" else "Watch together")
+        .distinctBy { it.lowercase() }.filter { room -= it.length; room >= 0 }
+}

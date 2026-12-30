@@ -33,6 +33,8 @@ class HandoffReceiver @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.lumera.app.os.OsHealth.guard("handoff"))
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private val handled = ArrayDeque<String>()
+    /** The message this TV last reached for. */
+    private var claiming: String? = null
     @Volatile private var started = false
     private var presenceWrittenAt = 0L
     private var presenceOn = false
@@ -114,17 +116,20 @@ class HandoffReceiver @Inject constructor(
         val raw = box.nameText() ?: return
         val message = HandoffProtocol.parseMessage(raw) ?: return
         if (message.nonce in handled) return
-        if (!message.isFor(tvId) || !message.isFresh(now) || message.takenBy != null) {
+        // (a claim whose answer was lost on the way may have reached the account: taken by this TV)
+        val ours = message.nonce == claiming && message.takenBy == tvId
+        if (!message.isFor(tvId) || !message.isFresh(now) || (message.takenBy != null && !ours)) {
             remember(message.nonce)
             return
         }
-        remember(message.nonce)
+        // Remembered once it is claimed: one lost to a moment without network was never played
+        claiming = message.nonce
         claimAndPlay(key, box, raw, message)
     }
 
     private suspend fun claimAndPlay(key: String, box: JsonObject, raw: String, message: HandoffProtocol.Message) {
         val now = System.currentTimeMillis()
-        val taken = HandoffProtocol.markTaken(raw, tvId, tvName, now) ?: return
+        val taken = HandoffProtocol.markTaken(raw, tvId, tvName, now) ?: return remember(message.nonce)
         val claimed = box.deepCopy().apply {
             addProperty("name", taken)
             addProperty("_mtime", HandoffProtocol.isoTime(now))
@@ -138,9 +143,10 @@ class HandoffReceiver @Inject constructor(
             val winner = HandoffProtocol.parseMessage(after?.nameText())
             if (winner != null && winner.nonce == message.nonce && winner.takenBy != tvId) {
                 Log.i(TAG, "Another TV (${winner.takenName}) took ${message.id}")
-                return
+                return remember(message.nonce)
             }
         }
+        remember(message.nonce)
         Log.i(TAG, "Playing ${message.id} (${message.video}) from ${message.from} at ${message.positionMs} ms")
         HandoffOpen.start(
             context,

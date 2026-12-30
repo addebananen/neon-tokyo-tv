@@ -110,6 +110,9 @@ object XtreamApi {
         url: (streamId: String) -> String
     ): List<IptvChannel> {
         val out = ArrayList<IptvChannel>()
+        // (a stream listed twice is numbered, as M3uParser does: the guide's list is keyed by the
+        // channel, and the same key twice ends the app)
+        val seen = HashMap<String, Int>()
         JsonReader(reader).use { json ->
             if (json.peek() != JsonToken.BEGIN_ARRAY) return out
             json.beginArray()
@@ -138,8 +141,10 @@ object XtreamApi {
                 }
                 json.endObject()
                 val streamId = id ?: continue
+                val copy = (seen[streamId] ?: 0) + 1
+                seen[streamId] = copy
                 out += IptvChannel(
-                    id = "x$streamId",
+                    id = if (copy == 1) "x$streamId" else "x$streamId|$copy",
                     name = name.ifBlank { "Channel $streamId" },
                     group = categories[category] ?: "Other",
                     logo = logo,

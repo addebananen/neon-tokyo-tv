@@ -56,7 +56,9 @@ sealed class SidebarState {
         val streams: List<Stream>?,
         val selectedStreamId: String? = null,
         // Sources the addons found that the profile's source filters keep out
-        val hiddenByFilters: Int = 0
+        val hiddenByFilters: Int = 0,
+        /** Neon Tokyo OS: where the sources that came after the list was opened begin, under the others. */
+        val lateFrom: Int? = null
     ) : SidebarState()
 }
 
@@ -183,6 +185,8 @@ fun GlassSidebar(
     episodeEnrichmentMap: Map<String, TmdbEpisodeEnrichment> = emptyMap(),
     onToggleWatched: (MetaVideo) -> Unit = {},
     onEpisodeSelected: (MetaVideo) -> Unit,
+    /** Neon Tokyo OS: the episode the focus is on, so what it needs can be looked up. */
+    onEpisodeFocused: ((MetaVideo?) -> Unit)? = null,
     onSourceSelected: (Stream) -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit
@@ -271,6 +275,7 @@ fun GlassSidebar(
                     episodeEnrichmentMap = episodeEnrichmentMap,
                     onToggleWatched = onToggleWatched,
                     focusRequester = focusRequester,
+                    onEpisodeFocused = onEpisodeFocused,
                     onEpisodeClick = { ep, s, i -> savedSeason = s; savedIndex = i; onEpisodeSelected(ep) },
                     onSeasonChange = { savedSeason = it },
                     onDismiss = onDismiss
@@ -280,6 +285,7 @@ fun GlassSidebar(
                     streams = current.streams,
                     selectedStreamId = current.selectedStreamId,
                     hiddenByFilters = current.hiddenByFilters,
+                    lateFrom = current.lateFrom,
                     focusRequester = focusRequester,
                     onSourceClick = onSourceSelected,
                     onBack = onBack
@@ -304,11 +310,13 @@ fun EpisodesContent(
     episodeEnrichmentMap: Map<String, TmdbEpisodeEnrichment> = emptyMap(),
     onToggleWatched: (MetaVideo) -> Unit = {},
     focusRequester: FocusRequester,
+    onEpisodeFocused: ((MetaVideo?) -> Unit)? = null,
     onEpisodeClick: (MetaVideo, Int, Int) -> Unit,
     onSeasonChange: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val seasons = remember(videos) { videos.filter { it.season > 0 }.groupBy { it.season }.toSortedMap() }
+    // (an add-on may list an episode twice; the list is keyed by it, and the same key twice ends the app)
+    val seasons = remember(videos) { videos.filter { it.season > 0 }.distinctBy { Triple(it.season, it.episode, it.id) }.groupBy { it.season }.toSortedMap() }
     var selectedSeason by remember(savedSeason) { mutableIntStateOf(savedSeason ?: seasons.keys.minOrNull() ?: 1) }
     val episodes = seasons[selectedSeason] ?: emptyList()
 
@@ -364,6 +372,7 @@ fun EpisodesContent(
                     val isTarget = index == (if (savedIndex in episodes.indices) savedIndex else 0)
                     val mod = Modifier
                         .then(if (isTarget) Modifier.focusRequester(focusRequester) else Modifier)
+                        .then(if (onEpisodeFocused != null) Modifier.onFocusChanged { onEpisodeFocused(if (it.isFocused) ep else null) } else Modifier)
                         .then(if (index == 0) Modifier.focusProperties { up = if (seasons.isNotEmpty()) tabRequester else FocusRequester.Cancel } else Modifier)
 
                     val isCurrentEpisode = currentEpisodeId != null && (
@@ -403,6 +412,7 @@ fun SourcesContent(
     streams: List<Stream>?,
     selectedStreamId: String? = null,
     hiddenByFilters: Int = 0,
+    lateFrom: Int? = null,
     focusRequester: FocusRequester,
     onSourceClick: (Stream) -> Unit,
     onBack: () -> Unit
@@ -418,7 +428,7 @@ fun SourcesContent(
         } == true
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalOsSourceTitle provides title, LocalOsOneAddon provides oneAddon, LocalOsAllInstant provides allInstant) {
-        SourcesContentBody(title, streams, selectedStreamId, hiddenByFilters, focusRequester, onSourceClick, onBack)
+        SourcesContentBody(title, streams, selectedStreamId, hiddenByFilters, lateFrom, focusRequester, onSourceClick, onBack)
     }
 }
 
@@ -439,6 +449,7 @@ private fun SourcesContentBody(
     streams: List<Stream>?,
     selectedStreamId: String?,
     hiddenByFilters: Int,
+    lateFrom: Int?,
     focusRequester: FocusRequester,
     onSourceClick: (Stream) -> Unit,
     onBack: () -> Unit
@@ -522,7 +533,7 @@ private fun SourcesContentBody(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                listOfNotNull(
+                if (streams == null) "Finding sources…" else listOfNotNull(
                     streams?.size?.takeIf { it > 0 }?.let { (if (it == 1) "1 source" else "$it sources") + (LocalOsOneAddon.current?.let { a -> " from $a" } ?: "") + (if (LocalOsAllInstant.current) ", all instant" else "") }
                 ).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
@@ -537,15 +548,23 @@ private fun SourcesContentBody(
             Spacer(Modifier.height(16.dp))
         }
 
-        if (streams == null) {
+        // (OS: asked for here, above both, so the shapes stay their moment once they are shown)
+        val ghosts = os && com.lumera.app.os.rememberOsWait(streams == null)
+        if (streams == null || ghosts) {
             Box(
                 Modifier.fillMaxSize()
                     .focusRequester(focusRequester)
                     .dpadNavigation(onBack)
                     .focusable(),
-                contentAlignment = Alignment.Center
+                contentAlignment = if (os) Alignment.TopStart else Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // (the OS: the cards' own places while the add-ons answer, so the list comes in
+                // where it stands, and nothing at all when it was found before the sheet opened)
+                if (os) {
+                    if (ghosts) com.lumera.app.os.OsGhostRows(
+                        com.lumera.app.os.rememberOsBreath(), count = 5, tall = 96.dp, gap = 10.dp, corner = 16.dp
+                    )
+                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(
                         color = Color.White.copy(alpha = 0.92f),
                         strokeWidth = 3.dp,
@@ -577,11 +596,12 @@ private fun SourcesContentBody(
             }
             // Neon Tokyo OS: the ranked list read in groups, so it says why #1 is first:
             // Recommended, then English, then other languages (only when it is in that order)
-            val headers = remember(filtered, bestStream) {
-                if (!com.lumera.app.os.NeonOs.active || filtered.size < 3) emptyMap()
+            val early = if (lateFrom != null && filter == ALL_ADDONS) filtered.take(lateFrom) else filtered
+            val headers = remember(filtered, bestStream, lateFrom) {
+                val groups: Map<Int, String> = if (!com.lumera.app.os.NeonOs.active || early.size < 3) emptyMap()
                 else {
-                    val tiers = filtered.map { com.lumera.app.data.stream.SourceRanker.speechTier(it, anime = false) }
-                    val startAt = if (filtered.first() === bestStream) 1 else 0
+                    val tiers = early.map { com.lumera.app.data.stream.SourceRanker.speechTier(it, anime = false) }
+                    val startAt = if (early.first() === bestStream) 1 else 0
                     val ordered = (startAt until tiers.size - 1).all { tiers[it] <= tiers[it + 1] }
                     if (!ordered) emptyMap() else buildMap {
                         if (startAt == 1) put(0, "Recommended")
@@ -599,6 +619,7 @@ private fun SourcesContentBody(
                         if (size < 2) clear()
                     }
                 }
+                if (early.size < filtered.size) groups + (early.size to "Came a little later") else groups
             }
             LazyColumn(
                 state = listState,
@@ -1163,7 +1184,12 @@ private fun OsSourceItem(
                 release,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
                 // (a solid slate on the white plate: Ink at .5 was about 3:1, critic film round 17)
-                color = if (focused) Color(0xFF3A4452) else Color.White.copy(alpha = 0.5f),
+                // (the release's own words read in full on the card in focus, faint on the others:
+                // on every card at half ink, the list read as rows of jargon, critic film round 35;
+                // kept on all, so no card changes height as the focus moves)
+                // (at .3 about 3.3:1 on navy, under the 4.5 text needs: the panel's quiet grey,
+                // still a step under the card's name, critic film round 39)
+                color = if (focused) Color(0xFF3A4452) else Color.White.copy(alpha = 0.52f),
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
@@ -1304,7 +1330,11 @@ internal fun osSourceLanguages(release: String): String? {
         "Multi-audio".takeIf { has("\\bmulti\\b|\\bdual[ .-]?audio\\b") },
         "Swedish".takeIf { has("\\bswedish\\b|\\bswe\\b|\\bsvenska\\b") },
         "Nordic subs".takeIf { has("\\bnordic\\b") },
-        "Dubbed".takeIf { has("\\bdubbed\\b") }
+        "Dubbed".takeIf { has("\\bdubbed\\b") },
+        // (subtitles for the deaf and hard of hearing, and a described track, where the name says
+        // so, critic film round 24: what each source offers for access)
+        "SDH".takeIf { has("\\bsdh\\b") },
+        "Audio description".takeIf { has("\\baudio[ ._-]?description\\b|\\baudiodescription\\b") }
     ).takeIf { it.isNotEmpty() }?.joinToString(", ")
 }
 

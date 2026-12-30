@@ -120,6 +120,14 @@ internal fun TopShelf(
     val first = list.getOrNull(index.coerceAtMost((list.size - 1).coerceAtLeast(0)))
     LaunchedEffect(first?.id) { if (first != null && first.id !in loaded) fetch(first) }
     val wanted = shown && first != null && first.id in loaded
+    // (a picture that failed is asked for again after a while, whenever the shelf isn't up: a boot
+    // before the network left every title out for as long as Home lived: the speed critic, round 15)
+    LaunchedEffect(wanted, failed, noLogo) {
+        if (wanted || (failed.isEmpty() && noLogo.isEmpty())) return@LaunchedEffect
+        delay(FAILED_AGAIN_MS)
+        failed = emptySet()
+        noLogo = emptySet()
+    }
     val on by animateFloatAsState(if (wanted) 1f else 0f, tween(if (wanted) 650 else 420), label = "shelf")
     if (now != null) LaunchedEffect(wanted) { if (!wanted) now.value = null }
     if (on == 0f && !wanted) return
@@ -145,26 +153,43 @@ internal fun TopShelf(
     val entry = list.getOrNull(index.coerceAtMost(list.lastIndex.coerceAtLeast(0))) ?: return
     // (said once a title is in front, so the CI's shots wait for one title standing still and
     // never catch two mid-change: round 38 read a half-faded Inception logo as grey)
-    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(entry.id, wanted) {
-        if (wanted) { now?.value = entry; delay(900); android.util.Log.i("TopShelf", "showing ${entry.name}") }
+    // (and only once its picture has come, or failed: h9's first YouTube shot, taken 2 s after the
+    // word, still showed the bare home picture while a slow emulator read the thumbnail)
+    val artIn = entry.id in loaded || entry.id in failed || entry.art.isNullOrBlank()
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(entry.id, wanted, artIn) {
+        if (wanted) now?.value = entry
+        if (wanted && artIn) { delay(900); android.util.Log.i("TopShelf", "showing ${entry.name}") }
     }
     val ready by animateFloatAsState(if (entry.id in loaded) 1f else 0f, tween(400, delayMillis = 250), label = "shelfReady")
     // A title with only a standing poster keeps the home picture behind it: a poster blown up to
     // the whole screen would be soft. Its poster stands sharp beside the words instead.
     val wide = !entry.background.isNullOrBlank()
-    val shade by animateFloatAsState(if (wide) 1f else 0f, tween(700), label = "shelfShade")
+    // Neon Tokyo OS: behind such a title its poster's own colours without its shapes, as the foot
+    // of a wide picture gives way to them (h8: the shelf flipped from a film's picture to the bare
+    // wallpaper and back as it turned)
+    val softPoster = com.lumera.app.os.NeonOs.active && !wide && !entry.poster.isNullOrBlank()
+    val shade by animateFloatAsState(if (wide || softPoster) 1f else 0f, tween(700), label = "shelfShade")
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = on * ignite() }) {
         Crossfade(entry, animationSpec = tween(700, easing = FastOutSlowInEasing), label = "shelfArt") { shown ->
             Box(Modifier.fillMaxSize()) {
                 if (!shown.background.isNullOrBlank()) {
                     val art: @Composable (Modifier) -> Unit = { m ->
+                        // (Neon Tokyo OS: a video's thumbnail across the whole width from the top:
+                        // a wide film's, its bars cut off, is wider than the screen, and cropped to
+                        // fill it lost a quarter of its width, "TEARS OF STEEL" cut to "TEA" (h9,
+                        // h10); the soft copy under it fills the rest)
+                        val whole = video && com.lumera.app.os.NeonOs.active
                         AsyncImage(
                             model = remember(shown.background) { shelfArt(context, shown.background.orEmpty()) },
                             contentDescription = null,
-                            contentScale = ContentScale.Crop,
+                            contentScale = if (whole) ContentScale.FillWidth else ContentScale.Crop,
+                            alignment = if (whole) Alignment.TopCenter else Alignment.Center,
                             onSuccess = { loaded = loaded + shown.id },
                             onError = { failed = failed + shown.id },
-                            modifier = m.kenBurns().lightLeak(accent, durationMs = 6_500)
+                            // (Neon Tokyo OS: a video's thumbnail stands still, framed whole: its
+                            // lettering runs to its edges, and the slow push-in cut "TEA" at the
+                            // right one in h9's shot)
+                            modifier = (if (video && com.lumera.app.os.NeonOs.active) m else m.kenBurns()).lightLeak(accent, durationMs = 6_500)
                         )
                     }
                     if (com.lumera.app.os.NeonOs.active) {
@@ -199,6 +224,13 @@ internal fun TopShelf(
                             })
                         }
                     } else art(Modifier.fillMaxSize())
+                } else if (com.lumera.app.os.NeonOs.active && !shown.poster.isNullOrBlank()) {
+                    AsyncImage(
+                        model = remember(shown.poster) { shelfSoft(context, shown.poster.orEmpty()) },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
         }
@@ -209,10 +241,12 @@ internal fun TopShelf(
                 // night and not the picture's own colour: round 55 saw Breaking Bad's yellow turn
                 // the glass olive)
                 val os = com.lumera.app.os.NeonOs.active
+                // (h9: the whole picture still read dim, a film's light gone grey: in the OS the sky
+                // over the top keeps nearly all of it, the pools below doing the words' work)
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.18f),
-                        0.3f to Color.Black.copy(alpha = 0.12f),
+                        0f to Color.Black.copy(alpha = if (os) 0.08f else 0.18f),
+                        0.3f to Color.Black.copy(alpha = if (os) 0.05f else 0.12f),
                         0.42f to Color.Black.copy(alpha = if (os) 0.42f else 0.35f),
                         0.6f to Color.Black.copy(alpha = if (os) 0.68f else 0.55f),
                         1f to Color.Black.copy(alpha = if (os) 0.78f else 0.70f)
@@ -239,10 +273,18 @@ internal fun TopShelf(
                     // held flat over the clock and date before it feathers out)
                     // (critic h6 / round 55: the date still stood on a thumbnail's lettering:
                     // deeper again, and wider, the flat middle reaching past the date's end)
+                    // (h7: the date still on "SPRING" in a thumbnail's lettering; h8: "SINTEL" a
+                    // ghost heading under the date, but the 1.8-wide pool had sunk the whole
+                    // picture, Sintel's face at x 700 in murk: deeper in the middle, the flat part
+                    // over the clock, the date and a title's lettering under them to about x 440,
+                    // and gone by x 690 of 1280, so the picture's subject keeps its light)
+                    // (h10: a video's thumbnail lettering, "Big Buck BUNNY", still read behind the
+                    // clock and date: over a video's, flatter and deeper to about x 600)
                     val c6 = Offset(size.width * 0.15f, size.height * 0.14f)
                     val r6 = size.width * 0.27f
-                    withTransform({ scale(1.6f, 1f, pivot = c6) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.74f), 0.5f to Color.Black.copy(alpha = 0.62f), 0.78f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
+                    val lettered = video && com.lumera.app.os.NeonOs.active
+                    withTransform({ scale(if (lettered) 1.6f else 1.45f, 1f, pivot = c6) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = if (lettered) 0.9f else 0.82f), 0.5f to Color.Black.copy(alpha = if (lettered) 0.86f else 0.76f), 0.8f to Color.Black.copy(alpha = if (lettered) 0.42f else 0.3f), 1f to Color.Transparent, center = c6, radius = r6), radius = r6, center = c6)
                     }
                     drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.4f), startX = size.width * 0.9f, endX = size.width))
                     // and a long soft band along the tabs, so no face or lit figure stands right
@@ -263,21 +305,28 @@ internal fun TopShelf(
                 val c = Offset(size.width * 0.8f, size.height * 0.26f)
                 // Follows the backdrop's own fade between a wide picture and a poster, never a jump
                 val r = size.width * (0.44f - 0.08f * shade)
-                drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.6f - 0.1f * shade), Color.Transparent), center = c, radius = r), radius = r, center = c)
+                // (Neon Tokyo OS: over a film's own picture the pools fitted to the words below and
+                // the words' own pool do it; this wide one, a third of the screen deep, sank the
+                // picture's subject in murk: h9 asked for the dim kept to the block of words)
+                val os = com.lumera.app.os.NeonOs.active
+                val deep = if (os) 0.5f * (1f - shade) else 0.6f - 0.1f * shade
+                if (deep > 0.01f) drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = deep), Color.Transparent), center = c, radius = r), radius = r, center = c)
                 // Neon Tokyo OS: and under the lines of words lower down, a bright suit or sky there too
-                if (com.lumera.app.os.NeonOs.active) {
+                if (os) {
                     val c2 = Offset(size.width * 0.82f, size.height * 0.5f)
                     val r2 = size.width * 0.26f
-                    drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent), center = c2, radius = r2), radius = r2, center = c2)
+                    if (shade < 0.99f) drawCircle(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.4f * (1f - shade)), Color.Transparent), center = c2, radius = r2), radius = r2, center = c2)
                     // and one long soft pool right behind the block of words itself, wider than it is
                     // tall, so the title never stands on the brightest light of the home picture
                     // (round 45: Shawshank's title over the sun-shaft, m-01)
                     // (round 46: it began too far right, the title's first word still on haze
                     // of grey 118-144: now from about x 0.27 of the screen, deeper, and flatter)
-                    val c5 = Offset(size.width * 0.66f, size.height * 0.3f)
-                    val r5 = size.width * 0.13f
-                    withTransform({ scale(3f, 1f, pivot = c5) }) {
-                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f), 0.55f to Color.Black.copy(alpha = 0.22f), 1f to Color.Transparent, center = c5, radius = r5), radius = r5, center = c5)
+                    // (h9: fitted to the block of words, x 680-1206 and y 110-310 of 1280 x 720, and
+                    // deepest under them, so the picture round it keeps its light)
+                    val c5 = Offset(size.width * 0.74f, size.height * 0.29f)
+                    val r5 = size.height * 0.24f
+                    withTransform({ scale(1.75f, 1f, pivot = c5) }) {
+                        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.4f), 0.6f to Color.Black.copy(alpha = 0.28f), 1f to Color.Transparent, center = c5, radius = r5), radius = r5, center = c5)
                     }
                 }
             }
@@ -313,6 +362,11 @@ internal fun TopShelf(
                 val posterBeside = com.lumera.app.os.NeonOs.active && shown.background.isNullOrBlank() && !shown.poster.isNullOrBlank()
                 // Neon Tokyo OS: the title's own logo carries the shelf, so it stands a size larger
                 val logoH = if (com.lumera.app.os.NeonOs.active) 104.dp else 72.dp
+                // Neon Tokyo OS: the block stands on the Play line whatever it holds: with no time
+                // left to show, the room that line takes goes above the title, never under the
+                // words (h9: a 70 px gap opened between "Continue watching" and the Play line)
+                val showsLeft = shown.progress in 0.02f..0.98f || shelfLeft(shown.leftMs) != null
+                if (com.lumera.app.os.NeonOs.active && !posterBeside && !showsLeft) Spacer(Modifier.height(ShelfLeftRow + 10.dp))
                 if (!posterBeside) Box(Modifier.height(logoH).riseIn(80, shown.id), contentAlignment = Alignment.BottomEnd) {
                     if (!shown.logo.isNullOrBlank() && shown.id !in noLogo) {
                         val logoContext = androidx.compose.ui.platform.LocalContext.current
@@ -395,8 +449,18 @@ internal fun TopShelf(
                     val left = shelfLeft(shown.leftMs)
                     if (shown.progress in 0.02f..0.98f || left != null) {
                         Spacer(Modifier.height(10.dp))
-                        Row(Modifier.riseIn(260, shown.id), verticalAlignment = Alignment.CenterVertically) {
+                        // (the words first and the bar last, so the bar ends on the line the title
+                        // and every line above it end on: h7 found it lined up with nothing, its
+                        // start moving with the words after it)
+                        Row(Modifier.height(ShelfLeftRow).riseIn(260, shown.id), verticalAlignment = Alignment.CenterVertically) {
+                            if (left != null) {
+                                BasicText(
+                                    left,
+                                    style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f))
+                                )
+                            }
                             if (shown.progress in 0.02f..0.98f) {
+                                if (left != null) Spacer(Modifier.width(14.dp))
                                 Box(
                                     Modifier
                                         // One length for every title (round 42: three lengths in three
@@ -404,17 +468,10 @@ internal fun TopShelf(
                                         .size(120.dp, 4.dp)
                                         .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(2.dp))
                                         .drawBehind {
-                                            drawRoundRect(accent, size = Size(size.width * shown.progress, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                                            // (white as the words are, as the music shelf's is; a
+                                            // video's keeps YouTube's red)
+                                            drawRoundRect(if (video) accent else Color.White, size = Size(size.width * shown.progress, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
                                         }
-                                )
-                            }
-                            if (left != null) {
-                                Spacer(Modifier.width(14.dp))
-                                // (in a slot of one width, so the line starts in the same place for every title)
-                                BasicText(
-                                    left,
-                                    modifier = Modifier.widthIn(min = 108.dp),
-                                    style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f))
                                 )
                             }
                         }
@@ -514,12 +571,13 @@ internal fun TopShelf(
                 Spacer(Modifier.width(16.dp))
             }
             list.indices.forEach { i ->
-                val lit = i == index
-                val w by animateDpAsState(if (lit) 18.dp else 6.dp, tween(320, easing = FastOutSlowInEasing), label = "shelfDot")
+                // (its light grows with its length, so a dot on its way is never a white dot beside
+                // a grey bar, as run 551's shelf caught mid turn)
+                val f by androidx.compose.animation.core.animateFloatAsState(if (i == index) 1f else 0f, tween(320, easing = FastOutSlowInEasing), label = "shelfDot")
                 Box(
                     Modifier
-                        .size(w, 6.dp)
-                        .background(if (lit) Color.White else Color.White.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
+                        .size((6f + 12f * f).dp, 6.dp)
+                        .background(Color.White.copy(alpha = 0.35f + 0.65f * f), RoundedCornerShape(3.dp))
                 )
             }
         }
@@ -528,7 +586,7 @@ internal fun TopShelf(
 
 /** The remote's play/pause key, drawn as a small key with its mark, then what it does here. */
 @Composable
-private fun PlayKeyHint(modifier: Modifier) {
+internal fun PlayKeyHint(modifier: Modifier, label: String = "Play") {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(30.dp, 20.dp)
@@ -551,7 +609,7 @@ private fun PlayKeyHint(modifier: Modifier) {
         )
         Spacer(Modifier.width(8.dp))
         BasicText(
-            "Play",
+            label,
             style = TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f), shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 12f))
         )
     }
@@ -594,6 +652,7 @@ internal object TopShelfDemo {
 
 private const val MAX = 5
 private const val CYCLE_MS = 7_000L
+private const val FAILED_AGAIN_MS = 5 * 60_000L
 
 /** A shelf backdrop at screen size at most, one memory key for the fetch and the drawing. */
 private fun shelfArt(context: android.content.Context, url: String): ImageRequest =
@@ -673,22 +732,65 @@ private val shelfTints = androidx.compose.runtime.mutableStateMapOf<String, Colo
 /** A title with no logo (or one still coming), set in type. */
 @Composable
 private fun ShelfTitle(name: String, video: Boolean) {
-    BasicText(
-        name,
-        style = if (com.lumera.app.os.NeonOs.active) TextStyle(
-            // (a video's: smaller and in a narrower block, critic h4 found two 700 px lines of it)
-            fontFamily = OutfitFamily, fontSize = if (video) 25.sp else 32.sp, lineHeight = if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-            fontWeight = FontWeight.Medium, color = Color.White,
-            textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
-            // (two lines of near even length, as a heading is set: h6 read "Movie" alone on the second)
-            lineBreak = if (video) androidx.compose.ui.text.style.LineBreak.Heading else androidx.compose.ui.text.style.LineBreak.Unspecified,
-            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
-        ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
-        // (a video's title is a sentence: two lines, the second cut at a word)
-        maxLines = if (video) 2 else 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = if (video && com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 440.dp) else Modifier
-    )
+    // Neon Tokyo OS: a video's title of two phrases stands as a title and its subtitle, the second
+    // smaller under it (h9: "Big Buck Bunny 60fps 4K – Official / Blender Foundation…" broke mid-phrase)
+    val (head, sub) = if (video && com.lumera.app.os.NeonOs.active) ShelfTitleRules.lines(name) else name to null
+    val shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 18f)
+    Column(horizontalAlignment = Alignment.End) {
+        BasicText(
+            head,
+            style = if (com.lumera.app.os.NeonOs.active) TextStyle(
+                // (a video's: smaller and in a narrower block, critic h4 found two 700 px lines of it)
+                // (h10: beside its subtitle the title stands larger and bolder, so the two never
+                // read as one size: 30 sp semibold over a 19 sp regular line)
+                fontFamily = OutfitFamily, fontSize = if (sub != null) 30.sp else if (video) 25.sp else 32.sp, lineHeight = if (sub != null) 36.sp else if (video) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                fontWeight = if (sub != null) FontWeight.SemiBold else FontWeight.Medium, color = Color.White,
+                textAlign = if (video) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified,
+                // (two lines of near even length, as a heading is set: h6 read "Movie" alone on the second)
+                lineBreak = if (video) androidx.compose.ui.text.style.LineBreak.Heading else androidx.compose.ui.text.style.LineBreak.Unspecified,
+                shadow = shadow
+            ) else TextStyle(fontFamily = LocalHomeLook.current.font, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White),
+            // (a video's title is a sentence: two lines, the second cut at a word)
+            maxLines = if (video && sub == null) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (video && com.lumera.app.os.NeonOs.active) Modifier.widthIn(max = 440.dp) else Modifier
+        )
+        if (sub != null) BasicText(
+            sub,
+            style = TextStyle(
+                fontFamily = OutfitFamily, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Normal,
+                color = Color.White.copy(alpha = 0.78f), textAlign = androidx.compose.ui.text.style.TextAlign.End, shadow = shadow
+            ),
+            maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp).widthIn(max = 440.dp)
+        )
+    }
+}
+
+/** Neon Tokyo OS: how a video's title is set on the shelf. */
+internal object ShelfTitleRules {
+    /** A title that fits one line at the shelf's size (25 sp, 440 dp wide), about. */
+    const val LINE = 32
+
+    /** A subtitle that fits one line at its smaller size (20 sp, 440 dp wide), about. */
+    const val SUB = 44
+
+    /**
+     * A spaced hyphen as the dash it stands for ("Spring – Blender Open Movie"), and a title too long
+     * for one line that is two phrases split at that dash: the first as the title, the second as its
+     * subtitle with the dash dropped, as a title and its subtitle stand (h8: "Tears of Steel -
+     * Blender / VFX Open Movie" broke mid-phrase); otherwise left whole to the balanced breaks.
+     */
+    fun lines(name: String): Pair<String, String?> {
+        val dashed = name.trim().replace(" - ", " \u2013 ")
+        if (dashed.length <= LINE) return dashed to null
+        val parts = dashed.split(" \u2013 ")
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank() || parts[0].length > LINE - 2 || parts[1].length > SUB) return dashed to null
+        return parts[0] to parts[1]
+    }
+
+    /** [lines] as one string, the subtitle on a line of its own. */
+    fun video(name: String): String = lines(name).let { (head, sub) -> if (sub == null) head else head + "\n" + sub }
 }
 
 /** Neon Tokyo OS: a title logo as the shelf draws it: read in software (its ink is looked at) and cut to its ink. */
@@ -697,6 +799,9 @@ private fun shelfLogo(context: android.content.Context, logo: String): ImageRequ
 
 /** Neon Tokyo OS: the tallest a Top Shelf logo stands, so its top stays below the round buttons. */
 private val LogoUnderButtons = 64.dp
+
+/** The height of the shelf's "6 min left" line, kept for it above the title when there is none. */
+private val ShelfLeftRow = 20.dp
 
 /**
  * Neon Tokyo OS: a Top Shelf logo's size, in dp, so logos of every shape stand at about one weight:

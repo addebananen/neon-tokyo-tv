@@ -55,12 +55,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -163,14 +165,16 @@ internal object OsDayNight {
     /** The look for the day ([byDay]) or the night chosen, and put on now if it is that time. */
     fun choose(context: Context, byDay: Boolean, key: String) {
         if (!com.lumera.app.os.NeonOs.active) return
-        prefs(context).edit().putString(if (byDay) "day" else "night", key).putString("worn", null).apply()
+        prefs(context).edit().putString(if (byDay) "day" else "night", key).noneWorn(prefs(context)).apply()
         load(context)
         android.util.Log.i("OsDayNight", "${if (byDay) "by day" else "after sunset"}: $key")
         follow(context)
     }
 
     /** The whole looks it can put on (not itself). */
-    fun choices(): List<SetChoice> = lookPicks().filter { !it.dayNight }.map { SetChoice(it.key, it.label) }
+    // (each with its own line, so the caption beside the list tells of the look in focus, as every
+    // other value list does: round t7 read After sunset's own line under "Still Water")
+    fun choices(): List<SetChoice> = lookPicks().filter { !it.dayNight }.map { SetChoice(it.key, it.label, it.blurb.typeset()) }
 
     fun nameOf(key: String): String = lookPicks().firstOrNull { it.key == key }?.label ?: key
 
@@ -179,9 +183,16 @@ internal object OsDayNight {
         if (!com.lumera.app.os.NeonOs.active) return
         val p = prefs(context)
         if (!on && !p.getBoolean("on", false)) return
-        p.edit().putBoolean("on", on).putString("worn", if (on && worn) phase() else null).apply()
+        p.edit().putBoolean("on", on).noneWorn(p).apply { if (on && worn) putString(wornBy(HomeProfiles.get(context).active().id), phase()) }.apply()
         android.util.Log.i("OsDayNight", "day & night ${if (on) "on" else "off"}")
         if (on) tick(context)
+    }
+
+    // (which look each profile has had put on: with one mark for the box, only the profile in use as
+    // the sun turned changed its look, and the others stayed in the day's; the speed critic, round 19)
+    private fun wornBy(profile: String) = "worn:$profile"
+    private fun android.content.SharedPreferences.Editor.noneWorn(p: android.content.SharedPreferences) = apply {
+        p.all.keys.filter { it.startsWith("worn") }.forEach { remove(it) }
     }
 
     /** Whether the sun is down where the box is (whatever light the sea is held in; the CI's test light counts). */
@@ -283,12 +294,13 @@ internal object OsDayNight {
         tick(app)
         val now = phase()
         val p = prefs(app)
-        if (p.getString("worn", null) == now) return
+        val profiles = HomeProfiles.get(app)
+        val profile = profiles.active()
+        if (p.getString(wornBy(profile.id), null) == now) return
         if (quietOnly && !HomeAmbient.on) return
         val pick = lookPicks().firstOrNull { it.key == if (now == "night") night else day } ?: return
-        val profiles = HomeProfiles.get(app)
-        putOn(app, profiles, profiles.active(), pick, scheduled = true)
-        p.edit().putString("worn", now).apply()
+        putOn(app, profiles, profile, pick, scheduled = true)
+        p.edit().putString(wornBy(profile.id), now).apply()
         android.util.Log.i("OsDayNight", "put on the $now look (${pick.key})")
     }
 
@@ -1056,9 +1068,14 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         LaunchedEffect(Unit) {
             groups.indexOfFirst { (_, list) -> inUsePick in list }.takeIf { it > 0 }?.let { row.scrollToItem(it) }
             try {
-                repeat(10) {
+                // (asked until it has landed, a few seconds at most: a request made before the card
+                // is placed doesn't throw, it is only lost, and round t6's picker opened on a tab
+                // stood with Home's profile button or the Look tab still lit beside the card)
+                val from = android.os.SystemClock.uptimeMillis()
+                while (!reached && android.os.SystemClock.uptimeMillis() - from < 6_000L) {
                     withFrameNanos { }
-                    if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
+                    runCatching { first.requestFocus() }
+                    kotlinx.coroutines.delay(90)
                 }
             } finally {
                 settled = true
@@ -1067,7 +1084,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         val rise = remember { Animatable(0f) }
         // (said once it stands, for the CI: round 38's first shot of it came with Home hushed and
         // the picker not yet risen on the slow emulator)
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(420)); withFrameNanos { }; android.util.Log.i("OsThemes", "shown") }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(240)); withFrameNanos { }; android.util.Log.i("OsThemes", "shown") }
         Box(
             Modifier
                 .fillMaxSize()
@@ -1092,16 +1109,22 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 }
                 .drawBehind {
                     // A pool of night at the left behind the tabs and the name of the card in focus,
-                    // so a bright look being tried (golden hour, sakura) never washes them out
-                    drawRect(
-                        Brush.radialGradient(
-                            0f to Color(0x99040914),
-                            0.5f to Color(0x59040914),
-                            1f to Color.Transparent,
-                            center = Offset(size.width * 0.24f, size.height * 0.42f),
-                            radius = size.width * 0.52f
+                    // so a bright look being tried (golden hour, sakura) never washes them out. Low
+                    // and wide, so Home's clock above keeps its own light (round t6: 305's clock went
+                    // grey under it); the clock has a pool of its own under it while the picker is up
+                    scale(1f, 0.5f, Offset(size.width * 0.24f, size.height * 0.52f)) {
+                        drawCircle(
+                            Brush.radialGradient(
+                                0f to Color(0x99040914),
+                                0.5f to Color(0x59040914),
+                                1f to Color.Transparent,
+                                center = Offset(size.width * 0.24f, size.height * 0.52f),
+                                radius = size.width * 0.52f
+                            ),
+                            radius = size.width * 0.52f,
+                            center = Offset(size.width * 0.24f, size.height * 0.52f)
                         )
-                    )
+                    }
                     // Night under the foot of the screen, where the picker lies, so the rows behind never read through
                     drawRect(
                         Brush.verticalGradient(
@@ -1133,7 +1156,8 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                             .offset(x = (-4).dp)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0x7A060C1C))
+                            // (denser night: round 60 couldn't read Clock to Sound over Synthwave's sun)
+                            .background(Color(0xB8060C1C))
                             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1259,7 +1283,13 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                                             ThemeCard(
                                                 pick.label,
                                                 inUse = here && lookWorn,
-                                                modifier = if (here) Modifier.focusRequester(first) else Modifier,
+                                                // (the ends of the row hold the focus: Right from the last of a few
+                                                // cards went on to the tab further right on the bar above and opened
+                                                // that one instead, Night Drive to Wake in run 764)
+                                                modifier = (if (here) Modifier.focusRequester(first) else Modifier).focusProperties {
+                                                    if (pick === groups.first().second.first()) left = FocusRequester.Cancel
+                                                    if (pick === groups.last().second.last()) right = FocusRequester.Cancel
+                                                },
                                                 waiting = here && !reached,
                                                 onFocus = { reached = true; focused = pick },
                                                 onPick = { choose(pick) },
@@ -1278,11 +1308,17 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.padding(start = 56.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SheetHint("OK", tab.use)
+                    // (on the card already worn OK has nothing to put on: it says so, and Back only
+                    // closes; round t7 read "OK Use this wallpaper" on the card with the tick)
+                    val onWorn = lookWorn && focused === inUsePick
+                    if (onWorn) Row(verticalAlignment = Alignment.CenterVertically) {
+                        NeonGlyph(Glyph.Check, Color.White.copy(alpha = 0.85f), Modifier.size(14.dp), plain = true)
+                        HintWords("In use")
+                    } else SheetHint("OK", tab.use)
                     // (on the app tabs it says whose look it is: "Deep Blue" is also the wallpaper's
                     // name, round 22)
                     val whose = when (tab) { ThemeTab.YouTube -> " on YouTube"; ThemeTab.Films -> " in the film app"; else -> "" }
-                    SheetHint("Back", if (lookWorn) "Keep \u2018${inUsePick.label}\u2019$whose" else "Keep yours")
+                    SheetHint("Back", if (onWorn) "Close" else if (lookWorn) "Keep \u2018${inUsePick.label}\u2019$whose" else "Keep yours")
                     if (tab == ThemeTab.Wake && focused.wake != "off") SheetHint("Hold OK", "Play it full screen")
                     if (tab == ThemeTab.Screensaver && focused.dream != null) SheetHint("Hold OK", "Play it full screen")
                 }
@@ -1716,7 +1752,7 @@ private fun WakeSample(style: String, theme: OsTheme, playing: Boolean) {
             MiniHome(clock = false)
             val paint = remember { crtPaint() }
             val tag = remember { com.lumera.app.os.OsGreeting.now().uppercase() }
-            Canvas(Modifier.fillMaxSize()) { crtFrame(clock.value, Color(0xFF030B1F), tag, paint, osd = 0.1f) }
+            Canvas(Modifier.fillMaxSize()) { crtCardShade(); crtFrame(clock.value, Color(0xFF030B1F), tag, paint, osd = 0.1f); crtCardGlass() }
         }
         else -> {
             ThemePicture(theme)
@@ -2260,12 +2296,18 @@ private fun DreamPicture(dream: String, wallpaper: OsTheme) {
     when (dream) {
         com.lumera.app.dream.NeonDreamStyle.SKYLINE -> {
             Image(androidx.compose.ui.res.painterResource(R.drawable.nt_dream_sky), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            // its neon clock, small, as the screensaver draws it
-            BasicText(
-                rememberOsClock(),
-                style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Color(0xFFFFE3F4), shadow = androidx.compose.ui.graphics.Shadow(NeonPalette.Magenta, blurRadius = 14f)),
-                modifier = Modifier.padding(start = 12.dp, top = 10.dp)
-            )
+            // its neon clock, small, in the screensaver's own face: the slanted white figures and the
+            // cyan spaced date under them (round 60: the card had an upright pink clock of its own)
+            Column(Modifier.padding(start = 12.dp, top = 9.dp)) {
+                BasicText(
+                    rememberOsClock(),
+                    style = TextStyle(fontFamily = com.lumera.app.ui.theme.KanitFamily, fontWeight = FontWeight.SemiBold, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 17.sp, color = Color(0xFFF6EAFF), shadow = androidx.compose.ui.graphics.Shadow(NeonPalette.Magenta, blurRadius = 14f))
+                )
+                BasicText(
+                    remember { com.lumera.app.os.osDate(System.currentTimeMillis()).uppercase() },
+                    style = TextStyle(fontFamily = com.lumera.app.ui.theme.KanitFamily, fontWeight = FontWeight.Medium, fontSize = 5.sp, letterSpacing = 1.4.sp, color = Color(0xFF3EF0FF))
+                )
+            }
         }
         com.lumera.app.dream.NeonDreamStyle.DRIVE -> Canvas(Modifier.fillMaxSize()) {
             // The expressway seen from the car: the road running to a vanishing point under the city

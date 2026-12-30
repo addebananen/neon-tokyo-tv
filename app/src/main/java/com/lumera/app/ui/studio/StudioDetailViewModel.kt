@@ -11,6 +11,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
@@ -69,17 +70,23 @@ class StudioDetailViewModel @Inject constructor(
                 voteCountGte = if (railType == "top_rated") 200 else null,
                 dateLte = if (railType == "recent") LocalDate.now().toString() else null
             )
-            val existingIds = rail.items.map { it.tmdbId }.toSet()
-            val newItems = items.filter { it.tmdbId !in existingIds }
-            val updatedRail = rail.copy(
-                items = rail.items + newItems,
-                currentPage = nextPage,
-                hasMore = nextPage < totalPages
-            )
-            val updatedRails = currentState.rails.map {
-                if (it.mediaType == mediaType && it.railType == railType) updatedRail else it
+            // (one page that didn't come is asked for again as the row reaches its end: it ended the
+            // row for good before)
+            if (totalPages == TmdbMetadataService.NO_ANSWER) { inFlightLoads.remove(loadKey); return@launch }
+            // (put into the rails as they are now: two rails growing at once each wrote back the page
+            // as it was when they asked, and the later answer took the other's new titles away)
+            _state.update { now ->
+                if (now !is StudioDetailState.Success) return@update now
+                now.copy(rails = now.rails.map {
+                    if (it.mediaType != mediaType || it.railType != railType) return@map it
+                    val existingIds = it.items.map { t -> t.tmdbId }.toSet()
+                    it.copy(
+                        items = it.items + items.filter { t -> t.tmdbId !in existingIds },
+                        currentPage = nextPage,
+                        hasMore = nextPage < totalPages
+                    )
+                })
             }
-            _state.value = currentState.copy(rails = updatedRails)
             inFlightLoads.remove(loadKey)
         }
     }
@@ -118,9 +125,25 @@ class StudioDetailViewModel @Inject constructor(
                         items = items, currentPage = 1, hasMore = totalPages > 1
                     )
                 }
-            }.awaitAll()
+            }
 
-            val rails = results.filter { it.items.isNotEmpty() }
+            // Neon Tokyo OS: the page stands with its first row, and each of the others takes its
+            // place under it as it and those over it are there, so nothing on the page moves (the
+            // speed critic, round 25: the whole page waited for the slowest of six lists)
+            if (com.lumera.app.os.NeonOs.active) {
+                for (coming in results) {
+                    val rail = coming.await()
+                    if (rail.items.isEmpty()) continue
+                    _state.update { now ->
+                        if (now is StudioDetailState.Success) now.copy(rails = now.rails + rail)
+                        else StudioDetailState.Success(entity = entity, rails = listOf(rail))
+                    }
+                }
+                _state.update { if (it is StudioDetailState.Success) it else StudioDetailState.Success(entity = entity, rails = emptyList()) }
+                return@launch
+            }
+
+            val rails = results.awaitAll().filter { it.items.isNotEmpty() }
             _state.value = StudioDetailState.Success(entity = entity, rails = rails)
         }
     }

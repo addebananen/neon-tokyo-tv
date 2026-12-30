@@ -259,6 +259,17 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
         val flicker = if (t in 0.33f..0.345f) 0.35f else 1f
         val a = said * flicker
         paint.textSize = h * osd
+        // (a soft pool of the set's dark glass under the letters, so the green reads on a bright
+        // picture too: round t7 measured about 2:1 over the light shaft, on the card and full size)
+        run {
+            val tw = paint.measureText(tag)
+            val c = Offset(w * 0.075f + tw / 2f, h * 0.065f + h * osd * (if (second != null) 0.95f else 0.65f))
+            val r = tw * 0.75f + h * osd
+            val sy = (h * osd * (if (second != null) 2.6f else 1.9f)) / r
+            withTransform({ scale(1f, sy, c) }) {
+                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.6f * a), 0.6f to Color.Black.copy(alpha = 0.34f * a), 1f to Color.Transparent, center = c, radius = r), r, c)
+            }
+        }
         paint.color = android.graphics.Color.argb((a * 240).toInt(), 156, 255, 176)
         paint.setShadowLayer(h * osd * 0.45f, 0f, 0f, android.graphics.Color.argb((a * 200).toInt(), 60, 255, 120))
         // (alone at the top left: Home's clock comes up there only once the letters have gone)
@@ -273,4 +284,45 @@ internal fun DrawScope.crtFrame(t: Float, night: Color, tag: String?, paint: and
             paint.textSize = big
         }
     }
+}
+
+/**
+ * The old set's card in the theme picker drawn as a set: fine lines across its picture, the glass
+ * darker towards its rounded edges, a soft sheen on the curved glass, a dark bezel round it (round
+ * t5: the card read as any picture with green letters, not as a TV).
+ */
+/**
+ * Under the old set's card's letters (drawn before them): its top a little darker, where the green
+ * greeting stands (round t8 read it at about 2:1 on the bright film behind).
+ */
+internal fun DrawScope.crtCardShade() {
+    drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.46f), 0.38f to Color.Black.copy(alpha = 0.14f), 0.5f to Color.Transparent, endY = size.height))
+}
+
+internal fun DrawScope.crtCardGlass() {
+    val w = size.width
+    val h = size.height
+    val step = maxOf(2f, h / 90f)
+    var y = 0f
+    while (y < h) {
+        drawRect(Color.Black.copy(alpha = 0.16f), Offset(0f, y), Size(w, step * 0.45f))
+        y += step
+    }
+    drawRect(
+        Brush.radialGradient(
+            0f to Color.Transparent, 0.62f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f),
+            center = Offset(w / 2f, h / 2f), radius = hypot(w / 2f, h / 2f)
+        )
+    )
+    drawOval(
+        Brush.linearGradient(0f to Color.White.copy(alpha = 0.16f), 1f to Color.Transparent, start = Offset(w * 0.05f, 0f), end = Offset(w * 0.4f, h * 0.45f)),
+        topLeft = Offset(-w * 0.08f, -h * 0.28f), size = Size(w * 0.78f, h * 0.72f)
+    )
+    val r = h * 0.15f
+    val bezel = Path().apply {
+        fillType = PathFillType.EvenOdd
+        addRect(Rect(0f, 0f, w, h))
+        addRoundRect(RoundRect(w * 0.035f, h * 0.055f, w * 0.965f, h * 0.945f, CornerRadius(r * 1.4f, r)))
+    }
+    drawPath(bezel, Color(0xFF0A0D13))
 }

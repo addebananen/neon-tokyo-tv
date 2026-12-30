@@ -45,6 +45,10 @@ internal class OverlayWindow(
      * motion, not keys, reach it too: Android turns them into D-pad keys for a focused window.
      */
     private val onKey: ((android.view.KeyEvent) -> Boolean)? = null,
+    /** With [onKey]: the window has the focus, so keys no longer go to the app under it. */
+    private val onFocused: () -> Unit = {},
+    /** Where the content sits in its window (the top right by default, as the banners). */
+    private val align: Alignment = Alignment.TopEnd,
     private val content: @Composable (shown: Boolean) -> Unit
 ) : LifecycleOwner, SavedStateRegistryOwner {
     private val registry = LifecycleRegistry(this)
@@ -57,6 +61,9 @@ internal class OverlayWindow(
 
     override val lifecycle: Lifecycle get() = registry
     override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+
+    /** What it draws in, while it is up. */
+    val root: android.view.View? get() = view
 
     /** On screen and not on its way out. */
     val isShowing: Boolean get() = view != null && !leaving
@@ -73,7 +80,7 @@ internal class OverlayWindow(
             // Right-aligned in a window as wide as the screen: a window that wraps its content is
             // measured at the narrow dialog width first, which squeezed the HUD's chips
             setContent {
-                Box(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { content(shown.value) }
+                Box(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), contentAlignment = align) { content(shown.value) }
             }
         }
         // (a window worked with a controller: its keys to [onKey] before anything else sees them)
@@ -81,7 +88,7 @@ internal class OverlayWindow(
         // view up, and with a key root around it the ComposeView isn't that root; CI run
         // 51010528894 crashed on "ViewTreeLifecycleOwner not found from KeyRoot")
         val root: android.view.View = onKey?.let { take ->
-            KeyRoot(context, take).apply {
+            KeyRoot(context, take, onFocused).apply {
                 setViewTreeLifecycleOwner(this@OverlayWindow)
                 setViewTreeSavedStateRegistryOwner(this@OverlayWindow)
                 addView(compose)
@@ -154,6 +161,7 @@ internal class OverlayWindow(
     companion object {
         const val RIGHT = Gravity.END or Gravity.CENTER_VERTICAL
         const val TOP_RIGHT = Gravity.END or Gravity.TOP
+        const val TOP_LEFT = Gravity.START or Gravity.TOP
         const val FULL = Gravity.FILL
     }
 }
@@ -165,20 +173,36 @@ internal class OverlayWindow(
  * read here and given to [take] as the L2/R2 keys a DualSense sends (function critic 9: the menu's
  * quick save and load never came from those pads).
  */
-private class KeyRoot(context: Context, private val take: (android.view.KeyEvent) -> Boolean) : android.widget.FrameLayout(context) {
+private class KeyRoot(context: Context, private val take: (android.view.KeyEvent) -> Boolean, private val onFocused: () -> Unit) : android.widget.FrameLayout(context) {
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) onFocused()
+    }
+
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = take(event) || super.dispatchKeyEvent(event)
 
     private var leftDown = false
     private var rightDown = false
+    // A trigger counts only once it has been seen let go since the window came up: one already
+    // held as the menu opened (an N64's Z on L2, held through play) never fires a quick load the
+    // moment a stick moves (function critic 10)
+    private var leftArmed = false
+    private var rightArmed = false
 
     override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
         if (!event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) return super.dispatchGenericMotionEvent(event)
         if (event.action == android.view.MotionEvent.ACTION_MOVE) {
+            // (a pad that sends L2/R2 as keys too, a DualSense, has them from its keys: the axes
+            // as well would say each press twice)
+            val keys = event.device?.hasKeys(android.view.KeyEvent.KEYCODE_BUTTON_L2, android.view.KeyEvent.KEYCODE_BUTTON_R2)
+            if (keys != null && keys.size == 2 && keys[0] && keys[1]) return false
             val left = maxOf(event.getAxisValue(android.view.MotionEvent.AXIS_LTRIGGER), event.getAxisValue(android.view.MotionEvent.AXIS_BRAKE))
             val right = maxOf(event.getAxisValue(android.view.MotionEvent.AXIS_RTRIGGER), event.getAxisValue(android.view.MotionEvent.AXIS_GAS))
+            if (left < TRIGGER_OFF) leftArmed = true
+            if (right < TRIGGER_OFF) rightArmed = true
             // (pressed past half way, let go under a third: a trigger resting at 0.4 never flickers)
-            leftDown = trigger(event, leftDown, left, android.view.KeyEvent.KEYCODE_BUTTON_L2)
-            rightDown = trigger(event, rightDown, right, android.view.KeyEvent.KEYCODE_BUTTON_R2)
+            if (leftArmed) leftDown = trigger(event, leftDown, left, android.view.KeyEvent.KEYCODE_BUTTON_L2)
+            if (rightArmed) rightDown = trigger(event, rightDown, right, android.view.KeyEvent.KEYCODE_BUTTON_R2)
         }
         // (the hat and the sticks still Android's, sent on as D-pad keys)
         return false

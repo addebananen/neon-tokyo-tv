@@ -453,7 +453,7 @@ private fun HeroMetaStrip(item: MetaItem) {
             Text(text = display, style = textStyle, color = valueColor)
         }
 
-        item.imdbRating?.takeIf { it.isNotBlank() }?.let { rating ->
+        item.imdbRating?.takeIf { it.isNotBlank() && (it.toFloatOrNull() ?: 1f) > 0f }?.let { rating ->
             HeroMetaDot()
             HeroImdbBadge()
             Text(text = rating, style = textStyle, color = valueColor)

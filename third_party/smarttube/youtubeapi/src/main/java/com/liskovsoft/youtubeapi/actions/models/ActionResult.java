@@ -14,4 +14,14 @@ public class ActionResult {
      */
     @JsonPath("$.responseContext.visitorData")
     private String mVisitorData;
+
+    /**
+     * Neon Tokyo: how an edit of a playlist went, in YouTube's word
+     */
+    @JsonPath("$.status")
+    private String mStatus;
+
+    public String getStatus() {
+        return mStatus;
+    }
 }

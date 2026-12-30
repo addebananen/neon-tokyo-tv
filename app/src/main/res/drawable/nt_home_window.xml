@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Neon Home's window: the skyline, and over it a cover (see-through in the TV app, Deep Blue's night in Neon Tokyo OS) -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/nt_wall_tokyo" />
-    <item android:drawable="@color/nt_home_cover" />
-</layer-list>

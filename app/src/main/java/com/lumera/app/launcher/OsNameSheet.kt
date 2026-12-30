@@ -55,6 +55,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.lumera.app.os.OsAccess
+import com.lumera.app.os.osPress
 
 /**
  * Neon Tokyo OS: a name typed with the remote, laid over Settings as its own page (Settings ›
@@ -253,6 +254,7 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 120 else 200), label = "key")
     Box(
         modifier
+            .osPress()
             .graphicsLayer {
                 val grow = if (OsAccess.still) 1f else 1f + 0.06f * lit
                 scaleX = grow; scaleY = grow
@@ -270,23 +272,18 @@ private fun Key(label: String, modifier: Modifier, onFocus: () -> Unit, strong: 
             .clip(RoundedCornerShape(10.dp))
             .drawBehind {
                 // (Done stands out at rest as the way out: round t2 found it the same as Space and
-                // Delete; round t4 its blue plate a third accent, so it is a key as the others with
-                // its word and a fine rim in the OS's cyan)
-                val rest = Color.White.copy(alpha = if (OsAccess.contrast) 0.14f else 0.08f)
+                // Delete; round t4 its blue plate a third accent; round t7 its cyan rim the only cyan
+                // key of the OS: now a key as the others, a step brighter, its word in a firmer weight)
+                val rest = Color.White.copy(alpha = (if (OsAccess.contrast) 0.14f else 0.08f) + (if (strong) 0.08f else 0f))
                 drawRect(lerp(rest, Color.White.copy(alpha = 0.95f), lit))
-                if (strong && lit < 0.99f) drawRoundRect(
-                    OsChosen.copy(alpha = 0.7f * (1f - lit)),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())
-                )
             },
         contentAlignment = Alignment.Center
     ) {
         BasicText(
             label,
             style = TextStyle(
-                fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = if (label.length > 1) 14.sp else 17.sp,
-                color = lerp(if (strong) OsChosen else Color.White, Color(0xFF0A1222), lit)
+                fontFamily = OutfitFamily, fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Medium, fontSize = if (label.length > 1) 14.sp else 17.sp,
+                color = lerp(Color.White, Color(0xFF0A1222), lit)
             )
         )
     }

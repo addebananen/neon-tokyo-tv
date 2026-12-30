@@ -94,7 +94,15 @@ object NetworkModule {
     fun provideTraktRetrofit(okHttpClient: OkHttpClient): Retrofit {
         return Retrofit.Builder()
             .baseUrl("https://api.trakt.tv/")
-            .client(okHttpClient)
+            // (a queue of its own: a new access token is fetched here while the requests that need
+            // it hold their places in the shared one. Five to Trakt is all it lets through at a
+            // time, and with an old token met by five, the new one waited behind them for good.)
+            .client(
+                okHttpClient.newBuilder()
+                    .dispatcher(okhttp3.Dispatcher())
+                    .callTimeout(30, TimeUnit.SECONDS)
+                    .build()
+            )
             .addConverterFactory(GsonConverterFactory.create())
             .build()
     }

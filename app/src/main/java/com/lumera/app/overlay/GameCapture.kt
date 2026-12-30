@@ -43,9 +43,12 @@ internal object GameCapture {
     /** Takes the screen as it is now; [done] runs on the main thread with the picture, or null. */
     fun take(service: AccessibilityService, game: String, done: (Uri?) -> Unit) {
         if (Build.VERSION.SDK_INT < 30) return done(null)
-        runCatching { shoot(service, game, done) }.onFailure {
-            Log.w(TAG, "No capture: ${it.javaClass.simpleName}")
-            done(null)
+        // (asked from the worker, so a slow answer never holds the game menu's own keys)
+        worker.execute {
+            runCatching { shoot(service, game, done) }.onFailure {
+                Log.w(TAG, "No capture: ${it.javaClass.simpleName}")
+                main.post { done(null) }
+            }
         }
     }
 
@@ -58,7 +61,10 @@ internal object GameCapture {
                     val hardware = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)
                     val soft = hardware?.copy(Bitmap.Config.ARGB_8888, false)
                     hardware?.recycle()
-                    soft?.let { pic -> (if (black(pic)) null else save(service, pic, game)).also { pic.recycle() } }
+                    // (an emulator's picture is never protected: its true fade to black is kept as it is,
+                    // never said to be "kept to itself"; function critic 13)
+                    val emulated = com.lumera.app.os.OsGames.inFront?.let { com.lumera.app.os.OsGames.serviceOf(it)?.name == "RetroArch" || it == com.lumera.app.os.RetroLibrary.DOLPHIN } == true
+                    soft?.let { pic -> (if (!emulated && black(pic)) null else save(service, pic, game)).also { pic.recycle() } }
                 } catch (e: Throwable) {
                     Log.w(TAG, "Capture failed: ${e.javaClass.simpleName}")
                     null
@@ -76,11 +82,15 @@ internal object GameCapture {
         })
     }
 
-    /** All but black, as a protected picture comes out (a few points across it are enough). */
+    /**
+     * Black through and through, as a protected picture comes out (a few points across it are
+     * enough): pure black only, so a dark cave or a night scene is kept (function critic 12 found
+     * dark frames thrown away as "protected").
+     */
     private fun black(pic: Bitmap): Boolean {
         for (y in 1..7) for (x in 1..11) {
             val c = pic.getPixel(pic.width * x / 12, pic.height * y / 8)
-            if (((c shr 16) and 255) + ((c shr 8) and 255) + (c and 255) > 24) return false
+            if (((c shr 16) and 255) + ((c shr 8) and 255) + (c and 255) > 0) return false
         }
         return true
     }
@@ -98,7 +108,9 @@ internal object GameCapture {
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
         return runCatching {
-            resolver.openOutputStream(uri)?.use { pic.compress(Bitmap.CompressFormat.JPEG, 93, it) } ?: error("no stream")
+            // (false: the box has no room left for it, and half a picture is none)
+            val whole = resolver.openOutputStream(uri)?.use { pic.compress(Bitmap.CompressFormat.JPEG, 93, it) } ?: error("no stream")
+            if (!whole) error("not written")
             resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
             uri
         }.getOrElse {

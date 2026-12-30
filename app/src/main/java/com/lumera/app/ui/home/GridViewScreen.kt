@@ -31,6 +31,7 @@ import com.lumera.app.ui.components.BrowsePill
 import com.lumera.app.ui.components.BrowsePrefs
 import com.lumera.app.ui.components.BrowseSort
 import com.lumera.app.ui.components.filteredFor
+import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.components.minRatingLabel
 import com.lumera.app.ui.components.sortedFor
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -43,6 +44,7 @@ import com.lumera.app.R
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -117,7 +119,14 @@ fun GridViewScreen(
     initialScrollIndex: Int = 0,
     initialScrollOffset: Int = 0,
     onScrollPositionChange: (Int, Int) -> Unit = { _, _ -> },
-    watchedIds: Set<String> = emptySet()
+    watchedIds: Set<String> = emptySet(),
+    /** Neon Tokyo OS: opened before its titles are here. */
+    coming: Boolean = false,
+    /** Their shapes in their places meanwhile (the page says when: OsSteady's rules). */
+    ghosts: Boolean = false,
+    /** None came: say so, and try again. */
+    failed: Boolean = false,
+    onRetry: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -203,7 +212,10 @@ fun GridViewScreen(
     }
     
     // Lazy pagination: load more items when scrolling near the end
-    val lastVisibleIndex = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+    // (read on their own: the layout is new every frame of a scroll, and read here it drew the
+    // whole page again each time)
+    val lastVisibleIndex by remember(gridState) { derivedStateOf { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 } }
+    val laidOut by remember(gridState) { derivedStateOf { gridState.layoutInfo.totalItemsCount > 0 } }
     // While a filter leaves only a few, keep fetching pages so the matches fill in by themselves
     LaunchedEffect(lastVisibleIndex, items.size, catalogItems.size) {
         if (catalogItems.isEmpty()) return@LaunchedEffect
@@ -262,8 +274,8 @@ fun GridViewScreen(
     }
 
     // Focus restoration - just request focus, no scrolling needed since grid starts at correct position
-    LaunchedEffect(lastFocusedIndex, gridState.layoutInfo.totalItemsCount) {
-        if (!focusRestored && gridState.layoutInfo.totalItemsCount > 0) {
+    LaunchedEffect(lastFocusedIndex, laidOut) {
+        if (!focusRestored && laidOut) {
             // Small delay to ensure item is composed; the card may be gone (hidden as watched),
             // which must not crash the page
             kotlinx.coroutines.delay(16)
@@ -366,7 +378,8 @@ fun GridViewScreen(
                                             }
                                         }
                                         Key.DirectionDown -> {
-                                            val targetIndex = index + COLUMNS
+                                            // (over a last row that is shorter, Down goes to its last poster)
+                                            val targetIndex = if (index / COLUMNS < items.lastIndex / COLUMNS) minOf(index + COLUMNS, items.lastIndex) else items.size
                                             if (targetIndex >= items.size) {
                                                 pendingDirectionalTargetIndex = null
                                                 return@onPreviewKeyEvent true
@@ -413,12 +426,40 @@ fun GridViewScreen(
                                     }
                                 }
                             }
+                            .osAhead { this.title(item.type, item.id, item.addonBaseUrl, item.name, item.background, item.poster) }
                             .focusRequester(effectiveRequester)
                     )
                 }
             }
         }
         
+        if (coming) {
+            if (failed && !ghosts) com.lumera.app.ui.details.OsPageFailed(onRetry = onRetry)
+            else {
+                // (the page has the focus meanwhile, so its keys stay in it, and Back leaves at once)
+                val here = remember { FocusRequester() }
+                LaunchedEffect(Unit) { com.lumera.app.os.OsFocus.whenThere(here) }
+                Box(Modifier.fillMaxSize().focusRequester(here).focusable()) {
+                    if (ghosts) {
+                        val breath = com.lumera.app.os.rememberOsBreath()
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(24.dp),
+                            modifier = Modifier.padding(start = startPadding, end = 50.dp, top = headerHeight + 8.dp)
+                        ) {
+                            repeat(2) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                    repeat(COLUMNS) {
+                                        Box(Modifier.weight(1f)) { com.lumera.app.os.OsGhostPosters(breath, count = 1, width = 140.dp, tall = 210.dp, captions = false) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            BackHandler { onBack() }
+        }
+
         if (items.isEmpty() && catalogItems.isNotEmpty()) {
             Column(
                 modifier = Modifier.align(Alignment.Center),

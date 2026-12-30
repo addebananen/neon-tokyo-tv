@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -69,6 +70,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import com.lumera.app.os.osArrive
+import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.FocusPivotSpec
 
@@ -89,16 +92,19 @@ fun StudioDetailScreen(
 
     androidx.activity.compose.BackHandler { onBackPress() }
 
+    // (OS: asked for here, over the page's states, so its shape stays its moment once it is shown)
+    val coming = com.lumera.app.os.NeonOs.active && com.lumera.app.os.rememberOsWait(uiState is StudioDetailState.Loading)
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
-        when (val state = uiState) {
+        if (coming) OsStudioComing(entityName, textColor) else when (val state = uiState) {
             is StudioDetailState.Loading -> {
-                CircularProgressIndicator(
+                if (!com.lumera.app.os.NeonOs.active) CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
                     color = accentColor
                 )
             }
             is StudioDetailState.Error -> {
-                Text(
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.ui.details.OsPageFailed("The film database didn't answer. It may work in a moment.") { viewModel.retry() }
+                else Text(
                     text = state.message,
                     color = textColor.copy(alpha = 0.7f),
                     modifier = Modifier.align(Alignment.Center)
@@ -144,6 +150,37 @@ fun StudioDetailScreen(
     }
 }
 
+/**
+ * Neon Tokyo OS: a studio's page on its way: its name at once where its mark will stand, and the
+ * rows in the page's own shape, so nothing moves when they come.
+ */
+@Composable
+private fun OsStudioComing(name: String, textColor: Color) {
+    val breath = com.lumera.app.os.rememberOsBreath()
+    Column(Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.weight(0.40f).fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 48.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                color = textColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Column(Modifier.weight(0.60f).padding(start = 48.dp, top = 5.dp)) {
+            com.lumera.app.os.OsGhostLine(breath, 170.dp, 16.dp)
+            Spacer(Modifier.height(16.dp))
+            com.lumera.app.os.OsGhostPosters(
+                breath, gap = 10.dp, captions = false,
+                modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StudioContent(
@@ -168,7 +205,7 @@ private fun StudioContent(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().osArrive()) {
         // Fixed hero section (40%)
         Box(
             modifier = Modifier
@@ -314,9 +351,12 @@ private fun DiscoverRailSection(
     }
 
     // Auto-load more when near end
-    val lastVisible = rowState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-    if (lastVisible >= rail.items.size - 4 && rail.hasMore) {
-        androidx.compose.runtime.LaunchedEffect(lastVisible) { onLoadMore() }
+    // (told apart from the row's every scrolled pixel, which composed the whole rail again)
+    val nearEnd by remember(rowState, rail.items.size) {
+        androidx.compose.runtime.derivedStateOf { (rowState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= rail.items.size - 4 }
+    }
+    androidx.compose.runtime.LaunchedEffect(nearEnd, rail.items.size, rail.hasMore) {
+        if (nearEnd && rail.hasMore) onLoadMore()
     }
 
     Column {
@@ -347,7 +387,7 @@ private fun DiscoverRailSection(
                                 restoreFocusRequester != null && index == restoreIndex -> Modifier.focusRequester(restoreFocusRequester)
                                 initialFocusRequester != null && index == 0 -> Modifier.focusRequester(initialFocusRequester)
                                 else -> Modifier
-                            }
+                            }.osAhead { this.title(if (item.type == "series") "series" else "movie", "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) }
                         ) {
                             val stremioType = if (item.type == "series") "series" else "movie"
                             onItemClick(stremioType, "tmdb:${item.tmdbId}", index)

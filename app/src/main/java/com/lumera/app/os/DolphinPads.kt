@@ -51,7 +51,7 @@ object DolphinPads {
     )
 
     /** GCPadNew.ini's section for [port] (1-4): the pad [device] as a GameCube controller. */
-    fun gameCube(device: String, port: Int = 1, rxStick: Boolean = false): String = buildString {
+    fun gameCube(device: String, port: Int = 1, rxStick: Boolean = false, axisTriggers: Boolean = true): String = buildString {
         appendLine("[GCPad$port]")
         appendLine("Device = $device")
         appendLine("Buttons/A = ${k("Button A")}")
@@ -68,10 +68,12 @@ object DolphinPads {
         appendLine("C-Stick/Down = ${if (rxStick) RX_DOWN else RIGHT_DOWN}")
         appendLine("C-Stick/Left = ${if (rxStick) RX_LEFT else RIGHT_LEFT}")
         appendLine("C-Stick/Right = ${if (rxStick) RX_RIGHT else RIGHT_RIGHT}")
-        // (the click also from a trigger that is only an axis, an Xbox pad's or an 8BitDo's in
-        // X-input: pressed past half way; function critic 9 found those pads never clicked)
-        appendLine("Triggers/L = ${k("Button L2")} | $L_ANALOG")
-        appendLine("Triggers/R = ${k("Button R2")} | $R_ANALOG")
+        // (a pad with trigger axes clicks from the axis alone, at Dolphin's own threshold (90 %),
+        // as a GameCube trigger clicks at the end of its travel: a DualSense's L2 bit comes on at a
+        // light touch and clicked at once, Sunshine's spray and Melee's light shield gone (function
+        // critic 10); a pad whose triggers are only buttons clicks from the button)
+        appendLine("Triggers/L = ${if (axisTriggers) L_ANALOG else k("Button L2")}")
+        appendLine("Triggers/R = ${if (axisTriggers) R_ANALOG else k("Button R2")}")
         appendLine("Triggers/L-Analog = $L_ANALOG")
         appendLine("Triggers/R-Analog = $R_ANALOG")
         for ((d, e) in DPAD) appendLine("D-Pad/$d = $e")
@@ -120,9 +122,9 @@ object DolphinPads {
      * port 2 and so on, so a game for four plays with four (function critic 4: only player 1 was
      * set up).
      */
-    fun files(console: String, devices: List<String>, rxSticks: Set<String> = emptySet()): Map<String, String> {
+    fun files(console: String, devices: List<String>, rxSticks: Set<String> = emptySet(), buttonTriggers: Set<String> = emptySet()): Map<String, String> {
         val players = devices.take(4)
-        val pads = players.mapIndexed { i, d -> gameCube(d, i + 1, d in rxSticks) }.joinToString("\n")
+        val pads = players.mapIndexed { i, d -> gameCube(d, i + 1, d in rxSticks, axisTriggers = d !in buttonTriggers) }.joinToString("\n")
         return if (console == "Wii") mapOf("WiimoteNew.ini" to players.mapIndexed { i, d -> wii(d, i + 1, d in rxSticks) }.joinToString("\n"), "GCPadNew.ini" to pads)
         else mapOf("GCPadNew.ini" to pads)
     }

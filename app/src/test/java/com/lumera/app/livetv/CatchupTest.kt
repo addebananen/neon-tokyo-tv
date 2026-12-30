@@ -99,4 +99,11 @@ class CatchupTest {
         assertFalse(Catchup.canReplay(kept, shows[4], now))
         assertFalse(Catchup.canReplay(kept, shows[0], now))
     }
+
+    @Test
+    fun `a stream listed twice keeps two ids`() {
+        val json = """[{"stream_id":7,"name":"One"},{"stream_id":7,"name":"One again"},{"stream_id":8,"name":"Two"}]"""
+        val ids = XtreamApi.readStreams(java.io.StringReader(json), emptyMap()) { "http://tv.example/$it.ts" }.map { it.id }
+        assertEquals(listOf("x7", "x7|2", "x8"), ids)
+    }
 }

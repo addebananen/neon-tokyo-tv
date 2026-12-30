@@ -30,19 +30,19 @@ object OsGames {
         val glyph: Glyph,
         val color: Color,
         val kind: Kind,
-        /** One line on what it is, for the card that suggests it when it isn't installed. */
+        /** A few words on what it is, for the card that suggests it when it isn't installed (after "Get · ", in one line: 13 letters at most; visual critic 7 read "Stream with Ste…"). */
         val blurb: String
     )
 
     val services = listOf(
-        Service("Steam Link", listOf("com.valvesoftware.steamlink"), Glyph.Pc, Color(0xFF66C0F4), Kind.Stream, "Stream with Steam"),
-        Service("Moonlight", listOf("com.limelight", "com.limelight.root", "com.limelight.debug"), Glyph.Moon, Color(0xFF8AB4FF), Kind.Stream, "Your PC, low lag"),
+        Service("Steam Link", listOf("com.valvesoftware.steamlink"), Glyph.Pc, Color(0xFF66C0F4), Kind.Stream, "Steam games"),
+        Service("Moonlight", listOf("com.limelight", "com.limelight.root", "com.limelight.debug"), Glyph.Moon, Color(0xFF8AB4FF), Kind.Stream, "PC, low lag"),
         Service("GeForce NOW", listOf("com.nvidia.geforcenow"), Glyph.Cloud, Color(0xFF86FF6A), Kind.Cloud, "Cloud gaming"),
-        Service("RetroArch", listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32"), Glyph.Arcade, Color(0xFFB58CFF), Kind.Retro, "Classic consoles"),
-        Service("Dolphin", listOf("org.dolphinemu.dolphinemu"), Glyph.Fish, Color(0xFF3EB8FF), Kind.Retro, "GameCube and Wii"),
-        Service("PPSSPP", listOf("org.ppsspp.ppsspp", "org.ppsspp.ppssppgold"), Glyph.Gamepad, Color(0xFFFFB84D), Kind.Retro, "PSP games in 4K"),
-        Service("Lemuroid", listOf("com.swordfish.lemuroid"), Glyph.Star, Color(0xFFFF8AD8), Kind.Retro, "Retro, ready to play"),
-        Service("Play Games", listOf("com.google.android.play.games"), Glyph.Gamepad, Color(0xFF86FF6A), Kind.Store, "From Google Play")
+        Service("RetroArch", listOf("com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32"), Glyph.Arcade, Color(0xFFB58CFF), Kind.Retro, "Classic games"),
+        Service("Dolphin", listOf("org.dolphinemu.dolphinemu"), Glyph.Fish, Color(0xFF3EB8FF), Kind.Retro, "GameCube, Wii"),
+        Service("PPSSPP", listOf("org.ppsspp.ppsspp", "org.ppsspp.ppssppgold"), Glyph.Gamepad, Color(0xFFFFB84D), Kind.Retro, "PSP in 4K"),
+        Service("Lemuroid", listOf("com.swordfish.lemuroid"), Glyph.Star, Color(0xFFFF8AD8), Kind.Retro, "Retro games"),
+        Service("Play Games", listOf("com.google.android.play.games"), Glyph.Gamepad, Color(0xFF86FF6A), Kind.Store, "Google Play")
     )
 
     fun serviceOf(pkg: String): Service? = services.firstOrNull { pkg in it.packages }
@@ -173,6 +173,9 @@ object OsGames {
     /** When the game in front came to the front ([android.os.SystemClock.elapsedRealtime]), 0 with none. */
     @Volatile var since = 0L
 
+    /** How long the game in front has stood still under the game menu since [since] (not play). */
+    @Volatile var pausedMs = 0L
+
     /** A game that streams from elsewhere (Steam Link, Moonlight, GeForce NOW) has its own guide. */
     fun streams(pkg: String): Boolean = services.any { (it.kind == Kind.Stream || it.kind == Kind.Cloud) && pkg in it.packages }
 
@@ -189,10 +192,13 @@ object OsGames {
     }
 
     /** The week a moment falls in, as a number that changes each Monday. */
-    private fun weekOf(millis: Long): Long {
-        val cal = java.util.Calendar.getInstance().apply { firstDayOfWeek = java.util.Calendar.MONDAY; timeInMillis = millis }
-        return cal.get(java.util.Calendar.YEAR) * 100L + cal.get(java.util.Calendar.WEEK_OF_YEAR)
-    }
+    internal fun weekOf(millis: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long =
+        // (weeks counted on, not numbered in their year: 1 January in the middle of one began the week's
+        // play over; day 0 of the count was a Thursday)
+        Math.floorDiv(java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toEpochDay() + 3L, 7L)
+
+    /** The key a classic game's own play time is kept under ([addPlay], [playLine]), by its file. */
+    fun classicKey(path: String): String = "classic:$path"
 
     /** Adds [ms] of play to [pkg]'s time this week (a game leaving the front). */
     fun addPlay(context: Context, pkg: String, ms: Long) {
@@ -242,6 +248,20 @@ object OsGames {
 
     /** Shown instead of the real ones for the CI's screenshots (`--es games demo`): no controller there. */
     var demo by mutableStateOf(false)
+
+    /**
+     * The games' shared state made on the main thread before anything is drawn. Such an object
+     * first touched by a worker while a screen was being composed crashed Home ("reading a state
+     * that was created after the snapshot was taken": a PC game's cover, CI run 52708183155).
+     */
+    fun states() {
+        SteamArt.came
+        PcLibrary.now
+        RetroLibrary.now
+        RetroCores.getting
+        OsShortcuts.changed
+        com.lumera.app.overlay.GameClips.changed
+    }
     /** The game the CI's demo plays (not on the emulator: the Games tab shows it as played last). */
     const val DEMO_GAME = "com.retroarch"
 
@@ -270,6 +290,20 @@ object OsGames {
         val s = device.sources
         return (s and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
             (s and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+    }
+
+    /**
+     * Whether [device] is a part of a connected controller though not the one with its sticks: an
+     * 8BitDo's Home may come from a keyboard-like part of its own (function critic 14), the same
+     * maker and model as the pad beside it. Asked only of a Home press, never of every key.
+     */
+    fun isPadsOwn(device: InputDevice?): Boolean {
+        device ?: return false
+        if (isPad(device)) return true
+        if (device.isVirtual || device.vendorId == 0) return false
+        return InputDevice.getDeviceIds().any { id ->
+            id != device.id && InputDevice.getDevice(id)?.let { it.vendorId == device.vendorId && it.productId == device.productId && isPad(it) } == true
+        }
     }
 
     /** The battery a controller reports, where Android 12 and later can read it. */

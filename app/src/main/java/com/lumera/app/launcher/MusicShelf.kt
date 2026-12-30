@@ -176,10 +176,15 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             // accents in one row, and it stood on the picture's subject)
                             if (song.duration > 0 && song.position >= 0) {
                                 Spacer(Modifier.height(12.dp))
+                                // (the time first and the bar last, so the bar ends on the title's
+                                // right edge, as the film and YouTube shelves have it: h8 found it
+                                // 93 px short of the title, ending on nothing)
                                 Row(Modifier.riseIn(260, key), verticalAlignment = Alignment.CenterVertically) {
-                                    Progress(song, accent, Modifier.size(120.dp, 4.dp))
-                                    Spacer(Modifier.width(14.dp))
                                     Left(song, Modifier.widthIn(min = 56.dp))
+                                    Spacer(Modifier.width(14.dp))
+                                    // (white, as the shelf's words are: h9 read the theme's steel
+                                    // blue here as a colour of its own that belonged to nothing)
+                                    Progress(song, Color.White, Modifier.size(120.dp, 4.dp))
                                 }
                             }
                         } else if (song.duration > 0 && song.position >= 0) {
@@ -213,6 +218,12 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                 }
             }
         }
+        // Neon Tokyo OS: what the remote's play key does here, said on the line the Top Shelf says
+        // it on: the key goes to the song's own app (h9: the film shelf said it, this one nothing)
+        if (com.lumera.app.os.NeonOs.active) PlayKeyHint(
+            Modifier.align(Alignment.TopEnd).padding(end = Side, top = tabsTop + 2.dp),
+            label = if (song.playing) "Pause" else "Play"
+        )
     }
 }
 
@@ -266,10 +277,12 @@ private fun Meter(playing: Boolean, accent: Color, modifier: Modifier) {
     val live by animateFloatAsState(if (playing) 1f else 0f, tween(500), label = "meterLive")
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
+        var at = t.floatValue.toDouble()
         var last = withFrameNanos { it }
         while (true) {
             val now = awaitBeat()
-            t.floatValue += (now - last) / 1e9f
+            at = (at + (now - last) / 1e9) % SCENE_TURN_S
+            t.floatValue = at.toFloat()
             last = now
         }
     }

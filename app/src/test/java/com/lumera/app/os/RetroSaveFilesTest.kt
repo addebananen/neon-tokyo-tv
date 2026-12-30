@@ -70,4 +70,31 @@ class RetroSaveFilesTest {
         assertFalse(RetroSaveFiles.madeSince(1_766_400_000_000L, asked))
         assertFalse(RetroSaveFiles.madeSince(0L, asked))
     }
+
+    @Test
+    fun theLightLookAsksForNoPictures() {
+        val s = RetroSaveFiles.script("/saves", "Tetris", pictures = false)
+        assertFalse(s.contains("base64"))
+        assertTrue(s.endsWith("echo done"))
+    }
+
+    @Test
+    fun anAnswerCutOffIsNotTheWholeAnswer() {
+        assertTrue(RetroSaveFiles.whole("slot|0|1700000000|\ndone\n"))
+        assertTrue(RetroSaveFiles.whole("done"))
+        assertFalse(RetroSaveFiles.whole("slot|0|1700000000|iVBO"))
+        assertFalse(RetroSaveFiles.whole(""))
+    }
+
+    @Test
+    fun forgettingTakesTheSlotsAndLeavesTheGamesOwnSave() {
+        val s = RetroSaveFiles.forgetScript(listOf("/a", "/a", "/b"), "Kirby's Adventure (USA)", listOf(RetroSaveFiles.AUTO, 2), stop = "com.retroarch")
+        assertTrue(s.contains("am force-stop 'com.retroarch'; "))
+        assertTrue(s.contains("rm -f '/a'/'Kirby'\\''s Adventure (USA).state.auto' '/a'/'Kirby'\\''s Adventure (USA).state.auto'.png; [ ! -e "))
+        assertTrue(s.contains("'/b'/'Kirby'\\''s Adventure (USA).state2'"))
+        assertEquals(4, Regex("rm -f").findAll(s).count())
+        assertFalse(s.contains(".srm"))
+        // (said gone only when it is)
+        assertTrue(s.endsWith("&& echo forgotten || echo left"))
+    }
 }

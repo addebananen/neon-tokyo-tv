@@ -15,7 +15,10 @@ class DolphinPadsTest {
         assertTrue("Main Stick/Up = `Axis 1-`" in ini)
         assertTrue("C-Stick/Right = `Axis 11+`" in ini)
         assertTrue("Triggers/R-Analog = `Axis 18+` | `Axis 22+`" in ini)
-        assertTrue("Triggers/L = `Button L2` | `Axis 17+` | `Axis 23+`" in ini)
+        assertTrue("Triggers/L = `Axis 17+` | `Axis 23+`" in ini)
+        // (a pad whose triggers are only buttons clicks from them)
+        val digital = DolphinPads.files("GameCube", listOf("Android/1/SN30"), buttonTriggers = setOf("Android/1/SN30")).getValue("GCPadNew.ini").lines()
+        assertTrue("Triggers/R = `Button R2`" in digital)
         assertTrue("D-Pad/Left = `Axis 15-` | `Left`" in ini)
     }
 

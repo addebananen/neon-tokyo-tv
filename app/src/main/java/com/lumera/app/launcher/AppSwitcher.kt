@@ -83,7 +83,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Neon Tokyo OS, for the CI: a stand-in for what plays (`--es nowplaying video|music` with the switcher's preview). */
 internal object SwitcherNow {
@@ -231,7 +234,7 @@ internal fun AppSwitcher(
 
     // The whole switcher's way in and out (once it is open: before that only the app left shows)
     val shown = remember { Animatable(0f) }
-    LaunchedEffect(open) { if (open) shown.animateTo(1f, tween(420, easing = Glide)) }
+    LaunchedEffect(open) { if (open) shown.animateTo(1f, tween(if (NeonOs.active) 240 else 420, easing = Glide)) }
     var leaving by remember { mutableStateOf(false) }
     fun leave(then: () -> Unit = {}) {
         if (leaving) return
@@ -257,9 +260,12 @@ internal fun AppSwitcher(
     val lift = remember { Animatable(0f) }
     val zoom = remember { Animatable(0f) }
 
+    // (Neon Tokyo OS: Up again while a card is on its way off takes the next one after it)
+    var closeNext by remember { mutableStateOf(false) }
     fun close() {
         val list = apps ?: return
         val app = list.getOrNull(focus) ?: return
+        if (closing != null && opening == null && NeonOs.active) closeNext = true
         if (closing != null || opening != null) return
         closing = app.packageName
         scope.launch {
@@ -273,6 +279,12 @@ internal fun AppSwitcher(
             lift.snapTo(0f)
             if (NeonOs.active && list.size == 1) leave()
         }
+    }
+
+    if (NeonOs.active) LaunchedEffect(closing, closeNext) {
+        if (closing != null || !closeNext) return@LaunchedEffect
+        closeNext = false
+        close()
     }
 
     // Neon Tokyo OS: holding Up throws every card off the top, one after another, and closes them all
@@ -297,7 +309,13 @@ internal fun AppSwitcher(
         if (closing != null || opening != null) return
         opening = app.packageName
         scope.launch {
-            zoom.animateTo(1f, tween(340, easing = Glide))
+            // Neon Tokyo OS: the app is asked for at the press and starts under the card's growing
+            // (the speed critic, round 25: it was asked for only as the card had grown, a third of a
+            // second later); a couple of frames first, so the growing is under way before Home is busy
+            if (NeonOs.active) {
+                launch { zoom.animateTo(1f, tween(280, easing = Glide)) }
+                delay(50)
+            } else zoom.animateTo(1f, tween(340, easing = Glide))
             if (preview == null) {
                 HomeApps.growFrom = { ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out).toBundle() }
                 try {
@@ -507,9 +525,11 @@ internal fun AppSwitcher(
             Row(
                 Modifier
                     // Neon Tokyo OS: at the foot on the left, where every sheet of the OS says its
-                    // keys (round 28: centred under the cards here alone)
+                    // keys (round 28: centred under the cards here alone), on the line the card in
+                    // front and its name start on, as a sheet's hints start on its words' line (h7:
+                    // the keys at the screen's edge, the card 184 px further in)
                     .then(
-                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 24.dp)
+                        if (NeonOs.active) Modifier.align(Alignment.BottomStart).padding(start = (screenW - cardW) / 2, bottom = 24.dp)
                         else Modifier.align(Alignment.TopCenter).offset(y = cardTop + cardH + 34.dp)
                     )
                     .graphicsLayer { alpha = shown.value * (1f - zoom.value) * 0.85f * (if (NeonOs.active) 1f - (sweep.value * 4f).coerceAtMost(1f) else 1f) },
@@ -562,7 +582,7 @@ private fun FittedLine(text: String, style: TextStyle, modifier: Modifier = Modi
                     val mid = (lo + hi + 1) / 2
                     if (width(text.take(mid).trimEnd() + "\u2026") <= max) lo = mid else hi = mid - 1
                 }
-                text.take(lo).trimEnd() + "\u2026"
+                SwitcherRules.cutAt(text, lo) + "\u2026"
             }
         }
         BasicText(shown, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
@@ -633,7 +653,7 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
                 // (Neon Tokyo OS: cut to the width its letters take, so what it has left follows
                 // right after the "…": h6 measured a 15 px gap there)
                 if (com.lumera.app.os.NeonOs.active) FittedLine(
-                    SwitcherRules.nowLine(now.playing, now.title), nowStyle,
+                    SwitcherRules.nowLine(now.playing, now.title, os = true), nowStyle,
                     Modifier.weight(1f, fill = false).graphicsLayer { alpha = front() }
                 ) else BasicText(
                     SwitcherRules.nowLine(now.playing, now.title),
@@ -705,8 +725,9 @@ private fun PlayingBars(color: Color) {
     }
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
         val w = size.width / 5f
+        val levels = MeterBars.levels(t.floatValue)
         for (i in 0 until 3) {
-            val h = size.height * (0.35f + 0.65f * (0.5f + 0.5f * kotlin.math.sin(t.floatValue * (3.1f + i * 1.3f) + i * 1.7f)))
+            val h = size.height * levels[i]
             drawRoundRect(color, topLeft = Offset(i * 2f * w, size.height - h), size = Size(w, h), cornerRadius = CornerRadius(w / 2f))
         }
     }
@@ -823,10 +844,21 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
             // or banner) slides toward that edge so it is seen there, coming back to the middle as
             // the card comes to the front (round 22: the next card read as an empty slab, its icon
             // in a middle that was off the screen)
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                // (to the middle of the strip the next card shows, about a quarter of it; round 23)
-                translationX = if (face == 0) 0f else -abs(side()).coerceAtMost(1f) * size.width * 0.37f
-            }
+            // (h9: moved that way the stand-in's lit night left the card's far side bare, a hard
+            // seam at x 628 of a card mid-move: it is laid out wider by as much as it slides, both
+            // ways, so its night still reaches the card's far edge; its middle stays where it was)
+            modifier = Modifier.fillMaxSize()
+                .layout { measurable, constraints ->
+                    val w = constraints.maxWidth
+                    val extra = if (face == 0 || w == Constraints.Infinity) 0 else (abs(side()).coerceAtMost(1f) * w * 0.37f).roundToInt()
+                    val placed = measurable.measure(Constraints.fixed(w + 2 * extra, constraints.maxHeight))
+                    layout(w, constraints.maxHeight) { placed.place(-extra, 0) }
+                }
+                .graphicsLayer {
+                    // (to the middle of the strip the next card shows, about a quarter of it; round 23)
+                    val s = abs(side()).coerceAtMost(1f)
+                    translationX = if (face == 0) 0f else -s * 0.37f * size.width / (1f + 0.74f * s)
+                }
         ) { f ->
             when (f) {
                 0 -> picture?.let { pic ->
@@ -894,6 +926,8 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
         // card in front, as tvOS's switcher shows a video's place (gone as the card grows to the app)
         if (progress != null && NeonOs.active) {
             val tick by produceState(0L) { while (true) { value = android.os.SystemClock.elapsedRealtime(); kotlinx.coroutines.delay(500) } }
+            // (a YouTube video's in YouTube's red, as the YouTube shelf and the Control Center show it: h10)
+            val fill = if (app.packageName == RecentApps.NEON_YOUTUBE || (app.packageName.startsWith("com.google.android.youtube") && !app.packageName.contains("music"))) YtShelf.RED else Color.White
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -907,7 +941,7 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
                         // (a soft dark bed, so it reads over a bright frame)
                         drawRoundRect(Color.Black.copy(alpha = 0.35f), topLeft = Offset(-2.dp.toPx(), -2.dp.toPx()), size = Size(size.width + 4.dp.toPx(), size.height + 4.dp.toPx()), cornerRadius = CornerRadius(size.height))
                         drawRoundRect(Color.White.copy(alpha = 0.28f), cornerRadius = r)
-                        drawRoundRect(Color.White, size = Size(size.width * progress(), size.height), cornerRadius = r)
+                        drawRoundRect(fill, size = Size(size.width * progress(), size.height), cornerRadius = r)
                     }
             )
         }

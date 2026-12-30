@@ -9,11 +9,14 @@ import kotlin.concurrent.thread
  * process starts, so Home's first frame finds them loaded rather than reading each one from flash
  * on the main thread (a few ms each with a cold page cache at boot, a dozen of them before Home's
  * first frame). Home's own files first, then the other small ones; nothing is changed. Then the
- * OS's interface sounds are loaded.
+ * OS's interface sounds are loaded, and the Live TV store and the voice check the search asks.
  */
 internal object OsWarm {
     private const val MAX_BYTES = 64 * 1024L
     private const val MAX_FILES = 80
+
+    /** What YouTube reads as it opens, however long it has grown (a year of songs passes [MAX_BYTES], and was read on the main thread from then on; the speed critic, round 21). */
+    private val GROWS = setOf("yt_local_resume", "yt_local_lists", "yt_music_listens")
 
     /**
      * What Home and the Control Center read as they first come up (the glass's choice, Home's
@@ -25,6 +28,8 @@ internal object OsWarm {
         "ui_look", "neon_home", "deep_blue_tide", "neon_screen_share", "neon_os_games", "neon_home_today",
         "os_quiet_clock", "neon_control", "neon_os_rest", "neon_yt_cast", "neon_os_app_looks", "neon_eq",
         "neon_dream", "neon_os_notices", "settings", "neon_os_picture", "neon_home_bluetooth",
+        // (the app switcher's list, read as the film app leaves the front: StrictMode, round 12)
+        "app_switcher",
     )
 
     fun start(app: Context) {
@@ -38,14 +43,22 @@ internal object OsWarm {
                 // ...then the rest, one after another on this thread (round 7's every file at
                 // once started up to 80 threads beside Home's first frame, the speed critic, round 8)
                 File(app.dataDir, "shared_prefs").listFiles().orEmpty()
-                    .filter { it.name.endsWith(".xml") && it.length() in 1..MAX_BYTES && it.name.removeSuffix(".xml") !in HOME_FIRST }
-                    .sortedByDescending { it.lastModified() }
+                    .filter { it.name.endsWith(".xml") && (it.length() in 1..MAX_BYTES || it.name.removeSuffix(".xml") in GROWS) && it.name.removeSuffix(".xml") !in HOME_FIRST }
+                    // (each file's time read once: one written meanwhile put the sort at odds with itself)
+                    .map { it to it.lastModified() }.sortedByDescending { it.second }.map { it.first }
                     .take(MAX_FILES)
                     .forEach { f -> runCatching { app.getSharedPreferences(f.name.removeSuffix(".xml"), Context.MODE_PRIVATE).all } }
             }
             // Then the OS's interface sounds (some twenty asset files opened), which Home otherwise
             // opened on its main thread just after its first frame
             runCatching { OsSounds.init(app) }
+            // Then what the search's first opening asked on main (the speed critic, round 12): the
+            // household's Live TV service, in an encrypted store (keystore, Tink, a file), and
+            // whether the box takes a spoken search (the package manager)
+            runCatching { com.lumera.app.livetv.LiveTv.source(app) }
+            runCatching { com.lumera.app.ui.search.VoiceSearch.available(app) }
+            // Then the letters a film's start is lit in
+            runCatching { com.lumera.app.ui.player.os.NeonStartFaces.warm(app) }
         }
     }
 }

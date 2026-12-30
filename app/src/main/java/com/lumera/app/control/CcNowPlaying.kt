@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -153,6 +154,9 @@ object NowRules {
      */
     fun scrubs(actions: Long, duration: Long): Boolean =
         duration > 0 && (actions == 0L || actions and SEEKS != 0L)
+
+    /** The app can be asked for a place in it (or says nothing of what it lets), not only for a step. */
+    fun seeks(actions: Long): Boolean = actions == 0L || actions and PLAYBACK_SEEK_TO != 0L
 
     /** Where the focus lands as the page opens: on play/pause. */
     fun first(keys: List<Key>): Int = keys.indexOf(Key.Play).coerceAtLeast(0)
@@ -274,11 +278,22 @@ private fun Modifier.fadedEdges(runs: () -> Boolean = { true }, on: () -> Boolea
     }
 
 /** The thin line of how far it has come: white on a faint track, dark on the white plate in focus. */
-private fun Modifier.timeLine(done: () -> Float, lit: () -> Float): Modifier = drawBehind {
+private fun Modifier.timeLine(done: () -> Float, lit: () -> Float, fill: Color = Color.White): Modifier = drawBehind {
     val r = CornerRadius(size.height / 2f)
     val l = lit()
     drawRoundRect(lerp(Line, Ink.copy(alpha = 0.18f), l), cornerRadius = r)
-    drawRoundRect(lerp(Color.White, Ink, l), size = Size(size.width * done().coerceIn(0f, 1f), size.height), cornerRadius = r)
+    drawRoundRect(if (fill == Color.White) lerp(Color.White, Ink, l) else fill, size = Size(size.width * done().coerceIn(0f, 1f), size.height), cornerRadius = r)
+}
+
+/**
+ * Neon Tokyo OS: a YouTube video's place in YouTube's red, as the YouTube shelf, the switcher and
+ * the player show it; every other app's in white (h10: red on the shelf, white here).
+ */
+internal fun Track.lineColour(): Color {
+    if (!com.lumera.app.os.NeonOs.active) return Color.White
+    val tagged = tag.orEmpty().contains("youtube", ignoreCase = true) && !runCatching { com.lumera.app.youtube.YtPlayback.state.value.songMode }.getOrDefault(false)
+    val app = packageName.startsWith("com.google.android.youtube") && !packageName.contains("music") && !packageName.contains("tvmusic")
+    return if (tagged || app) com.lumera.app.launcher.YtShelf.RED else Color.White
 }
 
 /**
@@ -321,7 +336,7 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
             )
             if (track.duration > 0 && track.position >= 0) {
                 Spacer(Modifier.height(7.dp))
-                Box(Modifier.fillMaxWidth().height(3.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { lit }))
+                Box(Modifier.fillMaxWidth().height(3.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { lit }, track.lineColour()))
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -387,6 +402,12 @@ private fun RunningTitle(text: String, run: Boolean, style: TextStyle) {
     }
 }
 
+/** The box's "playing" mark where a list says what plays (the queue's head): the bars, or the pause mark. */
+@Composable
+internal fun PlayingMark(playing: Boolean, color: Color, modifier: Modifier) {
+    if (playing) Bars(color, modifier) else NeonGlyph(Glyph.Pause, { color }, modifier, plain = true)
+}
+
 /** Three bars that rise and fall while something plays: the box's "playing" mark. */
 @Composable
 private fun Bars(color: Color, modifier: Modifier) {
@@ -400,12 +421,11 @@ private fun Bars(color: Color, modifier: Modifier) {
     }
     Canvas(modifier) {
         val w = size.width / 5f
+        // (the middle bar always the tallest, so the three never stand level and read as a pause
+        // mark: critic h4, h8)
+        val levels = com.lumera.app.launcher.MeterBars.levels(t.floatValue)
         for (i in 0 until 3) {
-            // (each bar about its own height, so the three never stand level and read as a pause
-            // mark: critic h4)
-            val phase = t.floatValue * (3.1f + i * 1.3f) + i * 1.7f
-            val base = floatArrayOf(0.45f, 0.8f, 0.6f)[i]
-            val h = size.height * (base + 0.2f * kotlin.math.sin(phase)).coerceIn(0.25f, 1f)
+            val h = size.height * levels[i]
             drawRoundRect(color, topLeft = Offset(i * 2f * w, size.height - h), size = Size(w, h), cornerRadius = CornerRadius(w / 2f))
         }
     }
@@ -468,9 +488,12 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             style = TextStyle(fontFamily = Body, fontSize = 15.sp, lineHeight = 18.sp, color = Color.White, textAlign = TextAlign.Center, shadow = shadeOf(0f))
         )
         Spacer(Modifier.height(2.dp))
+        // (it steps back while the time line has the focus, so the time's chip over the knob
+        // stands alone: h10 found it covering the channel's name)
+        val byHush by animateFloatAsState(if (model.nowScrub) 1f else 0f, tween(150), label = "NowByHush")
         BasicText(
             listOfNotNull(track.artist, track.album?.takeIf { !wide }).distinct().joinToString(" \u00b7 ").ifEmpty { app },
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).graphicsLayer { alpha = 1f - byHush },
             style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.72f), textAlign = TextAlign.Center, shadow = shadeOf(0f))
         )
         if (track.duration > 0 && track.position >= 0) {
@@ -478,20 +501,40 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             // (Neon Tokyo OS: Up from the buttons gives the line the focus: it grows, its place
             // gets a knob, and Left and Right step 10 s through the track)
             val scrub by animateFloatAsState(if (model.nowScrub) 1f else 0f, tween(160), label = "NowScrub")
+            val chipText = androidx.compose.ui.text.rememberTextMeasurer()
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(12.dp),
                 contentAlignment = Alignment.Center
             ) {
+                // (h8: in focus only a 12 px knob said so: the line doubles in height and the
+                // knob carries a soft ring of light, as a focused key does)
                 Box(
-                    Modifier.fillMaxWidth().height(4.dp + 3.dp * scrub)
-                        .timeLine({ pos.longValue.toFloat() / track.duration }, { 0f })
+                    Modifier.fillMaxWidth().height(4.dp + 4.dp * scrub)
+                        .timeLine({ pos.longValue.toFloat() / track.duration }, { 0f }, track.lineColour())
                         .drawWithContent {
                             drawContent()
                             if (scrub > 0.01f) {
                                 val x = size.width * (pos.longValue.toFloat() / track.duration).coerceIn(0f, 1f)
                                 val r = 6.dp.toPx() * scrub
-                                drawCircle(Color.Black.copy(alpha = 0.3f * scrub), r + 1.5.dp.toPx(), Offset(x, size.height / 2f + 1.dp.toPx()))
-                                drawCircle(Color.White.copy(alpha = scrub), r, Offset(x, size.height / 2f))
+                                val c = Offset(x, size.height / 2f)
+                                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.3f * scrub), Color.Transparent), center = c, radius = r * 2.4f), r * 2.4f, c)
+                                // (its shadow soft and right under it, never set off to one side: h9)
+                                val sr = r + 5.dp.toPx()
+                                drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f * scrub), 0.55f to Color.Black.copy(alpha = 0.16f * scrub), 1f to Color.Transparent, center = c, radius = sr), sr, c)
+                                drawCircle(Color.White.copy(alpha = scrub), r, c)
+                                // and where it stands, on a small chip over it, as tvOS's scrubber says (h9)
+                                val label = chipText.measure(
+                                    NowRules.clock(pos.longValue),
+                                    TextStyle(fontFamily = Body, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, fontFeatureSettings = "tnum")
+                                )
+                                val padX = 7.dp.toPx()
+                                val padY = 2.5.dp.toPx()
+                                val cw = label.size.width + padX * 2f
+                                val ch = label.size.height + padY * 2f
+                                val left = (x - cw / 2f).coerceIn(0f, (size.width - cw).coerceAtLeast(0f))
+                                val top = size.height / 2f - r - 5.dp.toPx() - ch
+                                drawRoundRect(Color.White.copy(alpha = 0.95f * scrub), Offset(left, top), androidx.compose.ui.geometry.Size(cw, ch), androidx.compose.ui.geometry.CornerRadius(ch / 2f))
+                                drawText(label, topLeft = Offset(left + padX, top + padY), alpha = scrub)
                             }
                         }
                 )
@@ -506,7 +549,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                 // A film or a long video says when it ends, by the box's clock, as tvOS's player does
                 if (track.duration >= NowRules.LONG_MS) {
                     // (the OS's one clock, 24 hours as the panel's own clock writes it)
-                    TimeText({ "Ends at " + com.lumera.app.os.osClock(context, System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L)) }, time.copy(color = Color.White.copy(alpha = 0.6f)))
+                    // (while paused it says so: the end time stood still and wrong as the clock went on: h10)
+                    TimeText({ if (!track.playing) "Paused" else "Ends at " + com.lumera.app.os.osClock(context, System.currentTimeMillis() + (track.duration - pos.longValue).coerceAtLeast(0L)) }, time.copy(color = Color.White.copy(alpha = 0.6f)))
                     Spacer(Modifier.weight(1f))
                 }
                 TimeText({ "\u2212" + NowRules.clock((track.duration - pos.longValue).coerceAtLeast(0L)) }, time)
@@ -516,7 +560,8 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
         // The transport: the middle button larger, as Apple's play button is
         // (the app's own buttons at the ends, smaller: the row stays inside the page)
         Row(horizontalArrangement = Arrangement.spacedBy(if (track.extras.size >= 2) 14.dp else if (track.extras.isNotEmpty()) 18.dp else 22.dp), verticalAlignment = Alignment.CenterVertically) {
-            keys.filter { it != NowRules.Key.Open && it != NowRules.Key.Sound }.forEach { key ->
+            // (Up next is the line under them, not a key: it stood here as a blank round one)
+            keys.filter { it != NowRules.Key.Open && it != NowRules.Key.Sound && it != NowRules.Key.UpNext }.forEach { key ->
                 val extra = NowRules.extraAt(key, track.extras.size)?.let { track.extras.getOrNull(it) }
                 RoundKey(key, track.playing, focus == key && !model.nowScrub, model.pressedKey(key), pane, extra)
             }
@@ -543,8 +588,10 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             Spacer(Modifier.height(if (opens) 4.dp else 9.dp))
         } else Spacer(Modifier.height(14.dp))
         // The app's own icon on its row, and the sound's own device (AirPods, a soundbar) on its,
-        // as the front page's tile draws it; both lead somewhere, so both end in the arrow
-        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = true, mark = { l ->
+        // as the front page's tile draws it
+        // (no arrow: it leaves the Control Center for the app, and the arrow says a page of the
+        // Control Center's own comes, as Sound output's does: h9)
+        NowRow(Glyph.Play, "Open $app", null, focus == NowRules.Key.Open, pane, chevron = false, mark = { l ->
             // (in the same glass well the Sound output row's mark has, lit or not: critic h4 saw
             // one row lose its well in focus and the other keep it)
             Box(

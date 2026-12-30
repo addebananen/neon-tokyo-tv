@@ -42,12 +42,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,6 +75,9 @@ internal object OsSpoilers {
         android.util.Log.i("NeonFilm", "spoilers ${if (on) "hidden" else "shown"}")
     }
 }
+
+/** Neon Tokyo OS: how long the page, ready to stand, waits for the rows under its fold to come with it. */
+private const val OS_ROWS_WAIT_MS = 180L
 
 @HiltViewModel
 class DetailsViewModel @Inject constructor(
@@ -127,7 +132,9 @@ class DetailsViewModel @Inject constructor(
         /** The source this profile picked for the title last time, which Play reuses */
         val remembered: Boolean,
         /** How many sources it was chosen from */
-        val count: Int
+        val count: Int,
+        /** OS: the chips that are better than at the last visit ("4K" where it was 1080p) */
+        val news: Set<String> = emptySet()
     )
 
     data class DetailsState(
@@ -135,6 +142,8 @@ class DetailsViewModel @Inject constructor(
         val resolvedId: String? = null, // IMDb ID resolved from tmdb: prefixes, used for stream/subtitle fetching
         val contentKey: String? = null, // Tracks which item this state belongs to
         val isLoading: Boolean = true,
+        /** Neither an add-on nor TMDB gave the page anything (no network, an add-on that is silent). */
+        val loadFailed: Boolean = false,
         val isLoadingStreams: Boolean = false,
         val resumePlaybackId: String? = null,
         val isMovieWatched: Boolean = false,
@@ -159,7 +168,13 @@ class DetailsViewModel @Inject constructor(
         /** This title's own TMDB id, to mark it in its collection's row ("This film"). */
         val tmdbSelfId: Int? = null,
         val bestSource: BestSource? = null,
-        val findingBestSource: Boolean = false
+        val findingBestSource: Boolean = false,
+        /** OS: every prefetched source's release name, for Information's Audio line before the list is opened */
+        val sourceNames: List<String> = emptyList(),
+        /** Neon Tokyo OS: the streaming services the title is on in Sweden ("Netflix", "SVT Play"). */
+        val streamingOn: List<String> = emptyList(),
+        /** OS: the add-ons were asked and none had a source for it */
+        val sourcesNone: Boolean = false,
     )
 
     private val _state = MutableStateFlow(DetailsState())
@@ -167,9 +182,13 @@ class DetailsViewModel @Inject constructor(
 
     /** Reactive watchlist status — emits true/false as the current item's watchlist state changes. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val isInWatchlist: StateFlow<Boolean> = _state
-        .map { it.resolvedId ?: it.meta?.id }
-        .flatMapLatest { id -> if (id != null) dao.isInWatchlistFlow(id) else flowOf(false) }
+    private val inWatchlist = com.lumera.app.os.OsAtOnce(
+        viewModelScope,
+        _state
+            .map { it.resolvedId ?: it.meta?.id }
+            .flatMapLatest { id -> if (id != null) dao.isInWatchlistFlow(id) else flowOf(false) }
+    )
+    val isInWatchlist: StateFlow<Boolean> = inWatchlist.shown
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5000), false)
 
     private var loadDetailsJob: Job? = null
@@ -196,7 +215,7 @@ class DetailsViewModel @Inject constructor(
         ) {
             refreshResumeStateIfNeeded(_state.value.meta)
             if (_state.value.sidebarState !is SidebarState.Closed) {
-                _state.value = _state.value.copy(sidebarState = SidebarState.Closed)
+                _state.update { now -> now.copy(sidebarState = SidebarState.Closed) }
             }
             return
         }
@@ -257,7 +276,7 @@ class DetailsViewModel @Inject constructor(
                     buildEpisodeProgressMap(streamFetchId)
                 } else emptyMap()
 
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     meta = details,
                     resolvedId = streamFetchId,
                     contentKey = requestKey,
@@ -278,9 +297,10 @@ class DetailsViewModel @Inject constructor(
                     tmdbSelfId = null,
                     bestSource = null,
                     findingBestSource = true,
+                    sourcesNone = false,
                     tmdbEnabled = isTmdbEnabled,
                     tmdbLoading = isTmdbEnabled
-                )
+                ) }
                 // Update next-up entry when details load
                 if (details.type == "series") {
                     computeAndStoreNextUp(streamFetchId, details.name, details.poster, details.videos)
@@ -307,14 +327,15 @@ class DetailsViewModel @Inject constructor(
             } catch (e: Exception) {
                 if (requestVersion != loadRequestVersion) return@launch
                 loadedContentKey = null
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     meta = null,
                     isLoading = false,
+                    loadFailed = true,
                     resumePlaybackId = null,
                     autoPlayStream = null,
                     addonSubtitles = emptyList(),
                     availableStreams = emptyList()
-                )
+                ) }
             }
         }
     }
@@ -329,7 +350,7 @@ class DetailsViewModel @Inject constructor(
     private fun refreshResumeStateIfNeeded(meta: MetaItem?) {
         if (meta == null) {
             if (_state.value.resumePlaybackId != null) {
-                _state.value = _state.value.copy(resumePlaybackId = null)
+                _state.update { now -> now.copy(resumePlaybackId = null) }
             }
             return
         }
@@ -362,13 +383,13 @@ class DetailsViewModel @Inject constructor(
                     buildEpisodeProgressMap(historyId)
                 } else emptyMap()
                 val previousResume = _state.value.resumePlaybackId
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     resumePlaybackId = resumePlaybackId,
                     isMovieWatched = isMovieWatched,
                     movieLeftMs = movieLeft(movieRecord),
                     autoPlayStream = null,
                     episodeProgressMap = episodeProgressMap
-                )
+                ) }
                 // Watched on to the next episode: the best source shown is for that one now,
                 // and a source picked in the player is what Play reuses for a film
                 if (meta.type == "series" && resumePlaybackId != null && resumePlaybackId != previousResume) {
@@ -398,12 +419,7 @@ class DetailsViewModel @Inject constructor(
 
         val map = mutableMapOf<String, EpisodeProgress>()
         for (item in historyItems) {
-            val parts = item.id.split(":")
-            if (parts.size < 3) continue
-            // Extract season and episode from the playback ID
-            val hasStreamIndex = parts.size >= 4 && parts.last().toIntOrNull() != null
-            val season = parts[parts.size - if (hasStreamIndex) 3 else 2].toIntOrNull() ?: continue
-            val episode = parts[parts.size - if (hasStreamIndex) 2 else 1].toIntOrNull() ?: continue
+            val (season, episode) = com.lumera.app.domain.seasonEpisodeOf(seriesId, item.id) ?: continue
             val key = "S${season}:E${episode}"
 
             // Keep the most recent entry if there are duplicates
@@ -505,6 +521,28 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /** What the add-on said of a title with TMDB's own words and pictures laid over it. */
+    private fun overlaid(meta: MetaItem, enrichment: com.lumera.app.data.tmdb.TmdbEnrichment): MetaItem = meta.copy(
+        // Localized title
+        name = enrichment.localizedTitle ?: meta.name,
+        // Localized description
+        description = enrichment.description ?: meta.description,
+        // Better images
+        logo = enrichment.logo ?: meta.logo,
+        background = enrichment.backdrop ?: meta.background,
+        poster = enrichment.poster ?: meta.poster,
+        // Localized genres
+        genres = enrichment.genres.ifEmpty { meta.genres },
+        // Release info
+        releaseInfo = enrichment.releaseInfo ?: meta.releaseInfo,
+        // Rating from TMDB
+        imdbRating = enrichment.rating?.let {
+            String.format(java.util.Locale.US, "%.1f", it)
+        } ?: meta.imdbRating,
+        // Runtime
+        runtime = enrichment.runtimeMinutes?.let { "${it}m" } ?: meta.runtime
+    )
+
     private fun loadTmdbEnrichment(type: String, videoId: String, contentKey: String) {
         tmdbEnrichmentJob?.cancel()
         tmdbEnrichmentJob = viewModelScope.launch(Dispatchers.IO) {
@@ -513,11 +551,11 @@ class DetailsViewModel @Inject constructor(
                 val profileId = profileConfigurationManager.getLastActiveProfileId()
                 val profile = profileId?.let { dao.getProfileById(it) }
                 if (profile?.tmdbEnabled != true) {
-                    _state.value = _state.value.copy(tmdbEnabled = false, tmdbLoading = false)
+                    _state.update { now -> now.copy(tmdbEnabled = false, tmdbLoading = false) }
                     return@launch
                 }
 
-                _state.value = _state.value.copy(tmdbEnabled = true, tmdbLoading = true)
+                _state.update { now -> now.copy(tmdbEnabled = true, tmdbLoading = true) }
 
                 val language = profile.tmdbLanguage.ifBlank { null } ?: "en"
                 val mediaType = tmdbService.normalizeMediaType(type)
@@ -525,7 +563,7 @@ class DetailsViewModel @Inject constructor(
                 // Resolve TMDB ID — if unresolvable (e.g. Kitsu IDs), stop loading and show addon data
                 val tmdbId = tmdbService.ensureTmdbId(videoId, mediaType)
                 if (tmdbId == null) {
-                    _state.value = _state.value.copy(tmdbLoading = false)
+                    _state.update { now -> now.copy(tmdbLoading = false) }
                     return@launch
                 }
 
@@ -533,6 +571,7 @@ class DetailsViewModel @Inject constructor(
                 val enrichmentDeferred = async { tmdbMetadataService.fetchEnrichment(tmdbId, mediaType, language) }
                 val recommendationsDeferred = async { tmdbMetadataService.fetchRecommendations(tmdbId, mediaType, language) }
                 val trailerDeferred = async { tmdbMetadataService.fetchBestTrailerKey(tmdbId, mediaType, language) }
+                val streamingDeferred = async { if (com.lumera.app.os.NeonOs.active) tmdbMetadataService.fetchStreamingOn(tmdbId, mediaType) else emptyList() }
                 // Neon Tokyo OS: every trailer and clip TMDB has (in English when the language has none)
                 val extrasDeferred = async {
                     if (!com.lumera.app.os.NeonOs.active) emptyList()
@@ -544,6 +583,23 @@ class DetailsViewModel @Inject constructor(
                 }
 
                 val enrichment = enrichmentDeferred.await()
+                // Neon Tokyo OS: the page stands as soon as what it opens with is in (its name, its
+                // picture, its story). The rows under the fold get a moment to come with it, which
+                // is all they need when the card was rested on, and otherwise come into their places
+                // after: the page waited for the slowest of six answers before (perceived latency)
+                if (com.lumera.app.os.NeonOs.active && enrichment != null) {
+                    kotlinx.coroutines.withTimeoutOrNull(OS_ROWS_WAIT_MS) {
+                        kotlinx.coroutines.joinAll(recommendationsDeferred, trailerDeferred, extrasDeferred)
+                    }
+                    if (!recommendationsDeferred.isCompleted || !trailerDeferred.isCompleted || !extrasDeferred.isCompleted) {
+                        _state.update { now -> if (now.contentKey != contentKey) now else now.copy(
+                            meta = now.meta?.let { overlaid(it, enrichment) },
+                            tmdbLoading = false,
+                            tmdbEnrichment = enrichment,
+                            tmdbSelfId = tmdbId.toIntOrNull()
+                        ) }
+                    }
+                }
                 val recommendations = recommendationsDeferred.await()
                 val trailer = trailerDeferred.await()
                 val extras = extrasDeferred.await()
@@ -558,28 +614,20 @@ class DetailsViewModel @Inject constructor(
 
                 // Apply enrichment — overlay TMDB data onto existing metadata where it adds value
                 val currentMeta = _state.value.meta
-                val enrichedMeta = if (currentMeta != null && enrichment != null) {
-                    currentMeta.copy(
-                        // Localized title
-                        name = enrichment.localizedTitle ?: currentMeta.name,
-                        // Localized description
-                        description = enrichment.description ?: currentMeta.description,
-                        // Better images
-                        logo = enrichment.logo ?: currentMeta.logo,
-                        background = enrichment.backdrop ?: currentMeta.background,
-                        poster = enrichment.poster ?: currentMeta.poster,
-                        // Localized genres
-                        genres = enrichment.genres.ifEmpty { currentMeta.genres },
-                        // Release info
-                        releaseInfo = enrichment.releaseInfo ?: currentMeta.releaseInfo,
-                        // Rating from TMDB
-                        imdbRating = enrichment.rating?.let {
-                            String.format("%.1f", it)
-                        } ?: currentMeta.imdbRating,
-                        // Runtime
-                        runtime = enrichment.runtimeMinutes?.let { "${it}m" } ?: currentMeta.runtime
-                    )
-                } else currentMeta
+                val enrichedMeta = if (currentMeta != null && enrichment != null) overlaid(currentMeta, enrichment) else currentMeta
+
+                // (the OS shows the page now: a series with thirty seasons kept it dark until the
+                // last of them had been asked for, one after another; the speed critic, round 19)
+                val pageFirst = com.lumera.app.os.NeonOs.active && mediaType == "tv"
+                if (pageFirst) _state.update { now -> if (now.contentKey != contentKey) now else now.copy(
+                    meta = enrichedMeta,
+                    tmdbLoading = false,
+                    tmdbEnrichment = enrichment,
+                    tmdbRecommendations = recommendations,
+                    tmdbTrailer = trailer,
+                    tmdbExtras = extras,
+                    tmdbSelfId = tmdbId.toIntOrNull()
+                ) }
 
                 // Fetch per-episode enrichment for series (synopsis, runtime, thumbnails)
                 val episodeEnrichmentMap = if (mediaType == "tv" && tmdbId != null) {
@@ -593,10 +641,15 @@ class DetailsViewModel @Inject constructor(
                     } else emptyMap()
                 } else emptyMap()
 
-                _state.value = _state.value.copy(
+                // Neon Tokyo OS: where else it streams here, for the page's Information (critic
+                // film round 30: the Apple TV and Google TV apps say which services have a title)
+                val streamingOn = streamingDeferred.await()
+                if (streamingOn.isNotEmpty()) Log.i("NeonFilm", "streaming on: ${streamingOn.joinToString()}")
+                _state.update { now -> if (now.contentKey != contentKey) now else now.copy(
                     meta = enrichedMeta,
                     tmdbLoading = false,
                     tmdbEnrichment = enrichment,
+                    streamingOn = streamingOn,
                     tmdbRecommendations = recommendations,
                     tmdbTrailer = trailer,
                     tmdbExtras = extras,
@@ -604,12 +657,12 @@ class DetailsViewModel @Inject constructor(
                     tmdbCollectionName = enrichment?.collectionName,
                     tmdbSelfId = tmdbId.toIntOrNull(),
                     episodeEnrichmentMap = episodeEnrichmentMap
-                )
+                ) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("DetailsViewModel", "TMDB enrichment failed: ${e.message}")
-                _state.value = _state.value.copy(tmdbLoading = false)
+                _state.update { now -> now.copy(tmdbLoading = false) }
             }
         }
     }
@@ -622,7 +675,9 @@ class DetailsViewModel @Inject constructor(
         val itemId = _state.value.resolvedId ?: meta.id
         val isCurrentlyWatched = _state.value.isMovieWatched
 
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        // (shown at the press; the button waited for Trakt's answer before it turned)
+        _state.update { now -> now.copy(isMovieWatched = !isCurrentlyWatched, resumePlaybackId = null) }
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { marking.withLock {
             if (isCurrentlyWatched) {
                 dao.deleteHistoryItem(itemId)
                 traktSyncManager.pushMovieUnwatched(itemId)
@@ -642,11 +697,7 @@ class DetailsViewModel @Inject constructor(
                 dao.upsertHistory(entry)
                 if (traktSyncManager.pushMovieWatched(itemId)) dao.upsertHistory(entry.copy(scrobbled = true))
             }
-            _state.value = _state.value.copy(
-                isMovieWatched = !isCurrentlyWatched,
-                resumePlaybackId = null
-            )
-        }
+        } }
     }
 
     /** Neon Tokyo OS: this profile's spoiler choice, read once the page opens. */
@@ -665,7 +716,9 @@ class DetailsViewModel @Inject constructor(
         val currentProgress = _state.value.episodeProgressMap[key]
         val isCurrentlyWatched = currentProgress?.watched ?: false
 
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        // (the tick turns at the press: it came after Trakt had answered)
+        val mine = showMarked(listOf(key), watched = !isCurrentlyWatched)
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { marking.withLock {
             if (isCurrentlyWatched) {
                 // Unmark: remove watched entry from history
                 val playbackId = "$streamId:${episode.season}:${episode.episode}"
@@ -697,9 +750,25 @@ class DetailsViewModel @Inject constructor(
 
             // Refresh the progress map and next-up entry
             val updatedMap = buildEpisodeProgressMap(streamId)
-            _state.value = _state.value.copy(episodeProgressMap = updatedMap)
+            if (mine == marks) _state.update { now -> now.copy(episodeProgressMap = updatedMap) }
             computeAndStoreNextUp(streamId, meta.name, meta.poster, meta.videos)
+        } }
+    }
+
+    /** One marking at a time, in the order they were pressed (the history, then Trakt). */
+    private val marking = kotlinx.coroutines.sync.Mutex()
+
+    /** Counts the markings, so only the last one's reading of the history is shown. */
+    @Volatile
+    private var marks = 0
+
+    /** Shows the episodes under [keys] ("S1:E3") as [watched] or not, now; returns this marking's number. */
+    private fun showMarked(keys: Collection<String>, watched: Boolean): Int {
+        _state.update { now ->
+            now.copy(episodeProgressMap = if (watched) now.episodeProgressMap + keys.associateWith { EpisodeProgress(progress = 0f, watched = true) }
+                else now.episodeProgressMap - keys.toSet())
         }
+        return ++marks
     }
 
     /**
@@ -733,7 +802,8 @@ class DetailsViewModel @Inject constructor(
         val meta = _state.value.meta ?: return
         val streamId = _state.value.resolvedId ?: meta.id
         val map = _state.value.episodeProgressMap
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        val mine = showMarked(episodes.map { "S${it.season}:E${it.episode}" }, watched)
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { marking.withLock {
             if (!watched) {
                 episodes.forEach { ep ->
                     val playbackId = "$streamId:${ep.season}:${ep.episode}"
@@ -763,21 +833,21 @@ class DetailsViewModel @Inject constructor(
                 }
             }
             val updatedMap = buildEpisodeProgressMap(streamId)
-            _state.value = _state.value.copy(episodeProgressMap = updatedMap)
+            if (mine == marks) _state.update { now -> now.copy(episodeProgressMap = updatedMap) }
             computeAndStoreNextUp(streamId, meta.name, meta.poster, meta.videos)
             Log.i("NeonFilm", "$what ${if (watched) "watched" else "unwatched"}: ${episodes.size} episodes")
-        }
+        } }
     }
 
     // 1. Open Episodes (Series)
     fun openEpisodes() {
         val videos = _state.value.meta?.videos ?: emptyList()
-        _state.value = _state.value.copy(
+        _state.update { now -> now.copy(
             autoPlayStream = null,
             addonSubtitles = emptyList(),
             availableStreams = emptyList(),
             sidebarState = SidebarState.Episodes(videos)
-        )
+        ) }
     }
 
     private fun prefetchStreams(type: String, id: String, selectionId: String = id) {
@@ -788,10 +858,12 @@ class DetailsViewModel @Inject constructor(
         prefetchedStreams = null
         prefetchedSubtitles = null
         prefetchedSelectionId = selectionId
-        _state.value = _state.value.copy(bestSource = null, findingBestSource = true)
+        _state.update { now -> now.copy(bestSource = null, findingBestSource = true, sourcesNone = false) }
+        val coming = SourcesSoFar()
+        prefetchSoFar = coming
         prefetchStreamsJob = viewModelScope.launch {
             try {
-                val (streams, subtitles) = fetchSources(type, id)
+                val (streams, subtitles) = fetchSources(type, id, coming)
                 prefetchedStreams = streams
                 prefetchedSubtitles = subtitles
             } catch (e: CancellationException) {
@@ -803,8 +875,23 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    /** What has come of a title's sources while the slowest add-on is still awaited. */
+    private class SourcesSoFar {
+        val since = android.os.SystemClock.elapsedRealtime()
+        @Volatile var service: List<Stream> = emptyList()
+        @Volatile var addons: List<Stream> = emptyList()
+        @Volatile var subtitles: List<AddonSubtitle> = emptyList()
+        /** Everything, once everyone has answered (or run out of time). */
+        @Volatile var all: Pair<List<Stream>, List<AddonSubtitle>>? = null
+        fun now(): Pair<List<Stream>, List<AddonSubtitle>> = all ?: ((service + addons) to subtitles)
+    }
+    private var prefetchSoFar = SourcesSoFar()
+
     private var bestSourceJob: Job? = null
     private var prefetchedSelectionId: String? = null
+    // OS: what got better since the last visit, kept for the whole visit (the store already
+    // holds the new best, so a second look in the same visit would find nothing new)
+    private val sourceNews = HashMap<String, Set<String>>()
 
     /** Names the source Play will start, after the sources were fetched or the player closed. */
     private fun refreshBestSource() {
@@ -817,7 +904,7 @@ class DetailsViewModel @Inject constructor(
     private suspend fun showBestSource(type: String, key: String) {
         val raw = prefetchedStreams
         if (raw == null || prefetchedStreamKey != key) {
-            if (prefetchedStreamKey == key) _state.value = _state.value.copy(bestSource = null, findingBestSource = false)
+            if (prefetchedStreamKey == key) _state.update { now -> now.copy(bestSource = null, findingBestSource = false) }
             return
         }
         val best = try {
@@ -846,7 +933,17 @@ class DetailsViewModel @Inject constructor(
             null
         }
         if (prefetchedStreamKey != key) return
-        _state.value = _state.value.copy(bestSource = best, findingBestSource = false)
+        val shown = if (com.lumera.app.os.NeonOs.active && best != null && !best.remembered) {
+            val fresh = withContext(Dispatchers.IO) { OsSourceNews.check(appContext, key, best.labels, System.currentTimeMillis()) }
+            if (fresh != null) {
+                sourceNews[key] = fresh
+                android.util.Log.i("NeonSources", "source news: $key ${fresh.joinToString(" ")}")
+            }
+            sourceNews[key]?.let { best.copy(news = it) } ?: best
+        } else best
+        if (prefetchedStreamKey != key) return
+        val names = if (com.lumera.app.os.NeonOs.active) raw.map { st -> st.description ?: st.title ?: st.name ?: "" } else emptyList()
+        _state.update { now -> now.copy(bestSource = shown, findingBestSource = false, sourceNames = names, sourcesNone = com.lumera.app.os.NeonOs.active && raw.isEmpty()) }
         warmBestSource(key)
     }
 
@@ -914,19 +1011,40 @@ class DetailsViewModel @Inject constructor(
      * The sources and addon subtitles for one title, fetched side by side. Subtitles are extra:
      * an addon that fails them costs nothing, and a failure never escapes past the caller's catch.
      */
-    private suspend fun fetchSources(type: String, id: String): Pair<List<Stream>, List<AddonSubtitle>> = coroutineScope {
-        val streams = async { repository.getStreams(type, id) }
-        val service = async { serviceStreams(type, id) }
+    private suspend fun fetchSources(type: String, id: String, coming: SourcesSoFar): Pair<List<Stream>, List<AddonSubtitle>> = coroutineScope {
+        val streams = async { repository.getStreams(type, id) { coming.addons = it } }
+        val service = async { serviceStreams(type, id).also { coming.service = it } }
         val subtitles = async {
             try {
-                subtitleRepository.getSubtitles(type, id)
+                subtitleRepository.getSubtitles(type, id).also { coming.subtitles = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 emptyList()
             }
         }
-        (service.await() + streams.await()) to subtitles.await()
+        ((service.await() + streams.await()) to subtitles.await()).also { coming.all = it }
+    }
+
+    private fun playable(stream: Stream) = !stream.url.isNullOrBlank() || !stream.infoHash.isNullOrBlank()
+
+    /**
+     * Neon Tokyo OS: waits for [fetch], but not for an add-on that hangs: that one held every
+     * other's sources back for up to 20 s (the speed critic, round 19). After a few seconds what has
+     * come is enough, and with a remembered source ([rememberedFor]) after a little longer, unless
+     * that very source is there already.
+     */
+    private suspend fun awaitSources(fetch: Job, coming: SourcesSoFar, rememberedFor: String?) {
+        if (!com.lumera.app.os.NeonOs.active) return fetch.join()
+        fun waited() = android.os.SystemClock.elapsedRealtime() - coming.since
+        withTimeoutOrNull((SOURCES_PATIENCE_MS - waited()).coerceAtLeast(1L)) { fetch.join() }
+        while (fetch.isActive) {
+            val here = coming.now().first
+            if (here.any(::playable) && (rememberedFor == null || waited() > REMEMBERED_PATIENCE_MS ||
+                    sourceSelectionStore.findPreferredStream(rememberedFor, here) != null)
+            ) return
+            delay(150L)
+        }
     }
 
     /**
@@ -971,27 +1089,44 @@ class DetailsViewModel @Inject constructor(
             val hasRemembered = rememberSourceSelection && sourceSelectionStore.hasRememberedSelection(sourceSelectionId)
             val showSidebar = forceSourcePicker || (!autoSelectSource && !hasRemembered)
 
-            _state.value = _state.value.copy(
+            _state.update { now -> now.copy(
                 autoPlayStream = null,
                 addonSubtitles = emptyList(),
                 availableStreams = emptyList(),
                 isLoadingStreams = true,
                 sidebarState = if (showSidebar) SidebarState.Sources(displayTitle, null)
                                else SidebarState.Closed
-            )
+            ) }
 
             try {
-                val prefetchKey = "$type:$id"
-                if (prefetchedStreamKey == prefetchKey) prefetchStreamsJob?.join()
-                val prefetched = prefetchedStreams?.takeIf { prefetchedStreamKey == prefetchKey }
-                val (rawStreams, addonSubtitles) = if (prefetched != null) {
-                    prefetched to (prefetchedSubtitles ?: emptyList())
-                } else {
-                    fetchSources(type, id)
+                val rememberedFor = sourceSelectionId.takeIf { hasRemembered && !forceSourcePicker }
+                var coming = prefetchSoFar
+                var fetch = prefetchStreamsJob?.takeIf { prefetchedStreamKey == "$type:$id" }
+                if (fetch != null) awaitSources(fetch, coming, rememberedFor)
+                // (never asked for ahead of time, or that failed)
+                if (fetch == null || (!fetch.isActive && coming.all == null)) {
+                    val fresh = SourcesSoFar()
+                    coming = fresh
+                    fetch = launch {
+                        try {
+                            fetchSources(type, id, fresh)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // (what came before it failed is what there is)
+                        }
+                    }
+                    awaitSources(fetch, fresh, rememberedFor)
                 }
-
                 // The household's own service first, then the addons' sources best first
-                val (streams, hiddenByFilters) = rankForProfile(rawStreams, type == "series")
+                var ranked = rankForProfile(coming.now().first, type == "series")
+                if (ranked.first.isEmpty() && fetch.isActive) {
+                    // (the filters keep out all that has come: the slow ones may have more)
+                    fetch.join()
+                    ranked = rankForProfile(coming.now().first, type == "series")
+                }
+                val (streams, hiddenByFilters) = ranked
+                val addonSubtitles = coming.now().second
 
                 val preferredStream = if (forceSourcePicker || !rememberSourceSelection) {
                     null
@@ -1000,13 +1135,13 @@ class DetailsViewModel @Inject constructor(
                 }
 
                 if (preferredStream != null) {
-                    _state.value = _state.value.copy(
+                    _state.update { now -> now.copy(
                         isLoadingStreams = false,
                         sidebarState = SidebarState.Closed,
                         autoPlayStream = preferredStream,
                         addonSubtitles = addonSubtitles,
                         availableStreams = streams
-                    )
+                    ) }
                     return@launch
                 }
 
@@ -1016,19 +1151,19 @@ class DetailsViewModel @Inject constructor(
                         !it.url.isNullOrBlank() || !it.infoHash.isNullOrBlank()
                     }
                     if (firstPlayable != null) {
-                        _state.value = _state.value.copy(
+                        _state.update { now -> now.copy(
                             isLoadingStreams = false,
                             sidebarState = SidebarState.Closed,
                             autoPlayStream = firstPlayable,
                             addonSubtitles = addonSubtitles,
                             availableStreams = streams
-                        )
+                        ) }
                         return@launch
                     }
                 }
 
                 // Update sidebar with results
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     isLoadingStreams = false,
                     autoPlayStream = null,
                     addonSubtitles = addonSubtitles,
@@ -1038,50 +1173,78 @@ class DetailsViewModel @Inject constructor(
                         streams,
                         hiddenByFilters = hiddenByFilters
                     )
-                )
+                ) }
+
+                // The ones still on their way go in under those shown, so nothing moves under the
+                // focus, as long as this list is the one that is open
+                if (fetch.isActive) {
+                    fetch.join()
+                    val (allRaw, allSubtitles) = coming.now()
+                    val (allStreams, allHidden) = rankForProfile(allRaw, type == "series")
+                    val shown = streams.toHashSet()
+                    val late = allStreams.filterNot { it in shown }
+                    if (late.isNotEmpty()) _state.update { now ->
+                        val open = now.sidebarState as? SidebarState.Sources
+                        if (open == null || open.streams !== streams) now else now.copy(
+                            addonSubtitles = allSubtitles,
+                            availableStreams = streams + late,
+                            sidebarState = SidebarState.Sources(
+                                displayTitle, streams + late,
+                                hiddenByFilters = allHidden,
+                                lateFrom = streams.size.takeIf { it > 0 }
+                            )
+                        )
+                    }
+                }
             } catch (e: CancellationException) {
                 // Closed or replaced by newer sources: leave the screen to whoever cancelled
                 throw e
             } catch (e: Exception) {
-                _state.value = _state.value.copy(
+                _state.update { now -> now.copy(
                     isLoadingStreams = false,
                     autoPlayStream = null,
                     addonSubtitles = emptyList(),
                     availableStreams = emptyList(),
                     sidebarState = SidebarState.Sources(displayTitle, emptyList())
-                )
+                ) }
             }
         }
     }
 
     fun consumeAutoPlayStream() {
         if (_state.value.autoPlayStream == null) return
-        _state.value = _state.value.copy(autoPlayStream = null)
+        _state.update { now -> now.copy(autoPlayStream = null) }
     }
 
     // --- Clear Progress (with confirmation dialog) ---
 
     fun confirmClearProgress() {
         val meta = _state.value.meta ?: return
+        // (under the id the history is kept by, the IMDb one, which for some catalogs isn't the
+        // meta's own: cleared under that, nothing was; the speed critic, round 19)
+        val keptId = _state.value.resolvedId ?: meta.id
 
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+        // (gone from the page at the press; it stood there until Trakt had taken every one back)
+        val mine = ++marks
+        _state.update { now -> now.copy(resumePlaybackId = null, isMovieWatched = false, movieLeftMs = null, episodeProgressMap = emptyMap()) }
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { marking.withLock {
             // Collect items to clear
             val historyItems = if (meta.type == "series") {
-                dao.getSeriesEpisodeHistory("${meta.id}:%")
+                dao.getSeriesEpisodeHistory("$keptId:%")
             } else {
-                listOfNotNull(dao.getHistoryItem(meta.id))
+                listOfNotNull(dao.getHistoryItem(keptId))
             }
 
             // Delete from local DB
             if (meta.type == "series") {
-                dao.deleteSeriesHistory("${meta.id}:%")
-                dao.deleteSeriesNextUp(meta.id)
-                sourceSelectionStore.clearSelectionsForPrefix(meta.id)
-                playbackTrackSelectionStore.clearSelectionsForPrefix(meta.id)
+                dao.deleteSeriesHistory("$keptId:%")
+                dao.deleteSeriesNextUp(keptId)
+                sourceSelectionStore.clearSelectionsForPrefix(keptId)
+                playbackTrackSelectionStore.clearSelectionsForPrefix(keptId)
             } else {
-                dao.deleteHistoryItem(meta.id)
-                sourceSelectionStore.clearSelection(meta.id)
-                playbackTrackSelectionStore.clearSelection(meta.id)
+                dao.deleteHistoryItem(keptId)
+                sourceSelectionStore.clearSelection(keptId)
+                playbackTrackSelectionStore.clearSelection(keptId)
             }
 
             // Delete from Trakt (playback progress + watched history)
@@ -1092,28 +1255,23 @@ class DetailsViewModel @Inject constructor(
             }
             // Remove watched episodes from Trakt history for series
             if (meta.type == "series") {
-                val streamId = _state.value.resolvedId ?: meta.id
-                val watchedEpisodes = historyItems.filter { it.watched }
-                for (ep in watchedEpisodes) {
-                    val parts = ep.id.split(":")
-                    if (parts.size >= 3) {
-                        val hasStreamIdx = parts.size >= 4 && parts.last().toIntOrNull() != null
-                        val season = parts[parts.size - if (hasStreamIdx) 3 else 2].toIntOrNull() ?: continue
-                        val episode = parts[parts.size - if (hasStreamIdx) 2 else 1].toIntOrNull() ?: continue
-                        traktSyncManager.pushEpisodeUnwatched(streamId, season, episode)
-                    }
+                for (ep in historyItems.filter { it.watched }) {
+                    val (season, episode) = com.lumera.app.domain.seasonEpisodeOf(keptId, ep.id) ?: continue
+                    traktSyncManager.pushEpisodeUnwatched(keptId, season, episode)
                 }
             }
 
             // Refresh episode progress map
-            val streamId = _state.value.resolvedId ?: meta.id
-            val updatedMap = if (meta.type == "series") buildEpisodeProgressMap(streamId) else emptyMap()
+            val updatedMap = if (meta.type == "series") buildEpisodeProgressMap(keptId) else emptyMap()
 
-            _state.value = _state.value.copy(
+            // (another title's page may be up by now)
+            if (mine == marks) _state.update { now -> if ((now.resolvedId ?: now.meta?.id) != keptId) now else now.copy(
                 resumePlaybackId = null,
+                isMovieWatched = false,
+                movieLeftMs = null,
                 episodeProgressMap = updatedMap
-            )
-        }
+            ) }
+        } }
     }
 
     // --- Watchlist toggle ---
@@ -1121,20 +1279,25 @@ class DetailsViewModel @Inject constructor(
     fun toggleWatchlist() {
         val meta = _state.value.meta ?: return
         val itemId = _state.value.resolvedId ?: meta.id
-        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
-            if (dao.isInWatchlist(itemId)) {
-                dao.removeFromWatchlist(itemId)
-                traktSyncManager.pushRemove(itemId, meta.type)
-            } else {
-                val entity = WatchlistEntity(
-                    id = itemId,
-                    type = meta.type,
-                    title = meta.name,
-                    poster = meta.poster,
-                    addedAt = System.currentTimeMillis()
-                )
-                dao.addToWatchlist(entity)
-                traktSyncManager.pushAdd(entity)
+        // (the button turns at the press; the list and Trakt follow behind it, one after another
+        // however fast it is pressed: OsAtOnce)
+        inWatchlist.ask(!isInWatchlist.value) { add ->
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                if (!add) {
+                    dao.removeFromWatchlist(itemId)
+                    traktSyncManager.pushRemove(itemId, meta.type)
+                } else {
+                    val entity = WatchlistEntity(
+                        id = itemId,
+                        type = meta.type,
+                        title = meta.name,
+                        poster = meta.poster,
+                        addedAt = System.currentTimeMillis()
+                    )
+                    dao.addToWatchlist(entity)
+                    traktSyncManager.pushAdd(entity)
+                }
+                true
             }
         }
     }
@@ -1143,12 +1306,12 @@ class DetailsViewModel @Inject constructor(
     fun closeSidebar() {
         loadStreamsJob?.cancel()
         loadStreamsJob = null
-        _state.value = _state.value.copy(
+        _state.update { now -> now.copy(
             isLoadingStreams = false,
             autoPlayStream = null,
             availableStreams = emptyList(),
             sidebarState = SidebarState.Closed
-        )
+        ) }
     }
 
     // 4. Back Button Logic (Drill Up)
@@ -1169,4 +1332,7 @@ class DetailsViewModel @Inject constructor(
 /** How long the sources wait on the household IPTV service; a first visit fetches its whole library. */
 private const val SERVICE_TIMEOUT_MS = 20_000L
 private const val WARM_DELAY_MS = 900L
+/** How long an add-on that hangs holds the others' sources back, and a remembered source's own. */
+private const val SOURCES_PATIENCE_MS = 4_000L
+private const val REMEMBERED_PATIENCE_MS = 9_000L
 

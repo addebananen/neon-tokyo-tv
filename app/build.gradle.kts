@@ -34,6 +34,11 @@ android {
         // and its own startup profile on top of the shared one: the OS's services, root shell
         // and remote bridge start with Home too (the speed critic, round 6)
         sourceSets["main"].baselineProfiles.srcDir("src/os/baselineProfiles")
+        // The fonts lie in the APK as they are, so Android maps them from the file: the emoji font
+        // (10 MB) unpacked stood on the Java heap for good (the speed critic, round 21)
+        androidResources { noCompress += "ttf" }
+        // the bass & guitar mode's sound engine (native/neon-jam, built by the CI into here)
+        sourceSets["main"].jniLibs.srcDir("src/os/jniLibs")
     }
     // The few classes that touch the OS's own modules (the AirPlay receiver) in src/os/java; the
     // Google TV app gets src/tv/java's stand-ins that say there is none
@@ -55,6 +60,8 @@ android {
         // too now (NeonOs.lite), so both start the same way
         resValue("bool", "nt_home_no_preview", "true")
         resValue("color", "nt_home_cover", "#FF040A14")
+        // Neon Tokyo OS: the bass & guitar mode and Bass Dojo (com.lumera.app.jam, .dojo) exist only there
+        resValue("bool", "nt_os_jam", "$neonOs")
         minSdk = 26
         targetSdk = 34
         // CI passes -PntVersionCode / -PntVersionName so every build is a new, updatable release
@@ -84,7 +91,9 @@ android {
             useSupportLibrary = true
         }
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // (the SK3 runs 64-bit apps: the 32-bit copies, 74 MB of torrent engine alone, went along
+            // in every update of the OS and were never used)
+            abiFilters += if (neonOs) listOf("arm64-v8a") else listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
@@ -120,6 +129,8 @@ android {
             // (the app's own code: kept whole for the Google TV app, names and fields kept but
             // optimised for the OS; see proguard-tv.pro and proguard-os.pro)
             if ((project.findProperty("ntEdition") as String?) == "os") proguardFile("proguard-os.pro") else proguardFile("proguard-tv.pro")
+            // (a build only the CI's emulators walk: see proguard-quick.pro)
+            if ((project.findProperty("ntQuick") as String?) == "true") proguardFile("proguard-quick.pro")
         }
     }
 
@@ -206,7 +217,7 @@ abstract class OsLiteAssets : DefaultTask() {
     fun copy() {
         files.sync {
             from(osAssets) {
-                exclude("tide/depth.bin*", "game_drop.html")
+                exclude("tide/depth.bin*", "game_drop.html", "capture_share.html")
             }
             into(outputDir)
         }
@@ -285,6 +296,23 @@ abstract class OsManifestPermissions : DefaultTask() {
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 """
         if ("ScreenShareActivity" !in out) out = out.replaceFirst("</application>", "$share    </application>")
+        // The emoji font is loaded when OsEmoji says so, not by androidx.startup half a second into
+        // Home's first frames
+        out = out.replace(Regex("<meta-data\\s+android:name=\"androidx\\.emoji2\\.text\\.EmojiCompatInitializer\"\\s+android:value=\"androidx\\.startup\"\\s*/>"), "")
+        check("EmojiCompatInitializer" !in out) { "the OS manifest still starts the emoji font by itself" }
+        // The film app is kept through a keyboard, a remote or a screen size that comes and goes, as
+        // Home and YouTube are: Android made it anew in the middle of a film when a remote with
+        // letter keys woke up (the speed critic, round 17)
+        val films = Regex("<activity\\s[^>]*android:name=\"com\\.lumera\\.app\\.MainActivity\"[^>]*>").find(out)?.value
+        check(films != null) { "the OS manifest has no MainActivity to keep through a change of keyboard" }
+        if ("configChanges" !in films) out = out.replace(
+            films,
+            films.replace(
+                "android:name=\"com.lumera.app.MainActivity\"",
+                "android:name=\"com.lumera.app.MainActivity\"\n            " +
+                    "android:configChanges=\"keyboard|keyboardHidden|navigation|uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density\""
+            )
+        )
         // A page sent from the phone opens in the TV app that takes its links (Netflix, SVT Play):
         // Android 11+ shows the app which apps take web links only when it says it looks for them
         val webLinks = """
@@ -299,7 +327,92 @@ abstract class OsManifestPermissions : DefaultTask() {
             check("</queries>" in out) { "the OS manifest has no <queries> to add web links to" }
             out = out.replaceFirst("</queries>", "$webLinks    </queries>")
         }
+        // Live TV recordings set for later: an alarm wakes the box a minute before (exact, as a
+        // recorder's start has to be) and the box's start sets them going again (speed round 12)
+        val exact = "<uses-permission android:name=\"android.permission.USE_EXACT_ALARM\" />\n" +
+            "    <uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" android:maxSdkVersion=\"32\" />"
+        if ("USE_EXACT_ALARM" !in out) out = out.replaceFirst("<application", "$exact\n\n    <application")
+        val alarm = """
+        <receiver
+            android:name="com.lumera.app.livetv.LiveRecordingAlarm"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+"""
+        if ("LiveRecordingAlarm" !in out) out = out.replaceFirst("</application>", "$alarm    </application>")
+        check("com.lumera.app.livetv.LiveRecordingAlarm" in out) { "the OS manifest has no </application> to put the recording alarm in" }
         updatedManifest.get().asFile.writeText(out)
+    }
+}
+
+/**
+ * Neon Tokyo OS: a FocusRequester asked while its control isn't on the screen (a card scrolled
+ * away, a list that came back empty, a sheet closing) throws, and on the box that took Home and the
+ * film playing down with it; about a hundred places ask with no guard, in every app. Each call in
+ * the app's own classes goes through OsFocus instead, which drops the ask and says so in the
+ * journal. A call already inside a try keeps its throw: the code round it may count on it.
+ */
+abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisitorFactory<com.android.build.api.instrumentation.InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: com.android.build.api.instrumentation.ClassData): Boolean =
+        classData.className.startsWith("com.lumera.app.") && classData.className != "com.lumera.app.os.OsFocus" &&
+            !classData.className.startsWith("com.lumera.app.os.OsDialog") && !classData.className.startsWith("com.lumera.app.os.OsPress")
+
+    override fun createClassVisitor(
+        classContext: com.android.build.api.instrumentation.ClassContext,
+        nextClassVisitor: org.objectweb.asm.ClassVisitor
+    ): org.objectweb.asm.ClassVisitor = Classes(nextClassVisitor)
+
+    class Classes(next: org.objectweb.asm.ClassVisitor) : org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
+        override fun visitMethod(access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?): org.objectweb.asm.MethodVisitor? =
+            super.visitMethod(access, name, descriptor, signature, exceptions)?.let { Calls(it) }
+    }
+
+    class Calls(next: org.objectweb.asm.MethodVisitor) : org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
+        private companion object {
+            const val CLICKABLE = "androidx/compose/foundation/ClickableKt"
+            const val M = "Landroidx/compose/ui/Modifier;"
+            const val SOURCED = "(${M}Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/foundation/Indication;ZLjava/lang/String;Landroidx/compose/ui/semantics/Role;Lkotlin/jvm/functions/Function0;"
+            const val PLAIN = "(${M}ZLjava/lang/String;Landroidx/compose/ui/semantics/Role;Landroidx/compose/foundation/interaction/MutableInteractionSource;Lkotlin/jvm/functions/Function0;"
+            /** Every `clickable` of the app gives under the thumb as OK goes down (os/OsPress.kt), by its name and parameters. */
+            val PRESSES = mapOf(
+                "clickable-O2vRcR0" + SOURCED + ")" + M to ("clickable" to SOURCED + ")" + M),
+                "clickable-O2vRcR0\$default" + SOURCED + "ILjava/lang/Object;)" + M to ("clickableDefault" to SOURCED + "ILjava/lang/Object;)" + M),
+                "clickable-oSLSa3U" + PLAIN + ")" + M to ("clickablePlain" to PLAIN + ")" + M),
+                "clickable-oSLSa3U\$default" + PLAIN + "ILjava/lang/Object;)" + M to ("clickablePlainDefault" to PLAIN + "ILjava/lang/Object;)" + M),
+            )
+            const val DIALOG = "(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V"
+        }
+
+        // (a class reader names every try before the first instruction)
+        private val tries = ArrayList<Pair<org.objectweb.asm.Label, org.objectweb.asm.Label>>()
+        private val open = ArrayList<Pair<org.objectweb.asm.Label, org.objectweb.asm.Label>>()
+
+        override fun visitTryCatchBlock(start: org.objectweb.asm.Label, end: org.objectweb.asm.Label, handler: org.objectweb.asm.Label, type: String?) {
+            // (no type: a finally, which throws on)
+            if (type != null) tries += start to end
+            super.visitTryCatchBlock(start, end, handler, type)
+        }
+
+        override fun visitLabel(label: org.objectweb.asm.Label) {
+            open.removeAll { it.second === label }
+            open += tries.filter { it.first === label }
+            super.visitLabel(label)
+        }
+
+        override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
+            if (open.isEmpty() && owner == "androidx/compose/ui/focus/FocusRequester" && name == "requestFocus" && descriptor == "()V") {
+                super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsFocus", "request", "(Landroidx/compose/ui/focus/FocusRequester;)V", false)
+            } else if (owner == "androidx/compose/ui/window/AndroidDialog_androidKt" && name == "Dialog" && descriptor == DIALOG) {
+                // (a sheet's window has its own way for the keys, past the activity's: OsDialog guards it)
+                super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsDialogKt", "OsDialog", DIALOG, false)
+            } else {
+                val press = if (owner == CLICKABLE) PRESSES[name + descriptor] else null
+                if (press != null) super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsPressKt", press.first, press.second, false)
+                else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+            }
+        }
     }
 }
 
@@ -311,6 +424,8 @@ androidComponents {
             variant.sources.assets?.addGeneratedSourceDirectory(osLiteAssets, OsLiteAssets::outputDir)
         }
         if ((project.findProperty("ntEdition") as String?) == "os") {
+            variant.instrumentation.transformClassesWith(FocusGuard::class.java, com.android.build.api.instrumentation.InstrumentationScope.PROJECT) {}
+            variant.instrumentation.setAsmFramesComputationMode(com.android.build.api.instrumentation.FramesComputationMode.COPY_FRAMES)
             val name = "osPermissions" + variant.name.replaceFirstChar { it.uppercase() }
             val task = project.tasks.register<OsManifestPermissions>(name)
             variant.artifacts.use(task)

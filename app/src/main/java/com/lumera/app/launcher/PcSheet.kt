@@ -77,9 +77,13 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
     // Moonlight set up for the box as the sheet opens (behind; the first time, or after the box
     // changed between a cable and Wi-Fi), so the first game plays at the box's best
     var tuned by remember { mutableStateOf(com.lumera.app.os.OsGames.demo) }
+    // Whether the box can set Moonlight up itself at all (as root)
+    var reach by remember { mutableStateOf(com.lumera.app.os.OsGames.demo || com.lumera.app.os.RootShell.possible) }
     LaunchedEffect(moonlight) {
         val pkg = PcFinder.moonlight(context) ?: return@LaunchedEffect
         tuned = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.MoonlightTune.ensure(context.applicationContext, pkg) }
+        // (root turned down just now: the words follow at once)
+        reach = tuned || com.lumera.app.os.RootShell.possible
     }
 
     VeilsHome()
@@ -131,28 +135,39 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                             // (Apollo's own screen for the stream, so the PC draws at the TV's 4K 60 and
                             // HDR, not its monitor's; function critic 7)
                             Step(1, "On the PC, install Apollo (free) with its controller driver, and turn on its virtual display")
-                            Step(2, "Connect the PC and the box to the router by cable")
-                            Step(3, "Choose the PC here, then type Moonlight's PIN on the PC")
+                            // (its page, by its address: Moonlight shows a PIN and says no more, and nobody
+                            // finds the page, or gets past the browser's warning, alone; function critic 14)
+                            Step(2, "Open https://localhost:47990/pin on the PC. The first time, go past the browser's warning and pick a name and password")
+                            Step(3, "Choose the PC here, and type the PIN the TV shows on that page")
                             // (Apollo lists only what it is given: Playnite with ApolloSync gives it every
                             // Steam game on its own; function critic 7)
-                            Step(4, "Add Playnite with ApolloSync on the PC: each Steam game then shows in All your games, one press plays")
+                            Step(4, "For every Steam game on the TV by itself, add Playnite and its ApolloSync on the PC")
                         }
                         Spacer(Modifier.height(18.dp))
-                        BasicText("SET UP BY THE BOX", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        BasicText(if (reach) "SET UP BY THE BOX" else "SET THIS IN MOONLIGHT", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(8.dp))
                         // (what the box itself sets in Moonlight, for the network it is on now)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            com.lumera.app.os.MoonlightTune.tags(tune).forEach { Tag(it) }
+                        // (a plain line: as chips they read as five buttons nothing could reach; visual critic 9)
+                        if (reach) {
+                            BasicText(
+                                com.lumera.app.os.MoonlightTune.words(tune),
+                                style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White.copy(alpha = 0.92f)),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(4.dp))
                         }
-                        Spacer(Modifier.height(6.dp))
                         BasicText(
                             when {
+                                // (Moonlight can't be reached to set: said, with what to choose there, rather
+                                // than a promise the first game breaks at 720p; function critic 13)
+                                !reach -> "The box needs root for this, so Moonlight starts at 720p. In Moonlight's settings, choose " +
+                                    com.lumera.app.os.MoonlightTune.tags(tune).first() + (if (com.lumera.app.os.MoonlightTune.tags(tune).contains("HDR")) " and turn on HDR." else ".")
                                 cable == false && com.lumera.app.os.MoonlightSettings.words(tune).startsWith("1440p") -> "On fast Wi-Fi now, so 1440p keeps it smooth. A cable gives 4K 60."
                                 cable == false -> "On Wi-Fi now, so 1080p keeps it smooth. A cable gives 4K 60."
                                 tuned -> "Moonlight is set up for this box. Nothing to change there."
                                 else -> "Moonlight is set up for this box as its first game starts."
                             },
-                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (cable == false) Warm else if (tuned) Good.copy(alpha = 0.85f) else Faint)
+                            style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, lineHeight = 18.sp, color = if (cable == false || !reach) Warm else Soft)
                         )
                     }
                     Spacer(Modifier.width(44.dp))
@@ -213,13 +228,6 @@ private fun openMoonlight(context: android.content.Context, installed: Boolean) 
 @Composable
 private fun Step(n: Int, text: String) = OsStep(n, text)
 
-@Composable
-private fun Tag(text: String) {
-    Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        BasicText(text, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Color.White.copy(alpha = 0.9f)))
-    }
-}
-
 /** One PC: its name, what it runs, whether it is free, and what OK does (play, or pair once). */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -264,13 +272,13 @@ private fun PcRow(pc: PcFinder.Pc, paired: Boolean, focus: FocusRequester?, onCl
                     // a PC already streaming says only what (round 40: its line ran out at the address)
                     if (pc.state == PcFinder.Pc.State.Playing) null else pc.ms?.let { "$it ms away" } ?: pc.address
                 ).filter { it.isNotBlank() }.joinToString(" · ")
-                BasicText(about, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (onPlate) ink.copy(alpha = 0.7f) else Faint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(about, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (onPlate) ink.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))
-            BasicText(
-                if (paired) "Play" else "Pair once",
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = if (onPlate) ink else if (paired) Good else Warm)
-            )
+            // (a pill as the controllers' own rows say it; amber read as a warning; visual critic 10)
+            Box(Modifier.background(if (onPlate) ink else Color.White.copy(alpha = 0.14f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 5.dp)) {
+                BasicText(if (paired) "Play" else "Pair", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White))
+            }
         }
     }
 }

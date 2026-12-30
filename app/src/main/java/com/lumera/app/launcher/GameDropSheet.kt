@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -78,7 +79,6 @@ internal fun GameDropSheet(onClose: () -> Unit) {
     var opened by remember { mutableStateOf(false) }
     var arrivals by remember { mutableStateOf(emptyList<GameDropServer.Arrival>()) }
     var onBox by remember { mutableStateOf(0) }
-    val server = remember { arrayOfNulls<GameDropServer>(1) }
     var receiving by remember { mutableStateOf(false) }
     val listener = remember {
         object : GameDropServer.Listener {
@@ -95,17 +95,17 @@ internal fun GameDropSheet(onClose: () -> Unit) {
         onDispose { view.keepScreenOn = false }
     }
     LaunchedEffect(Unit) {
-        val started = withContext(Dispatchers.IO) { GameDropServer.start(context, listener) }
+        // (the page kept up between openings: the same address, and what is still on its way goes on)
+        val started = withContext(Dispatchers.IO) { com.lumera.app.os.GameDropPage.open(context, listener) }
         if (started == null) {
             noNetwork = true
             android.util.Log.i("GameDrop", "open: no network")
         } else {
-            server[0] = started.first
-            address = started.second
-            android.util.Log.i("GameDrop", "open ${started.second}")
+            address = started
+            android.util.Log.i("GameDrop", "open $started")
         }
     }
-    DisposableEffect(Unit) { onDispose { server[0]?.stop(); server[0] = null; android.util.Log.i("GameDrop", "closed") } }
+    DisposableEffect(Unit) { onDispose { com.lumera.app.os.GameDropPage.closed(); android.util.Log.i("GameDrop", "closed") } }
     val qr = remember(address) { address?.let { com.lumera.app.ui.profiles.qrCode(it, 360) } }
     val retroArch = remember { OsGamesRetro.installed(context) }
 
@@ -381,8 +381,9 @@ private fun ArrivalRow(a: GameDropServer.Arrival) {
             )
             a.console?.let { c ->
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.clip(RoundedCornerShape(50)).background(Cyan.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                    BasicText(c.uppercase(), style = TextStyle(fontFamily = OutfitFamily, fontSize = 10.sp, letterSpacing = 0.8.sp, color = Cyan))
+                // (a column of its own, grey: what isn't pressed isn't blue; visual critic 10)
+                Box(Modifier.widthIn(min = 62.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                    BasicText(c.uppercase(), style = TextStyle(fontFamily = OutfitFamily, fontSize = 10.sp, letterSpacing = 0.8.sp, color = Color.White.copy(alpha = 0.82f)))
                 }
             }
             Spacer(Modifier.width(10.dp))
@@ -391,7 +392,8 @@ private fun ArrivalRow(a: GameDropServer.Arrival) {
                 // (cut off on its way: the phone's page sends the rest when it finds the box again)
                 a.problem ?: if (a.done) (if (a.console == GameDrop.BIOS_FOLDER) "Installed" else "In Games")
                 else if (a.paused) "Paused at ${(part * 100).toInt()}%" else "${(part * 100).toInt()}%",
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (a.problem != null) Warm else if (a.done) Good else Faint)
+                style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = if (a.problem != null) Warm else if (a.done) Good else Faint),
+                modifier = Modifier.widthIn(min = 56.dp)
             )
         }
         if (!a.done && a.problem == null) {

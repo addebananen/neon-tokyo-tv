@@ -20,8 +20,15 @@ object RetroStage {
     /** Where a game of [console] called [file] is put for RetroArch. */
     fun gamePath(pkg: String, console: String, file: String): String = "${dir(pkg)}/games/${folderOf(console)}/$file"
 
-    /** The saves' and save states' folder RetroArch is given. */
+    /** Where every console's saves and save states are, each console's in a folder of its own. */
     fun saves(pkg: String): String = "${dir(pkg)}/saves"
+
+    /**
+     * The saves' folder RetroArch is given for a game of [console]: the console's own, as its games'
+     * is ("Tetris.nes" and "Tetris.gb" shared one battery save and one "where you left it", each
+     * overwriting the other's; function critic 14).
+     */
+    fun saves(pkg: String, console: String): String = "${saves(pkg)}/${folderOf(console)}"
 
     /** The BIOS folder RetroArch is given (its "system" folder). */
     fun system(pkg: String): String = "${dir(pkg)}/system"
@@ -49,19 +56,20 @@ object RetroStage {
 
     /**
      * The script lines that keep a copy of the saves in [backup] (beside the games, out of
-     * RetroArch's data, so a RetroArch cleared or put back loses none) and, with [restore], put
-     * back from it any save RetroArch's own folder lacks. Newer files win each way; the copy is
-     * owned and labelled as its folder. Nothing where the backup folder isn't there yet.
+     * RetroArch's data, so a RetroArch cleared or put back loses none), each console's in a folder
+     * of its own as RetroArch has them, and, with [restore], put back from it any save RetroArch's
+     * own folder lacks. Newer files win; the copy is owned and labelled as its folder. Nothing
+     * where the backup folder isn't there yet.
      */
     fun savesSync(pkg: String, backup: String, restore: Boolean): String = buildString {
-        val n = quote(saves(pkg))
-        val b = quote(lower(backup))
-        append("if [ -d $b ] && [ -d $n ]; then bo=\$(stat -c %u:%g $b); bc=\$(ls -Zd $b | awk '{print \$1}'); ")
+        append("N=${quote(saves(pkg))}; B=${quote(lower(backup))}; ")
+        append("if [ -d \"\$B\" ] && [ -d \"\$N\" ]; then bo=\$(stat -c %u:%g \"\$B\"); bc=\$(ls -Zd \"\$B\" | awk '{print \$1}'); ")
         if (restore) {
-            append("for f in $b/*; do [ -f \"\$f\" ] || continue; case \"\$f\" in *.txt) continue;; esac; t=$n/\$(basename \"\$f\"); ")
-            append("[ -f \"\$t\" ] || cp -p \"\$f\" \"\$t\"; done; ")
+            append("for f in \"\$B\"/*/*; do [ -f \"\$f\" ] || continue; case \"\$f\" in *.txt) continue;; esac; r=\"\${f#\"\$B\"/}\"; ")
+            append("mkdir -p \"\$N/\${r%/*}\"; [ -f \"\$N/\$r\" ] || cp -p \"\$f\" \"\$N/\$r\"; done; ")
         }
-        append("for f in $n/*; do [ -f \"\$f\" ] || continue; t=$b/\$(basename \"\$f\"); ")
+        append("for f in \"\$N\"/*/*; do [ -f \"\$f\" ] || continue; r=\"\${f#\"\$N\"/}\"; t=\"\$B/\$r\"; d=\"\$B/\${r%/*}\"; ")
+        append("[ -d \"\$d\" ] || { mkdir \"\$d\" && chown \"\$bo\" \"\$d\" && chmod 770 \"\$d\"; chcon \"\$bc\" \"\$d\" 2>/dev/null; }; ")
         append("if [ ! -f \"\$t\" ] || [ \"\$f\" -nt \"\$t\" ]; then cp -p \"\$f\" \"\$t\" && chown \"\$bo\" \"\$t\" && chmod 660 \"\$t\"; chcon \"\$bc\" \"\$t\" 2>/dev/null; fi; done; fi; ")
     }
 
@@ -97,12 +105,12 @@ object RetroStage {
      * where the Play Store's RetroArch can't read the Download folder; function critic 5.
      * Says "set" or "failed".
      */
-    fun settingsScript(pkg: String, settingsText: String, picture: RetroPicture.Look = RetroPicture.Look.Sharp): String {
+    fun settingsScript(pkg: String, console: String, settingsText: String, picture: RetroPicture.Look = RetroPicture.Look.Sharp): String {
         val data = quote("/data/data/$pkg")
         val n = quote(dir(pkg))
         val b64 = java.util.Base64.getEncoder().encodeToString(settingsText.toByteArray())
         val f = quote(settings(pkg))
-        return "u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); mkdir -p $n/saves $n/system; " +
+        return "u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); mkdir -p ${quote(saves(pkg, console))} $n/system; " +
             "echo '$b64' | base64 -d > $f.neon && mv $f.neon $f; " + RetroPicture.script(dir(pkg), picture) +
             "chown -R \$u:\$u $n; chmod -R u+rwX,go-rwx $n; chcon -R \"\$c\" $n 2>/dev/null || restorecon -R $n 2>/dev/null; " +
             "if [ -f $f ]; then echo set; else echo failed; fi"
@@ -128,7 +136,8 @@ object RetroStage {
         val settings64 = java.util.Base64.getEncoder().encodeToString(settingsText.toByteArray())
         return buildString {
             append("u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); ")
-            append("mkdir -p $into $n/saves $n/system; ")
+            // (RetroArch passes over a saves' folder that isn't there as it starts)
+            append("mkdir -p $into ${quote(saves(pkg, console))} $n/system; ")
             // (copied when missing or changed in size; touched each time it plays, for the clean-up)
             append("for f in $files; do [ -f \"\$f\" ] || continue; $own t=$into/\$(basename \"\$f\"); ")
             // (or newer than the copy: a hack patched to the same size; function critic 6)

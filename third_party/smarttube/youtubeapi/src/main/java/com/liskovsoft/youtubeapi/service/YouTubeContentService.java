@@ -691,6 +691,8 @@ class YouTubeContentService implements ContentService {
 
     @Override
     public void enableHistory(boolean enable) {
+        checkSigned(); // Neon Tokyo: as whoever is signed in now, never the account before
+
         if (enable) {
             getActionsService().resumeWatchHistory();
         } else {
@@ -700,11 +702,15 @@ class YouTubeContentService implements ContentService {
 
     @Override
     public void clearHistory() {
+        checkSigned();
+
         getActionsService().clearWatchHistory();
     }
 
     @Override
     public void clearSearchHistory() {
+        checkSigned();
+
         getActionsService().clearSearchHistory();
         getSearchService2().clearSearchHistory();
     }

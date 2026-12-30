@@ -376,7 +376,10 @@ private fun Button(model: CcModel, item: CcItem) {
             mod.fillMaxSize().ccPane(shape) { lit }.padding(start = 6.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val on = activeOf(model, item)
+            // (Neon Tokyo OS: the blue disc means a thing is on, so notices new are a white count
+            // on the bell's grey glass instead: h10 read the blue bell as "on")
+            val unread = if (Os && item == CcItem.Notices) com.lumera.app.os.OsNotices.unread else 0
+            val on = activeOf(model, item) && !(Os && item == CcItem.Notices)
             val tint = accentOf(item)
             // The mark sits in a disc that fills with its colour while the thing is on
             Box(
@@ -392,6 +395,13 @@ private fun Button(model: CcModel, item: CcItem) {
                 val extraIcon = if (item == CcItem.Extra) CcExtra.icon else null
                 if (extraIcon != null) Box(Modifier.size(17.dp), contentAlignment = Alignment.Center) { extraIcon(markInk()) }
                 else NeonGlyph(if (item == CcItem.Audio) soundGlyph(model) else glyphOf(item), markInk, Modifier.size(17.dp), plain = true)
+                if (unread > 0) Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-4).dp).size(15.dp)
+                        .drawBehind { drawCircle(Color.White); drawCircle(Ink.copy(alpha = 0.12f), style = Stroke(0.8.dp.toPx())) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText(if (unread > 9) "9+" else "$unread", style = TextStyle(fontFamily = Body, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Ink))
+                }
             }
             Spacer(Modifier.width(6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them
@@ -412,6 +422,7 @@ private fun Button(model: CcModel, item: CcItem) {
                     )
                 }
             }
+            if (item == CcItem.Extra) CcExtra.trailing?.let { it(lerp(Color.White, Ink, lit)) }
         }
     }
 }
@@ -613,11 +624,14 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
     // (Undo's row stays glass in focus and its button lights, as a notice's buttons do: h6 saw a
     // white row round a grey pill, the button that OK presses the one thing not lit)
     val undoRow = Os && (row.key == "notice-undo" || row.key == "notice-undo-all") && row.value != null
-    val lit by animateFloatAsState(if (focused && !onChip && !undoRow) 1f else 0f, tween(120), label = "CcRowLit")
+    // (nothing to show: words on the glass, no plate and no lift in focus, as a phone's empty
+    // notification centre says it; h7 read the lit row as a button to press)
+    val empty = Os && row.key == "notices-none"
+    val lit by animateFloatAsState(if (focused && !onChip && !undoRow && !empty) 1f else 0f, tween(120), label = "CcRowLit")
     // Neon Tokyo OS: an app's notice: its name and time on a small line over the title, its words
     // under it, all of them while it has the focus (the row grows to hold them: critic h3)
     val appRow = Os && row.eyebrow != null
-    val scale by animateFloatAsState(if (focused) (if (Os) 1.03f else 1.05f) else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
+    val scale by animateFloatAsState(if (focused && !empty) (if (Os) 1.03f else 1.05f) else 1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "CcRowScale")
     val shape = if (appRow) RoundedCornerShape(24.dp) else RoundedCornerShape(50)
     val ink = lerp(Color.White, Ink, lit)
     // A picked row gives a short press, so a preset that changes only the sound still answers
@@ -640,7 +654,7 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 if (appRow) Modifier.animateContentSize(tween(200)).heightIn(min = 56.dp)
                 else Modifier.height(if ((row.detail != null && !(Os && row.key in OsValueRows)) || row.battery != null) 48.dp else 42.dp)
             )
-            .then(if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
+            .then(if (empty) Modifier else if (Os) Modifier.osRow(shape) { lit } else Modifier.ccPane(shape) { lit })
             .padding(start = 8.dp, end = 10.dp, top = if (appRow) 8.dp else 0.dp, bottom = if (appRow) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -743,7 +757,13 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                     row.detail?.let { BasicText((if (Os) " · " else "  ·  ") + osTv(it), style = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 9.sp, color = small)) }
                 }
             } else if (!(Os && row.key in OsValueRows)) {
-                row.detail?.let { BasicText(if (appRow) it else osTv(it), maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 9.sp, lineHeight = if (Os) 14.5.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)) }
+                row.detail?.let {
+                    val detailStyle = TextStyle(fontFamily = Body, fontSize = if (Os) 11.5.sp else 9.sp, lineHeight = if (Os) 14.5.sp else androidx.compose.ui.unit.TextUnit.Unspecified, color = small)
+                    // (Neon Tokyo OS: an app's notice out of focus on one line cut at a word's end,
+                    // never mid-word: h9 read "all ten epi…")
+                    if (Os && appRow && !focused) WordCutLine(it, detailStyle)
+                    else BasicText(if (appRow) it else osTv(it), maxLines = if (appRow && focused) 6 else 1, overflow = TextOverflow.Ellipsis, style = detailStyle)
+                }
             }
             // (an app's notice: its buttons on a line of their own under its words, so the words
             // keep the row's whole width and do not wrap anew as it takes the focus: critic h4)
@@ -780,15 +800,22 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
                 NoticeChips(row.chips, model.chip, lit)
                 Spacer(Modifier.width(4.dp))
             }
+        } else if (row.key == "queue-now" && Os) {
+            // (what plays at the queue's head: the meter's bars, as the tile and the switcher show
+            // it, not the word: h7)
+            PlayingMark(row.value == "Playing", ink.copy(alpha = 0.85f), Modifier.size(14.dp))
+            Spacer(Modifier.width(24.dp))
         } else if (row.value != null && Os && !appRow) {
             // (a choice that steps on with each press: its value as the switches' word is; a
             // notice's time, fixed at the right so a long body never pushes it out: critic h1)
-            BasicText(row.value, maxLines = 1, modifier = Modifier.padding(start = 8.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
+            BasicText(row.value, maxLines = 1, modifier = Modifier.padding(start = 18.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
             // (the arrow's room kept, so every value ends on one right edge, as Settings': round 45)
             if (row.opens) { Spacer(Modifier.width(6.dp)); Chevron(ink) } else Spacer(Modifier.width(24.dp))
         } else if (row.toggle != null && Os) {
             // tvOS writes a setting's state as a word on the right
-            BasicText(if (row.toggle) "On" else "Off", style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
+            // (a clear gap after the words, so a long line about the setting wraps before it:
+            // round 58 found "On" all but touching "…50 Hz")
+            BasicText(if (row.toggle) "On" else "Off", modifier = Modifier.padding(start = 18.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
             Spacer(Modifier.width(24.dp))
         } else if (row.toggle != null) Switch(row.toggle, lit)
         else if (row.key == "eq-open" || row.opens || (Os && row.kind == CcRow.Kind.Settings)) Chevron(ink)
@@ -832,8 +859,8 @@ private fun NoticeChips(chips: List<String>, at: Int, rowLit: Float, start: andr
 @Composable
 private fun AppIconDisc(pkg: String, modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, pkg) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.OsBanners.appIcon(context, pkg) }
+    val icon by androidx.compose.runtime.produceState(com.lumera.app.overlay.OsBanners.knownIcon(pkg), pkg) {
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.overlay.OsBanners.appIcon(context, pkg) }
     }
     // (a circle, as the banner draws the same icon: critic h1)
     Box(modifier.size(30.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
@@ -1051,5 +1078,27 @@ private fun EqCurve(preset: EqPreset, output: EqOutput, live: Boolean) {
             drawPath(line, Color.White, alpha = g, style = Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
             pts.forEach { drawCircle(Color.White.copy(alpha = 0.85f * g), 1.8.dp.toPx(), it) }
         }
+    }
+}
+
+/**
+ * One line of [text], cut where it has to be at the end of a word, with one "…" after it (Compose's
+ * own cut falls mid-word), as wide as the room it is given.
+ */
+@Composable
+private fun WordCutLine(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val max = constraints.maxWidth
+        val shown = remember(text, style, max) {
+            if (max == androidx.compose.ui.unit.Constraints.Infinity) return@remember text
+            val whole = measurer.measure(text, style = style, softWrap = false, maxLines = 1)
+            if (whole.size.width <= max) text else {
+                val dots = measurer.measure("\u2026", style = style, softWrap = false, maxLines = 1).size.width
+                val fit = whole.getOffsetForPosition(Offset((max - dots).toFloat().coerceAtLeast(0f), whole.size.height / 2f))
+                com.lumera.app.launcher.SwitcherRules.cutAt(text, fit.coerceIn(0, text.length)) + "\u2026"
+            }
+        }
+        BasicText(shown, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
     }
 }

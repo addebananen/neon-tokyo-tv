@@ -58,7 +58,9 @@ class StremioDatastore @Inject constructor() {
             addProperty("all", ids.isEmpty())
         }
         val result = call("datastoreGet", body)
-        if (result == null || !result.isJsonArray) return emptyList()
+        // (an answer that isn't the library, a hotel's sign-in page say, is no answer: read as an
+        // empty library, what was watched here was written over the account's own items)
+        if (result == null || !result.isJsonArray) throw IOException("Stremio did not answer with the library")
         return result.asJsonArray.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
     }
 

@@ -25,6 +25,15 @@ class NowRulesTest {
     }
 
     @Test
+    fun `the time line is moved to a place only where the app takes one`() {
+        assertEquals(true, NowRules.seeks(seeks))
+        assertEquals(true, NowRules.seeks(0L))
+        // (rewind and fast forward alone: a step at a time)
+        assertEquals(false, NowRules.seeks(8L or 64L or 512L))
+        assertEquals(true, NowRules.scrubs(8L or 64L, 200_000L))
+    }
+
+    @Test
     fun `the page opens on play and the focus walks the buttons then the rows`() {
         val keys = NowRules.keys(skips, 200_000L)
         assertEquals(listOf(NowRules.Key.Previous, NowRules.Key.Play, NowRules.Key.Next, NowRules.Key.Open, NowRules.Key.Sound), keys)
@@ -136,6 +145,12 @@ class NowRulesTest {
         assertEquals(NoticeRules.To.Captures, NoticeRules.goesTo(null, Glyph.Replay))
         assertEquals(NoticeRules.To.Phone, NoticeRules.goesTo(null, Glyph.Phone))
         assertEquals(NoticeRules.To.Nowhere, NoticeRules.goesTo(null, Glyph.Pulse))
+        // a channel gone live: its stream, named by the notice's key
+        assertEquals(NoticeRules.To.YouTube, NoticeRules.goesTo(null, Glyph.Bell, NoticeRules.LIVE + "abc123"))
+        assertEquals("abc123", NoticeRules.liveVideo("yt-live:abc123"))
+        assertEquals(null, NoticeRules.liveVideo("yt-live:"))
+        assertEquals(NoticeRules.To.Nowhere, NoticeRules.goesTo(null, Glyph.Bell, "0|com.android.shell|2020|nt-dl|2000"))
+        assertEquals("YouTube", NoticeRules.source(Glyph.Bell, "yt-live:abc123"))
     }
 
     @Test

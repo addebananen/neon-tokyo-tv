@@ -260,6 +260,9 @@ object NeonTokyoStarterPack {
             return "Everything on $service in Sweden$together. Updates by itself."
         }
         val genre = GENRES.firstOrNull { it.equals(title, ignoreCase = true) }
+        // (Neon Tokyo OS: sentence case and no add-on named, one the viewer never chose: "Popular
+        // Action films and series, kept up to date from Cinemeta", critic film round 62)
+        if (genre != null && com.lumera.app.os.NeonOs.active) return "Popular ${genre.lowercase()} $what."
         if (genre != null) return "Popular $genre $what, kept up to date from Cinemeta."
         return "Open the folder to browse everything in it."
     }

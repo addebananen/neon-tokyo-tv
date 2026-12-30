@@ -49,6 +49,13 @@ fun logoRequest(context: Context, url: String): ImageRequest =
  */
 class LogoFit(val maxWidth: androidx.compose.ui.unit.Dp, val maxHeight: androidx.compose.ui.unit.Dp, val area: Float)
 
+/**
+ * Neon Tokyo OS: a title's hero logo, about 300 × 64 dp to the eye, within 380 × 80 dp, on Home
+ * and on its own page alike (critic film round 34: OK on Home's 495 px Dune logo opened a page
+ * with it at 331 px, a shrink where the page should grow).
+ */
+val OsHeroLogoFit = LogoFit(androidx.compose.ui.unit.Dp(380f), androidx.compose.ui.unit.Dp(80f), 19_200f)
+
 private fun logoFitSize(drawable: android.graphics.drawable.Drawable, fit: LogoFit): androidx.compose.ui.unit.DpSize? {
     val w = drawable.intrinsicWidth
     val h = drawable.intrinsicHeight
@@ -357,10 +364,14 @@ class Backdrop(val request: ImageRequest, val wash: Boolean)
  */
 object DetailsHint {
     private val art = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
-    fun put(key: String, background: String?, poster: String?) {
+    private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun put(key: String, background: String?, poster: String?, name: String? = null) {
+        if (!name.isNullOrBlank()) { if (names.size > 64) names.clear(); names[key] = name }
         if (background == null && poster == null) return
         if (art.size > 64) art.clear()
         art[key] = background to poster
     }
     fun get(key: String): Pair<String?, String?>? = art[key]
+    /** Neon Tokyo OS: the title's name, when what opened the page knew it (a page opened from outside). */
+    fun name(key: String): String? = names[key]
 }
