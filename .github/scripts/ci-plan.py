@@ -30,6 +30,9 @@ J = "app/src/main/java/com/lumera/app/"
 # What each part of the walks shows, so a changed file can name its parts. First match wins.
 # k = stills (os-4k.sh), m = motion clips (os-motion.sh)
 RULES = [
+    # how a press is answered, and what is read ahead of it
+    ([J + "os/OsPress*", J + "os/OsAnswer*", J + "os/OsAtOnce*", J + "os/OsAhead*", J + "os/OsSteady*", J + "ui/details/TitleAhead*",
+      J + "ui/motion/KeyPace*"], "k:a m:l"),
     # the bass mode and Bass Dojo
     (["native/neon-jam/*", J + "jam/*", J + "dojo/*"], "k:j"),
     # YouTube Music and the party, then YouTube
@@ -105,7 +108,8 @@ WALKS = {".github/scripts/os-4k.sh": ("k", "a"), ".github/scripts/os-4k-t.sh": (
 PIECES = {"k": {"b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2"]},
           "m": {"b": ["b1", "b2", "b3"], "c": ["c1", "c2", "c3"]}}
 # (b1 walks what t2 and u walk on the SK3, so the OS's full set leaves it out)
-FULL = {"os": {"k": "a,b2,c,t,u,h,j", "m": "a,b,c,m"}, "tv": {"k": "a,b,c", "m": "a,b,c"}}
+# (l times every press on every screen: with the blocks each button is made of, and in the full set)
+FULL = {"os": {"k": "a,b2,c,t,u,h,j", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c", "m": "a,b,c"}}
 # The Google TV app's walks have no sound system, themes, settings or notices parts of their own
 # (what those show is in these of its own)
 TV_PARTS = {"k": {"a", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "c1", "c2", "c3"}}

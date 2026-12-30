@@ -352,6 +352,13 @@ private fun DetailsScreenBody(
 
     val tmdbPending = state.tmdbEnabled && state.tmdbLoading
     val contentReady = showMovieContent && !tmdbPending
+    // (how long the page took to stand, from its first frame: next to nothing when it was read ahead)
+    if (com.lumera.app.os.NeonOs.active) {
+        val openedAt = remember(type, id) { android.os.SystemClock.uptimeMillis() }
+        LaunchedEffect(type, id, contentReady) {
+            if (contentReady) android.util.Log.i("NeonAhead", "page $type:$id stood after ${android.os.SystemClock.uptimeMillis() - openedAt} ms")
+        }
+    }
     // (nothing came: said so, with a way on; the light swept for ever, the speed critic, round 19)
     val osFailed = com.lumera.app.os.NeonOs.active && state.loadFailed && movie == null
 
@@ -1483,7 +1490,8 @@ private fun DetailsScreenBody(
                                     onNavigateToStudioDetail(studioId, fromKinds.getOrElse(restoreIndex) { firstStudioKind }, studioName, type)
                                 },
                                 restoreIndex = if (restoreRowKey == "tmdb_studios_first") restoreIndex else -1,
-                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null
+                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null,
+                                kindOf = { c -> fromKinds.getOrElse(from.indexOf(c)) { firstStudioKind } }
                             )
                         }
                     }
@@ -1502,7 +1510,8 @@ private fun DetailsScreenBody(
                                     onNavigateToStudioDetail(studioId, firstStudioKind, studioName, type)
                                 },
                                 restoreIndex = if (restoreRowKey == "tmdb_studios_first") restoreIndex else -1,
-                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null
+                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null,
+                                kindOf = { firstStudioKind }
                             )
                         }
                     }
@@ -1521,7 +1530,8 @@ private fun DetailsScreenBody(
                                     onNavigateToStudioDetail(studioId, secondStudioKind, studioName, type)
                                 },
                                 restoreIndex = if (restoreRowKey == "tmdb_studios_second") restoreIndex else -1,
-                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_second") restoreFocusRequester else null
+                                restoreFocusRequester = if (restoreRowKey == "tmdb_studios_second") restoreFocusRequester else null,
+                                kindOf = { secondStudioKind }
                             )
                         }
                     }
@@ -1662,7 +1672,9 @@ private fun DetailsScreenBody(
         )
 
         // Centered loading spinner for auto-resolve paths (remembered source, auto-select)
-        if ((state.isLoadingStreams && sidebarState is SidebarState.Closed) || isTrailerLoading) {
+        // (the OS: only when it takes a moment: sources found before Play was pressed start with no ring)
+        val resolving = (state.isLoadingStreams && sidebarState is SidebarState.Closed) || isTrailerLoading
+        if (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.rememberOsWait(resolving, least = 0L) else resolving) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
                     color = Color.White.copy(alpha = 0.92f),
@@ -2408,7 +2420,7 @@ private fun CastRow(
                 }) {
                     CastCard(
                         member, accentColor, textColor,
-                        modifier = if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier,
+                        modifier = (if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { person(member.tmdbId) },
                         twoLines = namesWrap, onWraps = { namesWrap = true },
                         pinLeft = index == 0
                     ) {
@@ -2444,7 +2456,7 @@ private fun CastRow(
                 }) {
                     CastCard(
                         member, accentColor, textColor,
-                        modifier = if (restoreFocusRequester != null && flatIndex == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier,
+                        modifier = (if (restoreFocusRequester != null && flatIndex == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { person(member.tmdbId) },
                         twoLines = namesWrap, onWraps = { namesWrap = true },
                         pinLeft = isFirstOverall
                     ) {
@@ -2593,7 +2605,9 @@ private fun StudioRow(
     accentColor: Color,
     onStudioClick: (tmdbId: Int, name: String) -> Unit = { _, _ -> },
     restoreIndex: Int = -1,
-    restoreFocusRequester: FocusRequester? = null
+    restoreFocusRequester: FocusRequester? = null,
+    /** Whether each is a studio or a network at TMDB, for its page read ahead. */
+    kindOf: (TmdbCompanyInfo) -> String = { "company" }
 ) {
     val rowState = rememberLazyListState()
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
@@ -2631,7 +2645,7 @@ private fun StudioRow(
                 }) {
                     StudioChip(
                         studio, textColor, accentColor,
-                        modifier = if (restoreFocusRequester != null && studio == restoreStudio) Modifier.focusRequester(restoreFocusRequester) else Modifier,
+                        modifier = (if (restoreFocusRequester != null && studio == restoreStudio) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { this.studio(studio.tmdbId, kindOf(studio)) },
                         onUnread = if (osLogosOnly) ({ if (studio.name !in unread) unread.add(studio.name) }) else null
                     ) {
                         studio.tmdbId?.let { id -> onStudioClick(id, studio.name) }
@@ -2806,7 +2820,8 @@ private fun RecommendationRow(
                                 item, accentColor,
                                 modifier = (if (restoreFocusRequester != null && index == restoreIndex) Modifier.focusRequester(restoreFocusRequester) else Modifier)
                                     .then(if (index == 0) Modifier.focusRequester(firstCard) else Modifier)
-                                    .onFocusChanged { f -> if (f.isFocused) focusedAt = index else if (focusedAt == index) focusedAt = -1 },
+                                    .onFocusChanged { f -> if (f.isFocused) focusedAt = index else if (focusedAt == index) focusedAt = -1 }
+                                    .osAhead { title(if (item.type == "tv") "series" else item.type, "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) },
                                 onClick = {
                                     val stremioType = if (item.type == "tv") "series" else item.type
                                     onItemClick(stremioType, "tmdb:${item.tmdbId}", rowKey, index)

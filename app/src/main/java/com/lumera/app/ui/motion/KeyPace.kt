@@ -33,6 +33,7 @@ object KeyPace {
 
     /** True when this key press should be dropped to keep the pace. Call from dispatchKeyEvent. */
     fun drop(event: KeyEvent): Boolean {
+        com.lumera.app.os.OsAnswer.key(event)
         if (event.action != KeyEvent.ACTION_DOWN) return false
         NeonMotion.noteKey(event)
         val code = event.keyCode

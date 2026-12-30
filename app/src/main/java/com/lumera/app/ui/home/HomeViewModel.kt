@@ -45,8 +45,14 @@ class HomeViewModel @Inject constructor(
     private val tmdbMetadataService: TmdbMetadataService,
     private val smartHome: SmartHomeRepository,
     private val traktSyncManager: com.lumera.app.data.trakt.TraktSyncManager,
-    private val ratings: com.lumera.app.data.ratings.TitleRatings
+    private val ratings: com.lumera.app.data.ratings.TitleRatings,
+    private val ahead: com.lumera.app.ui.details.TitleAhead
 ) : ViewModel() {
+
+    /** Neon Tokyo OS: [item] has the focus: its page is read ahead once the focus rests on it. */
+    fun aheadOf(item: MetaItem?) {
+        if (item != null) ahead.title(item.type, item.id, item.addonBaseUrl, item.name, item.background, item.poster)
+    }
 
     // ── Neon Tokyo OS: the title menu (hold OK on a title) ──
 
@@ -453,7 +459,8 @@ class HomeViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                val meta = repository.resolveMetaDetails(item.type, item.id)
+                // (the OS: asked for as its page asks, so the page finds it: TitleAhead)
+                val meta = repository.resolveMetaDetails(item.type, item.id, if (com.lumera.app.os.NeonOs.active) item.addonBaseUrl else null)
                     ?: throw Exception("No meta found")
                 val fallback = MetadataFallback(
                     poster = meta.poster,

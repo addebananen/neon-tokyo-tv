@@ -240,7 +240,7 @@ fun HomeScreen(
                     onFocusChange = { viewModel.setLastFocusedKey(it) },
                     onScrollPositionChange = { key, pos -> viewModel.setRowScrollPosition(key, pos) },
                     onVerticalScrollChange = { viewModel.setVerticalScrollPosition(it, hasInProgressHistory) },
-                    onPreviewItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it); viewModel.ensureOsSeasons(it) },
+                    onPreviewItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it); viewModel.ensureOsSeasons(it); viewModel.aheadOf(it) },
                     isLandscapeContinueWatching = isLandscapeContinueWatching,
                     heroTrailer = viewModel.heroTrailer.collectAsState().value,
                     onHeroRest = { viewModel.requestHeroTrailer(it) },
@@ -278,7 +278,7 @@ fun HomeScreen(
                     onFocusChange = { viewModel.setLastFocusedKey(it) },
                     onScrollPositionChange = { key, pos -> viewModel.setRowScrollPosition(key, pos) },
                     onVerticalScrollChange = { viewModel.setVerticalScrollPosition(it, hasInProgressHistory) },
-                    onHeroItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it); viewModel.ensureOsSeasons(it) },
+                    onHeroItemVisible = { viewModel.ensureMetadataFallback(it); viewModel.ensureTmdbEnrichment(it); viewModel.ensureOsSeasons(it); viewModel.aheadOf(it) },
                     isLandscapeContinueWatching = isLandscapeContinueWatching
                 )
             }

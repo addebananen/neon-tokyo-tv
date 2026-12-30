@@ -5183,11 +5183,13 @@ object YtPlayback {
             say(if (on) "Saved to Watch later on this TV" else "Taken out of Watch later on this TV")
             return
         }
+        // (Neon Tokyo OS: said with the press, and taken back only when YouTube says no)
+        if (com.lumera.app.os.NeonOs.active) say(if (on) "Saved to Watch later" else "Taken out of Watch later")
         scope.launch {
             val took = YtEngine.keepIn("WL", video.id, on)
             if (!took) _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = !on) else it }
-            // (Neon Tokyo OS: said either way: the clock lit and went dark again without a word)
-            if (com.lumera.app.os.NeonOs.active) say(if (!took) "YouTube didn\u2019t take it, try again" else if (on) "Saved to Watch later" else "Taken out of Watch later")
+            // (Neon Tokyo OS: the clock lit and went dark again without a word)
+            if (com.lumera.app.os.NeonOs.active && !took) say("YouTube didn\u2019t take it, try again")
         }
     }
 
@@ -5513,9 +5515,14 @@ object YtPlayback {
 
     /** Neon Tokyo OS, signed in: [video] liked ([on]) or not from a card's or the queue's menu; the player's thumb follows. True when YouTube took it. */
     suspend fun likeFromCard(video: YtVideo, on: Boolean): Boolean {
-        if (!YtEngine.like(video, on)) return false
-        likesMadeHere++
+        // (the thumb turns with the press and goes back if YouTube says no, as [toggleLike]'s does)
+        val before = _state.value.takeIf { songOf(it)?.id == video.id }
         _state.update { if (songOf(it)?.id == video.id) it.copy(liked = on, disliked = if (on) false else it.disliked) else it }
+        if (!YtEngine.like(video, on)) {
+            if (before != null) _state.update { if (songOf(it)?.id == video.id) it.copy(liked = before.liked, disliked = before.disliked) else it }
+            return false
+        }
+        likesMadeHere++
         return true
     }
 

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -69,6 +70,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import com.lumera.app.os.osArrive
+import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.FocusPivotSpec
 
@@ -92,7 +95,8 @@ fun StudioDetailScreen(
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
         when (val state = uiState) {
             is StudioDetailState.Loading -> {
-                CircularProgressIndicator(
+                if (com.lumera.app.os.NeonOs.active) OsStudioComing(entityName, textColor)
+                else CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
                     color = accentColor
                 )
@@ -145,6 +149,38 @@ fun StudioDetailScreen(
     }
 }
 
+/**
+ * Neon Tokyo OS: a studio's page on its way: its name at once where its mark will stand, and the
+ * rows in the page's own shape, so nothing moves when they come.
+ */
+@Composable
+private fun OsStudioComing(name: String, textColor: Color) {
+    if (!com.lumera.app.os.rememberOsWait(true)) return
+    val breath = com.lumera.app.os.rememberOsBreath()
+    Column(Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.weight(0.40f).fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 48.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                color = textColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Column(Modifier.weight(0.60f).padding(start = 48.dp, top = 5.dp)) {
+            com.lumera.app.os.OsGhostLine(breath, 170.dp, 16.dp)
+            Spacer(Modifier.height(16.dp))
+            com.lumera.app.os.OsGhostPosters(
+                breath, gap = 10.dp, captions = false,
+                modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StudioContent(
@@ -169,7 +205,7 @@ private fun StudioContent(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().osArrive()) {
         // Fixed hero section (40%)
         Box(
             modifier = Modifier
@@ -351,7 +387,7 @@ private fun DiscoverRailSection(
                                 restoreFocusRequester != null && index == restoreIndex -> Modifier.focusRequester(restoreFocusRequester)
                                 initialFocusRequester != null && index == 0 -> Modifier.focusRequester(initialFocusRequester)
                                 else -> Modifier
-                            }
+                            }.osAhead { title(if (item.type == "series") "series" else "movie", "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) }
                         ) {
                             val stremioType = if (item.type == "series") "series" else "movie"
                             onItemClick(stremioType, "tmdb:${item.tmdbId}", index)

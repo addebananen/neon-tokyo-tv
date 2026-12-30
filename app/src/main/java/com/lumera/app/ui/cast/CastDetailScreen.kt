@@ -64,12 +64,18 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.lumera.app.data.tmdb.TmdbMetaPreview
+import com.lumera.app.os.OsGhostLine
+import com.lumera.app.os.OsGhostPosters
+import com.lumera.app.os.osArrive
+import com.lumera.app.os.osGhost
+import androidx.compose.foundation.layout.wrapContentWidth
 import com.lumera.app.data.tmdb.TmdbPersonDetail
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import com.lumera.app.ui.details.osAhead
 import com.lumera.app.ui.home.DpadRepeatGate
 import com.lumera.app.ui.home.FocusPivotSpec
 
@@ -97,7 +103,8 @@ fun CastDetailScreen(
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
         when (val state = uiState) {
             is CastDetailState.Loading -> {
-                CircularProgressIndicator(
+                if (com.lumera.app.os.NeonOs.active) OsPersonComing(personName, textColor)
+                else CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
                     color = accentColor
                 )
@@ -137,6 +144,46 @@ fun CastDetailScreen(
                 )
             }
         }
+    }
+}
+
+/**
+ * Neon Tokyo OS: a person's page on its way: their name written at once where it will stand, and the
+ * page's own shape round it (the photo, the story, the row of films), so nothing moves when it comes.
+ */
+@Composable
+private fun OsPersonComing(name: String, textColor: Color) {
+    // (nothing at all when it was read while their face had the focus)
+    if (!com.lumera.app.os.rememberOsWait(true)) return
+    val breath = com.lumera.app.os.rememberOsBreath()
+    Column(Modifier.fillMaxSize().padding(top = 28.dp)) {
+        Row(Modifier.padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Box(Modifier.width(124.dp).height(186.dp).osGhost(breath, 16.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                    color = textColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                OsGhostLine(breath, 70.dp)
+                Spacer(Modifier.height(2.dp))
+                OsGhostLine(breath, 210.dp)
+                Spacer(Modifier.height(6.dp))
+                repeat(3) { OsGhostLine(breath, if (it == 2) 360.dp else 540.dp) }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "Filmography",
+            style = NeonType.rowTitle().themed(),
+            color = textColor.copy(alpha = 0.9f),
+            modifier = Modifier.padding(start = 48.dp)
+        )
+        Spacer(Modifier.height(18.dp))
+        OsGhostPosters(breath, modifier = Modifier.padding(start = 48.dp).wrapContentWidth(Alignment.Start, unbounded = true))
     }
 }
 
@@ -183,6 +230,7 @@ private fun CastDetailContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .osArrive()
             // (28 dp, a smaller photo and a three-line story: the filmography's year line stood below
             // the title-safe foot, critic film round 21)
             .padding(top = if (osPage) 28.dp else 48.dp)
@@ -402,7 +450,7 @@ private fun FilmographySection(
                             restoreFocusRequester != null && index == restoreIndex -> Modifier.focusRequester(restoreFocusRequester)
                             initialFocusRequester != null && index == 0 -> Modifier.focusRequester(initialFocusRequester)
                             else -> Modifier
-                        }
+                        }.osAhead { title(if (item.type == "tv") "series" else item.type, "tmdb:${item.tmdbId}", null, item.name, item.backdrop, item.poster) }
                     ) {
                         val stremioType = if (item.type == "tv") "series" else item.type
                         onNavigateToDetails(stremioType, "tmdb:${item.tmdbId}", index)

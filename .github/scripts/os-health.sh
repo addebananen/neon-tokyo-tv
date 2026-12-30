@@ -472,6 +472,14 @@ done
 
 heap_bitmaps
 
+# How fast the remote was answered over the whole soak: from the key to the end of the first frame
+# drawn after it (OsAnswer), and what of it was the press's own work on the main thread
+hlog | grep "answers round$CYCLES:" | sed 's/.*answers round[0-9]*: //' > "$OUT/health-answers.txt"
+if [ -s "$OUT/health-answers.txt" ]; then
+  md "- The remote answered (key to picture, on the emulator's software graphics):"
+  while IFS= read -r l; do md "  - $l"; done < "$OUT/health-answers.txt"
+else warn "the app said nothing of how fast it answered the remote (OsAnswer)"; fi
+
 # (Home's own film is one; a player a page never let go of is one more each round)
 md "- Films played in the soak: $films_played of $CYCLES · decoders the app held behind each round, on Home: $(awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $2 }' "$OUT/health-codecs.txt" 2>/dev/null)"
 c1=$(awk 'NR == 1 { print $2 }' "$OUT/health-codecs.txt" 2>/dev/null); c2=$(awk 'END { print $2 }' "$OUT/health-codecs.txt" 2>/dev/null)

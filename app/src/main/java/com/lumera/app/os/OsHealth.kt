@@ -197,6 +197,13 @@ object OsHealth {
         io.execute { write(text) }
     }
 
+    /** A press the box took too long to answer (OsAnswer): the first forty of a session. */
+    fun lateAnswer(text: String) {
+        if (started && lateAnswers.incrementAndGet() <= 40) note(text)
+    }
+
+    private val lateAnswers = AtomicInteger()
+
     private val focusMisses = HashSet<String>()
 
     /** A focus asked of something that isn't on the screen (OsFocus): where from, once each. */
@@ -484,6 +491,7 @@ object OsHealth {
 
             override fun onActivityResumed(activity: Activity) {
                 lastActiveAt = SystemClock.uptimeMillis()
+                OsAnswer.front = activity.javaClass.simpleName
                 if (!homeMarked && activity.javaClass.name == HOME) {
                     homeMarked = true
                     // The module's boot guard (service.sh): Home really came up on this boot, marked
@@ -567,6 +575,8 @@ object OsHealth {
                 when (intent.getStringExtra("do")) {
                     "sample" -> io.execute { sample(label) }
                     "strict" -> io.execute { strictSummary() }
+                    // (how fast every press so far was answered; "from" starts the count again)
+                    "answers" -> io.execute { OsAnswer.summary().forEach { Log.i(TAG, "answers $label: $it") }; if (label == "from") OsAnswer.again() }
                     "heap" -> io.execute { heap() }
                     "slowglass" -> slowGlass.set(8_000L)
                     // (a light hub that doesn't answer: Home asks it every 15 s)
@@ -653,6 +663,8 @@ object OsHealth {
         // What the PSS is made of, so growth can be told apart (run 784: 31 MB, none of it Java or native)
         Log.i(TAG, "parts $label: " + mi.memoryStats.entries.filter { it.key.startsWith("summary.") }
             .joinToString(" ") { "${it.key.removePrefix("summary.")}=${it.value}" } + " shared=${mi.totalSharedClean + mi.totalSharedDirty}")
+        // How fast it answers the remote, over every press so far
+        OsAnswer.summary().forEach { Log.i(TAG, "answers $label: $it") }
         // Threads by name (numbers dropped): a name that keeps growing is a thread leak
         val names = tasks.mapNotNull { runCatching { File(it, "comm").readText().trim() }.getOrNull() }
             .groupingBy { it.replace(Regex("[-_ #]*\\d+$"), "").ifBlank { "?" } }.eachCount()

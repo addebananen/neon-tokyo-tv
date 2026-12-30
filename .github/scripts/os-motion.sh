@@ -18,7 +18,7 @@ mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
-case "$PART" in b) step=20 ;; c) step=70 ;; m) step=179 ;; esac
+case "$PART" in b) step=20 ;; c) step=70 ;; m) step=179 ;; l) step=230 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # (ui_dump, the look at the screen: os-dump.sh)
 . "$(dirname "$0")/os-dump.sh"
@@ -3727,6 +3727,88 @@ adb logcat -d -b events 2>/dev/null | grep -E "am_anr|am_proc_died|am_kill|am_cr
 if [ -s "$OUT/yt-process.txt" ]; then echo "::warning::The OS app's process was stopped during the YouTube steps: $(head -2 "$OUT/yt-process.txt" | tr '\n' ' ' | cut -c1-220)"; fi
 fi
 
+# --- How fast it answers (piece l) --------------------------------------------------------------
+# Every press timed by the app itself (OsAnswer: from the key to the end of the first frame drawn
+# after it), over Home, the Control Center, the settings, the film app, a title's and a person's
+# page and YouTube, one after another and each said by itself; then what a page takes to stand when
+# its card was rested on (read ahead) and when OK came at once. ANSWERS-l.md is the summary.
+if want l; then
+answers() {
+  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label "$1" > /dev/null 2>&1; sleep 1
+  adb logcat -d -s NeonHealth:I | tr -d '\r' | grep "answers $1:" | sed 's/.*answers [^:]*: //' > "$OUT/answers-$1.txt"
+  { echo; echo "### $2"; echo; sed 's/^/- /' "$OUT/answers-$1.txt"; } >> "$OUT/ANSWERS-l.md"
+  [ -s "$OUT/answers-$1.txt" ] || echo "::warning::the app said nothing of how fast it answered on $2"
+  adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 0.5
+}
+over() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" > /dev/null 2>&1; }
+walk() { for k in "$@"; do timeout 20 adb shell input keyevent "$k"; sleep 0.6; done; }
+echo "# How fast Neon Tokyo OS answers the remote (emulator, software graphics)" > "$OUT/ANSWERS-l.md"
+adb logcat -G 16M > /dev/null 2>&1 || true
+adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
+adb shell settings put secure accessibility_enabled 1
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 25
+adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
+record answer-home 25
+walk DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_UP DPAD_UP
+record_end answer-home
+answers home "Home"
+over control:main; sleep 5
+walk DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_UP DPAD_DOWN DPAD_CENTER; sleep 1; walk DPAD_CENTER; sleep 1
+step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d" "$step")-answer-control.png"
+walk BACK; over off; sleep 2
+answers control "The Control Center"
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings > /dev/null 2>&1; sleep 6
+walk DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_CENTER; sleep 1; walk DPAD_DOWN DPAD_DOWN DPAD_UP BACK; sleep 1; walk DPAD_DOWN BACK; sleep 2
+answers settings "Settings"
+# The film app, its first profile made
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" > /dev/null 2>&1; sleep 10
+if screen_has "Create First Profile\\|Create profile"; then
+  key DPAD_CENTER; wait_for "call you" 15; sleep 3
+  for i in 1 2 3; do adb shell input text "Adrian"; sleep 2; screen_has 'text="Adrian"' && break; sleep 2; done
+  key ENTER; sleep 2; screen_has "Enter Name" && { key ENTER; sleep 2; }
+  key DPAD_CENTER; sleep 2; key DPAD_CENTER; sleep 4
+fi
+key DPAD_CENTER
+wait_for "Continue\\|Popular\\|Trending\\|Top" 60 || fail "the film app never showed catalog rows"
+sleep 8
+adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
+walk DPAD_DOWN DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_UP DPAD_LEFT DPAD_RIGHT
+answers films "The film app's rows"
+# A title rested on for four seconds, then OK; then one more to the right and OK at once
+adb logcat -c
+sleep 4
+record answer-title 14
+key DPAD_CENTER; sleep 6
+record_end answer-title
+shot answer-title
+walk DPAD_RIGHT DPAD_LEFT; key BACK; sleep 3
+# (both in one go, some milliseconds apart: a thumb that never rested)
+adb shell input keyevent DPAD_RIGHT DPAD_CENTER
+sleep 8
+shot answer-title-at-once
+# Down to the faces, the second one rested on, its page; Back, and the next one at once
+key DPAD_DOWN DPAD_DOWN; sleep 1.5; key DPAD_RIGHT; sleep 3
+key DPAD_CENTER; sleep 4
+shot answer-person
+key BACK; sleep 3
+adb logcat -d -s NeonAhead:I | tr -d '\r' | grep -v "^-" | sed 's/.*NeonAhead: //' > "$OUT/answers-pages.txt"
+answers title "A title's page and a person's"
+{ echo; echo "### Pages: read ahead, and how long each took to stand"; echo; sed 's/^/- /' "$OUT/answers-pages.txt"; } >> "$OUT/ANSWERS-l.md"
+grep -q "read ahead" "$OUT/answers-pages.txt" || echo "::warning::no title was read ahead while its card had the focus"
+grep -q "stood after" "$OUT/answers-pages.txt" || echo "::warning::no title's page said how long it took to stand"
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" > /dev/null 2>&1; sleep 14
+adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
+walk DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_UP DPAD_RIGHT DPAD_CENTER; sleep 3
+shot answer-youtube
+walk BACK
+answers youtube "YouTube"
+# (each press by itself, for the slowest)
+adb logcat -d -s NeonAnswer:I | tr -d '\r' | grep -v "^-" > "$OUT/answers-each.txt" || true
+cat "$OUT/ANSWERS-l.md" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
+cat "$OUT/ANSWERS-l.md"
+fi
+
+# --- shared: what every part ends with
 faults_judge
 
 # The OS app's own journal (OsHealth: its crashes and ends, which a step's logcat -c can't clear)

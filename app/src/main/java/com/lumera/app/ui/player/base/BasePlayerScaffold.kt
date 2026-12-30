@@ -1599,7 +1599,8 @@ fun BasePlayerScaffold(
         )
 
         // Centered loading spinner for auto-resolve paths (binge group, auto-select)
-        if (isEpisodeSwitchLoading && episodeSwitchSources == null) {
+        val switching = isEpisodeSwitchLoading && episodeSwitchSources == null
+        if (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.rememberOsWait(switching, least = 0L) else switching) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Color.White.copy(alpha = 0.92f), strokeWidth = 3.dp, strokeCap = StrokeCap.Round, modifier = Modifier.size(36.dp))
             }

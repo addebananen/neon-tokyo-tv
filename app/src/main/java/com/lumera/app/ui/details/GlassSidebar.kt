@@ -528,7 +528,7 @@ private fun SourcesContentBody(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                listOfNotNull(
+                if (streams == null) "Finding sources…" else listOfNotNull(
                     streams?.size?.takeIf { it > 0 }?.let { (if (it == 1) "1 source" else "$it sources") + (LocalOsOneAddon.current?.let { a -> " from $a" } ?: "") + (if (LocalOsAllInstant.current) ", all instant" else "") }
                 ).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
@@ -549,9 +549,15 @@ private fun SourcesContentBody(
                     .focusRequester(focusRequester)
                     .dpadNavigation(onBack)
                     .focusable(),
-                contentAlignment = Alignment.Center
+                contentAlignment = if (os) Alignment.TopStart else Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // (the OS: the cards' own places while the add-ons answer, so the list comes in
+                // where it stands, and nothing at all when it was found before the sheet opened)
+                if (os) {
+                    if (com.lumera.app.os.rememberOsWait(true)) com.lumera.app.os.OsGhostRows(
+                        com.lumera.app.os.rememberOsBreath(), count = 5, tall = 96.dp, gap = 10.dp, corner = 16.dp
+                    )
+                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(
                         color = Color.White.copy(alpha = 0.92f),
                         strokeWidth = 3.dp,

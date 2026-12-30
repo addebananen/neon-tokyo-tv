@@ -836,7 +836,9 @@ fun LiveTvPlayer(
             )
 
             val os = com.lumera.app.os.NeonOs.active
-            if (buffering && problem == null) {
+            // (the OS: a channel that comes at once shows no ring at all; its banner is there from the press)
+            val waiting = buffering && problem == null
+            if (if (os) com.lumera.app.os.rememberOsWait(waiting, after = 350L, least = 0L) else waiting) {
                 // Neon Tokyo OS: the thin white ring of the film player, not the app's magenta one
                 CircularProgressIndicator(
                     color = if (os) Color.White.copy(alpha = 0.85f) else NeonPalette.Magenta,
