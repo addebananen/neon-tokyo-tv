@@ -1572,7 +1572,7 @@ private fun LargePicture(pick: ThemePick, inUse: OsTheme, profile: HomeProfile) 
  * first of them in focus, their icons as [pack] and [tint] draw them.
  */
 @Composable
-private fun LookHome(glass: HomeGlass, pack: IconPack, tint: IconTint) {
+private fun LookHome(glass: HomeGlass, pack: IconPack, tint: IconTint, corner: Boolean = true) {
     Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(0f to Color(0x33040914), 0.4f to Color.Transparent, 1f to Color(0x66040914))) }) {
         BasicText(
             rememberOsClock(),
@@ -1583,7 +1583,7 @@ private fun LookHome(glass: HomeGlass, pack: IconPack, tint: IconTint) {
             val d = 1.dp.toPx()
             fun bar(x: Float, y: Float, w: Float, h: Float, a: Float) = drawRoundRect(Color.White.copy(alpha = a), Offset(x * d, y * d), Size(w * d, h * d), CornerRadius(h * d / 2f))
             bar(9.5f, 21.5f, 25f, 1.8f, 0.55f)
-            for (i in 0..2) drawCircle(Color.White.copy(alpha = 0.4f), 2.6f * d, Offset((154f - i * 8f) * d, 12f * d))
+            if (corner) for (i in 0..2) drawCircle(Color.White.copy(alpha = 0.4f), 2.6f * d, Offset((154f - i * 8f) * d, 12f * d))
             // the tabs, Home's own open
             bar(9f, 41.5f, 17f, 6.4f, 0.24f); bar(12.5f, 43.8f, 10f, 1.8f, 0.95f)
             for (i in 0..2) bar(32f + i * 16f, 43.8f, 10f, 1.8f, 0.5f)
@@ -1669,12 +1669,13 @@ private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float) {
 @Composable
 @Suppress("UNUSED_PARAMETER")
 private fun OwnLookMark(mark: Glyph) {
-    Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.BottomStart) {
+    // (beside the little Home's clock: at the foot it lay on the first app)
+    Box(Modifier.fillMaxSize().padding(start = 46.dp, top = 5.dp), contentAlignment = Alignment.TopStart) {
         Box(
-            Modifier.size(22.dp).background(Color(0xB3050A1A), CircleShape),
+            Modifier.size(18.dp).background(Color(0xB3050A1A), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            NeonGlyph(mark, { if (mark == Glyph.Star) Color(0xFFFFD66B) else Color.White }, Modifier.size(12.dp), plain = true, lines = true)
+            NeonGlyph(mark, { if (mark == Glyph.Star) Color(0xFFFFD66B) else Color.White }, Modifier.size(10.dp), plain = true, lines = true)
         }
     }
 }
@@ -2162,7 +2163,7 @@ private fun DayNightSample(playing: Boolean) {
 
 /** Home drawn small on whatever is under it, 300 dp across, as Settings' room shows it on its TV. */
 @Composable
-internal fun MiniHomeOn() = Magnified(300.dp) { LookHome(HomeGlass.Liquid, IconPack.Original, IconTint.Own) }
+internal fun MiniHomeOn() = Magnified(300.dp) { LookHome(HomeGlass.Liquid, IconPack.Original, IconTint.Own, corner = false) }
 
 /** Home drawn small over the wallpaper: the clock and the row of tiles, there at once. */
 @Composable

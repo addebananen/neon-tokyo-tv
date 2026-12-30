@@ -301,9 +301,14 @@ private fun WelcomeRoom(step: WelcomeStep, profile: HomeProfile, modifier: Modif
     val last = remember { arrayOf<RoomScene?>(null) }
     if (scene != null) last[0] = scene
     val there by animateFloatAsState(if (scene != null) 1f else 0f, tween(if (scene != null) 420 else 200), label = "WelcomeRoom")
+    // (and it comes up out of the dark itself, a step at a time: the lamps alone were hard to tell apart)
+    val up by animateFloatAsState(
+        when (step) { WelcomeStep.Hello -> 0.5f; WelcomeStep.Network -> 0.7f; WelcomeStep.Controllers -> 0.88f; else -> 1f },
+        tween(if (com.lumera.app.os.OsAccess.still) 160 else 900, easing = FastOutSlowInEasing), label = "WelcomeRoomUp"
+    )
     val shown = last[0]
     if (shown != null && (scene != null || there > 0f)) Box(modifier) {
-        Box(Modifier.graphicsLayer { alpha = there }) { OsRoom(shown, profile, scale = 1.24f) }
+        Box(Modifier.graphicsLayer { alpha = there * up }) { OsRoom(shown, profile, scale = 1.24f) }
     }
 }
 
