@@ -59,6 +59,7 @@ import com.lumera.app.ui.home.UpKeyDebouncer
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonText
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.motion.osLeadingFade
 
 @Composable
 fun WatchlistScreen(
@@ -682,7 +683,13 @@ private fun OsWatchedRow(
                 com.lumera.app.os.OsHoldHint("Hold to clear it")
             }
         }
+        // (the one in focus rests on the row's keyline as every poster does, and those passed melt
+        // away before the rail: a ticket stood under the rail's icons, run 942)
+        val keylinePx = with(androidx.compose.ui.platform.LocalDensity.current) { startPadding.toPx() }
+        val pivot = remember(keylinePx) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = keylinePx, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }) }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier.osLeadingFade(clearUntil = startPadding - 22.dp, opaqueAt = startPadding - 6.dp, tail = 40.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = startPadding, end = 160.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
@@ -741,6 +748,7 @@ private fun OsWatchedRow(
                 )
             }
             if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, onYear) }
+        }
         }
     }
 }

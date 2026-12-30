@@ -22,6 +22,8 @@ mkdir -p "$OUT"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
 case "$PART" in b) step=20 ;; c) step=70 ;; m|m1) step=179 ;; m2) step=250 ;; l) step=290 ;; esac
+# Bare caps of one slowed-down move, one every half second or so (every part uses it)
+slow_caps() { local i; for i in $(seq 1 "${2:-5}"); do adb exec-out screencap -p > "$OUT/$1-$i.png"; done; }
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # (ui_dump, the look at the screen: os-dump.sh)
 . "$(dirname "$0")/os-dump.sh"
@@ -542,7 +544,6 @@ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
 shot film-after
 # (a title opened twelve times slower than it is, five looks at the way: the poster's colours open out
 # over the screen, the poster flies, the page stands; bare caps, one every half second or so)
-slow_caps() { local i; for i in $(seq 1 "${2:-5}"); do adb exec-out screencap -p > "$OUT/$1-$i.png"; done; }
 sleep 1; adb shell settings put global animator_duration_scale 12; sleep 0.5
 adb shell input keyevent DPAD_CENTER; slow_caps slow-open
 adb shell settings put global animator_duration_scale 0; sleep 3
@@ -1724,8 +1725,10 @@ fi
 # second, one left midway with its stub on
 adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist --ez nt_tickets true > /dev/null 2>&1
 sleep 8
+# (Down from "Browse popular films" lands on the ticket under it, then Left to the year)
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
 shot watchlist-tickets
+key DPAD_LEFT; sleep 1
 # (the row's first card in December and January: the year, its city's lights coming on, a month, a
 # title in it, then Back)
 if [ "$(adb shell date +%m | tr -dc 0-9)" = 12 ] || [ "$(adb shell date +%m | tr -dc 0-9)" = 01 ]; then
