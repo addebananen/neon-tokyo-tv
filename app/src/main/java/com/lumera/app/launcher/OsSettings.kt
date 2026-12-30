@@ -539,6 +539,20 @@ internal fun OsSettingsSheet(
                             SideEffect { shownRows = said; shownFirst = target }
                         }
                         FocusOnceShown(first) { rows.any { it.key == focusedKey } }
+                        // (Earlier versions, opened before the box has answered: the focus goes on
+                        // from the version in use to the first one to go back to, as they come)
+                        if (p == OsSetPage.Versions && w.choosing == null) {
+                            val any = rows.any { it.kind != RowKind.Info }
+                            val late = remember(w) { !any }
+                            LaunchedEffect(any) {
+                                if (!late || !any) return@LaunchedEffect
+                                repeat(10) {
+                                    if (focusedKey?.startsWith("version:") == true) return@LaunchedEffect
+                                    runCatching { first.requestFocus() }
+                                    kotlinx.coroutines.delay(60)
+                                }
+                            }
+                        }
                         val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (target - 5).coerceAtLeast(0))
                         // (whole rows: the list moves only when the focus would leave it, and then by
                         // whole rows, so none stands cut under the title: round 54 found Reduce motion

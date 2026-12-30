@@ -58,6 +58,24 @@ note() {
   n="$(data_dir)/files/version-note"
   echo "$*" > "$n" && give "$n"
 }
+# Home on the screen. Android brings it back by itself once an app was put on; it is asked for only
+# where that hasn't happened, for a second ask on top of it reads as Home pressed twice (and opens
+# the app switcher)
+on_screen() { dumpsys activity activities 2>/dev/null | grep -m 1 -E 'mResumedActivity|ResumedActivity:' | grep -q "$pkg"; }
+home() {
+  h=0
+  while [ "$h" -lt 5 ]; do on_screen && return 0; h=$((h + 1)); sleep 1; done
+  am start -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null 2>&1
+}
+# A version on trial that died is started again, so a broken one is told within the minute: a
+# crashed app stands dead behind "keeps stopping" until someone answers it (five minutes if nobody
+# does), and Android stops bringing back a Home that died twice within a minute
+nudge() {
+  dumpsys activity processes "$pkg" 2>/dev/null | sed -n 's/^ *\*.*ProcessRecord{[0-9a-f]* \([0-9]*\):.*/\1/p; s/.*[cC]rashing=true.*/dead/p' | while read -r l; do
+    if [ "$l" = dead ]; then [ -n "$p" ] && kill -9 "$p" 2>/dev/null; else p="$l"; fi
+  done
+  [ -n "$(pidof "$pkg")" ] || home
+}
 room() { df -k /data 2>/dev/null | tail -n 1 | awk '{ print $4 }'; }
 
 # The app in use kept whole, so there is a way back to it (once per version)
@@ -151,7 +169,7 @@ go() {
     # (the older module laid ready for the next boot must not come up under the newer app)
     [ "$to" -lt "$sys" ] && rm -rf /data/adb/modules_update/neon_tokyo_os && rm -f /data/adb/modules/neon_tokyo_os/update
     note "failed $from $to"
-    am start -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null 2>&1
+    home
     return 1
   fi
   echo "$from" > "$state/last"
@@ -163,7 +181,7 @@ go() {
     svc power reboot || reboot
     return 0
   fi
-  am start -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null 2>&1
+  home
   log "on $to"
   prune
   [ "$why" = auto ] || watch
@@ -203,9 +221,7 @@ watch() {
     [ -f "$state/trial" ] || return 0
     [ "$(code_now)" = "$now" ] || return 0
     if [ $(( $(crashes) - before )) -ge 3 ]; then undo; return; fi
-    # (Android stops bringing back a Home that died twice within a minute: it is asked for again, so
-    # a broken version is told from one that is only slow)
-    [ -n "$(pidof "$pkg")" ] || am start -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null 2>&1
+    nudge
     n=$((n + 1))
     sleep 10
   done
@@ -232,7 +248,7 @@ put_back() {
 }
 
 case "$1" in
-  keep|leave|list|undo|watch|prune) "$1" ;;
+  keep|leave|list|undo|watch|nudge|prune) "$1" ;;
   put) put "$2" "$3" "$4" ;;
   go) go "$2" ;;
   # An update is about to be put on over this version (Android asks the owner first)
@@ -250,5 +266,5 @@ case "$1" in
     ( trap '' HUP; go "$last" > /dev/null 2>&1 & )
     n=0; while [ "$(code_now)" != "$last" ] && [ "$n" -lt 60 ]; do n=$((n + 1)); sleep 2; done
     [ "$(code_now)" = "$last" ] && echo "Done: $(name_now)." || { echo "It did not go through, see /data/adb/neon-os/log."; exit 1; } ;;
-  *) echo "usage: version.sh keep|leave|list|put|go|trial|stayed|watch|undo|previous|schema|prefs"; exit 2 ;;
+  *) echo "usage: version.sh keep|leave|list|put|go|trial|stayed|watch|nudge|undo|previous|schema|prefs"; exit 2 ;;
 esac

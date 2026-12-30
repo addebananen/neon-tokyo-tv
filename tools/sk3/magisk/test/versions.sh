@@ -77,6 +77,21 @@ expect "back on the version before" [ "$(cat "$ROOT/ver")" = 9100 ]
 expect "Home not handed to the firmware's launcher" bash -c "! grep -q 'pm disable com.neontokyo.os' '$ROOT/calls'"
 expect "the boot counted as good" [ "$(cat "$S/boots")" = 0 ]
 
+echo "== 9d2. a crashed version stands dead behind Android's question: it is started again at once"
+versions dead
+/bin/sleep 60 & alive=$!
+/bin/sleep 60 & dead=$!
+printf '  *APP* UID 10085 ProcessRecord{1a2b3c %s:com.neontokyo.os:side/u0a85}\n    pid=%s\n  *APP* UID 10085 ProcessRecord{4d5e6f %s:com.neontokyo.os/u0a85}\n     mCrashing=true [com.android.server.am.AppErrorDialog@1]\n' "$alive" "$alive" "$dead" > "$ROOT/processes"
+V nudge
+/bin/sleep 0.2
+expect "the dead one ended" bash -c "! kill -0 $dead 2>/dev/null"
+expect "the other left alone" kill -0 "$alive"
+kill "$alive" 2>/dev/null
+expect "Home asked for again" has "$ROOT/calls" "am start -a android.intent.action.MAIN -c android.intent.category.HOME"
+echo "  mResumedActivity: ActivityRecord{1 u0 com.neontokyo.os/.NeonHome t1}" > "$ROOT/top"; : > "$ROOT/calls"
+V go 9100
+expect "Home not asked for when Android has brought it back (twice opens the app switcher)" bash -c "! grep -q '^am start' '$ROOT/calls'"
+
 echo "== 9e. the owner goes back, and forward again"
 versions back
 rm -f "$S/trial"; V leave

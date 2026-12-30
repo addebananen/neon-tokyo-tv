@@ -96,6 +96,8 @@ esac
       log "the version on trial crashed $crashes times (java $java, native $native): the one before it is back"
       exit 0
     fi
+    # (one that died is started again at once rather than when "keeps stopping" is answered)
+    [ -f "$state/trial" ] && sh "$state/version.sh" nudge > /dev/null 2>&1
     if [ "$waited" -ge 90 ] && [ "$crashes" -ge 3 ]; then
       pm disable "$pkg/$pkg.NeonHome" > /dev/null 2>&1
       cmd role remove-role-holder android.app.role.HOME "$pkg" > /dev/null 2>&1

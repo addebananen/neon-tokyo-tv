@@ -39,6 +39,7 @@ case "$t $*" in
   "pm list packages -e") echo "package:com.ugoos.afr"; echo "package:com.ionitech.airscreen" ;;
   "cmd package compile"*) echo "Success" ;;
   "dumpsys activity activities") cat "$ROOT/top" 2>/dev/null ;;
+  "dumpsys activity processes com.neontokyo.os") cat "$ROOT/processes" 2>/dev/null ;;
   "dumpsys package com.neontokyo.os")
     echo "Packages:"
     echo "    codePath=$([ -f "$ROOT/ver-system" ] && echo /data/app/x || echo /system/priv-app/NeonTokyoOS)"

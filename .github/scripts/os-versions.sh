@@ -126,7 +126,8 @@ page() { # the page open with version $1 in focus
   sleep 4
 }
 adb logcat -c 2>/dev/null
-home; sleep 20
+# (Android brings Home back itself after the update; asked for within the second, it reads as Home pressed twice)
+sleep 10; home; sleep 15
 page "$OLD"
 shot 01-earlier-versions
 adb logcat -d -s OsVersions:* NeonRoot:* | tail -n 8 | tee -a "$log"
@@ -174,7 +175,7 @@ adb install -r "$IN/broken.apk" >> "$log" 2>&1
 [ "$(code)" = "$BAD" ] || fail "the broken version did not go on"
 adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null 2>&1
 t0=$SECONDS
-if until_code "$NEW" 300; then say "back by itself after $((SECONDS - t0)) s"; else fail "a version that dies at every start was not left by itself: $(sh_ tail -n 4 /data/adb/neon-os/log | tr '\n' ' ')"; fi
+if until_code "$NEW" 150; then say "back by itself after $((SECONDS - t0)) s"; else fail "a version that dies at every start was not left by itself: $(sh_ tail -n 4 /data/adb/neon-os/log | tr '\n' ' ')"; fi
 for _ in $(seq 1 30); do [ "$(count OsVersions "arrived: auto")" -gt 0 ] && break; sleep 2; done
 sleep 8
 shot 06-back-by-itself
