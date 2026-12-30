@@ -250,13 +250,13 @@ internal fun PadTest(over: Boolean = false, onClose: () -> Unit) {
                     val more = if (com.lumera.app.os.OsAccess.contrast) 0.2f else 0f
                     val night = Color(0xFF050A1A)
                     drawRect(
-                        Brush.radialGradient(
-                            // (at least 70 % to the corners: whole-OS round 58 read the sticks'
-                            // lines over Home's titles where its blur hadn't come yet)
-                            0f to night.copy(alpha = (0.84f + more).coerceAtMost(0.95f)),
-                            0.6f to night.copy(alpha = (0.78f + more).coerceAtMost(0.95f)),
-                            1f to night.copy(alpha = (0.72f + more).coerceAtMost(0.95f)),
-                            center = center, radius = size.maxDimension * 0.6f
+                        // (the sheet of Pair a controller, side to side, and dense enough by itself: a
+                        // box still busy blurring Home showed its titles through the sticks' lines;
+                        // whole-OS rounds 58 and 61)
+                        Brush.horizontalGradient(
+                            0f to night.copy(alpha = (0.9f + more).coerceAtMost(0.98f)),
+                            0.5f to night.copy(alpha = (0.94f + more).coerceAtMost(0.98f)),
+                            1f to night.copy(alpha = (0.88f + more).coerceAtMost(0.98f))
                         )
                     )
                 }

@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -251,11 +252,11 @@ internal fun ClassicCard(
 /** The whole library over Home: the consoles on the left, their games' boxes in a grid on the right. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun ClassicLibrary(onDone: () -> Unit) {
+internal fun ClassicLibrary(startAt: String? = null, onDone: () -> Unit) {
     val context = LocalContext.current
     val library = RetroLibrary.now
     // null = every console
-    var chosen by remember { mutableStateOf<String?>(null) }
+    var chosen by remember { mutableStateOf(startAt) }
     val shown = remember(library, chosen) { if (chosen == null) library.games else library.games.filter { it.console.short == chosen } }
     LaunchedEffect(Unit) { Log.i("ClassicGames", "open ${library.games.size} games") }
     DisposableEffect(Unit) { onDispose { Log.i("ClassicGames", "closed") } }
@@ -359,6 +360,14 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                 var landed by remember { mutableStateOf(false) }
                 FocusOnceShown(first) { landed }
                 val grid = rememberLazyGridState()
+                val landing = remember { FocusRequester() }
+                val turned = channel?.turnedTo
+                LaunchedEffect(turned?.own) {
+                    val i = shown.indexOfFirst { anyGameOf(it).own == turned?.own }
+                    if (turned == null || i < 0) return@LaunchedEffect
+                    if (grid.layoutInfo.visibleItemsInfo.none { it.index == i }) grid.scrollToItem(i)
+                    com.lumera.app.os.OsFocus.whenThere(landing)
+                }
                 // (another console starts at its first game, not as far down as the last one stood)
                 LaunchedEffect(chosen) { grid.scrollToItem(0) }
                 // (a wide box, a Super Nintendo's, in a 2:3 cover like the rest, whole over a field
@@ -407,7 +416,11 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                         BoxCard(
                             g,
                             wide = g.path in wide,
-                            modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                            modifier = when {
+                                turned != null && anyGameOf(g).own == turned.own -> Modifier.focusRequester(landing).onGloballyPositioned { channel?.land(turned, it.boundsInWindow()) }
+                                i == 0 -> Modifier.focusRequester(first)
+                                else -> Modifier
+                            },
                             waiting = i == 0 && !landed,
                             onFocus = {
                                 if (!landed) { landed = true; Log.i("ClassicGames", "in focus ${g.name}") }

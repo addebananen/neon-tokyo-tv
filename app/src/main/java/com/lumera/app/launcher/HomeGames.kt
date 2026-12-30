@@ -202,8 +202,8 @@ internal fun GamesTab(
     // A game pressed on the tab: its channel ([GameChannel]), grown out of its card. The card in
     // focus says where it is as it takes the focus
     val spot = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
-    val spotted: (Spot) -> Unit = { s -> spot[0] = s.bounds; onSpot(s) }
     var channel by remember { mutableStateOf<ChannelAsk?>(null) }
+    val spotted: (Spot) -> Unit = { s -> spot[0] = s.bounds; channel?.let { c -> c.turnedTo?.let { c.land(it, s.bounds) } }; onSpot(s) }
     // (pressed again before the channel has the keys: that press is its Start)
     val show: (ChannelAsk) -> Unit = { a -> channel?.let { it.again = true } ?: run { channel = a } }
     channel?.let { c -> GameChannel(c, onStarted = { channel = null }, onDone = { channel = null }) }
@@ -218,13 +218,22 @@ internal fun GamesTab(
         val titles = pcLibrary.games.map { it.title.lowercase() }.toSet()
         streamed.filter { !(it.pinned && it.name.lowercase() in titles) }
     }
+    // Another game turned to in the channel: its own card takes the focus behind it, so the channel
+    // sinks into that one and the focus is there (it went back to the first card; visual critic 11)
+    val landing = remember { FocusRequester() }
+    val pcAlong = androidx.compose.foundation.lazy.rememberLazyListState()
+    val classicAlong = androidx.compose.foundation.lazy.rememberLazyListState()
+    val rows = androidx.compose.foundation.lazy.rememberLazyListState()
+    val landed = channel?.turnedTo?.own
     // The game view: every game, PC, classic and the box's, in one place
     var allGames by remember { mutableStateOf<Shelf?>(null) }
     val askedView = HomeGamesHook.allGames?.let { a -> when (a) { "pc" -> Shelf.Pc; "classic" -> Shelf.Classic; else -> Shelf.All } }
     (allGames ?: askedView)?.let { s -> AllGamesView(apps, s, onDone = { allGames = null; HomeGamesHook.allGames = null }) }
     val gameCount = pcLibrary.games.count { !it.isFrontEnd } + classics.games.size + games.count { it.packageName !in OsGames.services.flatMap { s -> s.packages } }
     var library by remember { mutableStateOf(false) }
-    if (library || (HomeGamesHook.classic && !classics.isEmpty)) ClassicLibrary(onDone = { library = false; HomeGamesHook.classic = false })
+    // (a console's sign pressed: its own games)
+    var console by remember { mutableStateOf<String?>(null) }
+    if (library || console != null || (HomeGamesHook.classic && !classics.isEmpty)) ClassicLibrary(console, onDone = { library = false; console = null; HomeGamesHook.classic = false })
     var adding by remember { mutableStateOf(false) }
     if (adding || HomeGamesHook.gameDrop) GameDropSheet(onClose = { adding = false; HomeGamesHook.gameDrop = false })
     var pcSetup by remember { mutableStateOf(false) }
@@ -274,11 +283,22 @@ internal fun GamesTab(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val rowTop = remember(density) { RowTopSpec(with(density) { RowTileTop.toPx() }) }
     val sideways = remember(density) { with(density) { PitchSpec(Side.toPx(), (BigTile.first + Gap).toPx()) } }
+    val signs = remember(pcLibrary, classics) { signsOf(pcLibrary, classics) }
+    LaunchedEffect(landed) {
+        if (landed == null) return@LaunchedEffect
+        val pc = pcRow.indexOfFirst { anyGameOf(it).own == landed }
+        val classic = classicRow.indexOfFirst { anyGameOf(it).own == landed }
+        if (pc < 0 && classic < 0) return@LaunchedEffect
+        // (its row first, where it hasn't been drawn yet: the rows over it, then its card along it)
+        val row = (if (last != null || others.isNotEmpty() || gameCount > 0) 1 else 0) + (if (signs.size > 1) 1 else 0) + (if (pc >= 0) 0 else 1)
+        if (rows.layoutInfo.visibleItemsInfo.none { it.index == row }) rows.scrollToItem(row)
+        (if (pc >= 0) pcAlong else classicAlong).let { a -> val i = maxOf(pc, classic); if (a.layoutInfo.visibleItemsInfo.none { it.index == i }) a.scrollToItem(i) }
+        com.lumera.app.os.OsFocus.whenThere(landing)
+    }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
     // (room below the last row for it to come up to the top too: a row is about 120 dp, and
     // with less room the last one stopped half way, the one over it cut under the tabs, round 22)
     val tail = (maxHeight - RowHeight).coerceAtLeast(60.dp)
-    val rows = androidx.compose.foundation.lazy.rememberLazyListState()
     CompositionLocalProvider(LocalBringIntoViewSpec provides rowTop, LocalRowSideways provides sideways) {
     LazyColumn(
         state = rows,
@@ -338,14 +358,26 @@ internal fun GamesTab(
             }
         }
 
+        // The street: a neon sign for each place games are played, the one in focus lit
+        if (signs.size > 1) item(key = "street") {
+            Section("Consoles") {
+                items(signs, key = { "sign:${it.key}" }) { s ->
+                    NeonSign(s, shape, onFocusColor, onSpot) {
+                        android.util.Log.i("HomeGames", "sign ${s.name}")
+                        if (s.console == null) allGames = Shelf.Pc else console = s.console
+                    }
+                }
+            }
+        }
+
         run {
             // (always there: with nothing streamed yet, the way to set a PC up)
             val lead = takeFirst()
             item(key = "streamed") {
-                Section("From your PC") {
+                Section("From your PC", pcAlong) {
                     // The PCs' own games (Moonlight's lists): OK starts one on its PC
                     itemsIndexed(pcRow, key = { _, g -> "pcgame:${g.key}" }) { i, g ->
-                        PcGameTile(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = spotted, onHold = { pcHeld = g }) {
+                        PcGameTile(g, shape, focus = if (landed == anyGameOf(g).own) landing else if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = spotted, onHold = { pcHeld = g }) {
                             show(ChannelAsk(anyGameOf(g), pcRow.map(::anyGameOf), spot[0]))
                         }
                     }
@@ -385,9 +417,9 @@ internal fun GamesTab(
             // (always there: with no classic games yet, "Add games" alone, the way to send some)
             val lead = takeFirst()
             item(key = "classic") {
-                Section("Classic games") {
+                Section("Classic games", classicAlong) {
                     itemsIndexed(classicRow, key = { _, g -> "classic:${g.path}" }) { i, g ->
-                        ClassicCard(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = spotted, onHold = { classicHeld = g }) {
+                        ClassicCard(g, shape, focus = if (landed == anyGameOf(g).own) landing else if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = spotted, onHold = { classicHeld = g }) {
                             show(ChannelAsk(anyGameOf(g), classicRow.map(::anyGameOf), spot[0]))
                         }
                     }
@@ -578,14 +610,13 @@ private class PitchSpec(private val keyline: Float, private val pitch: Float) : 
 /** A row's name over a row of cards that glides along under the focus. */
 @OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Section(title: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+private fun Section(title: String, along: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     // Room round the tiles for a focused tile's glow, as on the other tabs
     val room = 12.dp
     val sideways = LocalRowSideways.current ?: LocalBringIntoViewSpec.current
     CompositionLocalProvider(LocalBringIntoViewSpec provides sideways) {
         Column {
             Box(Modifier.padding(start = Side)) { RowTitle(title) }
-            val along = androidx.compose.foundation.lazy.rememberLazyListState()
             // (the glass of the cards still to come melts with their words: round 40's card stood
             // at 40 % glass by the screen's edge with its words gone)
             // (gone by the right keyline, where every row of the OS ends: whole-OS round 58 read the

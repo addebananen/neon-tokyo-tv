@@ -1245,6 +1245,8 @@ object RetroLibrary {
             online.drop(1).map { g -> hands.submit { quickly(g) } }.forEach { runCatching { it.get(60, java.util.concurrent.TimeUnit.SECONDS) } }
             hands.shutdown()
         }
+        // (nowhere to ask just now: said at once, not after every console's list has been waited for)
+        if (!RetroCovers.reachable) online.forEach { g -> if (g.path !in quick) later[g.path] = RetroCovers.againAt }
         Log.i(TAG, "boxes by their own names: ${quick.size} of ${online.size}")
         for (g in online) {
             if (g.path in quick) continue

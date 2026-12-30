@@ -82,6 +82,15 @@ s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 30; sleep 5
 SHOT_NOW=1 shot channel-start
 sleep 14
 sleep 5
+# The street on the tab: a neon sign for each console, the one in focus lit; OK opens its games
+adb shell am start -n "$HOME_AT" --es tab games --es games demo > /dev/null 2>&1; sleep 10
+key DPAD_DOWN; sleep 4
+shot street
+key DPAD_RIGHT; sleep 3; key DPAD_RIGHT; sleep 4
+shot street-next
+key DPAD_CENTER; sleep 9
+shot street-open
+key BACK; sleep 3
 adb logcat -d -s GameChannel:V GameThemes:V AllGames:I RetroLibrary:I HomeVeil:I > "$OUT/game-channel.txt" 2>&1
 grep -q "AllGames.*play " "$OUT/game-channel.txt" || echo "::warning::Start in a channel never started the game"
 grep -q "GameThemes.*playing " "$OUT/game-channel.txt" || echo "::warning::no theme ever played in a channel"

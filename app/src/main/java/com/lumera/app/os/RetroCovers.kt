@@ -316,8 +316,9 @@ object RetroCovers {
                 if (first && !serverAnswered) { serverDenied = name; continue }
                 return null
             }
-            if (first) serverAnswered = true
-            else serverDenied?.takeIf { it == name }?.let {
+            // (only a picture says it answers for what it has: away or timed out, it has said nothing)
+            if (first) { if (got.bytes != null) serverAnswered = true }
+            else if (got.bytes != null) serverDenied?.takeIf { it == name }?.let {
                 serverLies = true
                 Log.w(TAG, "${URL(SERVER).host} said not there for $name, which GitHub has: GitHub alone from now on")
             }
@@ -336,7 +337,7 @@ object RetroCovers {
 
     /**
      * What [url] holds, no more than [most] bytes. A place that doesn't answer (or answers with
-     * anything but the file or "not there") is left alone for ten minutes (less where it was the box that had no network), and said once.
+     * anything but the file or "not there") is left alone for ten minutes (less where no answer came at all: one slow picture took the whole library's with it), and said once.
      */
     private fun get(url: String, most: Int): Got {
         val host = runCatching { URL(url).host }.getOrNull() ?: return Got(null, false)
@@ -361,8 +362,7 @@ object RetroCovers {
                 }
             } finally { c.disconnect() }
         } catch (e: Exception) {
-            val blip = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException
-            left("didn't answer (${e.javaClass.simpleName}: ${e.message})", if (blip) BLIP_MS else AWAY_MS)
+            left("didn't answer (${e.javaClass.simpleName}: ${e.message})", BLIP_MS)
         }
     }
 }

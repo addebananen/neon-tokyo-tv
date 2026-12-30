@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
@@ -79,6 +78,7 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -128,10 +128,24 @@ internal class ChannelAsk(
     val game: AnyGame,
     val games: List<AnyGame>,
     /** The tile or cover, in the window; null: the channel comes up from the middle. */
-    val from: Rect?,
+    from: Rect?,
     /** A cover was pressed: its picture grows into the channel, rather than the tile melting into it. */
     val cover: Boolean = false
 ) {
+    /** The game the channel shows now: whoever opened it brings that game's own tile up behind it and says where it is ([land]). */
+    var showing by mutableStateOf(game)
+    /** Whose tile [spot] is. */
+    var spotOf = game.own
+        private set
+    var spot: Rect? = from
+        private set
+
+    /** The game turned to, where the channel was opened from another one's tile; null: the one that was pressed. */
+    val turnedTo: AnyGame? get() = showing.takeIf { it.own != game.own }
+
+    /** Where [g]'s own tile is: the channel sinks into it. */
+    fun land(g: AnyGame, at: Rect) { spotOf = g.own; spot = at }
+
     /** OK pressed again before the channel had taken the keys: it starts the game. */
     var again by mutableStateOf(false)
 }
@@ -148,7 +162,7 @@ internal fun anyGameOf(g: RetroLibrary.Game) = AnyGame("classic:${g.path}", g.na
 internal fun anyGameOf(g: PcLibrary.Game) = AnyGame("pc:${g.key}", g.title, Shelf.Pc, g.pcName, PcBlue, pc = g)
 
 /** The key of the game itself, also where it stands in Continue playing or in Favourites. */
-private val AnyGame.own get() = key.removePrefix("lately:").removePrefix("fav:")
+internal val AnyGame.own get() = key.removePrefix("lately:").removePrefix("fav:")
 
 /** A game's theme and its pictures brought to the box while the focus rests on it, so its channel opens with all of it there. */
 @Composable
@@ -157,6 +171,7 @@ internal fun GameAhead(focused: Boolean, title: String?, console: String?) {
     LaunchedEffect(focused, title) {
         if (!focused || title == null) return@LaunchedEffect
         delay(420)
+        if (GameThemes.on(context) && com.lumera.app.os.NeonOs.box) GameThemePlayer.warm(context)
         GameThemes.ahead(context, title, console)
     }
 }
@@ -166,6 +181,10 @@ private val Arrive = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 /** The way in: it leaves the tile at the press, is seen on its way, and settles (visual critic 11: with [Arrive] seven tenths of it were over in seven frames). */
 private val Grow = CubicBezierEasing(0.3f, 0.2f, 0.1f, 1f)
 private val Leave = CubicBezierEasing(0.5f, 0f, 0.2f, 1f)
+/** The start: the game's picture fills the TV, gathering way as it comes. */
+private val Fill = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
+/** The night a picture is blended into behind words: one blue, so no colour turns muddy on its way there. */
+private val NightBlue = Color(0xFF0B1A3A)
 private val Night = Color(0xFF050A1A)
 private val Ink = Color(0xFF0A1222)
 
@@ -204,6 +223,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     val open = remember { Animatable(0f) }
     val tube = remember { Animatable(1f) }
     val lift = remember { Animatable(0f) }
+    // The start's first moment: the words, the buttons and the box step out before the picture grows
+    val leave = remember { Animatable(0f) }
     // The one tube's way on from the TV's edges to the game's own screen, where it stays lit
     val settle = remember { Animatable(0f) }
     val player = remember { GameThemePlayer(context, scope) { while (open.value < 1f) delay(16) } }
@@ -217,7 +238,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
 
     DisposableEffect(Unit) {
         Log.i(TAG, "open ${ask.game.title} (${at + 1} of ${games.size})")
-        onDispose { player.release(); Log.i(TAG, "closed") }
+        onDispose { player.release(keep = !starting); Log.i(TAG, "closed") }
     }
     VeilsHome()
 
@@ -232,6 +253,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         delay(1200)
         for (d in intArrayOf(1, -1)) games.getOrNull(at + d)?.let { GameThemes.ahead(context, it.title, it.classic?.console?.short) }
     }
+    // (and its own tile is brought up behind, for the channel to sink into; not each one run past)
+    LaunchedEffect(game.own) { if (turned) { delay(280); ask.showing = game } }
     // Its pictures, where none have been brought yet
     LaunchedEffect(game.own) {
         com.lumera.app.os.OsHealth.behind("a game's channel", Unit) {
@@ -252,6 +275,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         scope.launch {
             launch { player.hush(280).join() }
             launch { tube.snapTo(0.8f) }
+            // (turned to another game a moment ago: its tile may still be on its way up)
+            if (ask.showing.own != game.own) { ask.showing = game; repeat(6) { if (ask.spotOf != game.own) delay(16) } }
             open.animateTo(0f, tween(if (still) 160 else 380, easing = Leave))
             onDone()
         }
@@ -271,8 +296,10 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         // (and nothing that was still being looked for is heard later, over the game)
         player.hush(300)
         scope.launch {
-            HomeGamesHook.channelLift?.let { h -> lift.snapTo(h); delay(1500); Log.i(TAG, "lifted"); delay(12_000); HomeGamesHook.channelLift = null }
-            lift.animateTo(1f, tween(if (still) 200 else 440, easing = FastOutLinearInEasing))
+            HomeGamesHook.channelLift?.let { h -> leave.snapTo(1f); lift.snapTo(h); delay(1500); Log.i(TAG, "lifted"); delay(12_000); HomeGamesHook.channelLift = null }
+            launch { leave.animateTo(1f, tween(if (still) 80 else 120)) }
+            if (!still) delay(80)
+            lift.animateTo(1f, tween(if (still) 200 else 480, easing = Fill))
         }
     }
     LaunchedEffect(ask.again) { if (ask.again) start() }
@@ -298,6 +325,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         failed = true
         starting = false
         lift.animateTo(0f, tween(320))
+        leave.animateTo(0f, tween(180))
         player.again()
         player.show(game.title, console, yours)
     }
@@ -311,7 +339,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                 Lifecycle.Event.ON_PAUSE -> player.pause()
                 Lifecycle.Event.ON_RESUME -> if (!starting) player.goOn()
                 // (the game has the sound and the memory: nothing of the channel's is kept under it)
-                Lifecycle.Event.ON_STOP -> if (starting) { player.release(); onStarted() }
+                Lifecycle.Event.ON_STOP -> if (starting) { player.release(keep = false); onStarted() }
                 else -> Unit
             }
         }
@@ -384,7 +412,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             Rect(Offset(size.width - Side.toPx() - w, ScreenTop.toPx()), Size(w, h))
         }
         val aside by animateFloatAsState(if (music) 1f else 0f, tween(if (still) 0 else 360, easing = FastOutSlowInEasing), label = "ChannelAside")
-        val from = ask.from?.takeIf { !still && it.width > 12f && it.height > 12f }
+        val from = ask.spot?.takeIf { !still && it.width > 12f && it.height > 12f }
         val picture = if (ask.cover) rememberCover(ask.game) else null
 
         LaunchedEffect(Unit) {
@@ -415,7 +443,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         fun edges(size: Size, p: Float): Rect {
             val whole = Rect(Offset.Zero, size)
             // (sunk back into its own tile only: another game's tile is somewhere else)
-            val start = from?.takeIf { at == pressed } ?: Rect(Offset(size.width * 0.12f, size.height * 0.12f), Size(size.width * 0.76f, size.height * 0.76f))
+            val start = ask.spot?.takeIf { !still && it.width > 12f && it.height > 12f && ask.spotOf == games[at].own } ?: Rect(Offset(size.width * 0.12f, size.height * 0.12f), Size(size.width * 0.76f, size.height * 0.76f))
             return lerp(start, whole, p)
         }
         fun corner(d: Density, p: Float) = with(d) { 16.dp.toPx() } * (1f - p)
@@ -468,14 +496,14 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         label = "Channel",
                         modifier = Modifier.fillMaxSize()
                     ) { i ->
-                        ChannelFace(games[i], first = !turned, lift = { lift.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue })
+                        ChannelFace(games[i], first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue })
                     }
                     ChannelControls(
                         game, games.getOrNull(at - 1), games.getOrNull(at + 1), color, player,
                         continues = continues,
                         said = when { failed -> "It didn\u2019t open. Try again, or look in Options."; else -> null },
                         busy = starting,
-                        picking = music, aside = { aside },
+                        picking = music, aside = { max(aside, leave.value) },
                         open = { open.value }, beat = { beat.floatValue }, clock = { clock.floatValue },
                         onStart = ::start,
                         onOptions = { if (!starting && !closing) { Log.i(TAG, "options"); options = true } },
@@ -505,9 +533,14 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                 val f = frame(size)
                 val l = lift.value
                 if (l > 0f) {
-                    // (the start: out from the game's screen to the TV's own edges, as the game fills it)
-                    val g = (l / 0.6f).coerceAtMost(1f)
-                    if (f != null) neonTube(lerp(f, Rect(Offset.Zero, size), g), 20.dp.toPx() * (1f - g), color, (1f - (l - 0.6f) / 0.4f).coerceIn(0f, 1f))
+                    // (the start: the game's own screen grows from where it stands to the TV's edges, its tube round it)
+                    val g = (l / 0.72f).coerceAtMost(1f)
+                    if (f != null && moment != null) {
+                        val r = lerp(f, Rect(Offset.Zero, size), g)
+                        val c = 20.dp.toPx() * (1f - g)
+                        fills(moment, shapeOf(moment, game), r, c)
+                        neonTube(r, c, color, (1f - (l - 0.6f) / 0.3f).coerceIn(0f, 1f))
+                    }
                     return@Canvas
                 }
                 val a = tube.value * (open.value / 0.06f).coerceAtMost(1f)
@@ -520,16 +553,19 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             Canvas(Modifier.fillMaxSize()) {
                 val l = lift.value
                 if (l <= 0f) return@Canvas
+                val f = frame(size)
                 if (!still) {
-                    val glow = (if (l < 0.3f) l / 0.3f else 1f - (l - 0.3f) / 0.7f).coerceIn(0f, 1f)
+                    // (a breath of the game's light from where its picture is, gone as the picture is whole)
+                    val glow = (if (l < 0.25f) l / 0.25f else 1f - (l - 0.25f) / 0.5f).coerceIn(0f, 1f)
+                    val from = f?.center ?: Offset(size.width * 0.66f, size.height * 0.46f)
                     drawRect(
                         Brush.radialGradient(
-                            0f to lerp(color, Color.White, 0.75f).copy(alpha = 0.85f * glow), 0.35f to color.copy(alpha = 0.5f * glow), 1f to Color.Transparent,
-                            center = Offset(size.width * 0.66f, size.height * 0.46f), radius = size.width * (0.2f + 0.7f * l)
+                            0f to lerp(color, Color.White, 0.6f).copy(alpha = 0.34f * glow), 0.4f to color.copy(alpha = 0.16f * glow), 1f to Color.Transparent,
+                            center = from, radius = size.width * (0.3f + 0.5f * l)
                         )
                     )
                 }
-                drawRect(Night.copy(alpha = ((l - 0.3f) / 0.7f).coerceIn(0f, 1f) * 0.94f))
+                drawRect(Night.copy(alpha = ((l - 0.55f) / 0.45f).coerceIn(0f, 1f) * 0.96f))
             }
             val word by animateFloatAsState(if (slow) 1f else 0f, tween(if (slow) 220 else 120), label = "ChannelStarting")
             if (word > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = word }, contentAlignment = Alignment.Center) { StartingWord(game.title, color) { clock.floatValue } }
@@ -541,6 +577,22 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
 private class Edges(private val r: Rect, private val corner: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
         if (corner < 0.5f) Outline.Rectangle(r) else Outline.Rounded(RoundRect(r, CornerRadius(corner)))
+}
+
+/** A game's own picture in [r], as its screen shows it ([aspect]), cut at top and foot as [r] grows as wide as the TV. */
+private fun DrawScope.fills(scene: ImageBitmap, aspect: Float, r: Rect, corner: Float) {
+    val wide = r.width / r.height
+    val tall = if (wide > aspect) (scene.height * aspect / wide).toInt().coerceIn(1, scene.height) else scene.height
+    val across = if (wide < aspect) (scene.width * wide / aspect).toInt().coerceIn(1, scene.width) else scene.width
+    val hole = androidx.compose.ui.graphics.Path().apply { addRoundRect(RoundRect(r, CornerRadius(corner))) }
+    clipPath(hole) {
+        drawImage(
+            scene,
+            srcOffset = IntOffset((scene.width - across) / 2, (scene.height - tall) / 2), srcSize = IntSize(across, tall),
+            dstOffset = IntOffset(r.left.toInt(), r.top.toInt()), dstSize = IntSize(kotlin.math.ceil(r.width).toInt() + 1, kotlin.math.ceil(r.height).toInt() + 1),
+            filterQuality = FilterQuality.None
+        )
+    }
 }
 
 /** A lit neon tube round [r]: its glow in three soft widths, its glass near white in the middle. */
@@ -558,7 +610,7 @@ private fun DrawScope.neonTube(r: Rect, corner: Float, color: Color, a: Float) {
 
 /** Everything a channel shows of its game but the buttons: its light, its picture or its screen and box, its name. */
 @Composable
-private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float) {
+private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float) {
     val color = lightOf(g)
     val steam = if (g.pc != null) rememberSteamArt(g.title) else Triple(null, null, null)
     val hero = steam.second
@@ -577,43 +629,48 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, aside: ()
                     translationX = sin(clock() / 13f) * 10.dp.toPx()
                 }
             )
+            // (one blue under the words: the picture's own colour taken out there first, so a bright
+            // yellow goes to night and never to olive on its way; whole-OS round 61)
             Box(Modifier.fillMaxSize().drawBehind {
-                drawRect(Brush.horizontalGradient(0f to Night.copy(alpha = 0.94f), 0.3f to Night.copy(alpha = 0.72f), 0.55f to Night.copy(alpha = 0.22f), 0.75f to Color.Transparent))
-                drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.35f), 0.2f to Color.Transparent, 0.62f to Color.Transparent, 1f to Night.copy(alpha = 0.92f)))
+                val w = size.width * 0.58f
+                drawRect(
+                    Brush.horizontalGradient(0f to NightBlue, 0.55f to NightBlue, 1f to NightBlue.copy(alpha = 0f), endX = w),
+                    size = Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.Color
+                )
+                drawRect(Brush.horizontalGradient(0f to Night.copy(alpha = 0.95f), 0.22f to Night.copy(alpha = 0.84f), 0.4f to Night.copy(alpha = 0.46f), 0.56f to Night.copy(alpha = 0.1f), 0.66f to Color.Transparent))
+                // (the foot wholly night, so nothing of the picture is left as a strip along it)
+                drawRect(Brush.verticalGradient(0.54f to Color.Transparent, 0.78f to Night.copy(alpha = 0.55f), 0.94f to Night.copy(alpha = 0.96f), 1f to Night))
             })
         } else {
-            // The room lit by the game's own screen: its colours, thrown wide and soft, stronger with the music
-            val source = scene ?: cover
-            val field = remember(source) { source?.let { s -> runCatching { coloursOf(s, 1f) }.getOrNull() } }
-            if (field != null) Image(
-                field, null, contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High,
-                // (blue sky and green pipes mixed are a grey room: its colours stronger than they are)
-                colorFilter = Vivid,
-                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f; alpha = 0.74f + 0.26f * beat() }
-            )
+            // The room lit by the game's own screen: one colour, its strongest, thrown wide from where
+            // the screen stands and gone before the words, stronger with the music (a field of all its
+            // colours, a console's colour and two nights over each other fought; whole-OS round 61)
             Box(Modifier.fillMaxSize().drawBehind {
+                val b = beat()
+                val from = Offset(size.width * 0.74f, size.height * 0.4f)
                 drawRect(
                     Brush.radialGradient(
-                        0f to color.copy(alpha = 0.34f + 0.2f * beat()), 0.6f to color.copy(alpha = 0.12f), 1f to Color.Transparent,
-                        center = Offset(size.width * 0.72f, size.height * 0.44f), radius = size.width * 0.5f
+                        0f to lerp(NightBlue, color, 0.62f + 0.2f * b), 0.34f to lerp(NightBlue, color, 0.34f + 0.12f * b).copy(alpha = 0.86f),
+                        0.7f to NightBlue.copy(alpha = 0.5f), 1f to Color.Transparent,
+                        center = from, radius = size.width * 0.62f
                     )
                 )
-                drawRect(Brush.horizontalGradient(0f to Night.copy(alpha = 0.86f), 0.4f to Night.copy(alpha = 0.5f), 0.75f to Night.copy(alpha = 0.12f), 1f to Night.copy(alpha = 0.3f)))
-                drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.42f), 0.3f to Color.Transparent, 0.62f to Color.Transparent, 1f to Night))
+                drawRect(Brush.verticalGradient(0.6f to Color.Transparent, 0.9f to Night.copy(alpha = 0.86f), 1f to Night))
             })
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     // (the music chosen: the stage steps aside for the list and plays on)
-                    val s = (1f + 0.22f * lift()) * (1f - 0.12f * aside())
+                    val s = 1f - 0.12f * aside()
                     scaleX = s; scaleY = s
                     translationX = -330.dp.toPx() * aside()
                     transformOrigin = TransformOrigin(0.68f, 0.45f)
                 }
             ) {
                 if (scene != null) GameScreen(
-                    scene, color, beat, lit = { lit() * (1f - (lift() / 0.1f)).coerceIn(0f, 1f) },
+                    scene, color, beat, lit = lit,
                     aspect = shapeOf(scene, g),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = Side, top = ScreenTop)
+                    // (the start draws it itself, on its way to the TV's edges)
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = Side, top = ScreenTop).graphicsLayer { alpha = if (lift() > 0f && !still) 0f else 1f }
                 )
                 val spin = remember { Animatable(if (still) 0f else 1f) }
                 LaunchedEffect(Unit) { if (!still) { delay(if (first) 120 else 40); spin.animateTo(0f, tween(1100, easing = Arrive)) } }
@@ -621,11 +678,16 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, aside: ()
                 val angle = { -26f + (if (first) 26f else 118f) * spin.value + (if (still) 0f else 4f * sin(clock() / 2.6f)) }
                 val place = Modifier.align(Alignment.TopStart).offset(x = if (scene != null) 404.dp else 500.dp, y = if (scene != null) 176.dp else 84.dp)
                     .size(width = if (scene != null) 230.dp else 360.dp, height = if (scene != null) 214.dp else 300.dp)
-                    // (the start: the game goes into its screen)
+                    // (the start: out of the way of its screen; the only thing there is, it comes forward itself)
                     .graphicsLayer {
-                        val l = if (scene != null && !still) (lift() / 0.6f).coerceAtMost(1f) else 0f
-                        translationX = 190.dp.toPx() * l; translationY = -70.dp.toPx() * l
-                        scaleX = 1f - 0.45f * l; scaleY = scaleX; alpha = 1f - l * l
+                        if (scene != null) {
+                            val l = leave()
+                            alpha = 1f - l
+                            if (!still) { translationX = 26.dp.toPx() * l; scaleX = 1f - 0.08f * l; scaleY = scaleX }
+                        } else if (!still) {
+                            val l = lift()
+                            scaleX = 1f + 0.5f * l; scaleY = scaleX; alpha = 1f - l * l
+                        }
                     }
                 // (no box known anywhere: one of the OS's own, in its console's colour)
                 val context = LocalContext.current
@@ -643,7 +705,7 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, aside: ()
         val context = LocalContext.current
         val facts = remember(g.key) { factsOf(context, g, saves = false) }
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot + 74.dp).width(if (hero != null) 420.dp else 338.dp).graphicsLayer { alpha = 1f - aside() }
+            Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot + 74.dp).width(if (hero != null) 420.dp else 338.dp).graphicsLayer { alpha = 1f - max(aside(), leave()) }
         ) {
             WhereLine(g)
             Spacer(Modifier.height(8.dp))
@@ -692,20 +754,21 @@ private val ScreenTop = 78.dp
 private fun shapeOf(scene: ImageBitmap, g: AnyGame): Float =
     (scene.width / scene.height.toFloat()).let { if (it in 1.05f..1.45f && !handheld(g)) 4f / 3f else it.coerceIn(0.64f, 1.8f) }
 
-private val Vivid = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(1.7f) })
-
-/** The light a game's channel is lit in: its console's, or a PC game's own, taken from its picture. */
+/** The light a game's channel is lit in: the strongest colour of its own picture, else its console's. */
 @Composable
 private fun lightOf(g: AnyGame): Color {
     val plain = glowOf(g.color, PcBlue)
-    if (g.pc == null) return plain
-    val hero = rememberSteamArt(g.title).second ?: return plain
-    return remember(hero) {
+    val picture = when {
+        g.pc != null -> rememberSteamArt(g.title).second
+        g.classic != null -> rememberClassicScene(g.classic) ?: rememberCover(g)
+        else -> null
+    } ?: return plain
+    return remember(picture) {
         runCatching {
-            val b = hero.asAndroidBitmap()
+            val b = picture.asAndroidBitmap()
             val soft = if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b
             com.lumera.app.ui.player.os.strongest(android.graphics.Bitmap.createScaledBitmap(soft, 40, 22, true))
-        }.getOrNull()
+        }.getOrNull()?.let { glowOf(it, plain) }
     } ?: plain
 }
 
@@ -1007,8 +1070,8 @@ private fun ChannelControls(
     ) {
         // (over a PC game's art they cut into its picture: there only once the owner goes along the row)
         val beside by animateFloatAsState(if (g.pc == null || on > 0) 1f else 0f, tween(200), label = "ChannelBeside")
-        if (before != null) Peek(before, left = true, Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = beside }.comes(3))
-        if (after != null) Peek(after, left = false, Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = beside }.comes(3))
+        androidx.compose.animation.Crossfade(before, Modifier.align(Alignment.TopStart).graphicsLayer { alpha = beside }.comes(3), tween(if (OsAccess.still) 0 else 260), label = "ChannelBefore") { b -> if (b != null) Peek(b, left = true) }
+        androidx.compose.animation.Crossfade(after, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = beside }.comes(3), tween(if (OsAccess.still) 0 else 260), label = "ChannelAfter") { b -> if (b != null) Peek(b, left = false) }
         Column(Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot - 34.dp)) {
             Row(
                 Modifier.focusGroup(),
@@ -1041,7 +1104,6 @@ private fun ChannelControls(
             Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 22.dp).comes(4).graphicsLayer { alpha = if (busy) 0f else 1f },
             horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically
         ) {
-            SheetHint("Back", "Your games")
             if (before != null || after != null) SheetHint(if (pads.isEmpty()) "\u2039  \u203A" else "L1  R1", "Other games")
         }
         NowPlaying(g, player, color, beat, clock, Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = 22.dp).comes(4))
@@ -1103,17 +1165,16 @@ private fun ChannelButton(glyph: Glyph, label: String, color: Color, modifier: M
     }
 }
 
-/** The game on one side, a slice of its cover at the screen's edge: there is more that way. */
+/** The game on one side: its box standing on the same floor at the screen's edge, turned towards the one that is shown. */
 @Composable
-private fun Peek(g: AnyGame, left: Boolean, modifier: Modifier) {
-    val art = rememberCover(g)
-    Box(modifier.offset(x = if (left) (-86).dp else 86.dp, y = (-52).dp)) {
-        CoverFace(
-            color = g.color, art = art,
-            tag = "", glyph = g.classic?.let { consoleGlyph(it.console) } ?: Glyph.Gamepad, title = "", lit = 0f,
-            modifier = Modifier.size(width = 108.dp, height = 162.dp).graphicsLayer { alpha = 0.55f }
-        )
-    }
+private fun Peek(g: AnyGame, left: Boolean) {
+    val context = LocalContext.current
+    val cover = rememberCover(g)
+    val art = cover ?: remember(g.key) { ownBox(context, g) }
+    GameBox(
+        art, glowOf(g.color, PcBlue), angle = { if (left) -62f else 62f }, beat = { 0f },
+        modifier = Modifier.offset(x = if (left) (-76).dp else 76.dp, y = 200.dp).size(width = 150.dp, height = 190.dp).graphicsLayer { alpha = 0.72f }
+    )
 }
 
 /** What is heard, at the foot right: bars that move with it, its name and whose it is. */
@@ -1124,7 +1185,7 @@ private fun NowPlaying(g: AnyGame, player: GameThemePlayer, color: Color, beat: 
         GameThemePlayer.Now.Playing -> player.name
         GameThemePlayer.Now.Looking -> player.name ?: "Finding its theme"
         GameThemePlayer.Now.Yours -> "Your own music plays on"
-        GameThemePlayer.Now.Failed -> "No connection for its music"
+        // (nothing heard, nothing said: the list behind Music tells why)
         else -> null
     } ?: return
     // (whose it is only where that is one who made it: a rip's uploader is no composer)
@@ -1225,16 +1286,25 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours
                     else -> "Nothing found is surely this game\u2019s theme, so none plays"
                 },
                 style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 14.dp)
+                maxLines = if (others.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 12.dp)
             )
             val silent = !on || (found?.chosen == true && found.now == null)
             // (all but the keys' own line, so the finds have the whole height there is)
             Column(Modifier.weight(1f)) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val along = rememberScrollState()
+            val names = remember(others) { others.map { GameThemeMatch.shown(it.title, g.title) } }
+            // (whole names or none: what scrolls past the list's ends melts there; whole-OS round 61
+            // read names cut through their letters)
+            Column(
+                Modifier.weight(1f, fill = false).softEnds(top = { along.canScrollBackward }, foot = { along.canScrollForward }).verticalScroll(along).padding(3.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 others.forEachIndexed { i, t ->
                     val chosen = !silent && found?.now?.id == t.id
+                    // (two of one name: told apart by how long they are, in the name itself)
+                    val twin = names.count { it.equals(names[i], ignoreCase = true) } > 1 && t.ms > 0
                     MusicRow(
-                        GameThemeMatch.shown(t.title, g.title),
+                        if (twin) "${names[i]}, ${maxOf(1L, (t.ms + 30_000) / 60_000)} min" else names[i],
                         // (whose it is where that is its maker; else what tells it from the others, never an uploader's name)
                         listOfNotNull(
                             t.by.removeSuffix(" - Topic").takeIf { GameThemeMatch.maker(it) },
@@ -1270,6 +1340,16 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours
     }
 }
 
+/** A list's ends melted over 18 dp where it goes on, whole where it doesn't. */
+private fun Modifier.softEnds(top: () -> Boolean, foot: () -> Boolean) = graphicsLayer {
+    compositingStrategy = if (top() || foot()) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
+}.drawWithContent {
+    drawContent()
+    val e = 18.dp.toPx()
+    if (top()) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = e), size = Size(size.width, e), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    if (foot()) drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - e, endY = size.height), topLeft = Offset(0f, size.height - e), size = Size(size.width, e), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+}
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun MusicRow(title: String, line: String?, chosen: Boolean, color: Color, modifier: Modifier, onClick: () -> Unit) {
@@ -1278,9 +1358,15 @@ private fun MusicRow(title: String, line: String?, chosen: Boolean, color: Color
     val shape = RoundedCornerShape(14.dp)
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(if (line == null) 42.dp else 52.dp).onFocusChanged { focused = it.isFocused },
+        modifier = modifier.fillMaxWidth().height(if (line == null) 40.dp else 48.dp).onFocusChanged { focused = it.isFocused }
+            // (only the plate comes out, so the words don't move under the eye; whole-OS round 61)
+            .drawBehind {
+                if (lit <= 0f) return@drawBehind
+                val o = if (OsAccess.still) 0f else 3.dp.toPx() * lit
+                drawRoundRect(Color.White.copy(alpha = lit), topLeft = Offset(-o, -o), size = Size(size.width + o * 2f, size.height + o * 2f), cornerRadius = CornerRadius(14.dp.toPx() + o))
+            },
         shape = ClickableSurfaceDefaults.shape(shape = shape),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.02f, pressedScale = 0.98f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.98f),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent, contentColor = Color.White,
             focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
@@ -1288,7 +1374,7 @@ private fun MusicRow(title: String, line: String?, chosen: Boolean, color: Color
         )
     ) {
         Row(
-            Modifier.fillMaxSize().drawBehind { if (lit > 0f) drawRoundRect(Color.White.copy(alpha = lit), cornerRadius = CornerRadius(14.dp.toPx())) }.padding(horizontal = 14.dp),
+            Modifier.fillMaxSize().padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
