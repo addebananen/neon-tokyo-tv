@@ -502,11 +502,13 @@ private fun Fretboard(l: NoteLesson, q: Theory.Question, accent: Color, now: () 
             val since = if (sw != null) (now() - sw.at) / 1000f else 99f
             val col = if (sw?.right == false) Color(0xFFFF4D6A) else accent
             val loud = if (sw != null) ((sw.db + 42f) / 30f).coerceIn(0.45f, 1f) else 0f
-            var wide = if (sw != null && since >= 0f) 9.dp.toPx() * loud * kotlin.math.exp(-since * if (sw.right) 2.2f else 6f) else 0f
+            var wide = if (sw != null && since >= 0f) 13.dp.toPx() * loud * kotlin.math.exp(-since * if (sw.right) 1.8f else 6f) else 0f
             val phrase = l.phase == NoteLesson.Phase.Listen
             if (phrase && wide < 1f) wide = 2.2.dp.toPx() * (0.75f + 0.25f * sin(now() / 330.0 + s).toFloat())
             val from = if (phrase || sw == null || sw.fret < frets.first) left else (left + (sw.fret - frets.first + 1) * fw).coerceAtMost(right - fw)
             if (wide > 0.6f && !still) {
+                // (a light round it as it rings: from the sofa the thin wave alone was faint, round 17)
+                if (!phrase) drawLine(col.copy(alpha = (0.30f * wide / 13.dp.toPx()).coerceAtMost(0.30f)), Offset(from, y(s)), Offset(right, y(s)), wide * 1.5f, StrokeCap.Round)
                 drawLine(Color.White.copy(alpha = if (on) 0.55f else 0.2f), Offset(left - 4.dp.toPx(), y(s)), Offset(from, y(s)), thick)
                 swing(Offset(from, y(s)), Offset(right, y(s)), wide, (now() % 100_000L) / 1000f * 6.283f * (9f + s * 1.5f), col, thick, if (phrase) 0.55f else 1f, body, core)
             } else {
@@ -1243,11 +1245,14 @@ internal fun TunerScreen(t: Tuner) {
             val last = t.string
             val cents = if (s >= 0) t.cents else 0f
             val needle by animateFloatAsState((cents / 50f).coerceIn(-1f, 1f), spring(stiffness = 300f, dampingRatio = 0.8f), label = "DojoNeedle")
-            val inTune = s >= 0 && t.inTune
+            // (the bead, its colour and the words all say this one figure: the bead stood in the green
+            // while the words still said 22 cents sharp, critic round 62)
+            val shown = if (s >= 0) needle * 50f else 0f
+            val inTune = s >= 0 && t.inTune && abs(shown) <= 6.5f
             val first = t.tuned.indexOfFirst { !it }
             Box(Modifier.width(720.dp).height(236.dp)) {
-                CentScale(needle, cents, s >= 0, inTune, Modifier.align(Alignment.TopCenter).width(560.dp).height(44.dp))
-                StrobeString(t, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).fillMaxWidth().height(64.dp))
+                CentScale(needle, shown, s >= 0, inTune, Modifier.align(Alignment.TopCenter).width(560.dp).height(44.dp))
+                StrobeString(t, shown, inTune, Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp).fillMaxWidth().height(64.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize().padding(top = 46.dp)) {
                     // (a note that is no open string: said quietly, it is nothing to tune to)
                     // (a string tuned and since faded keeps its name, in mint, quietly)
@@ -1282,14 +1287,14 @@ internal fun TunerScreen(t: Tuner) {
                                 if (near >= 0) "Heard ${n.name}${m / 12 - 1} · $hz Hz · an octave $way the open ${Theory.STRING_NAMES[near]}"
                                 else "Heard ${n.name} · not an open string"
                             }
-                            inTune || cents.roundToInt() == 0 -> {
+                            inTune || shown.roundToInt() == 0 -> {
                                 // (the cents said even in tune: a tuner that reads to the cent shows it)
-                                val c = cents.roundToInt()
+                                val c = shown.roundToInt()
                                 val by = if (c == 0) "" else " · ${if (c > 0) "+" else "−"}${abs(c)} ¢"
                                 if (t.tuned[s]) "In tune$by" else "In tune$by · let it ring"
                             }
-                            cents > 0 -> "${cents.roundToInt()} cents sharp · tune down"
-                            else -> "${(-cents).roundToInt()} cents flat · tune up"
+                            shown > 0 -> "${shown.roundToInt()} cents sharp · tune down"
+                            else -> "${(-shown).roundToInt()} cents flat · tune up"
                         },
                         15.sp, color = if (inTune || restTuned) Mint else Soft, font = Heavy
                     )
@@ -1389,7 +1394,9 @@ private fun CentScale(at: Float, cents: Float, on: Boolean, inTune: Boolean, mod
  * still, and it is in tune: read from across the room, finer than a needle.
  */
 @Composable
-private fun StrobeString(t: Tuner, modifier: Modifier) {
+private fun StrobeString(t: Tuner, cents: Float, inTune: Boolean, modifier: Modifier) {
+    val off by androidx.compose.runtime.rememberUpdatedState(cents)
+    val stands by androidx.compose.runtime.rememberUpdatedState(inTune)
     val still = com.lumera.app.os.OsAccess.still
     var drift by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var wide by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -1400,12 +1407,12 @@ private fun StrobeString(t: Tuner, modifier: Modifier) {
             last = at
             wide += ((if (t.heard) 1f else 0f) - wide) * (1f - kotlin.math.exp(-dt * if (t.heard) 14f else 3f))
             // (a whole wave a second for each 12 cents, three at most: faster is only a blur)
-            if (t.heard && !t.inTune) drift = (drift + dt * (t.cents / 12f).coerceIn(-3f, 3f) * 2f * PI.toFloat()) % (2f * PI.toFloat())
+            if (t.heard && !stands) drift = (drift + dt * (off / 12f).coerceIn(-3f, 3f) * 2f * PI.toFloat()) % (2f * PI.toFloat())
         }
     }
     val wave = remember { androidx.compose.ui.graphics.Path() }
     val color by androidx.compose.animation.animateColorAsState(
-        if (t.inTune) Mint else if (!t.heard) Color.White.copy(alpha = 0.4f) else if (abs(t.cents) < 15f) Gold else Pink, tween(160), label = "DojoStrobe"
+        if (inTune) Mint else if (!t.heard) Color.White.copy(alpha = 0.4f) else if (abs(cents) < 15f) Gold else Pink, tween(160), label = "DojoStrobe"
     )
     Canvas(modifier.graphicsLayer()) {
         val cy = size.height / 2f

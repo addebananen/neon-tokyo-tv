@@ -138,32 +138,8 @@ internal fun DojoBackdrop(accent: Color, modifier: Modifier = Modifier, walk: ((
                 drawRect(fade)
             }
         })
-        // the floor: a grid in perspective, lines running towards the viewer (from the horizon at
-        // 70 % of the height down)
-        Spacer(Modifier.fillMaxWidth().fillMaxHeight(0.3f).align(Alignment.BottomCenter).drawBehind {
-            val w = size.width
-            val h = size.height
-            val gold = heat().coerceIn(0f, 1f)
-            val lit = lerp(accent, Gold, gold)
-            val floorColor = lit.copy(alpha = 0.16f + 0.16f * gold)
-            val stroke = 1.2f * density
-            for (i in -10..10) {
-                drawLine(floorColor, Offset(w / 2f + i * w * 0.02f, 0f), Offset(w / 2f + i * w * 0.16f, h), strokeWidth = stroke)
-            }
-            val way = walk?.invoke()?.coerceAtLeast(0f)
-            // (a step at a time, with Reduce motion too: the line is where they are, it just doesn't glide)
-            val r = if (way != null) (if (still) 0f else way - way.toInt()) else if (still) 0.5f else run.value
-            for (k in 0 until 9) {
-                val p = (k + r) / 9f
-                val first = bars && way != null && Math.floorMod(way.toInt() - k, 4) == 0
-                drawLine(
-                    floorColor.copy(alpha = floorColor.alpha * p * if (first) 3f else if (way != null) 1.5f else 1f),
-                    Offset(0f, h * p * p), Offset(w, h * p * p), strokeWidth = stroke * if (first) 1.8f else 1f
-                )
-            }
-            // (it dips into the dark under the line of words at the foot: a gold line ran through them, round 17)
-            drawRect(Brush.verticalGradient(0.56f to Color.Transparent, 0.68f to Night.copy(alpha = 0.8f), 0.84f to Night.copy(alpha = 0.8f), 0.97f to Color.Transparent))
-        })
+        // the floor (from the horizon at 70 % of the height down): each note played sends a wave over it
+        DojoFloor(accent, Modifier.fillMaxWidth().fillMaxHeight(0.3f).align(Alignment.BottomCenter), { run.value }, walk, bars, heat)
     }
 }
 

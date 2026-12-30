@@ -372,11 +372,21 @@ private fun Spread(t: DojoSync, accent: Color, modifier: Modifier) {
             drawLine(accent.copy(alpha = 0.3f), Offset(x(0f), y), Offset(x(ms.toFloat()), y), 10.dp.toPx(), StrokeCap.Round)
             drawLine(accent, Offset(x(ms.toFloat()), 6.dp.toPx()), Offset(x(ms.toFloat()), size.height - 6.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
         }
-        t.errs.forEachIndexed { i, e ->
+        val spots = ArrayList<Pair<Float, Int>>()
+        t.errs.forEachIndexed { _, e ->
             if (e == null) return@forEachIndexed
-            val dy = (i % 3 - 1) * 8.dp.toPx()
-            drawCircle(accent.copy(alpha = 0.3f), 9.dp.toPx(), Offset(x(e), y + dy))
-            drawCircle(accent, 5.dp.toPx(), Offset(x(e), y + dy))
+            // (stacked where they would touch, as coins on the scale: the nearest free place out from
+            // the middle, by those before it)
+            val r = 4.6.dp.toPx()
+            var place = 0
+            for (k in 0..6) {
+                place = if (k % 2 == 0) k / 2 else -(k + 1) / 2
+                if (spots.none { (px, pp) -> pp == place && kotlin.math.abs(px - x(e)) < r * 2.4f }) break
+            }
+            spots += x(e) to place
+            val c = Offset(x(e), y + place * r * 2.3f)
+            drawCircle(accent.copy(alpha = 0.25f), r * 1.45f, c)
+            drawCircle(accent, r, c)
         }
         for ((m, l) in marks) if (kotlin.math.abs(m) < span) drawText(l, topLeft = Offset(x(m.toFloat()) - l.size.width / 2f, size.height + 6.dp.toPx()))
     }) {
