@@ -1497,6 +1497,20 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
 
             // The card of a console that was just switched on, kept on screen while it slides away
             if (quietAllowed) AmbientClock { hush }
+            // The evening look has come on (or the morning's): said once Home is awake, so a new
+            // Home after dark is no surprise (round 61)
+            if (com.lumera.app.os.NeonOs.active) OsDayNight.turned?.let { t ->
+                LaunchedEffect(t, HomeAmbient.on) {
+                    if (HomeAmbient.on) return@LaunchedEffect
+                    delay(1_200)
+                    OsDayNight.turned = null
+                    com.lumera.app.overlay.NeonOverlayService.versionBanner(
+                        if (t.evening) "Evening look" else "Day look",
+                        "${t.look} until ${if (t.evening) "the morning" else "the evening"}",
+                        if (t.evening) Glyph.Moon else Glyph.Sun
+                    )
+                }
+            }
             val wakeShown = remember { arrayOfNulls<Console>(1) }
             woke?.let { wakeShown[0] = it }
             AnimatedVisibility(
@@ -4380,11 +4394,13 @@ private fun BoxScope.AmbientClock(hush: () -> Float) {
     androidx.compose.runtime.CompositionLocalProvider(LocalCalmsMotes provides true) {
         QuietClockFace(QuietClock.shown, time, date, line) {
             // In after the rows have mostly gone, out at once on a key
+            // (and it steps back while the fish stand as the hour's own figure)
             val h = ((hush() - 0.35f) / 0.65f).coerceIn(0f, 1f)
-            alpha = h
+            alpha = h * (1f - 0.86f * HourShow.amount.floatValue)
             translationY = (1f - h) * 12.dp.toPx()
         }
     }
+    HourSchool(time) { ((hush() - 0.35f) / 0.65f).coerceIn(0f, 1f) }
 }
 
 /**

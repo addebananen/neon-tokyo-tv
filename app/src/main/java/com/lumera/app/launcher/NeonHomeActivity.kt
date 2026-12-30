@@ -475,6 +475,8 @@ class NeonHomeActivity : ComponentActivity() {
         if (tideTest(intent)) return
         // The CI asks Home to go quiet (no other change), with one of the clock's faces for a moment
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("clock")) QuietClock.trying = intent.getStringExtra("clock")?.takeIf { it != "chosen" }
+        // (and the fish to gather into the hour's figure, as at a full hour)
+        if (com.lumera.app.os.NeonOs.active && intent.hasExtra("hourshow")) { HourShow.ask = intent.getStringExtra("hourshow"); return }
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("ambient")) { HomeAmbient.soon(); return }
         // The CI plays the TV's wake intro over Home (no other change)
         if (com.lumera.app.os.NeonOs.active && intent.hasExtra("intro")) {

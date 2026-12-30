@@ -160,6 +160,7 @@ internal object OsDayNight {
         keepDay = p.getString("keepDay", null)
         turnAt = p.getString("turn", null)?.takeIf { k -> turns.any { it.key == k } } ?: "sunset"
         loaded = true
+        light(p.getBoolean("on", false))
     }
 
     /** The look for the day ([byDay]) or the night chosen, and put on now if it is that time. */
@@ -185,6 +186,7 @@ internal object OsDayNight {
         if (!on && !p.getBoolean("on", false)) return
         p.edit().putBoolean("on", on).noneWorn(p).apply { if (on && worn) putString(wornBy(HomeProfiles.get(context).active().id), phase()) }.apply()
         android.util.Log.i("OsDayNight", "day & night ${if (on) "on" else "off"}")
+        light(on)
         if (on) tick(context)
     }
 
@@ -199,7 +201,8 @@ internal object OsDayNight {
     fun nightNow(millis: Long = System.currentTimeMillis()): Boolean = runCatching {
         val tide = DeepBlueTide
         if (tide.test.isNotEmpty()) {
-            val t = tide.turn(millis)
+            // (the sun as the check has it, not the light a kept day shows in it)
+            val t = tide.turn(millis, look = tide.test)
             return@runCatching (if (t.f < 0.5) t.from else t.to) in NIGHT_BEATS
         }
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = millis }
@@ -235,6 +238,13 @@ internal object OsDayNight {
         follow(context)
     }
 
+    /** The sea's own light with the look: the day's, for as long as the day look is kept after dark. */
+    private fun light(on: Boolean) { DeepBlueTide.dayKept = on && com.lumera.app.os.NeonOs.active && keptDay() && nightNow() }
+
+    /** The look just turned to with the evening or the morning, said on Home once it is awake: "Evening look", "Still Water". */
+    class Turned(val evening: Boolean, val look: String)
+    var turned by mutableStateOf<Turned?>(null)
+
     private fun phase() = if (nightNow() && !keptDay()) "night" else "day"
 
     /**
@@ -265,6 +275,7 @@ internal object OsDayNight {
         keepDay = if (keep) evening(now, ahead = !nightNow(now)) else null
         prefs(context).edit().putString("keepDay", keepDay).apply()
         android.util.Log.i("OsDayNight", if (keep) "day look kept tonight ($keepDay)" else "tonight by the sun again")
+        light(on(context))
         follow(context)
     }
 
@@ -292,6 +303,7 @@ internal object OsDayNight {
         val app = context.applicationContext
         DeepBlueTide.load(app)
         tick(app)
+        light(true)
         val now = phase()
         val p = prefs(app)
         val profiles = HomeProfiles.get(app)
@@ -299,8 +311,11 @@ internal object OsDayNight {
         if (p.getString(wornBy(profile.id), null) == now) return
         if (quietOnly && !HomeAmbient.on) return
         val pick = lookPicks().firstOrNull { it.key == if (now == "night") night else day } ?: return
+        val first = p.getString(wornBy(profile.id), null) == null
         putOn(app, profiles, profile, pick, scheduled = true)
         p.edit().putString(wornBy(profile.id), now).apply()
+        // (only where the sun turned it: not as it is switched on or its looks are chosen)
+        if (!first) turned = Turned(now == "night", pick.label)
         android.util.Log.i("OsDayNight", "put on the $now look (${pick.key})")
     }
 
@@ -866,6 +881,16 @@ private fun inUseOf(profile: HomeProfile): OsTheme =
     OsThemes.firstOrNull { it.style == profile.style && (it.light == null || it.light == DeepBlueTide.hold) }
         ?: OsThemes.first { it.style == profile.style || it.style == HomeStyle.DeepBlue }
 
+/** The wallpaper [profile] wears, by its card's key, and that card's small picture ([context] null: only if it is read already). */
+internal fun roomWallpaper(profile: HomeProfile): String = inUseOf(profile).key
+internal fun roomPicture(context: Context?, key: String): ImageBitmap? {
+    ThemeThumbs.cached(key)?.let { return it }
+    val theme = OsThemes.firstOrNull { it.key == key } ?: return null
+    if (context == null || theme.style == HomeStyle.Neon) return null
+    val look = if (theme.style != HomeStyle.DeepBlue) null else if (theme.light.isNullOrEmpty()) DeepBlueTide.turn().from else theme.light
+    return ThemeThumbs.load(context, key, theme.style, look)
+}
+
 /** Nothing tried stays on Home: its own look again, in its own voice. */
 private fun clearTried() {
     OsThemePreview.style = null
@@ -1167,7 +1192,10 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                             SheetTab(
                                 t.title,
                                 open = t == tab,
+                                // (no tab takes the focus while the picker is still on its way to the
+                                // card in use: round 61 saw Look lit white beside the open Wake)
                                 modifier = Modifier
+                                    .focusProperties { canFocus = settled }
                                     .focusRequester(tabFocus[i])
                                     .onPreviewKeyEvent { e ->
                                         if (e.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN && e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
@@ -1178,7 +1206,9 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                             )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    // (room enough that the tabs stand clear over the girl's head in Deep Blue, not
+                    // across it: round 61)
+                    Spacer(Modifier.height(24.dp))
                     BasicText(
                         focused.name.typeset(),
                         style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 30.sp, color = Color.White),
@@ -1370,7 +1400,7 @@ private fun CardPicture(pick: ThemePick, inUse: OsTheme, k: Float) {
         pick.film != null -> FilmLookSample(com.lumera.app.ui.theme.DefaultThemes.getById(pick.film))
         pick.icons != null -> {
             ThemePicture(inUse)
-            IconSample(pick.icons, pick.tint ?: IconTint.Own)
+            IconSample(pick.icons, pick.tint ?: IconTint.Own, painted = true)
         }
         else -> {}
     }
@@ -2011,7 +2041,7 @@ private fun TideSample(progress: () -> Float) {
 
 /** Three apps (YouTube, Spotify, Neon Tokyo) on little panes of glass, their icons as the card would show them. */
 @Composable
-private fun IconSample(pack: IconPack, tint: IconTint) {
+private fun IconSample(pack: IconPack, tint: IconTint, painted: Boolean = false) {
     Row(
         Modifier.fillMaxSize().background(Color(0x59020814)).padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -2027,7 +2057,7 @@ private fun IconSample(pack: IconPack, tint: IconTint) {
                     .border(1.dp, Color.White.copy(alpha = 0.32f), pane),
                 contentAlignment = Alignment.Center
             ) {
-                AppIconSample(app, pack, tint, Modifier.size(if (pack == IconPack.Neon) 24.dp else 28.dp))
+                AppIconSample(app, pack, tint, Modifier.size(if (pack == IconPack.Neon) 24.dp else if (painted) 31.dp else 28.dp), painted = painted)
             }
         }
     }

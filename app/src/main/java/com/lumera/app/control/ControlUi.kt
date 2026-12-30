@@ -827,11 +827,10 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             // (the arrow's room kept, so every value ends on one right edge, as Settings': round 45)
             if (row.opens) { Spacer(Modifier.width(6.dp)); Chevron(ink) } else Spacer(Modifier.width(24.dp))
         } else if (row.toggle != null && Os) {
-            // tvOS writes a setting's state as a word on the right
-            // (a clear gap after the words, so a long line about the setting wraps before it:
-            // round 58 found "On" all but touching "…50 Hz")
-            BasicText(if (row.toggle) "On" else "Off", modifier = Modifier.padding(start = 18.dp), style = TextStyle(fontFamily = Body, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.6f), lit)))
-            Spacer(Modifier.width(24.dp))
+            // (the OS's one switch, as in Settings: round 61 found the word here, chips in the
+            // Motion panel and a real switch in the bass panel)
+            com.lumera.app.os.OsSwitch(row.toggle, { lit }, Modifier.padding(start = 18.dp))
+            Spacer(Modifier.width(4.dp))
         } else if (row.toggle != null) Switch(row.toggle, lit)
         else if (row.key == "eq-open" || row.opens || (Os && row.kind == CcRow.Kind.Settings)) Chevron(ink)
         else if (row.kind != CcRow.Kind.Settings && row.kind != CcRow.Kind.Note) Tick(row.checked, ink, lit)
