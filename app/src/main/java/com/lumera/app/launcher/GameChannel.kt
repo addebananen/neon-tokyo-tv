@@ -74,6 +74,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -256,12 +258,15 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             RetroLibrary.continueGame(context, c) { HomeApps.open(context, c.pkg) }
         } else playGame(context, game)
         scope.launch { player.quiet(420) }
-        scope.launch { lift.animateTo(1f, tween(if (still) 200 else 680, easing = FastOutLinearInEasing)) }
+        scope.launch {
+            HomeGamesHook.channelLift?.let { h -> lift.snapTo(h); delay(1500); Log.i(TAG, "lifted"); delay(12_000); HomeGamesHook.channelLift = null }
+            lift.animateTo(1f, tween(if (still) 200 else 680, easing = FastOutLinearInEasing))
+        }
     }
 
     LaunchedEffect(starting) {
         if (!starting) return@LaunchedEffect
-        if (OsGames.demo) { delay(1600); onStarted(); return@LaunchedEffect }
+        if (OsGames.demo) { delay(if (HomeGamesHook.channelLift != null) 15_000 else 1600); onStarted(); return@LaunchedEffect }
         delay(900)
         slow = true
         // (a PC may have to wake first, but Moonlight's own screen is up long before that)
@@ -528,17 +533,17 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, clock: ()
             val field = remember(source) { source?.let { s -> runCatching { coloursOf(s, 1f) }.getOrNull() } }
             if (field != null) Image(
                 field, null, contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High,
-                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f; alpha = 0.5f + 0.28f * beat() }
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.2f; scaleY = 1.2f; alpha = 0.74f + 0.26f * beat() }
             )
             Box(Modifier.fillMaxSize().drawBehind {
                 drawRect(
                     Brush.radialGradient(
-                        0f to color.copy(alpha = 0.2f + 0.16f * beat()), 0.6f to color.copy(alpha = 0.06f), 1f to Color.Transparent,
+                        0f to color.copy(alpha = 0.34f + 0.2f * beat()), 0.6f to color.copy(alpha = 0.12f), 1f to Color.Transparent,
                         center = Offset(size.width * 0.72f, size.height * 0.44f), radius = size.width * 0.5f
                     )
                 )
-                drawRect(Brush.horizontalGradient(0f to Night.copy(alpha = 0.9f), 0.4f to Night.copy(alpha = 0.62f), 0.75f to Night.copy(alpha = 0.3f), 1f to Night.copy(alpha = 0.55f)))
-                drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.5f), 0.3f to Color.Transparent, 0.62f to Color.Transparent, 1f to Night))
+                drawRect(Brush.horizontalGradient(0f to Night.copy(alpha = 0.86f), 0.4f to Night.copy(alpha = 0.5f), 0.75f to Night.copy(alpha = 0.12f), 1f to Night.copy(alpha = 0.3f)))
+                drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.42f), 0.3f to Color.Transparent, 0.62f to Color.Transparent, 1f to Night))
             })
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
@@ -558,17 +563,9 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, clock: ()
                 val angle = { -26f + 118f * spin.value + (if (still) 0f else 4f * sin(clock() / 2.6f)) }
                 val place = Modifier.align(Alignment.TopStart).offset(x = if (scene != null) 404.dp else 500.dp, y = if (scene != null) 176.dp else 84.dp)
                     .size(width = if (scene != null) 230.dp else 360.dp, height = if (scene != null) 214.dp else 300.dp)
-                if (cover != null) GameBox(cover, color, angle, beat, place)
-                else Box(place, contentAlignment = Alignment.Center) {
-                    // (no box known anywhere: its console's plain cover, turning the same)
-                    CoverFace(
-                        color = g.color, art = null,
-                        tag = g.classic?.let { cartridgeTag(it.console) } ?: if (g.pc != null) "PC" else "GAME",
-                        glyph = g.classic?.let { consoleGlyph(it.console) } ?: Glyph.Gamepad,
-                        title = "", lit = 0f,
-                        modifier = Modifier.fillMaxHeight().aspectRatio(CoverShape).graphicsLayer { rotationY = -angle(); cameraDistance = 14f }
-                    )
-                }
+                // (no box known anywhere: one of the OS's own, in its console's colour)
+                val context = LocalContext.current
+                GameBox(cover ?: remember(g.key) { ownBox(context, g) }, color, angle, beat, place)
             }
         }
         // Its name, lit like a sign; where it plays over it, what is known of it under it
@@ -579,9 +576,9 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, clock: ()
             ignite.animateTo(1f, keyframes { durationMillis = 640; 0.8f at 60; 0.15f at 130; 0.9f at 220; 0.4f at 290; 1f at 430 })
         }
         val context = LocalContext.current
-        val facts = remember(g.key) { factsOf(context, g) }
+        val facts = remember(g.key) { factsOf(context, g, saves = false) }
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot + 74.dp).width(if (hero != null) 420.dp else 352.dp)
+            Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = ButtonsFoot + 74.dp).width(if (hero != null) 420.dp else 338.dp)
         ) {
             WhereLine(g)
             Spacer(Modifier.height(8.dp))
@@ -628,7 +625,8 @@ private fun handheld(g: AnyGame) = g.classic?.let { consoleGlyph(it.console) == 
 @Composable
 private fun WhereLine(g: AnyGame) {
     val context = LocalContext.current
-    val words = if (g.pc == null) g.group.uppercase() else {
+    // (its console by name also when it was opened from Continue playing)
+    val words = if (g.pc == null) (g.classic?.console?.name ?: "On the box").uppercase() else {
         val finder = remember { PcFinder(context.applicationContext) }
         DisposableEffect(finder) { finder.start(); onDispose { finder.stop() } }
         val pc = finder.found.firstOrNull { it.name.equals(g.pc.pcName, ignoreCase = true) }
@@ -647,6 +645,68 @@ private fun WhereLine(g: AnyGame) {
         ),
         maxLines = 1, overflow = TextOverflow.Ellipsis
     )
+}
+
+/**
+ * A box for a game that has none: its console's colour, the console's mark drawn as a neon line,
+ * its name set as on a real one, so it stands and turns on the floor like the others.
+ */
+private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
+    val w = 520
+    val h = 720
+    val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(b)
+    val color = glowOf(g.color, PcBlue)
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
+    p.shader = android.graphics.LinearGradient(
+        0f, 0f, w * 0.4f, h.toFloat(),
+        intArrayOf(lerp(color, Night, 0.34f).toArgb(), lerp(color, Night, 0.7f).toArgb(), lerp(color, Night, 0.88f).toArgb()), floatArrayOf(0f, 0.55f, 1f),
+        android.graphics.Shader.TileMode.CLAMP
+    )
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+    // (the light its mark throws on it)
+    p.shader = android.graphics.RadialGradient(w / 2f, 292f, 300f, lerp(color, Color.White, 0.2f).copy(alpha = 0.6f).toArgb(), color.copy(alpha = 0f).toArgb(), android.graphics.Shader.TileMode.CLAMP)
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+    p.shader = null
+    val medium = androidx.core.content.res.ResourcesCompat.getFont(context, com.lumera.app.R.font.outfit_medium)
+    // The console's name across the top, as every maker had its own strip there
+    p.color = Night.copy(alpha = 0.72f).toArgb()
+    c.drawRect(0f, 0f, w.toFloat(), 84f, p)
+    p.color = lerp(color, Color.White, 0.3f).toArgb()
+    c.drawRect(0f, 84f, w.toFloat(), 89f, p)
+    val text = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; this.color = android.graphics.Color.WHITE }
+    text.textSize = 31f
+    text.letterSpacing = 0.08f
+    val tag = (g.classic?.console?.name ?: if (g.pc != null) "PC" else "Game").uppercase()
+    while (text.measureText(tag) > w - 72f && text.textSize > 16f) text.textSize -= 1f
+    c.drawText(tag, 36f, 42f - (text.ascent() + text.descent()) / 2f, text)
+    // Its mark, a tube of light
+    val mark = (g.classic?.let { consoleGlyph(it.console) } ?: Glyph.Gamepad).path.asAndroidPath()
+    val s = 2.5f
+    val kept = c.save()
+    c.translate(w / 2f - 50f * s, 292f - 50f * s)
+    c.scale(s, s)
+    p.style = android.graphics.Paint.Style.STROKE
+    p.strokeCap = android.graphics.Paint.Cap.ROUND
+    p.strokeJoin = android.graphics.Paint.Join.ROUND
+    for ((wide, of) in listOf(15f to color.copy(alpha = 0.16f), 9f to color.copy(alpha = 0.32f), 3.4f to lerp(color, Color.White, 0.82f))) {
+        p.strokeWidth = wide; p.color = of.toArgb(); c.drawPath(mark, p)
+    }
+    c.restoreToCount(kept)
+    p.style = android.graphics.Paint.Style.FILL
+    // Its name at the foot, as large as fits in three lines
+    text.letterSpacing = 0f
+    text.textSize = 66f
+    fun set() = android.text.StaticLayout.Builder.obtain(g.title, 0, g.title.length, text, w - 72).setLineSpacing(0f, 0.98f)
+        .setMaxLines(3).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+    val longest = g.title.split(' ').maxByOrNull { it.length }.orEmpty()
+    var name = set()
+    while (text.textSize > 34f && (text.measureText(longest) > w - 72f || name.height > 200)) { text.textSize -= 3f; name = set() }
+    c.save()
+    c.translate(36f, h - 40f - name.height)
+    name.draw(c)
+    c.restore()
+    return b.asImageBitmap()
 }
 
 /** The game's own moment on a screen of its own: its pixels sharp, faint lines across them as its TV had, a tube of its colour round it. */
@@ -948,15 +1008,15 @@ private fun Peek(g: AnyGame, left: Boolean, modifier: Modifier) {
 @Composable
 private fun NowPlaying(g: AnyGame, player: GameThemePlayer, color: Color, beat: () -> Float, clock: () -> Float, modifier: Modifier) {
     val now = player.now
-    val theme = player.theme
     val words = when (now) {
-        GameThemePlayer.Now.Playing -> theme?.let { GameThemeMatch.shown(it.title, g.title) }
-        GameThemePlayer.Now.Looking -> if (theme != null) GameThemeMatch.shown(theme.title, g.title) else "Finding its theme"
+        GameThemePlayer.Now.Playing -> player.name
+        GameThemePlayer.Now.Looking -> player.name ?: "Finding its theme"
         GameThemePlayer.Now.Yours -> "Your own music plays on"
         GameThemePlayer.Now.None -> "No theme found for it"
         else -> null
     } ?: return
-    val by = theme?.by?.takeIf { it.isNotBlank() && (now == GameThemePlayer.Now.Playing || now == GameThemePlayer.Now.Looking) }?.removeSuffix(" - Topic")
+    // (whose it is only where that is one who made it: a rip's uploader is no composer)
+    val by = player.maker?.takeIf { now == GameThemePlayer.Now.Playing || now == GameThemePlayer.Now.Looking }
     Row(modifier.height(22.dp).widthIn(max = 420.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(width = 17.dp, height = 14.dp)) {
             val b = beat()
@@ -1029,7 +1089,7 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, onDon
         GameThemes.choose(context, g.title, console, t)
         if (!GameThemes.on(context)) GameThemes.turn(context, true)
         tick++
-        scope.launch { if (player.now == GameThemePlayer.Now.Playing) player.quiet(160); if (t != null) player.play(t) else player.quiet(0, GameThemePlayer.Now.Off) }
+        scope.launch { if (player.now == GameThemePlayer.Now.Playing) player.quiet(160); if (t != null) player.play(t, g.title) else player.quiet(0, GameThemePlayer.Now.Off) }
     }
     Box(Modifier.fillMaxSize().drawBehind {
         drawRect(Night.copy(alpha = 0.5f * rise))

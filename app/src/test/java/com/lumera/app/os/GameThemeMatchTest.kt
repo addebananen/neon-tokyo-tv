@@ -79,4 +79,19 @@ class GameThemeMatchTest {
         assertEquals("Main theme", said("Halo", "Halo"))
         assertEquals("Main Theme", said("Baldur's Gate 3 | Main Theme | Official Soundtrack", "Baldur's Gate 3"))
     }
+
+    /** What YouTube really answered on the CI's first look (30 December), and who must not win. */
+    @Test
+    fun otherPeoplesRecordsLose() {
+        fun song(id: String, t: String, by: String, line: String = "") = Hit(id, t, by, line, 150_000L, true)
+        fun video(id: String, t: String, by: String) = Hit(id, t, by, "", 150_000L, false)
+        assertEquals("Super Mario World - Overworld Theme", picked("Super Mario World", "SNES",
+            song("a", "Overworld (from Super Mario World)", "Lullaby Legends"), song("b", "Super Mario World Overworld", "Kiseki"),
+            song("c", "Super Mario World Overworld (From \"Super Mario World\")", "Ludopatas"), video("d", "Super Mario World - Overworld Theme", "SNESMusic")))
+        assertEquals("The Rebel Path (Cyberpunk 2077 OST)", picked("Cyberpunk 2077", null,
+            song("a", "The Rebel Path (Cyberpunk 2077 Soundtrack)", "Peaches Lamb"), song("b", "The Rebel Path (Cyberpunk 2077 OST)", "P.T. Adamczyk")))
+        assertEquals(null, picked("Halo: Combat Evolved", null, song("a", "Halo Theme (From \"Halo: Combat Evolved\")", "Shane Steward")))
+        assertEquals(null, picked("The Legend of Zelda: Ocarina of Time", "N64", video("a", "Title Theme - The Legend of Zelda: Ocarina of Time", "SiIvaGunner")))
+        assertEquals("Minecraft", picked("Minecraft", null, video("x", "Minecraft gameplay part 1", "Someone"), song("a", "Minecraft", "C418", "C418 \u2022 Minecraft - Volume Alpha")))
+    }
 }

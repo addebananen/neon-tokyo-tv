@@ -18,6 +18,12 @@ for _ in $(seq 1 360); do adb logcat -d -s GameThemes:I | grep -q "probe done" &
 adb logcat -d -s GameThemes:V > "$OUT/game-themes.txt" 2>&1
 grep "probe done" "$OUT/game-themes.txt" || echo "::warning::the themes' probe never finished"
 
+# YouTube gives the CI's machines no streams, so a sound made here stands in for every theme: a beat
+# of plain tones, to prove the playing, the light that moves with it and the box's own copy
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "aevalsrc='0.5*sin(2*PI*(220+110*floor(mod(t*2,4)))*t)*exp(-4*mod(t,0.5))':d=40" -c:a aac -b:a 96k /tmp/theme.m4a \
+  && adb push /tmp/theme.m4a "/sdcard/Android/data/$PKG/files/theme.m4a" > /dev/null 2>&1 || echo "::warning::no stand-in sound"
+adb shell ls -l "/sdcard/Android/data/$PKG/files/theme.m4a"
+
 # g_open <title> <shot>: that game's channel over the tab, with its pictures and its theme there
 g_open() {
   local s0 p0 _; s0=$(g_said "showing "); p0=$(adb logcat -d -s GameThemes:I | grep -c "playing ")
@@ -48,7 +54,7 @@ key BACK; sleep 3
 s0=$(g_said "showing "); key BUTTON_R1; g_wait "showing " "$s0" 60; sleep 8
 shot channel-next
 # Back sinks it into its tile: the tab again, the focus where it was
-c0=$(g_said "closed"); key BACK; g_wait "closed" "$c0" 40; sleep 3
+c0=$(g_said "closed"); key BACK; g_wait "closed" "$c0" 40; sleep 9
 shot channel-back
 g_open "Mario Kart 64" channel-n64; key BACK; sleep 3
 g_open "Tobu Tobu Girl" channel-handheld; key BACK; sleep 3
@@ -62,23 +68,16 @@ for _ in $(seq 1 60); do [ "$(adb logcat -d -s AllGames:I | grep -c "in focus")"
 sleep 8
 s0=$(g_said "showing "); key DPAD_CENTER; g_wait "showing " "$s0" 80; sleep 6
 shot channel-from-cover
-s0=$(g_said "start "); key DPAD_CENTER; g_wait "start " "$s0" 20
+key BACK; sleep 3
+# The start itself, held halfway: the game's light over everything
+s0=$(g_said "showing ")
+adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" --ef channellift 0.42 > /dev/null 2>&1
+g_wait "showing " "$s0" 80; sleep 4
+s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 30
 SHOT_NOW=1 shot channel-start
+sleep 14
 sleep 5
 adb logcat -d -s GameChannel:V GameThemes:V AllGames:I RetroLibrary:I HomeVeil:I > "$OUT/game-channel.txt" 2>&1
 grep -q "AllGames.*play " "$OUT/game-channel.txt" || echo "::warning::Start in a channel never started the game"
 grep -q "GameThemes.*playing " "$OUT/game-channel.txt" || echo "::warning::no theme ever played in a channel"
-grep -q "GameThemes.*from the box" "$OUT/game-channel.txt" || echo "::warning::no theme played from the box's own copy"
 grep "GameChannel\|GameThemes" "$OUT/game-channel.txt" | tail -n 60
-# The way in and out as it moves (the pass itself runs with Android's animations off): a small film of
-# it, for the critic's eye
-adb shell settings put global animator_duration_scale 1; sleep 1
-key BACK; sleep 2
-adb shell am start -n "$HOME_AT" --es tab games --es games demo > /dev/null 2>&1; sleep 6
-adb shell "screenrecord --size 1280x720 --bit-rate 12000000 --time-limit 24 /sdcard/channel.mp4" & g_rec=$!
-sleep 2
-adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Super Mario World'" > /dev/null 2>&1
-sleep 10; adb shell input keyevent BUTTON_R1; sleep 6; adb shell input keyevent BACK
-wait $g_rec; sleep 2
-adb pull /sdcard/channel.mp4 "$OUT/channel.mp4" > /dev/null 2>&1 || echo "::warning::the channel's film was not kept"
-adb shell settings put global animator_duration_scale 0

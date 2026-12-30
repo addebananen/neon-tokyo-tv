@@ -1032,14 +1032,14 @@ internal fun playedWords(at: Long, now: Long = System.currentTimeMillis()): Stri
 }
 
 /** What is known of [g], on one line: when it was played, its picture, that it goes on where it was left. */
-internal fun factsOf(context: android.content.Context, g: AnyGame): String = when {
+internal fun factsOf(context: android.content.Context, g: AnyGame, saves: Boolean = true): String = when {
     g.pc != null -> listOfNotNull(playedWords(PcLibrary.playedAt(context, g.pc)) ?: "Not played from here yet", "In HDR".takeIf { g.pc.hdr })
     g.classic != null -> listOfNotNull(
         // (its own time this week, kept per game, else when it was last played)
         (if (OsGames.demo) null else OsGames.playLine(context, OsGames.classicKey(g.classic.path)))
             ?: playedWords(if (RetroLibrary.lastGame(context)?.path == g.classic.path) RetroLibrary.lastAt(context) else 0L),
         // (RetroArch's moment kept as it is left; Dolphin keeps only the game's own saves)
-        "Picks up where you left it".takeIf { RetroLibrary.ownEngine(g.classic.console.short) == null }
+        "Picks up where you left it".takeIf { saves && RetroLibrary.ownEngine(g.classic.console.short) == null }
     )
     g.app != null -> listOfNotNull(OsGames.playLine(context, g.app.packageName))
     else -> emptyList()

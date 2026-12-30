@@ -71,7 +71,11 @@ internal object GameThemes {
     class Theme(val id: String, val title: String, val by: String, val ms: Long)
 
     /** What is known of a game's theme: the one that plays ([now], null: none), and what else was found. */
-    class Found(val now: Theme?, val others: List<Theme>, /** the owner chose it (or chose silence) */ val chosen: Boolean, val at: Long)
+    class Found(
+        val now: Theme?, val others: List<Theme>, /** the owner chose it (or chose silence) */ val chosen: Boolean, val at: Long,
+        /** How many of [others], from the first, are surely the theme too: played should the first not. */
+        val sure: Int = 0
+    )
 
     /** Where a theme's sound is read: a file on the box, or YouTube's address and who it was made for. */
     class Sound(val uri: Uri, val agent: String?)
@@ -97,13 +101,13 @@ internal object GameThemes {
     fun known(context: Context, title: String, console: String?): Found? = runCatching {
         val o = JSONObject(prefs(context).getString(keyOf(title, console), null) ?: return null)
         val others = o.optJSONArray("o") ?: JSONArray()
-        val f = Found(o.optJSONObject("n")?.theme(), (0 until others.length()).map { others.getJSONObject(it).theme() }, o.optBoolean("c"), o.optLong("at"))
+        val f = Found(o.optJSONObject("n")?.theme(), (0 until others.length()).map { others.getJSONObject(it).theme() }, o.optBoolean("c"), o.optLong("at"), o.optInt("s"))
         val age = System.currentTimeMillis() - f.at
         f.takeIf { it.chosen || age in 0..(if (it.now == null) NONE_MS else FOUND_MS) }
     }.getOrNull()
 
     private fun keep(context: Context, title: String, console: String?, f: Found) {
-        val o = JSONObject().put("c", f.chosen).put("at", f.at).put("o", JSONArray().apply { f.others.forEach { put(it.json()) } })
+        val o = JSONObject().put("c", f.chosen).put("at", f.at).put("s", f.sure).put("o", JSONArray().apply { f.others.forEach { put(it.json()) } })
         f.now?.let { o.put("n", it.json()) }
         prefs(context).edit().putString(keyOf(title, console), o.toString()).apply()
     }
@@ -111,7 +115,7 @@ internal object GameThemes {
     /** The owner's own choice for a game: one of what was found, or none. */
     fun choose(context: Context, title: String, console: String?, theme: Theme?): Found {
         val was = known(context, title, console)
-        val f = Found(theme, was?.others.orEmpty().ifEmpty { listOfNotNull(theme) }, chosen = true, at = System.currentTimeMillis())
+        val f = Found(theme, was?.others.orEmpty().ifEmpty { listOfNotNull(theme) }, chosen = true, at = System.currentTimeMillis(), sure = was?.sure ?: 0)
         keep(context, title, console, f)
         Log.i(TAG, "\"$title\": the owner chose ${theme?.title ?: "none"}")
         return f
@@ -125,8 +129,18 @@ internal object GameThemes {
         known(context, title, console)?.let { return it }
         val app = context.applicationContext
         val key = keyOf(title, console)
-        val job = asking.getOrPut(key) { scope.async { runCatching { ask(app, title, console) }.onFailure { Log.w(TAG, "\"$title\": ${it.message}") }.getOrNull() } }
+        val job = once(asking, key) { runCatching { ask(app, title, console) }.onFailure { Log.w(TAG, "\"$title\": ${it.message}") }.getOrNull() }
         return try { job.await() } finally { if (job.isCompleted) asking.remove(key, job) }
+    }
+
+    /** One job a [key] at a time, however many ask for it at once (the tab's card and its channel). */
+    private fun <T> once(jobs: ConcurrentHashMap<String, Deferred<T>>, key: String, work: suspend CoroutineScope.() -> T): Deferred<T> {
+        jobs[key]?.let { return it }
+        val mine = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY, block = work)
+        val first = jobs.putIfAbsent(key, mine)
+        if (first != null) { mine.cancel(); return first }
+        mine.start()
+        return mine
     }
 
     private suspend fun ask(context: Context, title: String, console: String?): Found? {
@@ -147,12 +161,14 @@ internal object GameThemes {
             }
             best = GameThemeMatch.pick(title, console, hits)
             // (a theme by its own name, or plainly the main theme: no need to ask further)
-            if (best != null && best!!.score >= GameThemeMatch.SURE + 1f) break
+            if (best != null && best!!.score >= GameThemeMatch.SURE + 1.6f) break
         }
         if (!answered) { Log.w(TAG, "\"$title\": no answer from YouTube"); return null }
         val all = GameThemeMatch.ranked(title, console, hits)
         fun theme(p: GameThemeMatch.Picked) = Theme(p.hit.id, p.hit.title, p.hit.by, p.hit.ms)
-        val f = Found(best?.let(::theme), all.take(6).map(::theme), chosen = false, at = System.currentTimeMillis())
+        val f = Found(best?.let(::theme), all.take(6).map(::theme), chosen = false, at = System.currentTimeMillis(), sure = all.take(6).count { it.score >= GameThemeMatch.SURE })
+        // (the CI reads what else there was, to judge the choice)
+        if (com.lumera.app.os.OsGames.demo) all.take(6).forEach { p -> Log.i(TAG, "    ${"%.1f".format(java.util.Locale.US, p.score)} ${if (p.hit.song) "song" else "video"} ${p.hit.title} / ${p.hit.by} / ${p.hit.line.take(60)}") }
         keep(context, title, console, f)
         Log.i(TAG, "\"$title\" (${console ?: "PC"}): ${best?.let { "%.1f ".format(java.util.Locale.US, it.score) + it.hit.title + " / " + it.hit.by + " " + it.hit.ms / 1000 + " s" } ?: "none sure of ${hits.size}, nearest ${all.firstOrNull()?.let { "%.1f ".format(java.util.Locale.US, it.score) + it.hit.title } ?: "-"}"} in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
         return f
@@ -172,7 +188,10 @@ internal object GameThemes {
         val f = file(context, theme.id)
         if (f.exists()) { f.setLastModified(System.currentTimeMillis()); return@withContext Sound(Uri.fromFile(f), null) }
         YtEngine.init(context, warm = false)
-        val formats = withTimeoutOrNull(15_000L) { YtEngine.formats(theme.id) } ?: return@withContext null
+        // (the CI: YouTube gives its machines no streams, so a sound of its own stands in there)
+        if (com.lumera.app.os.OsGames.demo) File(context.getExternalFilesDir(null), "theme.m4a").takeIf { it.canRead() }?.let { return@withContext Sound(Uri.fromFile(it), null) }
+        val formats = withTimeoutOrNull(15_000L) { runCatching { YtEngine.formats(theme.id) }.onFailure { if (it is CancellationException) throw it; Log.w(TAG, "${theme.id}: ${it.javaClass.simpleName} ${it.message?.take(120)}") }.getOrNull() }
+            ?: return@withContext null
         // (AAC first: every box decodes it in a moment, and a file of it is read from anywhere)
         val s = YtAhead.soundOf(formats, "140") ?: return@withContext null
         val agent = formats.clientInfo?.userAgent?.takeIf { it.isNotBlank() } ?: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
@@ -181,9 +200,9 @@ internal object GameThemes {
     }
 
     /** Reads a theme's sound whole to the box, behind. */
-    private fun read(context: Context, id: String, s: YtAhead.Sound, agent: String): Deferred<Boolean> = reading.getOrPut(id) {
+    private fun read(context: Context, id: String, s: YtAhead.Sound, agent: String): Deferred<Boolean> {
         val app = context.applicationContext
-        scope.async {
+        return once(reading, id) {
             val to = file(app, id)
             val part = File(to.path + ".part")
             val ok = runCatching {
@@ -208,8 +227,9 @@ internal object GameThemes {
                 check(part.renameTo(to)) { "not renamed" }
             }.onFailure { part.delete(); if (it is CancellationException) throw it; Log.i(TAG, "$id not kept: ${it.message}") }.isSuccess
             if (ok) { Log.i(TAG, "$id kept, ${to.length() / 1024} kB"); tidy(app) }
+            reading.remove(id)
             ok
-        }.also { job -> job.invokeOnCompletion { reading.remove(id) } }
+        }
     }
 
     private fun tidy(context: Context) {
@@ -257,6 +277,11 @@ internal class GameThemePlayer(private val context: Context) {
         private set
     var theme by mutableStateOf<GameThemes.Theme?>(null)
         private set
+    /** What is heard, by its own name ("Overworld"), and who made it where that is known. */
+    var name by mutableStateOf<String?>(null)
+        private set
+    var maker by mutableStateOf<String?>(null)
+        private set
     private var player: ExoPlayer? = null
     private var loops = 0
     private val ear = Ear()
@@ -272,22 +297,28 @@ internal class GameThemePlayer(private val context: Context) {
     suspend fun open(title: String, console: String?, yours: Boolean = false) {
         player?.stop()
         theme = null
+        name = null
+        maker = null
         if (!GameThemes.on(context)) { now = Now.Off; return }
         if (yours) { now = Now.Yours; Log.i("GameThemes", "the owner's own music plays on"); return }
         now = Now.Looking
         val found = GameThemes.find(context, title, console)
         val t = found?.now
         if (t == null) { now = if (found == null) Now.Failed else Now.None; return }
-        play(t)
+        // (one that YouTube no longer plays: the next that is surely the theme)
+        val next = if (found.chosen) emptyList() else found.others.take(found.sure).filter { it.id != t.id }.take(2)
+        for (x in listOf(t) + next) if (play(x, title)) return
     }
 
-    /** Plays [t] from its start. */
-    suspend fun play(t: GameThemes.Theme) {
+    /** Plays [t], a theme of the game [title], from its start; false: it wouldn't. */
+    suspend fun play(t: GameThemes.Theme, title: String): Boolean {
         theme = t
+        name = GameThemeMatch.shown(t.title, title)
+        maker = t.by.removeSuffix(" - Topic").takeIf { GameThemeMatch.maker(it) }
         now = Now.Looking
         val t0 = android.os.SystemClock.elapsedRealtime()
         val s = runCatching { GameThemes.sound(context, t) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
-        if (s == null) { now = Now.Failed; return }
+        if (s == null) { now = Now.Failed; return false }
         val p = player ?: make().also { player = it }
         p.volume = 0f
         loops = 0
@@ -297,10 +328,11 @@ internal class GameThemePlayer(private val context: Context) {
         p.prepare()
         p.playWhenReady = true
         val heard = withTimeoutOrNull(12_000L) { while (!p.isPlaying && p.playerError == null) delay(16); p.playerError == null } ?: false
-        if (!heard) { now = Now.Failed; Log.w("GameThemes", "${t.id} didn't play: ${p.playerError?.errorCodeName ?: "no sound in time"}"); p.stop(); return }
+        if (!heard) { now = Now.Failed; Log.w("GameThemes", "${t.id} didn't play: ${p.playerError?.errorCodeName ?: "no sound in time"}"); p.stop(); return false }
         now = Now.Playing
         Log.i("GameThemes", "playing ${t.title} (${if (s.agent == null) "from the box" else "from YouTube"}) after ${android.os.SystemClock.elapsedRealtime() - t0} ms")
         fade(LOUD, 900)
+        return true
     }
 
     suspend fun fade(to: Float, ms: Int) {

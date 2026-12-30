@@ -509,6 +509,7 @@ class NeonHomeActivity : ComponentActivity() {
             HomeGamesHook.allGames = intent.getStringExtra("allgames")
             HomeGamesHook.gameDrop = intent.hasExtra("gamedrop")
             HomeGamesHook.channelAt = intent.getFloatExtra("channelat", -1f).takeIf { it > 0f }
+            HomeGamesHook.channelLift = intent.getFloatExtra("channellift", -1f).takeIf { it > 0f }
             HomeGamesHook.channel = intent.getStringExtra("channel")
             // (which theme is found for each of these games, said in the log)
             intent.getStringExtra("themes")?.let { GameThemes.probe(this, it) }

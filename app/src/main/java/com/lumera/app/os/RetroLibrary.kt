@@ -1194,7 +1194,27 @@ object RetroLibrary {
         absent.drop(online.size).forEach { missing -= it.path }
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var named = false
+        // First every game kept under the very name it has, four at a time: most are, and one box
+        // is a moment's download. Only then the ones to be looked up in libretro's list of their
+        // console, megabytes long to read: Mario Kart 64's box waited minutes behind three
+        // consoles' lists for home-made games
+        val quick = java.util.Collections.synchronizedSet(HashSet<String>())
+        fun quickly(g: Game) {
+            val bytes = runCatching { RetroCovers.byName(g.db, g.label) }.getOrNull() ?: return
+            synchronized(quick) { missing -= g.path; later.remove(g.path); keep(g, bytes); quick += g.path }
+            main.post { artCame++ }
+            runCatching { RetroCovers.scene(g.db, g.label) }.getOrNull()?.let { keepScene(context, g, it); main.post { artCame++ } }
+        }
+        // (the first alone: it settles which of libretro's two places answers)
+        online.firstOrNull()?.let(::quickly)
+        if (online.size > 1) {
+            val hands = java.util.concurrent.Executors.newFixedThreadPool(4) { r -> Thread(r, "retro-covers").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 } }
+            online.drop(1).map { g -> hands.submit { quickly(g) } }.forEach { runCatching { it.get(60, java.util.concurrent.TimeUnit.SECONDS) } }
+            hands.shutdown()
+        }
+        Log.i(TAG, "boxes by their own names: ${quick.size} of ${online.size}")
         for (g in online) {
+            if (g.path in quick) continue
             // (a game sent to the box is called what its owner called it: its bytes say which it is)
             val crcs = if (g.path.startsWith(GameDrop.ROOT_PATH + "/")) GameDrop.crcsOf(context, g.path) else emptyList()
             val found = RetroCovers.find(context, g.db, listOf(g.label, g.name, g.path.substringAfterLast('/').substringBeforeLast('.')).distinct(), crcs)

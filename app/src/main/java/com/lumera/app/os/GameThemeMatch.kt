@@ -136,7 +136,7 @@ internal object GameThemeMatch {
         final fantasy 4=theme of love|main theme|prelude
         final fantasy 5=main theme|ahead on our way
         final fantasy 6=terra theme|tina theme|omen
-        final fantasy 7=main theme|opening|bombing mission
+        final fantasy 7=main theme|prelude|opening
         final fantasy 8=liberi fatali|balamb garden
         final fantasy 9=place i ll return to someday|melodies of life
         final fantasy 10=to zanarkand
@@ -213,7 +213,7 @@ internal object GameThemeMatch {
         undertale=once upon time|megalovania
         deltarune=beginning|main theme
         stardew valley=stardew valley overture|overture|main theme
-        minecraft=sweden|minecraft|wet hands
+        minecraft=minecraft|sweden|subwoofer lullaby|wet hands
         terraria=overworld day|overworld|title
         portal=still alive|self esteem fund
         portal 2=want you gone|science is fun|main theme
@@ -333,6 +333,9 @@ internal object GameThemeMatch {
         ).distinct()
     }
 
+    /** "Overworld (From "Super Mario World")": how players of other people's music name it. */
+    private val FROM = Regex("(?i)[(\\[]\\s*(as heard )?(from|in)\\b")
+
     /** Someone else's take on it, or something that is no music at all. */
     private val NOT_IT = setOf(
         "cover", "covers", "remix", "remixed", "remixes", "piano", "guitar", "metal", "rock", "orchestral", "orchestra", "orchestrated", "symphonic",
@@ -357,6 +360,37 @@ internal object GameThemeMatch {
     )
     private val CONTEXT = setOf("ost", "soundtrack", "bgm", "gamerip", "nintendo", "sega", "playstation", "snes", "nes", "n64", "gba", "gbc", "gamecube", "wii", "genesis", "megadrive", "xbox", "psx", "ps1", "ps2", "game", "games", "steam", "vgm")
 
+    /** Who makes the games' own music, and the labels and studios that put it out: a song of theirs is the real one. */
+    private val MAKERS: List<List<String>> by lazy {
+        """
+        koji kondo|david wise|eveline novakovic|eveline fischer|robin beanland|grant kirkhope|graeme norgate|nobuo uematsu|yasunori mitsuda|masato nakamura|jun senoue
+        yuzo koshiro|mahito yokota|kenta nagata|toru minegishi|asuka hayazaki|asuka ohta|ryo nagamatsu|kazumi totaka|hirokazu tanaka|hip tanaka|junichi masuda|go ichinose
+        shota kageyama|toby fox|c418|lena raine|concernedape|christopher larkin|darren korb|borislav slavov|jeremy soule|inon zur|marcin przybylowicz|mikolai stroinski
+        percival|p t adamczyk|piotr adamczyk|paul leonard morgan|martin o donnell|marty o donnell|martin odonnell|michael salvatori|neil davidge|kazuma jinnouchi|gustavo santolalla|mac quayle
+        bear mccreary|gareth coker|jesper kyd|brian tyler|lorne balfe|austin wintory|akira yamaoka|michiru yamane|kinuyo yamashita|motoi sakuraba|yuka kitamura
+        tsukasa saitoh|shoi miyazawa|hideki naganuma|mick gordon|bobby prince|trent reznor|kelly bailey|mike morasky|disasterpeace|jake kaufman|danny baranowsky
+        jim guthrie|ben prunty|yoko shimomura|masashi hamauzu|takeharu ishimoto|keiichi okabe|monaca|shoji meguro|manaka kataoka|yasuaki iwata|hajime wakai|shiho fujii
+        james phillipsen|kenji yamamoto|minako hamano|soyo oka|taro bando|ryoji yoshitomi|naoto kubo|mike ault|jason graves|woody jackson|craig conner|bill elm
+        kristofer maddigan|joel corelitz|harry gregson williams|ludvig forssell|norihiko hibino|garry schyman|steve jablonsky|kevin riepl|jack wall|sam hulick|clint mansell
+        stephen barton|gordy haab|nathan mccree|peter connelly|tim follin|geoff follin|rob hubbard|martin galway|barry leitch|allister brimble|chris huelsbeck|matt uelmen
+        derek duke|russell brower|glenn stafford|jason hayes|frank klepacki|bill brown|christopher lennertz|michael giacchino|harumi fujita|manami matsumae|takashi tateishi
+        yasuaki fujita|kumi yamaga|hitoshi sakimoto|koichi sugiyama|kow otani|michiko naruke|noriyuki iwadare|falcom sound team|sega sound team|capcom sound team|konami kukeiha club
+        atlus sound team|namco sounds|bandai namco|zuntata|snk sound team|nintendo|sega|square enix|rockstar games|cd projekt red|bungie|supergiant games|fromsoftware|ea games soundtrack
+        ubisoft music|playground games|larian studios|hazelight|bethesda|blizzard entertainment|riot games|epic games|psyonix|valve|mojang|atlus|konami|capcom|namco|taito|rare|team cherry
+        """.trim().split('|', '\n').map { words(it) }.filter { it.isNotEmpty() }
+    }
+
+    /** Channels known for playing game music themselves, or for passing other music off as it. */
+    private val NOT_BY = listOf(
+        "siivagunner", "giivasunner", "the greatest bits", "gamechops", "insaneintherainmusic", "smooth mcgroove", "arcade player", "orchestra cinematique", "london philharmonic",
+        "8 bit big band", "8 bit arcade", "8 bit instrumental", "qumu", "vgr", "video game players", "lullaby", "lullabies", "music box", "gamer boy", "game over", "marcus hedges", "piano",
+        "guitar", "cover", "covers", "remix", "remixes", "tribute", "kids", "ensemble", "string quartet", "big band", "the marcus hedges trend orchestra", "video games live", "bit brigade",
+        "miracle of sound", "the living tombstone", "geek music", "epic orchestra", "l orchestra", "game music collective", "various artists"
+    ).map { words(it) }
+
+    /** Whether [by] is one of those who make games' music (a rip's uploader is not, and isn't named as if they were). */
+    fun maker(by: String): Boolean = words(by).let { w -> MAKERS.any { w.holds(it) >= 0 } }
+
     private fun List<String>.holds(part: List<String>): Int {
         if (part.isEmpty() || part.size > size) return -1
         for (i in 0..size - part.size) if (subList(i, i + part.size) == part) return i
@@ -372,6 +406,9 @@ internal object GameThemeMatch {
         val said = gameTitleWords(hit.title, game)
         val rest = words(hit.by) + words(hit.line)
         val around = said + rest
+        val who = words(hit.by)
+        if (NOT_BY.any { who.holds(it) >= 0 }) return null
+        val real = MAKERS.any { m -> who.holds(m) >= 0 || (m.size > 1 && said.holds(m) >= 0) }
         val tracks = known(title).map { words(it) }.filter { it.isNotEmpty() }
 
         // Someone else's take, or a piece that says it is another
@@ -415,7 +452,17 @@ internal object GameThemeMatch {
         p += if (inTitle) 1.5f else if (beside) 1.2f else 0.4f
         if (around.any { it in CONTEXT }) p += 0.8f
         if (console != null && words(console).let { c -> c.isNotEmpty() && around.holds(c) >= 0 }) p += 0.5f
-        if (hit.song) p += 0.3f
+        // A song on YouTube Music is somebody's record: the maker's own is the surest there is, and one
+        // by a name that makes no game music is nearly always their own playing of it (the CI's first
+        // look found "Overworld (from Super Mario World)" by a lullaby group). A video of the game's
+        // sound is as a rule the game's sound itself, whoever put it there
+        if (real) p += if (hit.song) 1.4f else 0.7f
+        else if (hit.song) {
+            val album = words(hit.line)
+            val record = album.holds(game) >= 0 && (album.any { it == "ost" || it == "soundtrack" || it == "score" })
+            p -= if (record) 0.4f else 2.6f
+        }
+        if (!real && FROM.containsMatchIn(hit.title)) p -= 1.6f
         if (hit.ms in 40_000L..6 * 60_000L) p += 0.4f else if (hit.ms > 8 * 60_000L) p -= 0.6f
         // Words that are neither the game's, the theme's nor any upload's: another piece, or another game
         val own = (tracks.getOrNull(ti).orEmpty() + game).toSet()
@@ -423,7 +470,7 @@ internal object GameThemeMatch {
         p -= 0.55f * strange.size
         if (loose) p -= 0.8f
         // (a name of one common word needs the game said somewhere: "Journey", "Control")
-        if (game.size == 1 && around.none { it in CONTEXT }) p -= 2f
+        if (game.size == 1 && !real && around.none { it in CONTEXT }) p -= 2f
         return p
     }
 

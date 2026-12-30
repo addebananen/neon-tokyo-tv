@@ -88,6 +88,8 @@ internal object HomeGamesHook {
     var channel by mutableStateOf<String?>(null)
     /** and holds its way in at this part of it, 0..1 (`--ef channelat 0.4`). */
     var channelAt by mutableStateOf<Float?>(null)
+    /** and holds its start there the same way, once OK is pressed (`--ef channellift 0.4`). */
+    var channelLift by mutableStateOf<Float?>(null)
     /** The CI opens "Play from your PC" over the tab (`--es pcsetup 1`). */
     var pcSetup by mutableStateOf(false)
 }
