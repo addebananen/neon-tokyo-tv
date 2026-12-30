@@ -86,7 +86,7 @@ object RetroCoreList {
             append("u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); ")
             append("[ -d $d ] || { mkdir -p $d && chown \$u:\$u $d && chmod 700 $d; chcon \"\$c\" $d 2>/dev/null; }; ")
             // (the same build fetched again is no reason to forget the one before it)
-            append("if [ -f $to ] && ! cmp -s ${quote(src)} $to; then cp -p $to $kept && chown \$u:\$u $kept && echo kept; fi; ")
+            append("if [ -f $to ] && ! cmp -s ${quote(src)} $to; then cp -p $to $kept && chown \$u:\$u $kept && { chcon \"\$c\" $kept 2>/dev/null; echo kept; }; fi; ")
             append("cp ${quote(src)} $to.neon && mv $to.neon $to && chown \$u:\$u $to && chmod 600 $to && ")
             // (always a word at the end: a failed step must never read as root refused, [RootShell])
             append("{ chcon \"\$c\" $to 2>/dev/null || restorecon $to 2>/dev/null; true; } && echo installed || echo failed")
@@ -96,11 +96,18 @@ object RetroCoreList {
     /** The player before [file]'s newest, beside it: a name no list of cores takes for one. */
     fun keptName(file: String) = "before-$file.kept"
 
-    /** The shell script that puts the player kept beside [file] in [dir] back in its place, the two changing places. Says "back". */
-    fun backScript(dir: String, file: String): String {
+    /**
+     * The shell script that puts the player kept beside [file] in [dir] (in RetroArch [pkg]'s data)
+     * back in its place, the two changing places. Owned and labelled again as RetroArch's: without
+     * its label RetroArch isn't let to open it (function critic 14). Says "back".
+     */
+    fun backScript(pkg: String, dir: String, file: String): String {
+        val data = quote("/data/data/$pkg")
         val now = quote("$dir/$file")
         val kept = quote("$dir/${keptName(file)}")
-        return "if [ -f $kept ]; then mv $now $now.neon; mv $kept $now && { mv $now.neon $kept; echo back; } || { mv $now.neon $now; echo no; }; else echo no; fi"
+        return "u=\$(stat -c %u $data); c=\$(ls -Zd $data | awk '{print \$1}'); " +
+            "if [ -f $kept ]; then mv $now $now.neon; mv $kept $now && { mv $now.neon $kept; " +
+            "chown \$u:\$u $now $kept; chmod 600 $now $kept; chcon \"\$c\" $now $kept 2>/dev/null || restorecon $now $kept 2>/dev/null; echo back; } || { mv $now.neon $now; echo no; }; else echo no; fi"
     }
 
     /** [s] in single quotes for the shell. */

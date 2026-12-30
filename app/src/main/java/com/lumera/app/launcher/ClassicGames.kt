@@ -199,6 +199,7 @@ internal fun ClassicCard(
     focus: FocusRequester?,
     onFocusColor: (String?, String, Color) -> Unit,
     onSpot: (Spot) -> Unit,
+    onHold: () -> Unit,
     onPlay: () -> Unit
 ) {
     val look = LocalHomeLook.current
@@ -212,7 +213,8 @@ internal fun ClassicCard(
         onClick = onPlay,
         onFocus = { onFocusColor(null, game.name, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
-        focusRequester = focus
+        focusRequester = focus,
+        onHold = onHold
     ) { _ ->
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BoxFace(game, art, RoundedCornerShape(7.dp), modifier = Modifier.size(width = 50.dp, height = 64.dp))
@@ -260,6 +262,11 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
         com.lumera.app.os.OsHealth.behind("the classics' boxes", Unit) { RetroLibrary.fetchArt(context, shown) }
     }
     VeilsHome()
+    // OK held on a box: that game's own options, over the library (function critic 14: held here it did nothing)
+    var held by remember { mutableStateOf<RetroLibrary.Game?>(null) }
+    held?.let { g ->
+        ClassicOptions(g, onPlay = { held = null; RetroLibrary.play(context, g); onDone() }, onDone = { held = null })
+    }
 
     Dialog(
         onDismissRequest = onDone,
@@ -276,7 +283,9 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
         val rise = remember { Animatable(0f) }
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 480, easing = FastOutSlowInEasing)) }
         val told = remember { booleanArrayOf(false) }
-        Box(Modifier.fillMaxSize().drawBehind {
+        // (the library steps back while a game's options stand over it, as the view of every game does)
+        val away by animateFloatAsState(if (held != null) 0f else 1f, tween(if (held != null) 120 else 260), label = "ClassicAway")
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = away }.drawBehind {
             sheetNight(rise.value)
             if (!told[0] && rise.value >= 1f) { told[0] = true; Log.i("ClassicGames", "drawn") }
         }) {
@@ -331,6 +340,7 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(26.dp), modifier = Modifier.padding(start = 16.dp)) {
                         // (in the list OK shows a console's games; in the boxes it plays: round 41)
                         SheetHint("OK", if (inList) "Show" else "Play")
+                        if (!inList) SheetHint("Hold OK", "Options")
                         SheetHint("Back", "Close")
                     }
                 }
@@ -395,6 +405,7 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                             onFocus = {
                                 if (!landed) { landed = true; Log.i("ClassicGames", "in focus ${g.name}") }
                             },
+                            onHold = { held = g },
                             onPlay = {
                                 RetroLibrary.play(context, g)
                                 onDone()
@@ -500,6 +511,7 @@ private fun BoxCard(
     modifier: Modifier,
     waiting: Boolean,
     onFocus: () -> Unit,
+    onHold: () -> Unit,
     onPlay: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -512,6 +524,7 @@ private fun BoxCard(
     Column(modifier.fillMaxWidth()) {
         Surface(
             onClick = onPlay,
+            onLongClick = onHold,
             modifier = Modifier
                 .fillMaxWidth()
                 .then(

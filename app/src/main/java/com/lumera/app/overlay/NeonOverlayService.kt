@@ -383,7 +383,7 @@ class NeonOverlayService : AccessibilityService() {
         // (by the device it came from, not the event's source: many pads, 8BitDo's among them,
         // send Home from their consumer-control part as a keyboard's key; function critic 7)
         val fromPad = (e.source and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
-            com.lumera.app.os.OsGames.isPad(android.view.InputDevice.getDevice(e.deviceId))
+            com.lumera.app.os.OsGames.isPadsOwn(android.view.InputDevice.getDevice(e.deviceId))
         if (!fromPad) return e
         if (com.lumera.app.os.OsGames.inFront == null && gameBar?.isOpen != true) return e
         return KeyEvent(e.downTime, e.eventTime, e.action, KeyEvent.KEYCODE_BUTTON_MODE, e.repeatCount, e.metaState, e.deviceId, e.scanCode, e.flags, e.source)
@@ -484,7 +484,7 @@ class NeonOverlayService : AccessibilityService() {
         // lights it, held it still goes Home; an 8BitDo's comes as Home; function critic 13)
         if (com.lumera.app.launcher.PadTestGuide.open && com.lumera.app.os.NeonOs.box && com.lumera.app.os.OsGames.inFront == null &&
             foreground == packageName && (code == KeyEvent.KEYCODE_BUTTON_MODE ||
-                (code == KeyEvent.KEYCODE_HOME && com.lumera.app.os.OsGames.isPad(android.view.InputDevice.getDevice(event.deviceId))))
+                (code == KeyEvent.KEYCODE_HOME && com.lumera.app.os.OsGames.isPadsOwn(android.view.InputDevice.getDevice(event.deviceId))))
         ) {
             val isDown = event.action == KeyEvent.ACTION_DOWN
             if (isDown && event.repeatCount > 0) return true

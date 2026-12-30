@@ -17,6 +17,8 @@ class RetroStageTest {
     fun gamesGoIntoRetroArchsOwnDataByConsole() {
         assertEquals("/data/data/com.retroarch.aarch64/neon/games/GB_Color/Tetris.gbc", RetroStage.gamePath("com.retroarch.aarch64", "GB Color", "Tetris.gbc"))
         assertEquals("/data/data/com.retroarch/neon/saves", RetroStage.saves("com.retroarch"))
+        // (one name on two consoles is two games, each with its own saves)
+        assertEquals("/data/data/com.retroarch/neon/saves/GB_Color", RetroStage.saves("com.retroarch", "GB Color"))
         assertEquals("/data/data/com.retroarch/neon/system", RetroStage.system("com.retroarch"))
         assertEquals("Mega-CD", RetroStage.folderOf("Mega-CD"))
     }
@@ -46,5 +48,38 @@ class RetroStageTest {
         assertTrue(s.contains("|'track01.bin')"))
         // (a named file missing: not staged, so the box says so instead of RetroArch's own error)
         assertTrue(s.contains("/neon/games/PS1/track01.bin'; do [ -f"))
+    }
+
+    @Test
+    fun theSavesFolderIsThereBeforeRetroArchLooks() {
+        val s = RetroStage.script("com.retroarch", "GB Color", "/storage/emulated/0/Download/G/GB Color/Tetris.gbc", "/b", "x")
+        assertTrue(s.contains("mkdir -p '/data/data/com.retroarch/neon/games/GB_Color' '/data/data/com.retroarch/neon/saves/GB_Color'"))
+        assertTrue(RetroStage.settingsScript("com.retroarch", "NES", "x").contains("mkdir -p '/data/data/com.retroarch/neon/saves/NES'"))
+    }
+
+    /** Run by a real shell: each console's saves copied out and back into a folder of its own. */
+    @Test
+    fun theSavesGoOutAndComeBackByConsole() {
+        val sh = java.io.File("/bin/sh").takeIf { it.canExecute() } ?: return
+        val root = java.nio.file.Files.createTempDirectory("saves").toFile()
+        try {
+            val own = java.io.File(root, "own/saves/NES").apply { mkdirs() }
+            java.io.File(root, "own/saves/Game_Boy").mkdirs()
+            java.io.File(root, "copy").mkdirs()
+            java.io.File(own, "Kirby's Tetris.srm").writeText("nes")
+            java.io.File(root, "own/saves/Game_Boy/Kirby's Tetris.srm").writeText("gb")
+            fun run(restore: Boolean) {
+                val script = RetroStage.savesSync("p", java.io.File(root, "copy").path, restore).replace("/data/data/p/neon/saves", java.io.File(root, "own/saves").path)
+                assertEquals(0, ProcessBuilder(sh.path, "-c", script + "true").redirectErrorStream(true).start().also { it.inputStream.readBytes() }.waitFor())
+            }
+            run(restore = false)
+            assertEquals("nes", java.io.File(root, "copy/NES/Kirby's Tetris.srm").readText())
+            assertEquals("gb", java.io.File(root, "copy/Game_Boy/Kirby's Tetris.srm").readText())
+            java.io.File(root, "own/saves").deleteRecursively()
+            java.io.File(root, "own/saves").mkdirs()
+            run(restore = true)
+            assertEquals("nes", java.io.File(own, "Kirby's Tetris.srm").readText())
+            assertEquals("gb", java.io.File(root, "own/saves/Game_Boy/Kirby's Tetris.srm").readText())
+        } finally { root.deleteRecursively() }
     }
 }

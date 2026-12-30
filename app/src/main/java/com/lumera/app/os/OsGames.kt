@@ -278,6 +278,20 @@ object OsGames {
             (s and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
     }
 
+    /**
+     * Whether [device] is a part of a connected controller though not the one with its sticks: an
+     * 8BitDo's Home may come from a keyboard-like part of its own (function critic 14), the same
+     * maker and model as the pad beside it. Asked only of a Home press, never of every key.
+     */
+    fun isPadsOwn(device: InputDevice?): Boolean {
+        device ?: return false
+        if (isPad(device)) return true
+        if (device.isVirtual || device.vendorId == 0) return false
+        return InputDevice.getDeviceIds().any { id ->
+            id != device.id && InputDevice.getDevice(id)?.let { it.vendorId == device.vendorId && it.productId == device.productId && isPad(it) } == true
+        }
+    }
+
     /** The battery a controller reports, where Android 12 and later can read it. */
     fun batteryOf(device: InputDevice): Pair<Int?, Boolean> {
         if (Build.VERSION.SDK_INT < 31) return null to false

@@ -214,6 +214,16 @@ internal fun GamesTab(
     (kept ?: streamed.firstOrNull()?.takeIf { HomeGamesHook.pcOptions })?.let { e ->
         ShortcutOptions(e, onDone = { kept = null; HomeGamesHook.pcOptions = false })
     }
+    // A classic game's or a PC's game's: OK held on its card, as in the view of every game
+    // (function critic 14: held here it did nothing)
+    var classicHeld by remember { mutableStateOf<com.lumera.app.os.RetroLibrary.Game?>(null) }
+    classicHeld?.let { g ->
+        ClassicOptions(g, onPlay = { classicHeld = null; com.lumera.app.os.RetroLibrary.play(context, g) }, onDone = { classicHeld = null })
+    }
+    var pcHeld by remember { mutableStateOf<com.lumera.app.os.PcLibrary.Game?>(null) }
+    pcHeld?.let { g ->
+        PcGameOptions(g, onPlay = { pcHeld = null; com.lumera.app.os.PcLibrary.play(context, g) }, onDone = { pcHeld = null })
+    }
     // A game's own options: OK held on its card
     var options by remember { mutableStateOf<InstalledApp?>(null) }
     (options ?: last?.takeIf { HomeGamesHook.gameOptions })?.let { app ->
@@ -296,7 +306,7 @@ internal fun GamesTab(
                 Section("From your PC") {
                     // The PCs' own games (Moonlight's lists): OK starts one on its PC
                     itemsIndexed(pcRow, key = { _, g -> "pcgame:${g.key}" }) { i, g ->
-                        PcGameTile(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot)
+                        PcGameTile(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { pcHeld = g })
                     }
                     itemsIndexed(streamedShown, key = { _, e -> "pc:${e.key}" }) { i, e ->
                         StreamTile(e, shape, focus = if (i == 0 && pcRow.isEmpty()) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { kept = e })
@@ -336,7 +346,7 @@ internal fun GamesTab(
             item(key = "classic") {
                 Section("Classic games") {
                     itemsIndexed(classicRow, key = { _, g -> "classic:${g.path}" }) { i, g ->
-                        ClassicCard(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot) {
+                        ClassicCard(g, shape, focus = if (i == 0) lead else null, onFocusColor = onFocusColor, onSpot = onSpot, onHold = { classicHeld = g }) {
                             com.lumera.app.os.RetroLibrary.play(context, g)
                         }
                     }
@@ -919,7 +929,8 @@ private fun PcGameTile(
     shape: RoundedCornerShape,
     focus: FocusRequester?,
     onFocusColor: (String?, String, Color) -> Unit,
-    onSpot: (Spot) -> Unit
+    onSpot: (Spot) -> Unit,
+    onHold: () -> Unit
 ) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
@@ -932,6 +943,7 @@ private fun PcGameTile(
         shape = shape,
         color = look.tint(brand),
         onClick = { com.lumera.app.os.PcLibrary.play(context, g) },
+        onHold = onHold,
         onFocus = { onFocusColor(null, g.title, brand) },
         onFocusRect = { onSpot(Spot(it, brand)) },
         focusRequester = focus

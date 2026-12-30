@@ -54,15 +54,16 @@ object RetroSaveFiles {
     /**
      * The shell script that takes [slots]' save states of [base], with their pictures, out of each
      * of [dirs]; the game's own battery save is never touched. [stop]: that RetroArch ended first
-     * (one still open behind would write where it was again as it closes). Says "forgotten".
+     * (one still open behind would write where it was again as it closes). Says "forgotten" once every one is gone, else "left".
      */
     fun forgetScript(dirs: List<String>, base: String, slots: List<Int>, stop: String? = null): String = buildString {
+        append("left=; ")
         if (stop != null) append("am force-stop ${quote(stop)}; sleep 0.3; ")
         for (dir in dirs.distinct()) for (slot in slots) {
             val f = "${quote(dir)}/${quote(stateName(base, slot))}"
-            append("rm -f $f $f.png; ")
+            append("rm -f $f $f.png; [ ! -e $f ] || left=1; ")
         }
-        append("echo forgotten")
+        append("[ -z \"\$left\" ] && echo forgotten || echo left")
     }
 
     /** Whether the script behind [output] came to its end (cut off, it says nothing of the slots left). */

@@ -827,8 +827,8 @@ internal class GameBar(private val context: Context, private val actions: Action
                 // remote's Home keeping the game; function critic 11 found Home queued behind
                 // this wait and its own fallback beating the keep)
                 checkLane.execute {
-                    var saved = kept == null
-                    var known = kept == null
+                    var saved = false
+                    var known = false
                     if (kept != null) {
                         val until = SystemClock.uptimeMillis() + 5_000L
                         while (!saved && SystemClock.uptimeMillis() < until) {
@@ -837,11 +837,10 @@ internal class GameBar(private val context: Context, private val actions: Action
                             if (at != null) known = true
                             saved = at != null && com.lumera.app.os.RetroSaveFiles.madeSince(at, since) && at >= before
                         }
-                        // (a box that can't read RetroArch's folder can't tell: it says Saved, as before)
-                        if (!known) saved = true
                     }
-                    if (!saved) android.util.Log.w("GameBar", "slot $slot: no new save")
-                    main.post { actions.note(game, if (!saved) "Couldn't save" else if (slot == 0) "Saved" else "Saved in slot $slot") }
+                    if (!saved) android.util.Log.w("GameBar", if (known) "slot $slot: no new save" else "slot $slot: can't be looked at")
+                    // (a box that can't read RetroArch's folder can't tell, and says so; function critic 14)
+                    main.post { actions.note(game, if (!known) "Save sent \u00B7 the box can't check it" else if (!saved) "Couldn't save" else if (slot == 0) "Saved" else "Saved in slot $slot") }
                 }
             }
             return
@@ -905,31 +904,20 @@ internal class GameBar(private val context: Context, private val actions: Action
                 // (RetroArch plays another game than the one started last from Home: the menu turns
                 // to that one, its name, its saves and its play time; one the library doesn't
                 // have leaves the slots unknown)
-                val c = classic.value
                 val said = status.game
                 if (said != null) {
-                    val named = c != null && com.lumera.app.os.RetroSaveFiles.base(c.path).equals(said, ignoreCase = true)
-                    val real = if (named) c else RetroLibrary.found(pkg, said)
-                    if (!named && (real != null || (c != null && !sameGame(c, said)))) {
-                        android.util.Log.i("GameBar", "RetroArch plays $said, not ${c?.name ?: "a game from Home"}")
-                        RetroLibrary.turnedTo(pkg, real)
+                    val turned = RetroLibrary.heard(context, pkg, said, status.system) { GameMode.banker?.invoke() }
+                    val real = RetroLibrary.playing(context, pkg)
+                    if (turned || (real == null && shown.value?.name != said)) {
                         classic.value = real
                         shown.value?.let { s ->
-                            shown.value = Shown(s.pkg, real?.name ?: said, real?.let { RetroLibrary.cachedArt(it) }, s.playstation, s.since, real?.console?.color?.toArgb() ?: s.colour, s.nintendo)
+                            shown.value = Shown(s.pkg, real?.name ?: said, real?.let { RetroLibrary.cachedArt(it) }, s.playstation, if (turned) OsGames.since else s.since, real?.console?.color?.toArgb() ?: s.colour, s.nintendo)
                         }
                     }
                 }
                 retro.value = RetroRow(paused = true)
             }
         }
-    }
-
-    /** Whether RetroArch's name for what it plays ([said]) is [game]: by its name or its file's. */
-    private fun sameGame(game: RetroLibrary.Game, said: String): Boolean {
-        fun key(s: String) = s.lowercase().replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), "").filter { it.isLetterOrDigit() }
-        val s = key(said)
-        if (s.isEmpty()) return true
-        return listOf(game.name, com.lumera.app.os.RetroSaveFiles.base(game.path)).map { key(it) }.any { it.isNotEmpty() && (it.contains(s) || s.contains(it)) }
     }
 
     private fun retroDo(command: String) {

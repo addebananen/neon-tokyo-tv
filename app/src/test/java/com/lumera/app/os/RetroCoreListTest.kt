@@ -63,6 +63,10 @@ class RetroCoreListTest {
         assertTrue(s.indexOf("'$dir/$kept'") < s.indexOf("cp '/cache/$file'"))
         // (its name is no core's, or RetroArch's list would have the player twice)
         assertFalse(kept.endsWith(".so"))
-        assertTrue(RetroCoreList.backScript(dir, file).contains("mv '$dir/$kept' '$dir/$file'"))
+        assertTrue(s.contains("chcon \"\$c\" '$dir/$kept'"))
+        val back = RetroCoreList.backScript("com.retroarch.aarch64", dir, file)
+        assertTrue(back.contains("mv '$dir/$kept' '$dir/$file'"))
+        // (labelled as RetroArch's again, or RetroArch isn't let to open it)
+        assertTrue(back.contains("chcon \"\$c\" '$dir/$file' '$dir/$kept'"))
     }
 }

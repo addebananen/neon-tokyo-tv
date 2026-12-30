@@ -73,9 +73,11 @@ object RetroSaves {
     fun forget(context: Context, game: RetroLibrary.Game, slots: List<Int>, stop: Boolean = false): Boolean {
         if (OsGames.demo) return true
         val base = RetroSaveFiles.base(game.path)
-        val folders = listOf(RetroLibrary.savesFolder(context, game), "${GameDrop.ROOT_PATH}/${RetroCommand.SAVES_FOLDER}").distinct()
+        val folders = listOf(RetroLibrary.savesFolder(context, game), RetroLibrary.savesCopy(game)).distinct()
         if (RootShell.possible) {
-            val out = RootShell.run(RetroSaveFiles.forgetScript(folders, base, slots, game.pkg.takeIf { stop && it.isNotEmpty() }), 8_000)
+            // (underneath, where root sees the shared storage whatever view it was given: a copy
+            // left there came back at the next start; function critic 14)
+            val out = RootShell.run(RetroSaveFiles.forgetScript(folders.map { RetroStage.lower(it) }, base, slots, game.pkg.takeIf { stop && it.isNotEmpty() }), 8_000)
             Log.i(TAG, "${game.name}: slots $slots forgotten=${out?.contains("forgotten") == true}")
             if (out?.contains("forgotten") == true) return true
         }

@@ -48,6 +48,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
             OsGames.inFront = pkg
             if (first) { OsGames.since = android.os.SystemClock.elapsedRealtime(); OsGames.pausedMs = 0L }
             hear(true)
+            follow()
             apply(announce = first)
             // Instant replay keeps the last half minute of it from now on; not of a PC's stream,
             // whose 4K HDR picture mirrored again weighs on the box and records washed out (the
@@ -121,6 +122,7 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         // (a classic game left: its saves copied out of RetroArch's own data, beside the games)
         game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" }?.let { com.lumera.app.os.RetroLibrary.backupSaves(context, it) }
         hear(false)
+        clock.removeCallbacks(ask)
         game?.let { addTime(it) }
         if (game != null) GameClips.gameChanged(context, null)
         game = null
@@ -129,6 +131,37 @@ internal class GameMode(private val context: Context, private val banner: (Banne
         OsGames.playing = null
         OsGames.lightAll(context)
         if (unhold()) Log.i(TAG, "off")
+    }
+
+    /** The play time so far put down to the game known now, and counted afresh from here: RetroArch turned to another. */
+    private fun bank() {
+        val pkg = game ?: return
+        if (OsGames.since <= 0L) return
+        addTime(pkg)
+        OsGames.since = android.os.SystemClock.elapsedRealtime()
+    }
+
+    // Asks RetroArch once a minute what it plays: a game changed in its own menu got none of its
+    // time, all of it going to the one started from Home (function critic 14). A word over the
+    // box's own loopback, answered in a millisecond, off the main thread
+    private val clock = android.os.Handler(android.os.Looper.getMainLooper())
+    private val ask = object : Runnable {
+        override fun run() {
+            val pkg = game?.takeIf { OsGames.serviceOf(it)?.name == "RetroArch" } ?: return
+            clock.postDelayed(this, ASK_EVERY_MS)
+            if (OsGames.demo || OsGames.since <= 0L) return
+            kotlin.concurrent.thread(name = "retro-ask") {
+                val s = com.lumera.app.os.RetroCommand.status() ?: return@thread
+                val said = s.game ?: return@thread
+                clock.post { if (game == pkg) com.lumera.app.os.RetroLibrary.heard(context, pkg, said, s.system) { bank() } }
+            }
+        }
+    }
+
+    private fun follow() {
+        clock.removeCallbacks(ask)
+        banker = { bank() }
+        if (game?.let { OsGames.serviceOf(it)?.name } == "RetroArch") clock.postDelayed(ask, ASK_EVERY_MS)
     }
 
     private fun addTime(pkg: String) {
@@ -172,5 +205,9 @@ internal class GameMode(private val context: Context, private val banner: (Banne
 
     companion object {
         private const val TAG = "GameMode"
+        private const val ASK_EVERY_MS = 60_000L
+
+        /** Puts the play time so far down to the game known now (the game menu finds RetroArch in another). */
+        internal var banker: (() -> Unit)? = null
     }
 }

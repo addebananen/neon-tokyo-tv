@@ -77,9 +77,13 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
     // Moonlight set up for the box as the sheet opens (behind; the first time, or after the box
     // changed between a cable and Wi-Fi), so the first game plays at the box's best
     var tuned by remember { mutableStateOf(com.lumera.app.os.OsGames.demo) }
+    // Whether the box can set Moonlight up itself at all (as root)
+    var reach by remember { mutableStateOf(com.lumera.app.os.OsGames.demo || com.lumera.app.os.RootShell.possible) }
     LaunchedEffect(moonlight) {
         val pkg = PcFinder.moonlight(context) ?: return@LaunchedEffect
         tuned = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.MoonlightTune.ensure(context.applicationContext, pkg) }
+        // (root turned down just now: the words follow at once)
+        reach = tuned || com.lumera.app.os.RootShell.possible
     }
 
     VeilsHome()
@@ -130,21 +134,20 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             // (Apollo's own screen for the stream, so the PC draws at the TV's 4K 60 and
                             // HDR, not its monitor's; function critic 7)
-                            Step(1, "On the PC, install Apollo (free). Say yes to its controller driver and turn on its virtual display")
-                            Step(2, "Connect the PC and the box to the router by cable")
-                            Step(3, "Choose the PC here. Type the PIN the TV shows into the PC's browser, at https://localhost:47990")
-                            // (the page the PIN goes into, by its address: Moonlight shows a PIN and says no
-                            // more, and nobody finds the page alone; Moonlight's own guide, Dec 2026)
+                            Step(1, "On the PC, install Apollo (free) with its controller driver, and turn on its virtual display")
+                            // (its page, by its address: Moonlight shows a PIN and says no more, and nobody
+                            // finds the page, or gets past the browser's warning, alone; function critic 14)
+                            Step(2, "Open https://localhost:47990/pin on the PC. The first time, go past the browser's warning and pick a name and password")
+                            Step(3, "Choose the PC here, and type the PIN the TV shows on that page")
                             // (Apollo lists only what it is given: Playnite with ApolloSync gives it every
                             // Steam game on its own; function critic 7)
                             Step(4, "For every Steam game on the TV by itself, add Playnite and its ApolloSync on the PC")
                         }
                         Spacer(Modifier.height(18.dp))
-                        BasicText(if (com.lumera.app.os.OsGames.demo || tuned || com.lumera.app.os.RootShell.possible) "SET UP BY THE BOX" else "SET THIS IN MOONLIGHT", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
+                        BasicText(if (reach) "SET UP BY THE BOX" else "SET THIS IN MOONLIGHT", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, letterSpacing = 1.6.sp, color = Faint))
                         Spacer(Modifier.height(8.dp))
                         // (what the box itself sets in Moonlight, for the network it is on now)
                         // (a plain line: as chips they read as five buttons nothing could reach; visual critic 9)
-                        val reach = com.lumera.app.os.OsGames.demo || tuned || com.lumera.app.os.RootShell.possible
                         if (reach) {
                             BasicText(
                                 com.lumera.app.os.MoonlightTune.words(tune),

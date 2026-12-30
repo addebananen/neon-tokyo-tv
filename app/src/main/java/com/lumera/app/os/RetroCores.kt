@@ -94,7 +94,7 @@ object RetroCores {
     fun back(console: String, pkg: String): Boolean {
         val core = RetroCoreList.forConsole(console) ?: return false
         if (OsGames.demo) return true
-        val out = synchronized(lock) { RootShell.run(RetroCoreList.backScript(RetroCoreList.ownFolder(pkg), RetroCoreList.fileName(core)), 8_000) }
+        val out = synchronized(lock) { RootShell.run(RetroCoreList.backScript(pkg, RetroCoreList.ownFolder(pkg), RetroCoreList.fileName(core)), 8_000) }
         val ok = out?.trim()?.endsWith("back") == true
         Log.i(TAG, "the player before for $console: back=$ok")
         return ok

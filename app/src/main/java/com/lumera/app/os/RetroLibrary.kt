@@ -719,7 +719,7 @@ object RetroLibrary {
         // where it can't read the Download folder, so the game menu's commands and the box's keys
         // hold for it too; function critic 5)
         val ownData = core != null && staged == null && RootShell.possible && !readsSharedStorage(context, game.pkg) &&
-            RootShell.run(RetroStage.settingsScript(game.pkg, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), picture(context, game)), picture(context, game)), 10_000)?.contains("set") == true
+            RootShell.run(RetroStage.settingsScript(game.pkg, game.console.short, RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg, game.console.short), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), picture(context, game)), picture(context, game)), 10_000)?.contains("set") == true
         // (its saves then go into RetroArch's own data too: the game menu reads its slots there;
         // function critic 9 found them looked for beside the games until a staged game had run)
         if (ownData) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("saves_in_${game.pkg}", RetroStage.saves(game.pkg)).apply()
@@ -788,7 +788,7 @@ object RetroLibrary {
         // (a big disc copied for the first time takes a few seconds: said on the screen)
         if (size > 48L * 1024 * 1024 && prefs.getLong(key, -1L) != size) gettingReady(context, game, "Getting ${game.name} ready", "Once · then it starts")
         val look = picture(context, game)
-        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), look)
+        val text = RetroCommand.settingsText(ownCfg, game.console.short, RetroStage.saves(game.pkg, game.console.short), RetroStage.system(game.pkg), RetroStage.coreOptions(game.pkg), look)
         // (the saves' copy beside the games: made by the box itself, so it is the box's to fill)
         RetroCommand.savesFolder(context)
         // (a disc sheet's own named files, whatever they are called: a .cue's "track01.bin")
@@ -826,8 +826,11 @@ object RetroLibrary {
 
     /** The folder [game]'s saves and save states are in: RetroArch's own data where the box put games there, else beside the games. */
     fun savesFolder(context: Context, game: Game): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("saves_in_${game.pkg}", null)
-            ?: "${GameDrop.ROOT_PATH}/${RetroCommand.SAVES_FOLDER}"
+        (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("saves_in_${game.pkg}", null) ?: SAVES_COPY) +
+            "/" + RetroStage.folderOf(game.console.short)
+
+    /** The folder the copies of [game]'s saves are in, beside the games. */
+    fun savesCopy(game: Game): String = "$SAVES_COPY/${RetroStage.folderOf(game.console.short)}"
 
     /**
      * Whether RetroArch [pkg] reads shared storage by a path itself (a build with all-files access
@@ -864,24 +867,48 @@ object RetroLibrary {
      * The name of the classic game playing in [pkg] (RetroArch), when it was started from Home:
      * the game bar says it, and captures and clips are kept under it, as a console's would be.
      */
-    fun playingIn(pkg: String): String? = inside?.takeIf { it.first == pkg }?.let { it.second?.name } ?: started?.takeIf { it.first == pkg && inside?.first != pkg }?.second
+    fun playingIn(pkg: String): String? = inside?.takeIf { it.pkg == pkg }?.let { it.game?.name ?: it.said } ?: started?.takeIf { it.first == pkg }?.second
 
     /**
      * The game RetroArch itself said it plays, where it isn't the one started from Home (another
      * opened in RetroArch's own menu): the library's, or null in the pair for one it doesn't have.
      * Its saves, its name and its play time are its own then, never the other's (function critic 13).
      */
-    @Volatile private var inside: Pair<String, Game?>? = null
+    @Volatile private var inside: Inside? = null
 
-    /** RetroArch [pkg] says it plays the game called [said] (its file's name): what the library has for it. */
-    fun found(pkg: String, said: String): Game? =
-        (now.games + now.recent).firstOrNull { RetroSaveFiles.base(it.path).equals(said, ignoreCase = true) }
+    /** A game opened inside RetroArch [pkg]: [said] RetroArch's name for it, [game] the library's (null: not in it). */
+    private data class Inside(val pkg: String, val said: String, val game: Game?)
 
-    /** From now on [pkg] plays [game] (null: one the library doesn't have), until the next start from Home. */
-    fun turnedTo(pkg: String, game: Game?) { inside = pkg to game }
+    /**
+     * RetroArch says it plays the game called [said] (its file's name) on [system] (its name for
+     * the console, or the player's): what the library has for it. Of two consoles' games with one
+     * name, the one [system] plays; of two it can't tell apart, [knew] (the one known to play).
+     */
+    fun found(said: String, system: String?, knew: Game?): Game? =
+        (listOfNotNull(knew) + now.games + now.recent).distinctBy { it.path }
+            .filter { RetroSaveFiles.base(it.path).equals(said, ignoreCase = true) }
+            .let { same -> same.firstOrNull { RetroCommand.playedOn(it.console.short, system) } ?: same.firstOrNull() }
+
+    /** From now on [pkg] plays [game] (null: one the library doesn't have, called [said]), until the next start from Home. */
+    fun turnedTo(pkg: String, said: String, game: Game?) { inside = Inside(pkg, said, game) }
+
+    /**
+     * RetroArch [pkg] was asked what it plays and said [said] on [system]: whether that is another
+     * game than the box took it for, which it is from now on. [before]: run just before the turn,
+     * while the game before is still the one known (its play time is put down to it).
+     */
+    fun heard(context: Context, pkg: String, said: String, system: String?, before: () -> Unit = {}): Boolean {
+        val knew = playing(context, pkg)
+        val real = found(said, system, knew)
+        if (if (real != null) real.path == knew?.path else inside?.let { it.pkg == pkg && it.said == said } == true || (knew != null && RetroCommand.sameName(listOf(knew.name, RetroSaveFiles.base(knew.path)), said))) return false
+        Log.i(TAG, "RetroArch plays $said, not ${knew?.name ?: "a game from Home"}")
+        before()
+        turnedTo(pkg, said, real)
+        return true
+    }
 
     /** The classic game [pkg]'s play time is added to: the one it plays now, as far as the box knows. */
-    fun timed(context: Context, pkg: String): Game? = inside?.let { if (it.first == pkg) return it.second else null } ?: lastIn(context, pkg)
+    fun timed(context: Context, pkg: String): Game? = inside?.let { if (it.pkg == pkg) return it.game else null } ?: lastIn(context, pkg)
 
     /** [inPkg]: the app it plays in, where that is not RetroArch (a console's own emulator). */
     /** The classic game last started from Home itself (see [playing]). */
@@ -899,14 +926,14 @@ object RetroLibrary {
     }
 
     /** The classic game playing in [pkg] (started from Home, nothing else started there since), or null. */
-    fun playing(pkg: String): Game? = inside?.let { if (it.first == pkg) return it.second else null } ?: startedGame?.takeIf { started?.first == pkg }
+    fun playing(pkg: String): Game? = inside?.let { if (it.pkg == pkg) return it.game else null } ?: startedGame?.takeIf { started?.first == pkg }
 
     /**
      * As [playing], and after the OS app itself started again (the game still in RetroArch): the
      * game started last in [pkg] from Home, within the last few hours, where the library has it.
      */
     fun playing(context: Context, pkg: String): Game? = playing(pkg) ?: run {
-        if (inside?.first == pkg) return@run null
+        if (inside?.pkg == pkg) return@run null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString("retro_last_pkg", null) != pkg) return@run null
         if (System.currentTimeMillis() - prefs.getLong("retro_last_at", 0L) > 8 * 3_600_000L) return@run null

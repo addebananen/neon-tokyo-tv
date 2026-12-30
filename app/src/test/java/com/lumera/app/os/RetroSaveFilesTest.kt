@@ -89,11 +89,12 @@ class RetroSaveFilesTest {
     @Test
     fun forgettingTakesTheSlotsAndLeavesTheGamesOwnSave() {
         val s = RetroSaveFiles.forgetScript(listOf("/a", "/a", "/b"), "Kirby's Adventure (USA)", listOf(RetroSaveFiles.AUTO, 2), stop = "com.retroarch")
-        assertTrue(s.startsWith("am force-stop 'com.retroarch'; "))
-        assertTrue(s.contains("rm -f '/a'/'Kirby'\\''s Adventure (USA).state.auto' '/a'/'Kirby'\\''s Adventure (USA).state.auto'.png; "))
+        assertTrue(s.contains("am force-stop 'com.retroarch'; "))
+        assertTrue(s.contains("rm -f '/a'/'Kirby'\\''s Adventure (USA).state.auto' '/a'/'Kirby'\\''s Adventure (USA).state.auto'.png; [ ! -e "))
         assertTrue(s.contains("'/b'/'Kirby'\\''s Adventure (USA).state2'"))
         assertEquals(4, Regex("rm -f").findAll(s).count())
         assertFalse(s.contains(".srm"))
-        assertTrue(s.endsWith("echo forgotten"))
+        // (said gone only when it is)
+        assertTrue(s.endsWith("&& echo forgotten || echo left"))
     }
 }
