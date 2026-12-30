@@ -1,5 +1,6 @@
 package com.lumera.app.launcher
 
+import androidx.lifecycle.repeatOnLifecycle
 import com.lumera.app.ui.motion.osTrailingFade
 import com.lumera.app.launcher.glass.paneTrail
 import android.content.Context
@@ -182,6 +183,15 @@ internal fun GamesTab(
         }
     }
     val pcRow = remember(pcLibrary) { pcLibrary.games.filter { !it.isFrontEnd }.take(10) }
+    // Their themes too, kept on the box while the tab is what is shown (never under a game or a film)
+    val here = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(demo, classicRow, pcRow) {
+        if (demo) return@LaunchedEffect
+        here.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            kotlinx.coroutines.delay(5000)
+            GameThemes.library(context, classicRow.map { it.name to it.console.short } + pcRow.map { it.title to null })
+        }
+    }
     // (a game Moonlight was asked to keep as a shortcut and also in the PC's list shows once)
     // A game pressed on the tab: its channel ([GameChannel]), grown out of its card. The card in
     // focus says where it is as it takes the focus

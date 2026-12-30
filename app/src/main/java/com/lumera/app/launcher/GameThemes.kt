@@ -62,7 +62,7 @@ internal object GameThemes {
     private const val TAG = "GameThemes"
     private const val PREFS = "neon_game_themes"
     private const val ON = "on"
-    private const val KEPT_BYTES = 160L * 1024 * 1024
+    private const val KEPT_BYTES = 320L * 1024 * 1024
     private const val PART = 1024L * 1024
     /** A game nothing was found for is asked again after two days; a find, after ninety. */
     private const val NONE_MS = 2 * 86_400_000L
@@ -246,6 +246,24 @@ internal object GameThemes {
         if (!on(context) || !com.lumera.app.os.NeonOs.box) return
         val theme = find(context, title, console)?.now ?: return
         if (!here(context, theme.id)) runCatching { sound(context, theme) }.onFailure { if (it is CancellationException) throw it }
+    }
+
+    /**
+     * The themes of [games] (title, console), one at a time and unhurried, kept on the box: the
+     * first press on a game has its music there too, with nothing asked of the network.
+     */
+    suspend fun library(context: Context, games: List<Pair<String, String?>>) {
+        if (!on(context) || !com.lumera.app.os.NeonOs.box) return
+        var new = 0
+        for ((title, console) in games) {
+            val was = known(context, title, console)
+            if (was != null && (was.now == null || here(context, was.now.id))) continue
+            ahead(context, title, console)
+            known(context, title, console)?.now?.id?.let { id -> reading[id]?.let { job -> runCatching { job.await() }.onFailure { if (it is CancellationException) throw it } } }
+            new++
+            delay(1500)
+        }
+        if (new > 0) Log.i(TAG, "the library's themes: $new looked for")
     }
 
     /** The owner's own music is playing (Spotify, YouTube Music): it goes on, and the theme stays quiet. */
