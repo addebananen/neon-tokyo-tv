@@ -81,13 +81,13 @@ RULES = [
     ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
       J + "launcher/HomeIcons*", J + "launcher/IconRemix*", J + "launcher/NeonAura*", J + "launcher/TileScenes*",
       J + "launcher/HomeBackground*", J + "launcher/PictureStill*", J + "os/OsAppLooks*", J + "launcher/PhotoSpots*"], "k:a2,t1"),
-    ([J + "launcher/*Wake*", J + "intro/*", J + "launcher/QuietClock*", J + "launcher/HomeDream*", J + "dream/*",
+    ([J + "launcher/*Wake*", J + "intro/*", J + "launcher/Quiet*", J + "launcher/HomeDream*", J + "dream/*",
       J + "launcher/OsWelcome*", J + "os/OsProfilesWake*", J + "os/OsAccess*", J + "os/OsRest*", J + "os/SleepQuiet*",
       J + "os/OsGreeting*", J + "launcher/CinemaLights*"], "k:t2"),
     # going back to an earlier version (the way itself is walked by the versions job, with the module)
     ([J + "os/OsVersions*", J + "os/OsDowngrade*", J + "launcher/OsVersions*"], "k:u"),
     # the OS's Settings
-    ([J + "launcher/OsSettings*", J + "launcher/OsBackup*", J + "launcher/OsName*", J + "os/OsBackup*",
+    ([J + "launcher/OsSettings*", J + "launcher/OsRoom*", J + "os/OsSwitch*", J + "launcher/OsBackup*", J + "launcher/OsName*", J + "os/OsBackup*",
       J + "launcher/HomeProfiles*", J + "os/OsPrefs*", J + "os/OsShortcuts*", J + "os/OsNet*", J + "launcher/HomeUpdates*"], "k:u"),
     # sharing, the phone, one search, watch match
     ([J + "os/share/*", J + "os/WatchMatch*", J + "launcher/WatchMatch*", J + "launcher/PhoneConnect*", J + "launcher/ScreenShare*",

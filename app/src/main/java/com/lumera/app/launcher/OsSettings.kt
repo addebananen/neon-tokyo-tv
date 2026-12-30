@@ -20,6 +20,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -58,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -90,6 +93,8 @@ import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsGames
 import com.lumera.app.os.OsNotices
 import com.lumera.app.os.OsSounds
+import com.lumera.app.os.osPress
+import com.lumera.app.os.rememberOsTurn
 import com.lumera.app.overlay.NeonOverlayService
 import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.motion.osTopFade
@@ -224,11 +229,33 @@ private data class Shown(
     val card: Triple<String, String, HomeProfile>? = null, val size: Float? = null, val tint: String? = null,
     // (a row that only says something: no "OK Choose" at the foot beside it)
     val info: Boolean = false,
-    val version: com.lumera.app.os.OsVersions.Version? = null
-)
+    // (what OK does here, in a word)
+    val ok: String = "Choose",
+    val version: com.lumera.app.os.OsVersions.Version? = null,
+    // (what the room acts for this row, where it has no picture of its own)
+    val scene: RoomScene = RoomScene(RoomAct.Home)
+) {
+    /** The kind of picture: within one kind it plays on in place, between two they melt. */
+    val kind: String get() = when {
+        card != null -> "card:$key"
+        size != null -> "size"
+        tint != null -> "tint"
+        version != null -> "version"
+        face != null -> "face:${face.id}"
+        else -> "room"
+    }
+}
 
 private val Night = Color(0xFF050A1A)
+/** The night over the blurred Home: deep sea, so golden light under it turns to dusk and never to grey-brown (critic t10). */
+private val Sea = Color(0xFF040D2A)
 private val Faint = Color.White.copy(alpha = 0.72f)
+
+/** Where the room's TV is in the room's own picture, and the point a picture grows from to come out of it. */
+private val RoomTvAt = androidx.compose.ui.graphics.TransformOrigin(0.28f, 0.33f)
+private val RoomTvFrom = androidx.compose.ui.graphics.TransformOrigin(0.133f, 0.217f)
+/** The same TV on the whole sheet: Settings comes out of it and goes back in. */
+private val SheetTvAt = androidx.compose.ui.graphics.TransformOrigin(0.152f, 0.333f)
 private val Ink = Color(0xFF0A1222)
 private val RowShape = RoundedCornerShape(14.dp)
 
@@ -255,6 +282,9 @@ internal fun OsSettingsSheet(
     // beside the new page)
     var shownRows by remember { mutableStateOf<List<Shown>>(emptyList()) }
     var shownFirst by remember { mutableIntStateOf(0) }
+    // The switch just pressed and the side it was turned to, until the setting itself says so
+    var turned by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    LaunchedEffect(turned) { if (turned != null) { kotlinx.coroutines.delay(1_500); turned = null } }
     // Settings that are not Compose state: read again after each change
     var tick by remember { mutableIntStateOf(0) }
     var pairing by remember { mutableStateOf(false) }
@@ -283,12 +313,15 @@ internal fun OsSettingsSheet(
     // (the list steps away while a sheet is laid over it)
     val under by androidx.compose.animation.core.animateFloatAsState(if (backingUp || SubSheet.on || profileSheet != null) 0f else 1f, tween(240), label = "OsSettingsUnder")
 
+    // On its way out: Home comes nearer out of the room's own TV
+    var leaving by remember { mutableStateOf(false) }
     fun back() {
+        if (leaving) return
         val c = choosing
         val p = page
         when {
             c != null -> { cameFromRow = c; choosing = null }
-            p == null -> onDone()
+            p == null -> leaving = true
             // (back on Profiles, on the profile's own row)
             p == OsSetPage.Profile -> { cameFromRow = "profile:$profileId"; page = p.parent }
             else -> { cameFromRow = "page:${p.name}"; page = p.parent }
@@ -318,7 +351,11 @@ internal fun OsSettingsSheet(
             onDispose { }
         }
         val rise = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 260 else 520, easing = FastOutSlowInEasing)) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 200 else 300, easing = FastOutSlowInEasing)) }
+        LaunchedEffect(leaving) {
+            if (!leaving) return@LaunchedEffect
+            try { rise.animateTo(0f, tween(if (OsAccess.still) 120 else 200, easing = androidx.compose.animation.core.FastOutLinearInEasing)) } finally { onDone() }
+        }
         val links = rememberLink()
         val pads = rememberPads()
         val profiles = remember { HomeProfiles.get(context) }
@@ -355,7 +392,12 @@ internal fun OsSettingsSheet(
                     .fillMaxSize()
                     .graphicsLayer {
                         alpha = rise.value * under
-                        if (!OsAccess.still) translationY = (1f - rise.value) * 18.dp.toPx()
+                        if (!OsAccess.still) {
+                            // (as if stepping back from Home into the room where its TV stands, and up to it again)
+                            val k = 1f + (1f - rise.value) * (if (leaving) 1.5f else 0.7f)
+                            scaleX = k; scaleY = k
+                            transformOrigin = SheetTvAt
+                        }
                     }
                     // (no foot under the list: its next row peeks out at the screen's foot, melting,
                     // so the list says it goes on; round 37 found the 8th row hidden without a sign)
@@ -364,31 +406,55 @@ internal fun OsSettingsSheet(
                 // The picture of what is in focus
                 Box(Modifier.weight(0.4f).fillMaxHeight().padding(bottom = 24.dp), contentAlignment = Alignment.Center) {
                     val showing = shownRows.firstOrNull { it.key == focusedKey } ?: shownRows.getOrNull(shownFirst)
-                    val card = showing?.card
-                    val size = showing?.size
-                    val tint = showing?.tint
-                    when {
-                        // (a value that is one of the picker's cards: its picture, round t2)
-                        card != null && showing != null -> CardShowcase(showing.line) { PickPicture(card.first, card.second, card.third) }
-                        // (a text size: words at that size, round t2: "As the box is drawn" said nothing)
-                        size != null && showing != null -> SizeShowcase(size, showing.line)
-                        // (a colour filter: colours as it draws them apart)
-                        tint != null && showing != null -> TintShowcase(tint, showing.line)
-                        // (a version of the OS: Home as it looked then)
-                        showing?.version != null -> HomeThenShowcase(showing.version, showing.glyph, showing.line)
-                        else -> Showcase(
-                            showing?.let { it.glyph to it.line } ?: ((page?.glyph ?: Glyph.Gear) to (page?.blurb ?: "Neon Tokyo OS")),
-                            face = showing?.face
-                        )
+                        ?: Shown(page?.name ?: "main", page?.glyph ?: Glyph.Gear, page?.blurb ?: "Neon Tokyo OS", null, scene = roomOf("page:${page?.name}", true))
+                    // One picture height for every row, the line under it on one place always
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        AnimatedContent(
+                            targetState = showing,
+                            contentKey = { it.kind },
+                            transitionSpec = {
+                                // (from the room to a picture of its own: the eye goes in to the room's TV,
+                                // and out of it again on the way back, so it is one room all along: critic t10)
+                                val into = initialState.kind == "room" && targetState.kind != "room" && targetState.face == null
+                                val outOf = targetState.kind == "room" && initialState.kind != "room" && initialState.face == null
+                                if (OsAccess.still || (!into && !outOf)) fadeIn(tween(if (OsAccess.still) 120 else 260)) togetherWith fadeOut(tween(if (OsAccess.still) 120 else 180)) using null
+                                else if (into) (fadeIn(tween(160, delayMillis = 40)) + scaleIn(tween(340, easing = FastOutSlowInEasing), 0.4f, RoomTvFrom)) togetherWith
+                                    (fadeOut(tween(200)) + scaleOut(tween(340, easing = FastOutSlowInEasing), 1.9f, RoomTvAt)) using null
+                                else (fadeIn(tween(240, delayMillis = 60)) + scaleIn(tween(340, easing = FastOutSlowInEasing), 1.9f, RoomTvAt)) togetherWith
+                                    (fadeOut(tween(200, delayMillis = 60)) + scaleOut(tween(340, easing = FastOutSlowInEasing), 0.4f, RoomTvFrom)) using null
+                            },
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(width = 324.dp, height = ROOM_HEIGHT),
+                            label = "OsSettingsPicture"
+                        ) { s ->
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                when {
+                                    // (a value that is one of the picker's cards: its picture, round t2)
+                                    s.card != null -> CardPicture { PickPicture(s.card.first, s.card.second, s.card.third) }
+                                    // (a text size: words at that size, round t2: "As the box is drawn" said nothing)
+                                    s.size != null -> SizePicture(s.size)
+                                    // (a colour filter: colours as it draws them apart)
+                                    s.tint != null -> TintPicture(s.tint)
+                                    // (a version of the OS: Home as it looked then, the ones before it behind)
+                                    s.version != null -> HomesInDepth(s.version)
+                                    s.face != null -> FacePicture(s.face)
+                                    // Everything else: the room, acting out what the row does
+                                    else -> OsRoom(s.scene, profileShown.takeIf { page == OsSetPage.Profile } ?: profileList.firstOrNull { it.id == activeProfile } ?: profileList.firstOrNull())
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        ShowcaseLine(showing.line)
                     }
                     // The keys at the foot on the left, where every sheet of the OS says them
                     // (round 28: under the list here alone)
-                    Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                    Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         // (a row that only says something has nothing for OK to do: no "OK Choose"
                         // beside it, round t6 read one under "‘Screensaver’ is back")
-                        if (showing?.info != true) SheetHint("OK", "Choose")
-                        // (says where Back goes: the page a value list came from, the page above, Settings)
-                        SheetHint("Back", when {
+                        if (!showing.info) SheetHint("OK", showing.ok)
+                        // (says where Back goes: the page a value list came from, the page above, Settings;
+                        // nothing while the box is on its way to another version: round 61)
+                        if (com.lumera.app.os.OsVersions.going !is com.lumera.app.os.OsVersions.Going.Readying) SheetHint("Back", when {
                             choosing != null -> titleOf(page)
                             page == null -> "Close"
                             else -> page?.parent?.title ?: "Settings"
@@ -464,7 +530,7 @@ internal fun OsSettingsSheet(
                             if (r.choices == null) r else OsSetRow(
                                 r.key, r.title, r.value, RowKind.Go, r.on, r.glyph, r.note, r.face, r.choices, r.chosen, r.choose,
                                 cards = r.cards, sizes = r.sizes, tints = r.tints, version = r.version
-                            ) { cameFromRow = null; choosingTitle = r.title; choosing = r.key }
+                            ) { cameFromRow = null; choosingTitle = r.version?.let { v -> "${if (r.glyph == Glyph.Update) "Go" else "Go back"} to ${v.short}?" } ?: r.title; choosing = r.key }
                         }
                         val boxScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
                         val rows = if (w.choosing == FIND) {
@@ -532,15 +598,37 @@ internal fun OsSettingsSheet(
                         // (round 32: a gear and "Neon Tokyo OS" stood there until the focus arrived)
                         if (w == SetWhere(page, choosing)) {
                             val chooser = pageRows.firstOrNull { it.key == w.choosing }
+                            val dream = remember(tick, page, activeProfile, profileList) { dreamName(context, profileList.firstOrNull { it.id == activeProfile } ?: profileList.firstOrNull()) }
                             val said = rows.map { r ->
                                 val value = r.key.substringAfter("choice:${chooser?.key}:", "")
+                                val about = if (value.isNotEmpty()) chooser?.key ?: r.key else if (r.key.startsWith("found:")) r.key.substringAfter(':').substringAfter(':') else r.key
                                 Shown(
                                     r.key, r.glyph ?: chooser?.glyph ?: p?.glyph ?: Glyph.Gear, r.note ?: p?.blurb ?: "", r.face,
                                     card = chooser?.cards?.takeIf { value.isNotEmpty() }?.let { (tab, who) -> Triple(tab, value, who) },
                                     size = if (chooser?.sizes == true && value.isNotEmpty()) OsAccess.textScales.firstOrNull { it.second == value }?.first else null,
                                     tint = value.takeIf { chooser?.tints == true && it.isNotEmpty() },
                                     info = r.kind == RowKind.Info,
-                                    version = r.version ?: chooser?.version
+                                    ok = when {
+                                        r.kind == RowKind.Toggle -> if (turned?.takeIf { it.first == r.key }?.second ?: r.on) "Turn off" else "Turn on"
+                                        r.key == "undo" || r.key == "wayback" -> "Put back"
+                                        r.key.startsWith("version:") -> "Choose"
+                                        r.key == "rest:preview" -> "Play"
+                                        r.kind == RowKind.Go -> "Open"
+                                        else -> "Choose"
+                                    },
+                                    version = r.version ?: chooser?.version,
+                                    // (a switch just pressed: the room shows its new side at once)
+                                    scene = roomOf(
+                                        about,
+                                        on = turned?.takeIf { it.first == r.key }?.second ?: (r.kind != RowKind.Toggle || r.on),
+                                        // (what the row is set to, where the room shows that very thing: critic t10
+                                        // read "Deep Blue" beside the neon skyline)
+                                        value = when {
+                                            about == "profiles:wake" || about == "look:wakelate" -> value.ifEmpty { if (about == "look:wakelate") HomeMotion.wakeLate else if (com.lumera.app.os.OsProfilesWake.ask(context)) "ask" else "last" }
+                                            about == "page:Rest" || about == "look:saver" || (about.startsWith("rest:") && about != "rest:sleep") -> dream
+                                            else -> value.ifEmpty { null }
+                                        }
+                                    ).let { if (about == "look:turn" && value.isNotEmpty()) it.copy(label = OsDayNight.clockOf(value)) else it }
                                 )
                             }
                             SideEffect { shownRows = said; shownFirst = target }
@@ -584,6 +672,7 @@ internal fun OsSettingsSheet(
                                     r,
                                     modifier = if (i == target) Modifier.focusRequester(first) else Modifier,
                                     waiting = i == target && rows.none { it.key == focusedKey },
+                                    onTurn = { turned = r.key to it },
                                     onFocus = {
                                         focusedKey = r.key
                                         Log.i("OsSettings", "in focus ${r.key}")
@@ -835,11 +924,15 @@ private fun rowsOf(
                     note = "With no key pressed, Home’s rows and glass fade away over its picture and a large clock comes in",
                     choices = rest.quietChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it, seconds = true)}") },
                     chosen = "$quiet", choose = { rest.setQuiet(context, it.toInt()) }),
-                OsSetRow("rest:saver", "Start the screensaver", after(saver), glyph = Glyph.Timer,
+                HourShow.on(context).let { hour ->
+                    OsSetRow("rest:hour", "Show each new hour", null, kind = RowKind.Toggle, on = hour, glyph = Glyph.Clock,
+                        note = "At every full hour on a quiet Home the fish gather into its number for a moment, then swim on") { HourShow.set(context, !hour); changed() }
+                },
+                OsSetRow("rest:saver", "Screensaver starts", after(saver), glyph = Glyph.Timer,
                     note = "After this long with no key pressed and nothing playing$system",
                     choices = rest.saverChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it)}") },
                     chosen = "$saver", choose = { rest.setSaver(context, it.toInt()) }),
-                OsSetRow("rest:sleep", osTv("Put the box to sleep"), after(sleep), glyph = Glyph.Power,
+                OsSetRow("rest:sleep", osTv("The box sleeps"), after(sleep), glyph = Glyph.Power,
                     note = if (com.lumera.app.os.NeonOs.lite) "After this long at rest the TV turns itself off$system" else "After this long at rest the box sleeps, and the TV with it$system",
                     choices = rest.sleepChoices.map { SetChoice("$it", if (it <= 0) "Never" else "After ${rest.name(it)}") },
                     chosen = "$sleep", choose = { rest.setSleep(context, it.toInt()) })
@@ -966,7 +1059,7 @@ private fun rowsOf(
                 // (when the evening comes: by the sun, an hour later, or a fixed hour; round t3's idea)
                 if (dayNight) OsSetRow("look:turn", "Evening starts", OsDayNight.turns.firstOrNull { it.key == OsDayNight.turnAt }?.title ?: "At sunset", glyph = Glyph.Sunset,
                     note = "When After sunset's look comes on; it turns back to the day look as the sun rises",
-                    choices = OsDayNight.turns, chosen = OsDayNight.turnAt,
+                    choices = OsDayNight.turns.map { t -> if (t.key.startsWith("sunset")) SetChoice(t.key, t.title, listOfNotNull(OsDayNight.clockOf(t.key).takeIf { it.isNotEmpty() }?.let { "$it today" }, t.note?.replaceFirstChar { it.lowercase() }).joinToString(", ")) else t }, chosen = OsDayNight.turnAt,
                     choose = { OsDayNight.chooseTurn(context, it); changed() }) else null,
                 // (for a late film or friends round: the day look stays this one evening, round t2's idea)
                 if (dayNight) run {
@@ -979,7 +1072,7 @@ private fun rowsOf(
                 // (which of the two the parts below belong to, round t3: Wallpaper "Night" under Day &
                 // night left it unclear what a change would touch)
                 if (dayNight) OsSetRow(
-                    "look:wearing", "Worn now", OsDayNight.nameOf(if (OsDayNight.nightNow() && !OsDayNight.keptDay()) OsDayNight.night else OsDayNight.day),
+                    "look:wearing", "In use", OsDayNight.nameOf(if (OsDayNight.nightNow() && !OsDayNight.keptDay()) OsDayNight.night else OsDayNight.day),
                     kind = RowKind.Info, glyph = Glyph.NowWorn,
                     note = "The parts below are this look\u2019s. Choosing one keeps them as a mix of your own and turns Day & night off"
                 ) else null,
@@ -1250,14 +1343,17 @@ private fun versionRows(context: Context): List<OsSetRow> {
     val here = OsSetRow("versions:now", "This version", mine.short, kind = RowKind.Info, glyph = Glyph.NeonTokyo,
         note = if (since > 0L) "On the box since ${v.day(since).replaceFirstChar { it.lowercase() }}" else "The version on the box now", version = mine)
     val before = v.list.firstOrNull { it.code < mine.code && it.kept }.takeIf { v.list.none { n -> n.code > mine.code } }
+    val after = v.list.filter { it.code > mine.code }.minByOrNull { it.code }
     val rows = v.list.map { one ->
         val newer = one.code > mine.code
         val mark = if (newer) Glyph.Update else Glyph.Restart
         val at = one.used.takeIf { it > 0L } ?: one.at
         val day = if (at > 0L) v.day(at) else null
-        val title = if (one == before) "Before the last update" else day ?: one.short
+        // (the one left behind by going back is named for what it is, its time at the right: round 61
+        // read "Today, 11:32" as its name)
+        val title = if (one == before) "Before the last update" else if (one == after) "The newer version" else day ?: one.short
         val size = ((one.zip.takeIf { one.apk == null || v.restarts(one) } ?: one.apk)?.size ?: 0L) / 1_000_000
-        val said = listOfNotNull(if (title == day || title == one.short) null else day, one.short.takeIf { title != it }, if (one.kept) (if (newer) "Newer" else null) else "$size MB").joinToString(" \u00b7 ").ifEmpty { null }
+        val said = listOfNotNull(if (title == day || title == one.short) null else day, one.short.takeIf { title != it }, if (one.kept) (if (newer && one != after) "Newer" else null) else "$size MB").joinToString(" \u00b7 ").ifEmpty { null }
         val no = (going as? com.lumera.app.os.OsVersions.Going.No)?.takeIf { it.code == one.code }?.why
         val fetching = (going as? com.lumera.app.os.OsVersions.Going.Fetching)
         val busy = fetching != null || going is com.lumera.app.os.OsVersions.Going.Readying
@@ -1275,12 +1371,15 @@ private fun versionRows(context: Context): List<OsSetRow> {
             v.noRoot -> OsSetRow("version:${one.code}", title, "Needs root", kind = RowKind.Act, glyph = mark, version = one,
                 note = "Magisk hasn\u2019t let Neon Tokyo OS do this. OK asks it again; or allow it there, under Superuser") { v.look(context) }
             else -> OsSetRow(
-                "version:${one.code}", title, if (no != null) "Didn\u2019t go through" else said, glyph = mark, note = no ?: one.brought?.let { if (one.kept) it else it + (if (it.endsWith("\u2026")) " " else ". ") + how } ?: how, version = one,
+                "version:${one.code}", title, if (no != null) "Didn\u2019t go through" else said, glyph = mark, note = no ?: one.brought?.let { if (one.kept) it else "$how. $it" } ?: how, version = one,
                 choices = listOfNotNull(
-                    SetChoice("now", "Go ${if (newer) "" else "back "}to ${one.short}", "Your profiles, history and settings come along. If it doesn\u2019t start, the box returns to this version by itself"),
-                    if (one.settings && !newer) SetChoice("then", "Go back, with Home as it was then", "Home and settings as they were ${day?.replaceFirstChar { it.lowercase() } ?: "then"}. Profiles and history come along as they are now") else null
+                    // (what differs said first: round 61 read two alike lines)
+                    SetChoice("now", if (one.settings && !newer) "Go back, keep my Home" else "Go ${if (newer) "" else "back "}to ${one.short}", "${if (newer) "To" else "Back to"} ${one.short}, and your profiles, history and settings come along. If it doesn\u2019t start, the box returns to this version by itself"),
+                    if (one.settings && !newer) SetChoice("then", "Go back, Home as it was then", "Back to ${one.short}, with Home and settings as they were ${day?.replaceFirstChar { it.lowercase() } ?: "then"}. Profiles and history come along as they are now") else null,
+                    // (a clear way to leave it be: critic t10 read "Keep my Home" as the way out)
+                    SetChoice("stay", "Stay on ${mine.short}", "Nothing changes")
                 ),
-                choose = { how2 -> v.back(context, one, asThen = how2 == "then") }
+                choose = { how2 -> if (how2 != "stay") v.back(context, one, asThen = how2 == "then") }
             )
         }
     }
@@ -1293,18 +1392,88 @@ private fun versionRows(context: Context): List<OsSetRow> {
     })
 }
 
-/** Home as it looked on a version of the OS, in [Showcase]'s place; the row's mark where no picture was kept. */
+/**
+ * Earlier versions as Homes standing behind each other, the newest nearest: down the list the
+ * camera goes back through them, past the ones left, until [v]'s stands in front. Going to one,
+ * the others fall away, it comes closer, and a line fills under it until the box goes dark.
+ * One without a kept picture shows the wallpaper Home wears, its name on it.
+ */
 @Composable
-private fun HomeThenShowcase(v: com.lumera.app.os.OsVersions.Version, mark: Glyph, line: String) {
+private fun HomesInDepth(v: com.lumera.app.os.OsVersions.Version) {
+    val context = LocalContext.current
+    val vs = com.lumera.app.os.OsVersions
+    val mine = remember { vs.current(context) }
+    val all = remember(vs.list, mine) { (vs.list + mine).distinctBy { it.code }.sortedByDescending { it.code } }
+    val index = all.indexOfFirst { it.code == v.code }.coerceAtLeast(0)
+    val at = animateFloatAsState(
+        index.toFloat(),
+        if (OsAccess.still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 130f), label = "HomesInDepth"
+    )
+    val going = vs.going
+    val leaving = (going as? com.lumera.app.os.OsVersions.Going.Readying)?.code == v.code
+    val into = animateFloatAsState(if (leaving) 1f else 0f, tween(1600, easing = FastOutSlowInEasing), label = "HomesInto")
+    val fetched = (going as? com.lumera.app.os.OsVersions.Going.Fetching)?.takeIf { it.code == v.code }?.part
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // (the farthest first, four of them behind the one in front; those passed are behind the camera)
+        for (i in all.indices.reversed()) if (i in index - 2..index + 4) androidx.compose.runtime.key(all[i].code) {
+            Box(
+                Modifier
+                    .size(width = 312.dp, height = 175.5.dp)
+                    .graphicsLayer {
+                        val d = i - at.value
+                        val go = into.value
+                        val k = (if (d >= 0f) 1f / (1f + 0.16f * d) else 1f - d * 0.7f) * (1f + 0.08f * go)
+                        scaleX = k; scaleY = k
+                        translationY = (26.dp.toPx() - (if (d >= 0f) d / (1f + 0.16f * d) * 27.dp.toPx() else d * 70.dp.toPx())) * (1f - go * 0.6f)
+                        alpha = (if (d >= 0f) (1f - 0.2f * d) else 1f + d * 1.7f).coerceIn(0f, 1f) * (if (i == index) 1f else 1f - go)
+                        shadowElevation = if (d > -0.5f && d < 1f) 22.dp.toPx() else 0f
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                        clip = true
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        // (the farther back, the deeper in the night)
+                        val d = (i - at.value).coerceAtLeast(0f)
+                        if (d > 0f) drawRect(Night.copy(alpha = (0.34f * d).coerceAtMost(0.8f)))
+                    }
+                    .border(1.dp, Color.White.copy(alpha = 0.26f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            ) { HomeThenPicture(all[i]) }
+        }
+        if (leaving || fetched != null) {
+            // The way there: as far as it is fetched, or the half minute it takes to go
+            val full = remember { Animatable(0f) }
+            LaunchedEffect(leaving) { if (leaving) full.animateTo(1f, tween(26_000, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+            Canvas(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(width = 240.dp, height = 4.dp)) {
+                val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = r)
+                val part = (fetched ?: full.value).coerceIn(0f, 1f)
+                if (part > 0f) drawRoundRect(
+                    Brush.horizontalGradient(listOf(com.lumera.app.os.OsOn.from, com.lumera.app.os.OsOn.to)),
+                    size = androidx.compose.ui.geometry.Size((size.width * part).coerceAtLeast(size.height), size.height), cornerRadius = r
+                )
+            }
+        }
+    }
+}
+
+/** Home as it looked on [v]; the wallpaper it wears with the version's name where no picture was kept. */
+@Composable
+private fun HomeThenPicture(v: com.lumera.app.os.OsVersions.Version) {
     val context = LocalContext.current
     val look by androidx.compose.runtime.produceState(HomeThen.of[v.code], v.code) {
         value = HomeThen.of[v.code]
         if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.os.OsVersions.pictureOf(context.applicationContext, v)?.asImageBitmap() }?.also { HomeThen.of[v.code] = it }
     }
-    if (look == null) { Showcase(mark to line); return }
-    CardShowcase(line) {
-        Crossfade(targetState = look, animationSpec = tween(if (OsAccess.still) 160 else 300), label = "HomeThen") { l ->
-            if (l != null) androidx.compose.foundation.Image(l, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    val key = remember { runCatching { roomWallpaper(HomeProfiles.get(context).active()) }.getOrDefault("deepblue") }
+    val wallpaper by androidx.compose.runtime.produceState(roomPicture(null, key), key) {
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { roomPicture(context.applicationContext, key) }
+    }
+    val l = look ?: wallpaper
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B1B4A)), contentAlignment = Alignment.BottomStart) {
+        if (l != null) androidx.compose.foundation.Image(l, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (look == null) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Night.copy(alpha = 0.7f))))
+            BasicText(v.short, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 22.sp, color = Color.White), modifier = Modifier.padding(start = 16.dp, bottom = 12.dp))
         }
     }
 }
@@ -1322,8 +1491,10 @@ private val PhoneBoxRows = setOf("phone:share", "phone:sharenow", "phone:youtube
 /** One row: bare at rest, a white plate with dark writing in focus (as Apple TV's lists). */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = false, onFocus: () -> Unit) {
+internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = false, onTurn: (Boolean) -> Unit = {}, onFocus: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    // A switch turns at the press, and its setting is written after the frame that shows it
+    val turn = rememberOsTurn(row.key, row.on, row.act)
     // [waiting]: the row the focus is on its way to is drawn in focus from the sheet's first frame
     // (critic round 31: on a slow box the sheet stood seconds with no row lit until its window had
     // the focus)
@@ -1335,28 +1506,50 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
     val dim = if (info) Color.White.copy(alpha = (if (OsAccess.contrast) 0.8f else 0.55f) + 0.15f * lit)
     else lerp(Color.White.copy(alpha = if (OsAccess.contrast) 0.85f else 0.6f), Ink.copy(alpha = 0.66f), lit)
     Surface(
-        onClick = { if (row.kind != RowKind.Info) row.act() },
+        onClick = {
+            when (row.kind) {
+                RowKind.Info -> {}
+                RowKind.Toggle -> { turn.press(); onTurn(turn.shown) }
+                else -> row.act()
+            }
+        },
         modifier = modifier
             .fillMaxWidth()
-            // (the lit row grows 2.5 %, about 6 dp each side: it stands that far in from the
+            // (the lit plate reaches 6 dp past the row each side: it stands that far in from the
             // keyline at rest, so in focus its pill ends on the keyline, not past it; round 38)
             .padding(end = if (OsAccess.still) 0.dp else 6.dp)
             .height(50.dp)
-            // (a row drawn lit while the focus is on its way grows as a focused one does, so the
-            // pill is one width on every page: round 44 measured it 8 px narrower on Settings'
-            // first page, caught before the focus had landed)
-            .graphicsLayer {
-                val grow = if (waiting && !focused && !OsAccess.still) 1.025f else 1f
-                scaleX = grow; scaleY = grow
-            }
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
+            }
+            // (the whole row gives under the thumb as OK goes down, its plate with it)
+            .osPress(!info)
+            // (only the plate grows, the words stand still: round 61 measured every focused row's
+            // text 4 to 8 px left of its place)
+            .drawBehind {
+                val more = if (OsAccess.still) 0f else lit
+                val w = 6.dp.toPx() * more
+                val h = 1.dp.toPx() * more
+                val at = Offset(-w, -h)
+                val box = androidx.compose.ui.geometry.Size(size.width + 2 * w, size.height + 2 * h)
+                val r = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
+                // Bare at rest, as Apple's are (a white wash read grey over Home's light);
+                // Increase contrast lays a little night under the words instead
+                if (OsAccess.contrast && lit < 1f) drawRoundRect(Night.copy(alpha = 0.42f * (1f - lit)), cornerRadius = r)
+                if (lit > 0f) drawRoundRect(Color.White.copy(alpha = (if (info) 0.2f else 0.95f) * lit), topLeft = at, size = box, cornerRadius = r)
+                // (a row that only tells: a clear plate with a white rim, the same size as OK's white one)
+                if (info && lit > 0f) {
+                    val line = 1.dp.toPx()
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.42f * lit), topLeft = at + Offset(line / 2, line / 2),
+                        size = androidx.compose.ui.geometry.Size(box.width - line, box.height - line), cornerRadius = r,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(line)
+                    )
+                }
             },
         shape = ClickableSurfaceDefaults.shape(shape = RowShape),
-        // (one width for every row in focus, a row that only tells too: round 60 and t7 found its
-        // plate narrower than the rest, the list's edge jumping as the focus passed)
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (OsAccess.still) 1f else 1.025f, pressedScale = if (info) 1f else 0.98f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent, contentColor = Color.White,
             focusedContainerColor = Color.Transparent, focusedContentColor = Color.White,
@@ -1367,22 +1560,6 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
         Row(
             Modifier
                 .fillMaxSize()
-                .drawBehind {
-                    val r = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
-                    // Bare at rest, as Apple's are (a white wash read grey over Home's light);
-                    // Increase contrast lays a little night under the words instead
-                    if (OsAccess.contrast && lit < 1f) drawRoundRect(Night.copy(alpha = 0.42f * (1f - lit)), cornerRadius = r)
-                    if (lit > 0f) drawRoundRect(Color.White.copy(alpha = (if (info) 0.2f else 0.95f) * lit), cornerRadius = r)
-                    // (a row that only tells: a clear plate with a white rim, the same size as OK's white one)
-                    if (info && lit > 0f) {
-                        val w = 1.dp.toPx()
-                        drawRoundRect(
-                            Color.White.copy(alpha = 0.42f * lit), topLeft = Offset(w / 2, w / 2),
-                            size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), cornerRadius = r,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(w)
-                        )
-                    }
-                }
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1403,14 +1580,16 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            row.value?.let {
+            // (On and Off is the OS's one switch, not a word to read: round 61)
+            if (row.kind == RowKind.Toggle) {
+                Spacer(Modifier.width(14.dp))
+                com.lumera.app.os.OsSwitch(turn.shown, { lit })
+            } else row.value?.let {
                 Spacer(Modifier.width(14.dp))
                 BasicText(
                     it,
                     style = TextStyle(
                         fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp,
-                        // (On and Off alike, as the Control Center says them: what is chosen is
-                        // the word, not a colour; round 25 found cyan On here and grey On there)
                         color = dim
                     ),
                     maxLines = 1,
@@ -1425,7 +1604,7 @@ internal fun SetRowView(row: OsSetRow, modifier: Modifier, waiting: Boolean = fa
                 Spacer(Modifier.width(12.dp))
                 if (row.on) NeonGlyph(Glyph.Check, { ink }, Modifier.size(18.dp), plain = true, lines = true)
                 else Spacer(Modifier.size(18.dp))
-            } else if (row.value != null) {
+            } else if (row.value != null && row.kind != RowKind.Toggle) {
                 // (the chevron's room kept, so every value ends on one right edge: round 45)
                 Spacer(Modifier.width(20.dp))
             }
@@ -1442,11 +1621,11 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.sheetNight(a: Floa
     val more = if (OsAccess.contrast) 0.2f else 0f
     drawRect(
         Brush.horizontalGradient(
-            0f to Night.copy(alpha = a * (0.3f + more)),
-            0.4f to Night.copy(alpha = a * (0.4f + more)),
-            0.58f to Night.copy(alpha = a * (0.6f + more)),
-            0.94f to Night.copy(alpha = a * (0.64f + more)),
-            1f to Night.copy(alpha = a * (0.5f + more))
+            0f to Sea.copy(alpha = a * (0.3f + more)),
+            0.4f to Sea.copy(alpha = a * (0.4f + more)),
+            0.58f to Sea.copy(alpha = a * (0.6f + more)),
+            0.94f to Sea.copy(alpha = a * (0.64f + more)),
+            1f to Sea.copy(alpha = a * (0.5f + more))
         )
     )
 }
@@ -1521,72 +1700,68 @@ internal fun Showcase(what: Pair<Glyph, String>, face: HomeProfile? = null) {
     }
 }
 
-/** A picker card's picture in [Showcase]'s place, at 16:9 on a soft shadow, the value's line under it. */
+/** A profile's face, large, as Who's watching? shows it. */
 @Composable
-internal fun CardShowcase(line: String, picture: @Composable () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        // (in the tile's own 220 dp of height, so its line stands where every other row's does:
-        // round t3 measured them 28 px apart)
-        Box(Modifier.size(width = 320.dp, height = 220.dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(width = 320.dp, height = 180.dp)
-                    .graphicsLayer {
-                        shadowElevation = 24.dp.toPx()
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-                        clip = true
-                    }
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-            ) { picture() }
-        }
-        Spacer(Modifier.height(26.dp))
-        ShowcaseLine(line)
+private fun FacePicture(person: HomeProfile) {
+    Box(
+        Modifier.size(224.dp).drawBehind {
+            // (a face stands on its own: round t1 found a circle in a rounded square, a double frame)
+            val c = center.copy(y = center.y + 10.dp.toPx())
+            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.4f), 0.7f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent, center = c, radius = size.minDimension * 0.52f), radius = size.minDimension * 0.52f, center = c)
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        ProfileFace(person, Modifier.size(190.dp).border(1.5.dp, Color.White.copy(alpha = 0.3f), androidx.compose.foundation.shape.CircleShape), letterSize = 80.sp)
     }
 }
 
-/** A text size in [Showcase]'s place: the same words as the box writes them, at that size. */
+/** A picker card's picture at 16:9 on a soft shadow. */
 @Composable
-private fun SizeShowcase(scale: Float, line: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // (sized against the box's own scale, so each value shows as it will read)
-                val now = androidx.compose.ui.platform.LocalDensity.current.fontScale
-                BasicText("Aa", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (64f * scale / now).sp, color = Color.White))
-                Spacer(Modifier.height(10.dp))
-                BasicText("Continue watching", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (17f * scale / now).sp, color = Color.White.copy(alpha = 0.9f)))
-                BasicText("Episode 4 \u00b7 32 min left", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (13f * scale / now).sp, color = Faint))
+private fun CardPicture(picture: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .size(width = 320.dp, height = 180.dp)
+            .graphicsLayer {
+                shadowElevation = 24.dp.toPx()
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+                clip = true
             }
-        }
-        Spacer(Modifier.height(26.dp))
-        ShowcaseLine(line)
+            .border(1.dp, Color.White.copy(alpha = 0.22f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+    ) { picture() }
+}
+
+/** A text size: the same words as the box writes them, growing to that size as the focus lands on it. */
+@Composable
+private fun SizePicture(scale: Float) {
+    val grown by animateFloatAsState(scale, if (OsAccess.still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 260f), label = "TextGrows")
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // (sized against the box's own scale, so each value shows as it will read)
+        val now = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        BasicText("Aa", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (92f * grown / now).sp, color = Color.White))
+        Spacer(Modifier.height(12.dp))
+        BasicText("Continue watching", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (20f * grown / now).sp, color = Color.White.copy(alpha = 0.9f)))
+        BasicText("Episode 4 \u00b7 32 min left", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = (15f * grown / now).sp, color = Faint))
     }
 }
 
 /**
- * A colour filter in [Showcase]'s place: the colours of the spectrum as they are drawn, and under
- * them as the filter draws them ([key] as in [OsAccess.colourFilters]). The correction is worked
- * out as Android's own is (the colours a viewer would miss moved into those they see; round t3: the
- * picture showed plain colours, nothing corrected).
+ * A colour filter: the colours of the spectrum as they are drawn, and under them as the filter
+ * draws them ([key] as in [OsAccess.colourFilters]). The correction is worked out as Android's own
+ * is (the colours a viewer would miss moved into those they see; round t3: the picture showed
+ * plain colours, nothing corrected).
  */
 @Composable
-private fun TintShowcase(key: String, line: String) {
+private fun TintPicture(key: String) {
     val bars = remember {
         listOf(0xFFE5484D, 0xFFF5A524, 0xFFF2D94E, 0xFF3FB950, 0xFF39C6FF, 0xFF4C6FFF, 0xFFB45CFF).map { Color(it) }
     }
     val through = remember(key) { bars.map { filtered(it, key) } }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(width = 260.dp, height = 220.dp), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                SwatchRow(bars, "As drawn")
-                if (key != "off") {
-                    Spacer(Modifier.height(18.dp))
-                    SwatchRow(through, "Through the filter")
-                }
-            }
+        SwatchRow(bars, "As drawn")
+        if (key != "off") {
+            Spacer(Modifier.height(20.dp))
+            SwatchRow(through, "Through the filter")
         }
-        Spacer(Modifier.height(26.dp))
-        ShowcaseLine(line)
     }
 }
 
@@ -1594,10 +1769,10 @@ private fun TintShowcase(key: String, line: String) {
 private fun SwatchRow(colours: List<Color>, said: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))) {
-            colours.forEach { c -> Box(Modifier.size(width = 26.dp, height = 58.dp).background(c)) }
+            colours.forEach { c -> Box(Modifier.size(width = 38.dp, height = 76.dp).background(c)) }
         }
         Spacer(Modifier.height(6.dp))
-        BasicText(said, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Faint))
+        BasicText(said, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = Faint))
     }
 }
 
@@ -1681,12 +1856,16 @@ private fun ShowcaseLine(line: String) {
     run {
         Crossfade(targetState = line, animationSpec = tween(if (OsAccess.still) 160 else 260), label = "CoverShowcase") { l ->
             BasicText(
-                l.noWidow(),
+                l.trimEnd('.').noWidow(),
                 style = TextStyle(
                     fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp,
                     color = if (OsAccess.contrast) Color.White.copy(alpha = 0.9f) else Faint,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    lineBreak = androidx.compose.ui.text.style.LineBreak.Heading
                 ),
+                // (what a version brought can be long: never down onto the keys at the foot)
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.width(320.dp).heightIn(min = 64.dp)
             )
         }

@@ -105,8 +105,27 @@ object DeepBlueTide {
     /** Bumped when the light is chosen or tried, so the painting's relit stills follow at once. */
     val changes = androidx.compose.runtime.mutableIntStateOf(0)
 
-    /** The look in force: the check's, else the one tried in the picker, else the one chosen. */
-    private fun held(): String = test.ifEmpty { trying ?: hold }
+    /**
+     * The evening's sea kept in the day's light (Settings, Keep the day look tonight, while the sun
+     * is down): the look for noon, where the light follows the sun and none is being tried. Round 61
+     * saw the day look put on over a sea still in the night, as if nothing had happened.
+     */
+    @Volatile var dayKept = false
+        set(value) {
+            if (field == value) return
+            field = value
+            changes.intValue++
+        }
+
+    /** The look in force: the kept day's, else the check's, else the one tried in the picker, else the one chosen. */
+    private fun held(): String = if (dayKept && trying == null && hold.isEmpty()) noon() else test.ifEmpty { trying ?: hold }
+
+    /** The day's own look by its season, as in the middle of the day. */
+    private fun noon(day: Int = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)): String = when (day) {
+        in 1..59, in 335..366 -> "winter"
+        in 91..135 -> "sakura"
+        else -> "day"
+    }
 
     /** Keeps [look] as the light (empty = follow the sun), for good. */
     fun choose(context: Context, look: String) {
@@ -299,9 +318,9 @@ object DeepBlueTide {
     data class Turn(val from: String, val to: String, val f: Double, val dayLook: String, val rise: Double, val set: Double)
 
     /** Where in the day's looks [millis] falls (or the look [test] names, held). */
-    fun turn(millis: Long = System.currentTimeMillis()): Turn {
+    fun turn(millis: Long = System.currentTimeMillis(), look: String = held()): Turn {
         val cal = Calendar.getInstance().apply { timeInMillis = millis }
-        val test = held()
+        val test = look
         if (test in LOOK_NAMES) return Turn(test, test, 0.0, test, 0.0, 0.0)
         val parts = test.split('@')
         val testHour = parts[0].toDoubleOrNull()
@@ -310,11 +329,7 @@ object DeepBlueTide {
         val hour = testHour ?: (cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0 + cal.get(Calendar.SECOND) / 3600.0)
         val tz = cal.timeZone.getOffset(millis) / 3_600_000.0
         val (rise, set) = sunTimes(day, tz)
-        val dayLook = when (day) {
-            in 1..59, in 335..366 -> "winter"
-            in 91..135 -> "sakura"
-            else -> "day"
-        }
+        val dayLook = noon(day)
         // Christmas, 18 to 26 December (a day either way in a leap year): the nights take the holiday's lights;
         // New Year's Eve its fireworks, from the evening of the year's last day to three in the morning
         val lastDay = if (testDay != null) 365 else cal.getActualMaximum(Calendar.DAY_OF_YEAR)

@@ -394,7 +394,7 @@ private fun ProfileCard(
                 drawPath(p, Color.White.copy(alpha = 0.7f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 13f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
             Spacer(Modifier.width(5.dp))
-            BasicText("In use now", style = TextStyle(fontFamily = look.font, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f)), maxLines = 1)
+            BasicText("In use", style = TextStyle(fontFamily = look.font, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f)), maxLines = 1)
         }
         if (!OsPicker) BasicText(
             profile.style.title,
@@ -902,14 +902,16 @@ private fun GlassButton(text: String, look: HomeLook, primary: Boolean, modifier
                         val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
                         val rest = 1f - lit
                         if (rest > 0f) {
-                            // (one look for whatever is chosen, On or Off alike: a clear white pill
-                            // with its tick; round 43 read a cyan "Off" as on, round 45 a white Off
-                            // beside a cyan On as two kinds of chosen)
-                            val ink = Color.White
-                            drawRoundRect(ink.copy(alpha = 0.14f * rest), cornerRadius = r)
+                            // (what is chosen fills with the blue every switch has when on; white is
+                            // the focus's alone, so the two never read as one: round t9 couldn't
+                            // find the focus among the panel's white pills. "Off" chosen says what is
+                            // off, not on: it keeps the clear pill, round 43)
+                            val off = text == "Off"
+                            if (off) drawRoundRect(Color.White.copy(alpha = 0.16f * rest), cornerRadius = r)
+                            else drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(com.lumera.app.os.OsOn.from, com.lumera.app.os.OsOn.to)), cornerRadius = r, alpha = 0.92f * rest)
                             val w = 1.dp.toPx()
                             drawRoundRect(
-                                ink.copy(alpha = 0.55f * rest), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                                Color.White.copy(alpha = (if (off) 0.5f else 0.3f) * rest), topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
                                 size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w), cornerRadius = r,
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(w)
                             )
