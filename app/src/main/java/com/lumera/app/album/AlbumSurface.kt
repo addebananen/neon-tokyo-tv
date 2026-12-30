@@ -1,0 +1,306 @@
+package com.lumera.app.album
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.view.Choreographer
+import android.view.KeyEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.core.content.res.ResourcesCompat
+import com.lumera.app.R
+import com.lumera.app.os.NeonOs
+import com.lumera.app.os.OsAccess
+import com.lumera.app.os.osClock
+import com.lumera.app.os.osDate
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+
+/**
+ * The album playing: a surface at the panel's own pixels, drawn from a thread of its own that keeps
+ * time with the panel, so neither the page over it nor the pictures being read can hold up a frame.
+ * Where nothing moves nothing is drawn. The screensaver, the album's page and Watch are all this.
+ */
+internal class AlbumSurface(context: Context, private val given: AlbumView? = null) : FrameLayout(context), SurfaceHolder.Callback {
+    private val surface = SurfaceView(context)
+    private val main = Handler(Looper.getMainLooper())
+
+    // ---- Of the drawing thread ----
+    private var thread: HandlerThread? = null
+    private var handler: Handler? = null
+    private var lane: ExecutorService? = null
+    private var stage: AlbumStage? = null
+    private var show: AlbumShow? = null
+    private var beat: Choreographer? = null
+    private var last = 0L
+    private var minute = -1L
+    private var sign: Pair<String, Long>? = null
+    private var signs = false
+    private val pill = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    @Volatile private var running = false
+    private var there = false
+    private var awake = false
+    private var view = given ?: AlbumStore.setup.value.view
+    private var pin: Photo? = null
+
+    /** Told on the main thread as the view on the screen, or the picture leading it, becomes another. */
+    var onNow: ((AlbumView, Photo?) -> Unit)? = null
+    private var told: Pair<AlbumView, Photo?>? = null
+
+    init {
+        setBackgroundColor(Color.TRANSPARENT)
+        surface.holder.setFormat(PixelFormat.OPAQUE)
+        surface.holder.addCallback(this)
+        addView(surface, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // The interface may be laid out smaller than the panel: the album is drawn at the panel's own
+        val mode = display?.mode
+        if (mode != null && mode.physicalWidth > resources.displayMetrics.widthPixels) surface.holder.setFixedSize(mode.physicalWidth, mode.physicalHeight)
+        awake = true
+        settle()
+    }
+
+    override fun onDetachedFromWindow() {
+        awake = false
+        settle()
+        super.onDetachedFromWindow()
+    }
+
+    fun onPause() { awake = false; settle() }
+    fun onResume() { awake = true; settle() }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {}
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        if (there) { there = false; settle() }
+        there = true
+        settle()
+    }
+    override fun surfaceDestroyed(holder: SurfaceHolder) { there = false; settle() }
+
+    /** Starts or stops the drawing as the surface and the page come and go. */
+    private fun settle() {
+        val go = there && awake
+        if (go == (thread != null)) return
+        if (go) {
+            val holder = surface.holder
+            val w = holder.surfaceFrame.width()
+            val h = holder.surfaceFrame.height()
+            if (w <= 0 || h <= 0) return
+            running = true
+            val t = HandlerThread("album", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
+            thread = t
+            handler = Handler(t.looper).apply { post { begin(holder, w, h) } }
+        } else {
+            running = false
+            val t = thread
+            handler?.post { end() }
+            t?.quitSafely()
+            // (the surface must not be drawn on once this returns)
+            runCatching { t?.join(1_500) }
+            thread = null
+            handler = null
+        }
+    }
+
+    private fun begin(holder: SurfaceHolder, w: Int, h: Int) {
+        val app = context.applicationContext
+        val photos = AlbumStore.load(app)
+        val setup = AlbumStore.setup.value
+        if (given == null) view = AlbumStore.setup.value.view
+        val reader = Executors.newSingleThreadExecutor { r ->
+            Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND + 4); r.run() }, "album-read")
+        }
+        lane = reader
+        val month = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH)
+        val st = AlbumStage(
+            w, h, AlbumDeck(photos, setup.order, System.currentTimeMillis()),
+            AlbumLoader({ work -> runCatching { reader.execute(work) } }) { p, pw, ph -> AlbumRead.picture(p, pw, ph) },
+            setup.look(OsAccess.still), face(app, R.font.outfit_medium), face(app, R.font.outfit_regular),
+            clockWords = { osClock(app) to osDate(System.currentTimeMillis()) },
+            dateWords = { month.format(Date(it)) }
+        )
+        stage = st
+        show = AlbumShow(st, view).also { s -> pin?.let { s.pin(it) } }
+        beat = Choreographer.getInstance()
+        last = 0L
+        android.util.Log.i(TAG, "playing ${view.key} at ${w}x$h, ${photos.size} pictures")
+        beat?.postFrameCallback(frame)
+        this.holder = holder
+    }
+
+    private var holder: SurfaceHolder? = null
+
+    private val frame = object : Choreographer.FrameCallback {
+        override fun doFrame(time: Long) {
+            val s = show ?: return
+            val h = holder ?: return
+            if (!running) return
+            val dt = if (last == 0L) 0f else ((time - last) / 1e9f).coerceIn(0f, 0.1f)
+            last = time
+            var draw = s.step(dt)
+            val now = System.currentTimeMillis()
+            if (now / 60_000L != minute) { minute = now / 60_000L; draw = true }
+            if (sign != null || signs) draw = true
+            if (draw) {
+                val c = runCatching { h.lockHardwareCanvas() }.getOrNull()
+                if (c != null) {
+                    try { s.draw(c); sign(c, now) } catch (e: Exception) { android.util.Log.w(TAG, "a frame of ${s.showing.key} failed", e) }
+                    runCatching { h.unlockCanvasAndPost(c) }
+                }
+            }
+            val n = s.showing to s.leading
+            if (n != told) { told = n; android.util.Log.i(TAG, "now ${n.first.key} ${n.second?.id?.take(6)}"); main.post { onNow?.invoke(n.first, n.second) } }
+            // (a still picture is looked at again ten times a second, not at every beat of the panel)
+            if (draw) beat?.postFrameCallback(this) else beat?.postFrameCallbackDelayed(this, 90L)
+        }
+    }
+
+    private fun end() {
+        beat?.removeFrameCallback(frame)
+        runCatching { show?.leave() }
+        show = null
+        stage = null
+        holder = null
+        told = null
+        lane?.shutdown()
+        lane = null
+    }
+
+    private fun on(work: (AlbumShow) -> Unit) { handler?.post { show?.let(work) } }
+
+    // ---- What it is asked ----
+
+    /** Another view, now. */
+    fun choose(next: AlbumView) { view = next; pin = null; on { it.choose(next) } }
+
+    /** [photo] by itself, or null: back to the view. */
+    fun pin(photo: Photo?) { if (photo == pin) return; pin = photo; on { it.pin(photo) } }
+
+    fun turn(by: Int) = on { it.turn(by) }
+
+    /** How it is shown, taken up as it plays. */
+    fun look(setup: AlbumSetup) {
+        handler?.post { stage?.let { st -> st.look = setup.look(OsAccess.still); minute = -1L } }
+    }
+
+    /** The album or its order changed: what is shown is dealt again. */
+    fun again() {
+        handler?.post {
+            val st = stage ?: return@post
+            st.deck = AlbumDeck(AlbumStore.photos.value, AlbumStore.setup.value.order, System.currentTimeMillis())
+            show?.again()
+        }
+    }
+
+    /**
+     * The remote over the album alone: Left and Right to the picture before and after, Up and Down to
+     * another view, which is kept. False for every other key: whoever holds the album goes home on it.
+     */
+    fun key(e: KeyEvent): Boolean {
+        if (!NeonOs.box) return false
+        val by = when (e.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> -1
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> 1
+            else -> return false
+        }
+        if (e.action != KeyEvent.ACTION_DOWN) return true
+        if (e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (e.repeatCount % 4 == 0) turn(by)
+            say(view.title)
+        } else if (e.repeatCount == 0) {
+            val round = AlbumView.entries.filter { it.least <= AlbumStore.photos.value.size.coerceAtLeast(1) }
+            val next = round[(round.indexOf(view).coerceAtLeast(0) + by + round.size) % round.size]
+            choose(next)
+            AlbumStore.set(context) { it.copy(view = next) }
+            say(next.title)
+        }
+        return true
+    }
+
+    private fun say(words: String) { handler?.post { sign = words to System.currentTimeMillis() } }
+
+    // The view's name in a capsule at the foot, with what the arrows do; gone two seconds after the last press
+    private val box = RectF()
+    private var glow = 0f
+    private fun sign(c: Canvas, now: Long) {
+        val (words, at) = sign ?: run { signs = false; return }
+        val st = stage ?: return
+        val age = now - at
+        if (age > SIGN_MS) { sign = null; signs = true; glow = 0f; return }
+        glow = if (age > SIGN_MS - 350) ((SIGN_MS - age) / 350f).coerceIn(0f, 1f) else (glow + 0.12f).coerceAtMost(1f)
+        val s = st.s
+        val y = st.hf - 150f * s + (1f - AlbumStage.land(glow)) * 30f * s
+        st.ink.textSize = 54f * s
+        st.small.textSize = 36f * s
+        st.ink.textAlign = Paint.Align.LEFT
+        st.small.textAlign = Paint.Align.LEFT
+        val a = st.ink.measureText(words)
+        val arrows = 62f * s
+        val picture = st.small.measureText("Picture")
+        val views = st.small.measureText("View")
+        val home = st.small.measureText("OK  Home")
+        val b = arrows * 2 + picture + views + home + 2 * 58f * s
+        val wide = a + b + 230f * s
+        box.set(st.wf / 2 - wide / 2, y - 62f * s, st.wf / 2 + wide / 2, y + 62f * s)
+        pill.color = Color.argb((205 * glow).roundToInt(), 6, 12, 28)
+        c.drawRoundRect(box, 62f * s, 62f * s, pill)
+        pill.color = Color.argb((46 * glow).roundToInt(), 255, 255, 255)
+        pill.style = Paint.Style.STROKE
+        pill.strokeWidth = 2f * s
+        c.drawRoundRect(box, 62f * s, 62f * s, pill)
+        c.drawLine(box.left + 90f * s + a + 25f * s, y - 26f * s, box.left + 90f * s + a + 25f * s, y + 26f * s, pill)
+        pill.style = Paint.Style.FILL
+        st.ink.color = Color.WHITE
+        st.ink.alpha = (255 * glow).roundToInt()
+        st.small.color = Color.WHITE
+        st.small.alpha = (165 * glow).roundToInt()
+        c.drawText(words, box.left + 78f * s, y + 19f * s, st.ink)
+        var x = box.left + 78f * s + a + 76f * s
+        chevrons(c, x + 18f * s, y, s, upright = false)
+        x += arrows
+        c.drawText("Picture", x, y + 13f * s, st.small)
+        x += picture + 58f * s
+        chevrons(c, x + 18f * s, y, s, upright = true)
+        x += arrows
+        c.drawText("View", x, y + 13f * s, st.small)
+        c.drawText("OK  Home", x + views + 58f * s, y + 13f * s, st.small)
+    }
+
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE }
+
+    /** The two arrows that do what stands after them: sideways, or up and down. */
+    private fun chevrons(c: Canvas, x: Float, y: Float, s: Float, upright: Boolean) {
+        line.strokeWidth = 4f * s
+        line.alpha = (200 * glow).roundToInt()
+        val p = android.graphics.Path()
+        for (k in intArrayOf(-1, 1)) {
+            if (upright) { p.moveTo(x - 9f * s, y + k * 7f * s); p.lineTo(x, y + k * 16f * s); p.lineTo(x + 9f * s, y + k * 7f * s) }
+            else { p.moveTo(x + k * 7f * s, y - 9f * s); p.lineTo(x + k * 16f * s, y); p.lineTo(x + k * 7f * s, y + 9f * s) }
+        }
+        c.drawPath(p, line)
+    }
+
+    private fun face(context: Context, font: Int): Typeface = runCatching { ResourcesCompat.getFont(context, font) }.getOrNull() ?: Typeface.DEFAULT
+
+    private companion object {
+        const val TAG = "Album"
+        const val SIGN_MS = 2_600L
+    }
+}

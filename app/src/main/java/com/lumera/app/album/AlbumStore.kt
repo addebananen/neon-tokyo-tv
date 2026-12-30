@@ -1,0 +1,200 @@
+package com.lumera.app.album
+
+import android.content.Context
+import android.graphics.Bitmap
+import com.lumera.app.dream.DreamVideo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import java.io.File
+import java.security.MessageDigest
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Your own album on the box: every picture kept as the file the phone sent, byte for byte, in a
+ * folder of its own that nothing else tidies. Only a list of what is known of them and a small
+ * picture of each for the shelves are made beside them. Nothing of it ever leaves the box.
+ */
+internal object AlbumStore {
+    const val MOST = 500
+    private const val PREFS = "neon_album"
+    private const val THUMB = 720
+    private const val TAG = "Album"
+
+    private val _photos = MutableStateFlow<List<Photo>>(emptyList())
+    /** The pictures in it, the newest here first; empty until [load] has read them. */
+    val photos: StateFlow<List<Photo>> = _photos
+
+    private val _look = MutableStateFlow(AlbumSetup())
+    val setup: StateFlow<AlbumSetup> = _look
+
+    @Volatile private var loaded = false
+    private val lock = Any()
+
+    fun dir(context: Context) = File(context.filesDir, "album").apply { mkdirs() }
+    private fun index(context: Context) = File(dir(context), "index.json")
+    private fun thumbs(context: Context) = File(dir(context), "small").apply { mkdirs() }
+    fun thumb(context: Context, photo: Photo) = File(thumbs(context), "${photo.id}.jpg")
+    private fun gone(context: Context) = File(dir(context), "gone").apply { mkdirs() }
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Whether there is anything in the album, told without reading it. */
+    fun any(context: Context): Boolean = if (loaded) _photos.value.isNotEmpty() else index(context).length() > 4
+
+    /** Reads the album if it hasn't been; for a worker, or where a few milliseconds don't matter. */
+    fun load(context: Context): List<Photo> {
+        if (loaded) return _photos.value
+        synchronized(lock) {
+            if (loaded) return _photos.value
+            val folder = dir(context)
+            val list = runCatching {
+                val a = JSONArray(index(context).readText())
+                (0 until a.length()).mapNotNull { Photo.of(a.getJSONObject(it), folder) }.filter { it.file.length() > 0L }
+            }.getOrDefault(emptyList())
+            _look.value = AlbumSetup.read(prefs(context))
+            _photos.value = list
+            loaded = true
+            // (what was taken out last time is gone for good now, and half of a picture never finished)
+            runCatching { gone(context).listFiles()?.forEach { it.delete() } }
+            runCatching { folder.listFiles { f -> f.name.endsWith(".part") && System.currentTimeMillis() - f.lastModified() > 3_600_000L }?.forEach { it.delete() } }
+            return list
+        }
+    }
+
+    fun set(context: Context, change: (AlbumSetup) -> AlbumSetup) {
+        val next = change(_look.value)
+        if (next == _look.value) return
+        _look.value = next
+        next.write(prefs(context))
+        android.util.Log.i(TAG, "setup $next")
+    }
+
+    /** Where a picture lands while it arrives. */
+    fun partial(context: Context): File = File.createTempFile("in", ".part", dir(context))
+
+    /** Room for [bytes] more, the box's own caches emptied first if that is what it takes. */
+    fun roomFor(context: Context, bytes: Long): Boolean = DreamVideo.makeRoom(context, bytes + SPARE)
+
+    sealed class Added {
+        class In(val photo: Photo) : Added()
+        class Twice(val photo: Photo) : Added()
+        data object NotAPicture : Added()
+        data object Full : Added()
+    }
+
+    /** [file], just arrived whole, put in the album; [file] itself is moved or deleted. Not for the main thread. */
+    fun add(context: Context, file: File, name: String = ""): Added {
+        load(context)
+        val id = md5(file)
+        _photos.value.firstOrNull { it.id == id }?.let { file.delete(); return Added.Twice(it) }
+        if (_photos.value.size >= MOST) { file.delete(); return Added.Full }
+        val looked = AlbumRead.look(id, file, System.currentTimeMillis())
+        if (looked == null) { file.delete(); android.util.Log.w(TAG, "not a picture: $name"); return Added.NotAPicture }
+        val ext = name.substringAfterLast('.', "jpg").lowercase().filter { it.isLetterOrDigit() }.take(5).ifEmpty { "jpg" }
+        val kept = File(dir(context), "$id.$ext")
+        val photo = looked.kept(kept)
+        // (its small picture before it is in the list: a shelf never waits for one)
+        makeThumb(context, looked)
+        if (!file.renameTo(kept)) { file.delete(); return Added.NotAPicture }
+        synchronized(lock) {
+            if (_photos.value.none { it.id == id }) _photos.value = listOf(photo) + _photos.value
+            write(context)
+        }
+        android.util.Log.i(TAG, "in: ${photo.w}x${photo.h}, ${kept.length() / 1024} kB, taken ${photo.taken}, ${_photos.value.size} in the album")
+        return Added.In(photo)
+    }
+
+    private fun makeThumb(context: Context, photo: Photo) = runCatching {
+        val k = min(1f, THUMB.toFloat() / max(photo.w, photo.h))
+        val small = AlbumRead.picture(photo, (photo.w * k).roundToInt().coerceAtLeast(1), (photo.h * k).roundToInt().coerceAtLeast(1), shown = false) ?: return@runCatching
+        thumb(context, photo).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        small.recycle()
+    }
+
+    /** What was last taken out, and where it stood. */
+    private var last: Pair<Int, Photo>? = null
+
+    /** [photo] out of the album; [putBack] brings it back until the album is opened again. */
+    fun remove(context: Context, photo: Photo) {
+        synchronized(lock) {
+            val at = _photos.value.indexOfFirst { it.id == photo.id }
+            if (at < 0) return
+            _photos.value = _photos.value - photo
+            last = at to photo
+        }
+        later {
+            synchronized(lock) { if (last?.second?.id == photo.id || _photos.value.none { it.id == photo.id }) photo.file.renameTo(File(gone(context), photo.file.name)); write(context) }
+        }
+        android.util.Log.i(TAG, "out: ${photo.id}, ${_photos.value.size} left")
+    }
+
+    fun putBack(context: Context): Photo? {
+        val (at, photo) = last ?: return null
+        last = null
+        later {
+            synchronized(lock) {
+                val away = File(gone(context), photo.file.name)
+                if (away.exists()) away.renameTo(photo.file)
+                if (photo.file.exists() && _photos.value.none { it.id == photo.id }) _photos.value = _photos.value.toMutableList().apply { add(at.coerceIn(0, size), photo) }
+                write(context)
+            }
+        }
+        return photo
+    }
+
+    private fun write(context: Context) {
+        val out = index(context)
+        val part = File(out.path + ".new")
+        runCatching {
+            part.writeText(JSONArray().apply { _photos.value.forEach { put(it.toJson()) } }.toString())
+            part.renameTo(out)
+        }.onFailure { android.util.Log.w(TAG, "the album's list wasn't written: ${it.message}") }
+    }
+
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "album-store").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
+    fun later(work: () -> Unit) { worker.execute { runCatching(work).onFailure { android.util.Log.w(TAG, "album work failed", it) } } }
+
+    private fun md5(file: File): String {
+        val d = MessageDigest.getInstance("MD5")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(256 * 1024)
+            while (true) { val n = input.read(buffer); if (n < 0) break; d.update(buffer, 0, n) }
+        }
+        return d.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Left free besides what a picture itself needs. */
+    private const val SPARE = 512L * 1024 * 1024
+}
+
+/** How the album is shown, as chosen on its page. */
+internal data class AlbumSetup(
+    val view: AlbumView = AlbumView.Mix,
+    val pace: AlbumPace = AlbumPace.Normal,
+    val clock: Boolean = true,
+    val dates: Boolean = true,
+    val order: AlbumOrder = AlbumOrder.Moments,
+    /** Home takes another picture of the album each day. */
+    val daily: Boolean = false
+) {
+    fun look(still: Boolean) = AlbumLook(clock, dates, pace.k, still)
+
+    fun write(p: android.content.SharedPreferences) = p.edit().putString("view", view.key).putString("pace", pace.key).putBoolean("clock", clock)
+        .putBoolean("dates", dates).putString("order", order.key).putBoolean("daily", daily).apply()
+
+    companion object {
+        fun read(p: android.content.SharedPreferences) = AlbumSetup(
+            AlbumView.of(p.getString("view", null)), AlbumPace.of(p.getString("pace", null)), p.getBoolean("clock", true),
+            p.getBoolean("dates", true), AlbumOrder.of(p.getString("order", null)), p.getBoolean("daily", false)
+        )
+    }
+}
+
+internal enum class AlbumPace(val key: String, val title: String, val k: Float) {
+    Calm("calm", "Calm", 1.7f), Normal("normal", "Easy", 1f), Lively("lively", "Lively", 0.6f);
+
+    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Normal }
+}
