@@ -45,6 +45,8 @@ if [ "$T_HALF" = settings ]; then
 fi
 
 if [ "$T_HALF" = themes ]; then
+# (in two pieces: t1 the picker, t2 the quiet clock, the wakes, the welcome and accessibility)
+if piece t1; then
 # ---- The theme picker: every tab, the card in focus tried on Home behind it ----
 n0=$(t_count OsThemes "shown")
 t_home --es panel themes
@@ -209,7 +211,10 @@ adb logcat -d -s OsThemes:I > "$OUT/themes.txt" 2>&1
 for kind in glass motion clock dream icons sound wake look youtube films; do
   grep -q "trying $kind:" "$OUT/themes.txt" || echo "::warning::the picker's $kind tab never tried a card"
 done
+fi
 
+if piece t2; then
+[ "$PART" = t2 ] && step=324
 # ---- The quiet Home and its clock faces ----
 t_home --es ambient now
 t_wait HomeAmbient "quiet" 0 20 || echo "::warning::Home never went quiet"
@@ -370,6 +375,7 @@ done
 sleep 6
 shot home-bold
 
+fi
 fi
 if [ "$T_HALF" = settings ]; then
 # ---- Settings ----

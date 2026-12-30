@@ -280,15 +280,15 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                     val paused = whose in settings.historyPaused.also { rev }
                     SettingRow(if (paused) "Turn your YouTube history back on" else "Pause your YouTube history",
                         if (paused) "Paused: nothing you watch is kept in your account" else "What you watch is no longer kept in your account, on any device") {
-                        scope.launch {
-                            val ok = YtEngine.pauseHistory(!paused)
-                            if (ok) settings.historyPaused = if (paused) settings.historyPaused - whose else settings.historyPaused + whose
-                            rev++
-                            model.toast(if (!ok) refused else if (paused) "Your YouTube history is on again" else "Your YouTube history is paused")
-                        }
+                        // (turned at the press, back only if YouTube says no)
+                        fun keep(on: Boolean) { settings.historyPaused = if (on) settings.historyPaused + whose else settings.historyPaused - whose; rev++ }
+                        keep(!paused)
+                        model.toast(if (paused) "Your YouTube history is on again" else "Your YouTube history is paused")
+                        scope.launch { if (!YtEngine.pauseHistory(!paused)) { keep(paused); model.toast(refused) } }
                     }
                 }
                 item(key = "account-clear") { ClearRow("Clear your YouTube history", "Every video watched with your account on any device, and all that was watched on this TV") {
+                    model.toast("Clearing your YouTube history\u2026")
                     scope.launch {
                         val ok = YtEngine.clearHistory()
                         if (ok) com.lumera.app.youtube.LocalResume.clearHistory()
@@ -296,6 +296,7 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                     }
                 } }
                 item(key = "account-searches") { ClearRow("Clear your YouTube searches", "Everything searched for with your account on any device, and on this TV") {
+                    model.toast("Clearing your YouTube searches\u2026")
                     scope.launch {
                         val ok = YtEngine.clearSearches()
                         if (ok) settings.searchHistory = emptyList()

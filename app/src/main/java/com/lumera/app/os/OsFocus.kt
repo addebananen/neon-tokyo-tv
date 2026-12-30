@@ -1,5 +1,6 @@
 package com.lumera.app.os
 
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 
 /**
@@ -16,6 +17,24 @@ object OsFocus {
             if (!notShown(e)) throw e
             OsHealth.focusMissed(e)
         }
+    }
+
+    /**
+     * Gives [to] the focus in the first frame it stands on the screen, [most] frames at the longest:
+     * a page asked for the focus a fixed 200 ms after it opened, and an arrow pressed before that
+     * went somewhere else (critic round 25).
+     */
+    suspend fun whenThere(to: FocusRequester, most: Int = 60): Boolean {
+        repeat(most) {
+            withFrameNanos { }
+            try {
+                to.requestFocus()
+                return true
+            } catch (e: IllegalStateException) {
+                if (!notShown(e)) throw e
+            }
+        }
+        return false
     }
 
     /**

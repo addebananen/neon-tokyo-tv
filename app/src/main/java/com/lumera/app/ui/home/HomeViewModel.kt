@@ -45,8 +45,15 @@ class HomeViewModel @Inject constructor(
     private val tmdbMetadataService: TmdbMetadataService,
     private val smartHome: SmartHomeRepository,
     private val traktSyncManager: com.lumera.app.data.trakt.TraktSyncManager,
-    private val ratings: com.lumera.app.data.ratings.TitleRatings
+    private val ratings: com.lumera.app.data.ratings.TitleRatings,
+    private val ahead: com.lumera.app.ui.details.TitleAhead
 ) : ViewModel() {
+
+    /** Neon Tokyo OS: [item] has the focus: its page is read ahead once the focus rests on it. */
+    fun aheadOf(item: MetaItem?) {
+        hubRest.on(null) {}
+        if (item != null) ahead.title(item.type, item.id, item.addonBaseUrl, item.name, item.background, item.poster)
+    }
 
     // ── Neon Tokyo OS: the title menu (hold OK on a title) ──
 
@@ -193,6 +200,11 @@ class HomeViewModel @Inject constructor(
     }
 
     private var loadJob: kotlinx.coroutines.Job? = null
+    /** The page being fetched, until its first rows are in. */
+    private var coming: Pair<String, Int?>? = null
+    /** Services' pages among the rows, fetched for their own page: none of them is a row of this one. */
+    private val hubFetched = HashSet<String>()
+    private val hubsComing = HashSet<String>()
     private var lastFocusedKeyMemory: String? = null
     private val rowScrollPositionsMemory = mutableMapOf<String, Pair<Int, Int>>()
     private var verticalScrollPositionMemory: Pair<Int, Int> = Pair(0, 0)
@@ -218,7 +230,9 @@ class HomeViewModel @Inject constructor(
         val watchedIds: Set<String> = emptySet(), // IMDb IDs of watched items (movies + series)
         val enrichedMeta: Map<String, MetaItem> = emptyMap(),
         val tmdbEnabled: Boolean = false,
-        val tmdbEnrichedIds: Set<String> = emptySet()
+        val tmdbEnrichedIds: Set<String> = emptySet(),
+        /** Neon Tokyo OS: the service's page whose catalog did not answer, for its Try again. */
+        val hubFailed: String? = null
     )
 
     private val _state = MutableStateFlow(HomeState())
@@ -390,6 +404,7 @@ class HomeViewModel @Inject constructor(
     fun invalidate() {
         pendingRowItems.clear()
         allFetchedRowIds.clear()
+        coming = null
         _state.update { now -> now.copy(
             loadedScreen = null,
             loadedProfileId = null
@@ -453,7 +468,8 @@ class HomeViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                val meta = repository.resolveMetaDetails(item.type, item.id)
+                // (the OS: asked for as its page asks, so the page finds it: TitleAhead)
+                val meta = repository.resolveMetaDetails(item.type, item.id, if (com.lumera.app.os.NeonOs.active) item.addonBaseUrl else null)
                     ?: throw Exception("No meta found")
                 val fallback = MetadataFallback(
                     poster = meta.poster,
@@ -851,7 +867,7 @@ class HomeViewModel @Inject constructor(
                 // (the rows made from what the profile watches were made without the network too)
                 if (screenName == "home" && profileId != null) refreshSmartRows(profileId)
             } else wait *= 2
-            val missing = repository.dashboardRowIds(screenName) - _state.value.rows.mapTo(HashSet()) { it.configId }
+            val missing = repository.dashboardRowIds(screenName) - _state.value.rows.filterNot { it.configId in hubFetched }.mapTo(HashSet()) { it.configId }
             if (missing.isEmpty()) return
             asked++
             val late = repository.getDashboardRows(screen = screenName, only = missing)
@@ -881,9 +897,14 @@ class HomeViewModel @Inject constructor(
             }
             return
         }
+        // Neon Tokyo OS: this very page is on its way already (its tab had the focus in the menu,
+        // or OK came while it did): that fetch goes on instead of starting over
+        val asked = screenName to currentProfileId
+        if (com.lumera.app.os.NeonOs.active && coming == asked && loadJob?.isActive == true) return
 
         loadJob?.cancel()
         smartJob?.cancel()
+        coming = asked
         // Rows of this very page, grown old: they stay until the new ones are here (with its add-ons
         // out of reach the page stood empty, where it had yesterday's rows)
         val shown = _state.value
@@ -909,6 +930,7 @@ class HomeViewModel @Inject constructor(
                 pendingRowItems.clear()
                 allFetchedRowIds.clear()
                 rowEndAt.clear()
+                hubFetched.clear()
                 _state.update { now -> now.copy(
                     isLoading = true,
                     mixedRows = emptyList(),
@@ -983,6 +1005,7 @@ class HomeViewModel @Inject constructor(
                     if (initialRows.size * 2 <= minOf(shown.rows.size, initialDashboardBatchSize)) {
                         Log.i("HomeRows", "$screenName: the old rows stay (${initialRows.size} new came)")
                         renewFailedAt = android.os.SystemClock.elapsedRealtime()
+                        coming = null
                         val smart = smartDeferred?.await()
                         if (smart != null) applySmartRows(currentProfileId, smart) else if (cachedSmart == null) smartRows = keptSmart
                         return@launch
@@ -1014,6 +1037,7 @@ class HomeViewModel @Inject constructor(
                     if (lastFocusedKeyMemory != renewFrom) {
                         Log.i("HomeRows", "$screenName: the old rows stay, somebody is choosing among them")
                         renewFailedAt = android.os.SystemClock.elapsedRealtime()
+                        coming = null
                         smartDeferred?.await()?.let { smartRows = it }
                         applySmartRows(currentProfileId, smartRows.takeUnless { it.isEmpty } ?: keptSmart)
                         return@launch
@@ -1045,6 +1069,7 @@ class HomeViewModel @Inject constructor(
                         tmdbEnabled = currentProfile?.tmdbEnabled == true
                     )
                 }
+                coming = null
 
                 // Start a tiny metadata warmup pass for items likely to render first.
                 prefetchLikelyVisibleMetadata(rows = initialRows, heroRow = heroRow)
@@ -1059,6 +1084,7 @@ class HomeViewModel @Inject constructor(
                 // Stage 2: Load remaining categories in the background and append.
                 fun append(more: List<HomeRow>) {
                     if (more.isEmpty()) return
+                    more.forEach { hubFetched -= it.configId }
                     _state.update { currentState ->
                         if (currentState.loadedScreen != screenName || currentState.loadedProfileId != currentProfileId) {
                             return@update currentState
@@ -1074,7 +1100,7 @@ class HomeViewModel @Inject constructor(
                             else -> null
                         }
 
-                        val mixedList = (hubRows + allRows.map { CategoryRow.fromHomeRow(it) })
+                        val mixedList = (hubRows + allRows.filterNot { it.configId in hubFetched }.map { CategoryRow.fromHomeRow(it) })
                             .sortedBy { it.order }
                         baseMixedRows = mixedList
 
@@ -1096,6 +1122,7 @@ class HomeViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 if (renew) { renewFailedAt = android.os.SystemClock.elapsedRealtime(); smartRows = keptSmart }
+                coming = null
                 _state.update { it.copy(isLoading = false) }
             }
         }
@@ -1122,6 +1149,15 @@ class HomeViewModel @Inject constructor(
             return
         }
 
+        // Neon Tokyo OS: its page opens at the press, empty, and its titles come into it. The press
+        // showed nothing until the add-on had answered, up to ten seconds, and a late answer opened
+        // the page over whatever was on by then (critic round 25)
+        if (com.lumera.app.os.NeonOs.active) {
+            onResult(hubItem.title, emptyList())
+            bringHub(hubItem.categoryId, hubItem.title)
+            return
+        }
+
         // 3. If not found, fetch from repository
         viewModelScope.launch {
             try {
@@ -1143,6 +1179,35 @@ class HomeViewModel @Inject constructor(
                 // Ignore error
             }
         }
+    }
+
+    /** Neon Tokyo OS: a service's titles into [HomeState.rows], once; asked for at rest on its card too. */
+    fun bringHub(id: String, title: String) {
+        if (id.isEmpty() || _state.value.rows.any { it.configId == id } || !hubsComing.add(id)) return
+        if (_state.value.hubFailed == id) _state.update { it.copy(hubFailed = null) }
+        viewModelScope.launch {
+            val row = try {
+                repository.getHubCategory(categoryId = id, title = title, maxItems = hubInitialLoadCount)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } finally {
+                hubsComing -= id
+            }
+            _state.update { now ->
+                if (row == null || row.items.isEmpty()) now.copy(hubFailed = id)
+                else if (now.rows.any { it.configId == row.configId }) now
+                else { hubFetched += row.configId; now.copy(rows = now.rows + row) }
+            }
+        }
+    }
+
+    /** The focus rests on a service's card: its page is read before OK. */
+    private val hubRest = com.lumera.app.os.OsRested(viewModelScope, 400L)
+    fun hubAhead(item: com.lumera.app.domain.HubItem?) {
+        if (!com.lumera.app.os.NeonOs.active) return
+        hubRest.on(item?.categoryId) { item?.let { bringHub(it.categoryId, it.title) } }
     }
 }
 

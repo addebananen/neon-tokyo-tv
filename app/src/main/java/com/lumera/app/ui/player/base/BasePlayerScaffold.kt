@@ -1,5 +1,6 @@
 package com.lumera.app.ui.player.base
 
+import com.lumera.app.os.osPress
 import com.lumera.app.ui.motion.osBottomFade
 import com.lumera.app.ui.motion.osMoreBelow
 import com.lumera.app.ui.motion.osTopFade
@@ -219,6 +220,7 @@ fun BasePlayerScaffold(
     episodes: List<MetaVideo> = emptyList(),
     currentPlaybackId: String? = null,
     onEpisodeSelected: ((episode: MetaVideo, currentSourceUrl: String?) -> Unit)? = null,
+    onEpisodeRested: ((MetaVideo?) -> Unit)? = null,
     episodeSwitchSources: List<PlayerSourceOption>? = null,
     isEpisodeSwitchLoading: Boolean = false,
     episodeSwitchTitle: String? = null,
@@ -1581,7 +1583,8 @@ fun BasePlayerScaffold(
             onEpisodeSelected = { episode ->
                 closePanel()
                 onEpisodeSelected?.invoke(episode, currentSourceUrl)
-            }
+            },
+            onEpisodeFocused = onEpisodeRested
         )
 
         EpisodeSwitchSourceSidebar(
@@ -1599,9 +1602,15 @@ fun BasePlayerScaffold(
         )
 
         // Centered loading spinner for auto-resolve paths (binge group, auto-select)
-        if (isEpisodeSwitchLoading && episodeSwitchSources == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val switching = isEpisodeSwitchLoading && episodeSwitchSources == null
+        if (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.rememberOsWait(switching, least = 0L) else switching) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Color.White.copy(alpha = 0.92f), strokeWidth = 3.dp, strokeCap = StrokeCap.Round, modifier = Modifier.size(36.dp))
+                // (OS: what is on its way, known at the press)
+                if (com.lumera.app.os.NeonOs.active) episodeSwitchTitle?.let { name ->
+                    Spacer(Modifier.height(18.dp))
+                    Text(name, style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily, fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1)
+                }
             }
         }
 
@@ -3121,6 +3130,7 @@ private fun OsSceneTile(number: Int, startMs: Long, frame: androidx.compose.ui.g
     Column(Modifier.width(212.dp)) {
         Box(
             Modifier
+                .osPress()
                 .size(width = 212.dp, height = 119.dp)
                 // (grown to the right from the key line, as the page's rows grow: from its middle
                 // the scene in focus stood 7 px left of the "SCENES" label over it, critic film
@@ -3355,6 +3365,7 @@ private fun OsPopoverRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
+            .osPress()
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
             .graphicsLayer { val s = 1f + 0.02f * plate; scaleX = s; scaleY = s }
@@ -5442,7 +5453,8 @@ private fun BoxScope.PlayerEpisodeSidebar(
     episodes: List<MetaVideo>,
     currentPlaybackId: String?,
     onClose: () -> Unit,
-    onEpisodeSelected: (MetaVideo) -> Unit
+    onEpisodeSelected: (MetaVideo) -> Unit,
+    onEpisodeFocused: ((MetaVideo?) -> Unit)? = null
 ) {
     val sidebarState = if (visible) {
         SidebarState.Episodes(episodes)
@@ -5454,6 +5466,7 @@ private fun BoxScope.PlayerEpisodeSidebar(
         state = sidebarState,
         currentEpisodeId = currentPlaybackId,
         onEpisodeSelected = onEpisodeSelected,
+        onEpisodeFocused = onEpisodeFocused,
         onSourceSelected = {},
         onBack = onClose,
         onDismiss = onClose

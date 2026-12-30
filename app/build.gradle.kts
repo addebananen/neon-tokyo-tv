@@ -129,6 +129,8 @@ android {
             // (the app's own code: kept whole for the Google TV app, names and fields kept but
             // optimised for the OS; see proguard-tv.pro and proguard-os.pro)
             if ((project.findProperty("ntEdition") as String?) == "os") proguardFile("proguard-os.pro") else proguardFile("proguard-tv.pro")
+            // (a build only the CI's emulators walk: see proguard-quick.pro)
+            if ((project.findProperty("ntQuick") as String?) == "true") proguardFile("proguard-quick.pro")
         }
     }
 
@@ -355,7 +357,7 @@ abstract class OsManifestPermissions : DefaultTask() {
 abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisitorFactory<com.android.build.api.instrumentation.InstrumentationParameters.None> {
     override fun isInstrumentable(classData: com.android.build.api.instrumentation.ClassData): Boolean =
         classData.className.startsWith("com.lumera.app.") && classData.className != "com.lumera.app.os.OsFocus" &&
-            !classData.className.startsWith("com.lumera.app.os.OsDialog")
+            !classData.className.startsWith("com.lumera.app.os.OsDialog") && !classData.className.startsWith("com.lumera.app.os.OsPress")
 
     override fun createClassVisitor(
         classContext: com.android.build.api.instrumentation.ClassContext,
@@ -369,6 +371,17 @@ abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisito
 
     class Calls(next: org.objectweb.asm.MethodVisitor) : org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9, next) {
         private companion object {
+            const val CLICKABLE = "androidx/compose/foundation/ClickableKt"
+            const val M = "Landroidx/compose/ui/Modifier;"
+            const val SOURCED = "(${M}Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/foundation/Indication;ZLjava/lang/String;Landroidx/compose/ui/semantics/Role;Lkotlin/jvm/functions/Function0;"
+            const val PLAIN = "(${M}ZLjava/lang/String;Landroidx/compose/ui/semantics/Role;Landroidx/compose/foundation/interaction/MutableInteractionSource;Lkotlin/jvm/functions/Function0;"
+            /** Every `clickable` of the app gives under the thumb as OK goes down (os/OsPress.kt), by its name and parameters. */
+            val PRESSES = mapOf(
+                "clickable-O2vRcR0" + SOURCED + ")" + M to ("clickable" to SOURCED + ")" + M),
+                "clickable-O2vRcR0\$default" + SOURCED + "ILjava/lang/Object;)" + M to ("clickableDefault" to SOURCED + "ILjava/lang/Object;)" + M),
+                "clickable-oSLSa3U" + PLAIN + ")" + M to ("clickablePlain" to PLAIN + ")" + M),
+                "clickable-oSLSa3U\$default" + PLAIN + "ILjava/lang/Object;)" + M to ("clickablePlainDefault" to PLAIN + "ILjava/lang/Object;)" + M),
+            )
             const val DIALOG = "(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V"
         }
 
@@ -394,7 +407,11 @@ abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisito
             } else if (owner == "androidx/compose/ui/window/AndroidDialog_androidKt" && name == "Dialog" && descriptor == DIALOG) {
                 // (a sheet's window has its own way for the keys, past the activity's: OsDialog guards it)
                 super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsDialogKt", "OsDialog", DIALOG, false)
-            } else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+            } else {
+                val press = if (owner == CLICKABLE) PRESSES[name + descriptor] else null
+                if (press != null) super.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESTATIC, "com/lumera/app/os/OsPressKt", press.first, press.second, false)
+                else super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+            }
         }
     }
 }

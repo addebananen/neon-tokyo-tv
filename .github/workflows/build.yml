@@ -15,6 +15,10 @@ on:
         description: Run the whole TV test (every home style, both profiles), as a release does
         type: boolean
         default: false
+      pieces:
+        description: "Only these pieces of the walk (1 to 5, comma-separated), or auto: what the change touches"
+        type: string
+        default: auto
       prerelease:
         description: Publish the APK as a test release once the TV test passes, to install on the TV before it reaches main
         type: boolean
@@ -22,6 +26,8 @@ on:
 
 permissions:
   contents: write
+  # (which pieces of the walk passed before on the very same files, see the plan job)
+  actions: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -31,6 +37,33 @@ env:
   VERSION_NAME: 0.2.0-nt.${{ github.run_number }}
 
 jobs:
+  # What the TV test has to walk (.github/scripts/ci-plan.py smoke). A release walks all of it, but
+  # for the pieces that passed on the very same files already, as a release's do on dev; a push to
+  # dev walks what changed since dev was last green ("[tv-ci full]" in the message: all of it)
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.p.outputs.parts }}
+      siri: ${{ steps.p.outputs.siri }}
+      mode: ${{ steps.p.outputs.mode }}
+      key: ${{ steps.p.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: p
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          MSG: ${{ github.event.head_commit.message }}
+          # (never for what is given out: a release or a test release walks what it has to)
+          IN_PIECES: ${{ inputs.prerelease && 'auto' || inputs.pieces }}
+          IN_FULL: ${{ inputs.full }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/ci-plan.py smoke
+
   build:
     runs-on: ubuntu-latest
     env:
@@ -54,6 +87,9 @@ jobs:
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Gradle's room on this runner (16 GB, 4 cores)
+        run: bash .github/scripts/ci-gradle.sh
 
       # assrender builds native code with the NDK; AGP's own on-demand download of it
       # sometimes arrives corrupt, so fetch it up front with retries
@@ -109,9 +145,6 @@ jobs:
           echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Unit tests
-        run: ./gradlew :app:testReleaseUnitTest --stacktrace
-
       - name: Build release APK
         run: ./gradlew :app:assembleRelease -PntVersionCode=${{ github.run_number }}0 -PntVersionName=$VERSION_NAME --stacktrace
 
@@ -132,6 +165,35 @@ jobs:
           path: neon-tokyo-*.apk
           retention-days: 7
 
+  # The app's unit tests, beside the build: before it, they held every walk up for three minutes
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch assrender module
+        run: git clone --depth 1 https://github.com/LumeraD3v/assrender ../assrender
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Gradle's room on this runner (16 GB, 4 cores)
+        run: bash .github/scripts/ci-gradle.sh
+      - name: Install NDK
+        run: |
+          for i in 1 2 3 4; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" > /dev/null && break
+            rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep $((i * 10))
+          done
+      - run: echo "tmdb.api_key=${TMDB_API_KEY}" > local.properties
+      - name: Unit tests
+        run: ./gradlew :app:testReleaseUnitTest --stacktrace
+
   # Runs the TV setup script against a fake TV and checks that undo puts everything back
   tv-setup-test:
     runs-on: ubuntu-latest
@@ -142,12 +204,17 @@ jobs:
         run: bash .github/scripts/tv-setup-test.sh
 
   # Boots an Android TV 11 emulator (same Android version as the TCL C845),
-  # clicks through the app with the remote's D-pad and fails on any crash.
+  # clicks through the app with the remote's D-pad and fails on any crash. In five pieces side by
+  # side (tv-smoke.sh says which is which); in one it took over an hour
   tv-test:
-    needs: build
+    needs: [plan, build]
+    if: needs.plan.outputs.parts != '[]'
     runs-on: ubuntu-latest
-    # The full (release) walk passed 68 min on 2026-12-03 with the swangle emulator: room to grow
-    timeout-minutes: 95
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -188,6 +255,7 @@ jobs:
 
       # A real browser for the phone's upload page, and ffmpeg to make a large phone video for it
       - name: Phone page tools
+        if: matrix.part == '1' || matrix.part == '2'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           npm install --prefix "$RUNNER_TEMP/phone" --no-save --silent playwright-core@1.48.2
@@ -198,7 +266,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           SIRI_LIB: siri-x86/libneon_siri.so
-          SMOKE_MODE: ${{ (github.ref == 'refs/heads/main' || inputs.full) && 'full' || 'quick' }}
+          SMOKE_MODE: ${{ needs.plan.outputs.mode }}
         with:
           api-level: 30
           target: android-tv
@@ -207,30 +275,58 @@ jobs:
           ram-size: 3072M
           disk-size: 4096M
           force-avd-creation: false
+          cores: 4
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: bash .github/scripts/tv-smoke.sh neon-tokyo-test.apk tv-shots
+          script: bash .github/scripts/tv-smoke.sh neon-tokyo-test.apk tv-shots ${{ matrix.part }}
 
-      # Screenshots are for reading, not a check: a push that loses a race with another run's
-      # screenshots must never hold back a release whose test passed
-      - name: Publish screenshots to the ci-screens branch
+      # (this piece passed on these very files: a release made of them needn't walk it again)
+      - run: echo "run ${{ github.run_number }} ${{ github.sha }}" > passed.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passed-${{ matrix.part }}-${{ needs.plan.outputs.mode }}-${{ needs.plan.outputs.key }}
+          path: passed.txt
+          retention-days: 14
+          overwrite: true
+
+      - name: This piece's logs under its own name
         if: always()
-        continue-on-error: true
         run: |
-          [ -d tv-shots ] || exit 0
-          cd tv-shots
-          echo "run ${{ github.run_number }} · ${{ github.sha }} · ${{ github.ref_name }}" > RUN.txt
-          git init -q -b ci-screens
-          git config user.name "neon-tokyo-ci"
-          git config user.email "ci@users.noreply.github.com"
-          git add -A
-          git commit -q -m "TV smoke test screenshots, run ${{ github.run_number }}"
-          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-screens
+          mkdir -p tv-shots
+          for f in tv-shots/*.txt; do [ -e "$f" ] && mv "$f" "${f%.txt}-${{ matrix.part }}.txt"; done
+          true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tv-shots-${{ matrix.part }}
+          path: tv-shots
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # Screenshots are for reading, not a check: a push that loses a race with another run's
+  # screenshots must never hold back a release whose test passed
+  tv-screens:
+    needs: tv-test
+    if: always() && needs.tv-test.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tv-shots-*
+          path: shots
+      - name: Publish screenshots to the ci-screens branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/ci-screens.py shots tv-shots- ci-screens "TV smoke test screenshots (${{ github.ref_name }})"
 
   # The Siri Remote end to end on Android TV 14 (as on TV 1), with a pretend remote: buttons,
   # touch scrolling, Power off and on, and voice through the TV's own Opus decoder
   siri-test:
-    needs: build
+    needs: [plan, build]
+    if: needs.plan.outputs.siri == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -288,6 +384,13 @@ jobs:
           emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash .github/scripts/siri-test.sh neon-tokyo-test.apk siri-x86/libneon_siri.so siri-out
+      - run: echo "run ${{ github.run_number }} ${{ github.sha }}" > passed.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passed-siri-${{ needs.plan.outputs.mode }}-${{ needs.plan.outputs.key }}
+          path: passed.txt
+          retention-days: 14
+          overwrite: true
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -297,8 +400,15 @@ jobs:
           retention-days: 7
 
   release:
-    needs: [build, tv-test, tv-setup-test, siri-test]
-    if: github.ref == 'refs/heads/main' || inputs.prerelease
+    needs: [plan, build, tests, tv-test, tv-setup-test, siri-test]
+    # (a walk that was left out had passed on these very files; one that failed or was cut off stops
+    # the release, as before)
+    if: >-
+      !cancelled() && (github.ref == 'refs/heads/main' || inputs.prerelease)
+      && needs.plan.result == 'success' && needs.build.result == 'success'
+      && needs.tests.result == 'success' && needs.tv-setup-test.result == 'success'
+      && (needs.tv-test.result == 'success' || (needs.tv-test.result == 'skipped' && needs.plan.outputs.parts == '[]'))
+      && (needs.siri-test.result == 'success' || (needs.siri-test.result == 'skipped' && needs.plan.outputs.siri == 'false'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

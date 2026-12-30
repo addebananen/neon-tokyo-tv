@@ -162,7 +162,17 @@ internal fun PlaylistsSheet(videoId: String, active: Boolean, back: Boolean, vid
             onChanged(p.id, on)
             return@PickSheet
         }
-        scope.launch {
+        // (Neon Tokyo OS: ticked and told of at the press, and once more should YouTube say no)
+        if (com.lumera.app.os.NeonOs.active) {
+            onChanged(p.id, on)
+            scope.launch {
+                if (!com.lumera.app.youtube.YtAtOnce.keepIn(p.id, videoId, on)) {
+                    slots = slots?.map { if (it.id == p.id) it.copy(has = !on) else it }
+                    refused = p.id
+                    onChanged(p.id, !on)
+                }
+            }
+        } else scope.launch {
             val ok = YtEngine.keepIn(p.id, videoId, on)
             if (!ok) { slots = slots?.map { if (it.id == p.id) it.copy(has = !on) else it }; refused = p.id }
             else onChanged(p.id, on)

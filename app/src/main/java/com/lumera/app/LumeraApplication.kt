@@ -57,9 +57,9 @@ class LumeraApplication : Application(), ImageLoaderFactory {
         // Neon Tokyo OS: ACRA's report sender runs in a process of its own after a crash; it needs
         // none of the app's warm-up, servers or polling
         if (com.lumera.app.os.NeonOs.active && org.acra.ACRA.isACRASenderServiceProcess()) return
+        // Neon Tokyo OS: the shared state workers write, made here and never by one of them mid-frame
+        if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsStates.make()
         // Neon Tokyo OS: settings read in off the main thread before Home asks for them
-        // Neon Tokyo OS on the box: the games' shared state, made here and never by a worker mid-frame
-        if (com.lumera.app.os.NeonOs.box) com.lumera.app.os.OsGames.states()
         com.lumera.app.os.OsWarm.start(this)
         com.lumera.app.os.OsScreen.init(this)
         startupOptimizer.warmup()

@@ -234,7 +234,7 @@ internal fun AppSwitcher(
 
     // The whole switcher's way in and out (once it is open: before that only the app left shows)
     val shown = remember { Animatable(0f) }
-    LaunchedEffect(open) { if (open) shown.animateTo(1f, tween(420, easing = Glide)) }
+    LaunchedEffect(open) { if (open) shown.animateTo(1f, tween(if (NeonOs.active) 240 else 420, easing = Glide)) }
     var leaving by remember { mutableStateOf(false) }
     fun leave(then: () -> Unit = {}) {
         if (leaving) return
@@ -260,9 +260,12 @@ internal fun AppSwitcher(
     val lift = remember { Animatable(0f) }
     val zoom = remember { Animatable(0f) }
 
+    // (Neon Tokyo OS: Up again while a card is on its way off takes the next one after it)
+    var closeNext by remember { mutableStateOf(false) }
     fun close() {
         val list = apps ?: return
         val app = list.getOrNull(focus) ?: return
+        if (closing != null && opening == null && NeonOs.active) closeNext = true
         if (closing != null || opening != null) return
         closing = app.packageName
         scope.launch {
@@ -276,6 +279,12 @@ internal fun AppSwitcher(
             lift.snapTo(0f)
             if (NeonOs.active && list.size == 1) leave()
         }
+    }
+
+    if (NeonOs.active) LaunchedEffect(closing, closeNext) {
+        if (closing != null || !closeNext) return@LaunchedEffect
+        closeNext = false
+        close()
     }
 
     // Neon Tokyo OS: holding Up throws every card off the top, one after another, and closes them all
@@ -300,7 +309,13 @@ internal fun AppSwitcher(
         if (closing != null || opening != null) return
         opening = app.packageName
         scope.launch {
-            zoom.animateTo(1f, tween(340, easing = Glide))
+            // Neon Tokyo OS: the app is asked for at the press and starts under the card's growing
+            // (the speed critic, round 25: it was asked for only as the card had grown, a third of a
+            // second later); a couple of frames first, so the growing is under way before Home is busy
+            if (NeonOs.active) {
+                launch { zoom.animateTo(1f, tween(280, easing = Glide)) }
+                delay(50)
+            } else zoom.animateTo(1f, tween(340, easing = Glide))
             if (preview == null) {
                 HomeApps.growFrom = { ActivityOptions.makeCustomAnimation(context, android.R.anim.fade_in, android.R.anim.fade_out).toBundle() }
                 try {

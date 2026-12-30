@@ -69,6 +69,10 @@ fun PlayerScreen(
     skipSegmentInfo: SkipSegmentInfo? = null,
     nextEpisodeInfo: NextEpisodeInfo? = null,
     onAutoplayNextEpisode: ((currentSourceUrl: String?) -> Unit)? = null,
+    /** Neon Tokyo OS: this episode nears its end: what the next one needs can be looked up. */
+    onNextEpisodeNear: (() -> Unit)? = null,
+    /** Neon Tokyo OS: the episode the focus is on in the player's list, null when it is closed. */
+    onEpisodeRested: ((MetaVideo?) -> Unit)? = null,
     episodes: List<MetaVideo> = emptyList(),
     currentPlaybackId: String? = null,
     onEpisodeSelected: ((episode: MetaVideo, currentSourceUrl: String?) -> Unit)? = null,
@@ -361,6 +365,19 @@ fun PlayerScreen(
             playNext(sourceUrl)
         }
     }
+    // Neon Tokyo OS: the next episode's sources are looked up in this one's last tenth (its last
+    // four minutes at least), so it starts at the press or by itself without a wait
+    val nearEnd by androidx.compose.runtime.rememberUpdatedState(onNextEpisodeNear)
+    LaunchedEffect(movieId, onNextEpisodeNear != null) {
+        if (onNextEpisodeNear == null) return@LaunchedEffect
+        // (the clock is the episode's before for a moment)
+        delay(6_000L)
+        androidx.compose.runtime.snapshotFlow {
+            val s = liveUiState.value
+            s.durationMs > 0L && s.durationMs - s.positionMs <= maxOf(s.durationMs / 10, 240_000L)
+        }.first { it }
+        nearEnd?.invoke()
+    }
     val pickEpisode: ((MetaVideo, String?) -> Unit)? = onEpisodeSelected?.let { pick ->
         { episode: MetaVideo, sourceUrl: String? ->
             val state = playbackController.uiState.value
@@ -500,6 +517,7 @@ fun PlayerScreen(
             episodes = episodes,
             currentPlaybackId = currentPlaybackId,
             onEpisodeSelected = pickEpisode,
+            onEpisodeRested = onEpisodeRested,
             episodeSwitchSources = episodeSwitchSources,
             isEpisodeSwitchLoading = isEpisodeSwitchLoading,
             episodeSwitchTitle = episodeSwitchTitle,

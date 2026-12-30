@@ -5,6 +5,7 @@
 set -u
 APK="$1"
 OUT="$2"
+. "$(dirname "$0")/os-clock.sh"
 PKG=${NT_PKG:-com.neontokyo.os}
 # The Google TV app wearing the OS (NeonOs.lite): no NeonGlass GLES, no relit tide, no decoder
 # report (SK3 only), so those checks are the box's alone
@@ -12,18 +13,17 @@ LITE=""; [ "$PKG" = com.neontokyo.tv ] && LITE=1
 # Which part of the pass this runner takes (the workflow runs the parts side by side on runners of
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c
 PART="${3:-all}"
-want() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
+# (a letter may be in pieces, b1, b2, b3, each on a runner of its own: "b" runs them all in one go)
+want() { [ "$PART" = all ] || [ "${PART%%[0-9]*}" = "$1" ]; }
+piece() { [ "$PART" = all ] || [ "$PART" = "$1" ] || [ "$PART" = "${1%%[0-9]*}" ]; }
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
-case "$PART" in b) step=50 ;; c) step=100 ;; esac
+case "$PART" in a2) step=30 ;; a3) step=18 ;; b|b1) step=50 ;; b2) step=62 ;; c|c1) step=100 ;; c2) step=128 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
-# One uiautomator dump at a time: the ANR watcher's and a step's ran at once and the second
-# crashed the first ("already registered", the speed critic, round 7)
-# (the last dump is taken away first: uiautomator says 0 also when it "could not get idle state",
-# and the screen before was then read as the one now)
-ui_dump() { flock -w 25 /tmp/neon-uidump.lock timeout 25 adb shell "rm -f $1; timeout 20 uiautomator dump $1"; }
+# (ui_dump, the look at the screen: os-dump.sh)
+. "$(dirname "$0")/os-dump.sh"
 shot() {
   step=$((step + 1))
   local name w; name=$(printf "%02d-%s" "$step" "$1")
@@ -90,7 +90,8 @@ glass_caught_up() {
 anr_wait() { if anr_up; then for _ in $(seq 1 12); do sleep 2; anr_up || break; done; sleep 3; fi; }
 quick() { anr_wait; for k in "$@"; do adb shell input keyevent "$k"; sleep 0.45; done; }
 screen_has() { ui_dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"; }
-wait_for() { local i; for i in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 1; done; return 1; }
+# (a look at the screen is quick now: the seconds are three to a try, what a try used to take)
+wait_for() { local end=$((SECONDS + $2 * 3)); while :; do screen_has "$1" && return 0; [ "$SECONDS" -ge "$end" ] && return 1; sleep 0.7; done; }
 # hold_keys <code> <seconds>: a key held down like a thumb on the remote (HoldKey.java injects
 # the down, the repeats and the up; `input keyevent` can only tap)
 hold_keys() {
@@ -220,9 +221,9 @@ anr_watch() {
     fi
   done
 }
-anr_watch &
+CLOCK_OFF=1 anr_watch &
 ANR_WATCH=$!
-trap 'kill $ANR_WATCH ${FAULTS_PID:-} 2>/dev/null' EXIT
+trap 'kill $ANR_WATCH ${FAULTS_PID:-} $(jobs -p) 2>/dev/null' EXIT
 # The emulator runs with a 3840x2160 skin; the SK3 UI density on top (Neon Tokyo OS module sets 640)
 adb shell wm size reset
 adb shell wm size 3840x2160
@@ -263,6 +264,7 @@ return 0
 }
 
 if want a; then
+# a1: Home, its panels and sheets; a2: the theme picker over Home; a3: Deep Blue through the day and the year
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 8
 # (the weather and hockey cards are off on a new profile on the SK3 since 2026-12-25: turned on
@@ -270,6 +272,7 @@ sleep 8
 # system bar the second start showed to go)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_today all > /dev/null 2>&1
 sleep 10
+if piece a1; then
 shot home
 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
@@ -372,6 +375,8 @@ for _ in $(seq 1 20); do [ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed"
 [ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed")" -gt "$n0" ] || { echo "::warning::the profiles sheet stayed after Back"; key BACK; sleep 4; }
 sleep 2
 
+fi
+if piece a3; then
 # Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
 # (the still is drawn only while the film isn't showing: once the relit film itself covers it, as in
 # run 729, its line never comes, so after the first look without one the rest wait 3 s,
@@ -404,6 +409,9 @@ clock_shot "12@350" winter tide-clock-winter-noon
 # New Year's Eve by the clock: half past eleven on the year's last night takes the fireworks
 clock_shot "23.5@365" newyear tide-clock-newyear
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide clock > /dev/null 2>&1
+{ [ "$PART" = a ] || [ "$PART" = a3 ]; } && [ -z "$LITE" ] && tide_checks
+fi
+if piece a2; then
 
 # Themes: the picker over Home (the panel the Control Center can ask for), the card in focus
 # tried on Home behind it: Deep Blue following the sun, held at golden hour, then Aurora
@@ -537,8 +545,7 @@ grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's 
 grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
 grep -q "trying youtube:" "$OUT/themes.txt" || echo "::warning::the theme picker's YouTube tab never showed a look"
 grep -q "trying films:" "$OUT/themes.txt" || echo "::warning::the theme picker's Films tab never showed a look"
-[ "$PART" = a ] && [ -z "$LITE" ] && tide_checks
-
+fi
 fi
 
 if want b; then
@@ -548,6 +555,10 @@ if want b; then
 # Today row gone after a wake, rounds 58-59)
 want a || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 10
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_today all > /dev/null 2>&1; sleep 6; }
+# b1: the quiet Home, waking, the welcome, accessibility and Settings (on the SK3 parts t and u walk
+# the same and more, so its full set leaves this piece out; the Google TV app has no t or u);
+# b2: Games
+if piece b1; then
 # Home goes quiet: the rows, shelves and glass fade away over the film and a large clock comes in;
 # the first key only wakes it
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es ambient now > /dev/null 2>&1
@@ -627,7 +638,9 @@ grep -q "os intro done" "$OUT/intro.txt" || echo "::warning::the wake intro neve
 grep -q "os intro: tide" "$OUT/intro.txt" || echo "::warning::the rising tide wake never played"
 # (the looks by the clock were set in part a: checked there when the parts run apart)
 if [ "$PART" = all ]; then tide_checks; fi
+fi
 
+if piece b2; then
 # Games (Neon Tokyo OS): the Games tab, with the owner's own controllers standing in (a DualSense
 # and an 8BitDo: the emulator has none), game mode, and the ways to play that aren't on the box yet
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
@@ -962,6 +975,10 @@ sleep 3
 key BACK; sleep 3
 # Any crash so far, whole (round 50 kept only the tail of one, past its cause)
 adb logcat -d -b crash > "$OUT/crashes-b.txt" 2>&1 || true
+fi
+
+if piece b1; then
+[ "$PART" = b1 ] && step=87
 # The welcome the box opens with the first time it comes up (never on its own on the emulator):
 # each step asked for in turn, shot once its first button has the focus (at most 20 s)
 welcome_step() {
@@ -1108,6 +1125,7 @@ settings_close
 { adb shell getprop ro.surface_flinger.supports_background_blur; adb shell settings get global disable_window_blurs; adb logcat -d -s HomeVeil:I | tail -n 2; } > "$OUT/blur-b.txt" 2>&1
 
 fi
+fi
 
 if want c; then
 # (on a runner of its own, this part opens Home once first, as the box does at its start)
@@ -1116,6 +1134,7 @@ if want c; then
 # a second start, as the hook is read by a Home already running, round 59)
 want b || { adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 10
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_today all > /dev/null 2>&1; sleep 6; }
+if piece c1; then
 # The Control Center over Home at 4K: the front page, the Picture page and its modes, Sound,
 # profiles. Each opened fresh by broadcast (keys from adb never reach an accessibility filter)
 adb shell settings put secure enabled_accessibility_services "$PKG/com.lumera.app.overlay.NeonOverlayService"
@@ -1380,8 +1399,9 @@ adb shell settings delete secure enabled_accessibility_services > /dev/null 2>&1
 # (the overlay's windows take a while to leave the slow emulator: run 152 caught one as a grey
 # slab over YouTube's first frame)
 key BACK; sleep 6
+fi
 
-
+if piece c2; then
 # YouTube
 # (the looks below are asked through a test hook, which answers only on a box marked for tests)
 adb shell setprop debug.neon.ci 1 > /dev/null 2>&1 || true
@@ -1874,12 +1894,13 @@ wlog | tail -n 14 >> "$wm"
 cat "$wm"
 key BACK; sleep 2
 fi
+fi
 
 
 # A thread's own part of the pass, in a file of its own (2026-12-22: the OS threads work side by
 # side): os-4k-<letter>.sh, run for that letter (e.g. "[os-ci 4k:h]" for os-4k-h.sh), after the
 # setup above; it numbers its own shots and starts Home itself
-own_part="$(dirname "$0")/os-4k-$PART.sh"
+own_part="$(dirname "$0")/os-4k-${PART%%[0-9]*}.sh"
 if [ "$PART" != all ] && [ -f "$own_part" ]; then . "$own_part"; fi
 
 faults_judge
@@ -1943,4 +1964,5 @@ if [ -s "$OUT/system-restarts.txt" ]; then
 fi
 [ -s "$OUT/retaken.txt" ] && echo "::notice::$(grep -c . "$OUT/retaken.txt") shot(s) taken again after the isn't responding dialog came up as they were taken (retaken.txt)"
 adb shell wm density reset
+clock_told "$OUT/clock.txt"
 [ -s "$OUT/FAILURES.txt" ] && exit 1 || exit 0

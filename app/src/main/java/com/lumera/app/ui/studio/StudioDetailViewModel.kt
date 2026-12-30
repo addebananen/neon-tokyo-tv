@@ -125,9 +125,25 @@ class StudioDetailViewModel @Inject constructor(
                         items = items, currentPage = 1, hasMore = totalPages > 1
                     )
                 }
-            }.awaitAll()
+            }
 
-            val rails = results.filter { it.items.isNotEmpty() }
+            // Neon Tokyo OS: the page stands with its first row, and each of the others takes its
+            // place under it as it and those over it are there, so nothing on the page moves (the
+            // speed critic, round 25: the whole page waited for the slowest of six lists)
+            if (com.lumera.app.os.NeonOs.active) {
+                for (coming in results) {
+                    val rail = coming.await()
+                    if (rail.items.isEmpty()) continue
+                    _state.update { now ->
+                        if (now is StudioDetailState.Success) now.copy(rails = now.rails + rail)
+                        else StudioDetailState.Success(entity = entity, rails = listOf(rail))
+                    }
+                }
+                _state.update { if (it is StudioDetailState.Success) it else StudioDetailState.Success(entity = entity, rails = emptyList()) }
+                return@launch
+            }
+
+            val rails = results.awaitAll().filter { it.items.isNotEmpty() }
             _state.value = StudioDetailState.Success(entity = entity, rails = rails)
         }
     }

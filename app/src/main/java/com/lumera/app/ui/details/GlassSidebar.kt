@@ -185,6 +185,8 @@ fun GlassSidebar(
     episodeEnrichmentMap: Map<String, TmdbEpisodeEnrichment> = emptyMap(),
     onToggleWatched: (MetaVideo) -> Unit = {},
     onEpisodeSelected: (MetaVideo) -> Unit,
+    /** Neon Tokyo OS: the episode the focus is on, so what it needs can be looked up. */
+    onEpisodeFocused: ((MetaVideo?) -> Unit)? = null,
     onSourceSelected: (Stream) -> Unit,
     onBack: () -> Unit,
     onDismiss: () -> Unit
@@ -273,6 +275,7 @@ fun GlassSidebar(
                     episodeEnrichmentMap = episodeEnrichmentMap,
                     onToggleWatched = onToggleWatched,
                     focusRequester = focusRequester,
+                    onEpisodeFocused = onEpisodeFocused,
                     onEpisodeClick = { ep, s, i -> savedSeason = s; savedIndex = i; onEpisodeSelected(ep) },
                     onSeasonChange = { savedSeason = it },
                     onDismiss = onDismiss
@@ -307,6 +310,7 @@ fun EpisodesContent(
     episodeEnrichmentMap: Map<String, TmdbEpisodeEnrichment> = emptyMap(),
     onToggleWatched: (MetaVideo) -> Unit = {},
     focusRequester: FocusRequester,
+    onEpisodeFocused: ((MetaVideo?) -> Unit)? = null,
     onEpisodeClick: (MetaVideo, Int, Int) -> Unit,
     onSeasonChange: (Int) -> Unit,
     onDismiss: () -> Unit
@@ -368,6 +372,7 @@ fun EpisodesContent(
                     val isTarget = index == (if (savedIndex in episodes.indices) savedIndex else 0)
                     val mod = Modifier
                         .then(if (isTarget) Modifier.focusRequester(focusRequester) else Modifier)
+                        .then(if (onEpisodeFocused != null) Modifier.onFocusChanged { onEpisodeFocused(if (it.isFocused) ep else null) } else Modifier)
                         .then(if (index == 0) Modifier.focusProperties { up = if (seasons.isNotEmpty()) tabRequester else FocusRequester.Cancel } else Modifier)
 
                     val isCurrentEpisode = currentEpisodeId != null && (
@@ -528,7 +533,7 @@ private fun SourcesContentBody(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                listOfNotNull(
+                if (streams == null) "Finding sources…" else listOfNotNull(
                     streams?.size?.takeIf { it > 0 }?.let { (if (it == 1) "1 source" else "$it sources") + (LocalOsOneAddon.current?.let { a -> " from $a" } ?: "") + (if (LocalOsAllInstant.current) ", all instant" else "") }
                 ).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.lumera.app.ui.theme.GlassFamily),
@@ -543,15 +548,23 @@ private fun SourcesContentBody(
             Spacer(Modifier.height(16.dp))
         }
 
-        if (streams == null) {
+        // (OS: asked for here, above both, so the shapes stay their moment once they are shown)
+        val ghosts = os && com.lumera.app.os.rememberOsWait(streams == null)
+        if (streams == null || ghosts) {
             Box(
                 Modifier.fillMaxSize()
                     .focusRequester(focusRequester)
                     .dpadNavigation(onBack)
                     .focusable(),
-                contentAlignment = Alignment.Center
+                contentAlignment = if (os) Alignment.TopStart else Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // (the OS: the cards' own places while the add-ons answer, so the list comes in
+                // where it stands, and nothing at all when it was found before the sheet opened)
+                if (os) {
+                    if (ghosts) com.lumera.app.os.OsGhostRows(
+                        com.lumera.app.os.rememberOsBreath(), count = 5, tall = 96.dp, gap = 10.dp, corner = 16.dp
+                    )
+                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(
                         color = Color.White.copy(alpha = 0.92f),
                         strokeWidth = 3.dp,

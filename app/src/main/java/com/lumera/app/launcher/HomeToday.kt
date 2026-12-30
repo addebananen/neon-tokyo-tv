@@ -101,6 +101,7 @@ import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import com.lumera.app.launcher.glass.DeepBlueTide
 import com.lumera.app.MainActivity
+import com.lumera.app.os.osPress
 import com.lumera.app.livetv.LiveTv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -507,6 +508,12 @@ internal fun TodayRow(
     val switched = remember { mutableStateOf(mapOf<String, HomeLight>()) }
     LaunchedEffect(lights) { switched.value = emptyMap() }
     val scope = rememberCoroutineScope()
+    val lamps = if (!com.lumera.app.os.NeonOs.active || demo) null else remember(scope) {
+        LampsAtOnce(scope, context) { light ->
+            android.widget.Toast.makeText(context, "${light.name} didn't answer", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    if (lamps != null) LaunchedEffect(lights) { lamps.told(lights.lights) }
     // Both are questions to the system, asked off the main thread: the row comes on as Home's tab
     // slides in, and the answers from the last visit stand in until the new ones come
     // The very first time they are asked here, at once (about a millisecond), so the music card
@@ -650,12 +657,18 @@ internal fun TodayRow(
                 }
                 lights.lights.forEach { base ->
                     key(base.key) {
-                        val light = switched.value[base.key] ?: base
+                        val light = lamps?.shown(base) ?: switched.value[base.key] ?: base
                         val color = lightColor(light)
                         NeonTile(
                             width = 140.dp, height = TodayHeight, shape = shape, color = color,
                             onClick = {
                                 if (!light.reachable) return@NeonTile
+                                // (turned round from what it shows now, a second press in the same frame too)
+                                if (lamps != null) {
+                                    val now = lamps.shown(base)
+                                    lamps.ask(base, now.copy(on = !now.on), on = !now.on)
+                                    return@NeonTile
+                                }
                                 val next = light.copy(on = !light.on)
                                 switched.value = switched.value + (light.key to next)
                                 if (!demo) scope.launch { HomeLights.set(context, light, on = next.on) }
@@ -677,8 +690,12 @@ internal fun TodayRow(
         TodayPanel.Music -> MusicPanel(player, track, onDismiss = { panel = null })
         TodayPanel.Listen -> ListenPanel(onDismiss = { panel = null })
         is TodayPanel.Light -> {
-            val light = switched.value[open.key] ?: TodayCache.allLights.firstOrNull { it.key == open.key } ?: lights.lights.firstOrNull { it.key == open.key }
-            if (light != null) LightPanel(light, demo, onChange = { next -> switched.value = switched.value + (next.key to next) }, onDismiss = { panel = null })
+            val light = lamps?.shown(open.key) ?: switched.value[open.key] ?: TodayCache.allLights.firstOrNull { it.key == open.key } ?: lights.lights.firstOrNull { it.key == open.key }
+            if (light != null) LightPanel(
+                light, demo, onChange = { next -> switched.value = switched.value + (next.key to next) },
+                ask = lamps?.let { l -> { next: HomeLight, on: Boolean?, brightness: Float?, tone: LightTone? -> l.ask(light, next, on, brightness, tone) } },
+                onDismiss = { panel = null }
+            )
         }
         is TodayPanel.HuePair -> HuePairPanel(open.ip, onDone = { panel = null; lightsBump++ })
         TodayPanel.Sky -> sky?.let { SkyPanel(it, onDismiss = { panel = null }) }
@@ -1688,7 +1705,12 @@ private fun BoxScope.HueFoundCard(color: Color, focused: Boolean) {
 }
 
 @Composable
-private fun LightPanel(light: HomeLight, demo: Boolean, onChange: (HomeLight) -> Unit, onDismiss: () -> Unit) {
+private fun LightPanel(
+    light: HomeLight, demo: Boolean, onChange: (HomeLight) -> Unit,
+    /** Neon Tokyo OS: shown at once, and the hub told behind it ([LampsAtOnce]). */
+    ask: ((next: HomeLight, on: Boolean?, brightness: Float?, tone: LightTone?) -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
     val look = LocalHomeLook.current
     val scope = rememberCoroutineScope()
@@ -1697,9 +1719,12 @@ private fun LightPanel(light: HomeLight, demo: Boolean, onChange: (HomeLight) ->
     var sliderFocused by remember { mutableStateOf(false) }
     fun change(next: HomeLight, on: Boolean? = null, brightness: Float? = null, tone: LightTone? = null) {
         current = next
+        if (ask != null) return ask(next, on, brightness, tone)
         onChange(next)
         if (!demo) scope.launch { HomeLights.set(context, light, on, brightness, tone) }
     }
+    // (the hub didn't take it, or it was changed elsewhere)
+    if (ask != null) LaunchedEffect(light) { current = light }
     val color = lightColor(current)
     TodayDialog(onDismiss, width = 620.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1779,6 +1804,7 @@ private fun ToneDot(tone: LightTone, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
+                .osPress()
                 .size(30.dp)
                 .graphicsLayer { scaleX = grow; scaleY = grow }
                 .onFocusChanged { focused = it.isFocused }

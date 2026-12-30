@@ -29,6 +29,12 @@ class TmdbMetadataService @Inject constructor(
     private val personCache = RecentCache<String, TmdbPersonDetail>(most = 40, forMs = 24 * RecentCache.HOUR_MS)
     private val recommendationsCache = RecentCache<String, List<TmdbMetaPreview>>(most = 80, forMs = 24 * RecentCache.HOUR_MS)
     private val collectionCache = RecentCache<String, List<TmdbMetaPreview>>(most = 40, forMs = 24 * RecentCache.HOUR_MS)
+    // Neon Tokyo OS: a title's clips, its trailer and a studio, read while their card has the focus
+    // (ui.details.TitleAhead), so the page they open finds them here
+    private val videosCache = RecentCache<String, List<TmdbVideoInfo>>(most = 40, forMs = 6 * RecentCache.HOUR_MS)
+    private val trailerCache = RecentCache<String, Optional<TmdbVideoInfo>>(most = 40, forMs = 6 * RecentCache.HOUR_MS)
+    private val entityCache = RecentCache<String, TmdbEntityDetail>(most = 20, forMs = 24 * RecentCache.HOUR_MS)
+    private val discoverCache = RecentCache<String, Pair<List<TmdbMetaPreview>, Int>>(most = 24, forMs = 6 * RecentCache.HOUR_MS)
 
     /**
      * Fetch full metadata enrichment for a title: details, credits, images, age ratings — all in parallel.
@@ -712,6 +718,8 @@ class TmdbMetadataService @Inject constructor(
         val numericId = tmdbId.toIntOrNull() ?: return@withContext emptyList()
         val tmdbType = if (mediaType == "tv" || mediaType == "series") "tv" else "movie"
         val normalizedLanguage = normalizeTmdbLanguage(language)
+        val kept = "$numericId:$tmdbType:$normalizedLanguage"
+        if (com.lumera.app.os.NeonOs.active) videosCache[kept]?.let { return@withContext it }
 
         try {
             val response = when (tmdbType) {
@@ -740,6 +748,7 @@ class TmdbMetadataService @Inject constructor(
                         official = video.official == true
                     )
                 }
+                .also { if (response.isSuccessful) videosCache[kept] = it }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to fetch videos for $tmdbId: ${e.message}")
             emptyList()
@@ -759,18 +768,22 @@ class TmdbMetadataService @Inject constructor(
         val numericId = tmdbId.toIntOrNull() ?: return@withContext null
         val tmdbType = if (mediaType == "tv" || mediaType == "series") "tv" else "movie"
         val normalizedLanguage = normalizeTmdbLanguage(language)
+        val kept = "$numericId:$tmdbType:$normalizedLanguage"
+        if (com.lumera.app.os.NeonOs.active) trailerCache[kept]?.let { return@withContext it.orElse(null) }
 
         try {
             // Try preferred language first
             val localizedResult = fetchAndRankTrailers(numericId, tmdbType, normalizedLanguage)
-            if (localizedResult != null) return@withContext localizedResult
+            if (localizedResult != null) return@withContext localizedResult.also { trailerCache[kept] = Optional.of(it) }
 
             // Fallback to English if different
             if (!normalizedLanguage.equals("en", ignoreCase = true) && !normalizedLanguage.startsWith("en-")) {
                 val englishResult = fetchAndRankTrailers(numericId, tmdbType, "en-US")
-                if (englishResult != null) return@withContext englishResult
+                if (englishResult != null) return@withContext englishResult.also { trailerCache[kept] = Optional.of(it) }
             }
 
+            // (it has none, and that was the answer: the page asked again and waited for it)
+            trailerCache[kept] = Optional.empty()
             null
         } catch (e: Exception) {
             Log.w(TAG, "Failed to fetch best trailer for $tmdbId: ${e.message}")
@@ -783,6 +796,7 @@ class TmdbMetadataService @Inject constructor(
             "tv" -> tmdbApi.getTvVideos(tmdbId, apiKey, language)
             else -> tmdbApi.getMovieVideos(tmdbId, apiKey, language)
         }
+        if (com.lumera.app.os.NeonOs.active && !response.isSuccessful) throw java.io.IOException("no answer, ${response.code()}")
         val results = response.body()?.results.orEmpty()
 
         return results
@@ -814,6 +828,11 @@ class TmdbMetadataService @Inject constructor(
         entityId: Int,
         kind: String // "company" or "network"
     ): TmdbEntityDetail? = withContext(Dispatchers.IO) {
+        if (com.lumera.app.os.NeonOs.active) entityCache["$kind:$entityId"]?.let { return@withContext it }
+        askEntityDetail(entityId, kind)?.also { entityCache["$kind:$entityId"] = it }
+    }
+
+    private suspend fun askEntityDetail(entityId: Int, kind: String): TmdbEntityDetail? = withContext(Dispatchers.IO) {
         try {
             if (kind == "network") {
                 val resp = tmdbApi.getNetworkDetails(entityId, apiKey).body() ?: return@withContext null
@@ -854,6 +873,8 @@ class TmdbMetadataService @Inject constructor(
         dateLte: String? = null,
         language: String = "en"
     ): Pair<List<TmdbMetaPreview>, Int> = withContext(Dispatchers.IO) {
+        val kept = "$entityId:$kind:$mediaType:$sortBy:$page:$voteCountGte:$dateLte:$language"
+        if (com.lumera.app.os.NeonOs.active) discoverCache[kept]?.let { return@withContext it }
         try {
             val normalizedLanguage = normalizeTmdbLanguage(language)
             val resp = if (mediaType == "movie") {
@@ -883,7 +904,7 @@ class TmdbMetadataService @Inject constructor(
                     releaseInfo = year, rating = r.voteAverage
                 )
             } ?: emptyList()
-            Pair(items, resp?.totalPages ?: NO_ANSWER)
+            Pair(items, resp?.totalPages ?: NO_ANSWER).also { if (it.second != NO_ANSWER) discoverCache[kept] = it }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

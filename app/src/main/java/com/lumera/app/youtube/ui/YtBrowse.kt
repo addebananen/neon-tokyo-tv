@@ -1943,10 +1943,17 @@ fun YtGridScreen(
         }
         if (renaming && accountList != null) RenameSheet(called ?: screen.title) { name ->
             renaming = false
-            if (name != null && name != (called ?: screen.title)) scope.launch {
-                val ok = com.lumera.app.youtube.YtEngine.renameList(accountList, name)
-                if (ok) called = name
-                model.toast(if (ok) "Renamed" else "YouTube didn\u2019t take the name, try again")
+            if (name != null && name != (called ?: screen.title)) {
+                // (its new name at once, the old one again only if YouTube says no)
+                val was = called
+                called = name
+                model.toast("Renamed")
+                scope.launch {
+                    if (!com.lumera.app.youtube.YtAtOnce.rename(accountList, name, was ?: screen.title)) {
+                        if (called == name) called = was
+                        model.toast("YouTube didn\u2019t take the name, try again")
+                    }
+                }
             }
             scope.launch { delay(80); runCatching { renameChip.requestFocus() } }
         }
@@ -1969,7 +1976,7 @@ internal fun RenameOver(model: YtModel, onDone: () -> Unit) {
         if (name != null && name != card.title) {
             if (tvKey != null) model.toast(if (com.lumera.app.youtube.YtLocalLists.rename(tvKey, name)) "Renamed on this TV" else "Not renamed, try again")
             else com.lumera.app.youtube.YtLists.idOf(card)?.let { id ->
-                model.rename(id, name)
+                model.rename(id, name, card.title)
             }
         }
         onDone()

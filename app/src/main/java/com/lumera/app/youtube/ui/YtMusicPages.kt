@@ -721,7 +721,7 @@ private fun ArtistPage(
                                     val was = subscribed
                                     subscribed = !was
                                     scope.launch {
-                                        val ok = com.lumera.app.youtube.YtEngine.subscribe(channel, !was)
+                                        val ok = if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtAtOnce.subscribe(channel, !was) else com.lumera.app.youtube.YtEngine.subscribe(channel, !was)
                                         android.util.Log.i("NeonYouTube", "artist ${page.id}: ${if (!was) "subscribe" else "unsubscribe"} ${if (ok) "taken" else "not taken"}")
                                         if (ok) com.lumera.app.youtube.YtNewMusic.mine(page.id, page.title, !was)
                                         if (!ok) { subscribed = was; com.lumera.app.youtube.YtPlayback.say("YouTube didn\u2019t take it, try again") }
