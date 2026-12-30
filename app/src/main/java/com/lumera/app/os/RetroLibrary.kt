@@ -517,20 +517,23 @@ object RetroLibrary {
      */
     fun playFromStart(context: Context, game: Game) {
         val app = context.applicationContext
-        kotlin.concurrent.thread(name = "retro-from-start") {
+        // (one start like any other: counted as under way while the save is taken off, and called off with it)
+        starting {
             val clean = RetroSaves.forget(app, game, listOf(RetroSaveFiles.AUTO), stop = true)
             Log.i(TAG, "play ${game.name} from its beginning (${if (clean) "where it was left is gone" else "started over once it runs"})")
             play(app, game)
-            if (clean) return@thread
-            repeat(50) {
-                Thread.sleep(500L)
-                val s = RetroCommand.status() ?: return@repeat
-                if (s.game != null && !s.paused) {
+            if (!clean && opened) kotlin.concurrent.thread(name = "retro-from-start") {
+                repeat(50) {
                     Thread.sleep(500L)
-                    RetroCommand.send("RESET")
-                    return@thread
+                    val s = RetroCommand.status() ?: return@repeat
+                    if (s.game != null && !s.paused) {
+                        Thread.sleep(500L)
+                        RetroCommand.send("RESET")
+                        return@thread
+                    }
                 }
             }
+            opened
         }
     }
 
@@ -574,32 +577,65 @@ object RetroLibrary {
         starting { start(app, game) }
     }
 
-    private val under = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** One start on its way, until its game has been asked for; [off]: the owner thought better of it. */
+    private class Way { @Volatile var off = false }
+    private val gate = Any()
+    private var way: Way? = null
+    private var next: (() -> Boolean)? = null
+    private val mine = ThreadLocal<Way>()
 
     /** A game is on its way: its disc copied, its player fetched, Magisk asking (minutes at the worst). */
-    val underWay: Boolean get() = under.get()
+    val underWay: Boolean get() = synchronized(gate) { way?.off == false || next != null }
 
     /** How the last start went: false where no game was opened (a banner has said why). */
     @Volatile var opened = true
         private set
 
+    /** Whether the last start got as far as asking Android for the game: nothing takes it back then. */
+    @Volatile var launched = false
+        private set
+
+    /** Back, or Home, while a game is on its way: it doesn't open later over something else (function critic 16). */
+    fun cancelStart() = synchronized(gate) {
+        next = null
+        way?.let { if (!launched) { it.off = true; Log.i(TAG, "the start was called off") } }
+        Unit
+    }
+
+    private fun calledOff() = mine.get()?.off == true
+
     /**
      * One start at a time: a second press while a disc is still copied began it all again, and
-     * restarted the game the first had just opened (function critic 15).
+     * restarted the game the first had just opened (function critic 15). One called off lets the
+     * next in as soon as it has let go.
      */
     private fun starting(work: () -> Boolean) {
-        // (asked by a continue already under way: part of it)
-        if (Thread.currentThread().name == "retro-continue") { opened = runCatching(work).getOrDefault(false); return }
-        if (!under.compareAndSet(false, true)) { Log.i(TAG, "a game is on its way already"); return }
-        kotlin.concurrent.thread(name = "retro-play") {
-            try { opened = runCatching(work).onFailure { Log.w(TAG, "start: ${it.message}") }.getOrDefault(false) } finally { under.set(false) }
+        // (asked by a continue, or by a start from the beginning, already under way: part of it)
+        if (mine.get() != null) { opened = !calledOff() && runCatching(work).getOrDefault(false); return }
+        val my = synchronized(gate) {
+            val w = way
+            if (w != null) { if (w.off) next = work else Log.i(TAG, "a game is on its way already"); return }
+            Way().also { way = it; launched = false }
         }
+        kotlin.concurrent.thread(name = "retro-play") { carry(my) { opened = runCatching(work).onFailure { Log.w(TAG, "start: ${it.message}") }.getOrDefault(false) } }
     }
 
     private fun continuing(work: () -> Unit) {
-        if (!under.compareAndSet(false, true)) { Log.i(TAG, "a game is on its way already"); return }
+        val my = synchronized(gate) {
+            if (way != null) { Log.i(TAG, "a game is on its way already"); return }
+            Way().also { way = it; launched = false }
+        }
         opened = true
-        kotlin.concurrent.thread(name = "retro-continue") { try { work() } finally { under.set(false) } }
+        kotlin.concurrent.thread(name = "retro-continue") { carry(my) { runCatching(work).onFailure { Log.w(TAG, "continue: ${it.message}") } } }
+    }
+
+    private fun carry(my: Way, work: () -> Unit) {
+        mine.set(my)
+        try { work() } finally {
+            mine.remove()
+            val then = synchronized(gate) { way = null; next.also { next = null } }
+            if (then != null) starting(then)
+        }
     }
 
     /**
@@ -623,6 +659,8 @@ object RetroLibrary {
                 val down = RootShell.possible && RootShell.run("pidof ${RootShell.quote(engine)} >/dev/null && echo up || echo down", 3_000)?.contains("down") == true
                 if (down) play(app, game)
                 else {
+                    if (calledOff()) return@continuing
+                    launched = true
                     val ok = runCatching { app.startActivity(ownIntent(app, game, engine, fresh = false)) }.isSuccess
                     Log.i(TAG, "continue ${game.name}: $engine to the front ($ok)")
                     if (!ok) play(app, game)
@@ -637,7 +675,8 @@ object RetroLibrary {
             val running = status != null || (RootShell.possible && game.pkg.isNotEmpty() &&
                 RootShell.run("pidof ${RootShell.quote(game.pkg)} >/dev/null && echo up || echo down", 3_000)?.contains("up") == true)
             Log.i(TAG, "continue ${game.name}: RetroArch ${if (status != null) "has ${status.game ?: "a game"}, to the front" else if (running) "runs behind, to the front" else "has none, start it"}")
-            if (running) android.os.Handler(android.os.Looper.getMainLooper()).post(bringBack)
+            if (calledOff()) return@continuing
+            if (running) { launched = true; android.os.Handler(android.os.Looper.getMainLooper()).post(bringBack) }
             else play(app, game)
         }
     }
@@ -653,6 +692,8 @@ object RetroLibrary {
             .onFailure { Log.w(TAG, "pads for $engine: ${it.message}") }.getOrDefault(true)
         val uri = GameDrop.uriOf(context, game.path)
         val intent = ownIntent(context, game, engine, fresh = true, uri = uri)
+        if (calledOff()) { Log.i(TAG, "play ${game.name}: called off"); return false }
+        launched = true
         val started = runCatching { context.startActivity(intent) }.isSuccess
         Log.i(TAG, "play ${game.name} (${game.console.short}) in $engine by ${if (uri != null) "its address" else "its path"} started=$started")
         if (started) remember(context, game, engine)
@@ -805,6 +846,8 @@ object RetroLibrary {
             }
             return false
         }
+        if (calledOff()) { Log.i(TAG, "play ${game.name}: called off"); return false }
+        launched = true
         val started = runCatching { context.startActivity(intent) }.isSuccess
         Log.i(TAG, "play ${game.name} (${game.console.short}) core=${core.substringAfterLast('/')} staged=${staged != null} started=$started")
         if (started) remember(context, game)

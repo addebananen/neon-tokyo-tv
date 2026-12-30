@@ -86,7 +86,7 @@ internal fun ShortcutOptions(e: com.lumera.app.os.OsShortcuts.Entry, onDone: () 
  * what it plays in, that it picks up where it was left, and finding its cover again.
  */
 @Composable
-internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, onDone: () -> Unit) {
+internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, onDone: () -> Unit, /** starts it over, where the one who opened this has a start of its own */ onFresh: (() -> Unit)? = null) {
     val context = LocalContext.current
     val cover = rememberClassicArt(game)
     val face: @Composable (Modifier) -> Unit = { m ->
@@ -94,7 +94,7 @@ internal fun ClassicOptions(game: com.lumera.app.os.RetroLibrary.Game, onPlay: (
     }
     val line = "${game.console.name}  \u00B7  ${com.lumera.app.os.RetroLibrary.engineName(game)}"
     OptionsSheet(game.name, Glyph.Gamepad, "open classic ${game.name}", onDone, cover, face, restLine = line) { _, changed ->
-        classicRows(context, game, onPlay, changed, onDone)
+        classicRows(context, game, onPlay, changed, onDone, onFresh)
     }
 }
 
@@ -124,7 +124,7 @@ internal fun PcGameOptions(game: com.lumera.app.os.PcLibrary.Game, onPlay: () ->
 }
 
 /** A classic game's rows. */
-private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, changed: () -> Unit, done: () -> Unit): List<OsSetRow> {
+private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.Game, onPlay: () -> Unit, changed: () -> Unit, done: () -> Unit, onFresh: (() -> Unit)? = null): List<OsSetRow> {
     val engine = com.lumera.app.os.RetroLibrary.engineName(game)
     val dolphin = engine == "Dolphin"
     // (a game sent to the box can be taken off it, asked once as the game menu asks; games critic
@@ -159,8 +159,10 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
             "classic:fresh", game.path, "Start from the beginning", "Start over? Press again", Glyph.Restart,
             "Where you left it goes; its save slots and the game's own save stay", changed
         ) {
-            com.lumera.app.os.RetroLibrary.playFromStart(context, game)
-            done()
+            if (onFresh != null) onFresh() else {
+                com.lumera.app.os.RetroLibrary.playFromStart(context, game)
+                done()
+            }
         },
         favouriteRow(context, "classic:${game.path}", changed),
         OsSetRow("classic:engine", "Plays in", engine, kind = RowKind.Info, glyph = Glyph.Arcade,

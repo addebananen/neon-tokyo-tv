@@ -134,6 +134,8 @@ internal class ChannelAsk(
 ) {
     /** The game the channel shows now: whoever opened it brings that game's own tile up behind it and says where it is ([land]). */
     var showing by mutableStateOf(game)
+        private set
+    private var moved by mutableStateOf(false)
     /** Whose tile [spot] is. */
     var spotOf = game.own
         private set
@@ -141,7 +143,10 @@ internal class ChannelAsk(
         private set
 
     /** The game turned to, where the channel was opened from another one's tile; null: the one that was pressed. */
-    val turnedTo: AnyGame? get() = showing.takeIf { it.own != game.own }
+    val turnedTo: AnyGame? get() = showing.takeIf { moved }
+
+    /** Another game is shown (or the first again, turned back to): its tile takes the focus. */
+    fun show(g: AnyGame) { if (g.own != showing.own) moved = true; showing = g }
 
     /** Where [g]'s own tile is: the channel sinks into it. */
     fun land(g: AnyGame, at: Rect) { spotOf = g.own; spot = at }
@@ -238,7 +243,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
 
     DisposableEffect(Unit) {
         Log.i(TAG, "open ${ask.game.title} (${at + 1} of ${games.size})")
-        onDispose { player.release(keep = !starting); Log.i(TAG, "closed") }
+        // (Home pressed while a game is still copied or fetched for: it doesn't open over Home later)
+        onDispose { if (starting && !RetroLibrary.launched) RetroLibrary.cancelStart(); player.release(keep = !starting); Log.i(TAG, "closed") }
     }
     VeilsHome()
 
@@ -254,7 +260,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         for (d in intArrayOf(1, -1)) games.getOrNull(at + d)?.let { GameThemes.ahead(context, it.title, it.classic?.console?.short) }
     }
     // (and its own tile is brought up behind, for the channel to sink into; not each one run past)
-    LaunchedEffect(game.own) { if (turned) { delay(280); ask.showing = game } }
+    LaunchedEffect(game.own) { if (turned) { delay(280); ask.show(game) } }
     // Its pictures, where none have been brought yet
     LaunchedEffect(game.own) {
         com.lumera.app.os.OsHealth.behind("a game's channel", Unit) {
@@ -266,30 +272,54 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     // (the game left last goes on where it was: also Dolphin's, which is still running behind; only
     // RetroArch's is promised to, as Dolphin may have been closed since)
     val left = remember(game.own) { game.classic != null && RetroLibrary.lastGame(context)?.path == game.classic.path }
-    val continues = left && game.classic != null && RetroLibrary.ownEngine(game.classic.console.short) == null
+    // (and so does every one RetroArch kept the moment of: it opens there, so the button says so)
+    val kept = androidx.compose.runtime.produceState(false, game.own) {
+        value = false
+        val c = game.classic ?: return@produceState
+        if (left || OsGames.demo || RetroLibrary.ownEngine(c.console.short) != null) return@produceState
+        delay(120)
+        value = com.lumera.app.os.OsHealth.behind("a game's kept moment", false) { (com.lumera.app.os.RetroSaves.savedAt(context, c, com.lumera.app.os.RetroSaveFiles.AUTO) ?: 0L) > 0L }
+    }.value
+    val continues = (left || kept) && game.classic != null && RetroLibrary.ownEngine(game.classic.console.short) == null
 
     fun close() {
-        if (closing || starting) return
+        if (closing) return
+        if (starting) {
+            // (a disc still copied, a player still fetched: called off, and the channel is back as it was)
+            if (game.classic == null || !RetroLibrary.underWay || RetroLibrary.launched) return
+            Log.i(TAG, "start called off")
+            RetroLibrary.cancelStart()
+            slow = false
+            starting = false
+            scope.launch {
+                launch { lift.animateTo(0f, tween(260)) }
+                leave.animateTo(0f, tween(220))
+            }
+            player.again()
+            player.show(game.title, console, yours)
+            return
+        }
         closing = true
         Log.i(TAG, "back")
         scope.launch {
             launch { player.hush(280).join() }
             launch { tube.snapTo(0.8f) }
             // (turned to another game a moment ago: its tile may still be on its way up)
-            if (ask.showing.own != game.own) { ask.showing = game; repeat(6) { if (ask.spotOf != game.own) delay(16) } }
+            if (ask.showing.own != game.own) { ask.show(game); repeat(6) { if (ask.spotOf != game.own) delay(16) } }
             open.animateTo(0f, tween(if (still) 160 else 380, easing = Leave))
             onDone()
         }
     }
 
-    fun start() {
+    fun start(fresh: Boolean = false) {
         if (closing || starting) return
         starting = true
         failed = false
         Log.i(TAG, "start ${game.title}")
         // (asked for at the press; everything drawn here covers the wait)
         val c = game.classic
-        if (left && c != null) {
+        if (fresh && c != null) RetroLibrary.playFromStart(context, c)
+        else if (left && c != null) {
             Log.i("AllGames", "play ${game.title} (${game.shelf.name}, goes on)")
             RetroLibrary.continueGame(context, c) { HomeApps.open(context, c.pkg) }
         } else playGame(context, game)
@@ -315,7 +345,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         var alone = 0
         while (alone < 5400) {
             delay(100)
-            if (game.classic != null && RetroLibrary.underWay) alone = 0
+            if (if (game.classic != null) RetroLibrary.underWay else com.lumera.app.os.MoonlightTune.busy) alone = 0
             else if (game.classic != null && !RetroLibrary.opened) break
             else alone += 100
         }
@@ -339,7 +369,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                 Lifecycle.Event.ON_PAUSE -> player.pause()
                 Lifecycle.Event.ON_RESUME -> if (!starting) player.goOn()
                 // (the game has the sound and the memory: nothing of the channel's is kept under it)
-                Lifecycle.Event.ON_STOP -> if (starting) { player.release(keep = false); onStarted() }
+                // (the screensaver over a long copy is no game: the channel stays for it)
+                Lifecycle.Event.ON_STOP -> if (starting && (game.classic == null || RetroLibrary.launched)) { player.release(keep = false); onStarted() }
                 else -> Unit
             }
         }
@@ -367,7 +398,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         val done = { options = false; if (game.classic != null && !OsGames.demo && !RetroLibrary.has(game.classic)) { Log.i(TAG, "${game.title} is gone"); close() } }
         val play = { options = false; start() }
         when {
-            game.classic != null -> ClassicOptions(game.classic, onPlay = play, onDone = done)
+            game.classic != null -> ClassicOptions(game.classic, onPlay = play, onDone = done, onFresh = { options = false; start(fresh = true) })
             game.pc != null -> PcGameOptions(game.pc, onPlay = play, onDone = done)
             game.app != null -> GameOptions(game.app, onDone = done)
         }
@@ -402,6 +433,10 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
             (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f)
             onDispose { }
         }
+        // (while it sinks into its tile the keys are Home's again: an arrow right after Back was lost;
+        // and a long copy never ends in the screensaver)
+        LaunchedEffect(closing) { if (closing) (view.parent as? DialogWindowProvider)?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
+        DisposableEffect(starting) { view.keepScreenOn = starting; onDispose { view.keepScreenOn = false } }
         val color = lightOf(game)
         // Where the game's own screen stands, for the tube to settle round
         val moment = game.classic?.let { rememberClassicScene(it) }
@@ -568,7 +603,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                 drawRect(Night.copy(alpha = ((l - 0.55f) / 0.45f).coerceIn(0f, 1f) * 0.96f))
             }
             val word by animateFloatAsState(if (slow) 1f else 0f, tween(if (slow) 220 else 120), label = "ChannelStarting")
-            if (word > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = word }, contentAlignment = Alignment.Center) { StartingWord(game.title, color) { clock.floatValue } }
+            if (word > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = word }, contentAlignment = Alignment.Center) { StartingWord(game.title, color, cancel = game.classic != null && slow) { clock.floatValue } }
         }
     }
 }
@@ -1059,8 +1094,10 @@ private fun ChannelControls(
             val k = e.nativeKeyEvent
             if (k.action != KeyEvent.ACTION_DOWN || picking) return@onPreviewKeyEvent false
             when (k.keyCode) {
-                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> { onTurn(-1); true }
-                KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP -> { onTurn(1); true }
+                // (Up and Down as on a TV's channels: one press to the next game on a remote, wherever
+                // along the buttons the focus is; function critic 16)
+                KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_DPAD_DOWN -> { onTurn(-1); true }
+                KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_DPAD_UP -> { onTurn(1); true }
                 // Left past the first button and Right past the last go on to the game there
                 KeyEvent.KEYCODE_DPAD_LEFT -> if (on == 0) { onTurn(-1); true } else false
                 KeyEvent.KEYCODE_DPAD_RIGHT -> if (on == 3) { onTurn(1); true } else false
@@ -1104,7 +1141,7 @@ private fun ChannelControls(
             Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 22.dp).comes(4).graphicsLayer { alpha = if (busy) 0f else 1f },
             horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically
         ) {
-            if (before != null || after != null) SheetHint(if (pads.isEmpty()) "\u2039  \u203A" else "L1  R1", "Other games")
+            if (before != null || after != null) SheetHint(if (pads.isEmpty()) "\u25B2  \u25BC" else "L1  R1", "Other games")
         }
         NowPlaying(g, player, color, beat, clock, Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = 22.dp).comes(4))
     }
@@ -1222,7 +1259,7 @@ private fun NowPlaying(g: AnyGame, player: GameThemePlayer, color: Color, beat: 
 
 /** A start that takes its time (a PC waking, a large disc): one quiet line, a light running under it. */
 @Composable
-private fun StartingWord(title: String, color: Color, clock: () -> Float) {
+private fun StartingWord(title: String, color: Color, cancel: Boolean, clock: () -> Float) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         BasicText("Starting $title", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = Color.White.copy(alpha = 0.92f)), maxLines = 1)
         Spacer(Modifier.height(16.dp))
@@ -1233,6 +1270,8 @@ private fun StartingWord(title: String, color: Color, clock: () -> Float) {
             val x = (size.width - w) * (0.5f - 0.5f * cos(clock() * 2.6f))
             drawRoundRect(lerp(color, Color.White, 0.4f), topLeft = Offset(x, 0f), size = Size(w, size.height), cornerRadius = c)
         }
+        // (its place is kept from the first frame, so nothing moves as it comes)
+        Box(Modifier.padding(top = 26.dp).graphicsLayer { alpha = if (cancel) 1f else 0f }) { SheetHint("Back", "Cancel") }
     }
 }
 

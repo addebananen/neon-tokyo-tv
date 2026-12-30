@@ -123,7 +123,7 @@ internal fun PcSheet(known: Set<String>, onClose: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 BasicText(
                     // (two balanced lines, no word left alone on the second; games critic 4)
-                    "Your PC runs the game and the TV shows it.\nQuickest with a cable to both and the TV in game mode.",
+                    "Your PC runs the game and the TV shows it.\nWith a cable to both and the TV in game mode, about 40 to 60 ms from button to screen.",
                     style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, lineHeight = 21.sp, color = Soft)
                 )
                 Spacer(Modifier.height(24.dp))

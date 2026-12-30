@@ -71,6 +71,10 @@ object MoonlightTune {
     fun isTuned(context: Context, pkg: String): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(pkg, null) == stampFor(context, pkg, wantedNow(context))
 
+    /** Moonlight's settings are being written before a game (Magisk may ask first): the game is on its way. */
+    @Volatile var busy = false
+        private set
+
     /**
      * Runs [start] (on the main thread) once Moonlight [pkg] has the box's settings: at once when it
      * already has them, else after they are written behind (a second or so, the first time only).
@@ -79,9 +83,10 @@ object MoonlightTune {
         val app = context.applicationContext
         if (isTuned(app, pkg) || !RootShell.possible) { start(); return }
         val main = android.os.Handler(android.os.Looper.getMainLooper())
+        busy = true
         kotlin.concurrent.thread(name = "moonlight-tune") {
             runCatching { ensure(app, pkg, beforeStart = true) }
-            main.post { start() }
+            main.post { busy = false; start() }
         }
     }
 

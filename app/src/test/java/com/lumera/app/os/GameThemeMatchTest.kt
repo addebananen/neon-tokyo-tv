@@ -133,4 +133,28 @@ class GameThemeMatchTest {
         assertTrue(!GameThemeMatch.maker("Nintendo Metalheads") && GameThemeMatch.maker("Nintendo Music") && GameThemeMatch.maker("C418"))
         assertTrue(GameThemeMatch.asks("Legend of Zelda, The - Ocarina of Time", "N64").first().contains("title theme"))
     }
+
+    /** Games sold in pairs, a family's first game, and names that only look like an edition (function critic 16). */
+    @Test
+    fun pairsAndFamilies() {
+        fun video(t: String, by: String = "Someone", line: String = "200K views \u2022 9 years ago") = Hit(t, t, by, line, 120_000L, false)
+        assertEquals("pokemon gold", GameThemeMatch.keyOf("Pokemon - Gold").replace(" version", ""))
+        assertEquals("super smash bros ultimate", GameThemeMatch.keyOf("Super Smash Bros. Ultimate"))
+        assertEquals("elder scrolls 5 skyrim", GameThemeMatch.keyOf("The Elder Scrolls V: Skyrim Special Edition"))
+        assertTrue(GameThemeMatch.known("Pokemon - Gold Version", "GB Color").contains("new bark town"))
+        assertNotNull(picked("Pokemon - Blue Version", "Game Boy", video("Pokemon Red & Blue - Title Screen")))
+        assertNotNull(picked("Pokemon - Silver Version", "GB Color", video("Pokemon Gold & Silver - Title Screen")))
+        assertNotNull(picked("Pokemon - Sapphire Version", "GBA", video("Pok\u00e9mon Ruby and Sapphire Version - Title Screen")))
+        assertNull(picked("Pokemon - Gold Version", "GB Color", video("Pokemon Crystal - Title Screen")))
+        for ((game, console, t) in listOf(
+            Triple("Donkey Kong", "NES", "Donkey Kong 64 - Main Theme OST"), Triple("Donkey Kong", "NES", "Donkey Kong Country - Theme"), Triple("Final Fantasy", "NES", "Final Fantasy X-2 - Main Theme"),
+            Triple("Final Fantasy", "NES", "Final Fantasy Tactics - Main Theme OST"), Triple("The Legend of Zelda", "NES", "The Legend of Zelda: Breath of the Wild - Main Theme"),
+            Triple("The Legend of Zelda", "NES", "Main Theme - The Legend of Zelda: Skyward Sword OST"), Triple("Super Smash Bros.", "N64", "Super Smash Bros. Brawl - Main Theme"), Triple("Wii Sports", "Wii", "Wii Sports Resort - Title Theme")
+        )) assertNull(t, picked(game, console, video(t)))
+        for ((game, console, t) in listOf(
+            Triple("The Legend of Zelda", "NES", "The Legend of Zelda (NES) - Overworld Theme"), Triple("The Legend of Zelda", "NES", "The Legend of Zelda Overworld Theme"), Triple("Super Smash Bros.", "N64", "Super Smash Bros. - Opening Theme"),
+            Triple("Final Fantasy", "NES", "Final Fantasy I - Main Theme"), Triple("Halo", null, "Halo: Combat Evolved OST - Halo Theme"), Triple("The Witcher 3: Wild Hunt", null, "The Witcher 3: Wild Hunt OST - Main Theme"),
+            Triple("Donkey Kong", "NES", "Donkey Kong (NES) Music - Title Theme"), Triple("Elder Scrolls V, The - Skyrim", null, "The Elder Scrolls V: Skyrim OST - Main Theme")
+        )) assertNotNull(t, picked(game, console, video(t)))
+    }
 }

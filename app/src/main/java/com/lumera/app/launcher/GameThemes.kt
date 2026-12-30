@@ -85,6 +85,7 @@ internal object GameThemes {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val asking = ConcurrentHashMap<String, Deferred<Found?>>()
+    private val sounding = ConcurrentHashMap<String, Deferred<Sound?>>()
     private val lanes = Semaphore(2)
     /** Sounds YouTube wouldn't give, and until when they are left alone. */
     private val refused = ConcurrentHashMap<String, Long>()
@@ -112,7 +113,8 @@ internal object GameThemes {
         val others = o.optJSONArray("o") ?: JSONArray()
         val f = Found(o.optJSONObject("n")?.theme(), (0 until others.length()).map { others.getJSONObject(it).theme() }, o.optBoolean("c"), o.optLong("at"), o.optInt("s"))
         val age = System.currentTimeMillis() - f.at
-        f.takeIf { it.chosen || age in 0..(if (it.now == null) NONE_MS else FOUND_MS) }
+        // (a sound that is on the box is played for as long as it is there, with or without a network)
+        f.takeIf { it.chosen || age in 0..(if (it.now == null) NONE_MS else FOUND_MS) || it.now?.let { t -> here(context, t.id) } == true }
     }.getOrNull()
 
     private fun keep(context: Context, title: String, console: String?, f: Found) {
@@ -143,7 +145,7 @@ internal object GameThemes {
         val key = keyOf(title, console)
         // (two games asked for at once at the most, however fast somebody goes through them)
         val job = once(asking, key) { runCatching { lanes.withPermit { ask(app, title, console) } }.onFailure { Log.w(TAG, "\"$title\": ${it.message}") }.getOrNull() }
-        return try { job.await() } finally { if (job.isCompleted) asking.remove(key, job) }
+        return job.await()
     }
 
     /** One job a [key] at a time, however many ask for it at once (the tab's card and its channel). */
@@ -152,6 +154,8 @@ internal object GameThemes {
         val mine = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY, block = work)
         val first = jobs.putIfAbsent(key, mine)
         if (first != null) { mine.cancel(); return first }
+        // (gone as it ends, whoever still waits: an old answer was given to the next that asked)
+        mine.invokeOnCompletion { jobs.remove(key, mine) }
         mine.start()
         return mine
     }
@@ -161,6 +165,7 @@ internal object GameThemes {
         YtEngine.init(context, warm = false)
         val hits = ArrayList<GameThemeMatch.Hit>()
         var answered = false
+        var whole = true
         var best: GameThemeMatch.Picked? = null
         for (q in GameThemeMatch.asks(title, console)) {
             coroutineScope {
@@ -169,6 +174,7 @@ internal object GameThemes {
                 val v = videos.await()
                 val s = songs.await()
                 if (v != null || s != null) answered = true
+                if (v == null || s == null) whole = false
                 v.orEmpty().flatMap { it.items }.take(20).forEach { hits += hit(it, song = false) }
                 s.orEmpty().flatMap { it.items }.take(12).forEach { hits += hit(it, song = true) }
             }
@@ -186,7 +192,10 @@ internal object GameThemes {
         val f = Found(best?.let(::theme), offered.map(::theme), chosen = false, at = System.currentTimeMillis(), sure = if (sure.isEmpty()) 0 else offered.size)
         // (the CI reads what else there was, to judge the choice)
         if (com.lumera.app.os.OsGames.demo) all.take(6).forEach { p -> Log.i(TAG, "    ${"%.1f".format(java.util.Locale.US, p.score)} ${if (p.hit.song) "song" else "video"} ${p.hit.title} / ${p.hit.by} / ${p.hit.line.take(60)}") }
-        keep(context, title, console, f)
+        // (the owner chose while it was looked for: that stands. And "none" is only kept when both of
+        // YouTube's searches answered, not for two days after one that timed out)
+        known(context, title, console)?.takeIf { it.chosen }?.let { return it }
+        if (best != null || whole) keep(context, title, console, f)
         Log.i(TAG, "\"$title\" (${console ?: "PC"}): ${best?.let { "%.1f ".format(java.util.Locale.US, it.score) + it.hit.title + " / " + it.hit.by + " " + it.hit.ms / 1000 + " s" } ?: "none sure of ${hits.size}, nearest ${all.firstOrNull()?.let { "%.1f ".format(java.util.Locale.US, it.score) + it.hit.title } ?: "-"}"} in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
         return f
     }
@@ -201,7 +210,13 @@ internal object GameThemes {
     fun here(context: Context, id: String): Boolean = file(context, id).exists()
 
     /** [theme]'s sound: from the box, else YouTube's address for it (kept on the box behind). */
-    suspend fun sound(context: Context, theme: Theme): Sound? = withContext(Dispatchers.IO) {
+    suspend fun sound(context: Context, theme: Theme): Sound? {
+        // (one ask a sound at a time: the card in focus and its channel wait for the same one)
+        val app = context.applicationContext
+        return once(sounding, theme.id) { runCatching { soundOf(app, theme) }.onFailure { if (it is CancellationException) throw it; Log.w(TAG, "${theme.id}: ${it.message}") }.getOrNull() }.await()
+    }
+
+    private suspend fun soundOf(context: Context, theme: Theme): Sound? = withContext(Dispatchers.IO) {
         val f = file(context, theme.id)
         if (f.exists()) { f.setLastModified(System.currentTimeMillis()); return@withContext Sound(Uri.fromFile(f), null, gain(context, theme.id)) }
         YtEngine.init(context, warm = false)
@@ -212,7 +227,9 @@ internal object GameThemes {
         // (AAC first: every box decodes it in a moment, and a file of it is read from anywhere)
         val s = YtAhead.soundOf(formats, "140") ?: return@withContext null
         val agent = formats.clientInfo?.userAgent?.takeIf { it.isNotBlank() } ?: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
-        val gain = com.lumera.app.youtube.YtAv.volumeOf(runCatching { formats.volumeLevel }.getOrDefault(0.5f))
+        val level = runCatching { formats.volumeLevel }.getOrDefault(0.5f)
+        // (a loud one down, a quiet one up as far as there is room over [GameThemePlayer]'s own strength)
+        val gain = com.lumera.app.youtube.YtAv.volumeOf(level) * Math.pow(10.0, com.lumera.app.youtube.YtAv.raiseDbOf(level) / 20.0).toFloat().coerceAtMost(1.7f)
         prefs(context).edit().putFloat("g:${theme.id}", gain).apply()
         read(context, theme.id, s, agent)
         Sound(Uri.parse(s.url), agent, gain)
@@ -246,7 +263,6 @@ internal object GameThemes {
                 check(part.renameTo(to)) { "not renamed" }
             }.onFailure { part.delete(); if (it is CancellationException) throw it; Log.i(TAG, "$id not kept: ${it.message}") }.isSuccess
             if (ok) { Log.i(TAG, "$id kept, ${to.length() / 1024} kB"); tidy(app) }
-            reading.remove(id)
             ok
         }
     }
@@ -441,6 +457,7 @@ internal class GameThemePlayer(
     /** Ends it. [keep]: the player stays ready a while for the next channel; false: the game has the memory. */
     fun release(keep: Boolean = false) {
         job?.cancel()
+        inUse = false
         now = Now.Quiet
         val p = player
         player = null
@@ -454,6 +471,8 @@ internal class GameThemePlayer(
         } else p.release()
         if (!keep) letGo()
     }
+
+    init { inUse = true }
 
     private val eye = object : Player.Listener {
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -524,11 +543,14 @@ internal class GameThemePlayer(
 
         /** A player made ahead, for the next channel to open with its music at once; let go when none has for three minutes. */
         private var spare: Kit? = null
+        private var inUse = false
         private val main = android.os.Handler(android.os.Looper.getMainLooper())
         private val end = Runnable { letGo() }
 
         /** Main thread, while nothing moves: making a player holds it a moment. */
         fun warm(context: Context) {
+            // (never while a channel is open: it has one, or is just making it)
+            if (inUse) return
             if (spare == null) spare = build(context.applicationContext)
             later()
         }
