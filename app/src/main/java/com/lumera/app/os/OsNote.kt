@@ -32,7 +32,7 @@ object OsNote {
     /** Where every note stands, in dp from the top of the screen. */
     const val TOP = 48
 
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     private var shown: View? = null
     private var toast: Toast? = null
 
@@ -140,5 +140,5 @@ object OsNote {
         }
     }
 
-    private val EASE = PathInterpolator(0.2f, 0f, 0f, 1f)
+    private val EASE by lazy { PathInterpolator(0.2f, 0f, 0f, 1f) }
 }
