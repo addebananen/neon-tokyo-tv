@@ -192,7 +192,7 @@ fun WatchlistScreen(
                             when {
                                 osAfter && hadTitles -> "That was the last one. Press the bookmark on a film or series to add one again."
                                 osAfter -> "Watched lately is clear now. Press the bookmark on a film or series to save one here."
-                                else -> "Press the bookmark on a film or series to save one here."
+                                else -> "Press the bookmark on a film or series to save one here"
                             },
                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
                             color = Color.White.copy(alpha = 0.62f),
@@ -371,7 +371,7 @@ fun WatchlistScreen(
                         Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "Press the bookmark on a film or series to save one here.",
+                                "Press the bookmark on a film or series to save one here",
                                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 22.sp),
                                 color = Color.White.copy(alpha = 0.62f),
                                 maxLines = 1,

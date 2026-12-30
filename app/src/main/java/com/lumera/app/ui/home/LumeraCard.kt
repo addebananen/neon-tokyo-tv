@@ -120,7 +120,9 @@ fun LumeraCard(
                     // (a lift of 1.08 and a glow that keeps within a row's room: at 1.12 with a 26 dp
                     // shadow the poster in focus reached the next row's heading and its glow was cut
                     // square by the row, critic round 2)
-                    com.lumera.app.ui.motion.NeonMotion.enabled -> Modifier.neonFocus(isFocused, cardShape, lift = 1.08f, glow = MaterialTheme.colorScheme.primary, shadow = 14.dp, pinLeft = LocalCardPinLeft.current)
+                    // (8 dp: at 14 the glow under a poster reached past the next row's head, pink
+                    // behind "Coming soon" in Neon Night, critic film rounds 62 to 64)
+                    com.lumera.app.ui.motion.NeonMotion.enabled -> Modifier.neonFocus(isFocused, cardShape, lift = 1.08f, glow = MaterialTheme.colorScheme.primary, shadow = 8.dp, pinLeft = LocalCardPinLeft.current)
                     glass -> Modifier.glassLift(isFocused, cardShape)
                     else -> Modifier.graphicsLayer { clip = false }
                 }

@@ -485,8 +485,9 @@ internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float,
         val k = n - 1
         var small = if (k <= 2) 276f else 222f
         while (small > 120f && k * h(small) + (k - 1) * MV_GAP > zone) small -= 2f
-        // (lines under the stacked one too when it stands alone and has the room)
-        val smallInfo = k == 1
+        // (the stacked ones say their lines in their own foot, alone or two: under a lone one and
+        // inside each of two, adding a channel moved "33 min left · Next 11:51" into the picture,
+        // critic film round 64; lines under the picture are the big one's and the two-up's)
         fun bigFor(s: Float) = (full - MV_GAP - s).let { b -> if (h(b) + MV_INFO > zone) (zone - MV_INFO) * 16f / 9f else b }
         val big = bigFor(small)
         // (two stacked: the big picture and the column as they stand with one, the two tiles
@@ -494,7 +495,7 @@ internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float,
         // column stood 13 px below the frame (round 53), and narrowed to fit, the big picture
         // jumped as a channel was added and the column's caption was cut, critic film round 54)
         val tileH = if (k == 2) (h(big) - MV_GAP) / 2f else h(small)
-        val stack = k * tileH + (k - 1) * MV_GAP + if (smallInfo) MV_INFO else 0f
+        val stack = k * tileH + (k - 1) * MV_GAP
         val block = maxOf(h(big) + MV_INFO, stack)
         val x0 = (full - (big + MV_GAP + small)) / 2f
         val y0 = zoneTop + (zone - block) / 2f
@@ -507,7 +508,7 @@ internal fun multiviewSpots(n: Int, featured: Boolean, framed: Int, full: Float,
         var j = 0
         return List(n) { i ->
             if (i == main) MultiviewSpot(x0, y0, big, true)
-            else MultiviewSpot(x0 + big + MV_GAP, stackTop + (j++) * (tileH + MV_GAP), small, smallInfo, tileH)
+            else MultiviewSpot(x0 + big + MV_GAP, stackTop + (j++) * (tileH + MV_GAP), small, false, tileH)
         }
     }
     if (n <= 2) {

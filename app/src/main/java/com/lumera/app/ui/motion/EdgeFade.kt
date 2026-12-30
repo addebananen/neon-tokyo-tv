@@ -109,14 +109,22 @@ fun Modifier.osTrailingFade(width: Dp, clear: Dp = 0.dp, on: () -> Boolean = { t
     }
 
 /** Neon Tokyo OS: a list that runs on past its foot fades out over [height] instead of a hard cut. */
-fun Modifier.osBottomFade(height: Dp, clearFoot: Dp = 0.dp, on: () -> Boolean = { true }): Modifier =
+fun Modifier.osBottomFade(
+    height: Dp,
+    clearFoot: Dp = 0.dp,
+    /** Where the fade starts and where it has gone, in px from the top, in place of [height]. */
+    band: () -> Pair<Float, Float>? = { null },
+    // (last: the callers pass it as their trailing lambda)
+    on: () -> Boolean = { true }
+): Modifier =
     if (!NeonOs.active) this else drawWithContent {
         if (!on()) { drawContent(); return@drawWithContent }
-        val h = height.toPx().coerceAtMost(size.height)
+        val own = band()?.takeIf { (a, b) -> a >= 0f && b > a && a < size.height }
+        val h = own?.let { size.height - it.first } ?: height.toPx().coerceAtMost(size.height)
         val from = size.height - h
         // (gone [clearFoot] before the foot, so a mark drawn there, the "more" chevron, stands on
         // nothing: on the last line's faded words it read as part of them, critic film round 29)
-        val end = (size.height - clearFoot.toPx()).coerceAtLeast(from + 1f)
+        val end = own?.second?.coerceAtMost(size.height) ?: (size.height - clearFoot.toPx()).coerceAtLeast(from + 1f)
         val reach = 96.dp.toPx()
         clipRect(-reach, -reach, size.width + reach, from) { this@drawWithContent.drawContent() }
         drawContext.canvas.saveLayer(Rect(-reach, from, size.width + reach, size.height), Paint())

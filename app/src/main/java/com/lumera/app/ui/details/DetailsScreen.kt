@@ -383,6 +383,20 @@ private fun DetailsScreenBody(
         )
     }
 
+    // The sources a button here opened (OK held on Play) close back onto Play. Nothing asked for
+    // the focus then, so it fell to the first thing on the page: Play in the classic look, but the
+    // story's "More" in the OS look, and the next OK opened the story instead of the film
+    var heroOpenedSources by remember { mutableStateOf(false) }
+    LaunchedEffect(sidebarState) {
+        if (sidebarState !is SidebarState.Closed) {
+            if (heroHasFocus && sidebarState !is SidebarState.Episodes) heroOpenedSources = true
+        } else if (heroOpenedSources) {
+            heroOpenedSources = false
+            kotlinx.coroutines.delay(50)
+            runCatching { firstButtonFocusRequester.requestFocus() }
+        }
+    }
+
     // When focus returns to the hero from a row, animate back to the top
     LaunchedEffect(heroHasFocus) {
         if (heroHasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
@@ -431,6 +445,8 @@ private fun DetailsScreenBody(
         if (contentReady && !heroPlayed.value) {
             delay(1_000L)
             heroPlayed.value = true
+            // (the 4K pass shoots a page opened from a phone once it stands drawn, not the way to it)
+            if (com.lumera.app.os.NeonOs.active) android.util.Log.i("HandoffOpen", "page up: $id")
         }
     }
 
@@ -912,7 +928,8 @@ private fun DetailsScreenBody(
                         Text(
                             text = words,
                             style = MaterialTheme.typography.bodyLarge.copy(shadow = Shadow(Color.Black.copy(alpha = 0.7f), blurRadius = 14f), fontWeight = FontWeight.Medium),
-                            color = Color.White.copy(alpha = 0.84f),
+                            // (a wait in the guide's cyan, as its "Starts in 39 min", critic film round 64)
+                            color = if (words.startsWith("Starts in")) com.lumera.app.ui.components.NeonPalette.Cyan.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.84f),
                             maxLines = 1,
                             modifier = Modifier.padding(start = 2.dp)
                         )
@@ -1889,7 +1906,14 @@ private fun OsOnTvButton(title: String) {
         lastAiring = value?.let { title to it }
     }
     val (channel, show) = airing ?: return
-    val now = System.currentTimeMillis()
+    // (read again each minute: the meta line counts down to it, "Starts in 38 min", and a page left
+    // open went on saying the first minute's words, and "On TV Tonight 20:00" past its start)
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L + 40L)
+            value = System.currentTimeMillis()
+        }
+    }
     val onNow = show.isOn(now)
     val time = remember(show.start) { com.lumera.app.livetv.osAiringWhen(show.start, now) }
     // (with its day, "Today 15:23", where the bare time could be any day: the menu said 15:23
@@ -1923,8 +1947,12 @@ private fun OsOnTvButton(title: String) {
     // (its start said once, on the button beside it: "Airs 02:30 – 04:00" here and "On TV tonight
     // 02:30" there gave it twice 200 px apart, critic film round 61; its end alone: the airing's
     // length beside the film's read as two running times, round 62)
+    // (still to come: how long until it starts, in the guide's words and the menu's halves,
+    // "Starts in 1 h": "Airs until 14:01" for an airing at 12:31 read as on now, critic film
+    // round 64; its end once it is on)
     val airsWords = if (onNow) "On now until ${com.lumera.app.livetv.hhmm(show.stop)}"
-        else "Airs until ${com.lumera.app.livetv.hhmm(show.stop)}"
+        else com.lumera.app.livetv.osStartsInHalf(show.start, now)?.let { "Starts $it" }
+            ?: "Airs until ${com.lumera.app.livetv.hhmm(show.stop)}"
     androidx.compose.runtime.DisposableEffect(airsWords) {
         osOnTvAirs.value = airsWords
         onDispose { if (osOnTvAirs.value == airsWords) osOnTvAirs.value = null }

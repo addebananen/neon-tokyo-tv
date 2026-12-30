@@ -849,10 +849,11 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
         // (one heading style with People, Live TV and On TV below it: round 56 saw small caps here alone)
         Text("Games", fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(14.dp))
-        // (a row that scrolls with the focus and runs on to the screen's edge: a chip that didn't fit
-        // was cut mid-word at the page's margin, round 52; it melts out there, round 56)
+        // (a row that scrolls with the focus: a chip that didn't fit was cut mid-word at the page's
+        // margin, round 52; it melts out there, round 56; and ends at the margin, not the screen's
+        // edge, whole-OS round 60: run on past it, the chips met the bezel mid-word)
         val row = androidx.compose.foundation.lazy.rememberLazyListState()
-        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp).hitRowFade(row)) {
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.hitRowFade(row)) {
             itemsIndexed(games) { i, g ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
@@ -897,7 +898,7 @@ private fun OsGameHits(games: List<com.lumera.app.launcher.AnyGame>, onPlay: (co
     }
 }
 
-/** One line of hits over the titles: its kind in small caps, then pills that run on to the screen's edge. */
+/** One line of hits over the titles: its kind in small caps, then pills that melt out at the page's margin. */
 @Composable
 private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Boolean) -> Unit, onOpen: (T) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
@@ -906,7 +907,7 @@ private fun <T> OsHitLine(label: String, hits: List<T>, pill: @Composable (T, Bo
         Text(label, fontFamily = GlassFamily, color = Color.White.copy(alpha = 0.86f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 72.dp))
         Spacer(Modifier.width(14.dp))
         val row = androidx.compose.foundation.lazy.rememberLazyListState()
-        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 56.dp), modifier = Modifier.bleedEnd(56.dp).hitRowFade(row)) {
+        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.hitRowFade(row)) {
             itemsIndexed(hits) { i, hit ->
                 var focused by remember { mutableStateOf(false) }
                 Box(
@@ -1944,7 +1945,6 @@ private fun OsDoneKey(enabled: Boolean, onClick: () -> Unit, modifier: Modifier,
     }
 }
 
-/** Runs [extra] past the right of its parent (into the page's margin), so a row is cut by the screen's edge. */
 /** A line of hits that runs on past the screen melts out over its last 96 dp (and in at its start once scrolled). */
 private fun Modifier.hitRowFade(row: androidx.compose.foundation.lazy.LazyListState): Modifier = this
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
@@ -1961,13 +1961,6 @@ private fun Modifier.hitRowFade(row: androidx.compose.foundation.lazy.LazyListSt
             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
         )
     }
-
-private fun Modifier.bleedEnd(extra: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
-    val more = extra.roundToPx()
-    val wide = if (constraints.hasBoundedWidth) constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + more) else constraints
-    val placeable = measurable.measure(wide)
-    layout((placeable.width - more).coerceAtLeast(0).coerceAtMost(constraints.maxWidth), placeable.height) { placeable.place(0, 0) }
-}
 
 /** While [on], the top 28 dp fade out (what scrolls under the band above goes softly, not cut). */
 private fun Modifier.topFade(on: () -> Boolean): Modifier = this

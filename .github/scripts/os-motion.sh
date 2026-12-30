@@ -459,6 +459,44 @@ for e in range(1, 11):
                "behaviorHints": {"filename": (t % e).replace(" ", ".") + ".mkv", "videoSize": int(gb * 1024 ** 3)}} for q, t, gb in eps]
     json.dump({"streams": rows_e}, open(out + "/stream/series/tt2788316:1:%d.json" % e, "w"))
 PY
+if [ -f "film/Tokyo Nights.mp4" ]; then
+  # A file server that answers byte ranges, so the player can seek in the film as from any server
+  cat > /tmp/rangeserve.py <<'PY'
+import http.server, os, re, sys
+class H(http.server.SimpleHTTPRequestHandler):
+    def send_head(self):
+        path = self.translate_path(self.path)
+        rng = self.headers.get("Range")
+        if not rng or not os.path.isfile(path):
+            return super().send_head()
+        size = os.path.getsize(path)
+        m = re.match(r"bytes=(\d*)-(\d*)", rng)
+        start = int(m.group(1) or 0); end = int(m.group(2)) if m.group(2) else size - 1
+        end = min(end, size - 1)
+        f = open(path, "rb"); f.seek(start)
+        self.send_response(206)
+        self.send_header("Content-Type", self.guess_type(path))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        self.left = end - start + 1
+        return f
+    def copyfile(self, src, dst):
+        left = getattr(self, "left", None)
+        if left is None: return super().copyfile(src, dst)
+        while left > 0:
+            b = src.read(min(65536, left))
+            if not b: break
+            try: dst.write(b)
+            except (BrokenPipeError, ConnectionResetError): break
+            left -= len(b)
+os.chdir(sys.argv[1])
+http.server.ThreadingHTTPServer(("127.0.0.1", 8090), H).serve_forever()
+PY
+  python3 /tmp/rangeserve.py film > /dev/null 2>&1 & SRV=$!
+  adb reverse tcp:8090 tcp:8090 > /dev/null
+fi
 (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
 adb reverse tcp:8092 tcp:8092 > /dev/null
 sleep 1
@@ -538,6 +576,57 @@ sleep 1
 hold_keys 23 1.4; sleep 6
 shot page-film-sources
 key BACK; sleep 1.5
+# OK on Play and out of the film again, twice: the lights go down before it (NeonMotion's veil)
+# and must be off when the page comes back, and the page must answer the remote. 2026-12-30 the
+# Google TV app's page came back black after every film until a force stop (the veil's effect
+# cancelled itself before it lifted). Only at a real animation speed: at 0, as the emulator runs,
+# the lift was done in the one frame it had, so no walk before this one ever saw it
+focus_at() { ui_dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep 'focused="true"' | grep -o 'bounds="[^"]*"' | tail -n 1; }
+light_of() { python3 - "$1" <<'PY'
+import struct, sys
+b = open(sys.argv[1], "rb").read()
+w, h = struct.unpack("<II", b[:8])
+px = b[len(b) - w * h * 4:]
+t = n = 0
+for i in range(0, len(px) - 3, 4 * 97):
+    t += (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) // 1000; n += 1
+print(t // max(n, 1))
+PY
+}
+: > "$OUT/after-film-log.txt"
+adb shell settings put global animator_duration_scale 1
+for n in 1 2; do
+  adb logcat -c
+  # (round 1 also says that the sources closed back onto Play: faf344f1's run opened the story)
+  key DPAD_CENTER
+  for _ in $(seq 1 30); do adb logcat -d -s NeonStart:I | grep -q "done" && break; sleep 1; done
+  sleep 5
+  adb exec-out screencap -p > "$OUT/film-from-page-$n.png"
+  adb logcat -d -s NeonStart:I | grep -q "done" || fail "OK on Play did not start the film from its page (round $n)"
+  # (the picture itself: run 39 walked in and out on "This source didn't play", mean light 2)
+  adb exec-out screencap > /tmp/film.raw
+  [ "$(light_of /tmp/film.raw)" -ge 20 ] || fail "the film opened from its page shows no picture (round $n)"
+  # (Back puts the film's controls away first when they are up; a playing film gives no dump, so
+  # the old one goes first, never read as the page)
+  back=""
+  for _ in 1 2 3; do
+    key BACK; sleep 2
+    for _ in 1 2; do adb shell rm -f /sdcard/ui.xml; screen_has "Play\\|Resume" && ! adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Pause"' && { back=1; break; }; done
+    [ -n "$back" ] && break
+  done
+  [ -n "$back" ] || echo "::warning::Back from the film never came to its page (round $n)"
+  sleep 1
+  adb exec-out screencap > /tmp/after-film.raw
+  adb exec-out screencap -p > "$OUT/page-after-film-$n.png"
+  light=$(light_of /tmp/after-film.raw)
+  at=$(focus_at); key DPAD_RIGHT; sleep 1; to=$(focus_at); key DPAD_LEFT; sleep 1
+  down=$(adb logcat -d -s NeonMotion:I | grep -c "lights out"); up=$(adb logcat -d -s NeonMotion:I | grep -c "lights up")
+  echo "round $n: page after the film mean light $light of 255, lights out $down, up again $up, focus $at -> $to" | tee -a "$OUT/after-film-log.txt"
+  [ "${light:-0}" -ge 6 ] || fail "the film's page came back black after the film (round $n, mean light $light of 255): the lights-out veil stayed down"
+  [ "$down" -eq "$up" ] || fail "the lights went down $down time(s) before the film and came up $up (round $n)"
+  { [ -n "$to" ] && [ "$at" != "$to" ]; } || fail "the film's page did not answer the remote after the film (round $n, focus ${at:-nowhere} -> ${to:-nowhere})"
+done
+adb shell settings put global animator_duration_scale 0
 key BACK; sleep 2
 open_title series tt2788316 "Shogun"
 wait_for "Play\\|Resume" 30 || echo "::warning::the series' page never showed its Play button"
@@ -1244,43 +1333,6 @@ adb reverse --remove tcp:8091 > /dev/null 2>&1
 # Plain screencaps: a uiautomator dump waits for an idle screen that a playing film never gives
 pshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
 if [ -f "film/Tokyo Nights.mp4" ]; then
-  # A file server that answers byte ranges, so the player can seek in the film as from any server
-  cat > /tmp/rangeserve.py <<'PY'
-import http.server, os, re, sys
-class H(http.server.SimpleHTTPRequestHandler):
-    def send_head(self):
-        path = self.translate_path(self.path)
-        rng = self.headers.get("Range")
-        if not rng or not os.path.isfile(path):
-            return super().send_head()
-        size = os.path.getsize(path)
-        m = re.match(r"bytes=(\d*)-(\d*)", rng)
-        start = int(m.group(1) or 0); end = int(m.group(2)) if m.group(2) else size - 1
-        end = min(end, size - 1)
-        f = open(path, "rb"); f.seek(start)
-        self.send_response(206)
-        self.send_header("Content-Type", self.guess_type(path))
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
-        self.send_header("Content-Length", str(end - start + 1))
-        self.end_headers()
-        self.left = end - start + 1
-        return f
-    def copyfile(self, src, dst):
-        left = getattr(self, "left", None)
-        if left is None: return super().copyfile(src, dst)
-        while left > 0:
-            b = src.read(min(65536, left))
-            if not b: break
-            try: dst.write(b)
-            except (BrokenPipeError, ConnectionResetError): break
-            left -= len(b)
-os.chdir(sys.argv[1])
-http.server.ThreadingHTTPServer(("127.0.0.1", 8090), H).serve_forever()
-PY
-  python3 /tmp/rangeserve.py film > /dev/null 2>&1 & SRV=$!
-  adb reverse tcp:8090 tcp:8090 > /dev/null
-  sleep 1
   # One clip from the opening (the neon film start tears open on the first frame) through the
   # walk: ending a screenrecord on the emulator takes its media.codec down, and with it the
   # film's decoder, so it is only stopped once the film is done with
