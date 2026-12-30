@@ -131,6 +131,83 @@ async function visit(browser, port, kind, phone) {
   }
 }
 
+// Every press answers on the page at once, while the box still thinks (30 Dec 2026), and goes back
+// when the box says no or never comes to it. Here the box takes 1.2 s over each ask.
+async function answers(browser, port, phone) {
+  const name = `os box, ${phone}`;
+  const context = await browser.newContext({ ...devices[phone] });
+  const page = await context.newPage();
+  let says = 'ok';
+  for (const path of ['key', 'open', 'share', 'remind']) {
+    await page.route(`**/api/${path}*`, async (route) => {
+      const body = JSON.stringify({ result: says === 'ok' && path === 'remind' ? 'on' : says });
+      await new Promise((r) => setTimeout(r, 1200));
+      await route.fulfill({ contentType: 'application/json', body }).catch(() => {});
+    });
+  }
+  // What the page shows right after a press, and once the box has said its word
+  const at = (js) => page.evaluate(js);
+  const now = async (what, sel, look, want) => {
+    const got = await page.evaluate(async ([sel, look]) => {
+      const el = document.querySelector(sel), read = new Function(`return ${look}`);
+      const was = read();
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      el.click();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return [was, read()];
+    }, [sel, look]);
+    if (!want(...got)) fail(`${name}: ${what} showed ${JSON.stringify(got[1])} (was ${JSON.stringify(got[0])}) while the box was still thinking`);
+    else ok(`${name}: ${what} answers at once (${JSON.stringify(got[0])} to ${JSON.stringify(got[1])})`);
+    return got[0];
+  };
+  const goesBack = async (what, look, was) => {
+    const back = await page.waitForFunction(([look, was]) => new Function(`return ${look}`)() === was, [look, was], { timeout: 4000 }).then(() => true, () => false);
+    if (!back) fail(`${name}: ${what} never went back (${JSON.stringify(await at(`(() => ${look})()`))})`); else ok(`${name}: ${what} goes back when the box doesn't do it`);
+  };
+  try {
+    await page.goto(`http://127.0.0.1:${port}/#k=test`);
+    await page.waitForSelector('#np:not([hidden])', { timeout: 6000 });
+    const VOL = "document.querySelector('#vol i').style.width", PLAY = "document.querySelector('#np').classList.contains('paused')";
+    says = 'none';
+    let was = await now('Volume up', '[data-key="volup"]', VOL, (a, b) => parseInt(b, 10) > parseInt(a, 10));
+    await goesBack('the volume', VOL, was);
+    was = await now('Pause', '#np-pp', PLAY, (a, b) => a === false && b === true);
+    await goesBack('the pause', PLAY, was);
+    was = await now('10 s forward', '[data-key="fwd10"]', "document.querySelector('#np-at').style.width", (a, b) => parseFloat(b) - parseFloat(a) > 2);
+    // Stop on the Share tab
+    await page.click('.tab[data-page="share"]');
+    was = await now('Stop sharing', '#sn-stop', "document.querySelector('#sn-title').textContent", (a, b) => a !== b && b === 'Ready to share');
+    await goesBack('the sharing', "document.querySelector('#sn-title').textContent", was);
+    // An app: the remote is up with its name, and the old one again if the box can't open it
+    await page.click('.tab[data-page="apps"]');
+    await page.waitForSelector('.app-tile', { timeout: 5000 });
+    was = await now('Opening Spotify', '.app-tile[data-pkg="com.spotify.tv.android"]', "document.querySelector('#now').textContent + '|' + document.querySelector('.tab.on').dataset.page",
+      (a, b) => b === 'On the TV: Spotify|remote');
+    await goesBack("the app's name", "document.querySelector('#now').textContent", was.split('|')[0]);
+    // (the apps of last time are there before the box has said them again)
+    await page.route('**/api/apps*', async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.continue().catch(() => {}); });
+    await page.reload();
+    await page.waitForSelector('#tabs', { timeout: 6000 });
+    await page.click('.tab[data-page="apps"]');
+    const kept = await page.waitForSelector('.app-tile', { timeout: 400 }).then(() => true, () => false);
+    if (!kept) fail(`${name}: the Apps tab waited for the box though this phone knows its apps`); else ok(`${name}: the Apps tab shows last time's apps at once`);
+    // A soundbar whose volume the box can't read back: after two guesses it never came to, no more
+    await page.click('.tab[data-page="remote"]');
+    says = 'ok';
+    await page.waitForSelector('#np:not([hidden])', { timeout: 6000 });
+    for (let i = 0; i < 2; i++) { was = await at(VOL); await page.click('[data-key="volup"]'); await page.waitForFunction(([l, w]) => new Function(`return ${l}`)() === w, [VOL, was], { timeout: 4000 }).catch(() => {}); await page.waitForTimeout(2000); }
+    was = await at(VOL);
+    await page.click('[data-key="volup"]');
+    await page.waitForTimeout(60);
+    if (await at(VOL) !== was) fail(`${name}: the volume bar still guesses where the TV's own never moves`); else ok(`${name}: the volume bar stops guessing where the TV's own never moves`);
+  } catch (e) {
+    fail(`${name}: the answers' test stopped: ${e.message.split('\n')[0]}`);
+  } finally {
+    await context.close();
+  }
+}
+
 // Typing journeys on an OS box (fc4): a sign-in's password field after Go on the email, and Talk
 // over an app's letter grid (Netflix) with no speech in the browser
 async function typing(browser, port, kind, phone) {
@@ -196,6 +273,7 @@ async function typing(browser, port, kind, phone) {
     const box = await serve(++port, kind);
     try {
       for (const phone of PHONES) await visit(browser, port, kind, phone);
+      if (kind === 'os') for (const phone of PHONES) await answers(browser, port, phone);
     } finally {
       box.kill();
     }
