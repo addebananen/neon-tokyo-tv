@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # The scratch box the module's script tests run on (run.sh and versions.sh source this)
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
