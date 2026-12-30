@@ -413,12 +413,29 @@ internal object GameThemeMatch {
         return other && !own
     }
 
+    /**
+     * Whether [left] (a title without the game's own name) names another of its series too: "Title
+     * Theme (Mario Kart 64) - Mario Kart World (OST)" is Mario Kart World's own take on it.
+     */
+    private fun sister(left: List<String>, game: List<String>, tracks: List<String>): Boolean {
+        val n = game.indexOfFirst { it.toIntOrNull() != null }
+        val family = game.take(if (n > 0) n else game.size - 1)
+        if (family.size < 2) return false
+        for (i in 0..left.size - family.size) {
+            if (left.subList(i, i + family.size) != family) continue
+            if (left.subList(i, left.size).take(game.size) == game) continue
+            val next = left.getOrNull(i + family.size) ?: continue
+            if (next !in HARMLESS && next !in tracks) return true
+        }
+        return false
+    }
+
     /** Beside a game's name they make another game of it. */
     private val ANOTHER = setOf("new", "returns", "wonder", "odyssey", "maker", "3d", "deluxe", "advance", "remake", "reignited", "tropical", "land", "party", "tour", "2d", "anniversary", "rebirth", "crossbell", "allstars")
 
     /** Someone else's take on it, or something that is no music at all. */
     private val NOT_IT = setOf(
-        "cover", "covers", "remix", "remixed", "remixes", "piano", "guitar", "metal", "rock", "orchestral", "orchestra", "orchestrated", "symphonic",
+        "cover", "covers", "organ", "remix", "remixed", "remixes", "piano", "guitar", "metal", "rock", "orchestral", "orchestra", "orchestrated", "symphonic",
         "lofi", "trap", "slowed", "reverb", "mashup", "acapella", "cappella", "exploring", "exploration", "combat", "battle", "edit", "acoustic", "ringtone", "tutorial", "karaoke", "reaction", "reacts", "trailer", "teaser",
         "gameplay", "longplay", "walkthrough", "playthrough", "speedrun", "review", "remake", "remade", "synthwave", "jazz", "violin", "flute", "cello",
         "ukulele", "marimba", "edm", "dubstep", "phonk", "live", "concert", "arrangement", "arranged", "arrange", "medley", "boosted", "earrape", "parody",
@@ -463,7 +480,7 @@ internal object GameThemeMatch {
     /** Channels known for playing game music themselves, or for passing other music off as it. */
     private val NOT_BY = listOf(
         "siivagunner", "giivasunner", "the greatest bits", "gamechops", "insaneintherainmusic", "smooth mcgroove", "arcade player", "orchestra cinematique", "london philharmonic",
-        "8 bit big band", "8 bit arcade", "8 bit instrumental", "qumu", "vgr", "video game players", "lullaby", "lullabies", "music box", "gamer boy", "game over", "marcus hedges", "piano",
+        "8 bit big band", "8 bit arcade", "8 bit instrumental", "qumu", "vgr", "video game players", "lullaby", "lullabies", "music box", "gamer boy", "game over", "marcus hedges", "piano", "organ",
         "guitar", "cover", "covers", "remix", "remixes", "tribute", "kids", "ensemble", "string quartet", "big band", "the marcus hedges trend orchestra", "video games live", "bit brigade",
         "miracle of sound", "the living tombstone", "geek music", "epic orchestra", "l orchestra", "game music collective", "various artists",
         "kyle athayde", "mike neumeyer", "kiseki", "ludopatas", "samuel kim", "andrew moniz", "harmony river", "teracmusic", "little v", "caleb hyles", "jonathan young", "richaadeb", "familyjules",
@@ -525,6 +542,7 @@ internal object GameThemeMatch {
         if (inTitle && (after in ANOTHER || said.getOrNull(at - 1) in ANOTHER)) return null
 
         val left = if (inTitle) said.subList(0, at) + said.subList(at + game.size, said.size) else said
+        if (sister(left, game, tracks.flatten())) return null
         var p = 0f
         // What says it is the theme: its own name first, else the plain words for one
         val ti = tracks.indexOfFirst { t -> left.holds(t) >= 0 || (t == game && (left - HARMLESS).isEmpty()) }
