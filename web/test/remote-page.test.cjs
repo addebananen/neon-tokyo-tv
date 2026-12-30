@@ -107,8 +107,8 @@ async function visit(browser, port, kind, phone) {
       else {
         await page.click('#f-shows .f-show:not([data-on="1"])');
         const set = await page.waitForSelector('#f-shows .f-show.set', { timeout: 3000 }).then(() => true, () => false);
-        const said = set && await page.$eval('.toast', (t) => t.textContent).catch(() => '');
-        if (!set || !/reminds you at/.test(said)) fail(`${name}: Remind me on a programme to come gave ${set ? `"${said}"` : 'no reminder'}`);
+        const said = set && await page.$eval('#f-shows .f-show.set .bell-mark', (t) => t.textContent).catch(() => '');
+        if (!set || said !== 'Reminder set') fail(`${name}: Remind me on a programme to come gave ${set ? `"${said}"` : 'no reminder'}`);
         else ok(`${name}: On TV lists a programme on now and one to come, and Remind me sets it ("${said}")`);
       }
       // a search only a programme fits shows it, with no "Nothing for" under it

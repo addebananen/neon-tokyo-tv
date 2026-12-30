@@ -847,7 +847,7 @@
             ${shareTab ? '' : `<p class="say">In YouTube you can also tap <b>Cast</b> and pick <b>${esc(state.name || 'the TV')}</b>: the phone then becomes the remote for that video.</p>`}
           </div>`;
         else share.innerHTML = `
-          <button class="row" id="share-open" aria-expanded="false">${svg('apps')}<span>Send from the share menu</span>${svg('send')}</button>
+          <button class="row" id="share-open" aria-expanded="false">${svg('apps')}<span>Send from another app</span>${svg('send')}</button>
           <div class="steps" id="share-steps" hidden>
             <p class="say">Once, on your iPhone, and then <b>Share › Send to TV</b> works from YouTube, Spotify, IMDb or Safari:</p>
             <ol class="say">
@@ -1087,7 +1087,8 @@
             haptic(true);
             const was = show.classList.contains('set');
             const bell = (on) => { show.classList.toggle('set', on); show.querySelector('.bell-mark').textContent = on ? 'Reminder set' : 'Remind me'; };
-            const says = (on) => toast(on ? `The TV reminds you at ${show.dataset.when}` : 'Reminder off');
+            // (the row itself says it and when on the box: a toast lay over the posters below, round 61)
+            const says = (on) => { if (!isOs()) toast(on ? `The TV reminds you at ${show.dataset.when}` : 'Reminder off'); };
             bell(!was); says(!was);
             send('remind', { id: show.dataset.live, start: Number(show.dataset.start) }).then((r) => {
               r = outcome(r);
