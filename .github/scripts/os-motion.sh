@@ -978,6 +978,7 @@ lshot live-guide-reminder
 adb logcat -d -s NeonLive:* | grep "reminder" | tail -n 4 > "$OUT/live-reminder-log.txt"
 grep -q "reminder due" "$OUT/live-reminder-log.txt" || echo "::warning::A Live TV reminder never came up"
 [ -s /tmp/iptv/hockey.ts ] && { grep -q "preview: playing" "$OUT/live-preview-log.txt" || echo "::warning::The guide's live window never showed a picture"; }
+[ -s /tmp/iptv/hockey.ts ] || echo "::warning::No channel plays: the live channel, multiview and recordings were not walked"
 # Play/Pause tunes to the reminder's channel (OK stays with the guide's rows): its banner over the
 # picture (a minute of the test film as the channel's stream, when the runner made one)
 if [ -s /tmp/iptv/hockey.ts ]; then
