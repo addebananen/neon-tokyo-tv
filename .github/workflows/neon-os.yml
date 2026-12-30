@@ -628,7 +628,7 @@ jobs:
           if [ -s shots/v-07-older-than-the-module.png ] && python3 -c '
           from PIL import Image
           i = Image.open("shots/v-07-older-than-the-module.png").convert("RGB")
-          i.resize((960, i.height * 960 // i.width), Image.LANCZOS).save("rel/neon-home.jpg", quality=84)'; then HOME_PIC=rel/neon-home.jpg; fi
+          i.resize((960, i.height * 960 // i.width), Image.LANCZOS).save("rel/neon-home.jpg", quality=84)'; then HOME_PIC=rel/neon-home.jpg; else echo "::warning::no picture of Home with this version"; fi
           gh release create "$V" "$APK" ${HOME_PIC:+"$HOME_PIC"} "rel/neon-tokyo-os-magisk-$VERSION_NAME.zip" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Neon Tokyo OS $VERSION_NAME" --notes-file notes.md --prerelease --latest=false
           # The Google TV app's updater takes releases/latest: an OS version must never be that one
