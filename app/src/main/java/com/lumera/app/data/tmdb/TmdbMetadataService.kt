@@ -34,6 +34,7 @@ class TmdbMetadataService @Inject constructor(
     private val videosCache = RecentCache<String, List<TmdbVideoInfo>>(most = 40, forMs = 6 * RecentCache.HOUR_MS)
     private val trailerCache = RecentCache<String, Optional<TmdbVideoInfo>>(most = 40, forMs = 6 * RecentCache.HOUR_MS)
     private val entityCache = RecentCache<String, TmdbEntityDetail>(most = 20, forMs = 24 * RecentCache.HOUR_MS)
+    private val discoverCache = RecentCache<String, Pair<List<TmdbMetaPreview>, Int>>(most = 24, forMs = 6 * RecentCache.HOUR_MS)
 
     /**
      * Fetch full metadata enrichment for a title: details, credits, images, age ratings — all in parallel.
@@ -781,6 +782,8 @@ class TmdbMetadataService @Inject constructor(
                 if (englishResult != null) return@withContext englishResult.also { trailerCache[kept] = Optional.of(it) }
             }
 
+            // (it has none, and that was the answer: the page asked again and waited for it)
+            trailerCache[kept] = Optional.empty()
             null
         } catch (e: Exception) {
             Log.w(TAG, "Failed to fetch best trailer for $tmdbId: ${e.message}")
@@ -793,6 +796,7 @@ class TmdbMetadataService @Inject constructor(
             "tv" -> tmdbApi.getTvVideos(tmdbId, apiKey, language)
             else -> tmdbApi.getMovieVideos(tmdbId, apiKey, language)
         }
+        if (com.lumera.app.os.NeonOs.active && !response.isSuccessful) throw java.io.IOException("no answer, ${response.code()}")
         val results = response.body()?.results.orEmpty()
 
         return results
@@ -869,6 +873,8 @@ class TmdbMetadataService @Inject constructor(
         dateLte: String? = null,
         language: String = "en"
     ): Pair<List<TmdbMetaPreview>, Int> = withContext(Dispatchers.IO) {
+        val kept = "$entityId:$kind:$mediaType:$sortBy:$page:$voteCountGte:$dateLte:$language"
+        if (com.lumera.app.os.NeonOs.active) discoverCache[kept]?.let { return@withContext it }
         try {
             val normalizedLanguage = normalizeTmdbLanguage(language)
             val resp = if (mediaType == "movie") {
@@ -898,7 +904,7 @@ class TmdbMetadataService @Inject constructor(
                     releaseInfo = year, rating = r.voteAverage
                 )
             } ?: emptyList()
-            Pair(items, resp?.totalPages ?: NO_ANSWER)
+            Pair(items, resp?.totalPages ?: NO_ANSWER).also { if (it.second != NO_ANSWER) discoverCache[kept] = it }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -53,13 +53,14 @@ class TitleAhead @Inject constructor(
     private val rested = OsRested(scope, afterMs = 300L)
 
     /** The focus is on this title's card. Called on the main thread, as often as the card likes. */
-    fun title(type: String, id: String, addonBaseUrl: String? = null, name: String? = null, background: String? = null, poster: String? = null) {
+    fun title(type: String, id: String, addonBaseUrl: String? = null, name: String? = null, background: String? = null, poster: String? = null, profileId: Int? = null) {
         if (!NeonOs.active || id.isBlank() || type == "tv" || type == "channel") return
         val key = "$type:$id"
         if (DetailsHint.get(key)?.first == null) DetailsHint.put(key, background?.ifBlank { null }, poster?.ifBlank { null }, name)
         rested.on(key) {
             val began = android.os.SystemClock.elapsedRealtime()
-            val profile = profiles.getLastActiveProfileId()?.let { dao.getProfileById(it) }
+            // ([profileId]: the profile the card opens the film app in, where it isn't the one there now)
+            val profile = (profileId ?: profiles.getLastActiveProfileId())?.let { dao.getProfileById(it) }
             val tmdbOn = profile?.tmdbEnabled == true
             // (the page's own steps, in its own order: DetailsViewModel.loadDetails)
             val pageId = if (tmdbOn && id.startsWith("tmdb:", ignoreCase = true)) {
@@ -97,10 +98,16 @@ class TitleAhead @Inject constructor(
         }
     }
 
-    /** The focus is on this studio's or network's logo ([kind] "company" or "network"). */
-    fun studio(tmdbId: Int?, kind: String) {
+    /** The focus is on this studio's or network's logo ([kind] "company" or "network") on the page of a [from]. */
+    fun studio(tmdbId: Int?, kind: String, from: String) {
         if (!NeonOs.active || tmdbId == null) return
-        rested.on("$kind:$tmdbId") { metadata.fetchEntityDetail(tmdbId, kind) }
+        rested.on("$kind:$tmdbId") {
+            coroutineScope {
+                // (its first row, as its page asks for it: StudioDetailViewModel)
+                launch { metadata.fetchDiscover(tmdbId, kind, if (kind == "network" || from == "series") "tv" else "movie", "popularity.desc") }
+                metadata.fetchEntityDetail(tmdbId, kind)
+            }
+        }
     }
 
     @EntryPoint
@@ -113,6 +120,14 @@ class TitleAhead @Inject constructor(
         fun from(context: Context): TitleAhead =
             EntryPointAccessors.fromApplication(context.applicationContext, Door::class.java).titleAhead()
     }
+}
+
+/** Neon Tokyo OS: the reader ahead, for a row that says itself which of its titles has the focus; null on Google TV. */
+@Composable
+fun rememberTitleAhead(): TitleAhead? {
+    if (!NeonOs.active) return null
+    val context = LocalContext.current
+    return remember { TitleAhead.from(context) }
 }
 
 /** Neon Tokyo OS: reads ahead what this card opens, while it has the focus. */

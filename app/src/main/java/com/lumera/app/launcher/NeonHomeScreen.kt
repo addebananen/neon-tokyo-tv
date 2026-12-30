@@ -2000,6 +2000,8 @@ private fun ContinueRow(
 ) {
     val look = LocalHomeLook.current
     val color = look.accent
+    // Neon Tokyo OS: what a card opens is read while it has the focus
+    val ahead = com.lumera.app.ui.details.rememberTitleAhead()
     RowTitle("Continue watching")
     Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         watching.entries.forEach { entry ->
@@ -2010,7 +2012,10 @@ private fun ContinueRow(
                     shape = shape,
                     color = color,
                     onClick = { onOpen(watching.profileId, entry) },
-                    onFocus = { onFocusColor(null, entry.name, color) },
+                    onFocus = {
+                        onFocusColor(null, entry.name, color)
+                        ahead?.title(entry.type, entry.id, null, entry.name, entry.background, entry.poster, watching.profileId)
+                    },
                     modifier = Modifier.animatePlacement(),
                     onFocusRect = { onSpot(Spot(it, color)) }
                 ) { focused ->

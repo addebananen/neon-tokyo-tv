@@ -30,3 +30,12 @@ ui_dump() {
   [ -n "${t:-}" ] && _clock_note dump "$t"
   return $r
 }
+# words_of <file on the emulator>: the words of a look, on one line, for a step that missed some
+words_of() { timeout 10 adb shell cat "$1" 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | sed 's/^[a-z-]*="//; s/"$//' | awk '!seen[$0]++' | head -40 | tr '\n' '|' | cut -c1-500; }
+# missed <where>: a step did not see the words it looked for. What the quick look says is in front,
+# and what uiautomator says at the same moment: whether it was the page or the look that was wrong
+missed() {
+  echo "missed at $1, the quick look says: $(ui_dump /sdcard/ui-a.xml 2>&1 | tr '\n' ' ' | cut -c1-200) $(words_of /sdcard/ui-a.xml)"
+  timeout 25 adb shell "rm -f /sdcard/ui-b.xml; timeout 20 uiautomator dump /sdcard/ui-b.xml" > /dev/null 2>&1
+  echo "missed at $1, uiautomator says: $(words_of /sdcard/ui-b.xml)"
+}

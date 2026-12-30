@@ -65,7 +65,7 @@ public final class UiDump {
                 }
                 if (part.renameTo(out)) {
                     code = 0;
-                    System.out.println("UI hierchary dumped to: " + out);
+                    System.out.println("UI hierchary dumped to: " + out + " (" + nodes + " elements, " + words + " with words, window " + root.getWindowId() + ")");
                 }
             }
         } finally {
@@ -75,7 +75,11 @@ public final class UiDump {
         System.exit(code);
     }
 
+    private static int nodes, words;
+
     private static void node(Writer w, AccessibilityNodeInfo n, int index) throws Exception {
+        nodes++;
+        if ((n.getText() != null && n.getText().length() > 0) || (n.getContentDescription() != null && n.getContentDescription().length() > 0)) words++;
         w.write("<node");
         put(w, "index", Integer.toString(index));
         put(w, "text", n.getText());

@@ -573,6 +573,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             return true
         }
         if (!isOpen) return null
+        com.lumera.app.os.OsAnswer.key(event, window?.root, "the Control Center")
         if (model.poweringOff) return true
         return when (code) {
             // The sound and the power stay the TV's
@@ -735,6 +736,19 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         opening = true
         openingPage = page
         openingPreview = preview
+        if (NeonOs.active) {
+            // Neon Tokyo OS: heard at the press, seen within a blink: a still that takes longer
+            // comes in under the glass while the panel is on its way (the speed critic, round 25)
+            if (sounds == null) sounds = runCatching { HomeSounds(service) }.getOrNull()
+            sounds?.open()
+            val asked = SystemClock.uptimeMillis()
+            handler.postDelayed(stillLate, OS_STILL_WAIT_MS)
+            ScreenStill.take(service) { still ->
+                if (opening) arrive(still)
+                else if (still != null && isOpen && model.still == null && SystemClock.uptimeMillis() - asked < STILL_WAIT_MS) model.still = still
+            }
+            return
+        }
         handler.postDelayed(stillLate, STILL_WAIT_MS)
         ScreenStill.take(service) { arrive(it) }
     }
@@ -787,7 +801,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             return
         }
         CcShown.on = true
-        sounds?.open()
+        if (!NeonOs.active) sounds?.open()
         lastKey = SystemClock.uptimeMillis()
         handler.postDelayed(idle, idleMs)
         if (page != CcPage.Main) show(page)
@@ -1381,6 +1395,11 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 // (the CI's stand-in pauses and plays as a real one would)
                 val now = SystemClock.elapsedRealtime()
                 setTrack(demo.copy(playing = !demo.playing, position = demo.positionNow(now), positionAt = now).also { demoTrack = it })
+            } else if (NeonOs.active) {
+                val want = !(model.track?.playing ?: return)
+                playWish = want
+                wish()
+                np?.play(want)
             } else np?.toggle()
             NowRules.Key.Previous -> np?.previous()
             NowRules.Key.Next -> np?.next()
@@ -1405,14 +1424,64 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 if (demo != null) {
                     val turned = demo.extras.mapIndexed { i, e -> if (i == at) e.copy(on = !e.on) else e }
                     setTrack(demo.copy(extras = turned).also { demoTrack = it })
-                } else np?.custom(extra.action)
+                } else {
+                    if (NeonOs.active) {
+                        extraWish = if (extraWish == null) extra else null
+                        wish()
+                    }
+                    np?.custom(extra.action)
+                }
             }
         }
     }
 
+    // Neon Tokyo OS: Play and the app's own buttons (like, shuffle) show as pressed at once. The
+    // app's word takes over as it says the same, or after [WISH_MS]: one that did nothing with it
+    // gets its own state back (the speed critic, round 25: they turned only when it answered)
+    private var playWish: Boolean? = null
+    private var extraWish: com.lumera.app.launcher.TrackExtra? = null
+    private var wishFor: String? = null
+    private val wishOver = Runnable {
+        playWish = null
+        extraWish = null
+        if (demoTrack == null && isOpen) setTrack(nowPlaying?.track?.value)
+    }
+
+    private fun wish() {
+        wishFor = model.track?.let { it.packageName + it.title }
+        handler.removeCallbacks(wishOver)
+        handler.postDelayed(wishOver, WISH_MS)
+        setTrack(nowPlaying?.track?.value)
+    }
+
+    /** [track] with what was asked of it and isn't told yet. */
+    private fun wished(track: com.lumera.app.launcher.Track?): com.lumera.app.launcher.Track? {
+        if (playWish == null && extraWish == null) return track
+        if (track == null || wishFor != track.packageName + track.title) {
+            playWish = null
+            extraWish = null
+            handler.removeCallbacks(wishOver)
+            return track
+        }
+        var shown: com.lumera.app.launcher.Track = track
+        playWish?.let { want ->
+            if (track.playing == want) playWish = null
+            else {
+                val now = SystemClock.elapsedRealtime()
+                shown = shown.copy(playing = want, position = if (track.position < 0) track.position else track.positionNow(now), positionAt = now)
+            }
+        }
+        extraWish?.let { pressed ->
+            // (another icon, name or action is the app's own answer)
+            if (track.extras.none { it == pressed }) extraWish = null
+            else shown = shown.copy(extras = track.extras.map { if (it == pressed) it.copy(on = !it.on) else it })
+        }
+        return shown
+    }
+
     /** What plays changed (or stopped): Now Playing follows, and the focus never stays on a tile that left. */
     private fun setTrack(told: com.lumera.app.launcher.Track?) {
-        val track = moving(told)
+        val track = wished(moving(told))
         model.track = track
         CcLayout.playing = track != null
         if (track == null) {
@@ -1689,6 +1758,10 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         /** Left open and forgotten, it goes by itself. */
         private const val IDLE_MS = 45_000L
         private const val GEAR_TWICE_MS = 600L
+
+        /** Neon Tokyo OS: how long a press on Now Playing shows as done before the app has said so. */
+        private const val WISH_MS = 1_500L
+        private const val OS_STILL_WAIT_MS = 90L
 
         /** How long the panel waits for its still of the screen before it opens without one. */
         private const val STILL_WAIT_MS = 260L

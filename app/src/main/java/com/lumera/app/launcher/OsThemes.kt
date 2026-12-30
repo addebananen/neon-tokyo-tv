@@ -1084,7 +1084,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
         val rise = remember { Animatable(0f) }
         // (said once it stands, for the CI: round 38's first shot of it came with Home hushed and
         // the picker not yet risen on the slow emulator)
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(420)); withFrameNanos { }; android.util.Log.i("OsThemes", "shown") }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(240)); withFrameNanos { }; android.util.Log.i("OsThemes", "shown") }
         Box(
             Modifier
                 .fillMaxSize()

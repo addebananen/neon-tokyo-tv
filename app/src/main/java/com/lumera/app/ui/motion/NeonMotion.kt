@@ -264,19 +264,18 @@ fun Modifier.neonFocus(
 
 /**
  * A page that comes forward out of depth when [key] changes: from 96 % and transparent to full
- * size, in about 0.45 s with a long soft landing. Off when the motion is off.
+ * size, in about 0.45 s with a long soft landing (the OS: 0.22 s, a page is read while it lands).
+ * Off when the motion is off.
  */
 fun Modifier.depthEnter(key: Any?): Modifier = composed {
     if (!NeonMotion.enabled) return@composed this
-    val p = remember { Animatable(1f) }
-    var first by remember { mutableStateOf(true) }
+    // (from nothing already as it is composed: set back to it in the effect, the new page stood
+    // there whole for one frame, went out and came again; the speed critic, round 25)
+    val first = remember { booleanArrayOf(true) }
+    val p = remember(key) { Animatable(if (first[0]) 1f else 0f) }
     LaunchedEffect(key) {
-        if (first) {
-            first = false
-            return@LaunchedEffect
-        }
-        p.snapTo(0f)
-        p.animateTo(1f, tween(460, easing = NeonMotion.Enter))
+        first[0] = false
+        if (p.value < 1f) p.animateTo(1f, tween(if (NeonOs.active) 220 else 460, easing = NeonMotion.Enter))
     }
     graphicsLayer {
         val v = p.value
@@ -306,10 +305,12 @@ fun LightsOutLayer() {
             if (start == null) return@collect
             try {
                 android.util.Log.i("NeonMotion", "lights out: the veil goes down")
-                NeonMotion.dark.animateTo(1f, tween(460, easing = LinearEasing))
+                // (the OS: dark in a fifth of a second. The player isn't there before it is, so every
+                // film waited for the lights; the speed critic, round 25)
+                NeonMotion.dark.animateTo(1f, tween(if (NeonOs.active) 200 else 460, easing = LinearEasing))
                 start()
                 // The player starts on black; the veil lifts behind its own fade-in
-                NeonMotion.dark.animateTo(0f, tween(420, delayMillis = 120))
+                NeonMotion.dark.animateTo(0f, tween(if (NeonOs.active) 260 else 420, delayMillis = if (NeonOs.active) 60 else 120))
                 android.util.Log.i("NeonMotion", "lights up: the veil is off")
             } finally {
                 // (only this run's start: one asked meanwhile is left for the next round)

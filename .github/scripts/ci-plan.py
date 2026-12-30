@@ -33,6 +33,7 @@ RULES = [
     # how a press is answered, and what is read ahead of it
     ([J + "os/OsPress*", J + "os/OsAnswer*", J + "os/OsAtOnce*", J + "os/OsAhead*", J + "os/OsSteady*", J + "ui/details/TitleAhead*",
       J + "ui/motion/KeyPace*"], "k:a m:l"),
+    ([J + "os/OsLastWish*", J + "youtube/YtAtOnce*"], "m:c1,c3"),
     # the bass mode and Bass Dojo
     (["native/neon-jam/*", J + "jam/*", J + "dojo/*"], "k:j"),
     # YouTube Music and the party, then YouTube

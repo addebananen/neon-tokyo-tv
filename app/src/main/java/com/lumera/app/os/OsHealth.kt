@@ -120,6 +120,10 @@ object OsHealth {
 
     /** True in the CI's health pass (debug.neon.health=1). */
     @Volatile var testing = false
+
+    /** Only the presses are timed and told of (debug.neon.health "answers"): nothing else is on that would slow them. */
+    @Volatile var timing = false
+        private set
         private set
 
     /** The CI's health pass asks the glass to relight the film at this size (debug.neon.tidescale). */
@@ -162,6 +166,8 @@ object OsHealth {
             if (Build.VERSION.SDK_INT >= 30) runCatching { exits() }.onFailure { Log.w(TAG, "exit reasons: ${it.message}") }
             if (emulator()) patience = prop("ro.hw_timeout_multiplier").toIntOrNull()?.coerceIn(1, 10) ?: 1
             testing = prop("debug.neon.health") == "1"
+            timing = prop("debug.neon.health") == "answers"
+            if (timing) probe()
             if (testing) {
                 tideScaleTest = prop("debug.neon.tidescale").toFloatOrNull()?.takeIf { it > 0f && it < 1f }
                 tideScaleTest?.let { Log.i(TAG, "the glass relights the film at $it of the screen") }
@@ -491,7 +497,7 @@ object OsHealth {
 
             override fun onActivityResumed(activity: Activity) {
                 lastActiveAt = SystemClock.uptimeMillis()
-                OsAnswer.front = activity.javaClass.simpleName
+                OsAnswer.frontIs(activity.javaClass.simpleName, activity.window?.decorView)
                 if (!homeMarked && activity.javaClass.name == HOME) {
                     homeMarked = true
                     // The module's boot guard (service.sh): Home really came up on this boot, marked

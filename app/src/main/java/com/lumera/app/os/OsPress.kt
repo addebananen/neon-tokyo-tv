@@ -75,7 +75,7 @@ private data class PressElement(val on: Boolean) : ModifierNodeElement<PressNode
 /** Outside everything else of the button, so all of it gives: its own light, border and focus growth. */
 private class PressNode(var on: Boolean) : Modifier.Node(), KeyInputModifierNode, FocusEventModifierNode, DrawModifierNode {
     /** 0 at rest, 1 pressed all the way. */
-    private val give = Animatable(0f)
+    private var give = Animatable(0f)
     private var at = 0L
     private var down = false
     private var focused = false
@@ -127,6 +127,8 @@ private class PressNode(var on: Boolean) : Modifier.Node(), KeyInputModifierNode
     override fun onReset() {
         down = false
         focused = false
+        // (a list's button taken for another line mid-press stood a little small for good)
+        give = Animatable(0f)
     }
 
     override fun ContentDrawScope.draw() {

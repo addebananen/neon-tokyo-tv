@@ -114,6 +114,11 @@ class NowPlaying(context: Context) {
         hub.toggle()
     }
 
+    /** Plays or pauses, whatever it does now: two quick presses are then a pause and a play again. */
+    fun play(on: Boolean) {
+        hub.play(on)
+    }
+
     fun next() {
         hub.next()
     }
@@ -401,6 +406,10 @@ internal class NowPlayingHub private constructor(private val context: Context) {
                 if (playing) controller.transportControls.pause() else controller.transportControls.play()
             }
         }
+    }
+
+    fun play(on: Boolean) {
+        handler.post { runCatching { current?.transportControls?.run { if (on) play() else pause() } } }
     }
 
     fun next() {

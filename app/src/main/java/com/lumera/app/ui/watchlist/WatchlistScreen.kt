@@ -72,6 +72,7 @@ fun WatchlistScreen(
     viewModel: WatchlistViewModel = hiltViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val ahead = com.lumera.app.ui.details.rememberTitleAhead()
     val savedMovies by viewModel.movieItems.collectAsState()
     val savedSeries by viewModel.seriesItems.collectAsState()
     // Neon Tokyo OS: what was watched lately, under what is saved (Netflix's viewing history)
@@ -420,7 +421,8 @@ fun WatchlistScreen(
                         items = movies,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
-                        onFocused = { _: MetaItem?, key: String ->
+                        onFocused = { item: MetaItem?, key: String ->
+                            item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster) }
                             lastFocusedKey = key
                             viewModel.lastFocusedKey = key
                         },
@@ -445,7 +447,8 @@ fun WatchlistScreen(
                         items = series,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
-                        onFocused = { _: MetaItem?, key: String ->
+                        onFocused = { item: MetaItem?, key: String ->
+                            item?.let { ahead?.title(it.type, it.id, null, it.name, it.background, it.poster) }
                             lastFocusedKey = key
                             viewModel.lastFocusedKey = key
                         },

@@ -353,8 +353,8 @@ private fun DetailsScreenBody(
     val tmdbPending = state.tmdbEnabled && state.tmdbLoading
     val contentReady = showMovieContent && !tmdbPending
     // (how long the page took to stand, from its first frame: next to nothing when it was read ahead)
+    val openedAt = remember(type, id) { android.os.SystemClock.uptimeMillis() }
     if (com.lumera.app.os.NeonOs.active) {
-        val openedAt = remember(type, id) { android.os.SystemClock.uptimeMillis() }
         LaunchedEffect(type, id, contentReady) {
             if (contentReady) android.util.Log.i("NeonAhead", "page $type:$id stood after ${android.os.SystemClock.uptimeMillis() - openedAt} ms")
         }
@@ -435,9 +435,11 @@ private fun DetailsScreenBody(
     }
 
     // Smooth content reveal: animate alpha from 0→1 when content becomes ready
+    // (the OS: a page read ahead is there with the page's own way in, and never fades in after it)
+    val atOnce = remember(type, id, contentReady) { com.lumera.app.os.NeonOs.active && android.os.SystemClock.uptimeMillis() - openedAt < com.lumera.app.os.OsSteady.AFTER }
     val contentAlpha by animateFloatAsState(
         targetValue = if (contentReady) 1f else 0f,
-        animationSpec = tween(durationMillis = 400),
+        animationSpec = if (atOnce) androidx.compose.animation.core.snap() else tween(durationMillis = if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsSteady.SWAP else 400),
         label = "content_reveal"
     )
     // The artwork settles from a touch closer while the page comes in, like a camera finding focus
@@ -524,7 +526,7 @@ private fun DetailsScreenBody(
             Box(modifier = Modifier.graphicsLayer { alpha = 1f - contentAlpha }.then(heroShade))
             // (and, opened from outside the app, its name and a dimmed Play on the way: whole-OS round 58)
             val loadingName = remember(type, id) { com.lumera.app.ui.components.DetailsHint.name("$type:$id") }
-            if (com.lumera.app.os.NeonOs.active && !contentReady && !osFailed && loadingName != null) OsPageLoading(loadingName)
+            if (com.lumera.app.os.NeonOs.active && !osFailed && loadingName != null) OsPageLoading(loadingName) { contentAlpha }
         } else if (!contentReady && !osFailed) {
             com.lumera.app.ui.components.DetailsLoadingSweep()
         }
@@ -1491,7 +1493,8 @@ private fun DetailsScreenBody(
                                 },
                                 restoreIndex = if (restoreRowKey == "tmdb_studios_first") restoreIndex else -1,
                                 restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null,
-                                kindOf = { c -> fromKinds.getOrElse(from.indexOf(c)) { firstStudioKind } }
+                                kindOf = { c -> fromKinds.getOrElse(from.indexOf(c)) { firstStudioKind } },
+                                from = type
                             )
                         }
                     }
@@ -1511,7 +1514,8 @@ private fun DetailsScreenBody(
                                 },
                                 restoreIndex = if (restoreRowKey == "tmdb_studios_first") restoreIndex else -1,
                                 restoreFocusRequester = if (restoreRowKey == "tmdb_studios_first") restoreFocusRequester else null,
-                                kindOf = { firstStudioKind }
+                                kindOf = { firstStudioKind },
+                                from = type
                             )
                         }
                     }
@@ -1531,7 +1535,8 @@ private fun DetailsScreenBody(
                                 },
                                 restoreIndex = if (restoreRowKey == "tmdb_studios_second") restoreIndex else -1,
                                 restoreFocusRequester = if (restoreRowKey == "tmdb_studios_second") restoreFocusRequester else null,
-                                kindOf = { secondStudioKind }
+                                kindOf = { secondStudioKind },
+                                from = type
                             )
                         }
                     }
@@ -2606,8 +2611,9 @@ private fun StudioRow(
     onStudioClick: (tmdbId: Int, name: String) -> Unit = { _, _ -> },
     restoreIndex: Int = -1,
     restoreFocusRequester: FocusRequester? = null,
-    /** Whether each is a studio or a network at TMDB, for its page read ahead. */
-    kindOf: (TmdbCompanyInfo) -> String = { "company" }
+    /** Whether each is a studio or a network at TMDB, and what the page is of, for its page read ahead. */
+    kindOf: (TmdbCompanyInfo) -> String = { "company" },
+    from: String = "movie"
 ) {
     val rowState = rememberLazyListState()
     val repeatGate = remember { DpadRepeatGate(horizontalRepeatIntervalMs = 150L) }
@@ -2645,7 +2651,7 @@ private fun StudioRow(
                 }) {
                     StudioChip(
                         studio, textColor, accentColor,
-                        modifier = (if (restoreFocusRequester != null && studio == restoreStudio) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { this.studio(studio.tmdbId, kindOf(studio)) },
+                        modifier = (if (restoreFocusRequester != null && studio == restoreStudio) Modifier.focusRequester(restoreFocusRequester) else Modifier).osAhead { this.studio(studio.tmdbId, kindOf(studio), from) },
                         onUnread = if (osLogosOnly) ({ if (studio.name !in unread) unread.add(studio.name) }) else null
                     ) {
                         studio.tmdbId?.let { id -> onStudioClick(id, studio.name) }

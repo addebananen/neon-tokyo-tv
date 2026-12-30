@@ -765,6 +765,9 @@ class YouTubeActivity : ComponentActivity() {
                 val on = YtLocalLists.toggle(YtLocalLists.WATCH_LATER, video)
                 if (YtPlayback.state.value.video?.id == video.id) YtPlayback.markWatchLater(on)
                 model.toast(if (on) "Saved to Watch later on this TV" else "Taken out of Watch later on this TV")
+            } else if (NeonOs.active) {
+                val on = !YtLists.has(YtLists.LATER, video.id)
+                saidAtOnce(if (on) "Saved to Watch later" else "Removed from Watch later") { YtAtOnce.keepIn(YtLists.LATER, video.id, on) }
             } else lifecycleScope.launch {
                 val on = !(NeonOs.active && YtLists.has(YtLists.LATER, video.id))
                 val ok = YtEngine.keepIn("WL", video.id, on)
@@ -862,7 +865,7 @@ class YouTubeActivity : ComponentActivity() {
                 if (ok && NeonOs.active && YtEngine.account.value != null) com.lumera.app.youtube.YtLocalLists.set(com.lumera.app.youtube.YtLocalLists.NOT_WANTED, video, true)
                 model.toast(if (ok) "Got it: fewer videos like this" else if (NeonOs.active && YtEngine.account.value == null) "Got it: it won't show on this TV again" else "YouTube didn't take it, try again")
             }
-            com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> lifecycleScope.launch {
+            com.lumera.app.youtube.ui.CardAction.SaveToLibrary -> if (NeonOs.active && YtEngine.account.value != null) saidAtOnce("Saved to your library") { YtEngine.savePlaylist(video) } else lifecycleScope.launch {
                 // (signed out, said at once, before any ask of YouTube that can only fail)
                 // (Neon Tokyo OS: signed out, an album or playlist is kept on this TV, in the music
                 // tab's "Saved on this TV": function critic round 16)
@@ -1104,24 +1107,23 @@ class YouTubeActivity : ComponentActivity() {
                 val id = video.channelId ?: video.id
                 val on = com.lumera.app.youtube.ui.YtCardMenu.follows != true
                 val name = com.lumera.app.youtube.ui.nameCut(video.title)
-                saidAtOnce(if (on) "Subscribed to $name" else "No longer subscribed to $name") { YtEngine.subscribe(id, on) }
+                saidAtOnce(if (on) "Subscribed to $name" else "No longer subscribed to $name") { YtAtOnce.subscribe(id, on) }
             }
             com.lumera.app.youtube.ui.CardAction.RenameList -> model.renaming.value = video
             com.lumera.app.youtube.ui.CardAction.DropAccount -> com.lumera.app.youtube.YtLists.idOf(video)?.let { id -> dropAccountList(id, video.title, own = id in YtEngine.ownLists) }
             com.lumera.app.youtube.ui.CardAction.LeaveAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { row -> row.list?.let { list ->
-                lifecycleScope.launch {
-                    val lists = com.lumera.app.youtube.YtLists
-                    val ok = when (list) {
-                        lists.HISTORY -> YtEngine.forgetWatched(video).also { if (it) { LocalResume.remove(video.id); model.forgotten(video.id) } }
-                        lists.LIKES -> YtEngine.like(video, false)
-                        else -> YtEngine.keepIn(list, video.id, false)
+                val lists = com.lumera.app.youtube.YtLists
+                saidAtOnce(when (list) {
+                    lists.HISTORY -> "Removed from your YouTube history"
+                    lists.LIKES -> "No longer liked"
+                    lists.LATER -> "Removed from Watch later"
+                    else -> "Taken out of “${(YtEngine.ownLists[list] ?: row.title).take(40)}”"
+                }) {
+                    when (list) {
+                        lists.HISTORY -> YtAtOnce.forgetWatched(video).also { if (it) { LocalResume.remove(video.id); model.forgotten(video.id) } }
+                        lists.LIKES -> YtAtOnce.like(video, false)
+                        else -> YtAtOnce.keepIn(list, video.id, false)
                     }
-                    model.toast(if (!ok) "YouTube didn\u2019t take it, try again" else when (list) {
-                        lists.HISTORY -> "Removed from your YouTube history"
-                        lists.LIKES -> "No longer liked"
-                        lists.LATER -> "Removed from Watch later"
-                        else -> "Taken out of “${(YtEngine.ownLists[list] ?: row.title).take(40)}”"
-                    })
                 }
             } }
             com.lumera.app.youtube.ui.CardAction.ClearAccount -> com.lumera.app.youtube.ui.YtCardMenu.account?.let { clearWatched(it) }
@@ -1163,7 +1165,8 @@ class YouTubeActivity : ComponentActivity() {
      */
     private fun saidAtOnce(said: String, ask: suspend () -> Boolean) {
         model.toast(said)
-        lifecycleScope.launch { if (!ask()) model.toast("YouTube didn\u2019t take it, try again") }
+        // (on the app's own scope: leaving YouTube meanwhile neither stops it nor loses the putting back)
+        saveScope.launch { if (!ask()) model.toast("YouTube didn\u2019t take it, try again") }
     }
 
     /**
@@ -1220,10 +1223,10 @@ class YouTubeActivity : ComponentActivity() {
 
     /** Neon Tokyo OS, signed in: the playlist [id], called [title], deleted or let out of the library (asked twice where it was picked). */
     private fun dropAccountList(id: String, title: String, own: Boolean) {
-        lifecycleScope.launch {
-            val ok = YtEngine.dropList(id, own)
-            android.util.Log.i("NeonYouTube", "playlist ${if (own) "deleted" else "let out of the library"}: ${if (ok) "taken" else "refused"}")
-            model.toast(if (!ok) "YouTube didn\u2019t take it, try again" else if (own) "“${title.take(40)}” deleted" else "“${title.take(40)}” is out of your library")
+        saidAtOnce(if (own) "“${title.take(40)}” deleted" else "“${title.take(40)}” is out of your library") {
+            YtAtOnce.dropList(id, own).also { ok ->
+                android.util.Log.i("NeonYouTube", "playlist ${if (own) "deleted" else "let out of the library"}: ${if (ok) "taken" else "refused"}")
+            }
         }
     }
 

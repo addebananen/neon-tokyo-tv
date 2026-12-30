@@ -100,11 +100,12 @@ fun CastDetailScreen(
         onDispose { com.lumera.app.ui.details.OsPageTop.person = false }
     }
 
+    // (OS: asked for here, over the page's states, so its shape stays its moment once it is shown)
+    val coming = com.lumera.app.os.NeonOs.active && com.lumera.app.os.rememberOsWait(uiState is CastDetailState.Loading)
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
-        when (val state = uiState) {
+        if (coming) OsPersonComing(personName, textColor) else when (val state = uiState) {
             is CastDetailState.Loading -> {
-                if (com.lumera.app.os.NeonOs.active) OsPersonComing(personName, textColor)
-                else CircularProgressIndicator(
+                if (!com.lumera.app.os.NeonOs.active) CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
                     color = accentColor
                 )
@@ -153,8 +154,6 @@ fun CastDetailScreen(
  */
 @Composable
 private fun OsPersonComing(name: String, textColor: Color) {
-    // (nothing at all when it was read while their face had the focus)
-    if (!com.lumera.app.os.rememberOsWait(true)) return
     val breath = com.lumera.app.os.rememberOsBreath()
     Column(Modifier.fillMaxSize().padding(top = 28.dp)) {
         Row(Modifier.padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {

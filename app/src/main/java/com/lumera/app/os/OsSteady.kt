@@ -48,7 +48,7 @@ object OsSteady {
     const val AFTER = 160L
 
     /** Something shown for less than this reads as a flash. */
-    const val LEAST = 420L
+    const val LEAST = 300L
 
     /** What comes takes the shape's place over this. */
     const val SWAP = 220

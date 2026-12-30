@@ -313,6 +313,8 @@ fun SidebarItem(
     var isFocused by remember { mutableStateOf(false) }
     val accentColor = MaterialTheme.colorScheme.primary
     val glass = isGlass
+    // (Neon Tokyo OS: a tab rested on is read before OK)
+    if (isFocused && com.lumera.app.os.NeonOs.active) LaunchedEffect(screen) { kotlinx.coroutines.delay(250); com.lumera.app.OsTabAhead.rested?.invoke(screen) }
 
     val showIndicator = if (isDrawerActive) isFocused else isSelected
 

@@ -31,13 +31,37 @@ internal object YtLists {
     internal fun changed(c: YtChange) {
         if (c is YtChange.Listed) since["${c.list}/${c.videoId}"] = c.on to System.currentTimeMillis()
         if (c is YtChange.Dropped) since.keys.removeAll { it.startsWith(c.list + "/") }
+        if (c is YtChange.Undone && c.of is YtChange.Listed) since.remove("${c.of.list}/${c.of.videoId}")
     }
 
     /** The Library as YouTube has it [askedAt]: what was changed here a while before that is in it, as is what a phone changed since. */
     fun read(askedAt: Long) { since.entries.removeAll { it.value.second < askedAt - 60_000L } }
 
     /** Another account's from now on. */
-    fun turned() = since.clear()
+    fun turned() { since.clear(); gone.clear() }
+
+    /** Where a card stood in its list as it was taken out, to stand there again should YouTube say no: "WL/videoId" to its place and itself. */
+    private val gone = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, YtVideo>>()
+
+    private fun keepPlace(key: String, row: YtRow, its: (YtVideo) -> Boolean) {
+        val at = row.items.indexOfFirst(its)
+        if (at < 0) return
+        if (gone.size > 60) gone.clear()
+        gone[key] = at to row.items[at]
+    }
+
+    /** [row] with what [of] took out of it back in its place. */
+    private fun backIn(row: YtRow, of: YtChange): YtRow {
+        val (key, id) = when (of) {
+            is YtChange.Listed -> if (!of.on && row.list == of.list) "${of.list}/${of.videoId}" to of.videoId else return row
+            is YtChange.Liked -> if (!of.on && row.list == LIKES) "$LIKES/${of.video.id}" to of.video.id else return row
+            is YtChange.Subscribed -> if (!of.on && row.type == CHANNELS_TYPE) "channel/${of.channelId}" to of.channelId else return row
+            else -> return row
+        }
+        if (row.items.any { it.id == id || (row.type == CHANNELS_TYPE && it.channelId == id) }) return row
+        val (at, card) = gone[key] ?: return row
+        return row.copy(items = row.items.toMutableList().apply { add(at.coerceAtMost(size), card) })
+    }
 
     /** Past this much of it, a video counts as watched ([over]). */
     const val WATCHED = 90
@@ -95,7 +119,11 @@ internal object YtLists {
 
     /** [row] once [c] is done: without what was taken out of it; null when it is the list that went. The same row when it isn't its. */
     fun after(row: YtRow, c: YtChange): YtRow? {
-        fun without(id: String) = if (row.items.none { it.id == id }) row else row.copy(items = row.items.filterNot { it.id == id })
+        fun without(id: String): YtRow {
+            if (row.items.none { it.id == id }) return row
+            keepPlace("${row.list}/$id", row) { it.id == id }
+            return row.copy(items = row.items.filterNot { it.id == id })
+        }
         return when (c) {
             is YtChange.Listed -> if (row.list == c.list && !c.on) without(c.videoId) else row
             is YtChange.Liked -> if (row.list == LIKES && !c.on) without(c.video.id) else row
@@ -105,7 +133,8 @@ internal object YtLists {
                 if (row.list != c.list && !its) row
                 else row.copy(title = if (row.list == c.list) c.name else row.title, items = if (its) row.items.map { if (idOf(it) == c.list) it.copy(title = c.name) else it } else row.items)
             }
-            is YtChange.Subscribed -> if (row.type == CHANNELS_TYPE && !c.on && row.items.any { (it.channelId ?: it.id) == c.channelId }) row.copy(items = row.items.filterNot { (it.channelId ?: it.id) == c.channelId }) else row
+            is YtChange.Undone -> backIn(row, c.of)
+            is YtChange.Subscribed -> if (row.type == CHANNELS_TYPE && !c.on && row.items.any { (it.channelId ?: it.id) == c.channelId }) row.also { keepPlace("channel/${c.channelId}", it) { v -> (v.channelId ?: v.id) == c.channelId } }.copy(items = row.items.filterNot { (it.channelId ?: it.id) == c.channelId }) else row
             YtChange.Lists -> row
         }
     }

@@ -1,16 +1,24 @@
 package com.lumera.app.os
 
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.view.Choreographer
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewTreeObserver
+import java.lang.ref.WeakReference
 
 /**
  * Neon Tokyo OS: how long the box takes to answer a press, measured on every press: from the
- * remote's key to the end of the first frame drawn after it, and how much of that the press's own
- * work held the main thread. A TV feels direct up to about a tenth of a second.
+ * remote's key to the first frame that changed anything on the screen after it, handed on to the
+ * display, and how much of that the press's own work held the main thread. A TV feels direct up to
+ * about a tenth of a second. A press nothing changed after is counted by itself ([SILENT_MS]): a
+ * button that waits for something before it says a thing.
+ *
+ * (A picture that moves by itself, a page's drifting artwork, draws whether the press did anything
+ * or not: there a dead button can't be told from here.)
  *
  * The CI's health pass reads it (log tag NeonAnswer, and the "answers" lines of a sample); on the
  * box a press that took longer than [LATE_MS] goes to the health journal with its screen.
@@ -18,6 +26,7 @@ import android.view.KeyEvent
 object OsAnswer {
     private const val TAG = "NeonAnswer"
     private const val SLOW_MS = 100L
+    private const val SILENT_MS = 100L
     private const val LATE_MS = 400L
     private const val KEEP = 512
 
@@ -29,20 +38,39 @@ object OsAnswer {
         var n = 0
         var worst = 0
         var worstAt = ""
+        var silent = 0
+        var silentAt = ""
+    }
+
+    /** A press on its way to the screen. */
+    private class Waiting(val press: Press, val at: Long, val where: String, val tree: ViewTreeObserver?) {
+        var held = 0L
+        var seen = false
+        var draw: ViewTreeObserver.OnPreDrawListener? = null
     }
 
     private val times = Press.entries.associateWith { Times() }
     private val main = Handler(Looper.getMainLooper())
-    private var pending: Press? = null
+    private var pending: Waiting? = null
 
     /** Buttons that gave under a press (OsPress). None at all on a page of buttons: the build's transform missed them. */
     @Volatile var gave = 0
 
-    /** The screen in front, for the log. */
+    /** The screen in front, for the log, and its window. */
     @Volatile var front = ""
+        private set
+    private var window: WeakReference<View>? = null
 
-    /** Each key as a screen or a sheet gets it, before it is handled (KeyPace calls it). Main thread. */
-    fun key(e: KeyEvent) {
+    fun frontIs(name: String, decor: View?) {
+        front = name
+        window = decor?.let { WeakReference(it) }
+    }
+
+    /**
+     * Each key as a screen or a sheet gets it, before it is handled (KeyPace calls it). [on] is the
+     * sheet's or panel's own window, named [where]. Main thread.
+     */
+    fun key(e: KeyEvent, on: View? = null, where: String = front) {
         if (!NeonOs.active) return
         val down = e.action == KeyEvent.ACTION_DOWN
         val press = when (e.keyCode) {
@@ -53,51 +81,81 @@ object OsAnswer {
             else -> return
         }
         // (one at a time: what comes while a frame is late is answered by the same frame)
-        if (pending != null) return
-        pending = press
-        val at = e.eventTime
+        pending?.let { if (it.seen || SystemClock.uptimeMillis() - it.at <= SILENT_MS) return else quit(it) }
         val began = SystemClock.uptimeMillis()
-        val where = front
-        var held = 0L
+        val view = on ?: window?.get() ?: return
+        val w = Waiting(press, e.eventTime, where, view.viewTreeObserver?.takeIf { it.isAlive } ?: return)
+        pending = w
         // (runs as the press has been handled, before anything else)
-        main.postAtFrontOfQueue { held = SystemClock.uptimeMillis() - began }
-        Choreographer.getInstance().postFrameCallback {
-            // (runs as this frame has been measured, laid out and handed on to be drawn)
-            main.postAtFrontOfQueue {
-                pending = null
-                told(press, SystemClock.uptimeMillis() - at, held, where)
+        main.postAtFrontOfQueue { w.held = SystemClock.uptimeMillis() - began }
+        // (asked only when something on the screen has changed and is about to be drawn)
+        val draw = ViewTreeObserver.OnPreDrawListener {
+            if (!w.seen) {
+                w.seen = true
+                val done = Runnable {
+                    if (pending === w) pending = null
+                    told(w, SystemClock.uptimeMillis() - w.at)
+                }
+                // (drawn and handed to the display; before Android 10 as the frame's main-thread part is over)
+                if (Build.VERSION.SDK_INT >= 29) runCatching { w.tree?.registerFrameCommitCallback(done) }.onFailure { main.postAtFrontOfQueue(done) }
+                else main.postAtFrontOfQueue(done)
+                main.post { off(w) }
             }
+            true
         }
+        w.draw = draw
+        w.tree?.addOnPreDrawListener(draw)
+        // (a press that changed nothing at all is let go of, so it never waits for the next one's frame)
+        main.postDelayed({ if (pending === w && !w.seen) quit(w) }, 1_500L)
+        // (a window put away as its frame was on its way never says it was drawn)
+        main.postDelayed({ if (pending === w) { off(w); pending = null } }, 4_000L)
     }
 
-    private fun told(press: Press, shown: Long, held: Long, where: String) {
-        val t = times.getValue(press)
+    private fun off(w: Waiting) {
+        val d = w.draw ?: return
+        w.draw = null
+        w.tree?.takeIf { it.isAlive }?.removeOnPreDrawListener(d)
+    }
+
+    /** Nothing changed after [w]. */
+    private fun quit(w: Waiting) {
+        off(w)
+        if (pending === w) pending = null
+        val t = times.getValue(w.press)
+        synchronized(t) { t.silent++; t.silentAt = w.where }
+        if (OsHealth.testing || OsHealth.timing) Log.i(TAG, "${w.press.says}: nothing changed after it, ${w.where}")
+    }
+
+    private fun told(w: Waiting, shown: Long) {
+        val t = times.getValue(w.press)
         synchronized(t) {
             t.shown[t.n % KEEP] = shown.toInt()
-            t.held[t.n % KEEP] = held.toInt()
+            t.held[t.n % KEEP] = w.held.toInt()
             t.n++
-            if (shown > t.worst) { t.worst = shown.toInt(); t.worstAt = where }
+            if (shown > t.worst) { t.worst = shown.toInt(); t.worstAt = w.where }
         }
-        if (shown >= SLOW_MS || OsHealth.testing) Log.i(TAG, "${press.says} answered in $shown ms, $held of them its own work, $where")
-        if (shown >= LATE_MS * OsHealth.patience) OsHealth.lateAnswer("${press.says} answered in $shown ms ($held ms its own work) on $where")
+        if (shown >= SLOW_MS || OsHealth.testing || OsHealth.timing) Log.i(TAG, "${w.press.says} answered in $shown ms, ${w.held} of them its own work, ${w.where}")
+        if (shown >= LATE_MS * OsHealth.patience) OsHealth.lateAnswer("${w.press.says} answered in $shown ms (${w.held} ms its own work) on ${w.where}")
     }
 
     /** Counts from here (a test's own stretch of presses). */
     fun again() {
         gave = 0
-        times.values.forEach { synchronized(it) { it.n = 0; it.worst = 0; it.worstAt = "" } }
+        times.values.forEach { synchronized(it) { it.n = 0; it.worst = 0; it.worstAt = ""; it.silent = 0; it.silentAt = "" } }
     }
 
-    /** "OK up: 120 presses, half within 18 ms, 95 of 100 within 40, slowest 210 on MainActivity (its own work 95 of 100 within 12)" */
+    /** "OK up: 120 presses, half within 18 ms, 95 of 100 within 40, slowest 210 on MainActivity (its own work: half 3, 95 of 100 within 12)" */
     fun summary(): List<String> = Press.entries.mapNotNull { p ->
         val t = times.getValue(p)
         synchronized(t) {
             val n = minOf(t.n, KEEP)
-            if (n == 0) return@mapNotNull null
+            if (n == 0 && t.silent == 0) return@mapNotNull null
+            val quiet = if (t.silent > 0) ", nothing changed after ${t.silent} more (last on ${t.silentAt})" else ""
+            if (n == 0) return@mapNotNull "${p.says}: 0 presses$quiet"
             val s = t.shown.copyOf(n).apply { sort() }
             val h = t.held.copyOf(n).apply { sort() }
             "${p.says}: ${t.n} presses, half within ${s[n / 2]} ms, 95 of 100 within ${s[(n * 95 / 100).coerceAtMost(n - 1)]}, slowest ${t.worst} on ${t.worstAt} " +
-                "(its own work: half ${h[n / 2]}, 95 of 100 within ${h[(n * 95 / 100).coerceAtMost(n - 1)]})"
+                "(its own work: half ${h[n / 2]}, 95 of 100 within ${h[(n * 95 / 100).coerceAtMost(n - 1)]})$quiet"
         }
     } + "$gave buttons gave under a press"
 }

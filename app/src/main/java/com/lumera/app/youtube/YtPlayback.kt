@@ -5022,7 +5022,7 @@ object YtPlayback {
         _state.update { it.copy(disliked = on, liked = if (on) false else it.liked) }
         if (YtEngine.account.value != null || !com.lumera.app.os.NeonOs.active) scope.launch {
             // Neon Tokyo OS: what YouTube didn't take is taken back on screen too
-            val took = YtEngine.dislike(video, on)
+            val took = if (com.lumera.app.os.NeonOs.active && YtEngine.account.value != null) YtAtOnce.dislike(video, on) else YtEngine.dislike(video, on)
             // (a dislike of a liked song takes it out of Liked music too: counted for the party's
             // copy of that list, as an unlike is; function critic round 32)
             if (took && on && s.liked && YtEngine.account.value != null) likesMadeHere++
@@ -5072,6 +5072,20 @@ object YtPlayback {
         // function critic round 21)
         val local = com.lumera.app.os.NeonOs.active && YtEngine.account.value == null
         if (v.raw?.feedbackToken == null && !local) return
+        // Neon Tokyo OS: said at the press, the card gone from its rows and a Short stepped on from,
+        // YouTube told behind it (the speed critic, round 25: a Short played on until it answered)
+        if (com.lumera.app.os.NeonOs.active) {
+            if (local) YtLocalLists.set(YtLocalLists.NOT_WANTED, v, true)
+            say(if (local) "Got it: it won\u2019t show on this TV again" else "Got it: fewer like this")
+            notWanted.tryEmit(v.id)
+            if (_state.value.shorts && _state.value.queued > 0) app?.let { nextShort(it) }
+            if (v.raw?.feedbackToken != null) scope.launch {
+                val ok = YtEngine.notInterested(v)
+                Log.i("NeonYouTube", "not interested in ${v.id}: ${if (ok) "taken" else if (local) "kept on this TV" else "refused"}")
+                if (!ok && !local) say("YouTube didn\u2019t take it: it may be suggested again")
+            }
+            return
+        }
         scope.launch {
             if (local) YtLocalLists.set(YtLocalLists.NOT_WANTED, v, true)
             val ok = v.raw?.feedbackToken != null && YtEngine.notInterested(v)
@@ -5186,7 +5200,7 @@ object YtPlayback {
         // (Neon Tokyo OS: said with the press, and taken back only when YouTube says no)
         if (com.lumera.app.os.NeonOs.active) say(if (on) "Saved to Watch later" else "Taken out of Watch later")
         scope.launch {
-            val took = YtEngine.keepIn("WL", video.id, on)
+            val took = if (com.lumera.app.os.NeonOs.active) YtAtOnce.keepIn("WL", video.id, on) else YtEngine.keepIn("WL", video.id, on)
             if (!took) _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = !on) else it }
             // (Neon Tokyo OS: the clock lit and went dark again without a word)
             if (com.lumera.app.os.NeonOs.active && !took) say("YouTube didn\u2019t take it, try again")
@@ -5504,7 +5518,7 @@ object YtPlayback {
         scope.launch {
             // (counted once YouTube took it, not before: a refused like changed nothing; function
             // critic round 32)
-            val took = YtEngine.like(video, !s.liked)
+            val took = if (os) YtAtOnce.like(video, !s.liked) else YtEngine.like(video, !s.liked)
             if (took) likesMadeHere++
             if (!took && os) {
                 _state.update { if (songOf(it)?.id == video.id) it.copy(liked = s.liked, disliked = s.disliked) else it }
@@ -5518,7 +5532,7 @@ object YtPlayback {
         // (the thumb turns with the press and goes back if YouTube says no, as [toggleLike]'s does)
         val before = _state.value.takeIf { songOf(it)?.id == video.id }
         _state.update { if (songOf(it)?.id == video.id) it.copy(liked = on, disliked = if (on) false else it.disliked) else it }
-        if (!YtEngine.like(video, on)) {
+        if (!YtAtOnce.like(video, on)) {
             if (before != null) _state.update { if (songOf(it)?.id == video.id) it.copy(liked = before.liked, disliked = before.disliked) else it }
             return false
         }
@@ -5550,6 +5564,12 @@ object YtPlayback {
             is YtChange.Liked -> if (songOf(s)?.id == c.video.id && s.liked != c.on) s.copy(liked = c.on, disliked = if (c.on) false else s.disliked) else s
             is YtChange.Listed -> if (c.list == "WL" && s.video?.id == c.videoId && s.inWatchLater != c.on) s.copy(inWatchLater = c.on) else s
             is YtChange.Subscribed -> if (s.channelId == c.channelId && s.subscribed != c.on) s.copy(subscribed = c.on) else s
+            // (a thumb is put back by whoever turned it: it may have been the other one before)
+            is YtChange.Undone -> when (val was = c.of) {
+                is YtChange.Listed -> if (was.list == "WL" && s.video?.id == was.videoId) s.copy(inWatchLater = !was.on) else s
+                is YtChange.Subscribed -> if (s.channelId == was.channelId) s.copy(subscribed = !was.on) else s
+                else -> s
+            }
             YtChange.Lists, is YtChange.Dropped, is YtChange.Renamed -> s
         }
     }
@@ -5576,7 +5596,7 @@ object YtPlayback {
         }
         _state.update { it.copy(subscribed = !s.subscribed) }
         scope.launch {
-            val took = YtEngine.subscribe(channelId, !s.subscribed)
+            val took = if (os) YtAtOnce.subscribe(channelId, !s.subscribed) else YtEngine.subscribe(channelId, !s.subscribed)
             if (took && os) artistOf(s)?.let { YtNewMusic.mine(it, s.channel, !s.subscribed) }
             if (!took && os) {
                 _state.update { if (it.channelId == channelId) it.copy(subscribed = s.subscribed) else it }

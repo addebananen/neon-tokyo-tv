@@ -15,7 +15,7 @@ MODE="${SMOKE_MODE:-full}"
 # icons, corners, Today and the Home button, 5 the overlays, Optimize TV, YouTube and the Siri
 # bridge. Each makes its own profile first. No third word: all of it in one go, as before
 PART="${3:-all}"
-piece() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
+walks() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 RUN="${GITHUB_RUN_NUMBER:-0}"
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
@@ -26,7 +26,11 @@ step=0
 # (each piece numbers its shots from its own place, so together they sort as one walk)
 case "$PART" in [2-5]) step=$((PART * 100)) ;; esac
 
-fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
+# (with the words the screen was judged by: the pictures lie in an artifact, the log is read first)
+fail() {
+  echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"
+  echo "  the screen said: $(timeout 5 adb shell cat /sdcard/ui.xml 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | sed 's/^[a-z-]*="//; s/"$//' | awk '!seen[$0]++' | head -40 | tr '\n' '|' | cut -c1-600)"
+}
 
 alive() {
   # The emulator itself gone: nothing after this can pass, so stop rather than wait out the job
@@ -424,7 +428,15 @@ menu_go() {
       return 1
     fi
     local diff=$((ty - fy))
-    if [ "${diff#-}" -lt 30 ]; then key DPAD_CENTER; return 0; fi
+    if [ "${diff#-}" -lt 30 ]; then
+      # (asked once more before OK: the quick dump can catch the menu on its way past the entry)
+      sleep 0.5
+      read -r fy ty < <(focus_and_target "$1")
+      diff=$((${ty:--1} - ${fy:--1}))
+      [ "${diff#-}" -lt 30 ] && [ "${ty:--1}" -ge 0 ] && { key DPAD_CENTER; return 0; }
+      tries=$((tries + 1))
+      continue
+    fi
     if [ "$diff" -gt 0 ]; then key DPAD_DOWN; else key DPAD_UP; fi
     tries=$((tries + 1))
   done
@@ -526,7 +538,7 @@ if screen_has "Create First Profile"; then
   if screen_has "Enter Name"; then key ENTER; sleep 2; fi
   shot avatar-step
   # A photo of yourself instead of an avatar, sent from a phone through the QR code
-  if ! piece 1; then key DPAD_CENTER; else
+  if ! walks 1; then key DPAD_CENTER; else
   key DPAD_DOWN
   if [ "$(focused_label)" = "Use a Photo From Your Phone" ]; then
     key DPAD_CENTER
@@ -556,7 +568,7 @@ fi
 sleep 8
 shot home
 
-if piece 1; then
+if walks 1; then
 # --- Hub folders: open the first streaming service card --------------------
 key DPAD_CENTER
 sleep 8
@@ -877,7 +889,7 @@ fi
 kill "$IPTV_PID" 2>/dev/null
 fi
 
-if piece 2; then
+if walks 2; then
 menu_go Settings
 sleep 5
 shot settings
@@ -1014,7 +1026,7 @@ adb shell settings delete secure screensaver_components
 
 fi
 
-if piece 3; then
+if walks 3; then
 # --- Neon Home: the home screen the TV setup script can turn on ---------------
 # Nothing answers the Home button with it until the script turns its alias on
 if adb shell cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | grep -q "$PKG"; then
@@ -1379,7 +1391,7 @@ done
 
 fi
 
-if piece 4; then
+if walks 4; then
 # The app icon packs: the apps' own icons and banners, read from the apps on the TV, on Home and
 # on the All apps tab. Apps the emulator lacks keep their neon face
 for pack in original banner glass; do
@@ -1710,7 +1722,7 @@ sleep 3
 
 fi
 
-if piece 5; then
+if walks 5; then
 # --- Overlays: picture diagnostics and the gaming HUD over whatever shows ---------
 # The TV turns the overlay service on under Accessibility; the shell may do the same. Holding Up
 # and Down together opens diagnostics and Back puts it away; Left and Right bring the HUD, which
@@ -1856,7 +1868,7 @@ adb logcat -d -s NeonOverlay Dumps ControlCenter NeonEq >> "$OUT/overlay.txt" 2>
 
 fi
 
-if piece 1 && [ "$MODE" = full ]; then
+if walks 1 && [ "$MODE" = full ]; then
 # --- Fast scrolling stress: hold-down equivalent ------------------------------
 menu_go Home
 sleep 8
@@ -1941,7 +1953,7 @@ else
 fi
 fi
 
-if piece 2; then
+if walks 2; then
 # --- Deep Blue: the calm glass theme, picked in Settings › Theme ----------------
 menu_go Settings
 sleep 4
@@ -2094,7 +2106,7 @@ cat "$pr"
 
 fi
 
-if piece 5; then
+if walks 5; then
 # --- YouTube mode: SmartTube's engine under Neon Tokyo's screens ------------------
 # Signed out on the emulator, so this checks YouTube's public feed, a real video playing through
 # the engine's streams, the music player and the sign-in code; Adrian's account only on the TV

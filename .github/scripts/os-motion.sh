@@ -112,6 +112,8 @@ hold_keys() {
 record() { adb shell screenrecord --time-limit "$2" --size 1920x1080 --bit-rate 10000000 "/sdcard/$1.mp4" > /dev/null 2>&1 & REC=$!; sleep 1; }
 record_end() { adb shell pkill -INT screenrecord > /dev/null 2>&1; sleep 1; wait "$REC" 2>/dev/null; adb pull "/sdcard/$1.mp4" "$OUT/$1.mp4" > /dev/null 2>&1 || fail "no clip $1"; }
 
+# (piece l: every press timed by the app itself, asked for before it first starts)
+if want l; then adb shell setprop debug.neon.health answers > /dev/null 2>&1 || true; fi
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { fail "install: $(cat "$OUT/install.txt")"; exit 1; }
 # The slow software-drawn emulator now and then holds the main thread past Android's limit, and
 # the "isn't responding" dialog then stayed over every shot after it (run 145); hiding error dialogs
@@ -690,11 +692,12 @@ for n in 1 2; do
   [ "$(light_of /tmp/film.raw)" -ge 20 ] || fail "the film opened from its page shows no picture (round $n)"
   # (Back puts the film's controls away first when they are up)
   back=""
-  for _ in 1 2 3; do
+  for b in 1 2 3; do
     key BACK; sleep 2
     # (some seconds for the page to come: a look is quick now, and the next Back left the page itself, run 877)
     for _ in 1 2 3 4 5 6; do screen_has "Play\\|Resume" && ! adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Pause"' && { back=1; break; }; sleep 1; done
     [ -n "$back" ] && break
+    missed "Back $b from the film (round $n)"
   done
   [ -n "$back" ] || echo "::warning::Back from the film never came to its page (round $n)"
   sleep 1
@@ -1613,6 +1616,8 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   adb logcat -d -s NeonFilm:* | grep "coming up:" | tail -n 2 > "$OUT/coming-up-log.txt"
   # (what is to come was set in part b2, so only a walk of both can tell)
   [ "$PART" = b4 ] || grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
+  # (with nothing coming up the page leaves the remote in the menu: Right is into the page)
+  [ "$PART" = b4 ] && { key DPAD_RIGHT; sleep 0.7; }
   for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
   sleep 1.2
   adb exec-out screencap -p > "$OUT/film-watched.png"
@@ -3605,7 +3610,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     fi
     key BACK; sleep 0.8; key DPAD_CENTER; sleep 5
     yshot yt-in-playlist-page
-    { screen_has "Delete playlist" && screen_has "Rename"; } || echo "::warning::A playlist of the account's own had no Rename or Delete on its page"
+    { screen_has "Delete playlist" && screen_has "Rename"; } || { missed "the playlist's page"; false; } || echo "::warning::A playlist of the account's own had no Rename or Delete on its page"
     # (one of its videos taken out: the focus on the one that came into its place)
     n=$(yt_log | grep -c "account: " || true)
     if card_menu "Remove from" 2 && menu_pick "Remove from"; then
@@ -3738,8 +3743,8 @@ if [ -s "$OUT/yt-process.txt" ]; then echo "::warning::The OS app's process was 
 fi
 
 # --- How fast it answers (piece l) --------------------------------------------------------------
-# Every press timed by the app itself (OsAnswer: from the key to the end of the first frame drawn
-# after it), over Home, the Control Center, the settings, the film app, a title's and a person's
+# Every press timed by the app itself (OsAnswer: from the key to the first frame that changed
+# anything after it, and how many changed nothing at all), over Home, the Control Center, the settings, the film app, a title's and a person's
 # page and YouTube, one after another and each said by itself; then what a page takes to stand when
 # its card was rested on (read ahead) and when OK came at once. ANSWERS-l.md is the summary.
 if want l; then
@@ -3750,6 +3755,8 @@ answers() {
   [ -s "$OUT/answers-$1.txt" ] || echo "::warning::the app said nothing of how fast it answered on $2"
   adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 0.5
 }
+# (keys from adb never reach the overlay's own filter: the Control Center's come as its own words)
+over_keys() { for k in "$@"; do adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show control:key --es key "$k" > /dev/null 2>&1; sleep 0.7; done; }
 over() { adb shell am broadcast -a com.neontokyo.tv.OVERLAY --es show "$1" > /dev/null 2>&1; }
 walk() { for k in "$@"; do timeout 20 adb shell input keyevent "$k"; sleep 0.6; done; }
 echo "# How fast Neon Tokyo OS answers the remote (emulator, software graphics)" > "$OUT/ANSWERS-l.md"
@@ -3763,9 +3770,9 @@ walk DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_DOWN DP
 record_end answer-home
 answers home "Home"
 over control:main; sleep 5
-walk DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_UP DPAD_DOWN DPAD_CENTER; sleep 1; walk DPAD_CENTER; sleep 1
+over_keys DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_DOWN DPAD_LEFT DPAD_UP DPAD_UP DPAD_DOWN DPAD_CENTER; sleep 1; over_keys DPAD_CENTER; sleep 1
 step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d" "$step")-answer-control.png"
-walk BACK; over off; sleep 2
+over_keys BACK; over off; sleep 2
 answers control "The Control Center"
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel settings > /dev/null 2>&1; sleep 6
 walk DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_CENTER; sleep 1; walk DPAD_DOWN DPAD_DOWN DPAD_UP BACK; sleep 1; walk DPAD_DOWN BACK; sleep 2
@@ -3784,6 +3791,8 @@ sleep 8
 adb shell am broadcast -a com.neontokyo.os.HEALTH --es do answers --es label from > /dev/null 2>&1; sleep 1
 walk DPAD_DOWN DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_LEFT DPAD_DOWN DPAD_RIGHT DPAD_UP DPAD_LEFT DPAD_RIGHT
 answers films "The film app's rows"
+# (a first page opened and left, so what is timed is the page and not the app's code being read in)
+key DPAD_CENTER; sleep 8; key BACK; sleep 3; walk DPAD_RIGHT
 # A title rested on for four seconds, then OK; then one more to the right and OK at once
 adb logcat -c
 sleep 4
@@ -3814,6 +3823,13 @@ walk BACK
 answers youtube "YouTube"
 # (each press by itself, for the slowest)
 adb logcat -d -s NeonAnswer:I | tr -d '\r' | grep -v "^-" > "$OUT/answers-each.txt" || true
+# (this machine draws in software, so only what is far off counts: half the presses of a screen slower than 400 ms)
+for f in "$OUT"/answers-*.txt; do
+  grep -oE "^[^:]+: [0-9]+ presses, half within [0-9]+ ms" "$f" 2>/dev/null | while read -r line; do
+    n=$(echo "$line" | grep -oE "[0-9]+ presses" | cut -d' ' -f1); h=$(echo "$line" | grep -oE "within [0-9]+" | cut -d' ' -f2)
+    [ "$n" -ge 4 ] && [ "$h" -gt 400 ] && echo "::warning::slow to answer, $(basename "$f" .txt | sed 's/answers-//'): $line"
+  done
+done
 cat "$OUT/answers-title.txt" "$OUT/answers-youtube.txt" | grep -q "^[1-9][0-9]* buttons gave" || fail "no button gave under a press: Compose's clickable has another name now (FocusGuard in app/build.gradle.kts)"
 cat "$OUT/ANSWERS-l.md" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
 cat "$OUT/ANSWERS-l.md"

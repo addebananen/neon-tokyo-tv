@@ -62,6 +62,9 @@ internal class OverlayWindow(
     override val lifecycle: Lifecycle get() = registry
     override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
 
+    /** What it draws in, while it is up. */
+    val root: android.view.View? get() = view
+
     /** On screen and not on its way out. */
     val isShowing: Boolean get() = view != null && !leaving
 

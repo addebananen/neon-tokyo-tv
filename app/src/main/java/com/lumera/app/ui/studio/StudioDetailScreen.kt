@@ -92,11 +92,12 @@ fun StudioDetailScreen(
 
     androidx.activity.compose.BackHandler { onBackPress() }
 
+    // (OS: asked for here, over the page's states, so its shape stays its moment once it is shown)
+    val coming = com.lumera.app.os.NeonOs.active && com.lumera.app.os.rememberOsWait(uiState is StudioDetailState.Loading)
     Box(modifier = Modifier.fillMaxSize().background(bg)) {
-        when (val state = uiState) {
+        if (coming) OsStudioComing(entityName, textColor) else when (val state = uiState) {
             is StudioDetailState.Loading -> {
-                if (com.lumera.app.os.NeonOs.active) OsStudioComing(entityName, textColor)
-                else CircularProgressIndicator(
+                if (!com.lumera.app.os.NeonOs.active) CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
                     color = accentColor
                 )
@@ -155,7 +156,6 @@ fun StudioDetailScreen(
  */
 @Composable
 private fun OsStudioComing(name: String, textColor: Color) {
-    if (!com.lumera.app.os.rememberOsWait(true)) return
     val breath = com.lumera.app.os.rememberOsBreath()
     Column(Modifier.fillMaxSize()) {
         Box(
