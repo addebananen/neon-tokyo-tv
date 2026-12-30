@@ -4,11 +4,9 @@ import com.lumera.app.os.osTv
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -171,6 +169,8 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
         if (room.mood != mood) mood = room.mood
     }
 
+    val sky = rememberWatchSky(players)
+
     // (said once drawn, for the CI's shots)
     LaunchedEffect(players.size, players.sumOf { it.swiped }, closest.size) {
         if (players.isNotEmpty()) { withFrameNanos { }; android.util.Log.i("WatchMatch", "sheet: ${players.size} phones, ${players.sumOf { it.swiped }} swiped, ${closest.size} close") }
@@ -311,8 +311,6 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             BasicText("IN THE ROOM", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
-                            Spacer(Modifier.width(10.dp))
-                            if (address != null && inRoom < 2) LookingDot()
                             Spacer(Modifier.weight(1f))
                             if (players.isNotEmpty()) BasicText(
                                 if (inRoom == 1) "1 phone" else "$inRoom phones",
@@ -320,35 +318,48 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                             )
                         }
                         Spacer(Modifier.height(10.dp))
-                        if (players.isEmpty()) {
-                            BasicText("Waiting for the first phone", style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft))
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                players.take(if (closest.isNotEmpty()) 4 else 6).forEach { p -> PlayerRow(p, pile) }
-                            }
-                            if (inRoom < 2) {
-                                Spacer(Modifier.height(10.dp))
-                                BasicText(
-                                    if (s?.room?.solo == true) "Just one phone: its first yes is the one" else "One more phone and you can match",
-                                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Faint)
-                                )
-                            }
-                        }
-                        if (closest.isNotEmpty()) {
-                            Spacer(Modifier.height(18.dp))
-                            BasicText("CLOSEST SO FAR", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
-                            Spacer(Modifier.height(10.dp))
-                            // One row a film, as the phones above it: a small poster, the whole title on one
-                            // line across the column, and how many said yes at the right (round 53: posters
-                            // side by side cut the titles after six letters and broke "said yes" in two)
-                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                                // (only the rows that fit whole: a third squeezed under the column's end came out
-                                // shorter, its poster narrower and its title out of line, round 56)
-                                val fits = ((maxHeight + 8.dp) / (44.dp + 8.dp)).toInt().coerceIn(1, 3)
-                                val shown = closest.take(fits)
-                                val rowH = ((maxHeight - 8.dp * (shown.size - 1)) / shown.size).coerceIn(44.dp, 60.dp)
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    shown.forEach { (t, yes) -> CloseRow(t, yes, inRoom, rowH) }
+                        // The room as a hand of cards; what is close to a match lies under it once there is any
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                            val wide = maxWidth
+                            val hand = handHeight(wide)
+                            val words = 34.dp
+                            // (alone it lies in the middle of the room there is; it moves up to make place)
+                            val down by androidx.compose.animation.core.animateDpAsState(
+                                if (closest.isEmpty()) ((maxHeight - hand - words) * 0.36f).coerceAtLeast(0.dp) else 0.dp,
+                                tween(420, easing = FastOutSlowInEasing), label = "HandDown"
+                            )
+                            Column(Modifier.fillMaxSize()) {
+                                Spacer(Modifier.height(down))
+                                WatchHandOfCards(players, pile, sky, wide, waiting = address != null && inRoom < 2)
+                                if (inRoom < 2) {
+                                    Spacer(Modifier.height(10.dp))
+                                    BasicText(
+                                        when {
+                                            players.isEmpty() -> "Each phone that joins turns a card"
+                                            s?.room?.solo == true -> "Just one phone: its first yes is the one"
+                                            else -> "One more phone and you can match"
+                                        },
+                                        style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                if (closest.isNotEmpty()) {
+                                    Spacer(Modifier.height(10.dp))
+                                    BasicText("CLOSEST SO FAR", style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, letterSpacing = 1.6.sp, color = Faint))
+                                    Spacer(Modifier.height(10.dp))
+                                    // One row a film: a small poster, the whole title on one line across the
+                                    // column, and how many said yes at the right (round 53: posters side by
+                                    // side cut the titles after six letters and broke "said yes" in two)
+                                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                                        // (only the rows that fit whole: a third squeezed under the column's end came out
+                                        // shorter, its poster narrower and its title out of line, round 56)
+                                        val fits = ((maxHeight + 8.dp) / (44.dp + 8.dp)).toInt().coerceIn(1, 3)
+                                        val shown = closest.take(fits)
+                                        val rowH = ((maxHeight - 8.dp * (shown.size - 1)) / shown.size).coerceIn(44.dp, 60.dp)
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            shown.forEach { (t, yes) -> CloseRow(t, yes, inRoom, rowH) }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -359,62 +370,24 @@ internal fun WatchMatchSheet(onClose: () -> Unit, onOpened: () -> Unit = {}) {
                 SheetHint("Back", "Close")
             }
 
+            // Each yes rises from its phone's card and stays as a star in its colour
+            WatchSkyLight(sky)
+
             // The match, over everything
             AnimatedVisibility(
                 visible = match != null,
-                enter = fadeIn(tween(420)) + scaleIn(tween(520, easing = FastOutSlowInEasing), initialScale = 1.04f),
+                enter = fadeIn(tween(320)),
                 exit = fadeOut(tween(260))
             ) {
                 val shown = remember { mutableStateOf(match) }
                 if (match != null) shown.value = match
                 shown.value?.let { t ->
-                    MatchReveal(t, players.filter { !it.away }.map { it.name }, onOpen = { open(t) }, onAgain = {
+                    MatchReveal(t, players.filter { !it.away }, sky, onOpen = { open(t) }, onAgain = {
                         server[0]?.room?.keepGoing(android.os.SystemClock.elapsedRealtime())
                         android.util.Log.i("WatchMatch", "keep swiping (TV)")
                         tick++
                     })
                 }
-            }
-        }
-    }
-}
-
-/** A phone in the room: its colour and first letter, its name, how far through the pile it is. */
-@Composable
-private fun PlayerRow(p: WatchMatch.Player, pile: Int) {
-    val colour = SeatColours[p.seat % SeatColours.size]
-    val part = if (pile > 0) (p.swiped.toFloat() / pile).coerceIn(0f, 1f) else 0f
-    val shown by animateFloatAsState(part, tween(400), label = "SwipedPart")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .graphicsLayer { alpha = if (p.away) 0.45f else 1f }
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.07f))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(30.dp).background(colour, CircleShape), contentAlignment = Alignment.Center) {
-            BasicText(p.name.take(1).uppercase(), style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = Color(0xFF06101F)))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BasicText(p.name, style = TextStyle(fontFamily = OutfitFamily, fontSize = 15.sp, color = Color.White), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(10.dp))
-                BasicText(
-                    when {
-                        p.away -> "Away"
-                        p.swiped == 0 -> "Just joined"
-                        p.swiped == 1 -> "1 swiped"
-                        else -> "${p.swiped} swiped"
-                    },
-                    style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = Faint)
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.12f))) {
-                Box(Modifier.fillMaxWidth(shown).fillMaxHeight().background(colour))
             }
         }
     }
@@ -442,7 +415,11 @@ private fun CloseRow(t: WatchMatch.Title, yes: Int, of: Int, height: androidx.co
 
 /** The match: the film's own picture behind, its poster lit in neon, and OK to watch it. */
 @Composable
-private fun MatchReveal(t: WatchMatch.Title, names: List<String>, onOpen: () -> Unit, onAgain: () -> Unit) {
+private fun MatchReveal(t: WatchMatch.Title, players: List<WatchMatch.Player>, sky: WatchSky, onOpen: () -> Unit, onAgain: () -> Unit) {
+    val names = players.map { it.name }
+    val light = rememberMatchLight(sky, t.id, players)
+    val glow = rememberMatchGlow(t.id, light)
+    val sign = remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val watch = remember { FocusRequester() }
     val again = remember { FocusRequester() }
     var onWatch by remember { mutableStateOf(true) }
@@ -470,7 +447,8 @@ private fun MatchReveal(t: WatchMatch.Title, names: List<String>, onOpen: () -> 
             model = backdropOf(t.id),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().blur(18.dp).graphicsLayer { alpha = 0.55f }
+            // (the room is dark until the name is lit)
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.2f + 0.35f * glow.lit.value }.blur(18.dp)
         )
         Box(
             Modifier.fillMaxSize().background(
@@ -483,6 +461,7 @@ private fun MatchReveal(t: WatchMatch.Title, names: List<String>, onOpen: () -> 
                 contentDescription = t.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
+                    .graphicsLayer { alpha = 0.45f + 0.55f * glow.lit.value }
                     .height(360.dp)
                     .aspectRatio(2f / 3f)
                     // (the match in the OS cyan, as every yes is on the phones and the TV, round 54)
@@ -495,7 +474,7 @@ private fun MatchReveal(t: WatchMatch.Title, names: List<String>, onOpen: () -> 
             Column(Modifier.weight(1f)) {
                 BasicText("IT'S A MATCH", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, letterSpacing = 4.sp, color = Cyan))
                 Spacer(Modifier.height(10.dp))
-                BasicText(t.name, style = TextStyle(fontFamily = OutfitFamily, fontSize = 44.sp, lineHeight = 48.sp, color = Color.White), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                MatchSign(t.name, light, glow) { sign.value = it }
                 Spacer(Modifier.height(10.dp))
                 val facts = listOfNotNull(
                     t.year.takeIf { it.isNotBlank() },
@@ -523,6 +502,8 @@ private fun MatchReveal(t: WatchMatch.Title, names: List<String>, onOpen: () -> 
                 }
             }
         }
+        // Every yes of the evening comes down into the name and lights it
+        MatchSparks(light, glow) { sign.value }
     }
 }
 

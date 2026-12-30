@@ -160,6 +160,13 @@ input.name::placeholder { color: var(--faint); }
 .note .solo.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--rim); }
 .hint { text-align: center; font-size: 12px; color: var(--faint); margin-top: 10px; }
 
+/* A yes leaves the phone as a spark in its own colour and comes up as a star on the TV */
+.spark { position: fixed; z-index: 30; left: 0; top: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none;
+  background: #fff; box-shadow: 0 0 10px 3px var(--mine), 0 0 30px 10px var(--mine); animation: sparkUp .72s cubic-bezier(.5,0,.7,.6) forwards; }
+.spark::after { content: ""; position: absolute; left: 4px; top: 11px; width: 4px; height: 90px; border-radius: 4px; background: linear-gradient(var(--mine), transparent); opacity: .8; }
+@keyframes sparkUp { from { transform: translate(var(--x), var(--y)) scale(.5); } 18% { transform: translate(var(--x), calc(var(--y) - 14px)) scale(1.15); } to { transform: translate(calc(var(--x) * .8 + 10vw), -120px) scale(.8); } }
+@media (prefers-reduced-motion: reduce) { .spark { display: none; } }
+
 /* Match */
 #match { align-items: center; justify-content: center; text-align: center; z-index: 5; }
 #match .who { color: var(--faint); font-size: 14px; margin-top: 4px; animation: fadeup .5s .32s both; }
@@ -476,10 +483,23 @@ input.name::placeholder { color: var(--faint); }
       c.style.opacity = 0;
     }
     if (navigator.vibrate) navigator.vibrate(like ? 12 : 6);
+    if (like) sparkUp();
     gone.push(t);
     line = line.then(function () { return post("/vote", { id: me, title: t.id, like: like }); }).then(take).catch(function () {});
     $("undoBtn").disabled = false;
     setTimeout(function () { busy = false; draw(); }, 230);
+  }
+  // Up from the heart and off the top of the phone, to the TV
+  function sparkUp() {
+    var h = $("yesBtn").getBoundingClientRect();
+    var mine = ((lastState && lastState.players) || []).filter(function (p) { return p.you; })[0];
+    var s = document.createElement("i");
+    s.className = "spark";
+    s.style.setProperty("--mine", mine ? SEATS[mine.seat % SEATS.length] : SEATS[0]);
+    s.style.setProperty("--x", h.left + h.width / 2 + "px");
+    s.style.setProperty("--y", h.top + h.height / 2 + "px");
+    document.body.appendChild(s);
+    setTimeout(function () { s.remove(); }, 800);
   }
   // The last swipe back (a slipped thumb): the card is on top at once, and the box forgets the
   // vote behind it (after the votes before it: they go one at a time, in order)

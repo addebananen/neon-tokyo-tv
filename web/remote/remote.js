@@ -381,7 +381,15 @@
               <div class="chev">${svg('up')}</div>
               <div class="hint">Swipe to move · tap to select</div>
             </div>
-            <div class="keys labelled">
+            ${hello.os ? `<div class="keys labelled one">
+              <button class="key" data-key="back" aria-label="Back">${svg('back')}<span class="lab">Back</span></button>
+              <button class="key" data-key="home" aria-label="Home">${svg('home')}<span class="lab">Home</span></button>
+              <button class="key mic" id="mic" aria-label="Talk">${svg('mic')}<span class="lab">Talk</span></button>
+              <button class="key pp" data-key="playpause" aria-label="Play or pause">${svg('playpause')}<span class="lab">Play</span></button>
+              <button class="key" data-key="control" aria-label="Control Center">${svg('control')}<span class="lab">Control</span></button>
+              <button class="key" id="kbd" aria-label="Keyboard">${svg('kbd')}<span class="lab">Type</span></button>
+            </div>
+            <div class="vol blind" id="vol"><button class="round" data-key="mute" aria-label="Mute">${svg('mute')}</button><button class="round" data-key="voldown" data-repeat aria-label="Volume down">${svg('voldown')}</button><div class="bar"><i></i></div><button class="round" data-key="volup" data-repeat aria-label="Volume up">${svg('volup')}</button></div>` : `<div class="keys labelled">
               <button class="key" data-key="back" aria-label="Back">${svg('back')}<span class="lab">Back</span></button>
               <button class="key" data-key="home" aria-label="Home">${svg('home')}<span class="lab">Home</span></button>
               <button class="key mic" id="mic" aria-label="Talk">${svg('mic')}<span class="lab">Talk</span></button>
@@ -391,7 +399,7 @@
               <button class="key small" data-key="volup" data-repeat aria-label="Volume up">${svg('volup')}<span class="lab">Vol +</span></button>
               <button class="key small" id="kbd" aria-label="Keyboard">${svg('kbd')}<span class="lab">Type</span></button>
             </div>
-            <div class="vol" id="vol" hidden><button class="round" data-key="mute" aria-label="Mute">${svg('mute')}</button><div class="bar"><i></i></div></div>
+            <div class="vol" id="vol" hidden><button class="round" data-key="mute" aria-label="Mute">${svg('mute')}</button><div class="bar"><i></i></div></div>`}
           </section>
           <section class="page scroll away" data-page="search">
             <div class="field"><input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Search or say “open YouTube”"><button class="round" id="qmic" aria-label="Talk">${svg('mic')}</button></div>
@@ -603,6 +611,7 @@
         const vol = $('#vol');
         if (s.volume && s.volume.max > 0) {
           vol.hidden = false;
+          vol.classList.remove('blind');
           vol.classList.toggle('muted', !!s.volume.muted);
           vol.querySelector('i').style.width = `${Math.round((s.volume.muted ? 0 : s.volume.level / s.volume.max) * 100)}%`;
         }
