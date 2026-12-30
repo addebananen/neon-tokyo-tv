@@ -248,7 +248,7 @@ fun YtMusicScreen(
         android.util.Log.i("NeonYouTube", "now playing at rest")
     }
     // Neon Tokyo OS: how it looks then is chosen on it, the song in it ([RestLook])
-    LaunchedEffect(Unit) { if (NeonOs.active) restLookAsked.collect { YtRestLook.init(context); resting = true; YtRestLook.choose(); android.util.Log.i("NeonYouTube", "rest look: chosen among, on ${YtRestLook.now.key}") } }
+    LaunchedEffect(Unit) { if (NeonOs.active) restLookAsked.collect { if (YtParty.info.value != null) return@collect; YtRestLook.init(context); resting = true; YtRestLook.choose(); android.util.Log.i("NeonYouTube", "rest look: chosen among, on ${YtRestLook.now.key}") } }
     LaunchedEffect(resting) { if (!resting) YtRestLook.leave() }
     DisposableEffect(Unit) { onDispose { YtRestLook.leave() } }
     LaunchedEffect(Unit) { if (NeonOs.active) restAsked.collect { resting = true; android.util.Log.i("NeonYouTube", "now playing at rest") } }

@@ -3131,6 +3131,23 @@ key DPAD_CENTER
 for i in 1 2 3 4; do sleep 1; yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" && break; done
 yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer was not put off from its line ($sl choices: $(yt_log | grep -oE "sleep (line|timer): .*" | tail -n 4 | tr '\n' '|'))"
 yts --ez bedtime false; sleep 1
+# What the screen looks like while the music has it is one's own choice, made on the screen itself:
+# the sleeve, a record that turns, a wall of the covers heard here, the artist (Adrian, 30 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest_look true > /dev/null 2>&1; sleep 4
+key DPAD_RIGHT; sleep 2.5
+yshot ytm-look-record
+key DPAD_RIGHT; sleep 5
+yshot ytm-look-wall
+key DPAD_CENTER; sleep 1.5
+yt_log | grep -q "rest look: wall, kept" || echo "::warning::OK did not keep the look chosen for the resting screen"
+key DPAD_DOWN; sleep 1.5
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest_look true > /dev/null 2>&1; sleep 4
+key DPAD_RIGHT; sleep 3
+yshot ytm-look-artist
+key DPAD_RIGHT; sleep 2
+yshot ytm-look-sleeve
+key DPAD_CENTER; sleep 1; key DPAD_DOWN; sleep 1.5
+yt_log | grep "rest look: " | tail -n 12 > "$OUT/ytm-look.txt" 2>&1 || true
 yt_log | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
 # Step 6: a party with three guests (their phones' messages handed to the TV by a hook, as if they
 # came over the brokers): the host's sheet with the night's rules and the guests, then a guest's
@@ -3331,23 +3348,6 @@ key MEDIA_PAUSE; sleep 1.5
 yshot ytm-rest-woken
 [ "$(yt_log | grep -c "remote pause: paused" || true)" -gt "$rpp" ] || echo "::warning::The remote's Pause at rest did not pause the song"
 key MEDIA_PLAY; sleep 1.5
-# What the screen looks like while the music has it is one's own choice, made on the screen itself:
-# the sleeve, a record that turns, a wall of the covers heard here, the artist (Adrian, 30 Dec)
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest_look true > /dev/null 2>&1; sleep 4
-key DPAD_RIGHT; sleep 2.5
-yshot ytm-look-record
-key DPAD_RIGHT; sleep 5
-yshot ytm-look-wall
-key DPAD_CENTER; sleep 1.5
-yt_log | grep -q "rest look: wall, kept" || echo "::warning::OK did not keep the look chosen for the resting screen"
-key DPAD_DOWN; sleep 1.5
-adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest_look true > /dev/null 2>&1; sleep 4
-key DPAD_RIGHT; sleep 3
-yshot ytm-look-artist
-key DPAD_RIGHT; sleep 2
-yshot ytm-look-sleeve
-key DPAD_CENTER; sleep 1; key DPAD_DOWN; sleep 1.5
-yt_log | grep "rest look: " | tail -n 12 > "$OUT/ytm-look.txt" 2>&1 || true
 # The network away under the music: the song and the next three are read whole to the disk while it
 # plays, so the next one starts from there with YouTube not asked (gap critic, 25 Dec; the hook
 # takes the network from the player alone, the emulator keeps its own)

@@ -102,7 +102,8 @@ private const val GROW_MS = 320
 // (2 dp and 26 dp wide it was not seen across a room; whole-OS critic round 62)
 internal val THREAD = 3.dp
 private val THREAD_SHORT = 44.dp
-private val THREAD_UNDER = 9.dp
+// (clear of the name under the card: at 9 dp it lay on its letters)
+private val THREAD_UNDER = 6.dp
 internal val THREAD_FOOT = 46.dp
 /** How strong it stands along the foot while the video waits. */
 private const val THREAD_REST = 0.55f

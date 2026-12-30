@@ -1001,6 +1001,8 @@ class YtModel(private val scope: CoroutineScope) {
             // (its row and its card, in the Library and on the music tab)
             is YtChange.Renamed -> {
                 listOf(library, music).forEach { f -> f.update { x -> x.copy(rows = x.rows.map { YtLists.after(it, c) ?: it }) } }
+                // (and the card in focus, said large at the page's top)
+                focused.update { v -> if (v != null && v.title != c.name && YtLists.idOf(v) == c.list) v.copy(title = c.name) else v }
                 askAgain(library)
             }
         }
