@@ -394,7 +394,7 @@ private fun ProfileCard(
                 drawPath(p, Color.White.copy(alpha = 0.7f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 13f * k, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
             Spacer(Modifier.width(5.dp))
-            BasicText("In use now", style = TextStyle(fontFamily = look.font, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f)), maxLines = 1)
+            BasicText("In use", style = TextStyle(fontFamily = look.font, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f)), maxLines = 1)
         }
         if (!OsPicker) BasicText(
             profile.style.title,

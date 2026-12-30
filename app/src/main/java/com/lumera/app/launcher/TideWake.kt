@@ -98,7 +98,8 @@ internal fun TideWake(
     }
     Canvas(Modifier.fillMaxSize()) {
         val t = clock.value
-        val c = Offset(size.width * 0.5f, size.height * 0.45f)
+        // (on the girl herself, a little right of the middle: critic t10 read her as misplaced in the ring)
+        val c = Offset(size.width * 0.525f, size.height * 0.45f)
         at[0] = c.x; at[1] = c.y
         val far = farthest(c)
         // a narrow edge, nearly night right to the ring, so Home doesn't show through outside it

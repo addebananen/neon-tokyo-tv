@@ -90,12 +90,14 @@ internal enum class RoomAct(
     Find(rest = 3.4f), Words(rest = 1.9f), Net(rest = 1.4f), Box(0xFF3EF0FF.toInt(), rest = 1.6f, lift = true),
     Update(0xFF3EF0FF.toInt(), rest = 2.4f, lift = true), Store(rest = 1.6f, lift = true),
     Weather(rest = 1f, hour = 0.15f), Sun(0xFFFFD9A0.toInt(), rest = 1f, hour = 0f), Night(0xFF6E8CFF.toInt(), rest = 1f, hour = 1f),
-    Turn(rest = 3f), Rows(rest = 1.4f), Square(rest = 1.4f), Names(rest = 1.4f), Today(rest = 1.4f), Consoles(rest = 1.4f),
+    Turn(rest = 3f),
+    /** The wake late at night, the box waking on the last Home, and the evening at one set time. */
+    Late(0xFF3EF0FF.toInt(), rest = 2.6f, dark = 0.45f, hour = 1f), Wakes(rest = 1.4f), Rows(rest = 1.4f), Square(rest = 1.4f), Names(rest = 1.4f), Today(rest = 1.4f), Consoles(rest = 1.4f),
     Tube(0xFFFF4B55.toInt(), rest = 1.2f), Films(0xFF5B8CFF.toInt(), rest = 1.6f), Captions(rest = 1.6f), Filter(rest = 1.6f)
 }
 
 /** What the room acts: [on] a switch's side (its picture as it is once turned), [value] a list's value. */
-internal data class RoomScene(val act: RoomAct, val on: Boolean = true, val value: String? = null)
+internal data class RoomScene(val act: RoomAct, val on: Boolean = true, val value: String? = null, val label: String? = null)
 
 /** The act of a row of Settings by its key; null: a row with a picture of its own. */
 internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene {
@@ -120,7 +122,7 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
         "undo", "wayback" -> s(RoomAct.Undo)
         "general" -> s(when (at) { "language" -> RoomAct.Words; "time" -> RoomAct.Turn; "weather" -> RoomAct.Weather; else -> RoomAct.Box })
         "rest" -> s(when (at) { "quiet" -> RoomAct.Quiet; "sleep" -> RoomAct.Sleep; "hour" -> RoomAct.Clocks; else -> RoomAct.Saver })
-        "profiles" -> s(when (at) { "greet" -> RoomAct.Greet; else -> RoomAct.People })
+        "profiles" -> s(when (at) { "greet" -> RoomAct.Greet; "wake" -> if (value == "last") RoomAct.Wakes else RoomAct.People; else -> RoomAct.People })
         "profile" -> s(when (at) {
             "look", "wallpaper", "background", "video", "nobackground" -> RoomAct.Looks
             "rows" -> RoomAct.Rows; "consoles" -> RoomAct.Consoles; "names" -> RoomAct.Names; "tiles" -> RoomAct.Square
@@ -131,7 +133,7 @@ internal fun roomOf(key: String, on: Boolean, value: String? = null): RoomScene 
             "day", "tonight" -> if (at == "day" || on) RoomAct.Sun else RoomAct.Night
             "night" -> RoomAct.Night; "turn" -> RoomAct.Turn; "save" -> RoomAct.Star
             "glass" -> RoomAct.Glass; "icons" -> RoomAct.Icons; "focus", "motion" -> RoomAct.Tiles; "clock" -> RoomAct.Quiet
-            "saver" -> RoomAct.Saver; "wake", "wakelate" -> RoomAct.Greet; "sounds" -> RoomAct.Notes
+            "saver" -> RoomAct.Saver; "wake" -> RoomAct.Greet; "wakelate" -> RoomAct.Late; "sounds" -> RoomAct.Notes
             "youtube" -> RoomAct.Tube; "films" -> RoomAct.Films; "reset", "forget" -> RoomAct.Undo
             else -> RoomAct.Looks
         })
@@ -182,7 +184,7 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?) {
     // How far into the act the room is, read while drawing alone
     val time = remember { mutableFloatStateOf(if (still) act.rest else 0f) }
     // (what the act changes in the room itself comes in steps, so the room is painted again only then)
-    val outside by remember(scene) { derivedStateOf { act.outside(time.floatValue) } }
+    val outside by remember(scene) { derivedStateOf { scene.outside(time.floatValue) } }
     val hour = animateFloatAsState(outside ?: now.value, spec, label = "roomHour")
     val dark = animateFloatAsState(act.dark, spec, label = "roomDark")
     val asleep = animateFloatAsState(if (act.asleep) 1f else 0f, spec, label = "roomCat")
@@ -190,7 +192,7 @@ internal fun OsRoom(scene: RoomScene, profile: HomeProfile?) {
     val phone = animateFloatAsState(if (act.phone && !off) 1f else 0f, spec, label = "roomPhone")
     val lift = animateFloatAsState(if (act.lift) 1f else 0f, spec, label = "roomLift")
     val tints = remember(worn, others) { (listOfNotNull(worn) + others).map { tintOf(it) } }
-    val light by remember(scene, tints) { derivedStateOf { act.light(time.floatValue, tints) } }
+    val light by remember(scene, tints) { derivedStateOf { scene.light(time.floatValue, tints) } }
     val glow = androidx.compose.animation.animateColorAsState(androidx.compose.ui.graphics.Color(light), tween(if (still) 160 else 620), label = "roomGlow")
     // The act before this one, melting out under it
     val from = remember { arrayOf(scene, scene) }
@@ -236,15 +238,20 @@ private fun argb(c: androidx.compose.ui.graphics.Color): Int =
     android.graphics.Color.argb((c.alpha * 255).toInt(), (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt())
 
 /** The hour outside [t] seconds into the act; null as it really is. The evening act lets the sun go down in the window too. */
-private fun RoomAct.outside(t: Float): Float? =
-    if (this != RoomAct.Turn) hour else { val q = (t / 6f) % 1f; if (q < 0.3f) 0.12f else if (q < 0.62f) 0.5f else 0.95f }
+private fun RoomScene.outside(t: Float): Float? = when {
+    act != RoomAct.Turn -> act.hour
+    // (a time to choose: the window as it is then)
+    value != null -> when (value) { "sunset" -> 0.5f; "sunset+1" -> 0.78f; else -> 1f }
+    else -> { val q = (t / 6f) % 1f; if (q < 0.3f) 0.12f else if (q < 0.62f) 0.5f else 0.95f }
+}
 
 /** The light the TV throws into the room: the wallpaper's own colour, unless the act has a light of its own. */
-private fun RoomAct.light(t: Float, tints: List<Int>): Int = when {
-    tints.isEmpty() -> glow
-    this == RoomAct.Looks -> tints[(t * 0.62f).toInt() % tints.size]
-    glow == RoomAct.Home.glow -> tints[0]
-    else -> glow
+private fun RoomScene.light(t: Float, tints: List<Int>): Int = when {
+    act == RoomAct.Saver && value == "Night Drive" -> 0xFFB04CE8.toInt()
+    tints.isEmpty() -> act.glow
+    act == RoomAct.Looks -> tints[(t * 0.62f).toInt() % tints.size]
+    act.glow == RoomAct.Home.glow || (act == RoomAct.Saver && value != null && value != "Neon Skyline") || (act == RoomAct.Late && value != "same") -> tints[0]
+    else -> act.glow
 }
 
 /** A picture's own light: its brightest, most coloured parts, lifted to a lamp's strength. */
@@ -773,7 +780,7 @@ private class RoomPen(context: android.content.Context) {
             tile(l, y0, tw, th, i == focus, strong = strong, grow = grow)
             if (hues != null) rr(l + tw / 2 - 9f, y0 + th / 2 - 9f, 18f, 18f, 5f, plain(hues[i % hues.size]))
             else if (consoles && i >= tiles - 2) { c.drawCircle(l + tw / 2 - 7f, y0 + th / 2, 4f, line(WHITE, 2f)); c.drawCircle(l + tw / 2 + 7f, y0 + th / 2, 2f, plain(WHITE)) }
-            if (names) rr(l + tw * 0.2f, y0 + th + 5f, tw * 0.6f, 3.6f, 1.8f, plain(if (i == focus) WHITE else 0xB3FFFFFF.toInt()))
+            if (names) rr(l + tw * (0.5f - 0.22f * size), y0 + th + 5f, tw * 0.44f * size, 3.4f * size, 1.7f * size, plain(if (i == focus) WHITE else 0xB3FFFFFF.toInt()))
         }
         if (n >= 0) c.restoreToCount(n)
     }
@@ -791,7 +798,7 @@ private class RoomPen(context: android.content.Context) {
             RoomAct.Home -> home(st, focus = (t * 0.9f).toInt() % 4)
             RoomAct.Still -> home(st, focus = 1, grow = 0f)
             RoomAct.Tiles -> { val i = (t * 1.1f).toInt() % 4; val q = (t * 1.1f) % 1f; home(st, focus = i, grow = if (sc.on || sc.act == RoomAct.Tiles) 2f + 4.5f * sin((q * 2.4f).coerceAtMost(1f) * PI.toFloat() * 0.62f) * (1f - 0.35f * ease(q * 2f - 0.6f)) else 0f) }
-            RoomAct.Text -> home(st, size = mix(1f, 1.75f, ease(tick(t, 3.4f) * 2.4f)), focus = 0)
+            RoomAct.Text -> home(st, size = mix(1f, 1.75f, ease(tick(t, 3.4f) * 2.4f)), focus = 0, names = true)
             RoomAct.Bold -> home(st, size = 1.25f, bold = sc.on, focus = 0, names = true)
             RoomAct.Contrast -> home(st, focus = 0, strong = sc.on, bold = sc.on)
             RoomAct.Glass -> { home(st, focus = 1); val gx = -40f + tick(t, 2.4f) * (w + 80f); path.rewind(); path.moveTo(gx, h - 96f); path.lineTo(gx + 26f, h - 96f); path.lineTo(gx + 6f, h - 12f); path.lineTo(gx - 20f, h - 12f); path.close(); c.drawPath(path, plain(0x52FFFFFF)) }
@@ -815,7 +822,29 @@ private class RoomPen(context: android.content.Context) {
             RoomAct.Star -> { home(st, focus = 0); veil(0x52040A24, 0x52040A24); star(w / 2, h / 2, 34f * (0.9f + 0.1f * sin(t * 2.4f)), rgb(0xFFD66B)) }
             RoomAct.Quiet -> { val q = ease(tick(t, 4f) * 2.2f - 0.3f); home(st, rows = 1f - q, clockIn = 1f - ease(q * 2f)); if (q > 0f) { words(clock.format(java.util.Date()), 18f, h - 32f, 48f, WHITE, alpha = q); rr(20f, h - 21f, 96f, 4f, 2f, plain(a(WHITE, 0.75f * q))) } }
             RoomAct.Clocks -> { home(st, rows = 0f, clockIn = 0f); shoal(t) }
-            RoomAct.Saver -> skyline(t)
+            RoomAct.Saver -> when (sc.value) {
+                null, "Neon Skyline" -> skyline(t)
+                "Night Drive" -> drive(t)
+                // Home's own wallpaper, or a video of one's own: the picture alone, slowly nearer, and the time
+                else -> { val k = 1.04f + 0.04f * sin(t * 0.35f); c.save(); c.scale(k, k, w / 2, h / 2); picture(st.worn); c.restore(); veil(0x00040A24, 0x59040A24); words(clock.format(java.util.Date()), 16f, h - 18f, 22f, WHITE, alpha = 0.92f) }
+            }
+            // The Home that was showing, its owner's circle lit at the top
+            RoomAct.Wakes -> {
+                val q = ease(tick(t, 4f) * 3.4f); home(st, focus = 0, rows = q, clockIn = q)
+                val r = 15f * (0.7f + 0.3f * q) + 1.4f * sin(t * 2.6f); val fx = w - 32f; val fy = 30f
+                c.drawCircle(fx, fy, r + 12f, rad(fx, fy, r + 12f, a(rgb(0x5BB4FF), 0.6f * q), 0x005BB4FF)); c.drawCircle(fx, fy, r, plain(rgb(0x3FA0F0))); c.drawCircle(fx, fy, r + 2.4f, line(WHITE, 2.2f))
+                c.drawCircle(fx, fy - 4f, 4.4f, plain(WHITE)); box.set(fx - 8f, fy + 1f, fx + 8f, fy + 16f); c.drawArc(box, 180f, 180f, true, plain(WHITE))
+            }
+            // Late at night: the sign as by day, the tide's ring opening on Home, or Home at once
+            RoomAct.Late -> when (sc.value) {
+                "off" -> home(st, focus = 0)
+                "tide" -> {
+                    night(); val q = ease(tick(t, 5f) * 1.5f); val r = 10f + q * w * 0.62f
+                    c.save(); path.rewind(); path.addCircle(w * 0.525f, h * 0.46f, r, Path.Direction.CW); c.clipPath(path); home(st, focus = 0, rows = ease(q * 2f - 1f), clockIn = ease(q * 2f - 1f)); c.restore()
+                    if (q < 1f) c.drawCircle(w * 0.525f, h * 0.46f, r, line(a(CYAN, 0.8f * (1f - q)), 3f))
+                }
+                else -> { night(); val q = ease(tick(t, 4f) * 3.4f); words("NEON TOKYO", w / 2, h * 0.48f, 33f, rgb(0xE9FEFF), centred = true, glow = CYAN, alpha = q); words("Good evening", w / 2, h * 0.48f + 31f, 16f, rgb(0xFFD9EC), centred = true, glow = NEON, alpha = q); c.drawRect(w / 2 - w / 2 * q, h * 0.78f, w / 2 + w / 2 * q, h * 0.78f + 2f, plain(a(CYAN, 0.9f))) }
+            }
             RoomAct.Sleep -> off(t, st)
             RoomAct.Banner -> { home(st, focus = 1); val q = tick(t, 4f); val y = -34f + 44f * ease(q * 6f) * (1f - ease(q * 6f - 4.6f)); if (sc.on) { rr(w - 156f, y, 144f, 32f, 10f, plain(0xE6101A48.toInt())); rr(w - 156f, y, 144f, 32f, 10f, line(0x8CFFFFFF.toInt(), 1f)); c.drawCircle(w - 139f, y + 16f, 7f, plain(NEON)); rr(w - 124f, y + 9f, 74f, 5f, 2.5f, plain(WHITE)); rr(w - 124f, y + 19f, 96f, 4f, 2f, plain(0x99FFFFFF.toInt())) } }
             RoomAct.People -> {
@@ -823,6 +852,7 @@ private class RoomPen(context: android.content.Context) {
                 val f = (t * 0.8f).toInt() % 3
                 for (i in 0..2) { val fx = w / 2 + (i - 1) * 84f; val r = if (i == f) 31f else 26f; c.drawCircle(fx, 100f, r, plain(intArrayOf(rgb(0x3FA0F0), rgb(0xEF6A6A), rgb(0x9B6CF2))[i])); if (i == f) c.drawCircle(fx, 100f, r + 4f, line(WHITE, 3f)); c.drawCircle(fx, 94f, 8f, plain(0xEBFFFFFF.toInt())); box.set(fx - 14f, 103f, fx + 14f, 131f); c.drawArc(box, 180f, 180f, true, plain(0xEBFFFFFF.toInt())) }
             }
+            // (the box comes on: the neon sign lights over its line of light)
             RoomAct.Greet -> { night(); val q = ease(tick(t, 4f) * 3.4f); if (sc.on) { words("NEON TOKYO", w / 2, h * 0.48f, 33f, rgb(0xE9FEFF), centred = true, glow = CYAN, alpha = q); words(com.lumera.app.os.OsGreeting.now(), w / 2, h * 0.48f + 31f, 16f, rgb(0xFFD9EC), centred = true, glow = NEON, alpha = q) } else words("NEON TOKYO", w / 2, h * 0.54f, 33f, rgb(0xE9FEFF), centred = true, glow = CYAN, alpha = q); c.drawRect(w / 2 - w / 2 * q, h * 0.78f, w / 2 + w / 2 * q, h * 0.78f + 2f, plain(a(CYAN, 0.9f))) }
             RoomAct.Sharp -> sharp(t, st)
             RoomAct.Frames -> frames(t, sc.on, st)
@@ -846,7 +876,9 @@ private class RoomPen(context: android.content.Context) {
             RoomAct.Weather, RoomAct.Sun, RoomAct.Night -> { home(st, focus = 0, clockIn = 1f); if (sc.act == RoomAct.Sun) veil(0x38FFE3B0, 0x00FFE3B0) else if (sc.act == RoomAct.Night) veil(0x61040B3A, 0x73040B3A) }
             // (the sun goes down on the screen and in the window, the evening comes, the moon rises)
             RoomAct.Turn -> {
-                val q = tick(t, 6f); home(st, focus = 0)
+                // (a time to choose from the list: the sky as it stands then, and the time itself)
+                val at = when (sc.value) { null -> tick(t, 6f); "sunset" -> 0.5f; "sunset+1" -> 0.74f; "20" -> 0.82f; "21" -> 0.92f; else -> 1.02f }
+                val q = at; home(st, focus = 0, clockIn = if (sc.value == null) 1f else 0f)
                 val dusk = ease((q - 0.12f) / 0.34f); val night = ease((q - 0.5f) / 0.24f)
                 c.drawRect(0f, 0f, w, h, plain(mixC(mixC(0x00FFD9A0, 0x70FF8A3C, dusk), 0x99040B3A.toInt(), night)))
                 val by = h * 0.86f
@@ -859,6 +891,7 @@ private class RoomPen(context: android.content.Context) {
                 lamp(0.42f + q * 1.06f, rgb(0xFFF1C9), 0xB3FFC266.toInt())
                 if (q > 0.56f) lamp((q - 0.6f) * 1.1f, rgb(0xE4ECFF), 0x808FB4FF.toInt())
                 c.restore()
+                if (sc.label != null) words(sc.label, 16f, 40f, 30f, WHITE, bold = true)
             }
             RoomAct.Tube -> { c.drawRect(0f, 0f, w, h, lin(0f, 0f, 0f, h, rgb(0x3A0A14), rgb(0x0C0408))); rr(16f, 16f, 34f, 24f, 7f, plain(rgb(0xFF2A38))); path.rewind(); path.moveTo(29f, 21f); path.lineTo(40f, 28f); path.lineTo(29f, 35f); path.close(); c.drawPath(path, plain(WHITE)); val f = (t * 0.9f).toInt() % 3; for (i in 0..5) { val l = 16f + (i % 3) * 94f; val y = 52f + (i / 3) * 58f; rr(l, y, 84f, 46f, 6f, plain(intArrayOf(0xFF7A3045.toInt(), 0xFF3B3F7A.toInt(), 0xFF7A5A2C.toInt(), 0xFF2F6A62.toInt(), 0xFF5A2F72.toInt(), 0xFF6E2A2A.toInt())[i])); if (i == f) rr(l - 2f, y - 2f, 88f, 50f, 7f, line(WHITE, 2.6f)) } }
             RoomAct.Films -> { c.drawRect(0f, 0f, w, h, lin(0f, 0f, w, h, rgb(0x1A2F86), rgb(0x070C2A))); val f = (t * 0.9f).toInt() % 5; for (i in 0..4) { val l = 16f + i * 56f; val g = if (i == f) 5f else 0f; rr(l - g, 34f - g, 48f + 2 * g, 72f + 2 * g, 6f, lin(0f, 34f, 0f, 106f, intArrayOf(rgb(0xFF8A5C), rgb(0x4FC3FF), rgb(0xFF6FA8), rgb(0x7BE0A8), rgb(0xC59BFF))[i], rgb(0x101A4A))); if (i == f) rr(l - g, 34f - g, 58f, 82f, 6f, line(WHITE, 2.4f)) }; rr(16f, 126f, 120f, 7f, 3.5f, plain(0xE6FFFFFF.toInt())); rr(16f, 140f, 180f, 5f, 2.5f, plain(0x80FFFFFF.toInt())) }
@@ -909,6 +942,21 @@ private class RoomPen(context: android.content.Context) {
         for (i in 0..3) { val bx = floatArrayOf(9.4f, 12.1f, 9.4f, 6.7f)[i]; val by = floatArrayOf(-5.3f, -2.7f, -0.1f, -2.7f)[i]; if (i == lit) c.drawCircle(bx, by, 3.2f, plain(a(CYAN, 0.5f))); c.drawCircle(bx, by, 1.35f, plain(if (i == lit) rgb(0x0FB6D8) else rgb(0x2A3568))) }
         for (sx in floatArrayOf(-4.8f, 4.8f)) { c.drawCircle(sx, 1.4f, 2.7f, plain(rgb(0x3A4784))); c.drawCircle(sx + sin(t * 2f + sx) * 0.7f, 1.4f + kotlin.math.cos(t * 2f) * 0.6f, 1.8f, plain(rgb(0x202A5C))) }
         rr(-4.4f, -7.4f, 8.8f, 2.2f, 1.1f, plain(CYAN))
+    }
+
+    /** The night drive: the road coming, the city on the horizon. */
+    private fun drive(t: Float) {
+        val w = TV_W; val h = TV_H; val sky = h * 0.52f; val mid = w / 2
+        c.drawRect(0f, 0f, w, sky, lin(0f, 0f, 0f, sky, rgb(0x080618), rgb(0x54206E)))
+        for (i in 0..15) { val hh = 12f + (i * 37) % 34; val l = i * w / 15f - 8f; c.drawRect(l, sky - hh, l + w / 17f, sky, plain(rgb(0x120A2C))); if (i % 2 == 0) c.drawRect(l + 5f, sky - hh + 5f, l + 8f, sky - hh + 8f, plain(0xCCFF78BE.toInt())); if (i % 3 == 0) c.drawRect(l + 10f, sky - hh * 0.5f, l + 13f, sky - hh * 0.5f + 3f, plain(0xCC3EF0FF.toInt())) }
+        c.drawRect(0f, sky, w, h, lin(0f, sky, 0f, h, rgb(0x1A0C38), rgb(0x0A0618)))
+        path.rewind(); path.moveTo(mid - 5f, sky); path.lineTo(mid + 5f, sky); path.lineTo(mid + w * 0.52f, h); path.lineTo(mid - w * 0.52f, h); path.close(); c.drawPath(path, plain(rgb(0x0C0A1E)))
+        c.drawLine(mid - 5f, sky, mid - w * 0.52f, h, line(rgb(0xFF4FA3), 2.6f)); c.drawLine(mid + 5f, sky, mid + w * 0.52f, h, line(rgb(0x3EF0FF), 2.6f))
+        for (i in 0..5) {
+            val z = ((i + t * 1.5f) % 6f) / 6f; val y = sky + (h - sky) * z * z; val y1 = sky + (h - sky) * (z + 0.07f) * (z + 0.07f)
+            val k = 0.8f + 4.6f * z * z
+            path.rewind(); path.moveTo(mid - k, y); path.lineTo(mid + k, y); path.lineTo(mid + k * 1.25f, y1); path.lineTo(mid - k * 1.25f, y1); path.close(); c.drawPath(path, plain(0xE6FFFFFF.toInt()))
+        }
     }
 
     private fun skyline(t: Float) {

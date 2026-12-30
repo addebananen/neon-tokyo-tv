@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
@@ -222,7 +224,14 @@ internal object OsDayNight {
         SetChoice("21", "At 21:00", "Every evening at nine, whenever the sun sets"),
         SetChoice("22", "At 22:00", "Every evening at ten, whenever the sun sets")
     )
-    private fun eveningAt(set: Double): Double = when (turnAt) {
+    /** The clock at which the evening begins with [key] today ("15:55"). */
+    fun clockOf(key: String): String = runCatching {
+        val h = eveningAt(DeepBlueTide.turn().set, key)
+        val m = Math.round(h * 60).toInt()
+        "%02d:%02d".format(java.util.Locale.ROOT, m / 60 % 24, m % 60)
+    }.getOrDefault("")
+
+    private fun eveningAt(set: Double, key: String = turnAt): Double = when (key) {
         "sunset+1" -> set + 1.0
         "20" -> 20.0
         "21" -> 21.0
@@ -1132,6 +1141,29 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     }
                     true
                 }
+        ) {
+            // YouTube's and the film app's looks in full behind the picker, once the focus rests on one:
+            // Home itself is the preview for the rest, but never wears these (critic t10 judged them
+            // from the small cards alone)
+            val full = focused.takeIf { it.yt != null || it.film != null }
+            var rested by remember { mutableStateOf<ThemePick?>(null) }
+            LaunchedEffect(full) { if (full != null) kotlinx.coroutines.delay(if (rested == null) 420 else 260); rested = full }
+            androidx.compose.animation.Crossfade(rested, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 160 else 380), label = "PickerFull") { pick ->
+                if (pick != null) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val k = maxWidth / 164.dp
+                    Box(
+                        Modifier
+                            .wrapContentSize(Alignment.TopStart, unbounded = true)
+                            .requiredSize(164.dp, 92.25.dp)
+                            .graphicsLayer {
+                                alpha = rise.value
+                                scaleX = k; scaleY = k
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                            }
+                    ) { CardPicture(pick, inUse, 0f) }
+                } else Box(Modifier.fillMaxSize())
+            }
+            Box(Modifier.fillMaxSize()
                 .drawBehind {
                     // A pool of night at the left behind the tabs and the name of the card in focus,
                     // so a bright look being tried (golden hour, sakura) never washes them out. Low
@@ -1159,8 +1191,7 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                             1f to Color(0xF2040914)
                         )
                     )
-                }
-        ) {
+                })
             Column(
                 Modifier
                     .align(Alignment.BottomStart)

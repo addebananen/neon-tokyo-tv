@@ -151,7 +151,7 @@ object OsRest {
     /** The box's own words for a time: "90 seconds", "5 minutes", "1 hour", "Never". */
     fun name(value: Int, seconds: Boolean = false): String = when {
         value <= 0 -> "Never"
-        seconds && value % 60 == 30 && value > 30 -> "${value / 60}\u00BD minutes"
+        seconds && value % 60 == 30 && value > 30 -> "$value seconds"
         seconds && value % 60 != 0 -> "$value seconds"
         seconds -> name(value / 60)
         value < 60 -> if (value == 1) "1 minute" else "$value minutes"

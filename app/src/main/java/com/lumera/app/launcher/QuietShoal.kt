@@ -97,7 +97,7 @@ internal fun BoxScope.HourSchool(time: String, shown: () -> Float) {
     }
     Canvas(Modifier.fillMaxSize()) {
         val a = shown()
-        if (a > 0f) drawIntoCanvas { school.draw(it.nativeCanvas, size.width, size.height, q.floatValue, now, kind, 0.5f, 0.44f, 0.5f, a) }
+        if (a > 0f) drawIntoCanvas { school.draw(it.nativeCanvas, size.width, size.height, q.floatValue, now, kind, 0.525f, 0.44f, 0.5f, a) }
     }
 }
 
@@ -120,11 +120,21 @@ internal class QuietShoal(private val most: Int) {
     private fun gather(hour: String) {
         if (hour == figure) return
         figure = hour
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face ?: Typeface.DEFAULT_BOLD; textSize = 200f; letterSpacing = 0.03f }
-        val b = Rect().also { text.getTextBounds(hour, 0, hour.length, it) }
-        if (b.isEmpty) { n = 0; return }
-        val bmp = Bitmap.createBitmap(b.width() + 2, b.height() + 2, Bitmap.Config.ARGB_8888)
-        Pad(bmp).drawText(hour, 1f - b.left, 1f - b.top, text)
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face ?: Typeface.DEFAULT_BOLD; textSize = 200f; letterSpacing = 0f }
+        // (each figure drawn by itself, [apart] between the two: on the quiet clock wide enough for
+        // Deep Blue's girl to float there, critic t10 saw the 5 swim across her)
+        val cuts = hour.map { ch -> Rect().also { text.getTextBounds(ch.toString(), 0, 1, it) } }
+        if (cuts.isEmpty() || cuts.any { it.isEmpty }) { n = 0; return }
+        val apart = if (most > 150) 74 else 16
+        val top = cuts.minOf { it.top }
+        val bmp = Bitmap.createBitmap(cuts.sumOf { it.width() } + apart * (cuts.size - 1) + 2, cuts.maxOf { it.bottom } - top + 2, Bitmap.Config.ARGB_8888)
+        val pad = Pad(bmp); var at = 1f; var mid = bmp.width / 2f
+        cuts.forEachIndexed { i, r ->
+            pad.drawText(hour[i].toString(), at - r.left, 1f - top, text)
+            at += r.width()
+            if (most > 150 && cuts.size == 2 && i == 0) mid = at + apart / 2f
+            at += apart
+        }
         val rnd = java.util.Random(hour.hashCode() * 31L + 7)
         val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
         var step = 26f
@@ -143,11 +153,11 @@ internal class QuietShoal(private val most: Int) {
             if (xs.size >= most * 0.86f) break
             step *= 0.94f
         }
-        val h = bmp.height.toFloat(); val w = bmp.width.toFloat()
+        val h = bmp.height.toFloat()
         bmp.recycle()
         n = xs.size
         one = step / h
-        tx = FloatArray(n) { (xs[it] - w / 2) / h }
+        tx = FloatArray(n) { (xs[it] - mid) / h }
         ty = FloatArray(n) { (ys[it] - h / 2) / h }
         own = FloatArray(n * 5) { rnd.nextFloat() }
     }
@@ -186,8 +196,8 @@ internal class QuietShoal(private val most: Int) {
         val stand = stands(q)
         if (stand > 0f) {
             // (a little night behind the figure, so it reads on a bright sea too)
-            pool.shader = RadialGradient(cx, cy, high * 1.25f, intArrayOf(((0x6B * stand * alpha).toInt() shl 24) or 0x030A26, ((0x38 * stand * alpha).toInt() shl 24) or 0x030A26, 0x00030A26), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-            c.drawRect(cx - high * 1.25f, cy - high * 1.25f, cx + high * 1.25f, cy + high * 1.25f, pool)
+            pool.shader = RadialGradient(cx, cy, high * 1.6f, intArrayOf(((0x86 * stand * alpha).toInt() shl 24) or 0x030A26, ((0x5C * stand * alpha).toInt() shl 24) or 0x030A26, 0x00030A26), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            c.drawRect(cx - high * 1.6f, cy - high * 1.6f, cx + high * 1.6f, cy + high * 1.6f, pool)
         }
         val size = one * high * (if (kind == Kind.Sparks) 1.25f else 1.5f)
         for (i in 0 until n) {
@@ -204,7 +214,7 @@ internal class QuietShoal(private val most: Int) {
                 Kind.Petals -> phase * 360f + q * (300f + 200f * s5) * (1f - 0.8f * stand)
                 Kind.Sparks -> 0f
             }
-            val k = size * (0.84f + 0.36f * s5) / pic.width * (if (kind == Kind.Sparks) 0.75f + 0.35f * sin(q * 60f + phase * 40f) else 1f)
+            val k = size * (if (kind == Kind.Fish) 0.76f + 0.5f * s5 else 0.84f + 0.36f * s5) / pic.width * (if (kind == Kind.Sparks) 0.75f + 0.35f * sin(q * 60f + phase * 40f) else 1f)
             m.setTranslate(-pic.width / 2f, -pic.height / 2f)
             m.postScale(k, k * (if (kind == Kind.Fish && turn > 90f || kind == Kind.Fish && turn < -90f) -1f else 1f))
             m.postRotate(turn)

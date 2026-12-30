@@ -512,21 +512,19 @@ private fun BoxScope.StackedFace(time: String, date: String, line: String?, laye
                 val c = Offset(size.width * 0.62f, size.height * 0.5f)
                 val r = size.maxDimension * 0.95f
                 drawCircle(Brush.radialGradient(0f to Night.copy(alpha = 0.34f), 0.6f to Night.copy(alpha = 0.16f), 1f to Color.Transparent, center = c, radius = r), r, c)
-                // and a long low pool of its own under the date, the full width of its line (round
-                // t5: the date's left end stood white on the sun's pale core, out of the round pool)
-                // (round t6: a quarter lighter, a little taller and leaning right with the date, so
-                // its left end feathers out instead of reading as a band's edge)
-                val dc = Offset(size.width * 0.58f, 13.sp.toPx())
-                val dr = size.width * 0.82f
-                scale(scaleX = 1f, scaleY = 40.sp.toPx() / dr, pivot = dc) {
-                    drawCircle(Brush.radialGradient(0f to Night.copy(alpha = 0.38f), 0.45f to Night.copy(alpha = 0.24f), 1f to Color.Transparent, center = dc, radius = dr), dr, dc)
-                }
+                // and a wide slope of night from the screen's own edge under all of it: critic t10 saw the
+                // date's own long pool as a grey streak across the brightest water)
+                val l = -size.width * 0.75f; val t = -size.height * 0.5f
+                drawRect(
+                    Brush.horizontalGradient(0f to Color.Transparent, 0.4f to Night.copy(alpha = 0.2f), 0.7f to Night.copy(alpha = 0.42f), 1f to Night.copy(alpha = 0.5f), startX = l, endX = size.width + Side.toPx()),
+                    topLeft = Offset(l, t - size.height), size = androidx.compose.ui.geometry.Size(size.width + Side.toPx() - l, size.height * 3f)
+                )
             },
         horizontalAlignment = Alignment.End
     ) {
         BasicText(
             date.uppercase(),
-            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.8f), shadow = Shadow(Night, blurRadius = 14f)),
+            style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, letterSpacing = 2.4.sp, color = Color.White.copy(alpha = 0.92f), shadow = Shadow(Night, blurRadius = 10f)),
             modifier = Modifier.padding(end = 1.dp, bottom = 12.dp)
         )
         val big = TextStyle(fontFamily = OutfitSemi, fontWeight = FontWeight.SemiBold, fontSize = 132.sp, letterSpacing = (-4).sp, color = Color.White, shadow = Shadow(Night, blurRadius = 36f), textAlign = TextAlign.End)
