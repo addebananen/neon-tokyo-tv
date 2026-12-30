@@ -508,6 +508,11 @@ class NeonHomeActivity : ComponentActivity() {
             HomeGamesHook.classic = intent.hasExtra("classic")
             HomeGamesHook.allGames = intent.getStringExtra("allgames")
             HomeGamesHook.gameDrop = intent.hasExtra("gamedrop")
+            HomeGamesHook.channelAt = intent.getFloatExtra("channelat", -1f).takeIf { it > 0f }
+            HomeGamesHook.channelLift = intent.getFloatExtra("channellift", -1f).takeIf { it > 0f }
+            HomeGamesHook.channel = intent.getStringExtra("channel")
+            // (which theme is found for each of these games, said in the log)
+            intent.getStringExtra("themes")?.let { GameThemes.probe(this, it) }
             // (a USB stick stand-in for Add games: the emulator has no USB)
             com.lumera.app.os.GameUsb.demo = com.lumera.app.os.OsGames.demo
             HomeGamesHook.pcSetup = intent.hasExtra("pcsetup")

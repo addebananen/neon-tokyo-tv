@@ -141,6 +141,8 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         } else {
             removeAsked = null
             val app = context.applicationContext
+            // (gone from every list at the press; the list read after says so, or puts it back)
+            com.lumera.app.os.RetroLibrary.takenOff(game)
             Thread {
                 com.lumera.app.os.GameDrop.remove(app, game.path)
                 com.lumera.app.os.RetroLibrary.dropped(app)
@@ -187,6 +189,7 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
                 note = "Fetches the newest ${game.console.name} player from libretro, should the game stop starting. The one it has now is kept") {
                 if (getting == null) {
                     val app = context.applicationContext
+                    playerSaid = game.path to "Fetching\u2026"
                     Thread {
                         val ok = runCatching { com.lumera.app.os.RetroLibrary.playerAgain(app, game) }.getOrDefault(false)
                         playerSaid = game.path to (if (ok) "Fetched" else "Couldn't fetch it")
@@ -202,16 +205,25 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
             note = "Should the newest ${game.console.name} player be worse: the two change places, and OK here changes them back"
         ) {
             val app = context.applicationContext
+            // (said at the press, and taken back if it could not)
+            backSaid = game.path to "Changed"
+            changed()
             Thread {
                 val ok = runCatching { com.lumera.app.os.RetroLibrary.playerBefore(app, game) }.getOrDefault(false)
                 backSaid = game.path to (if (ok) "Changed" else "Couldn't change it")
                 android.os.Handler(android.os.Looper.getMainLooper()).post { changed() }
             }.start()
         },
-        OsSetRow("classic:cover", "Find its cover again", null, kind = RowKind.Act, glyph = Glyph.Picture,
+        OsSetRow("classic:cover", "Find its cover again", coverSaid?.takeIf { it.first == game.path }?.second, kind = RowKind.Act, glyph = Glyph.Picture,
             note = "Looks it up again in libretro's lists, by its name and its own bytes") {
-            Thread { com.lumera.app.os.RetroLibrary.findArtAgain(context.applicationContext, game) }.start()
+            val app = context.applicationContext
+            coverSaid = game.path to "Looking\u2026"
             changed()
+            Thread {
+                runCatching { com.lumera.app.os.RetroLibrary.findArtAgain(app, game) }
+                coverSaid = game.path to (if (com.lumera.app.os.RetroLibrary.art(app, game) != null) "Found" else "None found")
+                android.os.Handler(android.os.Looper.getMainLooper()).post { changed() }
+            }.start()
         },
         if (dolphin) null else askedRow(
             "classic:forget", game.path, "Delete its save slots", "Delete them? Press again", Glyph.Bin,
@@ -219,6 +231,8 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
             value = forgetSaid?.takeIf { it.first == game.path }?.second
         ) {
             val app = context.applicationContext
+            forgetSaid = game.path to "Deleting\u2026"
+            changed()
             Thread {
                 val ok = runCatching { com.lumera.app.os.RetroSaves.forget(app, game, com.lumera.app.os.RetroSaveFiles.ALL_SLOTS, stop = true) }.getOrDefault(false)
                 forgetSaid = game.path to (if (ok) "Deleted" else "Couldn't delete them")
@@ -262,6 +276,8 @@ private fun favouriteRow(context: Context, key: String, changed: () -> Unit): Os
 /** What going back to the player before, and deleting its saves, came to, by the game's path. */
 @Volatile private var backSaid: Pair<String, String>? = null
 @Volatile private var forgetSaid: Pair<String, String>? = null
+/** What looking for its cover again came to, by the game's path. */
+@Volatile private var coverSaid: Pair<String, String>? = null
 /** What fetching a game's player again came to, by the game's path. */
 @Volatile private var playerSaid: Pair<String, String>? = null
 private const val REMOVE_ASK_MS = 6_000L

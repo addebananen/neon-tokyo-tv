@@ -701,7 +701,9 @@ key DPAD_DOWN; sleep 2
 key DPAD_DOWN; sleep 4
 shot games-classic-console
 key DPAD_RIGHT; sleep 3
-key DPAD_CENTER; sleep 4
+# (OK opens the game's channel, OK there starts it: part g has the channel's own shots)
+ch_ok() { local c0 _; c0=$(adb logcat -d -s GameChannel:I | grep -c "showing "); key DPAD_CENTER; for _ in $(seq 1 60); do [ "$(adb logcat -d -s GameChannel:I | grep -c "showing ")" -gt "$c0" ] && break; sleep 0.5; done; sleep 2; key DPAD_CENTER; sleep 6; }
+ch_ok
 adb logcat -d -s ClassicGames:I RetroLibrary:I | tail -n 12 > "$OUT/classic-library.txt"
 grep -q "play .*demo" "$OUT/classic-library.txt" || echo "::warning::OK on a classic game never started it"
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tab games --es games demo > /dev/null 2>&1
@@ -756,7 +758,7 @@ if adb logcat -d -s GameOptions:I | grep -q "open classic"; then
 else
   echo "::warning::OK held in the game view never opened a game's options"
 fi
-key DPAD_CENTER; sleep 4
+ch_ok
 adb logcat -d -s AllGames:I PcLibrary:I SteamArt:I RetroLibrary:I RetroCovers:I | tail -n 90 > "$OUT/all-games.txt"
 grep -q "shelf Pc" "$OUT/all-games.txt" || echo "::warning::the game view's PC shelf was never shown"
 grep -q "shelf Classic" "$OUT/all-games.txt" || echo "::warning::the game view's Classic shelf was never shown"

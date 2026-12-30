@@ -332,13 +332,14 @@ internal fun CaptureViewer(
         // (OK twice: the second found the picture gone already and said it couldn't be deleted)
         if (deleting) return
         deleting = true
+        // (the question goes at the press, not once the file has gone)
+        asking = false
         scope.launch {
             val gone = try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
             } finally {
                 deleting = false
             }
-            asking = false
             if (gone) {
                 android.util.Log.i("HomeCaptures", "deleted ${at + 1} of ${captures.size}")
                 CaptureThumbs.small.remove(c.uri)

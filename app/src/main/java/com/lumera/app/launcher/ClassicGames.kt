@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -214,7 +216,8 @@ internal fun ClassicCard(
         onFocusRect = { onSpot(Spot(it, brand)) },
         focusRequester = focus,
         onHold = onHold
-    ) { _ ->
+    ) { focused ->
+        GameAhead(focused, game.name, game.console.short)
         Row(Modifier.fillMaxSize().padding(start = 9.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BoxFace(game, art, RoundedCornerShape(7.dp), modifier = Modifier.size(width = 50.dp, height = 64.dp))
             Spacer(Modifier.width(11.dp))
@@ -266,6 +269,9 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
     held?.let { g ->
         ClassicOptions(g, onPlay = { held = null; RetroLibrary.play(context, g); onDone() }, onDone = { held = null })
     }
+    // A box pressed: the game's channel, grown out of it
+    var channel by remember { mutableStateOf<ChannelAsk?>(null) }
+    channel?.let { c -> GameChannel(c, onStarted = { channel = null; onDone() }, onDone = { channel = null }) }
 
     Dialog(
         onDismissRequest = onDone,
@@ -336,10 +342,12 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(26.dp), modifier = Modifier.padding(start = 16.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(start = 16.dp)) {
                         // (in the list OK shows a console's games; in the boxes it plays: round 41)
-                        SheetHint("OK", if (inList) "Show" else "Play")
-                        if (!inList) SheetHint("Hold OK", "Options")
+                        // (two at most: a third had no room in this column and stood on end, a
+                        // letter a line; that OK plays a game needs no saying, that holding it
+                        // opens its options does)
+                        if (inList) SheetHint("OK", "Show") else SheetHint("Hold OK", "Options")
                         SheetHint("Back", "Close")
                     }
                 }
@@ -405,9 +413,8 @@ internal fun ClassicLibrary(onDone: () -> Unit) {
                                 if (!landed) { landed = true; Log.i("ClassicGames", "in focus ${g.name}") }
                             },
                             onHold = { held = g },
-                            onPlay = {
-                                RetroLibrary.play(context, g)
-                                onDone()
+                            onPlay = { at ->
+                                if (channel != null) channel?.again = true else channel = ChannelAsk(anyGameOf(g), shown.map(::anyGameOf), at, cover = true)
                             }
                         )
                     }
@@ -511,9 +518,11 @@ private fun BoxCard(
     waiting: Boolean,
     onFocus: () -> Unit,
     onHold: () -> Unit,
-    onPlay: () -> Unit
+    onPlay: (androidx.compose.ui.geometry.Rect?) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    val place = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    GameAhead(focused, game.name, game.console.short)
     val lit by animateFloatAsState(if (focused || waiting) 1f else 0f, tween(if (focused || waiting) 180 else 240), label = "BoxCardLit")
     val art = rememberArt(game)
     val shape = RoundedCornerShape(10.dp)
@@ -522,9 +531,10 @@ private fun BoxCard(
     var cellShape by remember { mutableStateOf(CoverShape) }
     Column(modifier.fillMaxWidth()) {
         Surface(
-            onClick = onPlay,
+            onClick = { onPlay(place[0]?.takeIf { it.isAttached }?.boundsInWindow()) },
             onLongClick = onHold,
             modifier = Modifier
+                .onPlaced { place[0] = it }
                 .fillMaxWidth()
                 .then(
                     if (!wide) Modifier.aspectRatio(CoverShape)

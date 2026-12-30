@@ -324,6 +324,15 @@ object RetroLibrary {
     /** How many games were sent to the box last time the library was read. */
     @Volatile private var sentSeen = -1
 
+    /** Whether [game] is still in the lists. */
+    fun has(game: Game): Boolean = now.games.any { it.path == game.path }
+
+    /** [game] out of the lists at once, as it is asked to go ([dropped] then reads what is really there). */
+    fun takenOff(game: Game) {
+        val l = now
+        now = Library(l.games.filter { it.path != game.path }, l.recent.filter { it.path != game.path }, l.consoles.filter { c -> l.games.any { it.path != game.path && it.console.short == c.short } })
+    }
+
     /**
      * A game has just arrived from a phone or a computer: the library is read again behind, and the
      * new game's art fetched, so it shows on the Games tab while the page is still open.
@@ -552,7 +561,7 @@ object RetroLibrary {
         if (!RootShell.possible) RootShell.askAgain()
         val own = ownEngine(game.console.short)
         if (own != null && has(app, own)) {
-            kotlin.concurrent.thread(name = "retro-play") { startOwn(app, game, own) }
+            starting { startOwn(app, game, own) }
             return
         }
         if (game.pkg.isEmpty()) {
@@ -562,7 +571,35 @@ object RetroLibrary {
             store(app, wanted)
             return
         }
-        kotlin.concurrent.thread(name = "retro-play") { start(app, game) }
+        starting { start(app, game) }
+    }
+
+    private val under = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** A game is on its way: its disc copied, its player fetched, Magisk asking (minutes at the worst). */
+    val underWay: Boolean get() = under.get()
+
+    /** How the last start went: false where no game was opened (a banner has said why). */
+    @Volatile var opened = true
+        private set
+
+    /**
+     * One start at a time: a second press while a disc is still copied began it all again, and
+     * restarted the game the first had just opened (function critic 15).
+     */
+    private fun starting(work: () -> Boolean) {
+        // (asked by a continue already under way: part of it)
+        if (Thread.currentThread().name == "retro-continue") { opened = runCatching(work).getOrDefault(false); return }
+        if (!under.compareAndSet(false, true)) { Log.i(TAG, "a game is on its way already"); return }
+        kotlin.concurrent.thread(name = "retro-play") {
+            try { opened = runCatching(work).onFailure { Log.w(TAG, "start: ${it.message}") }.getOrDefault(false) } finally { under.set(false) }
+        }
+    }
+
+    private fun continuing(work: () -> Unit) {
+        if (!under.compareAndSet(false, true)) { Log.i(TAG, "a game is on its way already"); return }
+        opened = true
+        kotlin.concurrent.thread(name = "retro-continue") { try { work() } finally { under.set(false) } }
     }
 
     /**
@@ -582,7 +619,7 @@ object RetroLibrary {
             // with, so Android put a new game list on top of the running game; the same intent
             // again, without clearing the task, brings that task forward as it is, and where
             // Dolphin isn't running it starts the game, so it needs no root to tell)
-            kotlin.concurrent.thread(name = "retro-continue") {
+            continuing {
                 val down = RootShell.possible && RootShell.run("pidof ${RootShell.quote(engine)} >/dev/null && echo up || echo down", 3_000)?.contains("down") == true
                 if (down) play(app, game)
                 else {
@@ -593,7 +630,7 @@ object RetroLibrary {
             }
             return
         }
-        kotlin.concurrent.thread(name = "retro-continue") {
+        continuing {
             val status = RetroCommand.status()
             // (RetroArch left in the background stops its loop and answers no command: still
             // running, it is brought back as it is, never started over; function critic 4)
@@ -1188,7 +1225,29 @@ object RetroLibrary {
         absent.drop(online.size).forEach { missing -= it.path }
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var named = false
+        // First every game kept under the very name it has, four at a time: most are, and one box
+        // is a moment's download. Only then the ones to be looked up in libretro's list of their
+        // console, megabytes long to read: Mario Kart 64's box waited minutes behind three
+        // consoles' lists for home-made games
+        val quick = java.util.Collections.synchronizedSet(HashSet<String>())
+        fun quickly(g: Game) {
+            // (a file named without its region: libretro's names always say it, and most games' are one of these)
+            val names = if ('(' in g.label) listOf(g.label) else listOf(g.label) + listOf("USA", "USA, Europe", "World", "Europe", "Japan, USA").map { "${g.label} ($it)" }
+            val (name, bytes) = names.firstNotNullOfOrNull { n -> runCatching { RetroCovers.byName(g.db, n) }.getOrNull()?.let { n to it } } ?: return
+            synchronized(quick) { missing -= g.path; later.remove(g.path); keep(g, bytes); quick += g.path }
+            main.post { artCame++ }
+            runCatching { RetroCovers.scene(g.db, name) }.getOrNull()?.let { keepScene(context, g, it); main.post { artCame++ } }
+        }
+        // (the first alone: it settles which of libretro's two places answers)
+        online.firstOrNull()?.let(::quickly)
+        if (online.size > 1) {
+            val hands = java.util.concurrent.Executors.newFixedThreadPool(4) { r -> Thread(r, "retro-covers").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 } }
+            online.drop(1).map { g -> hands.submit { quickly(g) } }.forEach { runCatching { it.get(60, java.util.concurrent.TimeUnit.SECONDS) } }
+            hands.shutdown()
+        }
+        Log.i(TAG, "boxes by their own names: ${quick.size} of ${online.size}")
         for (g in online) {
+            if (g.path in quick) continue
             // (a game sent to the box is called what its owner called it: its bytes say which it is)
             val crcs = if (g.path.startsWith(GameDrop.ROOT_PATH + "/")) GameDrop.crcsOf(context, g.path) else emptyList()
             val found = RetroCovers.find(context, g.db, listOf(g.label, g.name, g.path.substringAfterLast('/').substringBeforeLast('.')).distinct(), crcs)
