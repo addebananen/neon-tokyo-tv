@@ -176,6 +176,12 @@ say "== 3. forward again"
 home; sleep 6
 n1=$(count OsVersions "list: ")
 page "$NEW" "$n1"
+# (a version published on GitHub stands in the list too, and the page opens on the first one to go
+# back to: up to the newer one, as a person would, past the row of the version in use)
+for _ in 1 2 3; do
+  adb logcat -d -s OsSettings:I | grep "in focus version:" | tail -n 1 | grep -q "version:$NEW" && break
+  key DPAD_UP 2
+done
 shot 05-the-newer-one-in-the-list
 key DPAD_CENTER 4; key DPAD_CENTER 1
 until_code "$NEW" 180 || fail "the box never went forward to $NEW: $(sh_ tail -n 4 /data/adb/neon-os/log | tr '\n' ' ')"

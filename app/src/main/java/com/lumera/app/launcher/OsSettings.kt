@@ -247,6 +247,8 @@ private data class Shown(
 }
 
 private val Night = Color(0xFF050A1A)
+/** The night over the blurred Home: deep sea, so golden light under it turns to dusk and never to grey-brown (critic t10). */
+private val Sea = Color(0xFF040D2A)
 private val Faint = Color.White.copy(alpha = 0.72f)
 
 /** Where the room's TV is in the room's own picture, and the point a picture grows from to come out of it. */
@@ -1369,7 +1371,7 @@ private fun versionRows(context: Context): List<OsSetRow> {
             v.noRoot -> OsSetRow("version:${one.code}", title, "Needs root", kind = RowKind.Act, glyph = mark, version = one,
                 note = "Magisk hasn\u2019t let Neon Tokyo OS do this. OK asks it again; or allow it there, under Superuser") { v.look(context) }
             else -> OsSetRow(
-                "version:${one.code}", title, if (no != null) "Didn\u2019t go through" else said, glyph = mark, note = no ?: one.brought?.let { if (one.kept) it else "$it. $how" } ?: how, version = one,
+                "version:${one.code}", title, if (no != null) "Didn\u2019t go through" else said, glyph = mark, note = no ?: one.brought?.let { if (one.kept) it else "$how. $it" } ?: how, version = one,
                 choices = listOfNotNull(
                     // (what differs said first: round 61 read two alike lines)
                     SetChoice("now", if (one.settings && !newer) "Go back, keep my Home" else "Go ${if (newer) "" else "back "}to ${one.short}", "${if (newer) "To" else "Back to"} ${one.short}, and your profiles, history and settings come along. If it doesn\u2019t start, the box returns to this version by itself"),
@@ -1619,11 +1621,11 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.sheetNight(a: Floa
     val more = if (OsAccess.contrast) 0.2f else 0f
     drawRect(
         Brush.horizontalGradient(
-            0f to Night.copy(alpha = a * (0.3f + more)),
-            0.4f to Night.copy(alpha = a * (0.4f + more)),
-            0.58f to Night.copy(alpha = a * (0.6f + more)),
-            0.94f to Night.copy(alpha = a * (0.64f + more)),
-            1f to Night.copy(alpha = a * (0.5f + more))
+            0f to Sea.copy(alpha = a * (0.3f + more)),
+            0.4f to Sea.copy(alpha = a * (0.4f + more)),
+            0.58f to Sea.copy(alpha = a * (0.6f + more)),
+            0.94f to Sea.copy(alpha = a * (0.64f + more)),
+            1f to Sea.copy(alpha = a * (0.5f + more))
         )
     )
 }
@@ -1861,6 +1863,9 @@ private fun ShowcaseLine(line: String) {
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     lineBreak = androidx.compose.ui.text.style.LineBreak.Heading
                 ),
+                // (what a version brought can be long: never down onto the keys at the foot)
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.width(320.dp).heightIn(min = 64.dp)
             )
         }

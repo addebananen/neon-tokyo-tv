@@ -226,7 +226,9 @@ internal object OsDayNight {
     )
     /** The clock at which the evening begins with [key] today ("15:55"). */
     fun clockOf(key: String): String = runCatching {
-        val h = eveningAt(DeepBlueTide.turn().set, key)
+        // (the real sun's: a sea held in one light knows no sunset, and said 00:21)
+        val cal = java.util.Calendar.getInstance()
+        val h = eveningAt(DeepBlueTide.sunTimes(cal.get(java.util.Calendar.DAY_OF_YEAR), cal.timeZone.getOffset(cal.timeInMillis) / 3_600_000.0).second, key)
         val m = Math.round(h * 60).toInt()
         "%02d:%02d".format(java.util.Locale.ROOT, m / 60 % 24, m % 60)
     }.getOrDefault("")
@@ -1142,27 +1144,6 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                     true
                 }
         ) {
-            // YouTube's and the film app's looks in full behind the picker, once the focus rests on one:
-            // Home itself is the preview for the rest, but never wears these (critic t10 judged them
-            // from the small cards alone)
-            val full = focused.takeIf { it.yt != null || it.film != null }
-            var rested by remember { mutableStateOf<ThemePick?>(null) }
-            LaunchedEffect(full) { if (full != null) kotlinx.coroutines.delay(if (rested == null) 420 else 260); rested = full }
-            androidx.compose.animation.Crossfade(rested, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 160 else 380), label = "PickerFull") { pick ->
-                if (pick != null) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val k = maxWidth / 164.dp
-                    Box(
-                        Modifier
-                            .wrapContentSize(Alignment.TopStart, unbounded = true)
-                            .requiredSize(164.dp, 92.25.dp)
-                            .graphicsLayer {
-                                alpha = rise.value
-                                scaleX = k; scaleY = k
-                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                            }
-                    ) { CardPicture(pick, inUse, 0f) }
-                } else Box(Modifier.fillMaxSize())
-            }
             Box(Modifier.fillMaxSize()
                 .drawBehind {
                     // A pool of night at the left behind the tabs and the name of the card in focus,
@@ -1192,6 +1173,36 @@ internal fun OsThemeSheet(profiles: HomeProfiles, profile: HomeProfile, onDismis
                         )
                     )
                 })
+            // What Home behind can't wear while it is tried (a clock for the quiet Home, YouTube's and the
+            // film app's looks), larger in a frame of its own at the right once the focus rests on one:
+            // critic t10 judged them from the small cards alone
+            val large = focused.takeIf { it.clock != null || it.yt != null || it.film != null }
+            var rested by remember { mutableStateOf<ThemePick?>(null) }
+            LaunchedEffect(large) { if (large != null) kotlinx.coroutines.delay(if (rested == null) 260 else 140); rested = large }
+            androidx.compose.animation.Crossfade(
+                rested, animationSpec = tween(if (com.lumera.app.os.OsAccess.still) 160 else 260), label = "PickerLarge",
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 210.dp).size(width = 267.dp, height = 150.dp)
+            ) { pick ->
+                if (pick != null) Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = rise.value
+                            shadowElevation = 20.dp.toPx()
+                            shape = RoundedCornerShape(16.dp)
+                            clip = true
+                        }
+                        .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+                ) {
+                    val k = 267f / 164f
+                    Box(
+                        Modifier
+                            .wrapContentSize(Alignment.TopStart, unbounded = true)
+                            .requiredSize(164.dp, 92.2.dp)
+                            .graphicsLayer { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
+                    ) { CardPicture(pick, inUse, 0f) }
+                }
+            }
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
