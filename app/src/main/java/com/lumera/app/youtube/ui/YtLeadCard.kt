@@ -70,7 +70,7 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
     var playLit by remember(v.id) { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     // (what Home leads with is what is most likely played: its streams are asked for as it shows)
-    androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(1_200); com.lumera.app.youtube.YtPlayback.warm(v) }
+    androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(YT_REST); com.lumera.app.youtube.YtPlayback.warm(v) }
     // (three buttons reach past the words: the picture comes clear of them further on; critics, round 47, m-139)
     val far = if (goOn != null && onSomething != null) 0.17f else 0f
     LeadFrame(lead, v.title.let { playerTitle(it) }, picture = {
@@ -265,7 +265,7 @@ internal fun YtTopResult(v: com.lumera.app.youtube.YtVideo, first: FocusRequeste
     val song = v.playable
     val artist = v.kind == com.lumera.app.youtube.YtVideo.Kind.Channel
     // (a song's streams are asked for as it stands there: OK is heard at once)
-    if (song) androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(1_200); com.lumera.app.youtube.YtPlayback.warm(v) }
+    if (song) androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(YT_REST); com.lumera.app.youtube.YtPlayback.warm(v) }
     // (and an album's or an artist's songs read ahead: Play stood mute until the network had answered;
     // critic of an evening with music, round 4)
     else androidx.compose.runtime.LaunchedEffect(v.id) { kotlinx.coroutines.delay(500); com.lumera.app.youtube.YtPagesKept.warm(v) }

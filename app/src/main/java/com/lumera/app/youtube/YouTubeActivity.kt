@@ -1608,7 +1608,7 @@ class YouTubeActivity : ComponentActivity() {
             }
             YtVideo.Kind.Playlist -> {
                 val list = if (NeonOs.active) com.lumera.app.youtube.YtLists.idOf(video) else null
-                model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST"), keep = (list ?: video.playlistId ?: video.id).takeIf { NeonOs.active && it.isNotBlank() }) { YtEngine.open(video)?.let { if (list != null) it.copy(list = list) else it } })
+                model.push(YtScreen.Grid(video.title, osEn("SPELLISTA", "PLAYLIST"), keep = (list ?: video.playlistId ?: video.id).takeIf { NeonOs.active && it.isNotBlank() }) { if (NeonOs.active) YtPagesKept.readList(video) else YtEngine.open(video) })
             }
             else -> {
                 if (!video.playable) {
@@ -1678,7 +1678,10 @@ class YouTubeActivity : ComponentActivity() {
     /** ... from its card's menu, its page never opened. */
     private fun playListCard(card: YtVideo, shuffle: Boolean) {
         pageAsk("list ${card.id} $shuffle") { was ->
-            val row = runCatching { YtEngine.open(card) }.getOrNull()
+            // (as it was read ahead while its card was rested on; else said at the press, not after it; critic round 72)
+            val ready = YtPagesKept.listKey(card)?.let { YtPagesKept.list(it) }?.takeIf { YtPagesKept.fresh(it, back = false, list = false) }?.page as? YtRow
+            if (ready == null) model.toast("Starting \u201C${card.title.take(40)}\u201D")
+            val row = ready ?: runCatching { YtPagesKept.readList(card) }.getOrNull()
             ensureActive()
             // (something else picked while the list was on its way: that is what plays. The next in
             // the queue coming on by itself is no pick)

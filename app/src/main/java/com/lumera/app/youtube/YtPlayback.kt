@@ -791,9 +791,13 @@ object YtPlayback {
             shuffled = shuffleNow,
             // (signed out, a song liked here shows so from its first frame, not once its details
             // come: function critic round 18 found Like liking it again when they never came)
-            liked = os && YtEngine.account.value == null && (if (music) MusicListens.isLiked(asSong.id) else YtLocalLists.has(YtLocalLists.LIKED, video.id)),
-            disliked = os && YtEngine.account.value == null && (if (music) asSong.id in MusicListens.disliked() else YtLocalLists.has(YtLocalLists.DISLIKED, video.id))
+            // (signed in, what this TV knows already, so a thumb that is up never comes on late: critic round 72)
+            liked = os && (if (YtEngine.account.value != null) YtLists.has(YtLists.LIKES, asSong.id) else if (music) MusicListens.isLiked(asSong.id) else YtLocalLists.has(YtLocalLists.LIKED, video.id)),
+            disliked = os && YtEngine.account.value == null && (if (music) asSong.id in MusicListens.disliked() else YtLocalLists.has(YtLocalLists.DISLIKED, video.id)),
+            subscribed = os && video.channelId?.let { c -> if (YtEngine.account.value != null) YtEngine.subscribedTo?.contains(c) == true else YtFollows.isFollowed(c) } == true,
+            inWatchLater = if (os && !music && YtEngine.account.value != null && YtLists.has(YtLists.LATER, video.id)) true else null
         )
+        pressedMarks.clear()
         // the speed picked stays for the videos that follow in this sitting, as on YouTube; songs play at 1
         speedPickedOn = null
         captionPickedOn = null
@@ -1612,10 +1616,16 @@ object YtPlayback {
         pressFade = 0f
         applyVolume()
         player.play()
+        pressed.value++
         glide(1f, 180)
     }
-    /** The sound is on its way down to a pause. */
-    private var falling = false
+    /** The sound is on its way down to a pause: every button says Play from the press on ([isPlaying]), not once it has fallen. */
+    val pausing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private var falling: Boolean
+        get() = pausing.value
+        set(on) { if (pausing.value != on) { pausing.value = on; pressed.value++ } }
+    /** Counts every press that plays or pauses, for what only looks now and then. */
+    val pressed = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     /** The sound whole again at once: another video begins, or the player goes. */
     private fun pressOver() {
@@ -2928,11 +2938,13 @@ object YtPlayback {
                 views = meta.viewCount.orEmpty(),
                 published = meta.publishedDate.orEmpty(),
                 description = meta.description.orEmpty(),
-                liked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_LIKE || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && songOf(s)?.id?.let { if (s.songMode) MusicListens.isLiked(it) else YtLocalLists.has(YtLocalLists.LIKED, it) } == true) ||
+                // (a thumb turned since stays as it was pressed: details asked for before it came after
+                // it and turned it back; critic round 72)
+                liked = if ("like" in pressedMarks) s.liked else meta.likeStatus == MediaItemMetadata.LIKE_STATUS_LIKE || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && songOf(s)?.id?.let { if (s.songMode) MusicListens.isLiked(it) else YtLocalLists.has(YtLocalLists.LIKED, it) } == true) ||
                     // (its record's like, while its video stands in for it)
                     (s.liked && s.songMode && recordOf[s.video?.id] != null),
                 // (a video disliked on this TV stays so once its details come: function critic round 20)
-                disliked = meta.likeStatus == MediaItemMetadata.LIKE_STATUS_DISLIKE || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null &&
+                disliked = if ("like" in pressedMarks) s.disliked else meta.likeStatus == MediaItemMetadata.LIKE_STATUS_DISLIKE || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null &&
                     songOf(s)?.id?.let { if (s.songMode) it in MusicListens.disliked() else YtLocalLists.has(YtLocalLists.DISLIKED, it) } == true) ||
                     (s.disliked && s.songMode && recordOf[s.video?.id] != null),
                 // (Neon Tokyo OS: YouTube's placeholders for a hidden count, "N/A" or "0", are no
@@ -2942,7 +2954,7 @@ object YtPlayback {
                 commentsKey = meta.commentsKey?.takeIf { it.isNotBlank() },
                 chatKey = meta.liveChatKey?.takeIf { it.isNotBlank() && com.lumera.app.os.NeonOs.active },
                 chatReplay = com.lumera.app.os.NeonOs.active && meta.isLiveChatReplay,
-                subscribed = meta.isSubscribed || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && YtFollows.isFollowed(meta.channelId ?: s.channelId)),
+                subscribed = if ("follow" in pressedMarks) s.subscribed else meta.isSubscribed || (com.lumera.app.os.NeonOs.active && YtEngine.account.value == null && YtFollows.isFollowed(meta.channelId ?: s.channelId)),
                 chapters = meta.chapters.orEmpty().map { YtChapter(it.title.orEmpty(), it.startTimeMs) },
                 upNext = upNext
             )
@@ -4570,6 +4582,19 @@ object YtPlayback {
     }
 
     /**
+     * Neon Tokyo OS: [seed], a song of the page, plays already; the page's own radio [id] comes behind
+     * it: Radio on an artist or an album was a dead button until YouTube Music had sent it (critic round 72).
+     */
+    fun radioBehind(seed: YtVideo, id: String, by: String) {
+        readOnJob?.cancel()
+        readOnJob = scope.launch {
+            val songs = withContext(Dispatchers.IO) { runCatching { YtMusicApi.watchList(id) }.getOrNull().orEmpty() }
+            Log.i("NeonYouTube", "page radio $id: ${songs.size} songs")
+            if (isActive) dealBehind(seed, songs, by)
+        }
+    }
+
+    /**
      * Neon Tokyo OS: [songs] dealt behind [seed], which plays already, in place of its own radio: a mix
      * by its name waited eight seconds for its list with nothing to see or hear (critic of an evening
      * with music, round 5).
@@ -5064,6 +5089,8 @@ object YtPlayback {
      */
     /** Neon Tokyo OS: videos turned down from the player ("Not interested"), for the rows to drop them (function critic round 18). */
     val notWanted = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
+    /** And those YouTube refused to turn down: back where they stood. */
+    val wantedAgain = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     fun notInterested() {
         val v = _state.value.video ?: return
@@ -5082,7 +5109,7 @@ object YtPlayback {
             if (v.raw?.feedbackToken != null) scope.launch {
                 val ok = YtEngine.notInterested(v)
                 Log.i("NeonYouTube", "not interested in ${v.id}: ${if (ok) "taken" else if (local) "kept on this TV" else "refused"}")
-                if (!ok && !local) say("YouTube didn\u2019t take it: it may be suggested again")
+                if (!ok && !local) { wantedAgain.tryEmit(v.id); say("YouTube didn\u2019t take it: it may be suggested again") }
             }
             return
         }
@@ -5181,7 +5208,7 @@ object YtPlayback {
         if (YtEngine.account.value == null) { _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = YtLocalLists.has(YtLocalLists.WATCH_LATER, video.id)) else it }; return }
         scope.launch {
             val wl = YtEngine.playlistsFor(video.id).firstOrNull { it.id == "WL" } ?: return@launch
-            _state.update { if (it.video?.id == video.id) it.copy(inWatchLater = wl.has) else it }
+            _state.update { if (it.video?.id == video.id && "later" !in pressedMarks) it.copy(inWatchLater = wl.has) else it }
         }
     }
 
@@ -5428,7 +5455,7 @@ object YtPlayback {
     }
 
     /** Whether something plays, or is about to (buffering on its way to play). */
-    fun isPlaying(): Boolean = exo?.let { it.isPlaying || (it.playWhenReady && (it.playbackState == Player.STATE_BUFFERING || opening())) } == true
+    fun isPlaying(): Boolean = !falling && exo?.let { it.isPlaying || (it.playWhenReady && (it.playbackState == Player.STATE_BUFFERING || opening())) } == true
 
     /**
      * Pauses or carries on what plays, from anywhere (the menu's music button, the mini player, the
@@ -5558,8 +5585,25 @@ object YtPlayback {
         _state.update { if (it.liked || it.disliked) it.copy(liked = false, disliked = false) else it }
     }
 
+    /** Neon Tokyo OS, signed in: the marks of what plays that were pressed since it began: its details, asked for before, leave them alone. */
+    private val pressedMarks: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private fun markPressed(c: YtChange) {
+        val s = _state.value
+        val was = (c as? YtChange.Undone)?.of ?: c
+        val mark = when (was) {
+            is YtChange.Liked -> "like".takeIf { songOf(s)?.id == was.video.id }
+            is YtChange.Listed -> "later".takeIf { was.list == "WL" && s.video?.id == was.videoId }
+            is YtChange.Subscribed -> "follow".takeIf { s.channelId == was.channelId }
+            else -> null
+        } ?: return
+        if (c is YtChange.Undone) pressedMarks.remove(mark) else pressedMarks.add(mark)
+    }
+
     /** Neon Tokyo OS, signed in: what was changed on the account from another screen ([YtEngine.changes]); the playing item's marks follow. */
-    internal fun accountChanged(c: YtChange) = _state.update { s ->
+    internal fun accountChanged(c: YtChange) { markPressed(c); followChange(c) }
+
+    private fun followChange(c: YtChange) = _state.update { s ->
         when (c) {
             is YtChange.Liked -> if (songOf(s)?.id == c.video.id && s.liked != c.on) s.copy(liked = c.on, disliked = if (c.on) false else s.disliked) else s
             is YtChange.Listed -> if (c.list == "WL" && s.video?.id == c.videoId && s.inWatchLater != c.on) s.copy(inWatchLater = c.on) else s

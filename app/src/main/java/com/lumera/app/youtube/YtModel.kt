@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -34,7 +36,9 @@ data class Feed(
     /** Neon Tokyo OS: said beside the tab's name when a fresh answer didn't come and the last one stays */
     val note: String? = null,
     /** Neon Tokyo OS: empty because no answer came, not because there is nothing. */
-    val unanswered: Boolean = false
+    val unanswered: Boolean = false,
+    /** Neon Tokyo OS: the last question's rows, standing dimmed until this one's come. */
+    val old: Boolean = false
 ) {
     /** Worth fetching again: never while a fetch is running (that would cancel it), soon after an empty answer. */
     val stale: Boolean get() {
@@ -888,6 +892,9 @@ class YtModel(private val scope: CoroutineScope) {
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             YtPlayback.notWanted.collect { dropCard(it) }
         }
+        if (com.lumera.app.os.NeonOs.active) scope.launch {
+            YtPlayback.wantedAgain.collect { undropCard(it) }
+        }
         // (and a channel turned down there, its cards gone from every row: function critic round 42)
         if (com.lumera.app.os.NeonOs.active) scope.launch {
             YtPlayback.channelDropped.collect { dropWhere { YtLocalLists.channelTurnedDown(it) } }
@@ -1628,15 +1635,20 @@ class YtModel(private val scope: CoroutineScope) {
         // YouTube Music's own answer first (the top result, songs, albums, artists), YouTube's after
         val forMusic = com.lumera.app.os.NeonOs.active && filter <= 0 && searchMusic.value
         // (a filter starts the answer afresh: the last one's cards would stand under the new chips)
-        if (filterChanged) searchResults.value = Feed()
-        if (com.lumera.app.os.NeonOs.active) { if (!forMusic && filter == 0) songsFor(q) else { songsJob?.cancel(); searchSongs.value = null } }
+        // (Neon Tokyo OS: there they stand back until the new ones come, not a page gone empty at the
+        // press; critic round 72)
+        if (filterChanged) searchResults.update { if (com.lumera.app.os.NeonOs.active && !searchMusic.value && it.rows.isNotEmpty()) it.copy(old = true) else Feed() }
+        if (com.lumera.app.os.NeonOs.active) { if (!forMusic && filter == 0) songsFor(q) else { songsJob?.cancel(); if (searchMusic.value) searchSongs.value = null } }
         load(searchResults, maxRows = 12) {
             if (!forMusic) YtEngine.search(q, filter)
             else if (filter < 0) kotlinx.coroutines.flow.flow {
                 val kind = YtMusicApi.searchKind(q, filter)
                 if (kind == null) musicNoAnswerAt = System.currentTimeMillis() else emit(kind)
             }
-            else kotlinx.coroutines.flow.flow {
+            else kotlinx.coroutines.flow.flow { kotlinx.coroutines.coroutineScope {
+                // (both are asked at once: YouTube's answer waited for the music's whole; critic round 72)
+                var lost: Throwable? = null
+                val theirs = YtEngine.search(q).catch { lost = it }.buffer(kotlinx.coroutines.channels.Channel.UNLIMITED).produceIn(this)
                 val asked = runCatching { YtMusicApi.searchOrNull(q) }.getOrNull()
                 if (asked == null) musicNoAnswerAt = System.currentTimeMillis()
                 // (YouTube's results still come, so the music's silence is said beside them, not
@@ -1645,8 +1657,9 @@ class YtModel(private val scope: CoroutineScope) {
                 val music = asked.orEmpty()
                     .filterNot { it.title.equals("Episodes", true) || it.title.equals("Podcasts", true) || it.title.equals("Profiles", true) }
                 if (music.isNotEmpty()) emit(music.take(6))
-                emitAll(YtEngine.search(q))
-            }
+                for (part in theirs) emit(part)
+                lost?.let { throw it }
+            } }
         }
     }
 
@@ -1862,7 +1875,7 @@ class YtModel(private val scope: CoroutineScope) {
             val musicUnanswered = com.lumera.app.os.NeonOs.active && target === searchResults && musicNoAnswerAt >= askedAt
             // (a search with the network gone said that YouTube had nothing)
             val cutOff = com.lumera.app.os.NeonOs.active && rows.isEmpty() && !unanswered && target === searchResults && (threw || !YtPlayback.onlineNow())
-            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, unanswered = rows.isEmpty() && (unanswered || musicUnanswered || cutOff), loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (musicUnanswered) osEn("YouTube Music svarade inte. Försök igen", "YouTube Music didn\u2019t answer. Try again") else if (unanswered || cutOff) osEn("YouTube svarade inte. Försök igen", "YouTube didn\u2019t answer. Try again") else if (target === searchResults) osEn("Inga träffar på YouTube", "No results on YouTube") else if (target === channelResults) osEn("Inget på kanalen matchar", "Nothing on this channel matches") else osEn("YouTube svarar inte just nu", "YouTube isn't answering right now")) else null) }
+            target.update { it.copy(rows = if (rows.isEmpty()) emptyList() else it.rows, old = false, unanswered = rows.isEmpty() && (unanswered || musicUnanswered || cutOff), loading = false, loadedAt = System.currentTimeMillis(), error = if (rows.isEmpty()) (if (musicUnanswered) osEn("YouTube Music svarade inte. Försök igen", "YouTube Music didn\u2019t answer. Try again") else if (unanswered || cutOff) osEn("YouTube svarade inte. Försök igen", "YouTube didn\u2019t answer. Try again") else if (target === searchResults) osEn("Inga träffar på YouTube", "No results on YouTube") else if (target === channelResults) osEn("Inget på kanalen matchar", "Nothing on this channel matches") else osEn("YouTube svarar inte just nu", "YouTube isn't answering right now")) else null) }
             Log.i("NeonYouTube", "feed rows=${target.value.rows.size}")
         }.also { job ->
             job.invokeOnCompletion { e -> if (e is StopFeed) { if (held) show(false) else target.update { it.copy(loading = false) }; Log.i("NeonYouTube", "feed rows=${target.value.rows.size}") } }

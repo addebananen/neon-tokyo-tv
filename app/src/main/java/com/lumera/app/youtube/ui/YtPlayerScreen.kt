@@ -351,7 +351,8 @@ fun YtPlayerScreen(
             // (Neon Tokyo OS: a video loading on its way to play counts as playing: Pause on the deck,
             // the ring round it; looks critic round 7 read Play over a loading video as paused)
             // (and one whose streams are still being fetched)
-            player.isPlaying || (os && player.playWhenReady && (player.playbackState == Player.STATE_BUFFERING || (player.playbackState == Player.STATE_IDLE && now.loading && now.problem == null))),
+            // (and none on its way down to a pause: the button turned once the sound had fallen; critic round 72)
+            if (os && YtPlayback.pausing.value) false else player.isPlaying || (os && player.playWhenReady && (player.playbackState == Player.STATE_BUFFERING || (player.playbackState == Player.STATE_IDLE && now.loading && now.problem == null))),
             player.playbackState == Player.STATE_BUFFERING,
             // (Neon Tokyo OS: how far behind a live video's edge it plays, 0 at the edge or not live)
             if (player.isCurrentMediaItemLive) player.currentLiveOffset.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.coerceAtLeast(0) ?: 0 else 0
@@ -389,6 +390,7 @@ fun YtPlayerScreen(
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
+    if (os) LaunchedEffect(player) { YtPlayback.pausing.collect { readClock() } }
     // Controls fade away a few quiet seconds after the last button while playing; paused, or with
     // a panel open, they stay until Back or a choice
     // (Neon Tokyo OS: buffering counts as playing, so a stream that rebuffers doesn't hold the

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -407,6 +408,9 @@ internal fun barsZoom(url: String?): Float {
         name == "hqdefault.webp" || name == "sddefault.webp") 4f / 3f else 1f
 }
 
+/** Neon Tokyo OS: how long the focus rests on a card before what it opens is read ahead. */
+internal const val YT_REST = 400L
+
 /**
  * A YouTube card: 16:9 picture (square for music, round for channels), title and channel under it.
  * Focus lifts it with a spring and lights a neon edge; the picture zooms in slowly behind the edge.
@@ -578,11 +582,11 @@ fun YtCard(
             // Neon Tokyo OS: a video's card rested on asks for its streams, so OK starts it at once
             // (a song's too: every one began with a silence; critic of an evening with music, 26 Dec)
             if (com.lumera.app.os.NeonOs.active && !channel && video.playable) LaunchedEffect(focused, video.id) {
-                if (focused) { delay(700); com.lumera.app.youtube.YtPlayback.warm(video) }
+                if (focused) { delay(YT_REST); com.lumera.app.youtube.YtPlayback.warm(video) }
             }
             // (and an album's, a playlist's or an artist's card for its page)
             if (com.lumera.app.os.NeonOs.active && !video.playable) LaunchedEffect(focused, video.id) {
-                if (focused) { delay(700); com.lumera.app.youtube.YtPagesKept.warm(video) }
+                if (focused) { delay(YT_REST); com.lumera.app.youtube.YtPagesKept.warm(video) }
             }
             // Neon Tokyo OS: a video's card rested on plays YouTube's own few seconds of it
             if (com.lumera.app.os.NeonOs.active && !square && !vertical && !channel && !squareArt && video.kind == YtVideo.Kind.Video) MovingStill(video, focused)
@@ -1140,7 +1144,11 @@ fun EmptyNote(text: String, modifier: Modifier = Modifier) {
  * first moment and the cards simply fill in, rather than a lone spinner and then a jump.
  */
 @Composable
-fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
+fun YtSkeletonRows(
+    square: Boolean = false, modifier: Modifier = Modifier,
+    /** Neon Tokyo OS: the page is one a wide card leads: its shape stands first, so nothing jumps when it comes */
+    lead: Boolean = false
+) {
     val glow by rememberInfiniteTransition(label = "skeleton").animateFloat(
         0.45f, 0.8f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow"
     )
@@ -1153,10 +1161,26 @@ fun YtSkeletonRows(square: Boolean = false, modifier: Modifier = Modifier) {
                 compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             }
     ) {
-        repeat(3) { r ->
+        // (as [YtLeadCard] stands: its plate, its two lines and its two buttons)
+        if (lead) Box(
+            Modifier.padding(start = LocalYtGutter.current, end = 55.dp, bottom = 8.dp).fillMaxWidth().height(212.dp)
+                .background(Color(0x1AFFFFFF), RoundedCornerShape(22.dp)), contentAlignment = Alignment.CenterStart
+        ) {
+            Column(Modifier.padding(start = 28.dp)) {
+                Box(Modifier.width(110.dp).height(10.dp).background(Color(0x1AFFFFFF), RoundedCornerShape(5.dp)))
+                Box(Modifier.padding(top = 14.dp).width(320.dp).height(22.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(11.dp)))
+                Box(Modifier.padding(top = 12.dp).width(200.dp).height(12.dp).background(Color(0x14FFFFFF), RoundedCornerShape(6.dp)))
+                Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.width(104.dp).height(43.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(21.5.dp)))
+                    Box(Modifier.width(132.dp).height(43.dp).background(Color(0x14FFFFFF), RoundedCornerShape(21.5.dp)))
+                }
+            }
+        }
+        repeat(if (lead) 2 else 3) { r ->
             Box(Modifier.padding(start = LocalYtGutter.current, top = 6.dp, bottom = 12.dp).width(if (r == 0) 180.dp else 130.dp).height(14.dp).background(Color(0x1FFFFFFF), RoundedCornerShape(7.dp)))
-            Row(Modifier.padding(start = LocalYtGutter.current, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(Yt.CardGap)) {
-                repeat(6) {
+            // (Neon Tokyo OS: on past the screen's edge as the cards go, the last not squeezed into what was left)
+            Row(Modifier.padding(start = LocalYtGutter.current, bottom = 22.dp).then(if (com.lumera.app.os.NeonOs.active) Modifier.wrapContentWidth(Alignment.Start, unbounded = true) else Modifier), horizontalArrangement = Arrangement.spacedBy(Yt.CardGap)) {
+                repeat(if (com.lumera.app.os.NeonOs.active && square) 7 else 6) {
                     Column(Modifier.width(if (square) Yt.SquareCard else Yt.CardWidth)) {
                         Box(
                             Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 16f / 9f)

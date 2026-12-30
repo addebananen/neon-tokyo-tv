@@ -654,7 +654,7 @@ object YtEngine {
 
     /** Saves a whole playlist to the account's library. */
     suspend fun savePlaylist(item: YtVideo): Boolean {
-        standIn?.let { s -> return s.save(item).told { YtChange.Lists } }
+        standIn?.let { s -> return s.save(item).also { if (it) (YtLists.idOf(item) ?: item.playlistId ?: item.id).removePrefix("VL").let { l -> savedLists = savedLists + l } }.told { YtChange.Lists } }
         item.raw?.let { raw -> return io { runCatching { items.savePlaylistObserve(raw).act().blockingSubscribe() }.isSuccess.also { if (it) YtLists.idOf(item)?.let { l -> savedLists = savedLists + l } }.told { YtChange.Lists } } }
         // Neon Tokyo OS: a YouTube Music card carries no engine item (function critic round 8: Save
         // always failed on them): its list's own id is saved, an album's being the list its Play
@@ -663,7 +663,7 @@ object YtEngine {
         var id = (item.playlistId ?: item.id).removePrefix("VL")
         if (id.startsWith("MPREb_")) id = YtMusicApi.page(id)?.shuffleId?.removePrefix("VL") ?: return false
         if (id.isBlank() || id.startsWith("UC")) return false
-        val ok = io { runCatching { items.savePlaylistObserve(id).act().blockingSubscribe() }.isSuccess.told { YtChange.Lists } }
+        val ok = io { runCatching { items.savePlaylistObserve(id).act().blockingSubscribe() }.isSuccess.also { if (it) savedLists = savedLists + id }.told { YtChange.Lists } }
         Log.i("NeonYouTube", "save to library: $id ${if (ok) "saved" else "refused"}")
         return ok
     }

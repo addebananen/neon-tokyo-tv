@@ -3600,8 +3600,8 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
       yshot yt-in-rename
       [ "$(yt_log | grep -c "focus: nothing had it" || true)" -gt "$n" ] && echo "::warning::The page under it took the focus from the playlist's new name"
       key 66; sleep 2.5
-      # (a real keyboard's Enter is Done; and Done itself, under the five rows of keys)
-      yt_log | grep -q "has another name" || { for i in 1 2 3 4 5; do quick DPAD_DOWN; done; key DPAD_CENTER; sleep 2; }
+      # (a real keyboard's Enter is Done; and Done itself, under the six rows of keys)
+      yt_log | grep -q "has another name" || { for i in 1 2 3 4 5 6; do quick DPAD_DOWN; done; key DPAD_CENTER; sleep 2; }
       yt_log | grep -q "has another name" || echo "::warning::A playlist could not be given another name from its card"
       yshot yt-in-renamed
       card_menu "Delete the playlist" 3 DPAD_RIGHT || echo "::warning::The playlist's card had not the focus after its new name"

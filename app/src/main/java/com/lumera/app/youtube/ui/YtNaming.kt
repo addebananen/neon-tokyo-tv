@@ -127,10 +127,10 @@ internal fun NameTyping(
             }
         }
         Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            (if (signs) SYMBOLS else LETTERS).chunked(8).forEachIndexed { r, row ->
+            (if (signs) SYMBOLS_OF_SIX else LETTERS_OF_SIX).chunked(6).forEachIndexed { r, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     row.forEachIndexed { c, k ->
-                        val i = r * 8 + c
+                        val i = r * 6 + c
                         val shown = if (caps && !signs) k.uppercase() else k
                         KbKey(shown, keys[i], { last = i }, edge = Modifier.focusProperties {
                             if (c == 0) left = FocusRequester.Cancel

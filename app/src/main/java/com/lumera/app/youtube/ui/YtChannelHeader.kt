@@ -68,7 +68,9 @@ internal fun ChannelHeader(
     /** Neon Tokyo OS: the sort picked for the videos (Popular, Oldest), so Play all and the count follow it */
     sortName: String? = null,
     /** Neon Tokyo OS: the sorted videos themselves, which Play all and Shuffle play (function critic round 9) */
-    sortedRow: YtRow? = null
+    sortedRow: YtRow? = null,
+    /** Neon Tokyo OS: its rows are on their way: the buttons stand already, and one pressed is carried out as they come */
+    waiting: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -131,6 +133,13 @@ internal fun ChannelHeader(
     val play = remember { FocusRequester() }
     val place = LocalYtPlace.current
     LaunchedEffect(videos.isNotEmpty()) { place.settle(play, 120) }
+    var wish by remember(screen.channelId) { mutableStateOf(0) }
+    LaunchedEffect(videos.isNotEmpty(), waiting, wish) {
+        if (wish == 0 || (videos.isEmpty() && waiting)) return@LaunchedEffect
+        val does = wish
+        wish = 0
+        if (videos.isNotEmpty()) onPlayAll(videos, does == 2) else YtPlayback.say("Nothing here to play one after another")
+    }
     val shown by animateFloatAsState(if (avatar != null) 1f else 0f, tween(400), label = "avatar")
     // (Neon Tokyo OS: the channel's banner over its head, as YouTube's own apps have it, faded in
     // from the right half so the name and buttons stay on the night: looks critic round 25)
@@ -225,11 +234,12 @@ internal fun ChannelHeader(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // (Neon Tokyo OS: Play all only once there is something to play: on a page that
                     // never came it took the focus and did nothing; function critic round 10)
-                    if (videos.isNotEmpty() || !com.lumera.app.os.NeonOs.active) Box(Modifier.focusRequester(play)) {
-                        TextChip(if (com.lumera.app.os.NeonOs.active) "Play all" else "\u25B6  Play all", lit = true, icon = if (com.lumera.app.os.NeonOs.active) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null) { if (videos.isNotEmpty()) onPlayAll(videos, false) }
+                    if (videos.isNotEmpty() || waiting || !com.lumera.app.os.NeonOs.active) Box(Modifier.focusRequester(play)) {
+                        TextChip(if (wish == 1) "Starting\u2026" else if (com.lumera.app.os.NeonOs.active) "Play all" else "\u25B6  Play all", lit = true, icon = if (com.lumera.app.os.NeonOs.active) androidx.compose.material.icons.Icons.Rounded.PlayArrow else null) { if (videos.isNotEmpty()) onPlayAll(videos, false) else if (waiting) wish = 1 }
                     }
-                    if (videos.size > 1) TextChip("Shuffle") { onPlayAll(videos, true) }
-                    val on = subscribed
+                    if (videos.size > 1 || (videos.isEmpty() && waiting)) TextChip(if (wish == 2) "Starting\u2026" else "Shuffle") { if (videos.isEmpty()) wish = 2 else onPlayAll(videos, true) }
+                    // (from the account's channels as last read, until this one's own word comes)
+                    val on = subscribed ?: if (com.lumera.app.os.NeonOs.active) YtEngine.subscribedTo?.contains(screen.channelId) == true else null
                     // Neon Tokyo OS: Subscribe stands here signed out too, and says what it needs
                     // (critic round 4 found no Subscribe on the channel's own page)
                     // (and opens the sign-in from here: critic round 4 found a toast alone a dead end)
@@ -255,13 +265,15 @@ internal fun ChannelHeader(
                             if (!(if (com.lumera.app.os.NeonOs.active) com.lumera.app.youtube.YtAtOnce.subscribe(screen.channelId, !on) else YtEngine.subscribe(screen.channelId, !on))) { subscribed = on; YtPlayback.say("YouTube didn\u2019t take it, try again") }
                         }
                     }
+                    // (before the bell, which comes and goes with following: Search moved under the focus)
+                    if (com.lumera.app.os.NeonOs.active && onSearch != null) TextChip("Search") { onSearch() }
                     // Neon Tokyo OS: told when a channel one follows goes live ([YtBells])
                     if (com.lumera.app.os.NeonOs.active && screen.channelId.startsWith("UC")) {
                         val bellTick by com.lumera.app.youtube.YtBells.changes.collectAsState()
                         val followTick by com.lumera.app.youtube.YtFollows.changes.collectAsState()
                         val guest by com.lumera.app.youtube.YtGuest.on.collectAsState()
                         val bell = remember(bellTick, screen.channelId) { com.lumera.app.youtube.YtBells.isSet(screen.channelId) }
-                        val mine = remember(followTick, subscribed, screen.channelId) { if (account != null) subscribed == true else com.lumera.app.youtube.YtFollows.isFollowed(screen.channelId) }
+                        val mine = remember(followTick, on, screen.channelId) { if (account != null) on == true else com.lumera.app.youtube.YtFollows.isFollowed(screen.channelId) }
                         if (!guest && (mine || bell)) TextChip(if (bell) "Told when live" else "Tell me when live", chosen = bell) {
                             YtPlayback.say(when (com.lumera.app.youtube.YtBells.toggle(screen.channelId, screen.title)) {
                                 true -> "You\u2019ll be told when ${screen.title.take(40)} goes live"
@@ -270,7 +282,6 @@ internal fun ChannelHeader(
                             })
                         }
                     }
-                    if (com.lumera.app.os.NeonOs.active && onSearch != null) TextChip("Search") { onSearch() }
                 }
             }
         }
