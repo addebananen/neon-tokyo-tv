@@ -1,0 +1,12 @@
+the walk took 229 s; of them (kind, seconds, times):
+  sleep       128 s     46 x
+  picture      44 s      9 x
+  dump         24 s     13 x
+  keys         16 s     16 x
+  shell         3 s     34 x
+  logcat        3 s     29 x
+  install       2 s      1 x
+  dumpsys       2 s     41 x
+  pull          1 s      9 x
+  push          0 s      1 x
+  am            0 s      2 x

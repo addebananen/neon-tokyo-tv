@@ -1,0 +1,4 @@
+12-30 15:30:08.520  3612  3612 W NeonYouTube: details of dQw4w9WgXcQ: none when asked again
+12-30 15:30:12.849  3612  3612 I NeonYouTube: test segment intro at 56 s
+12-30 15:30:13.101  3612  3612 I NeonYouTube: offering to skip intro
+12-30 15:30:34.003  3612  3612 I NeonYouTube: skipped intro when asked

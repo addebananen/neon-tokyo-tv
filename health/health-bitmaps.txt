@@ -1,0 +1,6 @@
+Bitmaps: 218, 123.8 MB as ARGB_8888; 5 of 4 MB or more
+  7.9 MB  1920x1080  <- A0.g.a  <- java.util.LinkedHashMap$LinkedHashMapEntry.value  <- com.lumera.app.launcher.PaintingCache$pictures$1.tail
+  7.9 MB  1920x1080  <- A0.g.a  <- java.util.LinkedHashMap$LinkedHashMapEntry.value  <- com.lumera.app.launcher.PaintingCache$pictures$1.head
+  7.9 MB  1920x1080  <- A0.g.a  <- static com.lumera.app.launcher.PaintingCache.home
+  7.9 MB  1920x1080  <- A0.g.a  <- java.util.LinkedHashMap$LinkedHashMapEntry.value  <- com.lumera.app.launcher.TideStills$pictures$1.tail
+  7.9 MB  1920x1080  <- A0.g.a  <- java.util.LinkedHashMap$LinkedHashMapEntry.value  <- com.lumera.app.launcher.TideStills$pictures$1.head

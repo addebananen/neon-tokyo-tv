@@ -1,0 +1,11 @@
+parts home: code=22336 stack=2044 graphics=0 java-heap=16832 native-heap=52476 system=10120 total-pss=109488 private-other=5680 total-swap=0 shared=138160
+parts films: code=24224 stack=4344 graphics=0 java-heap=9804 native-heap=118376 system=12545 total-pss=175525 private-other=6232 total-swap=0 shared=144392
+parts youtube: code=83944 stack=5888 graphics=0 java-heap=16908 native-heap=172816 system=21045 total-pss=502017 private-other=201416 total-swap=0 shared=164580
+parts base: code=85956 stack=5988 graphics=0 java-heap=22604 native-heap=155608 system=22143 total-pss=493499 private-other=201200 total-swap=0 shared=150280
+parts round1: code=86088 stack=4084 graphics=0 java-heap=32504 native-heap=152232 system=24948 total-pss=502236 private-other=202380 total-swap=0 shared=160748
+parts round2: code=86008 stack=4100 graphics=0 java-heap=30936 native-heap=146828 system=25849 total-pss=496373 private-other=202652 total-swap=0 shared=162476
+parts rebuilt: code=85664 stack=3192 graphics=0 java-heap=27448 native-heap=157836 system=25403 total-pss=502563 private-other=203020 total-swap=0 shared=163240
+parts round3: code=85672 stack=3960 graphics=0 java-heap=27512 native-heap=161448 system=25976 total-pss=507456 private-other=202888 total-swap=0 shared=164460
+parts round4: code=85648 stack=3720 graphics=0 java-heap=32868 native-heap=165496 system=26667 total-pss=517447 private-other=203048 total-swap=0 shared=165852
+parts round5: code=85764 stack=3980 graphics=0 java-heap=30320 native-heap=161488 system=27318 total-pss=511946 private-other=203076 total-swap=0 shared=167192
+parts round6: code=86300 stack=4096 graphics=0 java-heap=36656 native-heap=145852 system=27421 total-pss=503445 private-other=203120 total-swap=0 shared=167424

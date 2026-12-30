@@ -1,0 +1,2 @@
+12-30 15:26:32.896  3580  3580 I OsSearch: channels: News 24
+12-30 15:26:32.896  3580  3580 I OsSearch: programmes: News at Eight 15:15 on News 24, Sport News 17:45 on Nordic Sport, Night News 19:15 on News 24

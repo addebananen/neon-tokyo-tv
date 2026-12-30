@@ -1,0 +1,19 @@
+12-30 15:25:42.862  3748  3748 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-30 15:25:42.865  3748  3748 I NeonHome: os intro: neon GOOD AFTERNOON
+12-30 15:25:54.866  3748  3748 I NeonStart: done held at 0.50 s
+12-30 15:25:54.866  3748  3748 I NeonHome: os intro done
+12-30 15:25:57.377  3748  3748 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-30 15:25:57.382  3748  3748 I NeonHome: os intro: neon GOOD AFTERNOON
+12-30 15:25:57.386  3748  3748 I NeonStart: tag line ネオン東京 | · | GOOD AFTERNOON ink -109..110, -3..3, -284..282 total 852
+12-30 15:26:09.383  3748  3748 I NeonStart: done held at 1.50 s
+12-30 15:26:09.383  3748  3748 I NeonHome: os intro done
+12-30 15:26:12.105  3748  3748 I NeonStart: title line 'NEON TOKYO' size 169 total 1376 start 272 ink 280..1644 shift -1.8
+12-30 15:26:12.107  3748  3748 I NeonHome: os intro: neon GOOD AFTERNOON
+12-30 15:26:39.214  3748  3748 I NeonStart: done scene 0.78 s in 25.75 s real, 24 frames
+12-30 15:26:39.217  3748  3748 I NeonHome: os intro done
+12-30 15:26:50.649  3748  3748 I NeonHome: os intro: tide GOOD AFTERNOON
+12-30 15:26:58.650  3748  3748 I NeonHome: os intro done
+12-30 15:27:01.194  3748  3748 I NeonHome: os intro: tide GOOD AFTERNOON
+12-30 15:27:09.196  3748  3748 I NeonHome: os intro done
+12-30 15:27:12.133  3748  3748 I NeonHome: os intro: tide GOOD AFTERNOON
+12-30 15:27:20.134  3748  3748 I NeonHome: os intro done

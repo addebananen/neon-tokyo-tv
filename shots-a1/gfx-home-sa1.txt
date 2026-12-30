@@ -1,0 +1,60 @@
+Applications Graphics Acceleration Info:
+Uptime: 225304 Realtime: 225304
+
+** Graphics info for pid 3829 [com.neontokyo.tv] **
+
+Stats since: 73380980394ns
+Total frames rendered: 104
+Janky frames: 101 (97.12%)
+Janky frames (legacy): 99 (95.19%)
+50th percentile: 1650ms
+90th percentile: 3600ms
+95th percentile: 4050ms
+99th percentile: 4950ms
+Number Missed Vsync: 58
+Number High input latency: 0
+Number Slow UI thread: 65
+Number Slow bitmap uploads: 14
+Number Slow issue draw commands: 101
+Number Frame deadline missed: 101
+Number Frame deadline missed (legacy): 99
+HISTOGRAM: 5ms=0 6ms=0 7ms=0 8ms=0 9ms=0 10ms=0 11ms=0 12ms=0 13ms=0 14ms=0 15ms=0 16ms=0 17ms=0 18ms=0 19ms=0 20ms=1 21ms=0 22ms=0 23ms=0 24ms=0 25ms=0 26ms=0 27ms=0 28ms=0 29ms=0 30ms=0 31ms=0 32ms=0 34ms=0 36ms=0 38ms=0 40ms=0 42ms=0 44ms=0 46ms=0 48ms=0 53ms=0 57ms=0 61ms=0 65ms=0 69ms=0 73ms=0 77ms=0 81ms=0 85ms=0 89ms=0 93ms=0 97ms=0 101ms=0 105ms=0 109ms=0 113ms=0 117ms=0 121ms=0 125ms=0 129ms=0 133ms=0 150ms=1 200ms=0 250ms=0 300ms=1 350ms=0 400ms=1 450ms=1 500ms=0 550ms=1 600ms=0 650ms=3 700ms=3 750ms=1 800ms=1 850ms=3 900ms=1 950ms=0 1000ms=0 1050ms=1 1100ms=1 1150ms=1 1200ms=2 1250ms=3 1300ms=2 1350ms=5 1400ms=6 1450ms=3 1500ms=2 1550ms=4 1600ms=3 1650ms=6 1700ms=5 1750ms=0 1800ms=1 1850ms=1 1900ms=1 1950ms=0 2000ms=1 2050ms=1 2100ms=0 2150ms=1 2200ms=1 2250ms=0 2300ms=1 2350ms=0 2400ms=2 2450ms=1 2500ms=2 2550ms=3 2600ms=1 2650ms=2 2700ms=1 2750ms=0 2800ms=1 2850ms=2 2900ms=0 2950ms=1 3000ms=0 3050ms=1 3100ms=0 3150ms=2 3200ms=0 3250ms=1 3300ms=0 3350ms=1 3400ms=0 3450ms=1 3500ms=1 3550ms=0 3600ms=1 3650ms=1 3700ms=0 3750ms=0 3800ms=2 3850ms=1 3900ms=0 3950ms=0 4000ms=0 4050ms=1 4100ms=0 4150ms=0 4200ms=0 4250ms=0 4300ms=0 4350ms=1 4400ms=0 4450ms=0 4500ms=0 4550ms=0 4600ms=0 4650ms=0 4700ms=0 4750ms=0 4800ms=0 4850ms=0 4900ms=0 4950ms=4
+50th gpu percentile: 4950ms
+90th gpu percentile: 4950ms
+95th gpu percentile: 4950ms
+99th gpu percentile: 4950ms
+GPU HISTOGRAM: 1ms=0 2ms=0 3ms=0 4ms=0 5ms=0 6ms=1 7ms=0 8ms=0 9ms=0 10ms=0 11ms=0 12ms=0 13ms=0 14ms=0 15ms=0 16ms=0 17ms=0 18ms=0 19ms=0 20ms=0 21ms=0 22ms=0 23ms=0 24ms=0 25ms=0 4950ms=100
+Pipeline=Skia (OpenGL)
+CPU Caches:
+  Glyph Cache: 1.76 MB (1 entry)
+  Glyph Count: 75 
+Total CPU memory usage:
+  1848140 bytes, 1.76 MB (0.00 bytes is purgeable)
+GPU Caches:
+  Other:
+    Other: 38.86 KB (1 entry)
+    Buffer Object: 2.05 KB (2 entries)
+  SW Path Mask:
+    Texture: 154.32 KB (18 entries)
+  Image:
+    Texture: 8.11 MB (7 entries)
+  Scratch:
+    RenderTarget: 32.30 MB (20 entries)
+    Texture: 8.05 MB (26 entries)
+    Buffer Object: 238.00 KB (7 entries)
+Total GPU memory usage:
+  51265396 bytes, 48.89 MB (42.90 MB is purgeable)
+
+Profile data in ms:
+
+	com.neontokyo.tv/com.lumera.app.launcher.NeonHomeActivity/android.view.ViewRootImpl@4715fe7 (visibility=0)
+View hierarchy:
+
+  com.neontokyo.tv/com.lumera.app.launcher.NeonHomeActivity/android.view.ViewRootImpl@4715fe7
+  10 views, 16.05 kB of render nodes
+
+
+Total ViewRootImpl   : 1
+Total attached Views : 10
+Total RenderNode     : 16.05 kB (used) / 48.03 kB (capacity)
+

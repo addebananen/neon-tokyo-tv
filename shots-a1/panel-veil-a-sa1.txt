@@ -1,0 +1,14 @@
+12-30 14:34:20.141  3829  3829 I NeonHome: sheet over Home: false
+12-30 14:34:20.142  3829  3829 I NeonHome: unveiled
+12-30 14:35:41.915  3829  3829 I HomeVeil: sheets open: 1
+12-30 14:35:45.748  3829  3829 I NeonHome: sheet over Home: true
+12-30 14:35:54.584  3829  3829 I NeonHome: veiled
+12-30 14:35:58.961  3829  3829 I HomeVeil: still 960x540 in 1783 ms (main held 12 ms)
+12-30 14:35:54.584  3829  3829 I NeonHome: veiled
+12-30 14:35:58.961  3829  3829 I HomeVeil: still 960x540 in 1783 ms (main held 12 ms)
+12-30 14:36:06.429  3829  3829 I NeonHome: sheet over Home: false
+12-30 14:36:06.920  3829  3829 I NeonHome: unveiled
+12-30 14:36:22.122  3829  3829 I HomeVeil: sheets open: 1
+12-30 14:36:26.188  3829  3829 I NeonHome: sheet over Home: true
+12-30 14:36:28.624  3829  3829 I NeonHome: veiled
+12-30 14:36:30.952  3829  3829 I HomeVeil: still 960x540 in 1570 ms (main held 1165 ms)

@@ -1,0 +1,4 @@
+12-30 15:26:50.182  3612  3612 I YtPlayer: scrub: picture at 54 s of 222 s, sheet ready
+12-30 15:26:52.383  3612  3612 I YtPlayer: scrub: picture at 64 s of 222 s, sheet ready
+12-30 15:27:00.611  3612  3612 I YtPlayer: scrub: picture gone after the last press
+12-30 15:26:12.372  3612  3612 W NeonYouTube: focus: nothing had it on the Home tab, its first card now does

@@ -1,0 +1,37 @@
+--------- beginning of main
+--------- beginning of system
+12-30 14:31:19.902  9939  9939 I PlaneSurface: let go
+12-30 14:31:20.231  9939  9939 I PlaneSurface: let go
+12-30 14:31:21.036  9939  9939 I NeonOverlay: Connected, chords on, keys on their own thread
+12-30 14:31:22.039  9939  9939 I NeonOverlay: in front as the service came up: com.android.tv.settings
+12-30 14:31:23.563  9939  9939 I SwitcherShots: In front: com.google.android.youtube.tv
+12-30 14:31:38.274  9939  9939 I SwitcherShots: Home over com.google.android.youtube.tv: its picture now
+12-30 14:31:38.315  9939  9939 I AppLeave: Home down, a first
+12-30 14:31:38.366  9939  9939 I AppLeave: Home zooms out of com.google.android.youtube.tv (waited 0 ms)
+12-30 14:31:38.367  9939  9939 I AppLeave: no system transition
+12-30 14:31:39.171  9939  9939 I SwitcherShots: In front: com.neontokyo.tv (no card)
+12-30 14:31:40.759  9939  9939 I PlaneSurface: showing 2131755026
+12-30 14:32:12.062  9939  9939 I SwitcherShots: In front: com.google.android.youtube.tv
+12-30 14:32:12.558  9939  9939 I PlaneSurface: let go
+12-30 14:32:12.784  9939  9939 I PlaneSurface: let go
+12-30 14:32:22.193  9939  9939 I SwitcherShots: Home over com.google.android.youtube.tv: its picture now
+12-30 14:32:22.233  9939  9939 I AppLeave: Home down, a first (43918 ms after the last)
+12-30 14:32:22.310  9939  9939 I AppLeave: Home press one (as pressed)
+12-30 14:32:22.310  9939  9939 I AppLeave: Home zooms out of com.google.android.youtube.tv (waited 0 ms)
+12-30 14:32:22.310  9939  9939 I AppLeave: no system transition
+12-30 14:32:22.809  9939  9939 I AppLeave: Home down, the second (260 ms after the last)
+12-30 14:32:22.826  9939  9939 I SwitcherShots: In front: com.neontokyo.tv (no card)
+12-30 14:32:23.220  9939  9939 I AppLeave: Home press two (as pressed)
+12-30 14:32:23.221  9939  9939 I AppLeave: no system transition
+12-30 14:32:25.999  9939  9939 I PlaneSurface: showing 2131755026
+12-30 14:32:45.796  9939  9939 I PlaneSurface: showing 2131755026
+12-30 14:33:02.230  9939  9939 I SwitcherShots: In front: com.neontokyo.tv
+12-30 14:33:02.275  9939  9939 I PlaneSurface: let go
+12-30 14:33:03.683  9939  9939 I PlaneSurface: let go
+12-30 14:33:12.423  9939  9939 I SwitcherShots: Home over com.neontokyo.tv: its picture now
+12-30 14:33:12.466  9939  9939 I AppLeave: Home down, a first
+12-30 14:33:12.473  9939  9939 I AppLeave: Home press one (as pressed)
+12-30 14:33:12.473  9939  9939 I AppLeave: Home zooms out of com.neontokyo.tv (waited 0 ms)
+12-30 14:33:12.473  9939  9939 I AppLeave: no system transition
+12-30 14:33:12.875  9939  9939 I SwitcherShots: In front: com.neontokyo.tv (no card)
+12-30 14:33:14.180  9939  9939 I PlaneSurface: showing 2131755026

@@ -1,0 +1,3 @@
+OK down: 0 presses, nothing changed after 1 more (last on the Control Center)
+arrow: 9 presses, half within 763 ms, 95 of 100 within 1167, slowest 1167 on the Control Center (its own work: half 0, 95 of 100 within 1), its frame begun: half 14, 95 of 100 within 56
+0 buttons gave under a press

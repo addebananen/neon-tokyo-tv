@@ -1,0 +1,2 @@
+12-30 15:32:40.921  3612  3612 I YtPlayer: browse: more videos while it plays
+12-30 15:33:02.931  3612  3612 I YtPlayer: browse: back to the video

@@ -1,0 +1,6 @@
+--------- beginning of main
+--------- beginning of system
+12-30 15:24:14.415  3465  3465 W NeonHealth: the fault watch begins
+12-30 15:26:11.092  3580  3580 I NeonFocus: a sheet's keys are guarded
+12-30 15:26:53.239  3580  3580 W NeonHealth: Back answered in 973 ms (6 ms its own work) on MainActivity
+12-30 15:26:58.928  5933  5933 W NeonHealth: the fault watch ends

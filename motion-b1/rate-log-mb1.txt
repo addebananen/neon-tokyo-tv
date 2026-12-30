@@ -1,0 +1,3 @@
+12-30 15:29:01.343  3692  3692 I NeonRatings: rate button in focus (0)
+12-30 15:29:03.537  3692  3692 I NeonRatings: rate menu opened (0)
+12-30 15:29:07.244  3692  3692 I NeonRatings: rate button in focus (0)

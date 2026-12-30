@@ -1,0 +1,56 @@
+--------- beginning of main
+--------- beginning of system
+12-30 14:25:56.737  3464  3464 W NeonHealth: the fault watch begins
+12-30 14:26:07.448  3507  3575 W NeonHealth: STALL 7132 ms (seen 1 x) (on a core 0 % of it, in the queue for one 0 %) main thread at:
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.graphics.Paint.nGetRunAdvance(Native Method)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.graphics.Paint.getRunAdvance(Paint.java:2923)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.graphics.Paint.getRunAdvance(Paint.java:2955)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.text.TextLine.getRunAdvance(TextLine.java:827)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.text.TextLine.handleText(TextLine.java:878)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.text.TextLine.handleRun(TextLine.java:1118)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.text.TextLine.measureRun(TextLine.java:510)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.text.TextLine.measure(TextLine.java:378)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.text.TextLine.metrics(TextLine.java:306)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.text.BoringLayout.isBoring(BoringLayout.java:366)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at android.text.BoringLayout.isBoring(BoringLayout.java:298)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at f1.g.a(Unknown Source:37)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at f1.g.c(Unknown Source:11)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at m1.d.c(Unknown Source:2)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at U.e.b(Unknown Source:214)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at U.m.b(Unknown Source:32)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at T0.A.J(Unknown Source:10)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at T0.Y.invoke(Unknown Source:128)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at r0.v.c(Unknown Source:246)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at T0.Z.U0(Unknown Source:146)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at T0.Z.J(Unknown Source:98)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at B.x.measure-3p2s80s(Unknown Source:83)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at B.A.invoke(Unknown Source:861)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at R0.J.measure-3p2s80s(Unknown Source:71)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at T0.t.J(Unknown Source:37)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at B.N.b(Unknown Source:104)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at T0.A.J(Unknown Source:10)
+12-30 14:26:07.448  3507  3575 W NeonHealth:     at T0.Y.invoke(Unknown Source:128)
+12-30 14:26:24.460  3507  3507 W NeonHealth: arrow answered in 1366 ms (5 ms its own work) on NeonHomeActivity
+12-30 14:26:29.851  3507  3507 W NeonHealth: arrow answered in 1154 ms (2 ms its own work) on NeonHomeActivity
+--------- beginning of crash
+12-30 14:27:33.039  3507  3507 W NeonHealth: arrow answered in 1450 ms (1 ms its own work) on NeonHomeActivity
+12-30 14:28:26.569  7157  7157 W NeonHealth: arrow answered in 1007 ms (4 ms its own work) on NeonHomeActivity
+12-30 14:28:54.903  9939  9939 W NeonHealth: arrow answered in 912 ms (5 ms its own work) on NeonHomeActivity
+12-30 14:28:58.814  9939  9939 W NeonHealth: arrow answered in 1280 ms (4 ms its own work) on NeonHomeActivity
+12-30 14:29:01.758  9939  9939 W NeonHealth: arrow answered in 666 ms (1 ms its own work) on NeonHomeActivity
+12-30 14:29:37.293  9939  9939 W NeonHealth: Back answered in 949 ms (52 ms its own work) on YouTubeActivity
+12-30 14:30:42.855  9939  9939 W NeonHealth: arrow answered in 811 ms (0 ms its own work) on NeonHomeActivity
+12-30 14:30:45.769  9939  9939 W NeonHealth: arrow answered in 1269 ms (3 ms its own work) on NeonHomeActivity
+12-30 14:30:47.832  9939  9939 W NeonHealth: arrow answered in 506 ms (1 ms its own work) on NeonHomeActivity
+12-30 14:31:02.164  9939  9939 W NeonHealth: arrow answered in 453 ms (0 ms its own work) on NeonHomeActivity
+12-30 14:31:03.962  9939  9939 W NeonHealth: arrow answered in 1618 ms (0 ms its own work) on NeonHomeActivity
+12-30 14:31:05.072  9939  9939 W NeonHealth: arrow answered in 2627 ms (0 ms its own work) on NeonHomeActivity
+12-30 14:31:05.788  9939  9939 W NeonHealth: arrow answered in 3188 ms (0 ms its own work) on NeonHomeActivity
+12-30 14:31:06.853  9939  9939 W NeonHealth: arrow answered in 4042 ms (0 ms its own work) on NeonHomeActivity
+12-30 14:31:07.569  9939  9939 W NeonHealth: arrow answered in 4601 ms (0 ms its own work) on NeonHomeActivity
+12-30 14:31:18.795  9939  9939 W NeonHealth: Back answered in 982 ms (385 ms its own work) on NeonHomeActivity
+12-30 14:32:49.417  9939  9939 W NeonHealth: arrow answered in 862 ms (1 ms its own work) on NeonHomeActivity
+12-30 14:32:53.692  9939  9939 W NeonHealth: arrow answered in 1099 ms (6 ms its own work) on NeonHomeActivity
+12-30 14:32:57.018  9939  9939 W NeonHealth: arrow answered in 1055 ms (6 ms its own work) on NeonHomeActivity
+12-30 14:33:00.370  9939  9939 W NeonHealth: OK down answered in 845 ms (1 ms its own work) on NeonHomeActivity
+12-30 14:33:27.664 23536 23536 W NeonHealth: the fault watch ends

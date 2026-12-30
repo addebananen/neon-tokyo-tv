@@ -1,0 +1,7 @@
+12-30 14:34:09.100 14985 14985 I NeonYouTube: explore: News 2 rows of 4
+12-30 14:34:09.101 14985 14985 I NeonYouTube: explore: Sports 3 rows of 4
+12-30 14:34:10.925 14985 14985 I NeonYouTube: explore: Gaming given a second row from a search
+12-30 14:34:10.925 14985 14985 I NeonYouTube: explore: Gaming 2 rows of 2
+12-30 14:34:10.925 14985 14985 I NeonYouTube: explore: Music 1 rows of 4
+12-30 14:34:28.627 14985 14985 I NeonYouTube: Nature, All: 59 in Documentaries, Wildlife, The ocean
+12-30 14:34:44.296 14985 14985 I NeonYouTube: Nature, Long: 59 in Documentaries, Wildlife, The ocean

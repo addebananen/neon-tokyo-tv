@@ -1,0 +1,1 @@
+12-30 15:27:59.648  3628  3628 I NeonFilm: sound to: TV, the only output

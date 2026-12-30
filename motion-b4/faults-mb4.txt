@@ -1,0 +1,7 @@
+--------- beginning of main
+12-30 15:24:17.504  3181  3181 W NeonHealth: the fault watch begins
+--------- beginning of system
+12-30 15:29:06.352  3225  3225 W NeonHealth: arrow answered in 403 ms (8 ms its own work) on MainActivity
+12-30 15:29:08.927  3225  3225 W NeonHealth: arrow answered in 454 ms (6 ms its own work) on MainActivity
+12-30 15:29:20.608  3225  3225 W NeonHealth: OK up answered in 2469 ms (1 ms its own work) on MainActivity
+12-30 15:29:32.615  8226  8226 W NeonHealth: the fault watch ends

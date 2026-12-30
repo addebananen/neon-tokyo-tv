@@ -1,0 +1,4 @@
+--------- beginning of main
+12-30 15:30:28.885  3748  3748 I OsBackup: in focus done
+12-30 15:30:29.434  3748  3748 I OsBackup: open
+12-30 15:30:30.059  3748  3748 I OsBackup: ready

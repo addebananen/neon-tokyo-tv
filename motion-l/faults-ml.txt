@@ -1,0 +1,65 @@
+--------- beginning of main
+--------- beginning of system
+12-30 15:24:08.765  3448  3448 W NeonHealth: the fault watch begins
+12-30 15:24:22.506  3546  3633 W NeonHealth: STALL 8907 ms (seen 1 x) (on a core 1 % of it, in the queue for one 0 %) main thread at:
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.graphics.HardwareRenderer.nSyncAndDrawFrame(Native Method)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.graphics.HardwareRenderer.syncAndDrawFrame(HardwareRenderer.java:433)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:658)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.view.ViewRootImpl.draw(ViewRootImpl.java:4101)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:3828)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:3099)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:1952)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:8184)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.view.Choreographer$CallbackRecord.run(Choreographer.java:972)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.view.Choreographer.doCallbacks(Choreographer.java:796)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.view.Choreographer.doFrame(Choreographer.java:731)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:957)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.os.Handler.handleCallback(Handler.java:938)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:99)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.os.Looper.loop(Looper.java:223)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7656)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:592)
+12-30 15:24:22.506  3546  3633 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:947)
+12-30 15:24:44.822  3546  3546 W NeonHealth: arrow answered in 1359 ms (21 ms its own work) on NeonHomeActivity
+12-30 15:24:49.832  3546  3546 W NeonHealth: arrow answered in 1354 ms (15 ms its own work) on NeonHomeActivity
+12-30 15:24:54.638  3546  3546 W NeonHealth: arrow answered in 1703 ms (1 ms its own work) on NeonHomeActivity
+12-30 15:24:57.731  3546  3546 W NeonHealth: arrow answered in 1255 ms (2 ms its own work) on NeonHomeActivity
+12-30 15:25:01.240  3546  3546 W NeonHealth: arrow answered in 1766 ms (1 ms its own work) on NeonHomeActivity
+12-30 15:25:06.026  3546  3546 W NeonHealth: arrow answered in 1527 ms (1 ms its own work) on NeonHomeActivity
+12-30 15:25:09.434  3546  3546 W NeonHealth: arrow answered in 1509 ms (8 ms its own work) on NeonHomeActivity
+12-30 15:25:12.860  3546  3546 W NeonHealth: arrow answered in 704 ms (0 ms its own work) on NeonHomeActivity
+12-30 15:25:16.853  3546  3546 W NeonHealth: arrow answered in 1113 ms (1 ms its own work) on NeonHomeActivity
+12-30 15:25:19.727  3546  3546 W NeonHealth: arrow answered in 1001 ms (1 ms its own work) on NeonHomeActivity
+12-30 15:25:23.103  3546  3546 W NeonHealth: arrow answered in 1608 ms (1 ms its own work) on NeonHomeActivity
+12-30 15:25:26.914  3546  3546 W NeonHealth: arrow answered in 1822 ms (6 ms its own work) on NeonHomeActivity
+12-30 15:25:45.760  3546  3546 W NeonHealth: arrow answered in 830 ms (0 ms its own work) on the Control Center
+12-30 15:25:47.156  3546  3546 W NeonHealth: arrow answered in 763 ms (0 ms its own work) on the Control Center
+12-30 15:25:50.260  3546  3546 W NeonHealth: arrow answered in 758 ms (0 ms its own work) on the Control Center
+12-30 15:25:51.826  3546  3546 W NeonHealth: arrow answered in 1167 ms (0 ms its own work) on the Control Center
+12-30 15:25:53.174  3546  3546 W NeonHealth: arrow answered in 983 ms (0 ms its own work) on the Control Center
+12-30 15:25:54.420  3546  3546 W NeonHealth: arrow answered in 753 ms (0 ms its own work) on the Control Center
+12-30 15:25:56.265  3546  3546 W NeonHealth: arrow answered in 927 ms (0 ms its own work) on the Control Center
+12-30 15:25:57.504  3546  3546 W NeonHealth: arrow answered in 678 ms (0 ms its own work) on the Control Center
+12-30 15:26:18.127  3546  3546 I NeonFocus: a sheet's keys are guarded
+12-30 15:26:20.688  3546  3546 W NeonHealth: arrow answered in 1277 ms (1 ms its own work) on NeonHomeActivity
+12-30 15:27:36.485  3546  3546 W NeonHealth: arrow answered in 671 ms (9 ms its own work) on MainActivity
+12-30 15:27:38.017  3546  3546 W NeonHealth: arrow answered in 669 ms (14 ms its own work) on MainActivity
+12-30 15:27:39.525  3546  3546 W NeonHealth: arrow answered in 481 ms (12 ms its own work) on MainActivity
+12-30 15:27:42.040  3546  3546 W NeonHealth: arrow answered in 1176 ms (1 ms its own work) on MainActivity
+12-30 15:27:43.956  3546  3546 W NeonHealth: arrow answered in 881 ms (2 ms its own work) on MainActivity
+12-30 15:27:45.788  3546  3546 W NeonHealth: arrow answered in 746 ms (12 ms its own work) on MainActivity
+12-30 15:27:47.468  3546  3546 W NeonHealth: arrow answered in 814 ms (7 ms its own work) on MainActivity
+12-30 15:27:49.420  3546  3546 W NeonHealth: arrow answered in 1188 ms (11 ms its own work) on MainActivity
+12-30 15:27:51.186  3546  3546 W NeonHealth: arrow answered in 919 ms (1 ms its own work) on MainActivity
+12-30 15:27:52.961  3546  3546 W NeonHealth: arrow answered in 652 ms (13 ms its own work) on MainActivity
+12-30 15:27:57.090  3546  3546 W NeonHealth: OK up answered in 628 ms (1 ms its own work) on MainActivity
+12-30 15:28:06.960  3546  3546 W NeonHealth: Back answered in 682 ms (4 ms its own work) on MainActivity
+12-30 15:28:11.621  3546  3546 W NeonHealth: arrow answered in 621 ms (1 ms its own work) on MainActivity
+12-30 15:28:18.792  3546  3546 W NeonHealth: OK down answered in 747 ms (0 ms its own work) on MainActivity
+12-30 15:28:36.094  3546  3546 W NeonHealth: arrow answered in 854 ms (1 ms its own work) on MainActivity
+12-30 15:28:37.817  3546  3546 W NeonHealth: arrow answered in 892 ms (0 ms its own work) on MainActivity
+12-30 15:28:43.934  3546  3546 W NeonHealth: arrow answered in 562 ms (1 ms its own work) on MainActivity
+12-30 15:28:44.536  3546  3546 W NeonHealth: OK up answered in 614 ms (0 ms its own work) on MainActivity
+12-30 15:29:00.553  3546  3546 W NeonHealth: arrow answered in 872 ms (2 ms its own work) on MainActivity
+12-30 15:29:57.282 11929 11929 W NeonHealth: the fault watch ends

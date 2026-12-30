@@ -1,0 +1,2 @@
+12-30 15:26:15.599  3580  3580 I NeonLive: reminder on: SHL Studio on Hockey Live
+12-30 15:26:15.634  3580  3580 I NeonLive: reminder due: SHL Studio

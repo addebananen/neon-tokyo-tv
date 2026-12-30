@@ -1,0 +1,9 @@
+12-30 14:27:41.685  3494  3494 I NeonYouTube: home leads with Pick B_jStjeu_LQ, Live performances
+12-30 14:30:11.600  3494  3494 I NeonYouTube: show: page of "Crash Course Computer Science", 1 known, on O5nskjZ_GoI
+12-30 14:30:12.940  3494  3494 I NeonYouTube: show: a wide picture, 1280 x 720
+12-30 14:30:15.904  3494  3494 I NeonYouTube: show: a wide picture, 1280 x 720
+12-30 14:30:17.918  3494  9962 I NeonYouTube: show: 2 numbers were missing, 0 still are
+12-30 14:30:17.918  3494  9962 I NeonYouTube: show: 40 episodes of "Crash Course Computer Science" in 6 pages, 6171 ms
+12-30 14:30:39.813 13120 13120 I NeonYouTube: home leads with Next LN0ucKNX0hc, Next episode
+12-30 14:30:48.092 13120 13120 I NeonYouTube: your series: 1 on Home
+12-30 14:30:48.985 13120 13317 I NeonYouTube: because you watched: 0 rows from 1 videos, too few fit: O5nskjZ_GoI 0 of 30

@@ -1,0 +1,30 @@
+--- neontokyo.local
+--------- beginning of main
+12-30 15:24:14.764  3793  3877 I LocalName: answering for neontokyo.local (10.0.2.15)
+answer from the shell: 
+12-30 15:30:16.551  3793  3877 I LocalName: told 10.0.2.16 where neontokyo.local is
+12-30 15:27:01.281  3793  5315 I PhoneRemote: link opened: Opening the channel on YouTube
+12-30 15:27:18.298  3793  5705 I PhoneRemote: sent from the share menu
+12-30 15:29:46.078  3793  3793 I PhoneConnect: open
+12-30 15:30:05.174  3793  3793 I PhoneConnect: drawn
+12-30 15:30:21.287  3793  3793 I PhoneConnect: drawn, a phone joined
+12-30 15:30:36.223  3793  3793 I PhoneConnect: drawn
+in front for the bridge: mResumedActivity: ActivityRecord{663d4f0 u0 com.android.settings/.homepage.SettingsHomepageActivity t14}
+{"result":"ok"}
+{"result":"ok"}
+{"result":"ok"}
+Neon Tokyo Siri Remote bridge 1 running (pid 8405) in simulation
+key 20 from the phone: ok
+key 20 from the phone: ok
+key 19 from the phone: ok
+{"result":"keys"}
+{"result":"keys"}
+type from the phone (4 letters, 0 deletes): ok
+type from the phone (0 letters, 4 deletes): ok
+{"result":"ok"}
+wake: asleep as 'Asleep', after a key from the phone 'Awake' ({"result":"ok"})
+12-30 15:26:23.123  3793  3793 I WakeTv  : screen on for a video from a phone
+12-30 15:27:01.340  3793  3793 I WakeTv  : screen on for a video from a phone
+12-30 15:31:00.346  3793  3839 I WakeTv  : woke for the phone's up (bridge)
+share from an Android phone: {"name":"Neon Tokyo","result":"none","how":"This TV can't show an Android phone's screen yet. In YouTube tap Cast and pick Neon Tokyo, or send a link here"}
+share from an iPhone: {"name":"Neon Tokyo","result":"ok","how":"Open Control Center, tap Screen Mirroring and pick Neon Tokyo"}

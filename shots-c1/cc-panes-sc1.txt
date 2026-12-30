@@ -1,0 +1,52 @@
+12-30 14:26:30.425  3760  3760 I NeonOverlay: in front as the service came up: com.neontokyo.tv
+12-30 14:26:33.153  3760  3760 I ControlCenter: open Main, still false, playing null
+12-30 14:26:34.722  3760  3760 I ControlCenter: drawn Main
+12-30 14:26:39.163  3760  3760 I ControlCenter: close Main
+12-30 14:26:43.593  3760  3760 I ControlCenter: open Main, still false, playing null
+12-30 14:26:45.124  3760  3760 I ControlCenter: drawn Main
+control:main overlay windows: 3
+12-30 14:26:39.163  3760  3760 I ControlCenter: close Main
+12-30 14:26:43.593  3760  3760 I ControlCenter: open Main, still false, playing null
+12-30 14:26:45.124  3760  3760 I ControlCenter: drawn Main
+12-30 14:27:25.820  3760  3760 I ControlCenter: close Main
+12-30 14:27:28.249  3760  3760 I ControlCenter: open Picture, still false, playing null
+12-30 14:27:30.537  3760  3760 I ControlCenter: drawn Picture
+control:picture overlay windows: 3
+12-30 14:27:25.820  3760  3760 I ControlCenter: close Main
+12-30 14:27:28.249  3760  3760 I ControlCenter: open Picture, still false, playing null
+12-30 14:27:30.537  3760  3760 I ControlCenter: drawn Picture
+12-30 14:28:00.970  3760  3760 I ControlCenter: close Picture
+12-30 14:28:03.343  3760  3760 I ControlCenter: open Modes, still false, playing null
+12-30 14:28:05.219  3760  3760 I ControlCenter: drawn Modes
+control:modes overlay windows: 3
+12-30 14:28:00.970  3760  3760 I ControlCenter: close Picture
+12-30 14:28:03.343  3760  3760 I ControlCenter: open Modes, still false, playing null
+12-30 14:28:05.219  3760  3760 I ControlCenter: drawn Modes
+12-30 14:28:37.437  3760  3760 I ControlCenter: close Modes
+12-30 14:28:39.722  3760  3760 I ControlCenter: open Audio, still false, playing null
+12-30 14:28:41.524  3760  3760 I ControlCenter: drawn Audio
+control:audio overlay windows: 3
+12-30 14:28:37.437  3760  3760 I ControlCenter: close Modes
+12-30 14:28:39.722  3760  3760 I ControlCenter: open Audio, still false, playing null
+12-30 14:28:41.524  3760  3760 I ControlCenter: drawn Audio
+12-30 14:29:13.277  3760  3760 I ControlCenter: close Audio
+12-30 14:29:15.870  3760  3760 I ControlCenter: open Profiles, still false, playing null
+12-30 14:29:17.431  3760  3760 I ControlCenter: drawn Profiles
+control:profiles overlay windows: 3
+12-30 14:29:13.277  3760  3760 I ControlCenter: close Audio
+12-30 14:29:15.870  3760  3760 I ControlCenter: open Profiles, still false, playing null
+12-30 14:29:17.431  3760  3760 I ControlCenter: drawn Profiles
+12-30 14:29:49.012  3760  3760 I ControlCenter: close Profiles
+12-30 14:29:51.436  3760  3760 I ControlCenter: open Sleep, still false, playing null
+12-30 14:29:53.134  3760  3760 I ControlCenter: drawn Sleep
+control:sleep overlay windows: 3
+--------- beginning of main
+12-30 14:31:06.833  3760  3760 I GameBar : open over com.retroarch (Super Mario World)
+12-30 14:31:10.507  3760  3760 I GameBar : drawn
+12-30 14:31:20.263  3760  3760 I GameBar : volume up: Volume 40%
+12-30 14:31:28.776  3760  3760 I GameBar : classic: SAVE_STATE into slot 0
+--------- beginning of main
+12-30 14:32:39.370  3760 13010 I GameCapture: kept Super Mario World
+12-30 14:32:40.693  3760  3760 I OsBanner: drawn Screenshot kept
+12-30 14:33:35.242  3760  3760 I OsBanner: shown No clip · Instant replay is paused · Games to resume
+12-30 14:33:36.453  3760  3760 I OsBanner: drawn No clip

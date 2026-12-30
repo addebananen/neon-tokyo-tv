@@ -1,0 +1,11 @@
+stock: com.google.android.tvlauncher/.MainActivity
+Broadcasting: Intent { flg=0x400020 cmp=com.neontokyo.tv/com.lumera.app.launcher.NeonHomeSwitch (has extras) }
+Broadcast completed: result=-1, data="neon"
+Package com.google.android.tvlauncher new state: disabled-user
+Success
+home now: com.neontokyo.tv/.NeonHome
+Package com.google.android.tvlauncher new state: enabled
+Success
+Broadcasting: Intent { flg=0x400020 cmp=com.neontokyo.tv/com.lumera.app.launcher.NeonHomeSwitch (has extras) }
+Broadcast completed: result=-1, data="off"
+home after: com.google.android.tvlauncher/.MainActivity

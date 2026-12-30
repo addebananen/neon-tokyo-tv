@@ -1,0 +1,17 @@
+12-30 15:26:13.763  3612  3612 I NeonYouTube: picture: a surface of its own, at the back of the window
+12-30 15:26:16.983  3612  3612 I NeonYouTube: player: channel picture for Rick Astley from YouTube's search
+12-30 15:26:18.976  3612  3612 I NeonYouTube: frame rate dQw4w9WgXcQ: 30.000 fps (measured from 29 fps frames), 960x540
+12-30 15:26:41.220  3612  3612 I NeonYouTube: player: channel picture for Rick Astley from YouTube's search
+12-30 15:26:48.469  3612  3612 I NeonYouTube: player: channel picture for Rick Astley from YouTube's search
+12-30 15:27:34.566  3612  3612 I NeonYouTube: player: channel picture for Rick Astley from YouTube's search
+12-30 15:27:57.546  3612  3612 I NeonYouTube: player: channel picture for Rick Astley from YouTube's search
+12-30 15:28:30.473  3612  3612 I NeonYouTube: player: channel picture for Rick Astley from YouTube's search
+12-30 15:28:57.330  3612  3612 W NeonYouTube: stand-in for dQw4w9WgXcQ stopped (ERROR_CODE_DECODING_FAILED): prepared again from 145s, try 1
+12-30 15:28:58.114  3612  3612 W NeonYouTube: stand-in for dQw4w9WgXcQ stopped (ERROR_CODE_FAILED_RUNTIME_CHECK): prepared again from 145s, try 2
+12-30 15:29:01.127  3612  3612 I NeonYouTube: player: channel picture for Rick Astley from YouTube's search
+12-30 15:29:09.257  3612  3612 I NeonYouTube: player: channel picture for Rick Astley from YouTube's search
+12-30 15:30:08.899  3612  3612 I NeonYouTube: player: channel picture for Rick Astley from YouTube's search
+12-30 15:30:31.722  3612  3612 I NeonYouTube: player: channel picture for Rick Astley from YouTube's search
+--------- beginning of main
+--------- beginning of system
+--------- beginning of crash

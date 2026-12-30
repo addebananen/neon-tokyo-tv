@@ -1,0 +1,4 @@
+OK down: 1 presses, half within 27 ms, 95 of 100 within 27, slowest 27 on YouTubeActivity (its own work: half 0, 95 of 100 within 0), its frame begun: half 10, 95 of 100 within 10
+arrow: 7 presses, half within 432 ms, 95 of 100 within 676, slowest 676 on YouTubeActivity (its own work: half 1, 95 of 100 within 18), its frame begun: half 156, 95 of 100 within 662, nothing changed after 1 more (last on YouTubeActivity)
+Back: 1 presses, half within 44 ms, 95 of 100 within 44, slowest 44 on YouTubeActivity (its own work: half 0, 95 of 100 within 0), its frame begun: half 16, 95 of 100 within 16
+1 buttons gave under a press

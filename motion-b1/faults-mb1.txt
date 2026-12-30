@@ -1,0 +1,59 @@
+--------- beginning of main
+--------- beginning of system
+12-30 15:24:26.451  3512  3512 W NeonHealth: the fault watch begins
+12-30 15:25:25.682  3692  3692 W NeonHealth: arrow answered in 523 ms (5 ms its own work) on MainActivity
+12-30 15:25:28.010  3692  3692 W NeonHealth: arrow answered in 535 ms (13 ms its own work) on MainActivity
+12-30 15:25:31.662  3692  3692 W NeonHealth: arrow answered in 657 ms (21 ms its own work) on MainActivity
+12-30 15:25:34.347  3692  3692 W NeonHealth: arrow answered in 935 ms (4 ms its own work) on MainActivity
+12-30 15:25:37.030  3692  3692 W NeonHealth: arrow answered in 830 ms (2 ms its own work) on MainActivity
+12-30 15:25:39.676  3692  3692 W NeonHealth: arrow answered in 949 ms (1 ms its own work) on MainActivity
+12-30 15:25:43.950  3692  3692 W NeonHealth: OK down answered in 817 ms (1 ms its own work) on MainActivity
+12-30 15:25:51.581  3692  3692 W NeonHealth: Back answered in 1088 ms (0 ms its own work) on MainActivity
+12-30 15:26:03.554  3692  3692 W NeonHealth: arrow answered in 412 ms (2 ms its own work) on MainActivity
+12-30 15:26:11.856  3692  3692 W NeonHealth: OK down answered in 488 ms (0 ms its own work) on MainActivity
+12-30 15:27:45.478  3692  3692 I NeonFocus: a sheet's keys are guarded
+12-30 15:28:12.176  3692  3692 I NeonFocus: a sheet's keys are guarded
+12-30 15:28:22.689  3692  3692 W NeonHealth: arrow answered in 435 ms (2 ms its own work) on MainActivity
+12-30 15:28:33.577  3692  3692 W NeonHealth: arrow answered in 785 ms (3 ms its own work) on MainActivity
+12-30 15:28:54.446  3692  3692 W NeonHealth: arrow answered in 430 ms (1 ms its own work) on MainActivity
+12-30 15:28:56.946  3692  3692 W NeonHealth: arrow answered in 614 ms (1 ms its own work) on MainActivity
+12-30 15:28:59.324  3692  3692 W NeonHealth: arrow answered in 560 ms (1 ms its own work) on MainActivity
+12-30 15:29:01.710  3692  3692 W NeonHealth: arrow answered in 552 ms (1 ms its own work) on MainActivity
+12-30 15:29:55.835  3692  3692 W NeonHealth: arrow answered in 571 ms (1 ms its own work) on MainActivity
+12-30 15:30:00.240  3692  3692 W NeonHealth: arrow answered in 477 ms (0 ms its own work) on MainActivity
+12-30 15:30:27.663  3692  3692 W NeonHealth: arrow answered in 563 ms (1 ms its own work) on MainActivity
+12-30 15:31:03.896  3692  3692 W NeonHealth: arrow answered in 473 ms (1 ms its own work) on MainActivity
+12-30 15:31:05.852  3692  3692 W NeonHealth: arrow answered in 627 ms (0 ms its own work) on MainActivity
+12-30 15:31:18.835  3692  3692 W NeonHealth: arrow answered in 622 ms (1 ms its own work) on MainActivity
+12-30 15:31:28.243  3692  3692 W NeonHealth: OK down answered in 403 ms (0 ms its own work) on MainActivity
+12-30 15:31:28.785  3692  3692 I NeonFocus: a sheet's keys are guarded
+12-30 15:31:29.512  3692  3692 W NeonHealth: OK up answered in 715 ms (0 ms its own work) on MainActivity
+12-30 15:31:41.453  3692  3692 W NeonHealth: arrow answered in 1076 ms (0 ms its own work) on MainActivity
+12-30 15:31:49.727  3692  3692 I NeonFocus: a sheet's keys are guarded
+12-30 15:31:50.447  3692  3692 W NeonHealth: OK up answered in 708 ms (0 ms its own work) on MainActivity
+12-30 15:31:58.820  3692  3692 W NeonHealth: arrow answered in 878 ms (1 ms its own work) on MainActivity
+12-30 15:32:02.030  3692  3692 W NeonHealth: OK down answered in 739 ms (1 ms its own work) on MainActivity
+12-30 15:32:02.590  3692  3692 I NeonFocus: a sheet's keys are guarded
+12-30 15:32:03.346  3692  3692 W NeonHealth: OK up answered in 741 ms (0 ms its own work) on MainActivity
+12-30 15:32:13.971  3692  3692 I NeonFocus: a sheet's keys are guarded
+12-30 15:32:23.408  3692  3692 W NeonHealth: Back answered in 1057 ms (4 ms its own work) on MainActivity
+12-30 15:34:10.834  3692  3770 W NeonHealth: STALL 5997 ms (seen 1 x) (on a core 1 % of it, in the queue for one 0 %) main thread at:
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.graphics.HardwareRenderer.nSetStopped(Native Method)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.graphics.HardwareRenderer.setStopped(HardwareRenderer.java:474)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.view.ViewRootImpl.setWindowStopped(ViewRootImpl.java:1710)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.view.WindowManagerGlobal.setStoppedState(WindowManagerGlobal.java:672)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.app.Activity.performStop(Activity.java:8209)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.app.ActivityThread.callActivityOnStop(ActivityThread.java:4850)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.app.ActivityThread.performStopActivityInner(ActivityThread.java:4829)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.app.ActivityThread.handleStopActivity(ActivityThread.java:4903)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.app.servertransaction.StopActivityItem.execute(StopActivityItem.java:40)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.app.servertransaction.TransactionExecutor.executeLifecycleState(TransactionExecutor.java:176)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.app.servertransaction.TransactionExecutor.execute(TransactionExecutor.java:97)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.app.ActivityThread$H.handleMessage(ActivityThread.java:2066)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.os.Handler.dispatchMessage(Handler.java:106)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.os.Looper.loop(Looper.java:223)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at android.app.ActivityThread.main(ActivityThread.java:7656)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at java.lang.reflect.Method.invoke(Native Method)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:592)
+12-30 15:34:10.834  3692  3770 W NeonHealth:     at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:947)
+12-30 15:34:53.265 13565 13565 W NeonHealth: the fault watch ends

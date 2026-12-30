@@ -1,0 +1,35 @@
+    mResumedActivity: ActivityRecord{1956705 u0 com.neontokyo.tv/com.lumera.app.MainActivity t5}
+  ResumedActivity: ActivityRecord{1956705 u0 com.neontokyo.tv/com.lumera.app.MainActivity t5}
+on screen: 
+12-30 15:25:27.855   495  2808 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.MainActivity (has extras)} from uid 2000
+12-30 15:25:27.898  3225  3236 I om.neontokyo.t: Compiler allocated 7008KB to compile void com.lumera.app.MainActivity$onCreate$2$1$13$1$1.invoke(f0.m, int)
+12-30 15:25:27.925  3225  3225 I ExoPlayerImpl: Release c1f1666 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30] [media3.common, media3.exoplayer, media3.decoder, media3.datasource.okhttp, media3.datasource]
+12-30 15:25:27.941  3225  3225 I ExoPlayerImpl: Init a767411 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+12-30 15:25:28.105  3225  4393 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleLoadingPeriodPrepared(Unknown Source:18)
+12-30 15:25:28.105  3225  4393 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handlePeriodPrepared(Unknown Source:17)
+12-30 15:25:28.105  3225  4393 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:333)
+12-30 15:25:28.105  3225  4393 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleLoadingPeriodPrepared(Unknown Source:18)
+12-30 15:25:28.105  3225  4393 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handlePeriodPrepared(Unknown Source:17)
+12-30 15:25:28.105  3225  4393 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:333)
+12-30 15:25:28.106  3225  4393 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleLoadingPeriodPrepared(Unknown Source:18)
+12-30 15:25:28.106  3225  4393 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handlePeriodPrepared(Unknown Source:17)
+12-30 15:25:28.106  3225  4393 W LibraryLoader:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(Unknown Source:333)
+12-30 15:25:29.886  3225  3225 I NeonStart: done quiet curtain
+12-30 15:25:36.991  4796  4796 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:25:36.996  4796  4796 I AndroidRuntime: Using default boot image
+12-30 15:25:36.996  4796  4796 I AndroidRuntime: Leaving lock profiling enabled
+12-30 15:25:37.063  4796  4796 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-30 15:25:37.067  4796  4796 D AndroidRuntime: Shutting down VM
+12-30 15:25:37.068   495   530 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.google.android.tvlauncher/.MainActivity (has extras)} from uid 0
+12-30 15:25:37.301   495   537 D ArtManagerInternalImpl: /data/misc/iorapd/com.google.android.tvlauncher/1010908465/com.google.android.tvlauncher.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-30 15:25:42.036  2400  2447 I t_app_installe: Waiting for a blocking GC ProfileSaver
+12-30 15:25:43.966   495  1293 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LEANBACK_LAUNCHER] flg=0x10200000 cmp=com.neontokyo.tv/com.lumera.app.MainActivity} from uid 2000
+12-30 15:25:44.016   495   537 D ArtManagerInternalImpl: /data/misc/iorapd/com.neontokyo.tv/431/com.lumera.app.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-30 15:25:52.015  1867  1910 I roid.youtube.t: Waiting for a blocking GC ProfileSaver
+12-30 15:25:52.023  1867  1910 I roid.youtube.t: WaitForGcToComplete blocked ProfileSaver on HeapTrim for 7.824ms
+12-30 15:25:52.361  5566  5566 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:25:52.362  5566  5566 I AndroidRuntime: Using default boot image
+12-30 15:25:52.362  5566  5566 I AndroidRuntime: Leaving lock profiling enabled
+12-30 15:25:52.408  5566  5566 D AndroidRuntime: Calling main entry UiDump
+12-30 15:25:52.731  5566  5566 I AndroidRuntime: VM exiting with result code 0.
+back into the app after a film (killed): a picture with no words on it (YAVG 80.9349): the film

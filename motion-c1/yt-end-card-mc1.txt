@@ -1,0 +1,4 @@
+12-30 15:33:46.484  3612  3612 I NeonYouTube: autoplay off (test hook)
+12-30 15:33:53.921  3612  3612 I NeonYouTube: end card: yPYZpwSpKmA ended with Autoplay off
+12-30 15:34:00.107  3612  3612 I NeonYouTube: end card: Play pressed the chip in focus
+12-30 15:34:00.107  3612  3612 I NeonYouTube: end card: Play on the "More videos" chip

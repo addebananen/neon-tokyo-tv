@@ -1,0 +1,42 @@
+    mResumedActivity: ActivityRecord{1956705 u0 com.neontokyo.tv/com.lumera.app.MainActivity t5}
+  ResumedActivity: ActivityRecord{1956705 u0 com.neontokyo.tv/com.lumera.app.MainActivity t5}
+on screen: 
+12-30 15:26:18.908  6674  6674 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:26:18.908  6674  6674 I AndroidRuntime: Using default boot image
+12-30 15:26:18.909  6674  6674 I AndroidRuntime: Leaving lock profiling enabled
+12-30 15:26:18.938  6674  6674 D AndroidRuntime: Calling main entry UiDump
+12-30 15:26:19.253  6674  6674 I AndroidRuntime: VM exiting with result code 0.
+12-30 15:26:19.498  6703  6703 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:26:19.499  6703  6703 I AndroidRuntime: Using default boot image
+12-30 15:26:19.499  6703  6703 I AndroidRuntime: Leaving lock profiling enabled
+12-30 15:26:19.538  6703  6703 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-30 15:26:19.541  6703  6703 D AndroidRuntime: Shutting down VM
+12-30 15:26:19.552  3225  3225 I ExoPlayerImpl: Release 48d8d65 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30] [media3.common, media3.exoplayer, media3.decoder, media3.datasource.okhttp, media3.datasource, media3.session, media3.ui, media3.extractor, media3.decoder.ffmpeg, media3.decoder.iamf, media3.decoder.mpegh]
+12-30 15:26:21.008  6724  6724 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:26:21.009  6724  6724 I AndroidRuntime: Using default boot image
+12-30 15:26:21.009  6724  6724 I AndroidRuntime: Leaving lock profiling enabled
+12-30 15:26:21.041  6724  6724 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-30 15:26:21.044  6724  6724 D AndroidRuntime: Shutting down VM
+12-30 15:26:21.062  3225  3225 I ExoPlayerImpl: Init 2b8336c [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+12-30 15:26:22.487   495   825 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.neontokyo.tv/com.lumera.app.MainActivity (has extras)} from uid 2000
+12-30 15:26:22.521  3225  3225 I ExoPlayerImpl: Release 2b8336c [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30] [media3.common, media3.exoplayer, media3.decoder, media3.datasource.okhttp, media3.datasource, media3.session, media3.ui, media3.extractor, media3.decoder.ffmpeg, media3.decoder.iamf, media3.decoder.mpegh]
+12-30 15:26:22.665  3225  3225 I ExoPlayerImpl: Init e89f9d1 [AndroidXMedia3/1.10.0-beta01] [generic_x86, AOSP TV on x86, Google, 30]
+12-30 15:26:24.594  3225  3225 I NeonStart: done quiet curtain
+12-30 15:26:31.561  7191  7191 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:26:31.565  7191  7191 I AndroidRuntime: Using default boot image
+12-30 15:26:31.565  7191  7191 I AndroidRuntime: Leaving lock profiling enabled
+12-30 15:26:31.620  7191  7191 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-30 15:26:31.626  7191  7191 D AndroidRuntime: Shutting down VM
+12-30 15:26:31.627   495   530 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x10000100 cmp=com.google.android.tvlauncher/.MainActivity (has extras)} from uid 0
+12-30 15:26:31.818   495   537 D ArtManagerInternalImpl: /data/misc/iorapd/com.google.android.tvlauncher/1010908465/com.google.android.tvlauncher.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-30 15:28:42.417   495  3087 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LEANBACK_LAUNCHER] flg=0x10200000 cmp=com.neontokyo.tv/com.lumera.app.MainActivity} from uid 2000
+12-30 15:28:42.587   495   537 D ArtManagerInternalImpl: /data/misc/iorapd/com.neontokyo.tv/431/com.lumera.app.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-30 15:28:42.762  3225  3237 I om.neontokyo.t: WaitForGcToComplete blocked Background on ProfileSaver for 94.361ms
+12-30 15:28:43.291  3225  3225 I Choreographer: Skipped 48 frames!  The application may be doing too much work on its main thread.
+12-30 15:28:44.188   348   597 E BufferQueueProducer: [SurfaceView - com.neontokyo.tv/com.lumera.app.MainActivity#1](id:15c00000018,api:0,p:-1,c:348) disconnect: not connected (req=1)
+12-30 15:28:50.639  7924  7924 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-30 15:28:50.640  7924  7924 I AndroidRuntime: Using default boot image
+12-30 15:28:50.640  7924  7924 I AndroidRuntime: Leaving lock profiling enabled
+12-30 15:28:50.671  7924  7924 D AndroidRuntime: Calling main entry UiDump
+12-30 15:28:50.987  7924  7924 I AndroidRuntime: VM exiting with result code 0.
+back into the app after a film (later): a picture with no words on it (YAVG 79.9175): the film

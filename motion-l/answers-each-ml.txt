@@ -1,0 +1,22 @@
+12-30 15:28:11.621  3546  3546 I NeonAnswer: arrow answered in 621 ms, 1 of them its own work, MainActivity
+12-30 15:28:18.792  3546  3546 I NeonAnswer: OK down answered in 747 ms, 0 of them its own work, MainActivity
+12-30 15:28:36.094  3546  3546 I NeonAnswer: arrow answered in 854 ms, 1 of them its own work, MainActivity
+12-30 15:28:37.817  3546  3546 I NeonAnswer: arrow answered in 892 ms, 0 of them its own work, MainActivity
+12-30 15:28:39.097  3546  3546 I NeonAnswer: Back answered in 306 ms, 0 of them its own work, MainActivity
+12-30 15:28:43.934  3546  3546 I NeonAnswer: arrow answered in 562 ms, 1 of them its own work, MainActivity
+12-30 15:28:44.535  3546  3546 I NeonAnswer: OK up answered in 614 ms, 0 of them its own work, MainActivity
+12-30 15:29:00.553  3546  3546 I NeonAnswer: arrow answered in 872 ms, 2 of them its own work, MainActivity
+12-30 15:29:02.705  3546  3546 I NeonAnswer: arrow answered in 1143 ms, 2 of them its own work, MainActivity
+12-30 15:29:05.121  3546  3546 I NeonAnswer: arrow answered in 15 ms, 1 of them its own work, MainActivity
+12-30 15:29:09.449  3546  3546 I NeonAnswer: OK down answered in 19 ms, 0 of them its own work, MainActivity
+12-30 15:29:15.967  3546  3546 I NeonAnswer: Back answered in 56 ms, 0 of them its own work, MainActivity
+12-30 15:29:37.229  3546  3546 I NeonAnswer: arrow answered in 68 ms, 1 of them its own work, YouTubeActivity
+12-30 15:29:38.997  3546  3546 I NeonAnswer: arrow answered in 586 ms, 2 of them its own work, YouTubeActivity
+12-30 15:29:41.228  3546  3546 I NeonAnswer: arrow answered in 596 ms, 1 of them its own work, YouTubeActivity
+12-30 15:29:42.625  3546  3546 I NeonAnswer: arrow answered in 420 ms, 3 of them its own work, YouTubeActivity
+12-30 15:29:44.615  3546  3546 I NeonAnswer: arrow answered in 676 ms, 18 of them its own work, YouTubeActivity
+12-30 15:29:46.017  3546  3546 I NeonAnswer: arrow answered in 432 ms, 1 of them its own work, YouTubeActivity
+12-30 15:29:48.330  3546  3546 I NeonAnswer: arrow: nothing changed after it, YouTubeActivity
+12-30 15:29:48.341  3546  3546 I NeonAnswer: arrow answered in 13 ms, 1 of them its own work, YouTubeActivity
+12-30 15:29:49.555  3546  3546 I NeonAnswer: OK down answered in 27 ms, 0 of them its own work, YouTubeActivity
+12-30 15:29:54.418  3546  3546 I NeonAnswer: Back answered in 44 ms, 0 of them its own work, YouTubeActivity

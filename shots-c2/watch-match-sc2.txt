@@ -1,0 +1,31 @@
+from the phone remote: {"result":"ok","url":"http://10.0.2.15:8111/nkhhx"}
+12-30 15:32:10.280  3793  3793 I WatchMatch: sheet: open http://10.0.2.15:8111/nkhhx
+12-30 15:32:28.257  3793  3793 I WatchMatch: mood Comedy
+12-30 15:32:28.567  3793  8990 I WatchMatch: pile: 100 (movie, Comedy)
+12-30 15:32:28.941  3793  9223 I WatchMatch: from the film app's Home rows: 24, 9 new in the pile
+pile starts: tt0314331 tt0097958 tt36408401 tt45368240
+  Love Actually 2003 ['Comedy', 'Drama', 'Romance'] 7.5
+  National Lampoon's Christmas Vacation 1989 ['Comedy'] 7.5
+  The Further Mis-Adventures of Cliff Booth 2026 ['Action', 'Comedy', 'Crime'] 7.7
+  You Can See Everything 2026 ['Documentary', 'Biography'] 7.9
+poster through the box: 200 198480
+undo gave back: tt36408401
+match for the phones: The Further Mis-Adventures of Cliff Booth
+{"ok":true}
+--------- beginning of main
+12-30 15:32:59.387  3793  3793 I HandoffOpen: page of tt36408401 (movie) opened
+12-30 15:33:01.079  3793  3793 I HandoffOpen: page of tt36408401 shown (was menu)
+12-30 15:32:28.567  3793  8990 I WatchMatch: pile: 100 (movie, Comedy)
+12-30 15:32:28.941  3793  9223 I WatchMatch: from the film app's Home rows: 24, 9 new in the pile
+12-30 15:32:34.541  3793  9298 I WatchMatch: page opened
+12-30 15:32:34.553  3793  9299 I WatchMatch: Adrian joined (1 in the room)
+12-30 15:32:34.565  3793  9300 I WatchMatch: Sara joined (2 in the room)
+12-30 15:32:34.577  3793  9301 I WatchMatch: Mia joined (3 in the room)
+12-30 15:32:35.609  3793  3793 I WatchMatch: sheet: 3 phones, 3 swiped, 0 close
+12-30 15:32:40.621  3793  3793 I WatchMatch: sheet: 3 phones, 8 swiped, 3 close
+12-30 15:32:47.026  3793  9387 I WatchMatch: a swipe taken back
+12-30 15:32:47.050  3793  9388 I WatchMatch: match: The Further Mis-Adventures of Cliff Booth (tt36408401)
+12-30 15:32:50.633  3793  3793 I WatchMatch: sheet: 3 phones, 9 swiped, 2 close
+12-30 15:32:50.633  3793  3793 I WatchMatch: match drawn The Further Mis-Adventures of Cliff Booth
+12-30 15:32:59.375  3793  3793 I WatchMatch: open The Further Mis-Adventures of Cliff Booth on the TV
+12-30 15:32:59.575  3793  3793 I WatchMatch: sheet: closed

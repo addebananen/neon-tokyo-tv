@@ -1,0 +1,44 @@
+2026-12-30 14:29:07 v0.2.0-nt.9999941-tvos start pid 2253 com.neontokyo.tv
+2026-12-30 14:29:34 v0.2.0-nt.9999941-tvos start pid 2714 com.neontokyo.tv
+2026-12-30 14:30:00 v0.2.0-nt.9999941-tvos start pid 3129 com.neontokyo.tv
+2026-12-30 14:30:23 v0.2.0-nt.9999941-tvos start pid 3486 com.neontokyo.tv
+2026-12-30 14:32:55 v0.2.0-nt.9999941-tvos arrow answered in 505 ms (1 ms its own work) on NeonHomeActivity
+2026-12-30 14:32:57 v0.2.0-nt.9999941-tvos arrow answered in 1105 ms (2 ms its own work) on NeonHomeActivity
+2026-12-30 14:33:00 v0.2.0-nt.9999941-tvos arrow answered in 2883 ms (3 ms its own work) on NeonHomeActivity
+2026-12-30 14:33:02 v0.2.0-nt.9999941-tvos arrow answered in 1977 ms (2 ms its own work) on NeonHomeActivity
+2026-12-30 14:33:04 v0.2.0-nt.9999941-tvos arrow answered in 648 ms (3 ms its own work) on NeonHomeActivity
+2026-12-30 14:33:05 v0.2.0-nt.9999941-tvos arrow answered in 1241 ms (2 ms its own work) on NeonHomeActivity
+2026-12-30 14:33:07 v0.2.0-nt.9999941-tvos arrow answered in 1878 ms (1 ms its own work) on NeonHomeActivity
+2026-12-30 14:33:25 v0.2.0-nt.9999941-tvos arrow answered in 3894 ms (2 ms its own work) on NeonHomeActivity
+2026-12-30 14:33:37 v0.2.0-nt.9999941-tvos arrow answered in 835 ms (1 ms its own work) on NeonHomeActivity
+2026-12-30 14:33:38 v0.2.0-nt.9999941-tvos arrow answered in 772 ms (1 ms its own work) on NeonHomeActivity
+2026-12-30 14:33:56 v0.2.0-nt.9999941-tvos arrow answered in 738 ms (6 ms its own work) on MainActivity
+2026-12-30 14:33:58 v0.2.0-nt.9999941-tvos arrow answered in 683 ms (5 ms its own work) on MainActivity
+2026-12-30 14:33:59 v0.2.0-nt.9999941-tvos arrow answered in 671 ms (10 ms its own work) on MainActivity
+2026-12-30 14:34:00 v0.2.0-nt.9999941-tvos arrow answered in 636 ms (14 ms its own work) on MainActivity
+2026-12-30 14:34:03 v0.2.0-nt.9999941-tvos OK down answered in 534 ms (0 ms its own work) on MainActivity
+2026-12-30 14:34:11 v0.2.0-nt.9999941-tvos arrow answered in 781 ms (1 ms its own work) on MainActivity
+2026-12-30 14:34:13 v0.2.0-nt.9999941-tvos Back answered in 933 ms (2 ms its own work) on MainActivity
+2026-12-30 14:34:16 v0.2.0-nt.9999941-tvos Back answered in 777 ms (6 ms its own work) on MainActivity
+2026-12-30 14:34:21 v0.2.0-nt.9999941-tvos Back answered in 784 ms (1 ms its own work) on MainActivity
+2026-12-30 14:34:25 v0.2.0-nt.9999941-tvos Back answered in 731 ms (1 ms its own work) on MainActivity
+2026-12-30 14:34:30 v0.2.0-nt.9999941-tvos Back answered in 893 ms (6 ms its own work) on MainActivity
+2026-12-30 14:34:47 v0.2.0-nt.9999941-tvos Back answered in 774 ms (0 ms its own work) on YouTubeActivity
+2026-12-30 14:34:58 v0.2.0-nt.9999941-tvos arrow answered in 1121 ms (0 ms its own work) on NeonHomeActivity
+2026-12-30 14:35:01 v0.2.0-nt.9999941-tvos Back answered in 1702 ms (0 ms its own work) on NeonHomeActivity
+2026-12-30 14:35:17 v0.2.0-nt.9999941-tvos arrow answered in 1347 ms (3 ms its own work) on NeonHomeActivity
+2026-12-30 14:35:20 v0.2.0-nt.9999941-tvos arrow answered in 1956 ms (1 ms its own work) on NeonHomeActivity
+2026-12-30 14:35:20 v0.2.0-nt.9999941-tvos arrow answered in 746 ms (1 ms its own work) on NeonHomeActivity
+2026-12-30 14:35:22 v0.2.0-nt.9999941-tvos arrow answered in 1436 ms (0 ms its own work) on NeonHomeActivity
+2026-12-30 14:35:24 v0.2.0-nt.9999941-tvos arrow answered in 1508 ms (1 ms its own work) on NeonHomeActivity
+2026-12-30 14:35:26 v0.2.0-nt.9999941-tvos arrow answered in 886 ms (15 ms its own work) on NeonHomeActivity
+2026-12-30 14:35:51 v0.2.0-nt.9999941-tvos arrow answered in 784 ms (4 ms its own work) on NeonHomeActivity
+2026-12-30 14:36:04 v0.2.0-nt.9999941-tvos arrow answered in 415 ms (2 ms its own work) on MainActivity
+2026-12-30 14:36:06 v0.2.0-nt.9999941-tvos arrow answered in 404 ms (12 ms its own work) on MainActivity
+2026-12-30 14:36:09 v0.2.0-nt.9999941-tvos OK down answered in 636 ms (2 ms its own work) on MainActivity
+2026-12-30 14:36:16 v0.2.0-nt.9999941-tvos arrow answered in 780 ms (0 ms its own work) on MainActivity
+2026-12-30 14:36:19 v0.2.0-nt.9999941-tvos Back answered in 1324 ms (2 ms its own work) on MainActivity
+2026-12-30 14:36:22 v0.2.0-nt.9999941-tvos Back answered in 731 ms (3 ms its own work) on MainActivity
+2026-12-30 14:36:27 v0.2.0-nt.9999941-tvos Back answered in 860 ms (0 ms its own work) on MainActivity
+2026-12-30 14:36:32 v0.2.0-nt.9999941-tvos Back answered in 668 ms (1 ms its own work) on MainActivity
+2026-12-30 14:36:37 v0.2.0-nt.9999941-tvos Back answered in 732 ms (7 ms its own work) on MainActivity

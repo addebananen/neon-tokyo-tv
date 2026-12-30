@@ -1,0 +1,5 @@
+12-30 14:31:39.795 10800 10800 I NeonYouTube: night: tested
+12-30 14:31:39.799 10800 10800 I NeonYouTube: night: asked after 300 min with no key, 0 begun by themselves
+12-30 14:31:54.041 10800 10800 I NeonYouTube: night: Continue watching holds aqz-KE-bpKQ at 25 s, where a key was last pressed
+12-30 14:31:54.041 10800 10800 I NeonYouTube: night: dark (no answer)
+12-30 14:31:58.062 10800 10800 I NeonYouTube: night: awake again

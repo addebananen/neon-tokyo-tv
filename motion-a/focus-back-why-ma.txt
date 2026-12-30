@@ -1,0 +1,4 @@
+12-30 14:32:22.750  9939  9939 I NeonHome: back to the start (covered false, fresh true, last null)
+12-30 14:32:23.948  9939  9939 I NeonHome: back to the start (covered false, fresh true, last null)
+12-30 14:33:12.864  9939  9939 I NeonHome: back to com.neontokyo.tv (covered true, fresh true, last com.neontokyo.tv)
+12-30 14:33:13.173  9939  9939 I NeonHome: focus back on com.neontokyo.tv

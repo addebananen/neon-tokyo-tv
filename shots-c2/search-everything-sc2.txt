@@ -1,0 +1,2 @@
+12-30 15:28:53.058  3793  3793 I OsSearch: youtube: 8 for not a link at all
+12-30 15:29:02.229  3793  3793 I OsSearch: youtube: 10 for mario
