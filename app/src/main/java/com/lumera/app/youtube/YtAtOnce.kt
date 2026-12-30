@@ -30,6 +30,13 @@ internal object YtAtOnce {
 
     suspend fun dropList(id: String, own: Boolean) = ask(YtChange.Dropped(id), false) { YtEngine.dropList(id, own) }
 
+    /** An album or a playlist kept in the library, in turn with [dropList]: pressed twice in a second, the last press is what stays. */
+    suspend fun saveList(id: String, card: YtVideo): Boolean = withContext(Dispatchers.Main.immediate) {
+        suspendCancellableCoroutine { waiting ->
+            last.ask("drop/$id", true, done = { took -> if (waiting.isActive) waiting.resume(took != false) }) { YtEngine.savePlaylist(card) }
+        }
+    }
+
     suspend fun rename(id: String, name: String, was: String) = ask(YtChange.Renamed(id, name), name, was) { YtEngine.renameList(id, name) }
 
     /** [c], just taken by YouTube, is not the last word on it: a newer press shows already and goes next. */

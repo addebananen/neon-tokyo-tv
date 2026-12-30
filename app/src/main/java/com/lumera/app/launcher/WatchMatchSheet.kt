@@ -423,8 +423,10 @@ private fun MatchReveal(t: WatchMatch.Title, players: List<WatchMatch.Player>, s
     val watch = remember { FocusRequester() }
     val again = remember { FocusRequester() }
     var onWatch by remember { mutableStateOf(true) }
+    val settled = remember(t.id) { booleanArrayOf(false) }
     LaunchedEffect(t.id) {
-        repeat(20) { runCatching { watch.requestFocus() }; delay(60) }
+        // (until it has it, or an arrow has chosen: asked for on and on it took the focus back from Keep swiping)
+        repeat(20) { if (settled[0]) return@LaunchedEffect; runCatching { watch.requestFocus() }; delay(60) }
     }
     LaunchedEffect(t.id) { withFrameNanos { }; android.util.Log.i("WatchMatch", "match drawn ${t.name}") }
     // (the two buttons are all there is: the sheet under the match never takes the focus)
@@ -433,6 +435,7 @@ private fun MatchReveal(t: WatchMatch.Title, players: List<WatchMatch.Player>, s
             when (e.key) {
                 Key.DirectionLeft, Key.DirectionRight -> {
                     if (e.type == KeyEventType.KeyDown) {
+                        settled[0] = true
                         val toWatch = e.key == Key.DirectionLeft
                         if (toWatch != onWatch) runCatching { (if (toWatch) watch else again).requestFocus() }
                     }
@@ -498,7 +501,7 @@ private fun MatchReveal(t: WatchMatch.Title, players: List<WatchMatch.Player>, s
                 }
                 Spacer(Modifier.height(26.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.focusRequester(watch).onFocusChanged { if (it.hasFocus) onWatch = true }) { SheetButton("Watch it", primary = true) { onOpen() } }
+                    Box(Modifier.focusRequester(watch).onFocusChanged { if (it.hasFocus) { onWatch = true; settled[0] = true } }) { SheetButton("Watch it", primary = true) { onOpen() } }
                     Box(Modifier.focusRequester(again).onFocusChanged { if (it.hasFocus) onWatch = false }) { SheetButton("Keep swiping") { onAgain() } }
                 }
             }

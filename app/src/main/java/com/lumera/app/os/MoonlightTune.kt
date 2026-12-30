@@ -75,6 +75,12 @@ object MoonlightTune {
     @Volatile var busy = false
         private set
 
+    /** Counts the starts called off: one that waited for its settings when it rose doesn't open. */
+    private val calledOff = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The owner went back while the settings were still being written: the game doesn't open over something else later. */
+    fun cancelStart() { if (busy) { calledOff.incrementAndGet(); busy = false; Log.i(TAG, "the start was called off") } }
+
     /**
      * Runs [start] (on the main thread) once Moonlight [pkg] has the box's settings: at once when it
      * already has them, else after they are written behind (a second or so, the first time only).
@@ -83,10 +89,11 @@ object MoonlightTune {
         val app = context.applicationContext
         if (isTuned(app, pkg) || !RootShell.possible) { start(); return }
         val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val mine = calledOff.get()
         busy = true
         kotlin.concurrent.thread(name = "moonlight-tune") {
             runCatching { ensure(app, pkg, beforeStart = true) }
-            main.post { busy = false; start() }
+            main.post { if (calledOff.get() == mine) { busy = false; start() } }
         }
     }
 

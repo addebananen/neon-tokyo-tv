@@ -579,7 +579,10 @@ fun YtSearch(
                     else if (before != null && !before.startsWith(COMING)) return@LaunchedEffect
                     val new = com.lumera.app.youtube.YtEngine.channelUploads(who.channelId!!)?.items.orEmpty().filter { it.playable && !it.isUpcoming && it.id !in com.lumera.app.youtube.HomeRows.dropped }.take(3)
                     android.util.Log.i("NeonYouTube", "search: the channel ${who.title.take(30)} first, ${new.size} new from it")
-                    named = who to (if (new.size == 3) new else emptyList())
+                    // (fewer than three: the row is filled with what the answer has of it, so nothing under it
+                    // moves up beneath the focus; three places or none, as they were)
+                    val row = new + hits.filter { h -> h.playable && !h.isShorts && h.channelId == who.channelId && new.none { it.id == h.id } }.distinctBy { it.id }.take(3 - new.size)
+                    named = who to (if (row.size == 3) row else emptyList())
                 }
             }
             // (a channel's: the videos named by the words first, its Shorts in a row of their own under them)

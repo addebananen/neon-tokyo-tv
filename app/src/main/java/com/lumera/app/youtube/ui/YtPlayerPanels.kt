@@ -539,9 +539,11 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
             if (!inside) runCatching { if (backAt >= 0) returnTo.requestFocus() else first.requestFocus() }
         }
     }
+    val coming = comments.isEmpty() && (loading || next != null) && !failed && com.lumera.app.os.NeonOs.active
+    val comingShown = com.lumera.app.os.rememberOsWait(coming)
     ReadPanel("COMMENTS", back) {
         when {
-            comments.isEmpty() && (loading || next != null) && !failed && com.lumera.app.os.NeonOs.active -> CommentsComing()
+            coming || comingShown -> CommentsComing(comingShown)
             comments.isEmpty() && (loading || next != null) && !failed -> Text("Finding the comments…", style = Yt.body(16.sp, Yt.Muted), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             comments.isEmpty() && failed && next != null -> Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 val again = remember { FocusRequester() }
@@ -574,9 +576,8 @@ private fun CommentsList(key: String, active: Boolean, back: Boolean) {
 
 /** Neon Tokyo OS: comments on their way: their shapes where they will stand, the panel as tall as it will be, so nothing moves as they come. */
 @Composable
-private fun CommentsComing() {
+private fun CommentsComing(shown: Boolean) {
     val breath = com.lumera.app.os.rememberOsBreath()
-    val shown = com.lumera.app.os.rememberOsWait(true)
     Column(Modifier.fillMaxWidth().height(COMMENTS_TALL).padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         if (shown) listOf(0.92f, 0.66f, 0.84f, 0.58f, 0.76f).forEach { w ->
             Row {

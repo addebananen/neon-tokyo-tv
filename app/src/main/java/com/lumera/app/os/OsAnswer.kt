@@ -47,7 +47,10 @@ object OsAnswer {
     }
 
     /** A press on its way to the screen. */
-    private class Waiting(val press: Press, val at: Long, val where: String, val tree: ViewTreeObserver?) {
+    private class Waiting(val press: Press, val at: Long, val where: String, val tree: ViewTreeObserver?, view: View) {
+        private val pressed = WeakReference(view)
+        /** What was pressed on is still there; a panel that closed for the press has answered it. */
+        val stands: Boolean get() = pressed.get()?.isAttachedToWindow == true
         var held = 0L
         var seen = false
         var draw: ViewTreeObserver.OnPreDrawListener? = null
@@ -88,7 +91,7 @@ object OsAnswer {
         pending?.let { if (it.seen || SystemClock.uptimeMillis() - it.at <= SILENT_MS) return else quit(it) }
         val began = SystemClock.uptimeMillis()
         val view = on ?: window?.get() ?: return
-        val w = Waiting(press, e.eventTime, where, view.viewTreeObserver?.takeIf { it.isAlive } ?: return)
+        val w = Waiting(press, e.eventTime, where, view.viewTreeObserver?.takeIf { it.isAlive } ?: return, view)
         pending = w
         // (runs as the press has been handled, before anything else)
         main.postAtFrontOfQueue { w.held = SystemClock.uptimeMillis() - began }
@@ -126,6 +129,7 @@ object OsAnswer {
     private fun quit(w: Waiting) {
         off(w)
         if (pending === w) pending = null
+        if (!w.stands) return
         val t = times.getValue(w.press)
         synchronized(t) { t.silent++; t.silentAt = w.where }
         if (OsHealth.testing || OsHealth.timing) Log.i(TAG, "${w.press.says}: nothing changed after it, ${w.where}")

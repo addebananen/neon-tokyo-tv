@@ -1753,7 +1753,7 @@ fun YtGridScreen(
     var wish by remember(screen) { mutableStateOf(0) }
     val playChip = remember { FocusRequester() }
     if (playsAll) {
-        LaunchedEffect(screen) { if (row == null && place?.back != true) { delay(60); runCatching { playChip.requestFocus() } } }
+        LaunchedEffect(screen) { if (row == null && place?.back != true) { delay(60); if (runCatching { playChip.requestFocus() }.isSuccess) place?.settled = true } }
         LaunchedEffect(row != null, loading, wish) {
             val does = wish
             if (does == 0 || (row == null && loading)) return@LaunchedEffect

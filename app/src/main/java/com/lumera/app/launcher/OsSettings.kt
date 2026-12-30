@@ -354,6 +354,8 @@ internal fun OsSettingsSheet(
         LaunchedEffect(Unit) { rise.animateTo(1f, tween(if (OsAccess.still) 200 else 300, easing = FastOutSlowInEasing)) }
         LaunchedEffect(leaving) {
             if (!leaving) return@LaunchedEffect
+            // (the keys are Home's again from the press: an arrow right after Back was lost)
+            (view.parent as? DialogWindowProvider)?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             try { rise.animateTo(0f, tween(if (OsAccess.still) 120 else 200, easing = androidx.compose.animation.core.FastOutLinearInEasing)) } finally { onDone() }
         }
         val links = rememberLink()

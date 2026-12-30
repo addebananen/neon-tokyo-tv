@@ -306,24 +306,24 @@ object YtPlayback {
 
     /**
      * Neon Tokyo OS: a card rested on asks for its video's streams ahead, so OK starts it without
-     * the wait (gap critic, 25 Dec). One at a time, twelve a minute at most, never while a video
+     * the wait (gap critic, 25 Dec). One at a time, twelve a minute at most (false: that many, ask again), never while a video
      * plays, and never for what is live or was asked for already.
      */
-    fun warm(video: YtVideo) {
-        if (!com.lumera.app.os.NeonOs.active || standIn != null && !warmForTest) return
+    fun warm(video: YtVideo): Boolean {
+        if (!com.lumera.app.os.NeonOs.active || standIn != null && !warmForTest) return true
         val s = _state.value
         val player = exo
-        if (!video.playable || video.isLive || video.isUpcoming || video.id == s.video?.id && player?.playbackState != Player.STATE_IDLE) return
+        if (!video.playable || video.isLive || video.isUpcoming || video.id == s.video?.id && player?.playbackState != Player.STATE_IDLE) return true
         // (a song as well: every one started cold after OK; whole on the disk already, it needs nobody;
         // critic of an evening with music, 26 Dec)
         val song = video.kind == YtVideo.Kind.Music
-        if (song && YtAhead.ready(video.id)) return
-        if (warmFor == video.id && warmJob?.isActive == true || warmed[video.id]?.let { System.currentTimeMillis() - it.at < 20 * 60_000L } == true) return
-        if (loadJob?.isActive == true && s.loading || recoverJob?.isActive == true || prefetchJob?.isActive == true) return
-        if (player != null && player.isPlaying && !s.songMode) return
+        if (song && YtAhead.ready(video.id)) return true
+        if (warmFor == video.id && warmJob?.isActive == true || warmed[video.id]?.let { System.currentTimeMillis() - it.at < 20 * 60_000L } == true) return true
+        if (loadJob?.isActive == true && s.loading || recoverJob?.isActive == true || prefetchJob?.isActive == true) return true
+        if (player != null && player.isPlaying && !s.songMode) return true
         val now = android.os.SystemClock.uptimeMillis()
         while (warmTimes.isNotEmpty() && now - warmTimes.first() > 60_000L) warmTimes.removeFirst()
-        if (warmTimes.size >= if (com.lumera.app.os.NeonOs.lite) 4 else 12) return
+        if (warmTimes.size >= if (com.lumera.app.os.NeonOs.lite) 4 else 12) return false
         warmTimes.addLast(now)
         warmJob?.cancel()
         warmFor = video.id
@@ -339,7 +339,11 @@ object YtPlayback {
             while (warmed.size > 4) warmed.remove(warmed.keys.first())
             withContext(Dispatchers.IO) { knock(f) }
         }
+        return true
     }
+
+    /** Most of a minute's asks are used up: only a card that is really rested on takes one of the last. */
+    val warmedALot: Boolean get() = android.os.SystemClock.uptimeMillis().let { now -> warmTimes.count { now - it <= 60_000L } >= 7 }
 
     /** The CI's stand-in takes the streams' place; its test of the rest itself asks all the same. */
     @Volatile var warmForTest = false

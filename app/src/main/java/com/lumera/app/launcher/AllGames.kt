@@ -89,6 +89,7 @@ import com.lumera.app.os.RetroLibrary
 import com.lumera.app.os.SteamArt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -783,15 +784,44 @@ private fun EmptyShelf(shelf: Shelf, modifier: Modifier) {
 /** A PC game's Steam art as soon as it is kept, or null. */
 @Composable
 internal fun rememberSteamArt(title: String): Triple<ImageBitmap?, ImageBitmap?, ImageBitmap?> {
+    val face = rememberSteamFace(title) ?: return Triple(null, null, null)
+    return Triple(face.cover, face.hero, face.logo)
+}
+
+/** A PC game's pictures, read once for everyone who draws them, and the light its wide one throws. */
+internal class SteamFace(val cover: ImageBitmap?, val hero: ImageBitmap?, val logo: ImageBitmap?, val light: Color?) {
+    val bytes get() = listOfNotNull(cover, hero, logo).sumOf { it.width * it.height * 4 }
+}
+
+@Composable
+internal fun rememberSteamFace(title: String): SteamFace? {
     val context = LocalContext.current
     val came = SteamArt.came
-    return produceState(Triple<ImageBitmap?, ImageBitmap?, ImageBitmap?>(null, null, null), title, came) {
-        value = withContext(Dispatchers.IO) {
-            val a = SteamArt.cached(context, title)
-            Triple(a?.cover?.let(::decode), a?.hero?.let(::decode), a?.logo?.let(::decode))
-        }
+    return produceState(steamFaces.get(title), title, came) {
+        value = steamFaces.get(title)
+        value = steamFace(context, title)
     }.value
 }
+
+/** [title]'s pictures, from memory or the box (never the network); null where none are kept yet. */
+internal suspend fun steamFace(context: android.content.Context, title: String): SteamFace? = withContext(Dispatchers.IO) {
+    // (the channel's three readers ask at once: the first reads, the others take what it read)
+    steamGate.withLock {
+        val a = SteamArt.cached(context, title) ?: return@withLock null
+        val kept = steamFaces.get(title)
+        if (kept != null && (kept.cover != null || a.cover == null) && (kept.hero != null || a.hero == null) && (kept.logo != null || a.logo == null)) return@withLock kept
+        val hero = kept?.hero ?: a.hero?.let(::decode)
+        SteamFace(kept?.cover ?: a.cover?.let(::decode), hero, kept?.logo ?: a.logo?.let(::decode), kept?.light ?: hero?.let(::lightIn))
+            .also { if (it.bytes > 0) steamFaces.put(title, it) }
+    }
+}
+
+private val steamGate = kotlinx.coroutines.sync.Mutex()
+
+/** The game shown and those beside it. */
+private val steamFaces = object : android.util.LruCache<String, SteamFace>(36 shl 20) {
+    override fun sizeOf(key: String, value: SteamFace) = value.bytes.coerceAtLeast(1)
+}.also { com.lumera.app.os.OsMemory.keep(it) }
 
 /** Steam's cover alone (the covers' grid). */
 @Composable
