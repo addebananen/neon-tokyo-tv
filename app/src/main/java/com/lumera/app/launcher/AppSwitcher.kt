@@ -3,6 +3,8 @@ package com.lumera.app.launcher
 import android.app.ActivityOptions
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -601,6 +603,7 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
     // (whether the load is over: an app whose icon will not load shows its initial, not an empty
     // slot, as Play Store on the emulator does: critic h6)
     var tried by remember(art) { mutableStateOf(art == null) }
+    if (NeonOs.active) LaunchedEffect(art) { delay(160); tried = true }
     val icon by produceState<ImageBitmap?>(art?.let { AppArt.cached(it, false) }, art) {
         if (value == null && art != null) value = AppArt.load(context, art, banner = false)
         tried = true
@@ -762,7 +765,10 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
     val cachedIcon = art?.let { AppArt.cached(it, false) }
     // Neon Tokyo OS: the card reads the app's icon itself (with no picture and no banner the card
     // shows it), and knows once the TV has answered, so its initial never flashes up meanwhile
+    // (h13: "Demo" stood with an empty street and no sign while a slow box read its icon: past a
+    // moment the initial hangs there, and the icon takes its place when it comes)
     val osIcon by produceState(cachedIcon to (cachedIcon != null || art == null), art) {
+        if (NeonOs.active && value.first == null && art != null) launch { kotlinx.coroutines.delay(160); if (value.first == null) value = null to true }
         if (NeonOs.active && value.first == null && art != null) value = AppArt.load(context, art, banner = false) to true
     }
     val icon = if (NeonOs.active) osIcon.first else cachedIcon
@@ -1002,6 +1008,85 @@ private fun StandIn(art: ImageBitmap, icon: ImageBitmap?, size: Modifier, corner
     }
 }
 
+/**
+ * Neon Tokyo OS: the street an app with no picture stands in: a row of dark houses with a few lit
+ * windows along the card's foot, the app's sign over it (round 61: such a card was one letter on
+ * teal). Each app has its own street, the same every time.
+ */
+internal object NightStreet {
+    class House(val x: Float, val w: Float, val h: Float, val rows: Int, val cols: Int, val lit: Set<Int>)
+
+    /** The houses of [name]'s street, left to right across the card's whole width (0 to 1, heights too). */
+    fun of(name: String): List<House> {
+        val dice = java.util.Random(name.hashCode().toLong() * 31 + 7)
+        val houses = mutableListOf<House>()
+        var x = 0f
+        while (x < 1f) {
+            val w = 0.06f + dice.nextFloat() * 0.06f
+            // (lower in the middle, where the sign hangs)
+            val middle = 1f - 2f * kotlin.math.abs((x + w / 2f) - 0.5f)
+            val h = 0.17f + dice.nextFloat() * 0.2f - 0.07f * middle
+            val cols = (w * 52f).toInt().coerceAtLeast(3)
+            val rows = (h * 26f).toInt().coerceAtLeast(3)
+            val lit = (0 until rows * cols).filter { dice.nextFloat() < 0.36f }.toSet()
+            houses += House(x, w, h, rows, cols, lit)
+            x += w + 0.004f
+        }
+        return houses
+    }
+
+    /** A sign's colour for an app that brings none. */
+    fun sign(name: String): Color = SIGNS[Math.floorMod(name.lowercase().hashCode(), SIGNS.size)]
+
+    private val SIGNS = listOf(Color(0xFF7B5CFF), Color(0xFFFF5FA2), Color(0xFF3C8BFF), Color(0xFFFF8A4C), Color(0xFF27C3E8), Color(0xFFB65CFF))
+}
+
+private fun Modifier.nightStreet(tone: Color, name: String): Modifier = drawWithCache {
+    val houses = NightStreet.of(name)
+    val wall = lerp(tone, Color(0xFF040914), 0.86f)
+    val far = lerp(tone, Color(0xFF040914), 0.74f)
+    // (h13: large grey panes read as an unlit street: small ones, in lamplight, one in five in the sign's colour)
+    val lamp = Color(0xFFFFC979)
+    val neon = lerp(tone, Color.White, 0.35f)
+    val gap = size.height * 0.011f
+    val wet = size.height * 0.055f
+    onDrawBehind {
+        // The street behind it, a shade lighter and half a house along
+        houses.forEach { b ->
+            val h = size.height * (b.h * 0.8f + 0.12f)
+            drawRect(far.copy(alpha = 0.55f), Offset(size.width * (b.x - 0.035f), size.height - wet - h), Size(size.width * b.w * 0.8f, h))
+        }
+        houses.forEach { b ->
+            val w = size.width * b.w
+            val h = size.height * b.h
+            val left = size.width * b.x
+            val top = size.height - wet - h
+            drawRect(wall, Offset(left, top), Size(w, h))
+            val cw = (w - gap * (b.cols + 1)) / b.cols
+            val rh = (h - gap) / b.rows
+            b.lit.forEach { i ->
+                drawRect((if (i % 5 == 2) neon else lamp).copy(alpha = if (i % 3 == 0) 0.9f else 0.62f), Offset(left + gap + (i % b.cols) * (cw + gap), top + gap + (i / b.cols) * rh), Size(cw, rh * 0.5f))
+            }
+        }
+        // The wet street at their feet, the windows' and the sign's light lying in it
+        val ground = size.height - wet
+        drawRect(Brush.verticalGradient(listOf(lerp(wall, Color.Black, 0.35f), lerp(wall, tone, 0.12f)), startY = ground, endY = size.height), Offset(0f, ground), Size(size.width, wet))
+        houses.forEach { b ->
+            b.lit.filter { it / b.cols >= b.rows - 3 }.map { it % b.cols }.distinct().forEach { col ->
+                val cw = (size.width * b.w - gap * (b.cols + 1)) / b.cols
+                drawRect(
+                    Brush.verticalGradient(listOf(lamp.copy(alpha = 0.34f), Color.Transparent), startY = ground, endY = size.height),
+                    Offset(size.width * b.x + gap + col * (cw + gap), ground), Size(cw, wet)
+                )
+            }
+        }
+        drawRect(
+            Brush.radialGradient(listOf(neon.copy(alpha = 0.42f), Color.Transparent), center = Offset(size.width / 2f, ground), radius = size.width * 0.17f),
+            Offset(size.width * 0.33f, ground), Size(size.width * 0.34f, wet)
+        )
+    }
+}
+
 /** The night a stand-in card is lit by: [tone] darkened toward the deep blue, pooled brightest in the middle. */
 private fun Modifier.toneNight(tone: Color): Modifier {
     val night = Color(0xFF040914)
@@ -1027,11 +1112,13 @@ private fun Modifier.toneNight(tone: Color): Modifier {
 @Composable
 private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean = false, shrink: () -> Float = { 0f }, extra: ExtraApp? = null) {
     val look = LocalHomeLook.current
-    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else look.accent
+    // (an app with no colour of its own to take: one of the city's signs, always the same for it)
+    val tone = remember(icon) { icon?.let { iconTone(it) } } ?: extra?.color ?: if (ownYouTube) YOUTUBE_RED else mark?.let { NightStreet.sign(it) } ?: look.accent
     Box(
         Modifier
             .fillMaxSize()
-            .toneNight(tone),
+            .toneNight(tone)
+            .nightStreet(tone, mark ?: extra?.key ?: if (ownYouTube) "YouTube" else "app"),
         contentAlignment = Alignment.Center
     ) {
         if (icon != null) {
@@ -1064,12 +1151,14 @@ private fun IconStandIn(icon: ImageBitmap?, mark: String?, ownYouTube: Boolean =
                     .size(ICON_FACE)
                     .graphicsLayer { val k = 1f - shrink(); scaleX = k; scaleY = k }
                     .clip(RoundedCornerShape(ICON_FACE * 0.22f))
-                    .background(Color.White.copy(alpha = 0.10f)),
+                    .background(Color(0xFF040914).copy(alpha = 0.5f))
+                    // (a sign's tube round it, in the app's colour, and its light)
+                    .border(2.dp, lerp(tone, Color.White, 0.45f), RoundedCornerShape(ICON_FACE * 0.22f)),
                 contentAlignment = Alignment.Center
             ) {
                 BasicText(
                     mark.take(1).uppercase(),
-                    style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 56.sp, color = Color.White.copy(alpha = 0.85f))
+                    style = TextStyle(fontFamily = look.font, fontWeight = FontWeight.SemiBold, fontSize = 56.sp, color = Color.White, shadow = androidx.compose.ui.graphics.Shadow(tone, blurRadius = 34f))
                 )
             }
         }

@@ -64,6 +64,9 @@ internal object YtShelf {
                 android.content.Intent(context, com.lumera.app.youtube.YouTubeActivity::class.java)
                     .putExtra(com.lumera.app.youtube.YouTubeActivity.EXTRA_VIDEO, id)
                     .putExtra("title", entry.name)
+                    // (the shelf's own picture stays on the screen until the video's first frame:
+                    // it is in memory, where the video's still had to be fetched over black)
+                    .putExtra("thumb", entry.background)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
             )
         }

@@ -1,6 +1,5 @@
 package com.lumera.app.launcher
 
-import com.lumera.app.os.wordPool
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -91,10 +90,14 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
     if (on == 0f && !wanted) return
     val song = track ?: return
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = on * ignite() }) {
+        val side = remember(song.art, accent) { nightPool(song.art?.let { vivid(it, accent) } ?: accent) }
         // The home screen's own picture stays (Adrian, 2026-12-09); only a soft shade on the right,
         // under the words, so they read over any picture
         Box(
             Modifier.fillMaxSize().drawBehind {
+                // (Neon Tokyo OS: the film shelf's one dark side, in a night of the cover's own hue:
+                // h12 read the pool behind the words as a grey slab in the sky)
+                if (com.lumera.app.os.NeonOs.active) { nightRight(0.8f, 0.62f, side); return@drawBehind }
                 val c = Offset(size.width * 0.74f, size.height * 0.30f)
                 drawCircle(
                     Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent), center = c, radius = size.width * 0.46f),
@@ -134,18 +137,8 @@ internal fun MusicShelf(apps: List<String>?, home: Boolean, tabsTop: Dp, accent:
                             // (wide enough that a usual song name stands on one line, so the
                             // block stays clear of the tile row: round 22 saw it crowd the tiles)
                             .widthIn(max = if (com.lumera.app.os.NeonOs.active) 330.dp else 220.dp)
-                            // a soft pool of night under the words, so a title over the brightest
-                            // cloud of the picture still reads
-                            // (Neon Tokyo OS, round 47: a circle of night is deepest in its middle
-                            // and left the title's first words and the track line on grey haze,
-                            // m-04: a pool shaped to the words, the Top Shelf's, from their first
-                            // letter to the art)
-                            // (round 48: it read as a smoky box mid-sky: now a shade off the art,
-                            // running on past the screen's right edge and fading out over 150 dp
-                            // before the first word, on soft edges top and foot; round 49: grey
-                            // smoke over a pink sky: the cover's own hue, deep)
-                            .then(if (com.lumera.app.os.NeonOs.active) Modifier.wordPool({ 0.54f }, padStart = 150.dp, padEnd = 210.dp, padY = 40.dp, colour = nightPool(glow))
-                            else Modifier.drawBehind {
+                            // (on the shelf's dark side in Neon Tokyo OS; elsewhere a soft pool of night)
+                            .then(if (com.lumera.app.os.NeonOs.active) Modifier else Modifier.drawBehind {
                                 val c = Offset(size.width * 0.62f, size.height * 0.55f)
                                 val r = maxOf(size.width, size.height) * 0.95f
                                 drawCircle(Brush.radialGradient(listOf(Color(0x5C020814), Color(0x24020814), Color.Transparent), center = c, radius = r), r, c)
@@ -413,4 +406,4 @@ internal object MusicShelfDemo {
  * Neon Tokyo OS: the pool under the music shelf's words: the night's blue, the cover's hue only a
  * touch in it (round 52: the cover's own shade came out a mauve grey over warm light).
  */
-private fun nightPool(glow: Color): Color = androidx.compose.ui.graphics.lerp(Color(0xFF0B1630), com.lumera.app.os.poolShade(glow), 0.3f)
+private fun nightPool(glow: Color): Color = androidx.compose.ui.graphics.lerp(Color(0xFF0B1630), com.lumera.app.os.poolShade(glow), 0.6f)

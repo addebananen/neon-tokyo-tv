@@ -335,6 +335,12 @@ enum class HomeStyle(
         namesAlways = false
     );
 
+    /**
+     * The rows low under the picture: Deep Blue too in Neon Tokyo OS, where the tiles cut the girl
+     * off at the knees and left the lower third of the screen empty (h13).
+     */
+    val sitsLow: Boolean get() = rowsDown || (this == DeepBlue && com.lumera.app.os.NeonOs.active)
+
     companion object {
         fun of(key: String?): HomeStyle = choices.firstOrNull { it.key == key } ?: BASE
 

@@ -33,6 +33,7 @@ import com.lumera.app.launcher.HomeBluetooth
 import com.lumera.app.launcher.HomeProfile
 import com.lumera.app.launcher.HomeProfiles
 import com.lumera.app.launcher.HomeSounds
+import com.lumera.app.launcher.SettingsHand
 import com.lumera.app.launcher.SoundOutputs
 import com.lumera.app.launcher.WiredOutput
 import com.lumera.app.launcher.WiredSound
@@ -57,6 +58,8 @@ import java.util.Date
 /** Whether the Control Center is on screen, for Home (same process) to step its top buttons back. */
 object CcShown {
     var on by mutableStateOf(false)
+    /** Neon Tokyo OS: Home is what lies under it, blurred into light by itself: the panel's own veil is only a breath. */
+    var home by mutableStateOf(false)
 }
 
 /** The pages of the Control Center: the buttons, and the lists some of them open. */
@@ -111,6 +114,10 @@ class CcModel {
     /** The TV's own outputs (its speakers, a sound system on HDMI), read as the Sound page opens. */
     var wired by mutableStateOf<WiredSound?>(null)
     var offerHdmi by mutableStateOf(false)
+    /** Neon Tokyo OS: the sound output just picked, shown as picked while the box moves the sound there. */
+    var soundAsk by mutableStateOf<SoundAsk?>(null)
+    /** Neon Tokyo OS: the hand works in the box's settings under the panel: the still stands over it. */
+    var covering by mutableStateOf(false)
     var profiles by mutableStateOf<List<HomeProfile>>(emptyList())
     var profile by mutableStateOf<HomeProfile?>(null)
     /** Neon Tokyo OS: the whole look the profile wears, by the picker's name for it, or null. */
@@ -136,6 +143,8 @@ class CcModel {
     var bestPicture by mutableStateOf(false)
     /** Who brings films under 4K up to the screen: "off", "box" or "tv" (see [DisplayPrefs.upscale]). */
     var upscale by mutableStateOf("off")
+    /** Neon Tokyo OS: the row of Up next its train rides to, a song just picked there (-1: none). */
+    var ride by mutableStateOf(-1)
     /** Neon Tokyo OS: what plays on the box now, for Now Playing (null: nothing). */
     var track by mutableStateOf<com.lumera.app.launcher.Track?>(null)
     /** A transport button just pressed on the Now Playing page, for its little press. */
@@ -149,6 +158,18 @@ class CcModel {
 
     val connected: BtDevice? get() = devices.firstOrNull { it.connected }
 
+    /** The Sound page's row where the sound comes out now. */
+    val soundNow: String get() = connected?.let { "bt:${it.address}" } ?: if (wired?.inUse == WiredOutput.Hdmi) "hdmi" else "tv"
+
+    /** Neon Tokyo OS: the output's name for the front page's tile, the one just picked before it is there. */
+    val soundAsked: String? get() = soundAsk?.takeIf { !it.failed }?.let { ask ->
+        when (ask.key) {
+            "tv" -> "TV speakers"
+            "hdmi" -> wired?.hdmiName ?: "Sound system"
+            else -> devices.firstOrNull { "bt:${it.address}" == ask.key }?.name
+        }
+    }
+
     /** The rows of the list page showing now. */
     val rows: List<CcRow>
         get() = when (page) {
@@ -157,7 +178,7 @@ class CcModel {
             CcPage.Wifi -> wifiRows()
             CcPage.Profiles -> profiles.map { p ->
                 val look = if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.osThemeName(p.style) else p.style.title
-                CcRow("profile:${p.id}", p.name, if (p.id == profile?.id) (if (NeonOs.active) "In use now" else "Now on the TV") else look, CcRow.Kind.Profile, checked = p.id == profile?.id, profile = p)
+                CcRow("profile:${p.id}", p.name, if (p.id == profile?.id) (if (NeonOs.active) "In use" else "Now on the TV") else look, CcRow.Kind.Profile, checked = p.id == profile?.id, profile = p)
             } + themeRows()
             CcPage.Sleep -> SleepRules.CHOICES.map { m ->
                 CcRow("sleep:$m", SleepRules.label(m), if (m == 0) (if (NeonOs.active) "The box stays on" else "The TV stays on") else null, CcRow.Kind.Timer, checked = m == sleepMinutes)
@@ -170,15 +191,15 @@ class CcModel {
             // (what plays now at its head, as the app's own queue starts, then what comes; each
             // with the cover the app gives it: h6 read a list of bare titles with no "now")
             CcPage.Queue -> track?.let { t ->
+                // (no headings: the line down their left side says which plays and which come, and
+                // round 61 found "NOW PLAYING" cut at the list's top)
                 buildList {
-                    add(CcRow("h:queue-now", "NOW PLAYING", header = true))
                     add(
                         CcRow(
                             "queue-now", t.title, t.artist?.takeIf { it.isNotBlank() }, CcRow.Kind.Note,
                             glyph = com.lumera.app.launcher.Glyph.Note, art = t.art, value = if (t.playing) "Playing" else "Paused"
                         )
                     )
-                    if (t.queue.isNotEmpty()) add(CcRow("h:queue-next", "NEXT", header = true))
                     t.queue.forEach { e ->
                         add(CcRow("queue:${e.id}", e.title, e.artist, CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Note, art = e.art))
                     }
@@ -360,6 +381,9 @@ class CcModel {
         val now = connected
         val w = wired
         val onHdmi = now == null && w?.inUse == WiredOutput.Hdmi
+        val ask = soundAsk
+        val truth = soundNow
+        fun ticked(key: String) = SoundAskRules.ticked(key, truth, ask)
         // Neon Tokyo OS: the wired outputs get their own header, as the Bluetooth groups below do
         val list = mutableListOf<CcRow>()
         // (named for where the sound comes out, so it never reads as the Bluetooth speakers' group
@@ -368,15 +392,17 @@ class CcModel {
         // (Neon Tokyo OS: every device with its second line, in use or not, so the rows stand at one
         // height and say what each is: h9 found names alone beside two-line rows)
         val os = com.lumera.app.os.NeonOs.active
-        list += listOf(CcRow("tv", if (os) "TV speakers" else "TV Speakers", if (now == null && !onHdmi) "Playing now" else if (os) "Built into the TV" else null, CcRow.Kind.Tv, checked = now == null && !onHdmi))
+        val tv = if (ask != null) ticked("tv") else now == null && !onHdmi
+        list += CcRow("tv", if (os) "TV speakers" else "TV Speakers", SoundAskRules.says("tv", ask) ?: if (tv) "Playing now" else if (os) "Built into the TV" else null, CcRow.Kind.Tv, checked = tv)
         if (offerHdmi || w?.hdmiOn == true) {
             val arc = if (w?.earc == true) "HDMI eARC" else "HDMI ARC"
-            val detail = when {
-                onHdmi -> "Playing now · $arc"
+            val hdmi = if (ask != null) ticked("hdmi") else onHdmi
+            val detail = SoundAskRules.says("hdmi", ask) ?: when {
+                hdmi -> "Playing now · $arc"
                 w?.hdmiOn == false -> "$arc · off or not linked"
                 else -> arc
             }
-            list += CcRow("hdmi", w?.hdmiName ?: "Sound system", detail, CcRow.Kind.Hdmi, checked = onHdmi)
+            list += CcRow("hdmi", w?.hdmiName ?: "Sound system", detail, CcRow.Kind.Hdmi, checked = hdmi)
         }
         val phones = devices.filter { it.kind == BtKind.Headphones || it.kind == BtKind.Earbuds }
         val speakers = devices - phones.toSet()
@@ -384,15 +410,17 @@ class CcModel {
             if (group.isEmpty()) return
             list += CcRow("h:$title", title, header = true)
             group.forEach { d ->
+                val key = "bt:${d.address}"
+                val on = if (ask != null) ticked(key) else d.connected
                 list += CcRow(
-                    "bt:${d.address}", d.name, if (d.connected) "Connected" else if (os) "Not connected" else null,
+                    key, d.name, SoundAskRules.says(key, ask) ?: if (on) "Connected" else if (os) "Not connected" else null,
                     when (d.kind) {
                         BtKind.Earbuds -> CcRow.Kind.Earbuds
                         BtKind.Headphones -> CcRow.Kind.Headphones
                         else -> CcRow.Kind.Speaker
                     },
                     // Neon Tokyo OS: a level only for a device that is there now, never a stale one
-                    checked = d.connected, battery = batteries[d.address]?.takeIf { d.connected || !com.lumera.app.os.NeonOs.active }
+                    checked = on, battery = batteries[d.address]?.takeIf { (d.connected && on) || !com.lumera.app.os.NeonOs.active }
                 )
             }
         }
@@ -573,6 +601,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             return true
         }
         if (!isOpen) return null
+        // (the settings hand's own Back, out of the page it worked on under the panel)
+        if (com.lumera.app.launcher.SettingsHand.leaving && code == KeyEvent.KEYCODE_BACK && event.deviceId == android.view.KeyCharacterMap.VIRTUAL_KEYBOARD) return false
         com.lumera.app.os.OsAnswer.key(event, window?.root, "the Control Center")
         if (model.poweringOff) return true
         return when (code) {
@@ -870,6 +900,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private fun move(dir: Direction) {
+        if (model.ride >= 0) return
         if (model.page == CcPage.Playing) {
             // Neon Tokyo OS: the time line, over the buttons: Left and Right step 10 s through the
             // track, Down goes back to play/pause
@@ -927,6 +958,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private fun back() {
+        if (model.ride >= 0) return
         if (model.page == CcPage.Main) return close()
         if (model.page == CcPage.Eq && eqFromAudio) {
             eqFromAudio = false
@@ -1003,6 +1035,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private fun select() {
+        if (model.ride >= 0) return
         // OS: a switch says so with its own click instead of the drop
         if (!(NeonOs.active && model.page == CcPage.Main && model.focus == CcItem.Quiet)) sounds?.select()
         if (model.page == CcPage.Main) {
@@ -1043,6 +1076,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         val row = model.rows.getOrNull(model.row)?.takeIf { !it.header } ?: return
         if (model.chip >= 0 && row.key.startsWith("notice:")) return noticeChip(row, model.chip)
         when {
+            NeonOs.active && (row.key == "tv" || row.key == "hdmi" || row.key.startsWith("bt:")) -> pickSound(row.key)
             row.key == "tv" || row.key == "hdmi" -> {
                 val to = if (row.key == "tv") WiredOutput.Speakers else WiredOutput.Hdmi
                 val now = model.connected
@@ -1295,12 +1329,25 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     /** Neon Tokyo OS: a title picked from the queue plays, and the page of what plays comes back. */
-    private fun nowQueue(id: Long) {
+    private fun nowQueue(id: Long, there: Boolean = false) {
         val track = model.track ?: return
         val at = track.queue.indexOfFirst { it.id == id }
         val entry = track.queue.getOrNull(at) ?: return
-        Log.i(TAG, "now playing: queue ${entry.title}")
+        if (!there) Log.i(TAG, "now playing: queue ${entry.title}")
         val demo = demoTrack
+        // The app is asked at the press; the line's train rides to the song before the page turns
+        // (what the app says meanwhile is shown when it is there)
+        if (!there && NeonOs.active) {
+            model.ride = at + 1
+            if (demo == null) nowPlaying?.skipTo(id)
+            handler.postDelayed({
+                if (model.ride < 0) return@postDelayed
+                model.ride = -1
+                if (demo != null) nowQueue(id, there = true)
+                else { setTrack(nowPlaying?.track?.value); if (isOpen && model.track != null) show(CcPage.Playing) }
+            }, NightLineRules.RIDE_MS + 40L)
+            return
+        }
         if (demo != null) {
             val rest = demo.queue.drop(at + 1)
             setTrack(demo.copy(
@@ -1483,6 +1530,8 @@ class ControlCenter(private val service: AccessibilityService, private val actio
 
     /** What plays changed (or stopped): Now Playing follows, and the focus never stays on a tile that left. */
     private fun setTrack(told: com.lumera.app.launcher.Track?) {
+        // (on the way to a song picked from Up next: the list stands still under the train)
+        if (model.ride >= 0 && told != null) return
         val track = wished(moving(told))
         model.track = track
         CcLayout.playing = track != null
@@ -1499,6 +1548,142 @@ class ControlCenter(private val service: AccessibilityService, private val actio
             // (a new track whose line can't be moved: the focus goes back to its buttons)
             if (model.nowScrub && !(NowRules.scrubs(track.actions, track.duration) && track.position >= 0)) model.nowScrub = false
         }
+    }
+
+    // ---- Neon Tokyo OS: the sound moves at the press, the page stays ----
+
+    /** Picked while another pick was still on its way: the last one, sent when that one is over. */
+    private var soundNext: String? = null
+    private val soundLate = Runnable { soundOver(false) }
+    private val soundSaid = Runnable { if (model.soundAsk?.failed == true) model.soundAsk = null }
+
+    /**
+     * OK on an output: its row is ticked and says what goes on, the panel stays. The box moves the
+     * sound behind it (the settings hand works under the panel's own still of the screen); where
+     * it can't, the tick goes back and the row says so. A device already in use lets go.
+     */
+    private fun pickSound(key: String) {
+        val asking = model.soundAsk?.takeIf { !it.failed }
+        val truth = model.soundNow
+        // (it lets go: the sound goes back to the box's own way out)
+        val own = if (model.wired?.inUse == WiredOutput.Hdmi) "hdmi" else "tv"
+        val to = if (key == truth && asking == null && key.startsWith("bt:")) own else key
+        if (asking != null) {
+            // One at a time: shown now, sent when the one under way is done
+            if (to == asking.key) return
+            model.rowPressed = to to SystemClock.uptimeMillis()
+            soundNext = to
+            model.soundAsk = SoundAsk(to)
+            return
+        }
+        if (to == truth) return back()
+        sendAsk(to)
+    }
+
+    private fun sendAsk(to: String) {
+        handler.removeCallbacks(soundLate)
+        handler.removeCallbacks(soundSaid)
+        soundNext = null
+        // (changed back again before the first pick was through: it is there already)
+        if (SoundAskRules.there(to, model.soundNow)) { model.soundAsk = null; return }
+        soundSent = to
+        model.soundAsk = SoundAsk(to)
+        Log.i(TAG, "sound: $to asked")
+        handler.postDelayed(soundLate, SOUND_LATE_MS)
+        val preview = previewDevices
+        if (preview != null) {
+            // (the CI's stand-ins take as long as a real pair of headphones about does)
+            handler.postDelayed({
+                val list = preview.map { it.copy(connected = "bt:${it.address}" == to) }
+                previewDevices = list
+                model.devices = list
+                model.wired = model.wired?.copy(inUse = if (to == "hdmi") WiredOutput.Hdmi else WiredOutput.Speakers)
+                soundOver(true)
+            }, 14_000L)
+            return
+        }
+        // (the first frame of the tick before the work: opening a page of the box's takes a while)
+        handler.postDelayed({ if (isOpen && soundSent == to) moveSound(to) }, 48L)
+    }
+
+    private var soundSent: String? = null
+
+    private fun moveSound(to: String) {
+        val bt = bluetooth ?: HomeBluetooth(service)
+        val app = service.applicationContext
+        val now = model.connected
+        SettingsHand.ended = { done -> soundOver(done) }
+        val how: BtConnect = if (to.startsWith("bt:")) {
+            bt.connect(to.removePrefix("bt:"), back = true)
+        } else {
+            val out = if (to == "hdmi") WiredOutput.Hdmi else WiredOutput.Speakers
+            val wire = model.wired?.let { it.inUse != out } ?: (out == WiredOutput.Hdmi)
+            // The Bluetooth device lets go first; then the TV's own output, if it must change
+            if (now != null) bt.connect(now.address, disconnect = true, back = true, then = if (wire) fun() { SoundOutputs.switch(app, out, back = true) } else null)
+            else if (!SoundOutputs.switch(service, out, back = true)) BtConnect.Failed
+            else if (SettingsHand.pending != null) BtConnect.Helper else BtConnect.Settings
+        }
+        when (how) {
+            BtConnect.Direct -> soundOver(true, SOUND_DIRECT_MS)
+            // (the hand's page comes up under the panel: the still of what was there stands over it)
+            BtConnect.Helper -> model.covering = true
+            // (no hand to press it: the page is the remote's, and says what to pick)
+            BtConnect.Settings -> {
+                val name = model.devices.firstOrNull { "bt:${it.address}" == to }?.name
+                closeNow()
+                val note = if (name != null) "Pick $name and press Connect" else now?.let { "Pick ${it.name} and press Disconnect" }
+                note?.let { Toast.makeText(service, it, Toast.LENGTH_LONG).show() }
+            }
+            BtConnect.Failed -> soundOver(false)
+        }
+    }
+
+    /** The box is done moving the sound, or gave up ([done] false). */
+    private fun soundOver(done: Boolean, toldMs: Long = SOUND_TOLD_MS) {
+        handler.removeCallbacks(soundLate)
+        val sent = soundSent ?: return
+        soundSent = null
+        SettingsHand.ended = null
+        if (!isOpen) { model.soundAsk = null; model.covering = false; return }
+        val next = soundNext
+        Log.i(TAG, "sound: $sent ${if (done) "done" else "not done"}")
+        if (!done && model.covering) {
+            // (the hand never found it: its page is still up under the panel, for the remote)
+            BluetoothHelper.cancel()
+            closeNow()
+            Toast.makeText(service, "Pick it here with the remote", Toast.LENGTH_LONG).show()
+            return
+        }
+        model.covering = false
+        if (next != null && next != sent) return sendAsk(next)
+        scope.launch {
+            // (the list hears of a connection a moment after the page that made it)
+            if (done && previewDevices == null) {
+                if (!sent.startsWith("bt:")) runCatching { SoundOutputs.read(service) }.getOrNull()?.let { model.wired = it }
+                val end = SystemClock.uptimeMillis() + toldMs
+                while (soundNext == null && !SoundAskRules.there(sent, model.soundNow) && SystemClock.uptimeMillis() < end) { bluetooth?.refresh(); delay(250) }
+            }
+            // (the panel went, or another pick is on its way)
+            if (!isOpen || model.soundAsk == null || soundSent != null) return@launch
+            soundNext?.takeIf { it != sent }?.let { return@launch sendAsk(it) }
+            soundNext = null
+            if (SoundAskRules.there(sent, model.soundNow)) model.soundAsk = null
+            else {
+                model.soundAsk = SoundAsk(sent, failed = true)
+                handler.postDelayed(soundSaid, SOUND_SAID_MS)
+            }
+        }
+    }
+
+    private fun dropSound() {
+        handler.removeCallbacks(soundLate)
+        handler.removeCallbacks(soundSaid)
+        soundNext = null
+        soundSent = null
+        SettingsHand.ended = null
+        model.soundAsk = null
+        model.covering = false
+        model.ride = -1
     }
 
     private fun sendSound(device: BtDevice, disconnect: Boolean, then: (() -> Unit)? = null) {
@@ -1731,6 +1916,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
     }
 
     private fun stopLive() {
+        dropSound()
         handler.removeCallbacks(netRefresh)
         live?.cancel()
         live = null
@@ -1757,6 +1943,12 @@ class ControlCenter(private val service: AccessibilityService, private val actio
         /** How long the app has to say it is there, and how close to it counts. */
         private const val SEEK_TOLD_MS = 2_500L
         private const val SEEK_THERE_MS = 3_000L
+        /** Neon Tokyo OS: the longest a picked output shows as on its way, how long the list has to
+         *  hear of it, and how long a row says that it couldn't. */
+        private const val SOUND_LATE_MS = 32_000L
+        private const val SOUND_TOLD_MS = 4_000L
+        private const val SOUND_DIRECT_MS = 12_000L
+        private const val SOUND_SAID_MS = 5_000L
         /** Left open and forgotten, it goes by itself. */
         private const val IDLE_MS = 45_000L
         private const val GEAR_TWICE_MS = 600L

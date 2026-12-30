@@ -209,6 +209,8 @@ internal fun nowAppName(context: Context, track: Track): String {
             else -> "Neon Tokyo"
         }
     }
+    // (Home's own name for it, so a button and a tile never call one app two things: h12)
+    if (com.lumera.app.os.NeonOs.active && track.packageName in com.lumera.app.launcher.HomeCatalog.YtMusic.packages) return com.lumera.app.launcher.HomeCatalog.YtMusic.name
     return runCatching {
         val pm = context.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(track.packageName, 0)).toString()
@@ -237,7 +239,7 @@ private val Line = Color.White.copy(alpha = 0.24f)
 
 /** Where the track is now, ticking on twice a second while it plays (drawn from a state, never recomposing the page). */
 @Composable
-private fun rememberPosition(track: Track): androidx.compose.runtime.LongState {
+internal fun rememberPosition(track: Track): androidx.compose.runtime.LongState {
     val pos = remember(track) { mutableLongStateOf(track.positionNow()) }
     LaunchedEffect(track) {
         while (true) {
@@ -333,19 +335,23 @@ internal fun NowTile(model: CcModel, focused: Boolean, pane: Modifier.(lit: () -
         Column(Modifier.weight(1f)) {
             // In focus a title too long for the tile runs through it, after a beat, as tvOS's do
             RunningTitle(track.title, focused, TextStyle(fontFamily = Body, fontSize = 12.5.sp, color = ink, shadow = shadeOf(lit)))
-            BasicText(
-                track.artist?.takeIf { it.isNotBlank() } ?: app, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = small, shadow = shadeOf(lit))
-            )
+            // (whether it plays stands at the end of this line: beside both it took a fifth of the
+            // title's width, "Tokyo after…", h12)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    track.artist?.takeIf { it.isNotBlank() } ?: app, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(fontFamily = Body, fontSize = 11.5.sp, color = small, shadow = shadeOf(lit))
+                )
+                Spacer(Modifier.width(10.dp))
+                // Playing: the bars of a meter; paused: the pause mark, so the state reads at a glance
+                if (track.playing) Bars(ink, Modifier.size(12.dp)) else NeonGlyph(Glyph.Pause, { ink }, Modifier.size(12.dp), plain = true)
+            }
             if (track.duration > 0 && track.position >= 0) {
                 Spacer(Modifier.height(7.dp))
                 Box(Modifier.fillMaxWidth().height(3.dp).timeLine({ pos.longValue.toFloat() / track.duration }, { lit }, track.lineColour()))
             }
         }
-        // (clear of the title's end: h11 read a letter half faded 15 px from the bars)
-        Spacer(Modifier.width(18.dp))
-        // Playing: the bars of a meter; paused: the pause mark, so the state reads at a glance
-        if (track.playing) Bars(ink, Modifier.size(14.dp)) else NeonGlyph(Glyph.Pause, { ink }, Modifier.size(13.dp), plain = true)
     }
 }
 
@@ -543,7 +549,9 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                                 val sr = r + 5.dp.toPx()
                                 drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.34f * scrub), 0.55f to Color.Black.copy(alpha = 0.16f * scrub), 1f to Color.Transparent, center = c, radius = sr), sr, c)
                                 drawCircle(Color.White.copy(alpha = scrub), r, c)
-                                // and where it stands, on a small chip over it, as tvOS's scrubber says (h9)
+                                // and where it stands, on a small chip, as tvOS's scrubber says (h9);
+                                // under the line, where the times are: over it the chip stood on the
+                                // channel's name and against the title (h13)
                                 val label = chipText.measure(
                                     NowRules.clock(pos.longValue),
                                     TextStyle(fontFamily = Body, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, fontFeatureSettings = "tnum")
@@ -553,7 +561,7 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                                 val cw = label.size.width + padX * 2f
                                 val ch = label.size.height + padY * 2f
                                 val left = (x - cw / 2f).coerceIn(0f, (size.width - cw).coerceAtLeast(0f))
-                                val top = size.height / 2f - r - 5.dp.toPx() - ch
+                                val top = size.height / 2f + r + 4.dp.toPx()
                                 drawRoundRect(Color.White.copy(alpha = 0.95f * scrub), Offset(left, top), androidx.compose.ui.geometry.Size(cw, ch), androidx.compose.ui.geometry.CornerRadius(ch / 2f))
                                 drawText(label, topLeft = Offset(left + padX, top + padY), alpha = scrub)
                             }
@@ -568,7 +576,10 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
                 // (while the line has the focus the chip over the knob says it: once is enough, h11)
                 TimeText({ NowRules.clock(pos.longValue) }, time, Modifier.graphicsLayer { alpha = 1f - scrub })
                 Spacer(Modifier.weight(1f))
-                TimeText({ "\u2212" + NowRules.clock((track.duration - pos.longValue).coerceAtLeast(0L)) }, time)
+                // (and the time left gives way as the chip comes up to it)
+                TimeText({ "\u2212" + NowRules.clock((track.duration - pos.longValue).coerceAtLeast(0L)) }, time, Modifier.graphicsLayer {
+                    alpha = 1f - scrub * ((pos.longValue.toFloat() / track.duration - 0.72f) / 0.06f).coerceIn(0f, 1f)
+                })
             }
         } else Spacer(Modifier.height(10.dp))
         Spacer(Modifier.height(12.dp))
@@ -618,7 +629,7 @@ internal fun NowPage(model: CcModel, width: Int, pane: Modifier.(lit: () -> Floa
             ) { AppMark(track, Modifier.size(22.dp), plate = false) }
         })
         Spacer(Modifier.height(6.dp))
-        val out = model.connected?.name ?: model.wired?.let { if (it.inUse == com.lumera.app.launcher.WiredOutput.Hdmi) "Soundbar" else null } ?: "TV speakers"
+        val out = model.soundAsked ?: model.connected?.name ?: model.wired?.let { if (it.inUse == com.lumera.app.launcher.WiredOutput.Hdmi) "Soundbar" else null } ?: "TV speakers"
         NowRow(soundGlyph(model), "Sound output", out, focus == NowRules.Key.Sound, pane, chevron = true)
         Spacer(Modifier.height(6.dp))
     }
@@ -776,6 +787,8 @@ private fun NowRow(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(50))
             .pane { lit }
+            // (only the plate grows, the words keep their place: round 61)
+            .graphicsLayer { scaleX = 1f / scale; scaleY = 1f / scale }
             .padding(start = 8.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -912,7 +925,7 @@ private fun SolidMark(mark: Mark, ink: () -> Color, modifier: Modifier) {
 }
 
 /** The cover's strongest colour, lifted to glow; null for a grey cover. */
-private fun vividOf(art: Bitmap): Color? {
+internal fun vividOf(art: Bitmap): Color? {
     // The colour the cover is mostly, not its single brightest dot (critic h2: a sunset's thin cyan
     // grid lines won over its sky): the middle of the cover, each colour by how much of it there is
     val small = runCatching { Bitmap.createScaledBitmap(art, 20, 20, true) }.getOrNull() ?: return null

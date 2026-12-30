@@ -887,7 +887,7 @@ private fun BoxScope.WeatherCard(forecast: Forecast, color: Color, focused: Bool
             val coming = forecast.hours.filter { it.at > minute }.take(if (com.lumera.app.os.NeonOs.active) 2 else 3)
             if (coming.isNotEmpty()) {
                 Spacer(Modifier.height(3.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(if (com.lumera.app.os.NeonOs.active) 18.dp else 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     coming.forEach { hour ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val os = com.lumera.app.os.NeonOs.active
