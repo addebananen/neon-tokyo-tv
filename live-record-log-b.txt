@@ -1,0 +1,7 @@
+12-30 08:50:48.368  2704  9990 I NeonRecord: SHL Studio: the whole file is kept
+12-30 08:50:48.369  2704  9990 I NeonRecord: kept: SHL Studio, 2 MB
+12-30 08:51:14.796  2704  2704 I NeonRecord: set: SHL Studio on Hockey Live now
+12-30 08:51:14.803  2704  9990 I NeonRecord: recording: SHL Studio on Hockey Live
+12-30 08:51:14.842  2704  9990 I NeonRecord: SHL Studio: the whole file is kept
+12-30 08:51:14.843  2704  9990 I NeonRecord: kept: SHL Studio, 5 MB
+ls: /sdcard/Android/data/com.neontokyo.os/files/Movies/recordings/: Permission denied

@@ -1,0 +1,4 @@
+12-30 08:38:30.077  2847  2847 I NeonYouTube: caption size Large
+12-30 08:39:10.933  2847  2847 I NeonYouTube: caption size Largest
+12-30 08:39:13.985  2847  2847 I NeonYouTube: caption size Small
+12-30 08:39:15.696  2847  2847 I NeonYouTube: caption size Standard

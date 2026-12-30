@@ -1,0 +1,6 @@
+12-30 08:58:05.413  2704  2704 I NeonMoments: scenes opened
+12-30 08:58:11.333  2704  2704 I NeonMoments: scenes: 10 of 10 stills
+--------- beginning of main
+--------- beginning of system
+12-30 08:57:32.865  2704  2704 I SeekThumbnailer: on for the test file
+12-30 08:58:06.658  2704 22845 I SeekThumbnailer: first picture 10s in 1159 ms

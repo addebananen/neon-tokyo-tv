@@ -1,0 +1,2 @@
+round 1: page after the film mean light 71 of 255, lights out 1, up again 1, focus bounds="[89,643][323,745]" -> bounds="[329,643][569,745]"
+round 2: page after the film mean light 72 of 255, lights out 1, up again 1, focus bounds="[89,643][323,745]" -> bounds="[329,643][569,745]"

@@ -1,0 +1,4 @@
+12-30 08:37:21.066  2847  2847 W NeonYouTube: player error ERROR_CODE_DECODING_FAILED on dQw4w9WgXcQ: MediaCodecVideoDecoderException: Decoder failed: OMX.google.h264.decoder
+12-30 08:37:21.066  2847  2847 W NeonYouTube: stand-in for dQw4w9WgXcQ stopped (ERROR_CODE_DECODING_FAILED): prepared again from 133s, try 1
+12-30 08:37:22.052  2847  2847 W NeonYouTube: player error ERROR_CODE_FAILED_RUNTIME_CHECK on dQw4w9WgXcQ: IllegalStateException: null
+12-30 08:37:22.052  2847  2847 W NeonYouTube: stand-in for dQw4w9WgXcQ stopped (ERROR_CODE_FAILED_RUNTIME_CHECK): prepared again from 133s, try 2
