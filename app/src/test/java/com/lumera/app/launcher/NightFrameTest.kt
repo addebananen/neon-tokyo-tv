@@ -14,7 +14,7 @@ class NightFrameTest {
         val step = ShelfAim.step(picture(19..22))
         assertTrue("step $step", step > 0.08f)
         // one between the clock and the words needs no step
-        assertEquals(0f, ShelfAim.step(picture(10..15)), 0.021f)
+        assertEquals(0f, ShelfAim.step(picture(12..15)), 0.021f)
         assertTrue(ShelfAim.step(picture(26..31)) <= ShelfAim.MOST)
     }
 
@@ -35,5 +35,13 @@ class NightFrameTest {
         assertTrue(a.last().x + a.last().w >= 0.99f)
         assertTrue(a.all { it.h in 0.05f..0.4f })
         assertEquals(NightStreet.sign("Demo"), NightStreet.sign("demo"))
+    }
+
+    @Test
+    fun `the light on the water fades downwards and stays near its tile`() {
+        val s = NeonWater.strokes
+        assertTrue(s.first().light > s.last().light * 5f)
+        assertTrue(s.zipWithNext().all { (a, b) -> b.y > a.y })
+        assertTrue(s.indices.all { i -> kotlin.math.abs(s[i].aside + NeonWater.sway(i, 1.3f)) + s[i].wide / 2f < 0.75f })
     }
 }

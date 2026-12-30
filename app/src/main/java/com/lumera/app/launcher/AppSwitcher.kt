@@ -603,6 +603,7 @@ private fun CardHeader(app: SwitcherEntry, now: Track? = null, front: () -> Floa
     // (whether the load is over: an app whose icon will not load shows its initial, not an empty
     // slot, as Play Store on the emulator does: critic h6)
     var tried by remember(art) { mutableStateOf(art == null) }
+    if (NeonOs.active) LaunchedEffect(art) { delay(160); tried = true }
     val icon by produceState<ImageBitmap?>(art?.let { AppArt.cached(it, false) }, art) {
         if (value == null && art != null) value = AppArt.load(context, art, banner = false)
         tried = true
@@ -764,7 +765,10 @@ private fun CardFace(app: SwitcherEntry, height: Dp, front: () -> Float, shade: 
     val cachedIcon = art?.let { AppArt.cached(it, false) }
     // Neon Tokyo OS: the card reads the app's icon itself (with no picture and no banner the card
     // shows it), and knows once the TV has answered, so its initial never flashes up meanwhile
+    // (h13: "Demo" stood with an empty street and no sign while a slow box read its icon: past a
+    // moment the initial hangs there, and the icon takes its place when it comes)
     val osIcon by produceState(cachedIcon to (cachedIcon != null || art == null), art) {
+        if (NeonOs.active && value.first == null && art != null) launch { kotlinx.coroutines.delay(160); if (value.first == null) value = null to true }
         if (NeonOs.active && value.first == null && art != null) value = AppArt.load(context, art, banner = false) to true
     }
     val icon = if (NeonOs.active) osIcon.first else cachedIcon
@@ -1022,9 +1026,9 @@ internal object NightStreet {
             // (lower in the middle, where the sign hangs)
             val middle = 1f - 2f * kotlin.math.abs((x + w / 2f) - 0.5f)
             val h = 0.17f + dice.nextFloat() * 0.2f - 0.07f * middle
-            val cols = if (w > 0.09f) 3 else 2
-            val rows = (h * 16f).toInt().coerceAtLeast(2)
-            val lit = (0 until rows * cols).filter { dice.nextFloat() < 0.3f }.toSet()
+            val cols = (w * 52f).toInt().coerceAtLeast(3)
+            val rows = (h * 26f).toInt().coerceAtLeast(3)
+            val lit = (0 until rows * cols).filter { dice.nextFloat() < 0.36f }.toSet()
             houses += House(x, w, h, rows, cols, lit)
             x += w + 0.004f
         }
@@ -1041,26 +1045,45 @@ private fun Modifier.nightStreet(tone: Color, name: String): Modifier = drawWith
     val houses = NightStreet.of(name)
     val wall = lerp(tone, Color(0xFF040914), 0.86f)
     val far = lerp(tone, Color(0xFF040914), 0.74f)
-    val lamp = lerp(tone, Color(0xFFFFE2B0), 0.62f)
-    val gap = size.height * 0.018f
+    // (h13: large grey panes read as an unlit street: small ones, in lamplight, one in five in the sign's colour)
+    val lamp = Color(0xFFFFC979)
+    val neon = lerp(tone, Color.White, 0.35f)
+    val gap = size.height * 0.011f
+    val wet = size.height * 0.055f
     onDrawBehind {
         // The street behind it, a shade lighter and half a house along
         houses.forEach { b ->
             val h = size.height * (b.h * 0.8f + 0.12f)
-            drawRect(far.copy(alpha = 0.55f), Offset(size.width * (b.x - 0.035f), size.height - h), Size(size.width * b.w * 0.8f, h))
+            drawRect(far.copy(alpha = 0.55f), Offset(size.width * (b.x - 0.035f), size.height - wet - h), Size(size.width * b.w * 0.8f, h))
         }
         houses.forEach { b ->
             val w = size.width * b.w
             val h = size.height * b.h
             val left = size.width * b.x
-            val top = size.height - h
+            val top = size.height - wet - h
             drawRect(wall, Offset(left, top), Size(w, h))
             val cw = (w - gap * (b.cols + 1)) / b.cols
             val rh = (h - gap) / b.rows
             b.lit.forEach { i ->
-                drawRect(lamp.copy(alpha = 0.42f), Offset(left + gap + (i % b.cols) * (cw + gap), top + gap + (i / b.cols) * rh), Size(cw, rh * 0.42f))
+                drawRect((if (i % 5 == 2) neon else lamp).copy(alpha = if (i % 3 == 0) 0.9f else 0.62f), Offset(left + gap + (i % b.cols) * (cw + gap), top + gap + (i / b.cols) * rh), Size(cw, rh * 0.5f))
             }
         }
+        // The wet street at their feet, the windows' and the sign's light lying in it
+        val ground = size.height - wet
+        drawRect(Brush.verticalGradient(listOf(lerp(wall, Color.Black, 0.35f), lerp(wall, tone, 0.12f)), startY = ground, endY = size.height), Offset(0f, ground), Size(size.width, wet))
+        houses.forEach { b ->
+            b.lit.filter { it / b.cols >= b.rows - 3 }.map { it % b.cols }.distinct().forEach { col ->
+                val cw = (size.width * b.w - gap * (b.cols + 1)) / b.cols
+                drawRect(
+                    Brush.verticalGradient(listOf(lamp.copy(alpha = 0.34f), Color.Transparent), startY = ground, endY = size.height),
+                    Offset(size.width * b.x + gap + col * (cw + gap), ground), Size(cw, wet)
+                )
+            }
+        }
+        drawRect(
+            Brush.radialGradient(listOf(neon.copy(alpha = 0.42f), Color.Transparent), center = Offset(size.width / 2f, ground), radius = size.width * 0.17f),
+            Offset(size.width * 0.33f, ground), Size(size.width * 0.34f, wet)
+        )
     }
 }
 

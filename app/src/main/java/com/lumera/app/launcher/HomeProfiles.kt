@@ -62,7 +62,7 @@ data class HomeProfile(
     }
 
     val glassLook: HomeGlass get() = glass ?: style.glass
-    val watchDown: Boolean get() = rowsDown ?: style.rowsDown
+    val watchDown: Boolean get() = rowsDown ?: style.sitsLow
     val showConsoles: Boolean get() = consolesOnHome ?: style.consolesOnHome
     val square: Boolean get() = squareIcons ?: style.squareIcons
     val namesAlways: Boolean get() = names ?: style.namesAlways

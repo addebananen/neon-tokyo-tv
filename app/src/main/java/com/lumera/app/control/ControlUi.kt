@@ -425,7 +425,7 @@ private fun Button(model: CcModel, item: CcItem) {
                     BasicText(if (unread > 9) "9+" else "$unread", style = TextStyle(fontFamily = Body, fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, color = lerp(Ink, Color.White, lit)))
                 }
             }
-            Spacer(Modifier.width(if (unread > 0) 8.dp else 6.dp))
+            Spacer(Modifier.width(if (Os && item == CcItem.Notices) 8.dp else 6.dp))
             // As on Apple TV, a button that is off says only its name, over two lines if it needs them
             // (Neon Tokyo OS: "Off" said too, so every button has its name and its state on two
             // lines at one height: round 41 found Do not disturb and Sleep timer on one line beside
@@ -445,6 +445,17 @@ private fun Button(model: CcModel, item: CcItem) {
                 }
             }
             if (item == CcItem.Extra) CcExtra.trailing?.let { it(lerp(Color.White, Ink, lit)) }
+            if (Os && item == CcItem.Notices) {
+                com.lumera.app.os.OsNotices.list.firstOrNull()?.let { n ->
+                    BasicText(
+                        com.lumera.app.os.OsNotices.ago(n.at), maxLines = 1,
+                        style = TextStyle(fontFamily = Body, fontSize = 10.5.sp, color = lerp(Color.White.copy(alpha = 0.75f), Ink.copy(alpha = 0.65f), lit), shadow = shade(lit))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Chevron(lerp(Color.White, Ink, lit))
+                Spacer(Modifier.width(6.dp))
+            }
         }
     }
 }
@@ -572,8 +583,9 @@ private fun detailOf(model: CcModel, item: CcItem): String? = when (item) {
         // headphones, critic h4)
         // (h5: "AirPods Pro and 2 more" read as a list of devices: the count alone)
         // (h11: "Notifications / 3 new notifications" said it twice)
-        if (new > 1 && Os) "$new new"
-        else if (new > 0) (if (Os) n.title else "$new new \u00b7 " + n.title) else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
+        // (h12: the count is on the bell already: the line says the newest, its time at the far end)
+        if (Os) n.title
+        else if (new > 0) "$new new \u00b7 " + n.title else n.title + " \u00b7 " + com.lumera.app.os.OsNotices.ago(n.at)
     } ?: "Nothing new"
     CcItem.Extra -> CcExtra.status
     else -> null
@@ -652,6 +664,15 @@ private fun ListPage(model: CcModel, page: CcPage) {
                 .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
+                    // (Neon Tokyo OS: gone soft at the top too, once rows have gone up there: a line
+                    // cut them off under the page's name, h13)
+                    if (Os && list.canScrollBackward) {
+                        val fade = 22.dp.toPx()
+                        drawRect(
+                            Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fade), size = Size(size.width, fade),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
                     if (list.canScrollForward) {
                         val fade = (if (Os) 26 else 28).dp.toPx()
                         drawRect(
@@ -879,7 +900,8 @@ private fun ListRow(model: CcModel, row: CcRow, focused: Boolean) {
             // (what plays at the queue's head: the meter's bars, as the tile and the switcher show
             // it, not the word: h7)
             PlayingMark(row.value == "Playing", ink.copy(alpha = 0.85f), Modifier.size(14.dp))
-            Spacer(Modifier.width(24.dp))
+            // (on the arrows' and the ticks' own line at the right: h13)
+            Spacer(Modifier.width(2.dp))
         } else if (row.value != null && Os && !appRow) {
             // (a choice that steps on with each press: its value as the switches' word is; a
             // notice's time, fixed at the right so a long body never pushes it out: critic h1)

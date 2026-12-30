@@ -286,7 +286,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     // A preview of another style shows it as it comes; the profile's own choices are for its own
     val own = trying == null || trying == profile.style
     val glass = previewGlass ?: OsThemePreview.glass ?: if (own) profile.glassLook else style.glass
-    val watchDown = previewLayout?.let { "down" in it } ?: if (own) profile.watchDown else style.rowsDown
+    val watchDown = previewLayout?.let { "down" in it } ?: if (own) profile.watchDown else style.sitsLow
     val consolesOnHome = previewLayout?.let { "consoles" in it } ?: if (own) profile.showConsoles else style.consolesOnHome
     val squareIcons = previewLayout?.let { "square" in it } ?: if (own) profile.square else style.squareIcons
     val namesAlways = previewLayout?.let { "names" in it } ?: if (own) profile.namesAlways else style.namesAlways
@@ -1122,9 +1122,12 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
             // With Watch & listen down at the foot, the tabs and the rows of Home sit low under the
             // picture, and rise to their usual place for the other tabs, which need the room
             val density = LocalDensity.current
-            val lowest = with(density) { (maxHeight - 30.dp - (rowsTop - tabsTop)).toPx() }
+            // (Deep Blue: a little higher, so the light of the tile in focus has water to lie on; and
+            // with Today under it, or rows of one's own, it stands where it always stood)
+            val sea = com.lumera.app.os.NeonOs.active && style == HomeStyle.DeepBlue
+            val lowest = with(density) { (maxHeight - (if (sea) 62.dp else 30.dp) - (rowsTop - tabsTop)).toPx() }
             val lowTabs = (lowest - homeRowsHeight).coerceAtLeast(with(density) { (maxHeight * 0.3f).toPx() })
-            val dropTo = if (watchDown && tab == HomeTab.Home && homeRowsHeight > 0) lowTabs - with(density) { tabsTop.toPx() } else 0f
+            val dropTo = if (watchDown && tab == HomeTab.Home && homeRowsHeight > 0) (lowTabs - with(density) { tabsTop.toPx() }).let { if (sea) it.coerceAtLeast(0f) else it } else 0f
             LaunchedEffect(dropTo) {
                 // Where the rows open at shows at once; only a move after that is seen
                 if (dropSettled[0]) drop.animateTo(dropTo, spring(dampingRatio = 0.86f, stiffness = 240f))
@@ -1184,6 +1187,10 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     val ytEntries by YtShelf.entries.collectAsState()
                     LaunchedEffect(ytShelf) { if (ytShelf) YtShelf.refresh(appContext) }
                     TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf, now = ytNow)
+                    // The focused app's own light on the water under it (the skyline has its floor)
+                    if (tab == HomeTab.Home && !(style == HomeStyle.Neon && profile.background == null)) NeonWaterLight({ spot }, { spotOn }) {
+                        shown() * (1f - maxOf(ccHush, switchBack))
+                    }
                 }
 
                 Row(

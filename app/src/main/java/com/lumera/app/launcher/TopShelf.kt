@@ -225,8 +225,11 @@ internal fun TopShelf(
                                     // (round 61: that left the video's own subject under the words at
                                     // the right: the picture now steps to the left and gives way at
                                     // both sides, its subject whole in the open middle)
+                                    // (h13: letters count as something to see too, so a thumbnail held
+                                    // still for them: a video's always steps all the way, its letters
+                                    // at the left gone under the clock's side)
                                     if (video) drawRect(
-                                        Brush.horizontalGradient(0.14f to Color.Transparent, 0.24f to Color.Black.copy(alpha = 0.4f), 0.34f to Color.Black),
+                                        Brush.horizontalGradient(0.2f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.4f), 0.4f to Color.Black),
                                         blendMode = BlendMode.DstIn
                                     )
                                     // the words' own side: the picture is gone where they start
@@ -240,7 +243,7 @@ internal fun TopShelf(
                             art(Modifier.layout { measurable, constraints ->
                                 val placed = measurable.measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight * 2))
                                 layout(constraints.maxWidth, constraints.maxHeight) { placed.place(0, 0) }
-                            }.graphicsLayer { translationX = -size.width * (shelfAims[shown.background.orEmpty()] ?: (ShelfAim.MOST / 2f)) })
+                            }.graphicsLayer { translationX = -size.width * (if (video) ShelfAim.MOST else shelfAims[shown.background.orEmpty()] ?: (ShelfAim.MOST / 2f)) })
                         }
                     } else art(Modifier.fillMaxSize())
                 } else if (com.lumera.app.os.NeonOs.active && !shown.poster.isNullOrBlank()) {
