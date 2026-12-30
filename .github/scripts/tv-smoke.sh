@@ -19,6 +19,9 @@ piece() { [ "$PART" = all ] || [ "$PART" = "$1" ]; }
 RUN="${GITHUB_RUN_NUMBER:-0}"
 mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
+# (whatever it started in the background goes with it: one left behind held the runner's pipe, and
+# the step hung after its walk was done, OS run 877)
+trap 'kill $(jobs -p) 2>/dev/null' EXIT
 step=0
 # (each piece numbers its shots from its own place, so together they sort as one walk)
 case "$PART" in [2-5]) step=$((PART * 100)) ;; esac
