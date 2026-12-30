@@ -70,6 +70,8 @@ RULES = [
     ([J + "ui/settings/*", J + "ui/addons/*", J + "tvtune/*", J + "siri/*", J + "projectivy/*", J + "data/update/*"], ""),
     ([J + "ui/*", J + "data/*", J + "domain/*", J + "handoff/*", J + "MainActivity.kt", J + "os/OsMoreText.kt",
       J + "os/OsComingSoon.kt", J + "os/OsServiceApps.kt", J + "os/OsLogoInk.kt", J + "os/WordPool.kt"], "m:b1"),
+    # a game opened as a channel, with its own theme
+    ([J + "launcher/GameChannel*", J + "launcher/GameTheme*", J + "os/GameTheme*"], "k:g"),
     # games: the tab, the library, the sheets, the controllers
     ([J + "launcher/*Game*", J + "launcher/Pad*", J + "launcher/Pc*", J + "launcher/HomeCaptures*", J + "os/Game*",
       J + "os/Retro*", J + "os/Pc*", J + "os/Dolphin*", J + "os/Moonlight*", J + "os/Steam*", J + "os/PackedGames*",
@@ -111,6 +113,7 @@ RULES = [
     (["native/siri-remote/*"], ""),
     # the walks' own scripts: the part whose lines changed (see walk_parts), these where that can't be told
     ([".github/scripts/os-4k-h.sh"], "k:h"), ([".github/scripts/os-4k-j.sh"], "k:j"),
+    ([".github/scripts/os-4k-g.sh"], "k:g"),
     ([".github/scripts/os-4k-u.sh"], "k:u"), ([".github/scripts/yt-standin.sh", ".github/scripts/yt-serve.py"], "m:c1"),
 ]
 WALKS = {".github/scripts/os-4k.sh": ("k", "a1"), ".github/scripts/os-4k-t.sh": ("k", "t1"), ".github/scripts/os-motion.sh": ("m", "a")}
@@ -119,7 +122,7 @@ PIECES = {"k": {"a": ["a1", "a2", "a3"], "b": ["b1", "b2"], "c": ["c1", "c2"], "
           "m": {"b": ["b1", "b2", "b3", "b4"], "c": ["c1", "c2", "c3"], "m": ["m1", "m2"]}}
 # (b1 walks what t2 and u walk on the SK3, so the OS's full set leaves it out)
 # (l times every press on every screen: with the blocks each button is made of, and in the full set)
-FULL = {"os": {"k": "a,b2,c,t,u,h,j", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c", "m": "a,b,c"}}
+FULL = {"os": {"k": "a,b2,c,g,t,u,h,j", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c", "m": "a,b,c"}}
 # The Google TV app's walks have no sound system, themes, settings or notices parts of their own
 # (what those show is in these of its own)
 TV_PARTS = {"k": {"a1", "a2", "a3", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3"}}
