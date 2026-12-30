@@ -1599,7 +1599,7 @@ class ControlCenter(private val service: AccessibilityService, private val actio
                 model.devices = list
                 model.wired = model.wired?.copy(inUse = if (to == "hdmi") WiredOutput.Hdmi else WiredOutput.Speakers)
                 soundOver(true)
-            }, 6_000L)
+            }, 14_000L)
             return
         }
         // (the first frame of the tick before the work: opening a page of the box's takes a while)

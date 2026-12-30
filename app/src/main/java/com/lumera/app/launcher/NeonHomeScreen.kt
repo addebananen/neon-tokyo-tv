@@ -480,6 +480,8 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
     var wallpaper by remember { mutableStateOf(NeonWallpaper.TOKYO) }
     // The light on the floor under the tile in focus, off while the focus is anywhere else
     var spot by remember { mutableStateOf<Spot?>(null) }
+    // (how far down the rows stood when the tile said where it is: rows that sink after it take its light along)
+    val spotDrop = remember { floatArrayOf(0f) }
     var spotOn by remember { mutableStateOf(false) }
     // The lights come on once when the home screen first shows: the clock flickers to life like
     // a neon sign and the tabs and tiles rise into place
@@ -1188,8 +1190,9 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                     LaunchedEffect(ytShelf) { if (ytShelf) YtShelf.refresh(appContext) }
                     TopShelf(ytEntries, ytShelf && tab == HomeTab.Home, tabsTop, YtShelf.RED, ignite = { shown() }, video = true, lineOf = YtShelf::lineOf, now = ytNow)
                     // The focused app's own light on the water under it (the skyline has its floor)
-                    if (tab == HomeTab.Home && !(style == HomeStyle.Neon && profile.background == null)) NeonWaterLight({ spot }, { spotOn }) {
-                        shown() * (1f - maxOf(ccHush, switchBack))
+                    if (tab == HomeTab.Home && !(style == HomeStyle.Neon && profile.background == null)) NeonWaterLight({ spot }, { spotOn }, lower = { drop.value - spotDrop[0] }) {
+                        // (quieter where Today's cards lie right under the row)
+                        shown() * (1f - maxOf(ccHush, switchBack)) * (if (drop.value > 1f) 1f else 0.5f)
                     }
                 }
 
@@ -1419,6 +1422,7 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
                             onSpot = {
                                 spot = it
                                 spotOn = true
+                                spotDrop[0] = drop.value
                             },
                             onOpenApp = { slot ->
                                 val known = slot.known

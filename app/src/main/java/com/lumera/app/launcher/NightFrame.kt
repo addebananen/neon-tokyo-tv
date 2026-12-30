@@ -112,10 +112,11 @@ internal object NeonWater {
 }
 
 @Composable
-internal fun NeonWaterLight(spot: () -> Spot?, spotOn: () -> Boolean, ignite: () -> Float) {
+internal fun NeonWaterLight(spot: () -> Spot?, spotOn: () -> Boolean, lower: () -> Float = { 0f }, ignite: () -> Float) {
     // (read here, so a move of the focus redraws this alone and not all of Home)
     val target = spot() ?: return
-    val on = spotOn()
+    // (another window over Home has the focus: its tiles are not lit either)
+    val on = spotOn() && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     val follow = spring<Offset>(dampingRatio = 0.9f, stiffness = 520f)
     val foot by animateOffsetAsState(Offset(target.bounds.center.x, target.bounds.bottom), follow, label = "WaterSpot")
     val width by animateFloatAsState(target.bounds.width, spring(dampingRatio = 0.9f, stiffness = 520f), label = "WaterWidth")
@@ -126,7 +127,7 @@ internal fun NeonWaterLight(spot: () -> Spot?, spotOn: () -> Boolean, ignite: ()
             val a = strength * ignite()
             val w = width
             if (a <= 0.01f || w <= 0f) return@drawBehind
-            val top = foot.y + 4.dp.toPx()
+            val top = foot.y + lower() + 4.dp.toPx()
             val depth = minOf(108.dp.toPx(), size.height - top)
             if (depth <= 8.dp.toPx()) return@drawBehind
             // The light lying on the water, squashed flat, and its strokes

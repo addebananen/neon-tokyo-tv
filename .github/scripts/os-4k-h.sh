@@ -201,11 +201,12 @@ grep -q "notices cleared" "$h_log" || fail "notifications: Clear all did not cle
 grep -q "notices restored" "$h_log" || fail "notifications: Undo did not bring back what Clear all took"
 
 # A picked output answers on the page itself: the tick and "Connecting..." at the press, then it is
-# there (the stand-ins take 6 s, so the shot catches them on their way); the front page's large tile says it too
+# there (the stand-ins take 14 s, so the shot catches them on their way once the software GPU has drawn it); the front page's large tile says it too
 h_open control:audio
 hkey DPAD_DOWN DPAD_CENTER
+sleep 6
 h_shot cc-sound-connecting
-sleep 9
+sleep 16
 h_shot cc-sound-connected
 hkey BACK; sleep 3
 h_shot cc-sound-tile
