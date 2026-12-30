@@ -446,6 +446,19 @@ fun NeonHome(homePresses: Int, switcherOpens: Int = 0, onLeave: (() -> Unit)? = 
         installed = favourites
     }
 
+    // Neon Tokyo OS: every app's icon read before All apps or the switcher asks for it, one at a
+    // time a while after Home has settled, so their tiles come whole (h12: a tile stood waiting for its icon)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(apps) {
+        if (apps.isEmpty()) return@LaunchedEffect
+        delay(8_000)
+        apps.take(ICONS_AHEAD).forEach { app ->
+            if (AppArt.cached(app.packageName, banner = false) == null) {
+                AppArt.load(appContext, app.packageName, banner = false)
+                delay(40)
+            }
+        }
+    }
+
     val inputList by inputs.inputs.collectAsState()
     val states by inputs.states.collectAsState()
     val linkVersion by links.version.collectAsState()
@@ -4090,6 +4103,9 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
 }
 
 private const val LEAN_SCALE = 1.035f
+
+/** Neon Tokyo OS: how many apps' icons are read ahead (about 150 KB each, of the 24 MB kept). */
+private const val ICONS_AHEAD = 80
 
 /** Neon Tokyo OS: how enlarged Home stands as it settles back from an app (1 at rest). */
 private val LocalHomeStep = androidx.compose.runtime.staticCompositionLocalOf<() -> Float> { { 1f } }

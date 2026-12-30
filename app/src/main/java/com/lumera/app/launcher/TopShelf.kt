@@ -114,6 +114,8 @@ internal fun TopShelf(
             val ask = if (com.lumera.app.os.NeonOs.active) shelfLogo(context, logo) else ImageRequest.Builder(context).data(logo).build()
             if (context.imageLoader.execute(ask) !is SuccessResult) noLogo = noLogo + e.id
         }
+        // (and its soft copy, which lies under the rows from the first frame)
+        if (ok && com.lumera.app.os.NeonOs.active && !e.background.isNullOrBlank()) context.imageLoader.execute(shelfSoft(context, e.background.orEmpty()))
         if (ok) loaded = loaded + e.id else failed = failed + e.id
         return ok
     }
