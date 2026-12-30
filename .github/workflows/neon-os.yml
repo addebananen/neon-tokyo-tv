@@ -14,7 +14,7 @@ on:
         description: "4K parts, comma-separated (a,b1,b2,c1,c2,t1,t2,u,h,j), none, or auto: what the change touches"
         default: auto
       motion:
-        description: "Motion parts, comma-separated (a,b1,b2,b3,c1,c2,c3,m), none, or auto"
+        description: "Motion parts, comma-separated (a,b1,b2,b3,c1,c2,c3,l,m1,m2), none, or auto"
         default: auto
       module:
         description: "Build the Magisk module: yes, no or auto"
@@ -637,7 +637,7 @@ jobs:
       # YouTube sends no video streams to a cloud address: parts c and m play a stand-in instead (Adrian's
       # Ice Lake and Deep Blue films, with a storyboard and English subtitles; yt-standin.sh)
       - name: YouTube stand-in for the player
-        if: startsWith(matrix.part, 'c') || matrix.part == 'm'
+        if: startsWith(matrix.part, 'c') || startsWith(matrix.part, 'm')
         continue-on-error: true
         run: bash .github/scripts/yt-standin.sh ytstandin
       - name: Motion pass

@@ -40,16 +40,17 @@ RULES = [
       J + "youtube/Music*", J + "youtube/YtLyrics*", J + "youtube/YtRecord*", J + "youtube/YtNewMusic*",
       J + "youtube/YtEvening*", J + "youtube/YtSongJoin*", J + "youtube/SongMatch*", J + "youtube/CoverArt*",
       J + "youtube/ArtistPictures*", J + "youtube/ui/YtSongTurn*", J + "youtube/ui/YtQueueUi*",
-      J + "youtube/ui/YtTastesRow*", J + "youtube/YtTastes*"], "m:m"),
+      J + "youtube/ui/YtTastesRow*", J + "youtube/YtTastes*"], "m:m1"),
+    ([J + "youtube/YtStandInAccount*", J + "youtube/YtMoveIn*", J + "youtube/ui/YtMoveInPage*"], "m:m2"),
     ([J + "youtube/ui/YtPlayer*", J + "youtube/ui/YtCaption*", J + "youtube/ui/YtChatBeside*", J + "youtube/ui/YtEndPage*",
       J + "youtube/ui/YtMiniPlayer*", J + "youtube/ui/YtFlight*", J + "youtube/ui/YtWatchMore*", J + "youtube/ui/YtCardMenu*",
       J + "youtube/YtPlayback*", J + "youtube/YtSink*", J + "youtube/YtRates*", J + "youtube/YtAv*", J + "youtube/YtAhead*",
       J + "youtube/YtSeries*", J + "youtube/YtResume*", J + "youtube/LocalResume*"], "m:c1"),
-    ([J + "youtube/ui/YtAccount*", J + "youtube/ui/YtMoveInPage*", J + "youtube/ui/YtSubject*", J + "youtube/ui/YtNight*",
+    ([J + "youtube/ui/YtAccount*", J + "youtube/ui/YtSubject*", J + "youtube/ui/YtNight*",
       J + "youtube/ui/YtPlaces*", J + "youtube/ui/YtNaming*", J + "youtube/ui/YtShortsBand*", J + "youtube/YtNight*",
-      J + "youtube/YtGuest*", J + "youtube/YtKeep*", J + "youtube/YtLists*", J + "youtube/YtLocalLists*", J + "youtube/YtMoveIn*",
-      J + "youtube/YtStandInAccount*", J + "youtube/YtPassed*", J + "youtube/YtSession*", J + "youtube/YtBells*",
-      J + "youtube/OwnSearch*", J + "youtube/YtFollows*"], "m:c3"),
+      J + "youtube/YtGuest*", J + "youtube/YtKeep*", J + "youtube/YtLists*", J + "youtube/YtLocalLists*",
+      J + "youtube/YtPassed*", J + "youtube/YtSession*", J + "youtube/YtBells*",
+      J + "youtube/OwnSearch*", J + "youtube/YtFollows*"], "m:c3,m2"),
     ([J + "youtube/ui/YtLooks*", J + "youtube/YtCast*"], "k:c2"),
     ([J + "youtube/YouTubeActivity.kt", J + "youtube/YtModel.kt", J + "youtube/ui/YtUi.kt", J + "youtube/YtEngine.kt"], "m:c1,c2"),
     ([J + "youtube/*", "third_party/smarttube/*"], "m:c2"),
@@ -106,14 +107,14 @@ RULES = [
 WALKS = {".github/scripts/os-4k.sh": ("k", "a"), ".github/scripts/os-4k-t.sh": ("k", "t1"), ".github/scripts/os-motion.sh": ("m", "a")}
 # A letter alone means all of its pieces
 PIECES = {"k": {"b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2"]},
-          "m": {"b": ["b1", "b2", "b3"], "c": ["c1", "c2", "c3"]}}
+          "m": {"b": ["b1", "b2", "b3"], "c": ["c1", "c2", "c3"], "m": ["m1", "m2"]}}
 # (b1 walks what t2 and u walk on the SK3, so the OS's full set leaves it out)
 # (l times every press on every screen: with the blocks each button is made of, and in the full set)
 FULL = {"os": {"k": "a,b2,c,t,u,h,j", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c", "m": "a,b,c"}}
 # The Google TV app's walks have no sound system, themes, settings or notices parts of their own
 # (what those show is in these of its own)
 TV_PARTS = {"k": {"a", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "c1", "c2", "c3"}}
-TV_FOR = {"k": {"t1": "a", "t2": "b1", "u": "b1", "h": "c1"}, "m": {"m": "c2"}}
+TV_FOR = {"k": {"t1": "a", "t2": "b1", "u": "b1", "h": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
 APK_PATHS = ["app", "native", "third_party", "web/remote", "gradle", "gradle.properties", "build.gradle.kts", "settings.gradle.kts"]
 BUILT_BY = "1"  # raise when a workflow builds the APK another way, so that no earlier one is taken
 

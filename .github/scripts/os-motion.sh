@@ -18,7 +18,7 @@ mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
-case "$PART" in b) step=20 ;; c) step=70 ;; m) step=179 ;; l) step=230 ;; esac
+case "$PART" in b) step=20 ;; c) step=70 ;; m|m1) step=179 ;; m2) step=250 ;; l) step=290 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # (ui_dump, the look at the screen: os-dump.sh)
 . "$(dirname "$0")/os-dump.sh"
@@ -2732,8 +2732,9 @@ fi
 fi
 
 if want m; then
+if piece m1; then
 # (on a runner of its own: Home seen once first, for its page on the disk and the stand-in's first play)
-if [ "$PART" = m ]; then
+if [ "$PART" = m ] || [ "$PART" = m1 ]; then
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" ${YTS[@]+"${YTS[@]}"} > /dev/null 2>&1
   for i in $(seq 1 20); do yt_log | grep -q "home leads with" && break; sleep 1; done
   sleep 6
@@ -3506,6 +3507,8 @@ if grep -q "listen again" "$OUT/ytm-listen-again.txt"; then
 else
   echo "::warning::No song was kept for Listen again (a song heard 30 s as music)"
 fi
+fi
+if piece m2; then
 # An evening signed in, which no run had seen (critic of the signed-in evening, 25 Dec: 5.5, all of it
 # read out of the code): an account made for the test alone, from what a signed-out search finds and
 # kept in memory ([YtStandInAccount]). What can be done to its lists is done, once refused too, and
@@ -3709,6 +3712,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
   yta --es account_lost "''"; sleep 1
 else
   echo "::warning::The account made for the test never came ($(yt_log | grep "stand-in account" | tail -n 1 | cut -c1-200))"
+fi
 fi
 # (what YouTube Music refused this machine, and in what words)
 adb logcat -d -s NeonYtMusic:W | tail -n 40 > "$OUT/ytm-refused.txt" 2>&1 || true
