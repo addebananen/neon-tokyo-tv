@@ -383,6 +383,20 @@ private fun DetailsScreenBody(
         )
     }
 
+    // The sources a button here opened (OK held on Play) close back onto Play. Nothing asked for
+    // the focus then, so it fell to the first thing on the page: Play in the classic look, but the
+    // story's "More" in the OS look, and the next OK opened the story instead of the film
+    var heroOpenedSources by remember { mutableStateOf(false) }
+    LaunchedEffect(sidebarState) {
+        if (sidebarState !is SidebarState.Closed) {
+            if (heroHasFocus && sidebarState !is SidebarState.Episodes) heroOpenedSources = true
+        } else if (heroOpenedSources) {
+            heroOpenedSources = false
+            kotlinx.coroutines.delay(50)
+            runCatching { firstButtonFocusRequester.requestFocus() }
+        }
+    }
+
     // When focus returns to the hero from a row, animate back to the top
     LaunchedEffect(heroHasFocus) {
         if (heroHasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
