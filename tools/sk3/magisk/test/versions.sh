@@ -17,6 +17,8 @@ db() { # <file> <version> <word>
 V() { PATH="$ROOT/bin:$PATH" timeout 60 sh "$ROOT/data/adb/neon-os/version.sh" "$@" > "$ROOT/out-version.txt" 2>&1; }
 versions() { # a box on 9130 that was updated from 9100, whose module is 9000
   fresh "$1"
+  # (a wait is short, not nothing: the button waits for a change made beside it)
+  printf '#!/bin/sh\nexec /bin/sleep 0.03\n' > "$ROOT/bin/sleep"
   S="$ROOT/data/adb/neon-os"; D="$ROOT/data/user/0/com.neontokyo.os"
   mkdir -p "$D/databases" "$D/shared_prefs"
   echo "<map>old look</map>" > "$D/shared_prefs/neon_home.xml"

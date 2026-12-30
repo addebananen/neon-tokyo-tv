@@ -264,7 +264,8 @@ case "$1" in
     echo "Going back to $(of "$last" name) (from $(name_now)). Half a minute..."
     hand_over "$last"
     ( trap '' HUP; go "$last" > /dev/null 2>&1 & )
-    n=0; while [ "$(code_now)" != "$last" ] && [ "$n" -lt 60 ]; do n=$((n + 1)); sleep 2; done
+    # (until it is written down as well, so the button pressed again finds the way back)
+    n=0; while { [ "$(code_now)" != "$last" ] || [ "$(cat "$state/last" 2>/dev/null)" = "$last" ]; } && [ "$n" -lt 60 ]; do n=$((n + 1)); sleep 2; done
     [ "$(code_now)" = "$last" ] && echo "Done: $(name_now)." || { echo "It did not go through, see /data/adb/neon-os/log."; exit 1; } ;;
   *) echo "usage: version.sh keep|leave|list|put|go|trial|stayed|watch|nudge|undo|previous|schema|prefs"; exit 2 ;;
 esac
