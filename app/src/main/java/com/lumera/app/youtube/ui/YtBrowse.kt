@@ -109,6 +109,7 @@ import com.lumera.app.youtube.YtScreen
 import com.lumera.app.youtube.YtTab
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -744,6 +745,13 @@ fun FeedScreen(
         // A quiet watch, not a flow on every frame: once the list has been still a moment, the
         // row in focus is brought whole above the foot (or back from below the screen)
         var stillFor = 0
+        // (an arrow pressed while it glides takes the list over, and that ends the glide as a cancelled
+        // one: it ended this watch too, for as long as the page stood, and a held Down could leave the
+        // row in focus under the screen's foot; health pass, run 921)
+        suspend fun glide(move: suspend () -> Unit) {
+            try { move() } catch (e: kotlinx.coroutines.CancellationException) { kotlin.coroutines.coroutineContext.ensureActive() }
+            stillFor = 0
+        }
         while (true) {
             com.lumera.app.youtube.delayInFront(200)
             if (list.isScrollInProgress) { stillFor = 0; continue }
@@ -751,7 +759,7 @@ fun FeedScreen(
             // (the card that leads in focus: the page at its top, whole. A page filling in over it left
             // it half under the header; looks critic round 45)
             if (focusedKey == null && model.focusedRow == "lead" && feedFocused && leadNow.value) {
-                if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) { list.animateScrollToItem(0); stillFor = 0 }
+                if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) glide { list.animateScrollToItem(0) }
                 continue
             }
             val key = focusedKey ?: continue
@@ -761,13 +769,14 @@ fun FeedScreen(
                 val over = item.offset + item.size - (info.viewportEndOffset - safeFoot)
                 // (never so far that the row's top goes under the header)
                 val by = minOf(over, item.offset - restTop)
-                if (over > 1 && by > 1) { list.animateScrollBy(by.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f)); stillFor = 0 }
+                if (over > 1 && by > 1) glide { list.animateScrollBy(by.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f)) }
             } else {
                 val index = keysNow.value.indexOf(key).takeIf { it >= 0 }?.plus(beforeNow.value)
                 if (index != null && index > (info.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE)) {
-                    list.scrollToItem(index)
-                    list.animateScrollBy(-restTop.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f))
-                    stillFor = 0
+                    glide {
+                        list.scrollToItem(index)
+                        list.animateScrollBy(-restTop.toFloat(), androidx.compose.animation.core.spring(stiffness = 320f))
+                    }
                 }
             }
         }

@@ -468,7 +468,8 @@ private fun MatchReveal(t: WatchMatch.Title, players: List<WatchMatch.Player>, s
                     .shadow(40.dp, RoundedCornerShape(18.dp), ambientColor = Cyan, spotColor = Cyan)
                     .clip(RoundedCornerShape(18.dp))
                     .border(1.5.dp, Cyan.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
+                    // (whole, not glass: its own shadow showed through as a dark box while the poster was on its way)
+                    .background(Color(0xFF141D33))
             )
             Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f)) {

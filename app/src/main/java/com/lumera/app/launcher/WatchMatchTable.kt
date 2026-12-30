@@ -441,8 +441,9 @@ internal fun MatchSign(name: String, light: MatchLight, glow: MatchGlow, at: (Re
             // The sign's light on the wall behind it, each one's colour in its own part
             val a = glow.lit.value
             if (a <= 0f) return@drawBehind
-            val n = light.colours.size
-            light.colours.forEachIndexed { i, c ->
+            // (a short name has room for one: three on each other, pink, blue and green, mixed to a grey smear)
+            val n = (size.width / 150.dp.toPx()).toInt().coerceIn(1, light.colours.size)
+            light.colours.take(n).forEachIndexed { i, c ->
                 val x = size.width * (i + 0.5f) / n
                 val r = (size.width / n).coerceIn(150.dp.toPx(), 260.dp.toPx())
                 drawCircle(Brush.radialGradient(0f to c.copy(alpha = 0.26f * a), 0.5f to c.copy(alpha = 0.09f * a), 1f to c.copy(alpha = 0f), center = Offset(x, size.height / 2f), radius = r), r, Offset(x, size.height / 2f))
