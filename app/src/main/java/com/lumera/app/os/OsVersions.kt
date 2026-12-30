@@ -201,13 +201,22 @@ object OsVersions {
         Version(codeOf(name) ?: return@mapNotNull null, name, at, brought(r.body), apk = apk, zip = zip, picture = home)
     }
 
-    /** A release's notes as a line for the page: its first points, without the checksum. */
-    internal fun brought(body: String?): String? = body.orEmpty().lineSequence()
-        .map { it.trim().trimStart('-', '*', '#', ' ') }
-        .filter { it.isNotEmpty() && !it.startsWith("SHA-256") && !it.startsWith("Commit ") && !it.startsWith("Neon Tokyo OS ") }
-        .take(3).joinToString(". ") { it.trimEnd('.') }
-        .let { if (it.length > 190) it.take(188).substringBeforeLast(' ') + "\u2026" else it }
-        .ifEmpty { null }
+    /**
+     * A release's notes as a line for the page: which parts of the box they speak of ("Games: ..."),
+     * for the rest is written to who builds it; without any, its first points.
+     */
+    internal fun brought(body: String?): String? {
+        val lines = body.orEmpty().lineSequence()
+            .map { it.trim().trimStart('-', '*', '#', ' ') }
+            .filter { it.isNotEmpty() && !it.startsWith("SHA-256") && !it.startsWith("Commit ") && !it.startsWith("Neon Tokyo OS ") }
+            .toList()
+        val parts = lines.map { it.substringBefore(": ", "") }
+            .filter { it.length in 3..28 && it[0].isUpperCase() && it.none(Char::isDigit) }.distinct().take(4)
+        if (parts.isNotEmpty()) return "New in it: " + if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
+        return lines.take(3).joinToString(". ") { it.trimEnd('.') }
+            .let { if (it.length > 190) it.take(188).substringBeforeLast(' ') + "\u2026" else it }
+            .ifEmpty { null }
+    }
 
     private fun trusted(url: String): Boolean = runCatching { java.net.URI(url) }.getOrNull()?.let { it.scheme == "https" && it.host == "github.com" } == true
 

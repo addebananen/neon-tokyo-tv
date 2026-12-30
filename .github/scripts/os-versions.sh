@@ -176,6 +176,10 @@ say "== 3. forward again"
 home; sleep 6
 n1=$(count OsVersions "list: ")
 page "$NEW" "$n1"
+# (the published versions stand below the one in use, and the focus with them: up to the newer one)
+at() { adb logcat -d -s OsSettings:I | grep -o "in focus version:[0-9]*" | tail -n 1 | cut -d: -f2; }
+for _ in 1 2 3; do [ "$(at)" = "$NEW" ] && break; key DPAD_UP 2; done
+[ "$(at)" = "$NEW" ] || fail "the newer version could not be reached in the list: focus on $(at)"
 shot 05-the-newer-one-in-the-list
 key DPAD_CENTER 4; key DPAD_CENTER 1
 until_code "$NEW" 180 || fail "the box never went forward to $NEW: $(sh_ tail -n 4 /data/adb/neon-os/log | tr '\n' ' ')"
