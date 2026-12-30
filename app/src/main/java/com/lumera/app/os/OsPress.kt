@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyInputModifierNode
-import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
@@ -51,13 +50,13 @@ fun osClickableDefault(
 )
 
 @JvmName("clickablePlain")
-fun osClickablePlain(to: Modifier, enabled: Boolean, label: String?, role: Role?, onClick: () -> Unit): Modifier =
-    PressElement(enabled).then(to).clickable(enabled, label, role, onClick)
+fun osClickablePlain(to: Modifier, enabled: Boolean, label: String?, role: Role?, source: MutableInteractionSource?, onClick: () -> Unit): Modifier =
+    PressElement(enabled).then(to).clickable(enabled, label, role, source, onClick)
 
 @Suppress("UNUSED_PARAMETER")
 @JvmName("clickablePlainDefault")
-fun osClickablePlainDefault(to: Modifier, enabled: Boolean, label: String?, role: Role?, onClick: () -> Unit, left: Int, marker: Any?): Modifier =
-    osClickablePlain(to, if (left and 1 != 0) true else enabled, if (left and 2 != 0) null else label, if (left and 4 != 0) null else role, onClick)
+fun osClickablePlainDefault(to: Modifier, enabled: Boolean, label: String?, role: Role?, source: MutableInteractionSource?, onClick: () -> Unit, left: Int, marker: Any?): Modifier =
+    osClickablePlain(to, if (left and 1 != 0) true else enabled, if (left and 2 != 0) null else label, if (left and 4 != 0) null else role, if (left and 8 != 0) null else source, onClick)
 
 /** For a control that takes OK in its own onKeyEvent: the same give under the thumb. Put it first. */
 fun Modifier.osPress(on: Boolean = true): Modifier = if (NeonOs.active) this.then(PressElement(on)) else this
@@ -102,6 +101,7 @@ private class PressNode(var on: Boolean) : Modifier.Node(), KeyInputModifierNode
     private fun press() {
         down = true
         at = SystemClock.uptimeMillis()
+        OsAnswer.gave++
         run?.cancel()
         run = coroutineScope.launch {
             // (some way in the first frame already: a press is seen, not faded in)

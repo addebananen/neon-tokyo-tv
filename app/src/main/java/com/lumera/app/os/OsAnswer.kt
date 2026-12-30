@@ -35,6 +35,9 @@ object OsAnswer {
     private val main = Handler(Looper.getMainLooper())
     private var pending: Press? = null
 
+    /** Buttons that gave under a press (OsPress). None at all on a page of buttons: the build's transform missed them. */
+    @Volatile var gave = 0
+
     /** The screen in front, for the log. */
     @Volatile var front = ""
 
@@ -80,7 +83,10 @@ object OsAnswer {
     }
 
     /** Counts from here (a test's own stretch of presses). */
-    fun again() = times.values.forEach { synchronized(it) { it.n = 0; it.worst = 0; it.worstAt = "" } }
+    fun again() {
+        gave = 0
+        times.values.forEach { synchronized(it) { it.n = 0; it.worst = 0; it.worstAt = "" } }
+    }
 
     /** "OK up: 120 presses, half within 18 ms, 95 of 100 within 40, slowest 210 on MainActivity (its own work 95 of 100 within 12)" */
     fun summary(): List<String> = Press.entries.mapNotNull { p ->
@@ -93,5 +99,5 @@ object OsAnswer {
             "${p.says}: ${t.n} presses, half within ${s[n / 2]} ms, 95 of 100 within ${s[(n * 95 / 100).coerceAtMost(n - 1)]}, slowest ${t.worst} on ${t.worstAt} " +
                 "(its own work: half ${h[n / 2]}, 95 of 100 within ${h[(n * 95 / 100).coerceAtMost(n - 1)]})"
         }
-    }
+    } + "$gave buttons gave under a press"
 }

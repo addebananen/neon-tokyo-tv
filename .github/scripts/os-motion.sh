@@ -684,12 +684,12 @@ for n in 1 2; do
   # (the picture itself: run 39 walked in and out on "This source didn't play", mean light 2)
   adb exec-out screencap > /tmp/film.raw
   [ "$(light_of /tmp/film.raw)" -ge 20 ] || fail "the film opened from its page shows no picture (round $n)"
-  # (Back puts the film's controls away first when they are up; a playing film gives no dump, so
-  # the old one goes first, never read as the page)
+  # (Back puts the film's controls away first when they are up)
   back=""
   for _ in 1 2 3; do
     key BACK; sleep 2
-    for _ in 1 2; do adb shell rm -f /sdcard/ui.xml; screen_has "Play\\|Resume" && ! adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Pause"' && { back=1; break; }; done
+    # (some seconds for the page to come: a look is quick now, and the next Back left the page itself, run 877)
+    for _ in 1 2 3 4 5 6; do screen_has "Play\\|Resume" && ! adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Pause"' && { back=1; break; }; sleep 1; done
     [ -n "$back" ] && break
   done
   [ -n "$back" ] || echo "::warning::Back from the film never came to its page (round $n)"
@@ -3804,6 +3804,7 @@ walk BACK
 answers youtube "YouTube"
 # (each press by itself, for the slowest)
 adb logcat -d -s NeonAnswer:I | tr -d '\r' | grep -v "^-" > "$OUT/answers-each.txt" || true
+cat "$OUT/answers-title.txt" "$OUT/answers-youtube.txt" | grep -q "^[1-9][0-9]* buttons gave" || fail "no button gave under a press: Compose's clickable has another name now (FocusGuard in app/build.gradle.kts)"
 cat "$OUT/ANSWERS-l.md" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
 cat "$OUT/ANSWERS-l.md"
 fi

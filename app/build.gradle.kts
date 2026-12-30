@@ -374,13 +374,13 @@ abstract class FocusGuard : com.android.build.api.instrumentation.AsmClassVisito
             const val CLICKABLE = "androidx/compose/foundation/ClickableKt"
             const val M = "Landroidx/compose/ui/Modifier;"
             const val SOURCED = "(${M}Landroidx/compose/foundation/interaction/MutableInteractionSource;Landroidx/compose/foundation/Indication;ZLjava/lang/String;Landroidx/compose/ui/semantics/Role;Lkotlin/jvm/functions/Function0;"
-            const val PLAIN = "(${M}ZLjava/lang/String;Landroidx/compose/ui/semantics/Role;Lkotlin/jvm/functions/Function0;"
+            const val PLAIN = "(${M}ZLjava/lang/String;Landroidx/compose/ui/semantics/Role;Landroidx/compose/foundation/interaction/MutableInteractionSource;Lkotlin/jvm/functions/Function0;"
             /** Every `clickable` of the app gives under the thumb as OK goes down (os/OsPress.kt), by its name and parameters. */
             val PRESSES = mapOf(
                 "clickable-O2vRcR0" + SOURCED + ")" + M to ("clickable" to SOURCED + ")" + M),
                 "clickable-O2vRcR0\$default" + SOURCED + "ILjava/lang/Object;)" + M to ("clickableDefault" to SOURCED + "ILjava/lang/Object;)" + M),
-                "clickable-XHw0xAI" + PLAIN + ")" + M to ("clickablePlain" to PLAIN + ")" + M),
-                "clickable-XHw0xAI\$default" + PLAIN + "ILjava/lang/Object;)" + M to ("clickablePlainDefault" to PLAIN + "ILjava/lang/Object;)" + M),
+                "clickable-oSLSa3U" + PLAIN + ")" + M to ("clickablePlain" to PLAIN + ")" + M),
+                "clickable-oSLSa3U\$default" + PLAIN + "ILjava/lang/Object;)" + M to ("clickablePlainDefault" to PLAIN + "ILjava/lang/Object;)" + M),
             )
             const val DIALOG = "(Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/window/DialogProperties;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V"
         }
