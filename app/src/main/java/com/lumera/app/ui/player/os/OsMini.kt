@@ -188,6 +188,22 @@ internal fun Modifier.osMiniLayer(k: () -> Float): Modifier = graphicsLayer {
 /** Under the corner film: its shadow on the page (drawn before the player). */
 @Composable
 internal fun BoxScope.OsMiniShadow(k: Float) {
+    // (and the page's own picture goes down to a third behind it and round it, on a slope with no
+    // edge: on a hero at full strength its faces stuck out round the film, critic film round 65)
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = k }.drawBehind {
+            val mid = androidx.compose.ui.geometry.Offset(
+                size.width - (OsMini.RIGHT + OsMini.WIDTH / 2).toPx(), (OsMini.TOP + OsMini.HEIGHT / 2).toPx()
+            )
+            val night = Color(0xFF050B1E)
+            drawRect(
+                Brush.radialGradient(
+                    0f to night.copy(alpha = 0.78f), 0.52f to night.copy(alpha = 0.72f), 0.76f to night.copy(alpha = 0.34f), 1f to Color.Transparent,
+                    center = mid, radius = OsMini.WIDTH.toPx() * 1.12f
+                )
+            )
+        }
+    )
     Box(
         Modifier
             .align(Alignment.TopEnd)

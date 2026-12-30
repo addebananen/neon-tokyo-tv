@@ -773,7 +773,8 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Neon Tokyo OS Test"
           "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --key-pass pass:android --out neon-os-test.apk aligned.apk
       - name: Test film for the player
-        if: startsWith(matrix.part, 'b') && matrix.part != 'b2'
+        # (b2 too: the live channels play this film, without it their whole walk was left out)
+        if: startsWith(matrix.part, 'b')
         continue-on-error: true
         # (the apt mirror once hung this step 40 minutes and the job ran out of time before a
         # single shot: it gets 8, and the pass runs on without the film if it must)

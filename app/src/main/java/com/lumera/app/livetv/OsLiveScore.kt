@@ -77,8 +77,42 @@ object OsLiveScore {
     suspend fun games(context: Context, now: Long = System.currentTimeMillis()): List<HockeyGame>? {
         readHidden(context)
         val got = fake?.let { f -> listOfNotNull(fakeGame(f, now)) } ?: HomeHockey.games(context, now)
-        if (got != null) seen = got
+        if (got != null) {
+            val fresh = newGoals(seen, got, if (fake != null) now else now - SEEN_LATE_MS)
+            if (fresh.isNotEmpty()) goals = (goals + fresh).takeLast(60)
+            seen = got
+        }
         return got
+    }
+
+    /** A goal the box saw fall in a match on now: who played, and about when. */
+    data class Goal(val home: HockeyTeam, val away: HockeyTeam, val at: Long)
+
+    /** The goals seen while the box looked on, for the marks on a match's line (critic film round 65). */
+    var goals by androidx.compose.runtime.mutableStateOf<List<Goal>>(emptyList())
+        private set
+
+    // (SHL's own schedule turns each minute, and the box asks each minute: a goal is some way back
+    // by the time its number comes)
+    private const val SEEN_LATE_MS = 60_000L
+
+    /** What fell between two readings of the schedule: one mark a goal, both sides', at [at]. */
+    internal fun newGoals(was: List<HockeyGame>, now: List<HockeyGame>, at: Long): List<Goal> = now.flatMap { g ->
+        val before = was.firstOrNull { it.home.code == g.home.code && it.away.code == g.away.code && kotlin.math.abs(it.start - g.start) < 6 * 60 * 60_000L }
+        if (before == null || g.played) return@flatMap emptyList()
+        val n = ((g.homeScore ?: 0) - (before.homeScore ?: 0)).coerceAtLeast(0) + ((g.awayScore ?: 0) - (before.awayScore ?: 0)).coerceAtLeast(0)
+        // (more at once than fall in a few minutes: the box was away, and knows not when)
+        if (n == 0 || n > 2) emptyList() else listOf(Goal(g.home, g.away, at))
+    }
+
+    /** When goals fell in the match [title] names, within its airing; none while scores are hidden. */
+    fun marks(title: String, start: Long, stop: Long): List<Long> {
+        if (hidden || goals.isEmpty()) return emptyList()
+        val two = OsTeams.teamsOf(title)
+        if (two.size != 2) return emptyList()
+        return goals.filter { g ->
+            g.at in start..stop && ((named(g.home, two[0]) && named(g.away, two[1])) || (named(g.home, two[1]) && named(g.away, two[0])))
+        }.map { it.at }
     }
 
     /** The games last asked for, by any page: the guide's head and the film home's tiles read them. */

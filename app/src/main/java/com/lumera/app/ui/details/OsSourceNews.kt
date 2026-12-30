@@ -69,6 +69,19 @@ object OsSourceNews {
         return at to parts.drop(1).filter { it.isNotEmpty() }
     }
 
+    /** Where the last best source of [key]'s kind (film, series) is kept. */
+    private fun usual(key: String) = "usual:" + key.substringBefore(':')
+
+    /**
+     * What [key]'s best source most likely is, before the add-ons have answered: what it was at the
+     * last visit, else what the last title of its kind had (a household's add-ons and TV give the
+     * same picture and sound from title to title). Empty when nothing is known yet.
+     */
+    fun likely(context: Context, key: String): List<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return (unpack(prefs.getString(key, null)) ?: unpack(prefs.getString(usual(key), null)))?.second.orEmpty()
+    }
+
     /**
      * Remembers [labels] as [key]'s best source and returns the chips that are new since the last
      * visit, or null when nothing got better (or it is the first visit).
@@ -77,7 +90,7 @@ object OsSourceNews {
         if (labels.isEmpty()) return null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val before = unpack(prefs.getString(key, null))
-        val edit = prefs.edit().putString(key, pack(labels, now))
+        val edit = prefs.edit().putString(key, pack(labels, now)).putString(usual(key), pack(labels, now))
         // (a box keeps a few hundred titles: the oldest let go past that)
         if (before == null && prefs.all.size >= KEEP) {
             prefs.all.entries

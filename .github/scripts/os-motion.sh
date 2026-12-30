@@ -540,6 +540,13 @@ sleep 2.5
 record_end film-focus
 adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
 shot film-after
+# (a title opened twelve times slower than it is, five looks at the way: the poster's colours open out
+# over the screen, the poster flies, the page stands; bare caps, one every half second or so)
+slow_caps() { local i; for i in $(seq 1 "${2:-5}"); do adb exec-out screencap -p > "$OUT/$1-$i.png"; done; }
+sleep 1; adb shell settings put global animator_duration_scale 12; sleep 0.5
+adb shell input keyevent DPAD_CENTER; slow_caps slow-open
+adb shell settings put global animator_duration_scale 0; sleep 3
+key BACK; sleep 2.5
 # (what the logo reader made of each title logo: round 40 still saw The Odyssey slate)
 adb logcat -d -s TitleLogo:I | tail -n 40 > "$OUT/title-logo.txt" 2>&1 || true
 adb shell input keyevent DPAD_RIGHT; sleep 0.18
@@ -714,7 +721,16 @@ for n in 1 2; do
   [ "$down" -eq "$up" ] || fail "the lights went down $down time(s) before the film and came up $up (round $n)"
   { [ -n "$to" ] && [ "$at" != "$to" ]; } || fail "the film's page did not answer the remote after the film (round $n, focus ${at:-nowhere} -> ${to:-nowhere})"
 done
+# (the way in once more, thirty times slower: the page's lights going out one by one)
+adb shell settings put global animator_duration_scale 30; sleep 0.5; adb logcat -c
+adb shell input keyevent DPAD_CENTER; slow_caps slow-play 8
 adb shell settings put global animator_duration_scale 0
+for _ in $(seq 1 40); do adb logcat -d -s NeonStart:I | grep -q "done" && break; sleep 1; done
+sleep 3
+for b in 1 2 3; do
+  key BACK; sleep 2.5
+  screen_has "Play\\|Resume" && ! adb shell cat /sdcard/ui.xml | grep -q 'content-desc="Pause"' && break
+done
 key BACK; sleep 2
 open_title series tt2788316 "Shogun"
 wait_for "Play\\|Resume" 30 || echo "::warning::the series' page never showed its Play button"
@@ -965,6 +981,7 @@ lshot live-guide-reminder
 adb logcat -d -s NeonLive:* | grep "reminder" | tail -n 4 > "$OUT/live-reminder-log.txt"
 grep -q "reminder due" "$OUT/live-reminder-log.txt" || echo "::warning::A Live TV reminder never came up"
 [ -s /tmp/iptv/hockey.ts ] && { grep -q "preview: playing" "$OUT/live-preview-log.txt" || echo "::warning::The guide's live window never showed a picture"; }
+[ -s /tmp/iptv/hockey.ts ] || echo "::warning::No channel plays: the live channel, multiview and recordings were not walked"
 # Play/Pause tunes to the reminder's channel (OK stays with the guide's rows): its banner over the
 # picture (a minute of the test film as the channel's stream, when the runner made one)
 if [ -s /tmp/iptv/hockey.ts ]; then

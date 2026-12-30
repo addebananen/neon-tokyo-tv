@@ -96,6 +96,13 @@ object NeonMotion {
     internal val dark = Animatable(0f)
     internal var going by mutableStateOf<(() -> Unit)?>(null)
 
+    /** Whether the way into the player is under way (the page's own lights are off until it is done). */
+    val leaving: Boolean get() = going != null
+
+    /** The way out of a page whose signs go out by themselves: the veil alone, late if they are still to go. */
+    @Volatile internal var signs = false
+    @Volatile internal var signsLeft = false
+
     /**
      * How dark to draw the veil: only while lights-out runs. A veil left at any darkness with
      * nothing running is never drawn, so it can never stand as a black screen over the app.
@@ -255,8 +262,10 @@ fun Modifier.neonFocus(
             // poster: on Ember, Sakura and Neon Night it all but vanished into a cream one, critic
             // film round 61)
             if (ring && com.lumera.app.os.NeonOs.active) {
-                drawPath(path, Color.Black, alpha = 0.35f * k, style = Stroke(4.dp.toPx()))
-                drawPath(path, ringColor, alpha = 0.95f * k, style = Stroke(2.dp.toPx()))
+                // (3 dp, and half again as wide a night round it: at 2 the focus was the same thin
+                // pale rim on every look, critic film rounds 65 and 66)
+                drawPath(path, Color.Black, alpha = 0.35f * k, style = Stroke(5.dp.toPx()))
+                drawPath(path, ringColor, alpha = 0.97f * k, style = Stroke(3.dp.toPx()))
             }
         }
     }
@@ -281,7 +290,9 @@ fun Modifier.depthEnter(key: Any?): Modifier = composed {
         val v = p.value
         if (v < 1f) {
             alpha = (v * 1.6f).coerceAtMost(1f)
-            val s = 0.96f + 0.04f * v
+            // (the OS: from a touch nearer, so the page never shows an edge of its own inside the
+            // screen's as it lands, critic film round 66)
+            val s = if (NeonOs.active) 1.03f - 0.03f * v else 0.96f + 0.04f * v
             scaleX = s
             scaleY = s
         }
@@ -307,8 +318,22 @@ fun LightsOutLayer() {
                 android.util.Log.i("NeonMotion", "lights out: the veil goes down")
                 // (the OS: dark in a fifth of a second. The player isn't there before it is, so every
                 // film waited for the lights; the speed critic, round 25)
-                NeonMotion.dark.animateTo(1f, tween(if (NeonOs.active) 200 else 460, easing = LinearEasing))
+                // (from a title's page: its signs go out one by one where they stand and the title
+                // with the veil, no bars and no sinking: under them the order did not read, and the
+                // shrunk page showed its own edges, critic film round 66. Signs out already, the
+                // source having been looked for: the veil alone, quicker)
+                val signs = NeonOs.active && com.lumera.app.ui.details.OsSignsOut.here
+                NeonMotion.signs = signs
+                val ms = when {
+                    !NeonOs.active -> 460
+                    !signs -> 200
+                    com.lumera.app.ui.details.OsSignsOut.allOut -> 140
+                    else -> com.lumera.app.ui.details.OsSignsOut.LEAVE_MS
+                }
+                NeonMotion.signsLeft = signs && ms == com.lumera.app.ui.details.OsSignsOut.LEAVE_MS
+                NeonMotion.dark.animateTo(1f, tween(ms, easing = LinearEasing))
                 start()
+                NeonMotion.signsLeft = false
                 // The player starts on black; the veil lifts behind its own fade-in
                 NeonMotion.dark.animateTo(0f, tween(if (NeonOs.active) 260 else 420, delayMillis = if (NeonOs.active) 60 else 120))
                 android.util.Log.i("NeonMotion", "lights up: the veil is off")
@@ -328,6 +353,11 @@ fun LightsOutLayer() {
     Box(Modifier.fillMaxSize().drawBehind {
         val d = NeonMotion.veilNow
         if (d <= 0f) return@drawBehind
+        if (NeonMotion.signs) {
+            val v = if (NeonMotion.signsLeft) ((d - 0.68f) / 0.32f).coerceIn(0f, 1f) else d
+            if (v > 0f) drawRect(Color.Black, alpha = v)
+            return@drawBehind
+        }
         val w = size.width
         val h = size.height
         val bars = NeonMotion.Enter.transform((d / 0.6f).coerceIn(0f, 1f))
@@ -354,7 +384,7 @@ fun LightsOutLayer() {
  */
 fun Modifier.sinkWithLights(): Modifier = if (!NeonMotion.enabled) this else graphicsLayer {
     val d = NeonMotion.veilNow
-    if (d > 0f) {
+    if (d > 0f && !NeonMotion.signs) {
         val s = 1f - 0.035f * d
         scaleX = s
         scaleY = s

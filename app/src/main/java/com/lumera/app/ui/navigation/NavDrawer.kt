@@ -134,7 +134,10 @@ fun NavDrawer(
                                 1.0f to Color.Transparent
                             ),
                             startX = 0f,
-                            endX = 350f
+                            // (OS: gone before the rows' first card, 150 of 1280: past it, it greyed
+                            // the focused card's first half and the row heads' first letters,
+                            // critic film round 65)
+                            endX = if (com.lumera.app.os.NeonOs.active) with(androidx.compose.ui.platform.LocalDensity.current) { 112.dp.toPx() } else 350f
                         )
                     )
             )
@@ -151,18 +154,19 @@ fun NavDrawer(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.horizontalGradient(
-                            // (the OS: dark under the whole menu, then away: the page's words read
-                            // through "Change Profile" and the pill in focus)
-                            colorStops = if (com.lumera.app.os.NeonOs.active) arrayOf(
-                                0.0f to backgroundColor.copy(alpha = 0.97f),
-                                0.22f to backgroundColor.copy(alpha = 0.96f),
-                                0.38f to backgroundColor.copy(alpha = 0.92f),
-                                0.52f to backgroundColor.copy(alpha = 0.72f),
-                                0.66f to backgroundColor.copy(alpha = 0.44f),
-                                0.82f to backgroundColor.copy(alpha = 0.18f),
-                                1.0f to Color.Transparent
-                            ) else arrayOf(
+                        // (OS: the page is gone under the open menu's own width, as wide on every
+                        // screen: its words ran on through "Home" and "Watchlist", critic film
+                        // round 66)
+                        if (com.lumera.app.os.NeonOs.active) Brush.horizontalGradient(
+                            0.0f to backgroundColor.copy(alpha = 0.98f),
+                            0.44f to backgroundColor.copy(alpha = 0.96f),
+                            0.6f to backgroundColor.copy(alpha = 0.8f),
+                            0.8f to backgroundColor.copy(alpha = 0.4f),
+                            1.0f to backgroundColor.copy(alpha = 0f),
+                            startX = 0f,
+                            endX = with(androidx.compose.ui.platform.LocalDensity.current) { 500.dp.toPx() }
+                        ) else Brush.horizontalGradient(
+                            colorStops = arrayOf(
                                 0.0f to backgroundColor.copy(alpha = 0.95f),
                                 0.12f to backgroundColor.copy(alpha = 0.90f),
                                 0.25f to backgroundColor.copy(alpha = 0.82f),
@@ -385,7 +389,8 @@ fun SidebarItem(
         // widens with the menu
         val osNarrow = glass && com.lumera.app.os.NeonOs.active
         val wide by animateFloatAsState(if (isMenuExpanded || !osNarrow) 1f else 0f, tween(300), label = "capsuleWide")
-        val railIn = if (osNarrow) 10.dp else 0.dp
+        // (4 dp in when open: at 10 the icon stood 2 px from its pill's edge, critic film round 66)
+        val railIn = if (osNarrow) 4.dp else 0.dp
         Surface(
             onClick = { onNavigate(screen) },
             modifier = Modifier

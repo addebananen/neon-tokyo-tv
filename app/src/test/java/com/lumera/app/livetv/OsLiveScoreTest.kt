@@ -70,4 +70,18 @@ class OsLiveScoreTest {
         org.junit.Assert.assertEquals("Luleå", OsLiveScore.scorer("Goal for Luleå  \u00B7  3 \u2013 1"))
         org.junit.Assert.assertNull(OsLiveScore.scorer("Something else"))
     }
+
+    @Test
+    fun aGoalSeenIsMarkedOnceAndManyAtOnceAreNot() {
+        val before = listOf(game(lulea, frolunda, 1, 1, "live"))
+        val after = listOf(game(lulea, frolunda, 2, 1, "live"))
+        val seen = OsLiveScore.newGoals(before, after, now)
+        assertEquals(1, seen.size)
+        assertEquals(now, seen[0].at)
+        assertTrue(OsLiveScore.newGoals(after, after, now).isEmpty())
+        // (nothing known before, the final score, or a box that was away: no telling when)
+        assertTrue(OsLiveScore.newGoals(emptyList(), after, now).isEmpty())
+        assertTrue(OsLiveScore.newGoals(before, listOf(game(lulea, frolunda, 2, 1, "post-game")), now).isEmpty())
+        assertTrue(OsLiveScore.newGoals(before, listOf(game(lulea, frolunda, 4, 1, "live")), now).isEmpty())
+    }
 }

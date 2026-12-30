@@ -169,6 +169,8 @@ class DetailsViewModel @Inject constructor(
         val tmdbSelfId: Int? = null,
         val bestSource: BestSource? = null,
         val findingBestSource: Boolean = false,
+        /** OS: what the best source most likely is, until the add-ons have answered (its chips) */
+        val likelySource: List<String> = emptyList(),
         /** OS: every prefetched source's release name, for Information's Audio line before the list is opened */
         val sourceNames: List<String> = emptyList(),
         /** Neon Tokyo OS: the streaming services the title is on in Sweden ("Netflix", "SVT Play"). */
@@ -859,6 +861,10 @@ class DetailsViewModel @Inject constructor(
         prefetchedSubtitles = null
         prefetchedSelectionId = selectionId
         _state.update { now -> now.copy(bestSource = null, findingBestSource = true, sourcesNone = false) }
+        if (com.lumera.app.os.NeonOs.active) viewModelScope.launch {
+            val likely = withContext(Dispatchers.IO) { OsSourceNews.likely(appContext, key) }
+            if (prefetchedStreamKey == key) _state.update { now -> now.copy(likelySource = likely) }
+        }
         val coming = SourcesSoFar()
         prefetchSoFar = coming
         prefetchStreamsJob = viewModelScope.launch {

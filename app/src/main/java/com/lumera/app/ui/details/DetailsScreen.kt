@@ -1,6 +1,6 @@
 package com.lumera.app.ui.details
 
-import com.lumera.app.os.wordPool
+import com.lumera.app.os.osPress
 import com.lumera.app.ui.motion.animatedWidth
 import com.lumera.app.ui.theme.themed
 
@@ -434,6 +434,14 @@ private fun DetailsScreenBody(
         }
     }
 
+    // Neon Tokyo OS: Play turns the page's signs off one by one (OsSignsOut), from the press on
+    // through the wait for a source and the dark before the film
+    val finding = state.isLoadingStreams && sidebarState is SidebarState.Closed
+    val signsOut = rememberSignsOut { com.lumera.app.os.NeonOs.active && (finding || com.lumera.app.ui.motion.NeonMotion.leaving) }
+    // (an episode picked in the shelf below: the title may be off the top of the screen, so the
+    // rows keep some light and the wait is a ring over them)
+    val tubeWait = com.lumera.app.os.NeonOs.active && com.lumera.app.os.rememberOsWait(finding && heroHasFocus, after = OsSignsOut.OUT_MS.toLong(), least = 0L)
+
     // Smooth content reveal: animate alpha from 0→1 when content becomes ready
     // (the OS: a page read ahead is there with the page's own way in, and never fades in after it)
     val atOnce = remember(type, id, contentReady) { com.lumera.app.os.NeonOs.active && android.os.SystemClock.uptimeMillis() - openedAt < com.lumera.app.os.OsSteady.AFTER }
@@ -477,10 +485,13 @@ private fun DetailsScreenBody(
                             colorStops = arrayOf(
                                 0.0f to bg,
                                 0.12f to bg.copy(alpha = 0.96f),
-                                0.26f to bg.copy(alpha = 0.9f),
-                                0.4f to bg.copy(alpha = 0.8f),
-                                0.52f to bg.copy(alpha = 0.64f),
-                                0.64f to bg.copy(alpha = 0.42f),
+                                // (deep enough for the story by itself, one long slope: a pool of
+                                // its own under the words stood as a box, its left and right sides
+                                // to be seen on a dark picture, critic film rounds 61 and 65)
+                                0.26f to bg.copy(alpha = 0.91f),
+                                0.4f to bg.copy(alpha = 0.84f),
+                                0.52f to bg.copy(alpha = 0.7f),
+                                0.64f to bg.copy(alpha = 0.46f),
                                 0.76f to bg.copy(alpha = 0.2f),
                                 0.9f to bg.copy(alpha = 0.05f),
                                 1.0f to Color.Transparent
@@ -565,7 +576,7 @@ private fun DetailsScreenBody(
                     // Neon Tokyo OS: with the focus below the buttons (episodes, cast, more) the
                     // picture steps back, so the small words there never sit on bright artwork
                     // (critic round 1: episode stories on the gold armour)
-                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = osBackdropLight.value } else Modifier)
+                    .then(if (com.lumera.app.os.NeonOs.active) Modifier.graphicsLayer { alpha = osBackdropLight.value * (1f - 0.78f * signsOut.value) } else Modifier)
             )
             // Neon Tokyo OS on the box: after a rest on the buttons the trailer plays silent where
             // the backdrop is (critic film rounds 19-20: a motion hero, as the Apple TV app's pages).
@@ -574,7 +585,7 @@ private fun DetailsScreenBody(
                 youtubeKey = state.tmdbTrailer?.key,
                 active = heroHasFocus && sidebarState == SidebarState.Closed,
                 keys = osHeroKeys,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = osBackdropLight.value * 0.9f }
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = osBackdropLight.value * 0.9f * (1f - signsOut.value) }
             )
 
             Box(modifier = heroShade)
@@ -700,17 +711,28 @@ private fun DetailsScreenBody(
                     // (and the row the screen's foot cuts melts into it, as search's do: at rest the
                     // cast's circles were cut square by the frame, critic film round 31)
                     .then(if (com.lumera.app.os.NeonOs.active) Modifier.osBottomFade(40.dp) { listState.canScrollForward } else Modifier)
-                    .onFocusChanged { pageHasFocus = it.hasFocus },
+                    .onFocusChanged { pageHasFocus = it.hasFocus }
+                    .osRowsOut(
+                        signsOut, bg,
+                        top = { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hero" }?.let { (it.offset + it.size).toFloat() } ?: 0f },
+                        least = { if (heroHasFocus) 0f else 0.35f }
+                    ),
                 contentPadding = PaddingValues(top = 0.dp, bottom = 0.dp),
                 verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
             // ── Hero item (fixed height, scroll-suppressed) ──
             item(key = "hero") {
+            // (a film not out yet has its reminder in Play's place: no "No source yet" there)
+            val osNotOut = remember(currentMovie.id, currentMovie.released, currentMovie.type) {
+                com.lumera.app.os.NeonOs.active && currentMovie.type == "movie" && com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released) != null
+            }
             // Neon Tokyo OS: the best-source line's room goes once nothing is found, and the hero
             // shrinks by as much, so the buttons stay put and what follows rises into the gap
             // (critic film round 6: a 120 px dead band over "Season 1" on a series)
+            // (and kept where the line says there is none: it was said, cut away with its room and
+            // the rows jumped up 52 px, critic film round 66)
             val osSourceRoom by animateDpAsState(
-                if (!com.lumera.app.os.NeonOs.active || state.bestSource != null || state.findingBestSource) 40.dp else 0.dp,
+                if (!com.lumera.app.os.NeonOs.active || state.bestSource != null || state.findingBestSource || (state.sourcesNone && !osNotOut)) 40.dp else 0.dp,
                 tween(420),
                 label = "sourceRoom"
             )
@@ -789,7 +811,10 @@ private fun DetailsScreenBody(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.entranceStep(1, heroPlayed)
+                    modifier = Modifier
+                        .osTubeWait(tubeWait)
+                        .osSign(signsOut, OsSignsOut.FACTS)
+                        .entranceStep(1, heroPlayed)
                 ) {
                     Text(
                         text = typeLabel,
@@ -899,7 +924,7 @@ private fun DetailsScreenBody(
                             // (OS: while the On TV button has the focus, the airing's own times:
                             // "Ends at 20:02" beside "On TV tonight 18:22" read as the airing's
                             // end, critic film round 54; Play's end again as the focus leaves)
-                            val airs = osOnTvAirs.value?.takeIf { com.lumera.app.os.NeonOs.active && osHoldWho.value in OS_ON_TV_HOLDS }
+                            val airs = osOnTvAirs.value?.takeIf { com.lumera.app.os.NeonOs.active && (osHoldWho.value in OS_ON_TV_HOLDS || osOnTvMenu.value) }
                             val timeWords = airs ?: ((if (leftMs != null) com.lumera.app.ui.player.base.durationWords(leftMs) + " left  ·  " else "") +
                                 "Ends at " + remember(minuteTick, it, leftMs) { com.lumera.app.ui.player.base.clockIn(detailsContext, leftMs ?: (it * 60_000L)) })
                             if (com.lumera.app.os.NeonOs.active) osTimeItem = timeWords
@@ -969,13 +994,10 @@ private fun DetailsScreenBody(
                     ),
                     color = textColor,
                     maxLines = 3,
-                    // (the pool comes in with its words, in the same step: drawn outside it, the
-                    // pool stood as a black slab with no story in it while the story still rose
-                    // in, critic film round 26)
                     modifier = Modifier
                         .widthIn(max = 500.dp)
+                        .osSign(signsOut, OsSignsOut.STORY)
                         .entranceStep(2, heroPlayed)
-                        .wordPool(0.6f, padStart = 40.dp, padEnd = 96.dp, padY = 22.dp)
                 ) else Synopsis(
                     text = currentMovie.description ?: "",
                     // A soft shade under the letters keeps them clear over bright artwork
@@ -1020,7 +1042,9 @@ private fun DetailsScreenBody(
                 val isInWatchlist by viewModel.isInWatchlist.collectAsState()
 
                 if (type == "series") {
-                    val playLabel = if (resumePlaybackId != null) {
+                    // (nothing to play: the button says what it does then, it asks again and opens the
+                    // list, critic film round 66)
+                    val playLabel = if (state.sourcesNone) "Find sources" else if (resumePlaybackId != null) {
                         val resumeSeason = resumeEpisode?.season?.takeIf { it > 0 } ?: parsedResumeSeasonEpisode?.first
                         val resumeNumber = resumeEpisode?.episode?.takeIf { it > 0 } ?: parsedResumeSeasonEpisode?.second
                         if (resumeSeason != null && resumeNumber != null) {
@@ -1034,7 +1058,7 @@ private fun DetailsScreenBody(
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.onPreviewKeyEvent { event ->
+                        modifier = Modifier.osSign(signsOut, OsSignsOut.BUTTONS).onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                                 // Neon Tokyo OS: down onto the episode Play would start
                                 if (osShelf && runCatching { osEntryRequester.requestFocus() }.isSuccess) return@onPreviewKeyEvent true
@@ -1213,7 +1237,7 @@ private fun DetailsScreenBody(
                     LaunchedEffect(osComingDay) { if (osComingDay != null) com.lumera.app.os.OsComingSoon.load(osCtx) }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.onPreviewKeyEvent { event ->
+                        modifier = Modifier.osSign(signsOut, OsSignsOut.BUTTONS).onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                                 firstButtonFocusRequester.requestFocus()
                             }
@@ -1270,7 +1294,7 @@ private fun DetailsScreenBody(
                                 }
                             )
                         } else ExpandableIconButton(
-                            label = if (resumePlaybackId != null) "Resume" else "Play",
+                            label = if (state.sourcesNone) "Find sources" else if (resumePlaybackId != null) "Resume" else "Play",
                             icon = Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
@@ -1361,18 +1385,16 @@ private fun DetailsScreenBody(
                         .clipToBounds(),
                     contentAlignment = Alignment.TopStart
                 ) {
-                    Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true)) {
+                    Column(Modifier.osSign(signsOut, OsSignsOut.SOURCE).wrapContentHeight(Alignment.Top, unbounded = true)) {
                         Spacer(modifier = Modifier.height(14.dp))
-                        // (a film not out yet has its reminder in Play's place: no "No source yet" there)
-                        val notOut = remember(currentMovie.id, currentMovie.released) {
-                            com.lumera.app.os.NeonOs.active && currentMovie.type == "movie" && com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released) != null
-                        }
                         BestSourceLine(
                             best = state.bestSource,
                             finding = state.findingBestSource,
                             textColor = textColor,
                             accent = accentColor,
-                            none = state.sourcesNone && !notOut
+                            none = state.sourcesNone && !osNotOut,
+                            likely = state.likelySource,
+                            airing = osOnTvLine.value?.takeIf { com.lumera.app.os.NeonOs.active && (osHoldWho.value in OS_ON_TV_HOLDS || osOnTvMenu.value) }
                         )
                     }
                 }
@@ -1679,9 +1701,11 @@ private fun DetailsScreenBody(
         // Centered loading spinner for auto-resolve paths (remembered source, auto-select)
         // (the OS: only when it takes a moment: sources found before Play was pressed start with no ring)
         val resolving = (state.isLoadingStreams && sidebarState is SidebarState.Closed) || isTrailerLoading
-        if (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.rememberOsWait(resolving, least = 0L) else resolving) {
+        // (and with the page's signs going out, the title alone lit, the wait is a tube under it)
+        if (if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.rememberOsWait(isTrailerLoading || (resolving && !heroHasFocus), least = 0L) else resolving) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
+                if (com.lumera.app.os.NeonOs.active) OsTube(length = 160.dp)
+                else CircularProgressIndicator(
                     color = Color.White.copy(alpha = 0.92f),
                     strokeWidth = 3.dp,
                     strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
@@ -1776,6 +1800,12 @@ private const val OS_HOLD_SOURCES = "\u0000sources"
 
 /** The On TV button's airing, "Airs 18:22 – 19:52", for the meta line while that button has the focus. */
 private val osOnTvAirs = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+/** The same airing's channel and times, for the line under the buttons ("Cinema Blue  ·  09:29 – 10:59"). */
+private val osOnTvLine = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+/** The On TV button's menu is open: the line behind it stays that airing's, not Play's source (critic film round 66). */
+private val osOnTvMenu = androidx.compose.runtime.mutableStateOf(false)
 
 /** What a hold on the On TV button does, by its state: [osHoldWho]'s words while it has the focus. */
 private val OS_ON_TV_HOLDS = setOf("Hold to record or remind", "Hold to cancel or remind", "Hold to stop recording")
@@ -1948,7 +1978,9 @@ private fun OsOnTvButton(title: String) {
     // (with its day, as its menu and "Will record · Today 17:06" say it, critic film round 37)
     // (the day-word its own part, "On TV · Tonight 03:41 · Cinema Blue", as "Will record ·
     // Tonight 03:41" has it: "On TV Tonight" read as a programme's name, critic film round 62)
-    val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV  \u00B7  $whenWords  \u00B7  ${channel.name}"
+    // (still to come, its time alone: the channel and its times stand right below while the button
+    // has the focus, and "Starts in …" above, critic film round 66)
+    val offer = if (onNow) "On TV now  \u00B7  ${channel.name}" else "On TV  \u00B7  $whenWords"
     val set = "Reminder set  \u00B7  $whenWords"
     // (held: record it, as the guide's menu would, from the film's own page; the button then
     // says so, critic film round 35: Plex DVR and YouTube TV record from a title's page)
@@ -1957,7 +1989,7 @@ private fun OsOnTvButton(title: String) {
     val recSet = com.lumera.app.livetv.LiveRecordings.has(channel.id, show.start)
     // (with the channel, as "On TV tonight 22:47 · Cinema Blue" had it before Record, critic
     // film round 40)
-    val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $whenWords  \u00B7  ${channel.name}"
+    val recWords = if (recording) "Recording now  \u00B7  ${channel.name}" else "Will record  \u00B7  $whenWords"
     var menu by remember { mutableStateOf(false) }
     // (what the hold does now: after Record it cancels, critic film round 49)
     val holdWords = if (recording) "Hold to stop recording" else if (recSet) "Hold to cancel or remind" else "Hold to record or remind"
@@ -1971,9 +2003,15 @@ private fun OsOnTvButton(title: String) {
     val airsWords = if (onNow) "On now until ${com.lumera.app.livetv.hhmm(show.stop)}"
         else com.lumera.app.livetv.osStartsInHalf(show.start, now)?.let { "Starts $it" }
             ?: "Airs until ${com.lumera.app.livetv.hhmm(show.stop)}"
-    androidx.compose.runtime.DisposableEffect(airsWords) {
+    val airsLine = "${channel.name}  \u00B7  ${com.lumera.app.livetv.hhmm(show.start)} \u2013 ${com.lumera.app.livetv.hhmm(show.stop)}"
+    androidx.compose.runtime.DisposableEffect(airsWords, airsLine) {
         osOnTvAirs.value = airsWords
-        onDispose { if (osOnTvAirs.value == airsWords) osOnTvAirs.value = null }
+        osOnTvLine.value = airsLine
+        onDispose {
+            if (osOnTvAirs.value == airsWords) osOnTvAirs.value = null
+            if (osOnTvLine.value == airsLine) osOnTvLine.value = null
+            osOnTvMenu.value = false
+        }
     }
     // (the page opened from this airing in Live TV: the focus here, not on Play, so the hint
     // offers the airing the viewer came from, critic film round 53)
@@ -1990,8 +2028,8 @@ private fun OsOnTvButton(title: String) {
     // words again once it closes, the focus back on it)
     var menuOpened by remember { mutableStateOf(false) }
     LaunchedEffect(menu) {
-        if (menu) { menuOpened = true; osHoldWho.value = "" }
-        else if (menuOpened) osHoldWho.value = holdWords
+        if (menu) { menuOpened = true; osHoldWho.value = ""; osOnTvMenu.value = true }
+        else if (menuOpened) { osHoldWho.value = holdWords; osOnTvMenu.value = false }
     }
     // (set or cancelled from the menu, the hint under the row follows the button's new state)
     LaunchedEffect(holdWords) {
@@ -2223,7 +2261,9 @@ private fun ExpandableIconButton(
     )
 
     Row(
+        // (one that is held takes OK itself, so the give under the thumb is asked for here)
         modifier = modifier
+            .then(if (onHold != null) Modifier.osPress() else Modifier)
             // (Neon Tokyo OS: which button the hold hint under the row speaks for, critic film
             // round 48)
             .onFocusChanged {
@@ -2275,7 +2315,9 @@ private fun ExpandableIconButton(
             .focusable(interactionSource = interactionSource)
             .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (centred) Arrangement.Center else Arrangement.Start
+        // (OS: a short word in the least width a pill has, "Play", in the middle of it: 24 px before
+        // it and 61 after, critic film round 65)
+        horizontalArrangement = if (centred || (alwaysLabel && com.lumera.app.os.NeonOs.active)) Arrangement.Center else Arrangement.Start
     ) {
         Icon(
             icon,
@@ -3040,9 +3082,29 @@ private fun BestSourceLine(
     textColor: Color,
     accent: Color,
     /** OS: the add-ons were asked and none had it */
-    none: Boolean = false
+    none: Boolean = false,
+    /** OS: what the best source most likely is, from the last visit or the last title of its kind */
+    likely: List<String> = emptyList(),
+    /** OS: the On TV button has the focus: its channel and times, in place of Play's source */
+    airing: String? = null
 ) {
     val shade = Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 8f)
+    if (airing != null) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(26.dp).widthIn(max = 760.dp)) {
+            Box(Modifier.size(7.dp).background(accent, CircleShape))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                airing,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, shadow = shade),
+                color = textColor.copy(alpha = 0.95f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (osHoldWho.value.isNotEmpty()) OsHoldWords(osHoldWho.value, textColor, shade)
+        }
+        return
+    }
     val visible = best != null || finding || none
     val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(360), label = "bestSourceAlpha")
     Row(
@@ -3053,7 +3115,22 @@ private fun BestSourceLine(
             .graphicsLayer { this.alpha = alpha }
     ) {
         if (best == null) {
-            if (finding) {
+            // (OS: what it most likely will be, quiet, in the places the found source's own words
+            // take: the line is read before the add-ons have answered, and lights up as they do)
+            if (finding && com.lumera.app.os.NeonOs.active && likely.isNotEmpty()) {
+                BreathingDot(accent)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Best source",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, shadow = shade),
+                    color = textColor.copy(alpha = 0.5f),
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    likely.filterNot { osSourceChipOnly(it) }.take(4).forEach { OsSourceChip(it, textColor.copy(alpha = 0.42f), Color.White.copy(alpha = 0.14f)) }
+                }
+            } else if (finding) {
                 BreathingDot(accent)
                 Spacer(Modifier.width(10.dp))
                 Text(
@@ -3097,19 +3174,9 @@ private fun BestSourceLine(
                 // (the picture and sound only: size and "Instant" are in the list a held OK opens,
                 // round 6: five chips and four tones made the line noisy)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    best.labels.filterNot { it.endsWith(" GB") || it.endsWith(" MB") || it == "Instant" || it.endsWith(" seeds") }.take(4).forEach { l ->
+                    best.labels.filterNot { osSourceChipOnly(it) }.take(4).forEach { l ->
                         val fresh = l in best.news
-                        Text(
-                            text = l,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
-                            color = if (fresh) accent else textColor.copy(alpha = 0.95f),
-                            maxLines = 1,
-                            // (outlined only: a filled plate is a key of the remote, as "Hold OK"
-                            // beside them, critic film round 9)
-                            modifier = Modifier
-                                .border(1.dp, if (fresh) accent.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
+                        OsSourceChip(l, if (fresh) accent else textColor.copy(alpha = 0.95f), if (fresh) accent.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.3f))
                     }
                 }
             } else Text(
@@ -3136,27 +3203,8 @@ private fun BestSourceLine(
                 who == OS_HOLD_SOURCES -> if (best.count > 1) "Hold to see all ${best.count} sources" else null
                 else -> who
             }
-            if (com.lumera.app.os.NeonOs.active && osHoldWords != null) {
-                run {
-                    // the key in its chip, as every hint in the OS says it
-                    // (round 7: the OS's one keycap)
-                    // (a hairline between what the best source is and the key to the others)
-                    Spacer(Modifier.width(16.dp))
-                    Box(Modifier.size(width = 1.dp, height = 16.dp).background(textColor.copy(alpha = 0.28f)))
-                    Spacer(Modifier.width(16.dp))
-                    // (the remote's round OK with the ring a hold draws round it, then the words:
-                    // a square "Hold OK" cap in the line of square spec chips read as one more chip,
-                    // critic film rounds 9 and 13, whole-OS round 54)
-                    OsHoldOkMark()
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        osHoldWords,
-                        style = MaterialTheme.typography.bodyMedium.copy(shadow = shade),
-                        color = textColor.copy(alpha = 0.7f),
-                        maxLines = 1
-                    )
-                }
-            } else if (!com.lumera.app.os.NeonOs.active && best.count > 1) {
+            if (com.lumera.app.os.NeonOs.active && osHoldWords != null) OsHoldWords(osHoldWords, textColor, shade)
+            else if (!com.lumera.app.os.NeonOs.active && best.count > 1) {
                 Text(
                     text = "     Hold OK for all ${best.count}",
                     style = MaterialTheme.typography.bodySmall.copy(shadow = shade),
@@ -3165,6 +3213,37 @@ private fun BestSourceLine(
                 )
             }
         }
+    }
+}
+
+/** Neon Tokyo OS: one thing a source is ("4K", "Atmos 7.1") in the line under Play: outlined, a filled plate is a key of the remote (critic film round 9). */
+@Composable
+private fun OsSourceChip(label: String, ink: Color, rim: Color) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
+        color = ink,
+        maxLines = 1,
+        modifier = Modifier
+            .border(1.dp, rim, RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+    )
+}
+
+/**
+ * Neon Tokyo OS: after a hairline, the remote's round OK with the ring a hold draws round it, then
+ * what the hold does: a square "Hold OK" cap in the line of square spec chips read as one more chip
+ * (critic film rounds 9 and 13, whole-OS round 54).
+ */
+@Composable
+private fun OsHoldWords(words: String, textColor: Color, shade: Shadow) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(16.dp))
+        Box(Modifier.size(width = 1.dp, height = 16.dp).background(textColor.copy(alpha = 0.28f)))
+        Spacer(Modifier.width(16.dp))
+        OsHoldOkMark()
+        Spacer(Modifier.width(8.dp))
+        Text(words, style = MaterialTheme.typography.bodyMedium.copy(shadow = shade), color = textColor.copy(alpha = 0.7f), maxLines = 1)
     }
 }
 

@@ -266,7 +266,9 @@ fun PlayerScreen(
             ?: (if (com.lumera.app.BuildConfig.NEON_OS && videoUrl.startsWith("file:")) com.lumera.app.livetv.LiveRecordings.resumeOf(videoUrl).takeIf { it > 0L } else null)
             ?: savedPosition
         if (resumePosition > 0L && !isTrailer) {
-            resumeNotice = "Picking up at ${clockFor(resumePosition)}" + if (rewound) " · 10 s back into the scene" else ""
+            // (the OS says it once, by the Start over it is about, when the film is on: a notice here
+            // stood alone on the black before the tube had lit, critic film round 66)
+            if (!com.lumera.app.os.NeonOs.osPlayer) resumeNotice = "Picking up at ${clockFor(resumePosition)}" + if (rewound) " · 10 s back into the scene" else ""
             resumedAtMs = resumePosition
         }
         // Neon Tokyo OS: what the box's Now Playing names and shows for this title
