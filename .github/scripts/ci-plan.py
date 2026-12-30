@@ -249,6 +249,10 @@ def smoke():
                     break
             siri = siri or f.startswith(("native/siri-remote/", J + "siri/", ".github/siri-test/", ".github/scripts/siri-"))
         said.append(f"{len(files)} files changed {since} ({base[:8]})")
+    asked = (e.get("IN_PIECES") or "auto").strip()
+    if asked != "auto" and e.get("EVENT") != "push" and e.get("BRANCH") != "main":
+        parts, siri = set(re.findall(r"[1-5]", asked)), False
+        said.append(f"asked for: {asked}")
     done = []
     for part in sorted(parts) + (["siri"] if siri else []):
         for mode in (["full"] if full else ["full", "quick"]):

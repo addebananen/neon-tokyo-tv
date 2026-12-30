@@ -15,6 +15,10 @@ on:
         description: Run the whole TV test (every home style, both profiles), as a release does
         type: boolean
         default: false
+      pieces:
+        description: "Only these pieces of the walk (1 to 5, comma-separated), or auto: what the change touches"
+        type: string
+        default: auto
       prerelease:
         description: Publish the APK as a test release once the TV test passes, to install on the TV before it reaches main
         type: boolean
@@ -54,6 +58,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           BRANCH: ${{ github.ref_name }}
           MSG: ${{ github.event.head_commit.message }}
+          # (never for what is given out: a release or a test release walks what it has to)
+          IN_PIECES: ${{ inputs.prerelease && 'auto' || inputs.pieces }}
           IN_FULL: ${{ inputs.full }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/ci-plan.py smoke
