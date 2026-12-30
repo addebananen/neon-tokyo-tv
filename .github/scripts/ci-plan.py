@@ -59,7 +59,8 @@ RULES = [
     # the film player
     ([J + "ui/player/*", J + "data/player/*", J + "data/subtitle/*", J + "data/trailer/*", J + "os/DecoderManager.kt",
       J + "os/HdmiModeOwner.kt", J + "os/DisplayPrefs.kt", J + "os/OsPlayerPreview.kt", J + "os/OsCreditsScenes.kt",
-      J + "os/DropResume.kt", J + "domain/episode/*"], "m:b3"),
+      J + "domain/episode/*"], "m:b3"),
+    ([J + "os/DropResume.kt", J + "MainActivity.kt", J + "ui/watchlist/*"], "m:b4"),
     # the film app's pages, its search and its lists
     ([J + "ui/settings/*", J + "ui/addons/*", J + "tvtune/*", J + "siri/*", J + "projectivy/*", J + "data/update/*"], ""),
     ([J + "ui/*", J + "data/*", J + "domain/*", J + "handoff/*", J + "MainActivity.kt", J + "os/OsMoreText.kt",
@@ -107,13 +108,13 @@ RULES = [
 WALKS = {".github/scripts/os-4k.sh": ("k", "a"), ".github/scripts/os-4k-t.sh": ("k", "t1"), ".github/scripts/os-motion.sh": ("m", "a")}
 # A letter alone means all of its pieces
 PIECES = {"k": {"b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2"]},
-          "m": {"b": ["b1", "b2", "b3"], "c": ["c1", "c2", "c3"], "m": ["m1", "m2"]}}
+          "m": {"b": ["b1", "b2", "b3", "b4"], "c": ["c1", "c2", "c3"], "m": ["m1", "m2"]}}
 # (b1 walks what t2 and u walk on the SK3, so the OS's full set leaves it out)
 # (l times every press on every screen: with the blocks each button is made of, and in the full set)
 FULL = {"os": {"k": "a,b2,c,t,u,h,j", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c", "m": "a,b,c"}}
 # The Google TV app's walks have no sound system, themes, settings or notices parts of their own
 # (what those show is in these of its own)
-TV_PARTS = {"k": {"a", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "c1", "c2", "c3"}}
+TV_PARTS = {"k": {"a", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3"}}
 TV_FOR = {"k": {"t1": "a", "t2": "b1", "u": "b1", "h": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
 APK_PATHS = ["app", "native", "third_party", "web/remote", "gradle", "gradle.properties", "build.gradle.kts", "settings.gradle.kts"]
 BUILT_BY = "1"  # raise when a workflow builds the APK another way, so that no earlier one is taken

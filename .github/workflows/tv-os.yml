@@ -16,7 +16,7 @@ on:
         description: "Stills parts (a,b1,b2,c1,c2), none, or auto: what the change touches"
         default: auto
       motion:
-        description: "Motion parts (a,b1,b2,b3,c1,c2,c3), none, or auto"
+        description: "Motion parts (a,b1,b2,b3,b4,c1,c2,c3), none, or auto"
         default: auto
       health:
         description: "Health pass: yes, no or auto"

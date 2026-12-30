@@ -11,7 +11,7 @@ PKG=${NT_PKG:-com.neontokyo.os}
 # their own, so the whole pass takes as long as its longest part): all, or a, b, c (YouTube),
 # m (YouTube Music and the party; until run 766 the end of c, which ran past its forty minutes)
 PART="${3:-all}"
-# (a letter may be in pieces, b1, b2, b3, each on a runner of its own: "b" runs them all in one go)
+# (a letter may be in pieces, b1, b2, b3, b4, each on a runner of its own: "b" runs them all in one go)
 want() { [ "$PART" = all ] || [ "${PART%%[0-9]*}" = "$1" ]; }
 piece() { [ "$PART" = all ] || [ "$PART" = "$1" ] || [ "$PART" = "${1%%[0-9]*}" ]; }
 mkdir -p "$OUT"
@@ -430,6 +430,8 @@ http.server.ThreadingHTTPServer(("127.0.0.1", 8090), H).serve_forever()
 PY
   python3 /tmp/rangeserve.py film > /dev/null 2>&1 & SRV=$!
   adb reverse tcp:8090 tcp:8090 > /dev/null
+  # (the player's shots: plain screencaps, in the clip's own pace)
+  pshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
 fi
 (cd /tmp/addon && python3 -m http.server 8092 --bind 127.0.0.1 > /dev/null 2>&1) & ADDON=$!
 adb reverse tcp:8092 tcp:8092 > /dev/null
@@ -1346,15 +1348,8 @@ fi
 
 if piece b3; then
 [ "$PART" = b3 ] && step=57
-# (on a runner of its own: the channels for the film home's "On TV now", which part b2 leaves behind)
-if [ "$PART" = b3 ]; then
-  iptv_make; iptv_up
-  kill "$IPTV" 2> /dev/null; adb reverse --remove tcp:8091 > /dev/null 2>&1
-fi
 # The film player as Neon Tokyo OS draws it (tvOS 26): a test film from the runner, the controls
 # coming up, the glass buttons, a scrub with its picture, and the subtitle and audio panels.
-# Plain screencaps: a uiautomator dump waits for an idle screen that a playing film never gives
-pshot() { step=$((step + 1)); adb exec-out screencap -p > "$OUT/$(printf "%02d-%s" "$step" "$1").png"; echo "step $1"; }
 if [ -f "film/Tokyo Nights.mp4" ]; then
   # One clip from the opening (the neon film start tears open on the first frame) through the
   # walk: ending a screenrecord on the emulator takes its media.codec down, and with it the
@@ -1535,6 +1530,18 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   grep -q "rated movie .*: Love it" "$OUT/film-end-log.txt" || echo "::warning::the film's end never took a rating"
   adb shell input keyevent BACK; sleep 2
   adb shell input keyevent BACK; sleep 2
+else
+  echo "no test film" > "$OUT/player-log.txt"
+fi
+fi
+if piece b4; then
+[ "$PART" = b4 ] && step=85
+# (on a runner of its own: the channels for the film home's "On TV now", which part b2 leaves behind)
+if [ "$PART" = b4 ]; then
+  iptv_make; iptv_up
+  kill "$IPTV" 2> /dev/null; adb reverse --remove tcp:8091 > /dev/null 2>&1
+fi
+if [ -f "film/Tokyo Nights.mp4" ]; then
   # Back into the app after a film (Adrian 26 Dec, the TCL: a film played, Home, the app opened
   # again from its tile, and the screen stayed dark): a film playing, Home, then the app's own
   # launcher intent as a tile sends it, twice (a few seconds later, and past the 2 min that bring the intro back)
@@ -1603,7 +1610,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   adb exec-out screencap -p > "$OUT/film-coming-up.png"
   adb logcat -d -s NeonFilm:* | grep "coming up:" | tail -n 2 > "$OUT/coming-up-log.txt"
   # (what is to come was set in part b2, so only a walk of both can tell)
-  [ "$PART" = b3 ] || grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
+  [ "$PART" = b4 ] || grep -q "coming up: [1-9]" "$OUT/coming-up-log.txt" || echo "::warning::the Watchlist showed nothing coming up"
   for i in 1 2 3 4; do key DPAD_DOWN; sleep 0.7; done
   sleep 1.2
   adb exec-out screencap -p > "$OUT/film-watched.png"
@@ -1675,12 +1682,9 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   grep -q "stopped (Back held)" "$OUT/corner-log.txt" || echo "::warning::Back held never stopped the corner film"
   grep -q "notice stopped at" "$OUT/corner-log.txt" || echo "::warning::the stopped corner film said nothing of where it stood"
   key BACK; sleep 1
-  adb reverse --remove tcp:8090 > /dev/null 2>&1
-  kill "$SRV" 2> /dev/null
-else
-  echo "no test film" > "$OUT/player-log.txt"
 fi
 fi
+[ -n "${SRV:-}" ] && { adb reverse --remove tcp:8090 > /dev/null 2>&1; kill "$SRV" 2> /dev/null; }
 key HOME; sleep 2
 fi
 
