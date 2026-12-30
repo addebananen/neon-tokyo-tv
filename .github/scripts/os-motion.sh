@@ -473,6 +473,36 @@ sleep 1
 hold_keys 23 1.4; sleep 6
 shot page-film-sources
 key BACK; sleep 1.5
+# OK on Play and out of the film again: the lights go down before it (NeonMotion's veil) and
+# must be off when the page comes back. 2026-12-30 the Google TV app's page came back black after
+# every film until a force stop (the veil's effect cancelled itself before it lifted)
+adb shell settings put global animator_duration_scale 1
+adb logcat -c
+key DPAD_CENTER; sleep 10
+adb exec-out screencap -p > "$OUT/film-from-page.png"
+key BACK; sleep 2
+wait_for "Play\\|Resume" 6 || { key BACK; wait_for "Play\\|Resume" 10; } || echo "::warning::Back from the film never came to its page"
+sleep 2
+adb exec-out screencap > /tmp/after-film.raw
+adb exec-out screencap -p > "$OUT/page-after-film.png"
+adb shell settings put global animator_duration_scale 0
+luma=$(python3 - /tmp/after-film.raw <<'PY'
+import struct, sys
+b = open(sys.argv[1], "rb").read()
+w, h = struct.unpack("<II", b[:8])
+off = len(b) - w * h * 4
+px = b[off:]
+n = 0; t = 0
+for i in range(0, len(px), 4 * 97):
+    t += (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) // 1000; n += 1
+print(t // max(n, 1))
+PY
+)
+lit=$(adb logcat -d -s NeonMotion:I | grep -c "lights up")
+echo "page after the film: mean light $luma of 255, veil lifted $lit time(s)" | tee "$OUT/after-film-log.txt"
+if [ "${luma:-0}" -lt 6 ]; then
+  fail "the film's page came back black after the film (mean light $luma of 255): the lights-out veil stayed down"
+fi
 key BACK; sleep 2
 open_title series tt2788316 "Shogun"
 wait_for "Play\\|Resume" 30 || echo "::warning::the series' page never showed its Play button"
