@@ -216,9 +216,16 @@ private fun wayOf(path: Path, longest: Float, after: (Offset, Float) -> Int): Wa
  * The cable: dark rubber with the player's own sound running through it as light, in the
  * instrument's colour until a pedal that is on gives it some of its own.
  */
-private fun DrawScope.cable(way: Way, colors: List<Color>, sig: Signal, still: Boolean, thick: Float, plate: Float) {
+private fun DrawScope.cable(way: Way, colors: List<Color>, sig: Signal, still: Boolean, thick: Float, plate: Float, kick: Int = -1, gone: Float = 1f) {
     val n = way.pts.size - 1
-    fun level(i: Int) = if (still) sig.at(0f) else sig.at(way.u[i])
+    // (a pedal just stepped on sends its colour down the cable, from itself to the TV)
+    val from = if (kick < 0 || gone >= 1f || still) -1f else way.u[way.after.indexOfFirst { it >= kick }.coerceAtLeast(0)]
+    fun level(i: Int): Float {
+        val s = if (still) sig.at(0f) else sig.at(way.u[i])
+        if (from < 0f) return s
+        val d = (way.u[i] - (from + gone * 0.5f)) / 0.045f
+        return if (way.u[i] < from) s else maxOf(s, (1f - gone) * 1.2f * exp(-d * d)).coerceAtMost(1f)
+    }
     fun tint(i: Int) = colors[(way.after[i] + 1).coerceIn(0, colors.size - 1)]
     // (each piece takes the place of what it overlaps, in a layer of its own: no beads where they meet)
     if (plate < 0.5f) for ((wide, share) in GLOW) for (i in 0 until n) {
@@ -308,7 +315,7 @@ private fun DrawScope.scaleAbout(k: Float, block: DrawScope.() -> Unit) {
 
 /** The cable in a layer of its own: its frames never draw the glass sheet round it again. */
 @Composable
-private fun Cable(modifier: Modifier, thick: Dp, colors: List<Color>, plate: Float, way: DrawScope.(Size) -> Way) {
+private fun Cable(modifier: Modifier, thick: Dp, colors: List<Color>, plate: Float, kick: Int = -1, gone: Float = 1f, end: Boolean = false, way: DrawScope.(Size) -> Way) {
     val still = OsAccess.still
     val sig = remember { Signal() }
     LaunchedEffect(Unit) { sig.run() }
@@ -322,8 +329,19 @@ private fun Cable(modifier: Modifier, thick: Dp, colors: List<Color>, plate: Flo
         // (a sheet of its own, wider than the row: the cable runs out past both sides)
         val room = 30.dp.toPx()
         drawContext.canvas.saveLayer(Rect(-room, -room, size.width + room, size.height + room), sheet)
-        cable(kept[1] as Way, colors, sig, still, thick.toPx(), plate)
+        cable(kept[1] as Way, colors, sig, still, thick.toPx(), plate, kick, gone)
         drawContext.canvas.restore()
+        // where it goes out: the TV, on the sheet's edge
+        if (end) (kept[1] as Way).pts.last().let { e ->
+            val d = density
+            val c = Offset(e.x - 1f * d, e.y)
+            val w = colors.last()
+            drawRoundRect(Color(0xFF101A33), c - Offset(11f * d, 12f * d), Size(22f * d, 24f * d), CornerRadius(7f * d))
+            drawRoundRect(lerp(Color.White, w, 0.5f).copy(alpha = 0.5f), c - Offset(11f * d, 12f * d), Size(22f * d, 24f * d), CornerRadius(7f * d), style = Stroke(1.2f * d))
+            val ink = Color.White.copy(alpha = 0.9f)
+            drawRoundRect(ink, c - Offset(6.5f * d, 5.5f * d), Size(13f * d, 8.5f * d), CornerRadius(1.8f * d), style = Stroke(1.4f * d))
+            drawLine(ink, c + Offset(-3f * d, 5.8f * d), c + Offset(3f * d, 5.8f * d), 1.4f * d, StrokeCap.Round)
+        }
     })
 }
 
@@ -347,8 +365,13 @@ internal fun BoardPage(accent: Color, board: JamBoard, give: JamPress, width: Dp
         val gap = (width - BOX_W * 3) / 2
         val between = 24.dp
         val wins = tints(accent, pedals) { board.on(it) }
+        var kick by remember { mutableIntStateOf(-1) }
+        val gone = remember { Animatable(1f) }
+        var kicks by remember { mutableIntStateOf(0) }
+        LaunchedEffect(board.stomp) { if (board.stomp >= 0) { kick = board.stomp; kicks++ } }
+        LaunchedEffect(kicks) { if (kicks > 0) { gone.snapTo(0f); gone.animateTo(1f, tween(620)) } }
         Box(Modifier.fillMaxWidth().height(BOX_H * 2 + between)) {
-            Cable(Modifier.fillMaxWidth().height(BOX_H * 2 + between), 5.dp, wins, 0f) { size ->
+            Cable(Modifier.fillMaxWidth().height(BOX_H * 2 + between), 5.dp, wins, 0f, kick, gone.value, end = true) { size ->
                 val y1 = JACK.toPx()
                 val y2 = (BOX_H + between + JACK).toPx()
                 val turn = (BOX_H + between / 2).toPx()
@@ -396,7 +419,7 @@ internal fun BoardPage(accent: Color, board: JamBoard, give: JamPress, width: Dp
             )
             Spacer(Modifier.height(3.dp))
             PanelWords(
-                if (board.turning) (if (two) "◀ ▶ ${p.knobs[0].label.lowercase()} · ▲ ▼ ${p.knobs[1].label.lowercase()} · OK when it sounds right" else "◀ ▶ turn it · OK when it sounds right")
+                if (board.turning) "The arrows turn ${if (two) "them" else "it"} · OK when it sounds right"
                 else "OK turns it ${if (board.on(board.at)) "off" else "on"} · hold OK for its ${if (two) "knobs" else "knob"}",
                 12.sp, Color.White.copy(alpha = 0.7f), Modifier.fillMaxWidth().padding(horizontal = 4.dp)
             )
@@ -413,6 +436,11 @@ private fun Stompbox(p: JamPedal, on: Boolean, focused: Boolean, turning: Boolea
     val back by animateFloatAsState(if (aside) 1f else 0f, tween(180), label = "JamBoxAside")
     val vals = p.knobs.map { k -> val v = k.at(Jam.param(k.param)); val a by animateFloatAsState(v, spring(dampingRatio = 0.8f, stiffness = 900f), label = "JamKnob"); a }
     val sunk = remember { Animatable(0f) }
+    // (the lamp flares as it is stepped on, and settles)
+    val flare = remember { Animatable(0f) }
+    val was = remember { booleanArrayOf(on) }
+    LaunchedEffect(on) { if (on && !was[0]) { was[0] = true; flare.snapTo(1f); flare.animateTo(0f, tween(420)) } else was[0] = on }
+    val bloom = flare.value
     LaunchedEffect(foot) { if (foot) sunk.snapTo(1f) else sunk.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 900f)) }
     // (all read here, in the composition: draw-only reads in the glass did not always reach the screen)
     val l = lit
@@ -437,6 +465,7 @@ private fun Stompbox(p: JamPedal, on: Boolean, focused: Boolean, turning: Boolea
                 val shine = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.26f), 0.35f to Color.White.copy(alpha = 0f), endY = h)
                 val chrome = Brush.verticalGradient(listOf(Color(0xFFF4F7FC), Color(0xFF8D97AB), Color(0xFFD5DBE7)), startY = h - 44f * d, endY = h - 14f * d)
                 val ink = lerp(Color.White.copy(alpha = 0.75f), Color(0xFF0B0D12), g)
+                val arrow = Path()
                 onDrawWithContent {
                     // its shade on the floor, and its light when it is on
                     drawRoundRect(Color(0xFF02040A).copy(alpha = 0.42f), Offset(1f * d, 5f * d), Size(w - 2f * d, h), round)
@@ -454,7 +483,7 @@ private fun Stompbox(p: JamPedal, on: Boolean, focused: Boolean, turning: Boolea
                     }
                     // the light
                     val lamp = Offset(w / 2f, 11f * d)
-                    if (g > 0f) drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.95f * g), p.color.copy(alpha = 0f)), lamp, 12f * d), 12f * d, lamp)
+                    if (g > 0f) (12f + 26f * bloom).let { drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.95f * g), 0.35f to lerp(p.color, Color.White, 0.6f).copy(alpha = 0.5f * g), 1f to p.color.copy(alpha = 0f), center = lamp, radius = it * d), it * d, lamp) }
                     drawCircle(lerp(Color(0xFF0A0F1D), Color.White, g), 3f * d, lamp)
                     drawCircle(Color.Black.copy(alpha = 0.35f), 3.6f * d, lamp, style = Stroke(1f * d))
                     // the knobs, larger while they are turned
@@ -464,13 +493,31 @@ private fun Stompbox(p: JamPedal, on: Boolean, focused: Boolean, turning: Boolea
                         val c = Offset(if (n > 1) w * (0.27f + 0.46f * i) else w / 2f, 47f * d)
                         knob(c, r, vals[i], ink, u, g)
                     }
-                    // the switch under the foot
-                    val s = Offset(w / 2f, h - 29f * d + 1.8f * d * dip)
-                    drawCircle(Color.Black.copy(alpha = 0.32f), 16.5f * d, Offset(w / 2f, h - 27.5f * d))
-                    drawCircle(Color(0xFF5D6679), 15f * d, Offset(w / 2f, h - 28.5f * d))
-                    drawCircle(chrome, 12f * d * (1f - 0.07f * dip), s)
-                    drawCircle(Color.Black.copy(alpha = 0.16f + 0.2f * dip), 12f * d * (1f - 0.07f * dip), s, style = Stroke(1.2f * d))
-                    drawCircle(Color.White.copy(alpha = 0.55f * (1f - dip)), 4.5f * d, s + Offset(-3f * d, -3.5f * d))
+                    // the switch under the foot: it goes down into its ring; a knob in hand, its place
+                    // says which way each one turns
+                    val fy = h - 28.5f * d
+                    val here = 1f - u.coerceIn(0f, 1f)
+                    if (here > 0.01f) {
+                        val s = Offset(w / 2f, fy - 0.5f * d + 3.4f * d * dip)
+                        val cap = 12f * d * (1f - 0.12f * dip)
+                        drawCircle(Color.Black.copy(alpha = 0.32f * here), 16.5f * d, Offset(w / 2f, fy + 1f * d))
+                        drawCircle(lerp(Color(0xFF5D6679), Color(0xFF1B2130), dip.coerceIn(0f, 1f)).copy(alpha = here), 15f * d, Offset(w / 2f, fy))
+                        drawCircle(chrome, cap, s, alpha = here)
+                        drawCircle(Color.Black.copy(alpha = (0.45f * dip.coerceIn(0f, 1f)) * here), cap, s)
+                        drawCircle(Color.Black.copy(alpha = (0.16f + 0.3f * dip.coerceIn(0f, 1f)) * here), cap, s, style = Stroke((1.2f + 1.6f * dip.coerceIn(0f, 1f)) * d))
+                        drawCircle(Color.White.copy(alpha = 0.55f * (1f - dip).coerceIn(0f, 1f) * here), 4.5f * d, s + Offset(-3f * d, -3.5f * d))
+                    }
+                    if (u > 0.01f) for (i in 0 until n) {
+                        val c = Offset(if (n > 1) w * (0.27f + 0.46f * i) else w / 2f, fy)
+                        for (way in intArrayOf(-1, 1)) {
+                            arrow.rewind()
+                            val q = 5f * d
+                            if (i == 0) { val x0 = c.x + way * 5f * d; arrow.moveTo(x0, c.y - q); arrow.lineTo(x0 + way * 7f * d, c.y); arrow.lineTo(x0, c.y + q) }
+                            else { val y0 = c.y + way * 4f * d; arrow.moveTo(c.x - q, y0); arrow.lineTo(c.x, y0 + way * 7f * d); arrow.lineTo(c.x + q, y0) }
+                            arrow.close()
+                            drawPath(arrow, ink.copy(alpha = 0.85f * u.coerceIn(0f, 1f)))
+                        }
+                    }
                     drawContent()
                     // another pedal's knob is in hand: this one steps back into the dark
                     if (away > 0f) drawRoundRect(Color(0xFF16223F).copy(alpha = 0.66f * away), Offset(-1f * d, -1f * d), Size(w + 2f * d, h + 2f * d), round)
@@ -483,10 +530,11 @@ private fun Stompbox(p: JamPedal, on: Boolean, focused: Boolean, turning: Boolea
                 }
             }
     ) {
-        PanelWords(
-            p.name, 14.sp, lerp(Color.White.copy(alpha = 0.8f), Ink, g), Modifier.align(Alignment.TopCenter).offset(y = 77.dp).fillMaxWidth(),
-            align = TextAlign.Center, shade = false
-        )
+        // (a knob in hand: what it reads stands where the name was, right under it)
+        val c = lerp(lerp(Color.White.copy(alpha = 0.8f), Ink, g), Color.White, away)
+        if (turning) Row(Modifier.align(Alignment.TopCenter).offset(y = 78.dp).fillMaxWidth().padding(horizontal = if (p.knobs.size > 1) 4.dp else 0.dp)) {
+            for (k in p.knobs) PanelWords(k.text(Jam.param(k.param)), if (p.knobs.size > 1) 13.sp else 16.sp, c, Modifier.weight(1f), align = TextAlign.Center, shade = false)
+        } else PanelWords(p.name, 14.sp, c, Modifier.align(Alignment.TopCenter).offset(y = 77.dp).fillMaxWidth(), align = TextAlign.Center, shade = false)
     }
 }
 
@@ -499,9 +547,11 @@ private fun DrawScope.knob(c: Offset, r: Float, v: Float, ink: Color, up: Float,
         val q = dir(k)
         drawLine(ink.copy(alpha = ink.alpha * if (k <= v + 0.01f) 0.95f else 0.35f), c + q * (r + 3.2f * d), c + q * (r + (if (i % 5 == 0) 7f else 5.6f) * d), 1.5f * d, StrokeCap.Round)
     }
+    // (in hand: how far it is turned, a white arc round it)
+    if (up > 0.01f) drawArc(Color.White.copy(alpha = up.coerceIn(0f, 1f)), 135f, 270f * v.coerceIn(0.01f, 1f), false, c - Offset(r + 3.4f * d, r + 3.4f * d), Size(2f * (r + 3.4f * d), 2f * (r + 3.4f * d)), style = Stroke(2.6f * d, cap = StrokeCap.Round))
     drawCircle(Color.Black.copy(alpha = 0.3f), r, c + Offset(0f, 2.2f * d))
     drawCircle(Brush.verticalGradient(listOf(Color(0xFF3B4357), Color(0xFF0D111C)), c.y - r, c.y + r), r, c)
-    drawCircle(Color.White.copy(alpha = 0.22f + 0.6f * up), r - 0.6f * d, c, style = Stroke((1.1f + 0.9f * up) * d))
+    drawCircle(Color.White.copy(alpha = 0.22f), r - 0.6f * d, c, style = Stroke(1.1f * d))
     drawCircle(Brush.verticalGradient(listOf(Color(0xFF141926), Color(0xFF2A3144)), c.y - r, c.y + r), r * 0.68f, c)
     val q = dir(v)
     drawLine(Color.White.copy(alpha = 0.7f + 0.3f * on), c + q * (r * 0.30f), c + q * (r * 0.88f), 2.6f * d, StrokeCap.Round)

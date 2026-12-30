@@ -471,13 +471,13 @@ internal object JamPanel {
     private fun ampLines(): List<JLine> {
         val g = Jam.guitar
         val out = ArrayList<JLine>()
-        out += JLine.Head("h-level", "How loud")
-        out += JLine.Slider("level", if (g) "Guitar" else "Bass", { Jam.levelDb }, -40f, 6f, 1f, { dbText(it) }, { Jam.setLevel(it) })
+        // (named for what it does: "Bass" stood here and again as the amp's low end, round 18)
+        out += JLine.Slider("level", "Volume", { Jam.levelDb }, -40f, 6f, 1f, { dbText(it) }, { Jam.setLevel(it) })
         out += JLine.Head("h-amp", if (g) "Amp" else "Amp & speaker")
         out += knob("gain", if (g) "Gain" else "Drive", JamP.AMP_GAIN, 0f, 1f, 0.05f, ::pct)
-        out += knob("bass", "Bass", JamP.AMP_BASS, -12f, 12f, 0.5f, { signed(it, "dB") }, 0f)
+        out += knob("bass", "Low", JamP.AMP_BASS, -12f, 12f, 0.5f, { signed(it, "dB") }, 0f)
         out += knob("mid", "Mid", JamP.AMP_MID, -12f, 12f, 0.5f, { signed(it, "dB") }, 0f)
-        out += knob("treble", "Treble", JamP.AMP_TREBLE, -12f, 12f, 0.5f, { signed(it, "dB") }, 0f)
+        out += knob("treble", "High", JamP.AMP_TREBLE, -12f, 12f, 0.5f, { signed(it, "dB") }, 0f)
         if (g) out += knob("presence", "Presence", JamP.AMP_PRESENCE, -12f, 12f, 0.5f, { signed(it, "dB") }, 0f)
         else out += knob("cab", "Speaker brightness", JamP.CAB_TONE, 1500f, 12000f, 250f, { "%.1f kHz".format(it / 1000f) })
         val name = Jam.current?.name ?: ""
@@ -491,11 +491,7 @@ internal object JamPanel {
         // what keeps the speakers safe first, where it is seen without scrolling
         out += JLine.Head("h-safe", "Speaker safety")
         out += JLine.Slider("ceiling", "Never louder than", { Jam.ceilingDb }, -24f, -1f, 1f, { dbText(it) }, { Jam.setCeiling(it) })
-        // what it plays on, under it (the lows it may have, and headphones' own lower cap), the one
-        // in use in sight without scrolling
-        out += JLine.Head("h-spk", "What you listen on")
-        val spk = listOf("Headphones" to "Down to 20 Hz · held lower, for your ears", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "All of it · a five-string's low B (31 Hz) too")
-        spk.forEachIndexed { i, (label, detail) -> out += JLine.Pick("spk-$i", label, detail, { Jam.speakers == i }) { Jam.changeSpeakers(i) } }
+        // (then where it plays: the output in use was below the fold, round 18)
         out += JLine.Head("h-out", "Play through")
         val kinds = ctx?.let { JamDevices.outputs(it) } ?: listOf(OutKind.Tv)
         val now = Jam.route?.outKind ?: Jam.outPick ?: OutKind.Card
@@ -511,6 +507,10 @@ internal object JamPanel {
             }
             out += JLine.Pick("out-${k.name}", k.label, detail, { now == k }, warn = k.tooSlow) { ctx?.let { Jam.pickOutput(it, k) } }
         }
+        // what it plays on (the lows it may have, and headphones' own lower cap)
+        out += JLine.Head("h-spk", "What you listen on")
+        val spk = listOf("Headphones" to "Down to 20 Hz · held lower, for your ears", "TV or small speakers" to "Nothing under 55 Hz", "Hi-fi or a bass amp" to "All of it · a five-string's low B (31 Hz) too")
+        spk.forEachIndexed { i, (label, detail) -> out += JLine.Pick("spk-$i", label, detail, { Jam.speakers == i }) { Jam.changeSpeakers(i) } }
         // a card with two inputs (a Scarlett 2i2): which one this instrument is plugged into
         if (Jam.inputs >= 2) {
             val name = if (Jam.guitar) "Guitar" else "Bass"
@@ -742,7 +742,9 @@ private fun ProblemBox(p: JamProblem) {
         })
         Spacer(Modifier.width(9.dp))
         Column {
-            Words(p.title, 12.sp, WarnAmber)
+            // (by how much, while it holds: the warning said that it was turned down, never how far, round 18)
+            val held = if (p == JamProblem.Feedback) Jam.meters.duckDb else 0f
+            Words(if (held > 0.5f) "${p.title} · −${held.roundToInt()} dB" else p.title, 12.sp, WarnAmber)
             Words(p.detail, 10.5.sp, Soft)
         }
     }
@@ -1031,12 +1033,11 @@ private fun ModeTile(m: JamMode, chosen: Boolean, focused: Boolean, accent: Colo
     ) {
         val key = if (m.index == 9) "0" else "${m.index + 1}"
         val dark = lit > 0.5f
-        // its number key, as a keycap: the remote's digits pick the sound from anywhere
+        // its number key: the remote's digits pick the sound from anywhere
         Box(
             // (five to a row for the guitar: the bare digit, its cap's rim ran into the names, round 16)
-            Modifier.align(Alignment.TopStart).padding(start = 5.dp, top = 4.dp).size(if (Jam.guitar) 13.dp else 15.dp).drawBehind {
-                if (!Jam.guitar) drawRoundRect(if (dark) Ink.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.3f), cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(1.dp.toPx()))
-            },
+            // (and the bass's as the guitar's: one way to write a key, a calmer grid, round 18)
+            Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 5.dp).size(13.dp),
             contentAlignment = Alignment.Center
         ) {
             Words(key, 9.sp, if (dark) Ink.copy(alpha = 0.7f) else Soft, numbers = true, shade = false)
@@ -1321,7 +1322,7 @@ private fun LineUi(l: JLine, focused: Boolean) {
             .ccPane(RoundedCornerShape(14.dp), { lit })
             // (the five seconds it listens, filling the line: how long is left is seen, not guessed)
             .drawBehind { if (heard > 0f) drawRoundRect(accentOf(Jam.guitar).copy(alpha = 0.3f), size = Size(size.width * heard, size.height), cornerRadius = CornerRadius(14.dp.toPx())) }
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = if (l is JLine.Slider) 8.dp else 6.dp)
     ) {
         when (l) {
             is JLine.Slider -> {
@@ -1341,8 +1342,11 @@ private fun LineUi(l: JLine, focused: Boolean) {
                         if (c != null) {
                             val a = size.width * minOf(c, f)
                             val b = size.width * maxOf(c, f)
-                            drawRoundRect(if (lit > 0.5f) onPlate(accentOf(Jam.guitar)) else accentOf(Jam.guitar), Offset(a, 0f), Size((b - a).coerceAtLeast(2.dp.toPx()), size.height), r)
+                            val col = if (lit > 0.5f) onPlate(accentOf(Jam.guitar)) else accentOf(Jam.guitar)
+                            drawRoundRect(col, Offset(a, 0f), Size(b - a, size.height), r)
                             drawRect(ink.copy(alpha = 0.5f), Offset(size.width * c - 0.5.dp.toPx(), -2.dp.toPx()), Size(1.dp.toPx(), size.height + 4.dp.toPx()))
+                            // (a round thumb where it stands: at nought a crumb of the bar sat beside its middle, round 18)
+                            drawCircle(col, 4.5.dp.toPx(), Offset((size.width * f).coerceIn(4.5.dp.toPx(), size.width - 4.5.dp.toPx()), size.height / 2f))
                         } else drawRoundRect(if (lit > 0.5f) onPlate(accentOf(Jam.guitar)) else accentOf(Jam.guitar), size = Size(size.width * f, size.height), cornerRadius = r)
                     }
                 )

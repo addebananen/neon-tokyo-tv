@@ -116,7 +116,7 @@ internal fun Say(
  * (0..1, the run of right notes) turns it from the skill's colour to gold.
  */
 @Composable
-internal fun DojoBackdrop(accent: Color, modifier: Modifier = Modifier, walk: (() -> Float)? = null, bars: Boolean = false, heat: () -> Float = { 0f }) {
+internal fun DojoBackdrop(accent: Color, modifier: Modifier = Modifier, walk: (() -> Float)? = null, bars: Boolean = false, heat: () -> Float = { 0f }, place: () -> Float? = { null }) {
     val still = OsAccess.still
     val t = rememberInfiniteTransition(label = "DojoSky")
     val drift = t.animateFloat(0f, 1f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse), label = "DojoDrift")
@@ -139,7 +139,7 @@ internal fun DojoBackdrop(accent: Color, modifier: Modifier = Modifier, walk: ((
             }
         })
         // the floor (from the horizon at 70 % of the height down): each note played sends a wave over it
-        DojoFloor(accent, Modifier.fillMaxWidth().fillMaxHeight(0.3f).align(Alignment.BottomCenter), { run.value }, walk, bars, heat)
+        DojoFloor(accent, Modifier.fillMaxWidth().fillMaxHeight(0.3f).align(Alignment.BottomCenter), { run.value }, walk, bars, heat, place)
     }
 }
 

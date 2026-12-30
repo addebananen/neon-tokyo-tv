@@ -41,6 +41,8 @@ internal class FloorWaves {
     var tick by mutableIntStateOf(0)
         private set
     val moving: Boolean get() = waves.isNotEmpty()
+    /** Where a page has its own place for the note now (-1..1 across), or null: by the fret. */
+    var place: () -> Float? = { null }
 
     suspend fun listen() {
         fun level() = if (Jam.live) ((Jam.meters.outRmsDb + 44f) / 36f).coerceIn(0f, 1f) else 0f
@@ -75,6 +77,7 @@ internal class FloorWaves {
 
     /** Across the floor, -1 to 1: the lowest fret the note can be played at. */
     private fun placeOf(): Float {
+        place()?.let { return it }
         val m = Jam.note?.midi?.roundToInt() ?: return waves.lastOrNull()?.at ?: 0f
         val s = Theory.STRING_MIDI.indexOfLast { it <= m }
         val fret = if (s < 0) 0 else (m - Theory.STRING_MIDI[s]).coerceIn(0, 12)
@@ -109,9 +112,10 @@ internal class FloorWaves {
  * line has come (0..1), [way] the line they are on or null outside a lesson.
  */
 @Composable
-internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk: (() -> Float)?, bars: Boolean, heat: () -> Float) {
+internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk: (() -> Float)?, bars: Boolean, heat: () -> Float, place: () -> Float? = { null }) {
     val still = OsAccess.still
     val waves = remember { FloorWaves() }
+    waves.place = place
     LaunchedEffect(still) { if (!still) waves.listen() }
     val line = remember { Path() }
     Spacer(modifier.drawBehind {
@@ -130,7 +134,7 @@ internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk
         if (!alive) for (i in -10..10) drawLine(floorColor, Offset(w / 2f + i * w * 0.02f, 0f), Offset(w / 2f + i * w * 0.16f, h), strokeWidth = stroke)
         else for (i in -10..10) {
             val x = i / 10f
-            wave(line, 14, floorColor, lit, stroke) { u ->
+            wave(line, 30, floorColor, lit, stroke) { u ->
                 val y = h * u * u
                 val up = waves.lift(sx(x, y).let { (it / w) * 2f - 1f }, u)
                 Triple(sx(x, y), y - up * h * RISE * (0.25f + 0.75f * u), up)
@@ -142,7 +146,7 @@ internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk
             val c = floorColor.copy(alpha = floorColor.alpha * p * if (first) 3f else if (way != null) 1.5f else 1f)
             val s = stroke * if (first) 1.8f else 1f
             if (!alive) drawLine(c, Offset(0f, h * p * p), Offset(w, h * p * p), strokeWidth = s)
-            else wave(line, 44, c, lit, s) { u ->
+            else wave(line, 96, c, lit, s) { u ->
                 val y = h * p * p
                 val up = waves.lift(u * 2f - 1f, p)
                 Triple(w * u, y - up * h * RISE * (0.25f + 0.75f * p), up)
@@ -165,8 +169,11 @@ private inline fun DrawScope.wave(path: Path, pieces: Int, base: Color, crest: C
         val (x, y, up) = at(i / pieces.toFloat())
         if (i == 0) path.moveTo(x, y) else {
             path.lineTo(x, y)
-            val hi = (maxOf(up, pu)).coerceIn(0f, 1f)
-            if (hi > 0.06f) drawLine(lerp(crest, Color.White, 0.35f * hi).copy(alpha = (0.95f * hi).coerceAtMost(0.9f)), Offset(px, py), Offset(x, y), stroke * (1f + 1.4f * hi))
+            // (its light rises and dies along the line: cut off where it passed a threshold it read
+            // as broken pieces of line, round 18)
+            val k = ((up + pu) / 2f).coerceIn(0f, 1f)
+            val hi = k * k * (3f - 2f * k)
+            if (hi > 0.012f) drawLine(lerp(crest, Color.White, 0.35f * hi).copy(alpha = (1.05f * hi).coerceAtMost(0.9f)), Offset(px, py), Offset(x, y), stroke * (1f + 1.4f * hi))
         }
         px = x; py = y; pu = up
     }

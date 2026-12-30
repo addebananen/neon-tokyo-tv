@@ -181,7 +181,7 @@ internal fun SyncScreen(t: DojoSync) {
     val accent = DojoData.SYNC.color
     val now = clockMs()
     Box(Modifier.fillMaxSize()) {
-        DojoBackdrop(accent)
+        DojoBackdrop(accent, place = { 0f })
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Box(Modifier.size(44.dp).drawBehind { drawCircle(accent.copy(alpha = 0.14f)); skillMark("sync", accent) })
@@ -321,10 +321,10 @@ private fun SyncResult(t: DojoSync, accent: Color, now: () -> Long) {
             Say(DojoSync.msText(ms), 64.sp, font = Display, glow = accent)
             Say(
                 when {
-                    ms < 12 -> "${t.label}: right on time, nothing to take out"
+                    ms < 12 -> "You hear yourself right on time: nothing to take out"
                     // ("the middle of the eight": the figure is their median, not their average)
                     // (a demo keeps nothing: said as what would be done)
-                    else -> "${t.label} plays you $ms ms late (median of 8 plucks) · ${if (t.demo) "would be" else ""} taken out of every groove".replace("·  ", "· ")
+                    else -> "You hear yourself $ms ms late (${t.label}) · ${if (t.demo) "would be " else ""}taken out of every groove"
                 },
                 15.sp, color = Soft, font = Heavy
             )
