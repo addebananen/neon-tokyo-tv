@@ -1,6 +1,8 @@
 package com.lumera.app.dream
 
 import android.service.dreams.DreamService
+import android.view.KeyEvent
+import com.lumera.app.album.AlbumSurface
 import com.lumera.app.launcher.DreamWidgetsView
 
 /**
@@ -12,10 +14,22 @@ class NeonDreamService : DreamService() {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        isInteractive = false
         isFullscreen = true
         // The home profile's widgets ride along when it wants them on the screensaver
-        setContentView(DreamWidgetsView.wrap(this, NeonDreamStyle.view(this)))
+        val scene = NeonDreamStyle.view(this)
+        album = scene as? AlbumSurface
+        // (the album takes the arrows: to the next picture, to another view; every other screensaver
+        // ends on any key by itself)
+        isInteractive = album != null
+        setContentView(DreamWidgetsView.wrap(this, scene))
+    }
+
+    private var album: AlbumSurface? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val a = album ?: return super.dispatchKeyEvent(event)
+        if (!a.key(event) && event.action == KeyEvent.ACTION_DOWN) finish()
+        return true
     }
 
     companion object {

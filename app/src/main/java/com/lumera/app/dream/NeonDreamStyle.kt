@@ -7,13 +7,15 @@ import com.lumera.app.launcher.HomeDream
 
 /**
  * Which screensaver runs: the style of the profile on Neon Home, the night drive through the
- * city, the Neon Tokyo skyline, or your own video.
+ * city, the Neon Tokyo skyline, your own video, or your album.
  */
 object NeonDreamStyle {
     const val HOME = "home"
     const val DRIVE = "drive"
     const val SKYLINE = "skyline"
     const val VIDEO = "video"
+    /** Neon Tokyo OS: the album of one's own pictures, in the view chosen on its page. */
+    const val ALBUM = "album"
     private const val PREFS = "neon_dream"
     private const val KEY = "style"
 
@@ -29,7 +31,8 @@ object NeonDreamStyle {
      * Deep Blue and Ice Lake are films already, so while one is on Home it plays on alone instead.
      */
     fun view(context: Context, style: String = get(context)): View {
-        if (style == HOME) return HomeDream.view(context)
+        if (style == ALBUM && com.lumera.app.os.NeonOs.box && com.lumera.app.album.AlbumStore.any(context)) return com.lumera.app.album.AlbumSurface(context)
+        if (style == HOME || style == ALBUM) return HomeDream.view(context)
         // Neon Tokyo OS: the skyline or the drive picked in the theme picker plays whatever Home wears
         if (com.lumera.app.os.NeonOs.active && style == SKYLINE) return NeonNightView(context)
         if (com.lumera.app.os.NeonOs.active && style == DRIVE) return CityDriveView(context)

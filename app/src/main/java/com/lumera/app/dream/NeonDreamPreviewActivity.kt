@@ -36,6 +36,7 @@ class NeonDreamPreviewActivity : Activity() {
         (scene as? CityDriveView)?.onPause()
         (scene as? VideoDreamView)?.onPause()
         (scene as? StyleDreamView)?.onPause()
+        (scene as? com.lumera.app.album.AlbumSurface)?.onPause()
     }
 
     override fun onResume() {
@@ -43,11 +44,14 @@ class NeonDreamPreviewActivity : Activity() {
         (scene as? CityDriveView)?.onResume()
         (scene as? VideoDreamView)?.onResume()
         (scene as? StyleDreamView)?.onResume()
+        (scene as? com.lumera.app.album.AlbumSurface)?.onResume()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // A button still held from opening the preview doesn't count
         if (SystemClock.uptimeMillis() - openedAt < 800L) return true
+        // (the album goes on to its next picture or another view on the arrows)
+        if ((scene as? com.lumera.app.album.AlbumSurface)?.key(event) == true) return true
         finish()
         return true
     }

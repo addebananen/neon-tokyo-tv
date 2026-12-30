@@ -46,6 +46,7 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
     private var show: AlbumShow? = null
     private var beat: Choreographer? = null
     private var last = 0L
+    private var slow = 0f
     private var minute = -1L
     private var sign: Pair<String, Long>? = null
     private var signs = false
@@ -152,7 +153,11 @@ internal class AlbumSurface(context: Context, private val given: AlbumView? = nu
             val s = show ?: return
             val h = holder ?: return
             if (!running) return
-            val dt = if (last == 0L) 0f else ((time - last) / 1e9f).coerceIn(0f, 0.1f)
+            // (one frame held up is not jumped over, the show goes on from where it was; a machine slow
+            // at every frame keeps the clock's pace all the same)
+            val real = if (last == 0L) 0f else (time - last) / 1e9f
+            val dt = real.coerceIn(0f, maxOf(0.1f, minOf(slow, 0.5f)))
+            slow = real
             last = time
             var draw = s.step(dt)
             val now = System.currentTimeMillis()

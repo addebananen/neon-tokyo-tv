@@ -1003,7 +1003,10 @@ private fun rowsOf(
                 OsSetRow("profile:widgets", "Under the clock", null, glyph = Glyph.Sun, note = "What stands under $who’s clock on Home") { profileSheet("widgets") },
                 OsSetRow("profile:today", "Today cards", null, glyph = Glyph.Calendar, note = "The cards in $who’s Today row: the weather, the match, the lights") { profileSheet("today") },
                 OsSetRow("profile:background", "Background photo", if (pr.background != null) "From a phone" else null, glyph = Glyph.Phone,
-                    note = "A photo of their own behind Home instead of the wallpaper, sent from a phone") { profileSheet("background") },
+                    note = "A photo of their own behind Home instead of the wallpaper, sent from a phone") {
+                    // (whoever is on Home chooses among the album's pictures, in their full resolution)
+                    if (com.lumera.app.os.NeonOs.box && pr.id == hp.active().id) com.lumera.app.album.AlbumActivity.open(context, "photos") else profileSheet("background")
+                },
                 OsSetRow("profile:video", "Background video", null, glyph = Glyph.Projector,
                     note = "A video of their own looping behind Home, sent from a phone") { profileSheet("video") },
                 OsSetRow("profile:dream", "Screensaver video", if (pr.dreamVideo != null) "From a phone" else null, glyph = Glyph.Dream,
@@ -1076,6 +1079,8 @@ private fun rowsOf(
                 OsSetRow("look:focus", "Motion", worn("Motion"), glyph = Glyph.Pulse, note = "What a tile of liquid glass plays as the focus lands on it") { themes("Motion") },
                 OsSetRow("look:clock", "Clock", worn("Clock"), glyph = Glyph.Clock, note = "The clock’s face when Home goes quiet") { themes("Clock") },
                 OsSetRow("look:saver", "Screensaver", worn("Screensaver"), glyph = Glyph.Dream, note = osTv("What plays when the box rests")) { themes("Screensaver") },
+                if (com.lumera.app.os.NeonOs.box) OsSetRow("look:album", "Your album", com.lumera.app.album.AlbumStore.load(context).size.let { if (it == 0) "Empty" else if (it == 1) "1 picture" else "$it pictures" }, glyph = Glyph.Picture,
+                    note = "Your own pictures from your phone: as the screensaver in six views, and behind Home") { com.lumera.app.album.AlbumActivity.open(context) } else null,
                 OsSetRow("look:wake", "Wake", worn("Wake"), glyph = Glyph.Sunrise, note = osTv("How the box comes on: the neon sign, the rising tide, the old TV, or straight to Home")) { themes("Wake") },
                 // (a quiet late night: the calm tide, or no wake at all, from 10 at night to 6)
                 if (HomeMotion.wakeIntro) OsSetRow("look:wakelate", "Late at night", HomeMotion.lateWakes.firstOrNull { it.key == HomeMotion.wakeLate }?.title, glyph = Glyph.LateClock,

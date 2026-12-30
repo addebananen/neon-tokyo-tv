@@ -131,8 +131,8 @@ internal object AlbumStore {
         android.util.Log.i(TAG, "out: ${photo.id}, ${_photos.value.size} left")
     }
 
-    fun putBack(context: Context): Photo? {
-        val (at, photo) = last ?: return null
+    fun putBack(context: Context, then: () -> Unit) {
+        val (at, photo) = last ?: return
         last = null
         later {
             synchronized(lock) {
@@ -141,8 +141,8 @@ internal object AlbumStore {
                 if (photo.file.exists() && _photos.value.none { it.id == photo.id }) _photos.value = _photos.value.toMutableList().apply { add(at.coerceIn(0, size), photo) }
                 write(context)
             }
+            then()
         }
-        return photo
     }
 
     private fun write(context: Context) {

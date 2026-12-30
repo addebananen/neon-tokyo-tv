@@ -134,6 +134,9 @@ internal object AlbumWallpaper {
         return said.substringBefore('|').takeIf { said.substringAfter('|') == path }
     }
 
+    /** The one just put on, before Home has taken it up. */
+    fun lastWorn(context: Context): String? = prefs(context).getString("wall:${HomeProfiles.get(context).active().id}", null)?.substringBefore('|')
+
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** [photo] made into Home's picture and put on for the profile there now. Not for the main thread. */

@@ -280,6 +280,17 @@
 
         <!-- Neon Tokyo OS: Bass Dojo, the bass practice app, its own task -->
         <activity
+            android:name="com.lumera.app.album.AlbumActivity"
+            android:exported="true"
+            android:enabled="@bool/nt_os_jam"
+            android:label="Album"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.neontokyo.os.album"
+            android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|uiMode|screenSize|smallestScreenSize|screenLayout|orientation|density"
+            android:theme="@style/Theme.Lumera" />
+
+        <activity
             android:name="com.lumera.app.dojo.DojoActivity"
             android:exported="true"
             android:enabled="@bool/nt_os_jam"
