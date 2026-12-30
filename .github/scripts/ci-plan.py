@@ -32,7 +32,7 @@ J = "app/src/main/java/com/lumera/app/"
 RULES = [
     # how a press is answered, and what is read ahead of it
     ([J + "os/OsPress*", J + "os/OsAnswer*", J + "os/OsAtOnce*", J + "os/OsAhead*", J + "os/OsSteady*", J + "ui/details/TitleAhead*",
-      J + "ui/motion/KeyPace*"], "k:a m:l"),
+      J + "ui/motion/KeyPace*"], "k:a1 m:l"),
     ([J + "os/OsLastWish*", J + "youtube/YtAtOnce*"], "m:c1,c3"),
     # the bass mode and Bass Dojo
     (["native/neon-jam/*", J + "jam/*", J + "dojo/*"], "k:j"),
@@ -74,7 +74,7 @@ RULES = [
     # looks: the theme picker, waking, the quiet Home, the screensaver, the welcome
     ([J + "launcher/OsThemes*", J + "launcher/OsMyLooks*", J + "launcher/OsAppLook*", J + "launcher/HomeStyle*",
       J + "launcher/HomeIcons*", J + "launcher/IconRemix*", J + "launcher/NeonAura*", J + "launcher/TileScenes*",
-      J + "launcher/HomeBackground*", J + "launcher/PictureStill*", J + "os/OsAppLooks*", J + "launcher/PhotoSpots*"], "k:t1"),
+      J + "launcher/HomeBackground*", J + "launcher/PictureStill*", J + "os/OsAppLooks*", J + "launcher/PhotoSpots*"], "k:a2,t1"),
     ([J + "launcher/*Wake*", J + "intro/*", J + "launcher/QuietClock*", J + "launcher/HomeDream*", J + "dream/*",
       J + "launcher/OsWelcome*", J + "os/OsProfilesWake*", J + "os/OsAccess*", J + "os/OsRest*", J + "os/SleepQuiet*",
       J + "os/OsGreeting*", J + "launcher/CinemaLights*"], "k:t2"),
@@ -90,33 +90,34 @@ RULES = [
       J + "launcher/SoundOutputs*", J + "launcher/HomeBluetooth*", J + "launcher/BluetoothHelper*"], "k:c1,h"),
     ([J + "launcher/AppSwitcher*", J + "launcher/RecentApps*", J + "launcher/AppLeave*", J + "launcher/HomeBackTo*",
       J + "launcher/MusicShelf*", J + "launcher/TopShelf*", J + "launcher/YtShelf*", J + "launcher/HomeExtraApps*"], "k:h m:a"),
-    # Home itself
-    ([J + "launcher/*"], "k:a m:a"),
+    # Home itself (the light on Deep Blue; the picker's own files are above)
+    ([J + "launcher/glass/*", "app/src/os/assets/tide/*"], "k:a1,a3"),
+    ([J + "launcher/*"], "k:a1 m:a"),
     # blocks every page is drawn with
     ([J + "os/OsDialog*", J + "os/OsFocus*", J + "os/OsScreen*", J + "os/OsLabel*", J + "os/OsKeycap*", J + "os/OsGlow*",
-      J + "os/OsHoldHint*", J + "os/OsText*", J + "os/OsLane*", J + "os/OsW*"], "k:a,u m:b1"),
-    ([J + "*"], "k:a m:b1"),
+      J + "os/OsHoldHint*", J + "os/OsText*", J + "os/OsLane*", J + "os/OsW*"], "k:a1,u m:b1"),
+    ([J + "*"], "k:a1 m:b1"),
     (["app/src/*watch_match*"], "k:c2"), (["app/src/*game_drop*"], "k:b2"),
     # what the whole app is made with
     (["app/build.gradle.kts", "app/proguard*", "build.gradle.kts", "settings.gradle.kts", "gradle*", "gradle/*",
       "app/src/main/AndroidManifest.xml", "app/src/os/*", "app/src/main/res/*", "app/src/main/assets/*", "app/src/tv/*",
-      "app/libs/*", "third_party/*"], "k:a m:b1"),
+      "app/libs/*", "third_party/*"], "k:a1 m:b1"),
     (["native/siri-remote/*"], ""),
     # the walks' own scripts: the part whose lines changed (see walk_parts), these where that can't be told
     ([".github/scripts/os-4k-h.sh"], "k:h"), ([".github/scripts/os-4k-j.sh"], "k:j"),
     ([".github/scripts/os-4k-u.sh"], "k:u"), ([".github/scripts/yt-standin.sh", ".github/scripts/yt-serve.py"], "m:c1"),
 ]
-WALKS = {".github/scripts/os-4k.sh": ("k", "a"), ".github/scripts/os-4k-t.sh": ("k", "t1"), ".github/scripts/os-motion.sh": ("m", "a")}
+WALKS = {".github/scripts/os-4k.sh": ("k", "a1"), ".github/scripts/os-4k-t.sh": ("k", "t1"), ".github/scripts/os-motion.sh": ("m", "a")}
 # A letter alone means all of its pieces
-PIECES = {"k": {"b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2"]},
+PIECES = {"k": {"a": ["a1", "a2", "a3"], "b": ["b1", "b2"], "c": ["c1", "c2"], "t": ["t1", "t2"]},
           "m": {"b": ["b1", "b2", "b3", "b4"], "c": ["c1", "c2", "c3"], "m": ["m1", "m2"]}}
 # (b1 walks what t2 and u walk on the SK3, so the OS's full set leaves it out)
 # (l times every press on every screen: with the blocks each button is made of, and in the full set)
 FULL = {"os": {"k": "a,b2,c,t,u,h,j", "m": "a,b,c,l,m"}, "tv": {"k": "a,b,c", "m": "a,b,c"}}
 # The Google TV app's walks have no sound system, themes, settings or notices parts of their own
 # (what those show is in these of its own)
-TV_PARTS = {"k": {"a", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3"}}
-TV_FOR = {"k": {"t1": "a", "t2": "b1", "u": "b1", "h": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
+TV_PARTS = {"k": {"a1", "a2", "a3", "b1", "b2", "c1", "c2"}, "m": {"a", "b1", "b2", "b3", "b4", "c1", "c2", "c3"}}
+TV_FOR = {"k": {"t1": "a2", "t2": "b1", "u": "b1", "h": "c1"}, "m": {"m1": "c2", "m2": "c3"}}
 APK_PATHS = ["app", "native", "third_party", "web/remote", "gradle", "gradle.properties", "build.gradle.kts", "settings.gradle.kts"]
 BUILT_BY = "1"  # raise when a workflow builds the APK another way, so that no earlier one is taken
 

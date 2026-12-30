@@ -8,6 +8,7 @@ shows the whole OS. PARTS.json says which run each part's files are from; RUN.tx
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -55,6 +56,14 @@ for d in new:
             os.makedirs(os.path.dirname(f"{site}/{f}") or site, exist_ok=True)
             shutil.copyfile(os.path.join(root, n), f"{site}/{f}")
             files.append(f)
+    # (and a piece takes over from its whole letter what it shows itself, whatever number it had there)
+    if part[-1:].isdigit() and part[:-1] in parts:
+        bare = {re.sub(r"^\d+-", "", f) for f in files}
+        old = parts[part[:-1]]
+        for f in [f for f in old["files"] if f not in files and re.sub(r"^\d+-", "", f) in bare]:
+            old["files"].remove(f)
+            if os.path.exists(f"{site}/{f}"):
+                os.remove(f"{site}/{f}")
     for p in parts.values():
         p["files"] = [f for f in p["files"] if f not in files]
     parts[part] = {"run": run, "sha": sha, "files": sorted(files)}

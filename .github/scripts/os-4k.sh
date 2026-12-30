@@ -20,7 +20,7 @@ mkdir -p "$OUT"
 : > "$OUT/FAILURES.txt"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
-case "$PART" in b|b1) step=50 ;; b2) step=62 ;; c|c1) step=100 ;; c2) step=128 ;; esac
+case "$PART" in a2) step=30 ;; a3) step=18 ;; b|b1) step=50 ;; b2) step=62 ;; c|c1) step=100 ;; c2) step=128 ;; esac
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # (ui_dump, the look at the screen: os-dump.sh)
 . "$(dirname "$0")/os-dump.sh"
@@ -264,6 +264,7 @@ return 0
 }
 
 if want a; then
+# a1: Home, its panels and sheets; a2: the theme picker over Home; a3: Deep Blue through the day and the year
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1
 sleep 8
 # (the weather and hockey cards are off on a new profile on the SK3 since 2026-12-25: turned on
@@ -271,6 +272,7 @@ sleep 8
 # system bar the second start showed to go)
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es os_today all > /dev/null 2>&1
 sleep 10
+if piece a1; then
 shot home
 adb shell dumpsys gfxinfo "$PKG" reset > /dev/null 2>&1
 key DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT
@@ -373,6 +375,8 @@ for _ in $(seq 1 20); do [ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed"
 [ "$(adb logcat -d -s HomeProfiles:I | grep -c "closed")" -gt "$n0" ] || { echo "::warning::the profiles sheet stayed after Back"; key BACK; sleep 4; }
 sleep 2
 
+fi
+if piece a3; then
 # Deep Blue through the day and the year: each look set by name (DeepBlueTide takes it within a second)
 # (the still is drawn only while the film isn't showing: once the relit film itself covers it, as in
 # run 729, its line never comes, so after the first look without one the rest wait 3 s,
@@ -405,6 +409,9 @@ clock_shot "12@350" winter tide-clock-winter-noon
 # New Year's Eve by the clock: half past eleven on the year's last night takes the fireworks
 clock_shot "23.5@365" newyear tide-clock-newyear
 adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es tide clock > /dev/null 2>&1
+{ [ "$PART" = a ] || [ "$PART" = a3 ]; } && [ -z "$LITE" ] && tide_checks
+fi
+if piece a2; then
 
 # Themes: the picker over Home (the panel the Control Center can ask for), the card in focus
 # tried on Home behind it: Deep Blue following the sun, held at golden hour, then Aurora
@@ -538,8 +545,7 @@ grep -q "trying wake:" "$OUT/themes.txt" || echo "::warning::the theme picker's 
 grep -q "trying look:" "$OUT/themes.txt" || echo "::warning::the theme picker's Looks tab never tried a look"
 grep -q "trying youtube:" "$OUT/themes.txt" || echo "::warning::the theme picker's YouTube tab never showed a look"
 grep -q "trying films:" "$OUT/themes.txt" || echo "::warning::the theme picker's Films tab never showed a look"
-[ "$PART" = a ] && [ -z "$LITE" ] && tide_checks
-
+fi
 fi
 
 if want b; then
