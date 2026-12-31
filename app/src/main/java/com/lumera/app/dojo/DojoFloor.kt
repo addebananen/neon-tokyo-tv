@@ -85,8 +85,8 @@ internal class FloorWaves {
     private fun placeOf(): Float {
         place()?.let { return it }
         val m = Jam.note?.midi?.roundToInt() ?: return waves.lastOrNull()?.at ?: 0f
-        val s = Theory.STRING_MIDI.indexOfLast { it <= m }
-        val fret = if (s < 0) 0 else (m - Theory.STRING_MIDI[s]).coerceIn(0, 12)
+        val s = Neck.all.lastOrNull { Theory.openOf(it) <= m } ?: -2
+        val fret = if (s < -1) 0 else (m - Theory.openOf(s)).coerceIn(0, 12)
         // (the open strings spread a little by themselves: four plucks in one spot said nothing)
         return if (fret == 0) -0.85f + 0.12f * s.coerceAtLeast(0) else -0.8f + 1.6f * fret / 12f
     }
@@ -165,7 +165,7 @@ internal fun DojoFloor(accent: Color, modifier: Modifier, run: () -> Float, walk
     })
 }
 
-private const val RISE = 0.17f
+private const val RISE = 0.2f
 
 /** One line of the floor over the waves; where a crest lifts it, its light goes to [crests]. */
 private inline fun DrawScope.wave(path: Path, crests: Crests, pieces: Int, base: Color, stroke: Float, at: (Float, FloatArray) -> Unit) {
@@ -213,8 +213,8 @@ private class Crests {
         for (s in 0 until STEPS) {
             if (filled[s] == 0) continue
             val hi = (s + 0.5f) / STEPS
-            paint.color = lerp(crest, Color.White, 0.35f * hi).copy(alpha = (1.05f * hi).coerceAtMost(0.9f)).toArgb()
-            paint.strokeWidth = stroke * (1f + 1.4f * hi)
+            paint.color = lerp(crest, Color.White, 0.5f * hi).copy(alpha = (1.35f * hi).coerceAtMost(0.98f)).toArgb()
+            paint.strokeWidth = stroke * (1.2f + 2.4f * hi)
             on.drawContext.canvas.nativeCanvas.drawLines(lines[s], 0, filled[s], paint)
             filled[s] = 0
         }

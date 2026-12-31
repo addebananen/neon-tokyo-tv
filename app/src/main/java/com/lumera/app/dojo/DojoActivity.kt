@@ -34,6 +34,8 @@ internal object DojoNav {
         data class Play(val lesson: Lesson) : Screen()
         data class Tune(val tuner: Tuner) : Screen()
         data class Sync(val test: DojoSync) : Screen()
+        /** The player's own bass, and what it can wear. */
+        data object Bass : Screen()
     }
 
     var screen by mutableStateOf<Screen>(Screen.Home)
@@ -42,6 +44,9 @@ internal object DojoNav {
     /** The skill in focus before Up went to Continue: Down comes back to it. */
     var homeLast = 1
     const val CONTINUE = -1
+    /** The player's own bass, at the head of the page. */
+    const val BASS = -2
+    val axe = com.lumera.app.jam.AxeEditor { OsSounds.play(it, claim = true) }
     var levelFocus by mutableIntStateOf(0)
     var resultFocus by mutableIntStateOf(0)
 
@@ -163,7 +168,7 @@ class DojoActivity : ComponentActivity() {
     private fun handle(i: Intent?) {
         i ?: return
         val skill = i.getStringExtra("skill")?.let { id -> DojoData.SKILLS.firstOrNull { it.id == id } }
-        if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(DojoNav.CONTINUE, DojoData.SKILLS.size - 1)
+        if (i.hasExtra("focus")) DojoNav.homeFocus = i.getIntExtra("focus", 1).coerceIn(DojoNav.BASS, DojoData.SKILLS.size - 1)
         when (i.getStringExtra("open")) {
             "home" -> DojoNav.screen = DojoNav.Screen.Home
             // (the activity is exported: a level that isn't there is ignored, never a crash)
@@ -174,6 +179,7 @@ class DojoActivity : ComponentActivity() {
             "lesson" -> if (skill != null && i.getIntExtra("level", 0) in skill.levels.indices) play(skill, i.getIntExtra("level", 0))
             "tuner" -> tune()
             "sync" -> sync()
+            "bass" -> { DojoNav.axe.begin(); DojoNav.screen = DojoNav.Screen.Bass }
         }
     }
 
@@ -267,11 +273,21 @@ class DojoActivity : ComponentActivity() {
                 val n = DojoData.SKILLS.size
                 val f = DojoNav.homeFocus
                 val go = DojoProgress.continueAt()
+                // the player's own bass, over Continue
+                if (f == DojoNav.BASS) {
+                    when (code) {
+                        KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = if (go != null) DojoNav.CONTINUE else DojoNav.homeLast.coerceIn(0, minOf(4, n - 1)); snd(OsSounds.Kind.Move); return true }
+                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { snd(OsSounds.Kind.Edge); return true }
+                    }
+                    if (ok && repeat == 0) { DojoNav.axe.begin(); DojoNav.screen = DojoNav.Screen.Bass; snd(OsSounds.Kind.Select); return true }
+                    return false
+                }
                 // Continue: the card over the skills (Down goes back to the skill it came from)
                 if (f == DojoNav.CONTINUE) {
                     when (code) {
                         KeyEvent.KEYCODE_DPAD_DOWN -> { DojoNav.homeFocus = DojoNav.homeLast.coerceIn(0, minOf(4, n - 1)); snd(OsSounds.Kind.Move); return true }
-                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { snd(OsSounds.Kind.Edge); return true }
+                        KeyEvent.KEYCODE_DPAD_UP -> { DojoNav.homeFocus = DojoNav.BASS; snd(OsSounds.Kind.Move); return true }
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { snd(OsSounds.Kind.Edge); return true }
                     }
                     if (ok && repeat == 0) {
                         if (go != null) { play(go.first, go.second); snd(OsSounds.Kind.Select) }
@@ -284,10 +300,10 @@ class DojoActivity : ComponentActivity() {
                     KeyEvent.KEYCODE_DPAD_LEFT -> if (f % 5 > 0) f - 1 else -1
                     KeyEvent.KEYCODE_DPAD_RIGHT -> if (f % 5 < 4 && f + 1 < n) f + 1 else -1
                     KeyEvent.KEYCODE_DPAD_DOWN -> if (f + 5 < n) f + 5 else if (f < 5 && n > 5) n - 1 else -1
-                    KeyEvent.KEYCODE_DPAD_UP -> if (f >= 5) f - 5 else if (go != null) -3 else -1
+                    KeyEvent.KEYCODE_DPAD_UP -> if (f >= 5) f - 5 else -3
                     else -> -2
                 }
-                if (to == -3) { DojoNav.homeLast = f; DojoNav.homeFocus = DojoNav.CONTINUE; snd(OsSounds.Kind.Move); return true }
+                if (to == -3) { DojoNav.homeLast = f; DojoNav.homeFocus = if (go != null) DojoNav.CONTINUE else DojoNav.BASS; snd(OsSounds.Kind.Move); return true }
                 if (to >= 0) { DojoNav.homeFocus = to; snd(OsSounds.Kind.Move); return true }
                 if (to == -1) { snd(OsSounds.Kind.Edge); return true }
                 if (ok && repeat == 0) {
@@ -305,6 +321,18 @@ class DojoActivity : ComponentActivity() {
                     return true
                 }
                 return false
+            }
+            is DojoNav.Screen.Bass -> {
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_UP -> DojoNav.axe.move(0, -1, false)
+                    KeyEvent.KEYCODE_DPAD_DOWN -> DojoNav.axe.move(0, 1, false)
+                    KeyEvent.KEYCODE_DPAD_LEFT -> DojoNav.axe.move(-1, 0, false)
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> DojoNav.axe.move(1, 0, false)
+                    // (what is tried on is worn already: OK and Back both leave with it)
+                    KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Back) }
+                    else -> { if (!ok) return false; if (repeat == 0) { DojoNav.homeFocus = DojoNav.BASS; DojoNav.screen = DojoNav.Screen.Home; snd(OsSounds.Kind.Select) } }
+                }
+                return true
             }
             is DojoNav.Screen.Levels -> {
                 val n = s.skill.levels.size
@@ -390,6 +418,7 @@ private fun DojoRoot() = Box(Modifier.fillMaxSize()) {
                 is DojoNav.Screen.Levels -> LevelsScreen(s.skill)
                 is DojoNav.Screen.Play -> { LessonLoop(s.lesson); LessonScreen(s.lesson) }
                 is DojoNav.Screen.Tune -> { TunerLoop(s.tuner); TunerScreen(s.tuner) }
+                is DojoNav.Screen.Bass -> AxeScreen()
                 is DojoNav.Screen.Sync -> { SyncLoop(s.test); SyncScreen(s.test) }
             }
         }

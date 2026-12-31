@@ -52,12 +52,8 @@ import com.lumera.app.overlay.OverlayWindow
 /** A chord's note played: green, as the tuner's in tune. */
 
 /** The open strings, low to high (bass: E A D G; guitar: E A D G B E). */
-private val BASS_OPEN = intArrayOf(28, 33, 38, 43)
-private val GUITAR_OPEN = intArrayOf(40, 45, 50, 55, 59, 64)
 
 /** The open strings' names, low to high. */
-private val BASS_NAMES = arrayOf("E", "A", "D", "G")
-private val GUITAR_NAMES = arrayOf("E", "A", "D", "G", "B", "e")
 
 /**
  * The neck, frets 0 to 7 (every root lies there on the two low strings), the low string at the
@@ -88,7 +84,7 @@ internal fun SongNeck(
     val words = rememberTextMeasurer()
     val laid = remember { HashMap<String, androidx.compose.ui.text.TextLayoutResult>() }
     Canvas(modifier) {
-        val open = if (guitar) GUITAR_OPEN else BASS_OPEN
+        val open = MyAxe.open(guitar)
         val n = open.size
         fun word(text: String, sp: Float, color: Color, at: Offset, alpha: Float = 1f) {
             val key = "$text|$sp|${color.value}"
@@ -112,7 +108,8 @@ internal fun SongNeck(
         fun y(s: Int) = bottom - s * (bottom - top) / (n - 1)
         // the wood: a faint board under the strings (the outer strings' rings sit on it), the frets
         // and the nut (no inlay dots: beside the chord's notes they read as notes)
-        if (labels) drawRoundRect(ink.copy(alpha = 0.06f), Offset(xf(0), top - 11.dp.toPx()), Size(right - xf(0), bottom - top + 22.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
+        // (on the card, of the player's own neck's wood)
+        if (labels) drawRoundRect(androidx.compose.ui.graphics.lerp(MyAxe.of(guitar).board.top, Color.White, 0.06f).copy(alpha = 0.62f), Offset(xf(0), top - 11.dp.toPx()), Size(right - xf(0), bottom - top + 22.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
         for (f in 0..frets) {
             val nut = f == 0
             drawLine(ink.copy(alpha = if (nut) 0.6f else 0.18f), Offset(xf(f), top - 2.dp.toPx()), Offset(xf(f), bottom + 2.dp.toPx()), if (nut) 2.5.dp.toPx() else 1.dp.toPx())
@@ -121,7 +118,7 @@ internal fun SongNeck(
             drawLine(ink.copy(alpha = 0.32f), Offset(left - (if (labels) 28.dp else 8.dp).toPx(), y(s)), Offset(right, y(s)), ((if (guitar) 1.6f else 2.2f) - s * (if (guitar) 0.18f else 0.35f)).coerceAtLeast(0.7f).dp.toPx())
         }
         if (labels) {
-            val names = if (guitar) GUITAR_NAMES else BASS_NAMES
+            val names = MyAxe.names(guitar)
             // (large enough to read from the sofa; the fret numbers low, clear of a root's halo)
             // (every string named, always: an open string that is one of the chord's notes has an
             // unlettered mark beside its name, the name says the note)
@@ -133,7 +130,7 @@ internal fun SongNeck(
         val pop = if (t < 1f) 1f + 0.3f * kotlin.math.sin(t * Math.PI).toFloat() else 1f
         val tones = c.tones
         val gap = (bottom - top) / (n - 1)
-        val r = minOf((if (labels) (if (guitar) 8f else 11f) else 4.6f).dp.toPx(), gap * 0.46f)
+        val r = minOf((if (labels) (if (guitar) 8f else if (n == 5) 9f else 11f) else 4.6f).dp.toPx(), gap * 0.46f)
         // (a ring as large as the root's dot where it is labelled: "♭3" needs the room)
         val ring = if (labels) 0.92f else 0.8f
         // (the letters on a dark note of their own: the string ran through them as a strike, round 16)

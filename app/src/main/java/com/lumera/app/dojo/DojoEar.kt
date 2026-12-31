@@ -18,8 +18,8 @@ internal data class Onset(val frame: Long, val db: Float)
  */
 internal class DojoEar {
     private companion object {
-        /** A bass in standard tuning: the low E is 41 Hz, the G string's 12th fret 196 Hz. */
-        const val LOW_HZ = 36f
+        /** A five-string's low B is 31 Hz, the low E 41 Hz, the G string's 12th fret 196 Hz. */
+        const val LOW_HZ = 28f
         const val HIGH_HZ = 450f
         /** Plucks waiting for their note at most (a burst of them: the oldest let go). */
         const val MAX_WAITING = 16
