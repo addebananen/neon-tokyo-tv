@@ -126,7 +126,9 @@ internal object OsPhotoLooks {
         made.mapNotNull { id -> photos.firstOrNull { it.id == id } }.forEach { if (it !in out && out.size < MOST) out.add(it) }
         if (out.size >= MOST) return out
         val new = photos.filter { it !in out }.sortedByDescending { it.added }
-        val filling = new.filter { AlbumWallpaper.fills(it) }.ifEmpty { new.filter { !it.upright }.ifEmpty { new } }.take(READ)
+        // (those that fill the screen first, then the wide ones that don't, and an upright one only where
+        // there is no other: with two that fill it there were two looks and a gap, run 1028)
+        val filling = (new.filter { AlbumWallpaper.fills(it) } + new.filter { !AlbumWallpaper.fills(it) && !it.upright }).ifEmpty { new }.take(READ)
         val lights = out.map(light).toMutableSet()
         for (p in filling) if (out.size < MOST && lights.add(light(p))) out.add(p)
         for (p in filling) if (out.size < MOST && p !in out) out.add(p)
