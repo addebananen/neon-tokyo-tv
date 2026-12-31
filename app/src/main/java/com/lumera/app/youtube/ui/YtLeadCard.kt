@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -77,7 +78,7 @@ internal fun YtLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay: () -
     var playLit by remember(v.id) { mutableStateOf(false) }
     // (what Home leads with is what is most likely played: its streams are asked for as it shows)
     androidx.compose.runtime.LaunchedEffect(v.id) { restThenWarm(v) }
-    LeadFrame(lead, v.title.let { playerTitle(it) }, bare = true, picture = {}, words = 0.52f, hint = if (holdHintOn.value && playLit) "Hold OK: play next, save" else null) {
+    LeadFrame(lead, v.title.let { playerTitle(it) }, first, bare = true, picture = {}, words = 0.52f, hint = if (holdHintOn.value && playLit) "Hold OK: play next, save" else null) {
         val word = when (lead.kind) { HomeLead.Kind.Resume -> "Continue"; HomeLead.Kind.Live -> "Watch live"; else -> "Play" }
         // (OK held on them opens the video's own menu, as on its card in a row)
         LeadChip(word, Icons.Rounded.PlayArrow, first, onFocused, last = onSomething == null && goOn == null && onTime == null, onHold = { YtCardMenu.ask(v) }, onLit = { playLit = it; onStage(it) }, onClick = onPlay)
@@ -121,7 +122,7 @@ internal fun YtMusicLeadCard(lead: HomeLead.Lead, first: FocusRequester, onPlay:
         val songs = if (session) com.lumera.app.youtube.YtSession.now()?.let { listOf(it.song) + it.upNext }.orEmpty() else lead.row?.items.orEmpty().filter { it.id != lead.video.id }
         songs.take(24).mapNotNull { s -> com.lumera.app.youtube.CoverArt.known(s) ?: s.thumb?.takeIf { it.isNotBlank() } }.distinct().take(4)
     }
-    LeadFrame(lead, lead.video.title, picture = {
+    LeadFrame(lead, lead.video.title, first, picture = {
         // (the last sleeve first, so the first stands in front; each a little smaller, further right and dimmer)
         // (and all of them clear of the words: five at 96 dp lay over the song's name; run 751's m-170)
         val step = if (covers.size > 1) minOf(96.dp, 172.dp / covers.lastIndex) else 0.dp
@@ -240,8 +241,9 @@ private fun leadDim(lead: HomeLead.Lead?): androidx.compose.runtime.State<Float>
 }
 
 /** The lead card's plate (none where it is [bare]), its words ([words] of its width) and its buttons over [picture]. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable BoxScope.() -> Unit, words: Float, hint: String? = null, bare: Boolean = false, buttons: @Composable RowScope.() -> Unit) {
+private fun LeadFrame(lead: HomeLead.Lead, title: String, play: FocusRequester, picture: @Composable BoxScope.() -> Unit, words: Float, hint: String? = null, bare: Boolean = false, buttons: @Composable RowScope.() -> Unit) {
     val v = lead.video
     // (with no network it stands back as every card does that needs one)
     val dim by leadDim(lead)
@@ -266,7 +268,13 @@ private fun LeadFrame(lead: HomeLead.Lead, title: String, picture: @Composable B
             if (hint != null) Text(hint, style = Yt.body(14.sp, Color.White, FontWeight.Medium), maxLines = 1, modifier = back.padding(top = 6.dp))
             else if (lead.facts.isNotBlank()) FactsText(lead.facts, style = Yt.body(14.sp, Yt.Muted, FontWeight.Medium), modifier = back.padding(top = 6.dp))
             // (three of them reach over the picture's faded edge rather than squeeze one another)
-            Row(Modifier.padding(top = 16.dp).wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // (Up from a card and Down from the head land on Play: the folded marks beside it lie as near
+            // to the middle of the first card, and Up opened one of them; run 1051's yt-home-something)
+            Row(
+                Modifier.padding(top = 16.dp).wrapContentWidth(Alignment.Start, unbounded = true)
+                    .focusProperties { enter = { d -> if (d == androidx.compose.ui.focus.FocusDirection.Up || d == androidx.compose.ui.focus.FocusDirection.Down) play else FocusRequester.Default } }
+                    .focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // (the one in focus as bright as anywhere: it is where one is; critics, round 47)
                 androidx.compose.runtime.CompositionLocalProvider(LeadDim provides { dim }) { buttons() }
             }
