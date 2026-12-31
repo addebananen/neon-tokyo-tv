@@ -970,7 +970,7 @@ jobs:
     # Publish whatever parts ran, but not when the build failed and both were skipped
     if: always() && (needs.four-k.result != 'skipped' || needs.motion.result != 'skipped' || needs.health.result != 'skipped' || needs.versions.result != 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

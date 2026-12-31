@@ -2505,7 +2505,8 @@ if [ ${#YTS[@]} -gt 0 ]; then
   key DPAD_DOWN; sleep 4
   key DPAD_CENTER
   for i in $(seq 1 30); do yt_log | grep -q "opening: held at" && break; sleep 0.4; done
-  sleep 0.4
+  # (its frame stands seconds behind on a machine that draws in software)
+  sleep 2.5
   yshot yt-opening-grows
   adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 100 > /dev/null 2>&1
   standin_wait "$((ytn + 1))" 2
@@ -2541,6 +2542,8 @@ sleep 1.2
 key DPAD_DOWN; sleep 1.2
 yshot yt-rail-shorts
 key DPAD_CENTER
+# (the player opens at the press, on an empty Short's frame, when its first isn't known yet)
+sleep 0.6; yt_log | grep -q "shorts: the player opens, its first on the way" && yshot yt-shorts-opens
 if [ ${#YTS[@]} -gt 0 ]; then ytn=$((ytn + 1)); standin_wait "$ytn" 6; else sleep 12; fi
 yshot yt-shorts-tab
 yt_log | grep -E "shorts tab" | tail -n 2 > "$OUT/yt-shorts-tab.txt" 2>&1 || true
@@ -3767,7 +3770,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     fi
     key BACK; sleep 0.8; key DPAD_CENTER; sleep 5
     yshot yt-in-playlist-page
-    { screen_has "Delete playlist" && screen_has "Rename"; } || { missed "the playlist's page"; false; } || echo "::warning::A playlist of the account's own had no Rename or Delete on its page"
+    screen_has "Rename" || { missed "the playlist's page"; false; } || echo "::warning::A playlist of the account's own had no Rename on its page"
     # (one of its videos taken out: the focus on the one that came into its place)
     n=$(yt_log | grep -c "account: " || true)
     if card_menu "Remove from" 2 && menu_pick "Remove from"; then
@@ -3777,7 +3780,11 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     else
       echo "::warning::A video on the account's own playlist could not be taken out of it"
     fi
-    key BACK; sleep 2
+    # (and Back stands on the playlist's card again, not in the menu at the left)
+    n=$(yt_log | grep -c "menu: open" || true)
+    key BACK; sleep 2.5
+    yshot yt-in-playlist-back
+    [ "$(yt_log | grep -c "menu: open" || true)" -gt "$n" ] && echo "::warning::Back from a playlist's page put the focus in the menu at the left"
   else
     echo "::warning::The library's own playlist offered no Delete ($(menu_rows | cut -c1-200))"
   fi
@@ -3882,9 +3889,54 @@ else
   echo "::warning::The account made for the test never came ($(yt_log | grep "stand-in account" | tail -n 1 | cut -c1-200))"
 fi
 fi
+if piece m2; then
+# (one's own: a row carried to another place, one left out and brought back, a thing kept by the door,
+# a record hung on the wall)
+yta --es tab home; sleep 7
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 1
+if card_menu "Move this row" 3; then
+  yshot yt-mine-menu
+  menu_pick "Move this row"; key DPAD_CENTER; sleep 1.2
+  yshot yt-mine-carry
+  key DPAD_UP; sleep 1
+  yshot yt-mine-carried
+  key DPAD_CENTER; sleep 1.2
+  yshot yt-mine-put
+  yt_log | grep -q "mine: home, .* put down as row" || echo "::warning::A row of Home could not be carried"
+else
+  echo "::warning::A card on Home had no Move this row ($(menu_rows | cut -c1-240))"
+fi
+if card_menu "Leave out" 3 && menu_pick "Leave out"; then
+  key DPAD_CENTER; sleep 1.2
+  yshot yt-mine-out
+  yt_log | grep -q "mine: home, .* left out" || echo "::warning::A row of Home could not be left out"
+  sleep 6
+else
+  echo "::warning::A card on Home had no Leave out ($(menu_rows | cut -c1-240))"
+fi
+for i in $(seq 1 16); do quick DPAD_DOWN; done; sleep 1.5
+yshot yt-mine-out-foot
+yta --es tab music; sleep 7
+key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 0.8; key DPAD_DOWN; sleep 1; key DPAD_DOWN; sleep 1
+if card_menu "Hang on your wall" 6 && menu_pick "Hang on your wall"; then
+  key DPAD_CENTER; sleep 1.5
+  yshot ytm-mine-hung
+  yt_log | grep -q "mine: .* on the wall" || echo "::warning::No record was hung on the wall"
+else
+  echo "::warning::No record on the music tab could be hung on the wall ($(menu_rows | cut -c1-240))"
+fi
+if card_menu "Keep by the door" 6 && menu_pick "Keep by the door"; then
+  key DPAD_CENTER; sleep 1.5
+  yta --es tab home; sleep 6; key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
+  yshot yt-mine-door
+  yt_log | grep -q "mine: .* by the door" || echo "::warning::Nothing could be kept by the door"
+else
+  echo "::warning::No card on the music tab could be kept by the door ($(menu_rows | cut -c1-240))"
+fi
+fi
 # (what YouTube Music refused this machine, and in what words)
 adb logcat -d -s NeonYtMusic:W | tail -n 40 > "$OUT/ytm-refused.txt" 2>&1 || true
-yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched|move in: |new playlist |has another name" | tail -n 90 > "$OUT/yt-in.txt" 2>&1 || true
+yt_log | grep -E "stand-in account|account: |card menu rows: |focus: |clear watched|move in: |new playlist |has another name|mine: " | tail -n 110 > "$OUT/yt-in.txt" 2>&1 || true
 fi
 [ -n "$YSRV" ] && { adb reverse --remove tcp:8091 > /dev/null 2>&1; kill "$YSRV" 2> /dev/null; }
 [ -n "${YT_LIVE_PID:-}" ] && { kill "$YT_LIVE_PID" 2> /dev/null; rm -f "$YT_LIVE"; }

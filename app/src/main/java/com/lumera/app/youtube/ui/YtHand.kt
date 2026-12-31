@@ -82,11 +82,7 @@ internal fun YtHandScreen(model: YtModel, onPlay: (YtVideo) -> Unit) {
         val first = remember { FocusRequester() }
         var held by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
-            repeat(12) {
-                if (held) return@LaunchedEffect
-                runCatching { first.requestFocus() }
-                delay(80)
-            }
+            if (!held) com.lumera.app.os.OsFocus.whenThere(first)
         }
         Column(Modifier.fillMaxSize().padding(start = YtPageGutter, end = YtPageGutter, top = 64.dp).onFocusChanged { held = it.hasFocus }) {
             // (what Up does with the one in focus, said beside the name: nobody finds it else)
@@ -155,7 +151,7 @@ private fun HandCard(v: YtVideo, why: String, place: Int, alone: Boolean, /** th
     val lit by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "hand")
     // (dealt from the lower right, one after the other, turning flat as it lands)
     val come = remember { Animatable(if (NeonMotion.enabled) 0f else 1f) }
-    LaunchedEffect(Unit) { delay(80L * place); come.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 240f)) }
+    LaunchedEffect(Unit) { delay(40L * place); come.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 380f)) }
     // (Up throws it off the table: critic of finding something to watch, 27 Dec. Two of three were right
     // and one was not, and only all three could be dealt anew)
     val away = remember { Animatable(0f) }

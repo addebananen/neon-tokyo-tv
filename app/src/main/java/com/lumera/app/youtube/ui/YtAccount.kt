@@ -827,6 +827,8 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: (YtScreen) -> Unit) {
     // own second line for a moment)
     var tip by remember { mutableStateOf(false) }
     val tabsShown = LocalTabsShown.current
+    // (in the OS the disc in the page's head says it: [PlayingCover])
+    if (com.lumera.app.os.NeonOs.active) return
     if (com.lumera.app.os.NeonOs.active) androidx.compose.runtime.LaunchedEffect(v != null && now.music && tabsShown) {
         tip = false
         val settings = com.lumera.app.youtube.YtSettings.get(context)

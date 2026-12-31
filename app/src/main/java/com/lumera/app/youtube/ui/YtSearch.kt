@@ -105,6 +105,8 @@ import com.lumera.app.youtube.YtSettings
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filter
 
 /**
  * Search, laid out as YouTube's own TV app does it: a keyboard on the left that the remote types
@@ -1109,6 +1111,9 @@ private sealed interface Hit {
     val wide: Boolean get() = this !is Card
 }
 
+/** How a search's hits stood the last time they were laid, and for what. */
+private class HitsWas(val of: List<Any?>, val at: Map<String, Int>)
+
 /** All of YouTube's result shelves as one grid, as its TV app shows them; Shorts kept to a few. */
 private fun hits(rows: List<YtRow>, noShorts: Boolean = false): List<Hit> {
     val seen = HashSet<String>()
@@ -1262,9 +1267,20 @@ private fun SearchResults(
     // (the likeliest of them stands wide over the rest, as the music's does; not under a filter, where one
     // looks through a list, nor in a channel's own search)
     val topped = remember(results.rows) { top && under.isEmpty() }
-    val hits = remember(results.rows, lead, query, shorts, show, topped) {
+    val hitsRaw = remember(results.rows, lead, query, shorts, show, topped) {
         hits(results.rows, shorts != null).let { if (com.lumera.app.os.NeonOs.active && past == null) ordered(it, query, lead, show) else it }
             .let { l -> val f = l.firstOrNull(); if (topped && f is Hit.Card && f.video.kind == YtVideo.Kind.Video && f.video.playable && !f.video.isShorts && l.size > 3) listOf(Hit.Top(f.video, f.row)) + l.drop(1) else l }
+    }
+    // (a later part of the answer goes on after what stands there: each of YouTube's rows grew by its own end,
+    // and the cards under the focus moved a line down; critic round 75)
+    val hitsWas = remember { arrayOfNulls<HitsWas>(1) }
+    val hits = remember(hitsRaw) {
+        if (!com.lumera.app.os.NeonOs.active) return@remember hitsRaw
+        val of = listOf(query, lead, show?.id, topped, shorts != null)
+        val was = hitsWas[0]?.takeIf { it.of == of && it.at.size < hitsRaw.size }
+        val keys = hitsRaw.mapTo(HashSet()) { it.video.key }
+        (if (was != null && was.at.keys.all { it in keys }) hitsRaw.sortedBy { was.at[it.video.key] ?: Int.MAX_VALUE } else hitsRaw)
+            .also { l -> hitsWas[0] = HitsWas(of, l.withIndex().associate { (i, h) -> h.video.key to i }) }
     }
     // (each its own key wherever it stands: the channel's newest come in over what is in focus)
     val hitKeys = remember(hits) {
@@ -1273,6 +1289,22 @@ private fun SearchResults(
     val grid = rememberLazyGridState()
     val shelves = androidx.compose.foundation.lazy.rememberLazyListState()
     val days = rememberLazyGridState()
+    // (the next part of the answer asked for three lines before the end, and again by itself when it didn't come)
+    val rowsNow by androidx.compose.runtime.rememberUpdatedState(results.rows)
+    val needNow by androidx.compose.runtime.rememberUpdatedState(onNeedMore)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(grid, query, under, past) {
+        var tries = 0
+        while (true) {
+            androidx.compose.runtime.snapshotFlow { grid.layoutInfo.let { l -> l.totalItemsCount > 0 && (l.visibleItemsInfo.lastOrNull()?.index ?: -1) >= l.totalItemsCount - 12 } && rowsNow.any { it.canGrow } }.first { it }
+            val grow = rowsNow.firstOrNull { it.canGrow } ?: continue
+            val had = rowsNow.sumOf { it.items.size }
+            needNow(grow)
+            val came = kotlinx.coroutines.withTimeoutOrNull((4_000L * (tries + 1)).coerceAtMost(60_000L)) {
+                kotlinx.coroutines.flow.merge(androidx.compose.runtime.snapshotFlow { rowsNow.sumOf { it.items.size } != had || rowsNow.none { it.canGrow } }.filter { it }, com.lumera.app.youtube.YtNet.back.map { true }).first()
+            }
+            tries = if (came == true) 0 else tries + 1
+        }
+    }
     // (YouTube Music's whole answer in its own shelves; under one of its chips it is one list, and a grid)
     // (from the first of it: the grid giving way to the shelves as the answer came threw the focus away)
     val inShelves = com.lumera.app.os.NeonOs.active && music && under.isEmpty() && past == null
@@ -1489,7 +1521,7 @@ private fun SearchResults(
                     val shortsAt = if (shorts != null) afterLines(spans, 4).coerceAtLeast(cut) else hits.size
                     val one: @Composable (Int, Hit) -> Unit = { i, h ->
                         // near the end, YouTube's next page of results
-                        if (i >= hits.size - 6) {
+                        if (!com.lumera.app.os.NeonOs.active && i >= hits.size - 6) {
                             val grow = results.rows.firstOrNull { it.canGrow }
                             if (grow != null) LaunchedEffect(grow.items.size) { onNeedMore(grow) }
                         }
@@ -1527,6 +1559,10 @@ private fun SearchResults(
                         }
                     }
                     part(shortsAt, hits.size)
+                    // (more of it is on its way: its places, so Down never meets the page's bare end)
+                    if (com.lumera.app.os.NeonOs.active && hits.size > 2 && results.rows.any { it.canGrow }) {
+                        items(if (sleeves) 4 else 3, key = { "more-coming$it" }) { CardComing(rememberOsBreath(), square = sleeves) }
+                    }
                 }
             }
         }
@@ -1644,17 +1680,16 @@ private fun SeriesHit(video: YtVideo, show: com.lumera.app.youtube.YtShows.Show,
             .fillMaxWidth()
             .graphicsLayer { val s = 1f + 0.02f * f; scaleX = s; scaleY = s }
             .drawBehind {
-                if (f > 0.01f) {
-                    val r = CornerRadius(18.dp.toPx())
-                    drawRoundRect(Color.White, cornerRadius = r, alpha = 0.10f * f)
-                    drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.7f * f, style = Stroke(2.dp.toPx()))
-                }
+                // (on a plate as the top result has: its words stood loose among the cards; looks critic round 75)
+                val r = CornerRadius(18.dp.toPx())
+                drawRoundRect(Color.White, cornerRadius = r, alpha = 0.05f + 0.06f * f)
+                if (f > 0.01f) drawRoundRect(Yt.Glow, cornerRadius = r, alpha = 0.7f * f, style = Stroke(2.dp.toPx()))
             }
             .focusRequester(self)
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) { sink(self); onFocused() } }
             .holdForMenu { YtCardMenu.ask(video) }
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(start = 12.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // (a pile of them: two more edges behind the one in front)

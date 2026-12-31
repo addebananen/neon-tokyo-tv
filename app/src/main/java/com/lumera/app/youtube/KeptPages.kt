@@ -96,7 +96,7 @@ internal object KeptPages {
      * What can be opened from here without YouTube's own card behind it: a video, a channel, an
      * album or a playlist of YouTube Music's.
      */
-    private fun opens(v: YtVideo): Boolean = v.playable || (v.kind == YtVideo.Kind.Channel && (v.channelId ?: v.id).isNotEmpty()) ||
+    internal fun opens(v: YtVideo): Boolean = v.playable || (v.kind == YtVideo.Kind.Channel && (v.channelId ?: v.id).isNotEmpty()) ||
         YtMusicApi.pageOf(v.copy(raw = null)) != null || YtLocalLists.keyOfCard(v.id) != null || v.id == MusicListens.MIX_ID || v.id.startsWith(MusicListens.ARTIST_MIX) || v.id.startsWith(MusicDiary.CARD)
 
     private fun json(r: YtRow): JSONObject? {

@@ -7,6 +7,7 @@ shows the whole OS. PARTS.json says which run each part's files are from; RUN.tx
 (<folder>/<prefix><part>/... as download-artifact leaves them, one folder an artifact)
 """
 import json
+import time
 import os
 import re
 import shutil
@@ -91,7 +92,29 @@ def git(*a):
 git("init", "-q", "-b", branch)
 git("config", "user.name", "neon-tokyo-ci")
 git("config", "user.email", "ci@users.noreply.github.com")
-git("add", "-A")
-git("commit", "-q", "-m", f"{title}, run {run}")
-git("push", "-q", "-f", url, branch)
+git("config", "http.postBuffer", "524288000")
+
+# GitHub takes no more than 2 GB in one push, and a run that walks every part makes more than that
+# (run 1017: 2.1 GB, answered with 500): sent some hundred MB at a time, a commit for each
+MOST = 600_000_000
+piles, size = [[]], 0
+for root, dirs, names in os.walk(site):
+    dirs[:] = sorted(d for d in dirs if d != ".git")
+    for n in sorted(names):
+        f = os.path.join(root, n)
+        if size > MOST:
+            piles.append([])
+            size = 0
+        piles[-1].append(os.path.relpath(f, site))
+        size += os.path.getsize(f)
+for k, pile in enumerate(piles):
+    subprocess.run(["git", "-C", site, "add", "--pathspec-from-file=-"], input="\n".join(pile), text=True, check=True)
+    git("commit", "-q", "--allow-empty", "-m", f"{title}, run {run}" + (f" ({k + 1} of {len(piles)})" if k < len(piles) - 1 else ""))
+    for wait in (10, 30, 60, 0):
+        if subprocess.run(["git", "-C", site, "push", "-q", *(["-f"] if k == 0 else []), url, branch]).returncode == 0:
+            break
+        if not wait:
+            sys.exit("::error::the pictures could not be pushed")
+        print("::warning::the push of the pictures failed, once more", flush=True)
+        time.sleep(wait)
 print(open(f"{site}/RUN.txt").read())

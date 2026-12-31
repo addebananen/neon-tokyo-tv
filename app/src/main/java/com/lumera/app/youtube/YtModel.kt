@@ -66,6 +66,9 @@ data class HomeExtras(
 )
 
 /** How Home is laid out, apart from Compose so the tests can read it. */
+/** Neon Tokyo OS: the network is back, for what waits for it with no page of its own to hear it from. */
+internal object YtNet { val back = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+
 object HomeRows {
     private const val HEAD = 20
 
@@ -1324,6 +1327,8 @@ class YtModel(private val scope: CoroutineScope) {
 
     /** The card that had focus before a screen opened on top, to give it back afterwards. */
     var lastFocus: FocusRequester? = null
+    /** Neon Tokyo OS: the same, of the tab under the screens: their own cards take [lastFocus]. */
+    var tabFocus: FocusRequester? = null
 
     /** Neon Tokyo OS: YouTube opened again hours later: the page begins from its top ([freshStart]). */
     val toTop = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -1339,6 +1344,7 @@ class YtModel(private val scope: CoroutineScope) {
         partySheet.value = false
         renaming.value = null
         lastFocus = null
+        tabFocus = null
         focusedRow = null
         touched = false
         // (nor how long one had then)
@@ -1730,7 +1736,7 @@ class YtModel(private val scope: CoroutineScope) {
             // for again a few seconds on (one failure used to stop that row growing for good)
             if (more == null && com.lumera.app.os.NeonOs.active) {
                 Log.i(tag, "next page of ${row.title} didn't come: asked again later")
-                delay(5_000)
+                // (at once: the row waits by itself before it asks again, and an ask in between was lost; critic round 75)
                 growing -= key
                 return@launch
             }
@@ -1797,8 +1803,11 @@ class YtModel(private val scope: CoroutineScope) {
                 name to async { if (job.await().count { r -> r.items.count { it.playable } >= 4 } < (if (name == "Music") 1 else 2)) stand[name]?.let { filler(it) } else null }
             }
             var liveDone = false
-            for ((name, job) in pages) {
-                val rows = job.await()
+            // (what each page itself has, first, and a page that is slow passed by after a moment and laid as it
+            // comes; the rows a search fills in with after all of them: one slow page or search held back every
+            // page after it; critic round 75)
+            val thin = ArrayList<Pair<String, List<YtRow>>>()
+            suspend fun lay(name: String, rows: List<YtRow>) {
                 // (up to three rows a page, as the pages have them: function critic round 14)
                 // (and each video once on the page: a report stood in News and again in National news;
                 // critic, 26 Dec, round 2)
@@ -1811,27 +1820,45 @@ class YtModel(private val scope: CoroutineScope) {
                     here += left.map { it.id }
                     kept = kept + r.copy(items = left)
                 }
-                // (and a page left with one row only gets a second from it: function critic round 16
-                // found Gaming kept one row of two)
-                if (kept.size < (if (name == "Music") 1 else 2)) stand[name]?.let { q ->
-                    val have = kept.flatMap { it.items }.map { it.id }.toSet()
-                    val found = fills[name]?.await() ?: filler(q)
-                    val more = found.take(1).map { r -> r.copy(title = if (kept.isEmpty()) r.title else "More", items = r.items.filter { v -> v.playable && v.id !in seen && v.id !in have && !v.isShorts && (v.durationMs == 0L || v.durationMs > 61_000L) }) }
-                        .filter { it.items.size >= 4 }
-                    if (more.isNotEmpty()) Log.i("NeonYouTube", "explore: $name ${if (kept.isEmpty()) "filled" else "given a second row"} from a search")
-                    kept = kept + more
-                }
+                if (kept.size < (if (name == "Music") 1 else 2)) thin += name to kept
                 Log.i("NeonYouTube", "explore: $name ${kept.size} rows of ${rows.size}")
                 kept.flatMap { it.items }.forEach { seen += it.id }
                 // (a page's later rows under their own names, not "Music · ..." again: the dot read
                 // as a sort as on a channel's rows, looks critic round 16, m-113)
-                emit(kept.mapIndexed { i, r -> if (i == 0) r.copy(title = name) else r.copy(title = if (r.title.isBlank() || r.title == "More") "More ${name.lowercase()}" else r.title) })
-                // (what streams live now right after the news, less what a page above already showed; after
-                // the next page, or last, when its answer is slow: no page waits for it)
-                if (!liveDone && (live.isCompleted || name == pages.last().first)) live.await().also { liveDone = true }?.let { l -> l.copy(items = l.items.filter { it.id !in seen }) }?.takeIf { it.items.size >= 3 }?.let { l ->
+                if (kept.isNotEmpty()) emit(kept.mapIndexed { i, r -> if (i == 0) r.copy(title = name) else r.copy(title = if (r.title.isBlank() || r.title == "More") "More ${name.lowercase()}" else r.title) })
+            }
+            // (what streams live now right after the news, less what a page above already showed; after
+            // the next page, or last, when its answer is slow: no page waits for it)
+            suspend fun layLive() {
+                if (liveDone) return
+                liveDone = true
+                live.await()?.let { l -> l.copy(items = l.items.filter { it.id !in seen }) }?.takeIf { it.items.size >= 3 }?.let { l ->
                     seen += l.items.map { it.id }
                     emit(listOf(l))
                 }
+            }
+            val late = ArrayList<Pair<String, kotlinx.coroutines.Deferred<List<YtRow>>>>()
+            for ((name, job) in pages) {
+                if (kotlinx.coroutines.withTimeoutOrNull(1_500) { job.join(); true } == null) { late += name to job; continue }
+                lay(name, job.await())
+                if (live.isCompleted) layLive()
+            }
+            while (late.isNotEmpty()) {
+                val next = kotlinx.coroutines.selects.select<Pair<String, kotlinx.coroutines.Deferred<List<YtRow>>>> { late.forEach { p -> p.second.onJoin { p } } }
+                late.remove(next)
+                lay(next.first, next.second.await())
+            }
+            layLive()
+            // (and a page left with one row only gets a second from a search on it: function critic round 16
+            // found Gaming kept one row of two)
+            for ((name, kept) in thin) stand[name]?.let { q ->
+                val found = fills[name]?.await() ?: filler(q)
+                val more = found.take(1).map { r -> r.copy(title = if (kept.isEmpty()) name else "More ${name.lowercase()}", items = r.items.filter { v -> v.playable && v.id !in seen && !v.isShorts && (v.durationMs == 0L || v.durationMs > 61_000L) }.distinctBy { it.id }) }
+                    .filter { it.items.size >= 4 }
+                if (more.isEmpty()) return@let
+                Log.i("NeonYouTube", "explore: $name ${if (kept.isEmpty()) "filled" else "given a second row"} from a search")
+                more.flatMap { it.items }.forEach { seen += it.id }
+                emit(more)
             }
         }
     }

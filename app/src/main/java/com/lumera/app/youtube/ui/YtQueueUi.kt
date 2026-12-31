@@ -251,8 +251,8 @@ fun QueueBadge(count: Int, modifier: Modifier = Modifier) {
 
 /** For the rows of the music queue: springs in from the side, staggered. */
 @Composable
-fun rememberQueueEntrance(index: Int): Animatable<Float, *> {
-    val a = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay((index.coerceAtMost(8) * 30).toLong()); a.animateTo(1f, bounce) }
+fun rememberQueueEntrance(index: Int, /** Neon Tokyo OS: this row comes with the pane, or is new in it; one merely scrolled to stands there at once */ enters: Boolean = true): Animatable<Float, *> {
+    val a = remember { Animatable(if (enters) 0f else 1f) }
+    LaunchedEffect(Unit) { if (enters) { delay((index.coerceAtMost(8) * 30).toLong()); a.animateTo(1f, bounce) } }
     return a
 }

@@ -4432,6 +4432,19 @@ object YtPlayback {
      * Neon Tokyo OS: a Short from a row of them, as YouTube's TV app plays them: upright in the
      * middle, looping, the rest of the row after it (Down), and more Shorts fetched as they run out.
      */
+    /** Neon Tokyo OS: the Shorts player before its first Short is known: it opens at the press, and what played gives way as it does for any Short. */
+    fun openShorts() {
+        leaveVideo()
+        _state.value = YtNowPlaying(loading = true, shorts = true, history = _state.value.history)
+        Log.i("NeonYouTube", "shorts: the player opens, its first on the way")
+    }
+    /** ... still waiting for it, with nothing else begun meanwhile. */
+    fun shortsAwaited(): Boolean = _state.value.let { it.video == null && it.shorts }
+    /** ... and none came: said in the Short's own frame. */
+    fun noShorts() { if (shortsAwaited()) _state.update { it.copy(loading = false, problem = "No Shorts right now") } }
+    /** The Shorts asked for again from there. */
+    @Volatile var shortsAgain: (() -> Unit)? = null
+
     fun playShorts(context: Context, video: YtVideo, rest: List<YtVideo>) {
         shortsMode = true
         shortsRow = null
@@ -4634,6 +4647,9 @@ object YtPlayback {
      * Neon Tokyo OS: the rest of what was just [started], asked for by [read] while it plays, and queued
      * behind it: an artist's Play was the five songs on their page (critic of an evening with music, round 4).
      */
+    /** Neon Tokyo OS: a list one is picking a song from while more of it is on its way, and how to read all of it: it goes behind the song once that plays from the list. */
+    @Volatile var restOf: Pair<List<YtVideo>, suspend () -> List<YtVideo>>? = null
+
     fun goOnWith(started: List<YtVideo>, read: suspend () -> List<YtVideo>) {
         if (!com.lumera.app.os.NeonOs.active) return
         readOnJob?.cancel()
@@ -4644,7 +4660,7 @@ object YtPlayback {
             val ids = started.mapTo(HashSet()) { it.id }
             val more = withContext(Dispatchers.IO) { read() }
                 // (the same song under another id is no other song)
-                .filter { v -> v.playable && v.id !in nope && ids.add(v.id) && started.none { it.title.equals(v.title, ignoreCase = true) } }.take(LIST_MAX)
+                .filter { v -> v.playable && v.id !in nope && ids.add(v.id) && started.none { it.title.equals(v.title, ignoreCase = true) && it.channel.equals(v.channel, ignoreCase = true) } }.take(LIST_MAX)
             if (!isActive || more.isEmpty()) return@launch
             _state.update { s -> YtLists.withMore(s, more, s.shuffled, synchronized(byHand) { byHand.toSet() }) }
             unshuffled = unshuffled?.let { it + more.map { v -> v.id } }
