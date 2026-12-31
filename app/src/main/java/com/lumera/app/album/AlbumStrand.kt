@@ -24,12 +24,25 @@ internal class Strand<T : Strand.Thing>(
     val things = ArrayDeque<T>()
     var offset = 0f
         private set
+    /** How far it still has to go, and how fast it is going there: it takes a moment to get going, and none of it jumps. */
     private var push = 0f
+    private var pace = 0f
 
-    fun shove(by: Float) { push += by }
+    fun shove(by: Float) { push = (push + by).coerceIn(-span * 1.5f, span * 1.5f) }
+
+    /** On to where [middle] of the next thing ([by] 1) or the one before (-1) stands in the middle of the screen. */
+    fun shoveTo(by: Int, middle: (T) -> Float) {
+        val to = offset + push + span / 2
+        val next = if (by > 0) things.firstOrNull { it.at + middle(it) > to + span * 0.06f } else things.lastOrNull { it.at + middle(it) < to - span * 0.06f }
+        shove(if (next != null) next.at + middle(next) - to else by * span * 0.5f)
+    }
+
+    /** Where [t] begins on the screen now. */
+    fun at(t: T): Float = t.at - offset
 
     fun step(drift: Float, dt: Float, start: Float = 0f) {
-        val pushed = push * (1f - exp(-2.2f * dt))
+        pace = AlbumStage.lerp(pace, push * 3f, 1f - exp(-14f * dt))
+        val pushed = (pace * dt).let { if (kotlin.math.abs(it) > kotlin.math.abs(push)) push else it }
         push -= pushed
         offset += drift * dt + pushed
         if (things.isEmpty()) make(true)?.let { it.at = offset + start; things.add(it) } ?: return

@@ -4198,9 +4198,14 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
     // but never sized it, so it lay a few pixels up and to the left with a black band right and
     // below, h11's zoom: the surface is held still and the film in it is enlarged instead)
     val step = LocalHomeStep.current
+    // Neon Tokyo OS: a photo of one's own stands pixel for pixel, just where it was put, and so it neither
+    // leans nor is a touch larger than the screen (every one was enlarged by 3.5 %, album round 2)
+    val still = com.lumera.app.os.NeonOs.active && picture != null && !isVideo(picture)
+    val larger by animateFloatAsState(if (still) 1f else LEAN_SCALE, tween(650), label = "homeLean")
+    fun leans(): Offset = if (larger <= 1f) Offset.Zero else lean() * ((larger - 1f) / (LEAN_SCALE - 1f))
     if (glass) {
         DisposableEffect(Unit) {
-            com.lumera.app.launcher.glass.NeonGlass.lean = { lean() to LEAN_SCALE * step() }
+            com.lumera.app.launcher.glass.NeonGlass.lean = { leans() to larger * step() }
             onDispose { com.lumera.app.launcher.glass.NeonGlass.lean = null }
         }
     }
@@ -4214,11 +4219,11 @@ private fun HomeBackdrop(style: HomeStyle, picture: String?, wallpaper: NeonWall
             .fillMaxSize()
             // A touch larger than the screen, so leaning never shows its edge
             .graphicsLayer {
-                val l = lean()
+                val l = leans()
                 translationX = l.x
                 translationY = l.y
-                scaleX = LEAN_SCALE
-                scaleY = LEAN_SCALE
+                scaleX = larger
+                scaleY = larger
             }
     ) {
         if (!glass) PlaneSurface(plane, media)

@@ -35,7 +35,7 @@ internal object AlbumCards {
         val k = key(view, photos)
         cache.get(k)?.let { return it }
         val folder = File(context.cacheDir, "album_cards").apply { mkdirs() }
-        val file = File(folder, "$k-3.jpg")
+        val file = File(folder, "$k-4.jpg")
         val kept = android.graphics.BitmapFactory.decodeFile(file.path)
         if (kept != null) { cache.put(k, kept); return kept }
         val medium = runCatching { ResourcesCompat.getFont(context, R.font.outfit_medium) }.getOrNull() ?: Typeface.DEFAULT
@@ -54,26 +54,31 @@ internal object AlbumCards {
 
     fun draw(view: AlbumView, small: List<Photo>, medium: Typeface, regular: Typeface, clock: Pair<String, String>, month: (Long) -> String): Bitmap {
         if (view == AlbumView.Mix) {
-            // Three of the views side by side, each through a slanted pane
-            val three = listOf(AlbumView.Lanterns, AlbumView.Mosaic, AlbumView.Gallery, AlbumView.Full).filter { it.least <= small.size }.take(3)
+            // One picture on its way through them: over the whole screen, framed on the wall, a print on the table
+            val p = small.firstOrNull { it.aspect in 1.25f..1.9f } ?: small.first()
             val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
             val c = Canvas(b)
-            val pane = W.toFloat() / three.size
-            val lean = if (three.size > 1) H * 0.12f else 0f
-            three.forEachIndexed { i, v ->
-                val one = draw(v, small, medium, regular, clock, month)
-                val p = android.graphics.Path().apply {
-                    val l = if (i == 0) -lean * 2 else pane * i + 2.5f
-                    val r = if (i == three.size - 1) W + lean * 2 else pane * (i + 1) - 2.5f
-                    moveTo(l + lean, 0f); lineTo(r + lean, 0f); lineTo(r - lean, H.toFloat()); lineTo(l - lean, H.toFloat()); close()
-                }
-                c.save()
-                c.clipPath(p)
-                // (its middle brought under its pane)
-                c.drawBitmap(one, (pane * (i + 0.5f) - W / 2f) * 0.62f, 0f, null)
+            val stage = AlbumStage(W, H, AlbumDeck(small, AlbumOrder.Moments, 0L), AlbumLoader({ it.run() }) { _, _, _ -> null }, AlbumLook(clock = false, dates = false), medium, regular, java.util.Random(1), { clock }, month)
+            fun read(wide: Float) = AlbumRead.picture(p, wide.toInt().coerceAtLeast(1), (wide / p.aspect).toInt().coerceAtLeast(1), shown = false)
+            val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
+            c.drawColor(AlbumStage.shade(p.tone, 0.3f))
+            read(maxOf(W.toFloat(), H * p.aspect))?.let { c.drawBitmap(it, (W - it.width) / 2f, (H - it.height) * 0.4f, paint); it.recycle() }
+            // (the wall and the table come up out of its right half)
+            paint.shader = android.graphics.LinearGradient(W * 0.30f, 0f, W * 0.52f, 0f, 0x0014161D, 0xFF14161D.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint)
+            paint.shader = null
+            fun stands(cx: Float, cy: Float, wide: Float, lean: Float, frame: Float, mat: Float) {
+                val tall = wide / p.aspect
+                val r = android.graphics.RectF(-wide / 2 - frame - mat, -tall / 2 - frame - mat, wide / 2 + frame + mat, tall / 2 + frame + mat)
+                c.save(); c.translate(W * cx, H * cy); c.rotate(lean)
+                stage.shadow(c, r, 34f, 0f, 9f, 0.7f)
+                if (frame > 0f) { paint.color = 0xFF14151A.toInt(); c.drawRect(r, paint); r.inset(frame, frame) }
+                paint.color = 0xFFF4F1EA.toInt(); c.drawRect(r, paint)
+                read(wide)?.let { c.drawBitmap(it, null, android.graphics.RectF(-wide / 2, -tall / 2, wide / 2, tall / 2), paint); it.recycle() }
                 c.restore()
-                one.recycle()
             }
+            stands(0.63f, 0.34f, W * 0.26f, 0f, 4f, 13f)
+            stands(0.80f, 0.68f, W * 0.25f, 7f, 0f, 7f)
             return b
         }
         val rnd = java.util.Random(small.size * 31L + view.ordinal)
@@ -82,7 +87,7 @@ internal object AlbumCards {
             // (no clock: the card is kept for days and would tell the hour it was made)
             AlbumLook(clock = false, dates = false), medium, regular, rnd, { clock }, month
         )
-        val show = AlbumShow(stage, if (view == AlbumView.Mix) AlbumView.Full else view)
+        val show = AlbumShow(stage, view)
         var t = 0f
         val until = if (view == AlbumView.Prints) 26f else 5f
         while (t < until) { show.step(0.05f); t += 0.05f }

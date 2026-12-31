@@ -521,7 +521,7 @@ object OsVersions {
         // (the version left isn't offered again at every start, only what comes after it)
         prefs(app).edit().putLong("left", maxOf(n.from, n.to)).apply()
         val (title, words) = when {
-            n.why == "auto" -> "Back on ${nameOf(n.to)} by itself" to "${nameOf(n.from)} didn\u2019t start as it should. Everything is as it was before it"
+            n.why == "auto" -> "Back on ${nameOf(n.to)} by itself" to "${nameOf(n.from)} didn\u2019t start. Nothing is lost"
             OsHandover.tookSettings -> "Back on ${nameOf(n.to)}" to "Home and settings are as they were then. Your profiles and history came along"
             else -> "${if (n.to > n.from) "Now" else "Back"} on ${nameOf(n.to)}" to "Your profiles, history and settings came along"
         }

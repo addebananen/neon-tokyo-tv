@@ -96,11 +96,12 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
     fun take(): Photo = take(ahead(1).first())
 
     fun take(photo: Photo): Photo {
-        cards.remove(photo)
+        standing[photo.id] = (standing[photo.id] ?: 0) + 1
+        // (one just taken out of the album, or a burst's other, is shown where it was asked for and never dealt)
+        if (!cards.remove(photo)) return photo
         // (a little loose going back in, so an album gone through a second time isn't the same film)
         val back = if (loose) rnd.nextInt(cards.size / 5 + 1) else 0
         cards.add(cards.size - back, photo)
-        standing[photo.id] = (standing[photo.id] ?: 0) + 1
         return photo
     }
 

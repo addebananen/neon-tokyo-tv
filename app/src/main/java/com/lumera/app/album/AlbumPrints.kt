@@ -18,9 +18,22 @@ import kotlin.math.sin
  * oldest lies, and the table is never cleared.
  */
 internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
-    private inner class Print(val pic: Pic, val place: Int, val cx: Float, val cy: Float, val lean: Float, val wide: Float, val tall: Float, val stamp: String?) {
+    /** How a photograph lies on the table: what is kept of one taken away, so it can be laid back just there. */
+    private class Lie(val photo: Photo, val place: Int, val cx: Float, val cy: Float, val lean: Float, val wide: Float, val tall: Float, val stamp: String?)
+
+    private inner class Print(val pic: Pic, val lie: Lie) {
         var landed = -1.0
         var leaving = -1.0
+        /** Since when it is on its way up off the table again. */
+        var lifting = -1.0
+        /** How much of it was still there as it was called back from fading. */
+        var seen = 0f
+        /** Since when it is seen again, for one that was covered and gone. */
+        var again = -1.0
+        /** The higher the later it was laid. */
+        var order = 0
+        /** What lay in its place before it, and how high. */
+        var under: Pair<Lie, Int>? = null
     }
 
     private val prints = ArrayList<Print>()
@@ -28,17 +41,25 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
     private var last = -100.0
     private var dealt = 0
     private var now = 0.0
-    private var hurry = 0
+    /** Presses not yet answered: more photographs (more than 0) or the last ones taken up again (less). */
+    private var owed = 0
+    private var orders = 0
+    private var lifted = -100.0
+    /** Those taken up again, the next to be laid first. */
+    private val onward = ArrayDeque<Lie>()
     // (the lower left corner is left to the clock when there is one: nobody lies under it)
     private val places = listOf(0.17f to 0.27f, 0.62f to 0.72f, 0.85f to 0.25f, 0.38f to 0.76f, 0.50f to 0.28f, 0.12f to 0.77f, 0.88f to 0.76f, 0.33f to 0.30f, 0.70f to 0.35f)
         .filter { !stage.look.clock || it.first > 0.15f || it.second < 0.5f }
 
     override val ready get() = prints.size >= min(places.size - 1, stage.deck.size)
-    override val leading get() = prints.lastOrNull()?.pic?.photo
+    override val leading get() = prints.lastOrNull { it.lifting < 0 }?.pic?.photo
 
     private fun deal(): Print? {
         if (stage.deck.size == 0) return null
-        val p = stage.deck.take()
+        // (the one handed over from the view before lies on top of the first of them)
+        val led = lead?.takeIf { dealt >= min(places.size - 1, stage.deck.size) - 1 }
+        val p = led ?: stage.deck.ahead(2).let { l -> l.firstOrNull { it != lead } ?: l.first() }
+        take(p)
         val place = dealt % places.size
         val (px, high) = places[place]
         // (an upright one lies whole on the table, its white edges too)
@@ -53,8 +74,10 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         val lean = (r.nextFloat() - 0.5f) * 13f
         val wide = p.w * fit
         val tall = p.h * fit
-        return Print(want(p, wide * ZOOM, tall * ZOOM), place, cx, cy, lean, wide, tall, if (stage.look.dates && p.taken > 0) stampOf(p.taken) else null)
+        return print(Lie(p, place, cx, cy, lean, wide, tall, if (stage.look.dates && p.taken > 0) stampOf(p.taken) else null))
     }
+
+    private fun print(l: Lie) = Print(want(l.photo, l.wide * ZOOM, l.tall * ZOOM), l)
 
     private fun stampOf(taken: Long): String {
         val c = java.util.Calendar.getInstance().apply { timeInMillis = taken }
@@ -66,21 +89,55 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         // The table is laid before the curtain goes up
         val laying = !raised
         if (laying && ready) { raised = true; last = now }
-        if (coming == null) coming = deal()
+        prints.forEach { if (it.again == PENDING && it.pic.settled) it.again = now }
+        if (owed < 0 && now - lifted > 0.2) lift()
+        if (coming == null) {
+            while (coming == null && onward.isNotEmpty()) onward.removeFirst().takeIf { stage.deck.has(it.photo) }?.let { take(it.photo); coming = print(it) }
+            if (coming == null) coming = deal()
+        }
+        prints.removeAll { p ->
+            val gone = (p.leaving >= 0 && now > p.leaving + FADE) || (p.lifting >= 0 && now > p.lifting + LIFT)
+            if (gone) drop(p.pic)
+            gone
+        }
         val next = coming ?: return
         if (!next.pic.settled) return
-        val due = laying || hurry > 0 || now - last > stage.hold(REST)
+        val due = laying || owed > 0 || now - last > stage.hold(REST)
         if (!due) return
         coming = null
         if (next.pic.failed) { drop(next.pic); return }
         next.landed = if (laying) now - 60 else now
-        prints.lastOrNull()?.let { }
+        next.order = ++orders
         // the one that has lain longest in that place goes once this one covers it
-        prints.filter { it.place == next.place && it.leaving < 0 }.forEach { it.leaving = now + LAND * 0.6 }
+        prints.filter { it.lie.place == next.lie.place && it.leaving < 0 && it.lifting < 0 }.forEach { it.leaving = now + LAND * 0.6; next.under = it.lie to it.order }
         prints.add(next)
         if (!laying) last = now
-        if (hurry > 0) hurry--
-        prints.removeAll { p -> (p.leaving >= 0 && now > p.leaving + FADE).also { if (it) drop(p.pic) } }
+        if (owed > 0) owed--
+    }
+
+    /** The photograph laid last taken up off the table, and what it covered there again. */
+    private fun lift() {
+        owed++
+        lifted = now
+        val p = prints.lastOrNull { it.lifting < 0 && it.leaving < 0 && it.under != null } ?: run { owed = 0; return }
+        p.lifting = now
+        last = now
+        coming?.let { onward.addFirst(it.lie); drop(it.pic) }
+        coming = null
+        onward.addFirst(p.lie)
+        while (onward.size > 30) onward.removeLast()
+        val (lie, order) = p.under ?: return
+        val still = prints.firstOrNull { it.order == order }
+        if (still != null) {
+            // (from as far as it had faded, not all at once)
+            if (now > still.leaving) { still.seen = 1f - AlbumStage.ease(((now - still.leaving) / FADE).toFloat()); still.again = now }
+            still.leaving = -1.0
+            return
+        }
+        if (!stage.deck.has(lie.photo)) return
+        stage.deck.take(lie.photo)
+        val back = print(lie).also { it.landed = now - 60; it.order = order; it.again = PENDING }
+        prints.add(prints.indexOfFirst { it.order > order }.let { if (it < 0) prints.size else it }, back)
     }
 
     private var raised = false
@@ -94,7 +151,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         stage.glow(c, w * 0.42f, h * 0.30f, w * 0.62f, h * 0.85f, 0xFFFFDDB0.toInt(), 0.20f)
         stage.grain(c)
         // One leans in over the table and back again, a breath of a minute and a half
-        val z = if (stage.look.still) 1f else 1f + (ZOOM - 1f) * (0.5f - 0.5f * kotlin.math.cos(now * 2 * PI / 90).toFloat())
+        val z = near(now)
         c.save()
         c.scale(z, z, w * 0.5f, h * 0.5f)
         for (p in prints) print(c, p, now)
@@ -108,27 +165,40 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         shader = android.graphics.RadialGradient(w * 0.45f, h * 0.38f, w * 0.72f, intArrayOf(0x00000000, 0x00000000, 0x8C05060A.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
     }
 
+    private fun near(now: Double) = if (stage.look.still) 1f else 1f + (ZOOM - 1f) * (0.5f - 0.5f * kotlin.math.cos(now * 2 * PI / 90).toFloat())
+
+    override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
+        val on = prints.lastOrNull { it.lie.photo == p && it.lifting < 0 && it.leaving < 0 } ?: return false
+        val z = near(now)
+        val cx = w / 2 + (on.lie.cx - w / 2) * z
+        val cy = h / 2 + (on.lie.cy - h / 2) * z
+        r.set(cx - on.lie.wide * z / 2, cy - on.lie.tall * z / 2, cx + on.lie.wide * z / 2, cy + on.lie.tall * z / 2)
+        return out.set(on.pic, r, lean = on.lie.lean)
+    }
+
     private fun print(c: Canvas, p: Print, now: Double) {
-        val u = ((now - p.landed) / LAND).toFloat().coerceIn(0f, 1f)
-        val k = AlbumStage.land(u)
-        val out = if (p.leaving < 0) 1f else 1f - AlbumStage.ease(((now - p.leaving) / FADE).toFloat())
+        val rising = p.lifting >= 0
+        val u = if (rising) 1f - ((now - p.lifting) / LIFT).toFloat().coerceIn(0f, 1f) else ((now - p.landed) / LAND).toFloat().coerceIn(0f, 1f)
+        val k = if (rising) 1f - (1f - u) * (1f - u) else AlbumStage.land(u)
+        val out = (if (p.leaving < 0) 1f else 1f - AlbumStage.ease(((now - p.leaving) / FADE).toFloat())) * (if (p.again == PENDING) 0f else if (p.again > 0) AlbumStage.lerp(p.seen, 1f, AlbumStage.ease(((now - p.again) / 0.35).toFloat())) else 1f)
         if (out <= 0f) return
         val up = 1f - k
         val edge = 30f * s
         // Let go a hand above the table: larger, turned a little more, its shadow wide and far off
         val scale = 1f + 0.16f * up
         c.save()
-        c.translate(p.cx + up * 130f * s, p.cy - up * 210f * s)
-        c.rotate(p.lean + 7f * up)
+        c.translate(p.lie.cx + up * 130f * s, p.lie.cy - up * 210f * s)
+        c.rotate(p.lie.lean + 7f * up)
         c.scale(scale, scale)
         val a = AlbumStage.ease(u * 3.2f) * out
-        r.set(-p.wide / 2 - edge, -p.tall / 2 - edge, p.wide / 2 + edge, p.tall / 2 + edge)
+        r.set(-p.lie.wide / 2 - edge, -p.lie.tall / 2 - edge, p.lie.wide / 2 + edge, p.lie.tall / 2 + edge)
         stage.shadow(c, r, (56f + 230f * up) * s, (10f + 90f * up) * s, (20f + 190f * up) * s, (0.62f - 0.3f * up) * a)
         paper.color = Color.argb((a * 255).roundToInt(), 246, 244, 238)
         c.drawRect(r, paper)
         r.inset(edge, edge)
+        if (stage.flying == p.lie.photo) { paper.color = 0xFF1A1C22.toInt(); c.drawRect(r, paper) }
         stage.picture(c, p.pic, r, a)
-        p.stamp?.let { stamp(c, it, r, a) }
+        p.lie.stamp?.let { stamp(c, it, r, a) }
         c.restore()
     }
 
@@ -164,7 +234,8 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         if (on and 64 != 0) c.drawLine(x + g, m, x + w - g, m, led)
     }
 
-    override fun turn(by: Int, now: Double) { if (raised) hurry = min(3, hurry + 1) }
+    /** Right lays another, Left takes the last one up again. */
+    override fun turn(by: Int, now: Double) { if (raised) owed = if (by * owed < 0) by else (owed + by).coerceIn(-3, 3) }
 
     override fun leave() {
         prints.forEach { drop(it.pic) }
@@ -177,6 +248,9 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         const val REST = 6f
         const val LAND = 1.15
         const val FADE = 1.4
+        const val LIFT = 0.55
+        /** Waiting for its picture to be read before it is seen again. */
+        const val PENDING = 1e12
         const val ZOOM = 1.05f
         val SEGMENTS = intArrayOf(63, 6, 91, 79, 102, 109, 125, 7, 127, 111)
     }
