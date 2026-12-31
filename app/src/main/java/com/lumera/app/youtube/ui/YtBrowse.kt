@@ -1204,7 +1204,8 @@ private fun BoxScope.ReadingLine(model: YtModel, list: androidx.compose.foundati
         if (v == null) Spacer(Modifier.fillMaxWidth().height(50.dp))
         // (clear of the picture at the right: [StageLight])
         else Column(Modifier.widthIn(max = 620.dp).height(50.dp)) {
-            Text(remember(v.title) { playerTitle(v.title) }, style = Yt.body(24.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            val called = com.lumera.app.youtube.YtLists.nameOf(v)
+            Text(remember(called) { playerTitle(called) }, style = Yt.body(24.sp, Yt.Text, FontWeight.SemiBold), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(remember(v) { com.lumera.app.youtube.HomeLead.facts(v) }, style = Yt.body(13.5.sp, Yt.Muted), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
         }
     }

@@ -29,6 +29,12 @@ class RestLookTest {
     }
 
     @Test
+    fun oneCoverAtTwoSizesHangsOnce() {
+        val w = wallOf(listOf(song(1), song(2)), listOf(song(3, "https://lh3.googleusercontent.com/c1=w120-h120-l90-rj")), emptyList()) { null }
+        assertEquals(2, w.size)
+    }
+
+    @Test
     fun aVideosStillHangsOnlyWhereThereAreFew() {
         assertTrue(wallOf(listOf(song(1), still(2)), emptyList(), emptyList()) { null }.any { "ytimg" in it })
         val many = wallOf((1..30).map { song(it) } + (31..60).map { still(it) }, emptyList(), emptyList()) { null }

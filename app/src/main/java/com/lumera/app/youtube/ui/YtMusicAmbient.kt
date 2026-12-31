@@ -157,9 +157,9 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
         ) {
             // (Neon Tokyo OS: the artist's own wide picture far behind the words, dim, on the same slow
             // drift: the cover stood on a wash of one colour, however long the music played)
-            if (com.lumera.app.os.NeonOs.active) RestPicture(picture, { whole.value }) { t }
+            if (com.lumera.app.os.NeonOs.active) RestPicture(picture, { whole.value }, { 1f - wall.value }) { t }
             val walled by remember { derivedStateOf { wall.value > 0f } }
-            if (walled) RestWall(covers, 96.dp, 110.dp, 320.dp, { wall.value }) { translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }
+            if (walled) RestWall(remember(covers, cover) { covers.filterNot { cover != null && coverOf(it) == coverOf(cover) } }, 96.dp, 110.dp, 320.dp, { wall.value }) { translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }
         }
             val wide = cover?.contains("ytimg") == true && !look.square
             val step = songStep(56.dp)
@@ -623,7 +623,7 @@ internal fun ArtistBehind(artist: String?, name: String, active: Boolean, shown:
 
 /** Neon Tokyo OS: [artist]'s wide picture over the whole resting screen, dim; [t] 0 to 2π is where its slow drift is. */
 @Composable
-private fun RestPicture(url: String?, /** 1: it is the look itself, bright, dark only at its foot */ whole: () -> Float, t: () -> Float) {
+private fun RestPicture(url: String?, /** 1: it is the look itself, bright, dark only at its foot */ whole: () -> Float, /** behind the wall of covers it is not there */ there: () -> Float, t: () -> Float) {
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.animation.Crossfade(url, animationSpec = tween(1_600), label = "restPicture") { u ->
         if (u != null) {
@@ -631,7 +631,7 @@ private fun RestPicture(url: String?, /** 1: it is the look itself, bright, dark
             val shown by androidx.compose.animation.core.animateFloatAsState(if (came) 1f else 0f, tween(1_800), label = "restPictureIn")
             Box(
                 Modifier.fillMaxSize()
-                    .graphicsLayer { alpha = androidx.compose.ui.util.lerp(0.36f, 0.94f, whole()) * shown }
+                    .graphicsLayer { alpha = androidx.compose.ui.util.lerp(0.36f, 0.94f, whole()) * shown * there() }
                     .drawWithContent {
                         drawContent()
                         // (darker under the words at the right and at the screen's foot and top)

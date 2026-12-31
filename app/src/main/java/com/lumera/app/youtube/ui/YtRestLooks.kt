@@ -108,7 +108,7 @@ internal val restLookAsked = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 internal fun RestLookBar(modifier: Modifier) {
     AnimatedVisibility(YtRestLook.choosing, modifier, enter = fadeIn(tween(200)) + slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 3 }, exit = fadeOut(tween(140))) {
         Column(
-            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f)))).padding(top = 44.dp, bottom = 26.dp),
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.9f)))).padding(top = 44.dp, bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -193,10 +193,14 @@ internal suspend fun wallCovers(upNext: List<YtVideo>): List<String> = withConte
 /** The wall's pictures, each once: the liked and the heard in turns, the queue's after them; a video's still only where there are few. */
 internal fun wallOf(liked: List<YtVideo>, heard: List<YtVideo>, upNext: List<YtVideo>, known: (YtVideo) -> String?): List<String> {
     val turns = (0 until maxOf(liked.size, heard.size)).flatMap { listOfNotNull(liked.getOrNull(it), heard.getOrNull(it)) } + upNext
-    val all = turns.mapNotNull { v -> (known(v) ?: v.thumb)?.takeIf { it.isNotBlank() } }.distinct()
+    // (one picture asked for at two sizes is one cover)
+    val all = turns.mapNotNull { v -> (known(v) ?: v.thumb)?.takeIf { it.isNotBlank() } }.distinctBy(::coverOf)
     val (stills, covers) = all.partition { it.contains("ytimg") }
     return (if (covers.size >= WALL_FEW) covers else covers + stills).take(WALL_MOST)
 }
+
+/** Which picture [url] is, whatever size it is asked for at. */
+internal fun coverOf(url: String): String = if ("googleusercontent" in url || "ggpht" in url) url.substringBefore('=') else url
 
 private const val WALL_FEW = 24
 private const val WALL_MOST = 90
@@ -229,7 +233,7 @@ internal fun RestWall(covers: List<String>, left: Dp, top: Dp, side: Dp, shown: 
     }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown(); place() }) {
         spots.forEachIndexed { i, (col, row) ->
-            val near = if (col <= 2) 0.62f else if (col == 3) 0.5f else 0.3f
+            val near = if (col <= 2) 0.62f else 0.17f
             Box(Modifier.offset(left + (tile + gap) * col, top + (tile + gap) * row).size(tile).graphicsLayer { alpha = near; shape = RoundedCornerShape(8.dp); clip = true }.background(Yt.Raised)) {
                 Crossfade(covers[hung[i].coerceIn(covers.indices)], animationSpec = tween(1_400), label = "wallCover") { u ->
                     AsyncImage(u, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
