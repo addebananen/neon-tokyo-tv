@@ -19,10 +19,12 @@ adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/nul
 sleep 12
 
 # ---- Nothing in it yet: the page opens on its code ----
+# (Home's own first frame is still being made on a slow runner: in run 991 the page came after 100 s,
+# and the walk had given up on it)
 o_page
-o_wait AlbumPage "adding" 0 25
+o_wait AlbumPage "adding" 0 200
 address=""
-for _ in $(seq 1 15); do
+for _ in $(seq 1 30); do
   ui_dump /sdcard/ui.xml > /dev/null 2>&1
   address=$(adb shell cat /sdcard/ui.xml 2>/dev/null | grep -oE '[0-9.]+:80[89][0-9]/[A-Za-z0-9]+' | head -n 1)
   [ -n "$address" ] && break; sleep 2
