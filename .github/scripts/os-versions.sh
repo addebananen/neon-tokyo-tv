@@ -214,6 +214,8 @@ if until_code "$NEW" 150; then say "back by itself after $((SECONDS - t0)) s"; e
 for _ in $(seq 1 30); do [ "$(count OsVersions "arrived: auto")" -gt 0 ] && break; sleep 2; done
 sleep 8
 shot 06-back-by-itself
+# (and it says so: round 63's critic saw a Home that said nothing, the shot came before the words)
+if until_log OsBanner "drawn Back on" 0 45; then shot 06b-back-by-itself-said; else fail "Home did not say that it went back by itself"; fi
 [ "$(count OsVersions "arrived: auto $BAD -> $NEW")" -gt 0 ] || fail "Home did not come back after the broken version"
 
 # 5. Older than the module: its own module goes on, and the box starts again

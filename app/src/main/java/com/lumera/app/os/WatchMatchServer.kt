@@ -72,6 +72,8 @@ class WatchMatchServer(
     private val page: String by lazy {
         context.assets.open("watch_match.html").bufferedReader().use { it.readText() }
             .replace("{{BASE}}", base)
+            // (the room is lit as the Home on the TV is, like the phone's remote)
+            .let { p -> com.lumera.app.remote_input.phone.PhoneLook.now(context)?.let { p.replace("/*{{LIGHT}}*/", it.room()) } ?: p }
     }
 
     override fun stop() {

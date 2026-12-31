@@ -97,8 +97,14 @@ async function visit(browser, port, kind, phone) {
       if (!games) fail(`${name}: the search found no games for "dune"`);
       else if (games > 1300) fail(`${name}: the games row waited ${games} ms for the slow sources`);
       else ok(`${name}: the search shows games in ${games} ms`);
-      const films = await page.waitForSelector('#f-titles-h:not([hidden])', { timeout: 6000 }).then(() => true, () => false);
+      // (their places stand from the start: nothing under them moves as they land)
+      const gameAt = () => page.$eval('#f-games', (g) => Math.round(g.getBoundingClientRect().top));
+      const ghosts = await page.$$eval('#f-titles .ghost', (g) => g.length), wasAt = await gameAt();
+      const films = await page.waitForSelector('#f-titles .f-title[data-link]', { timeout: 6000 }).then(() => true, () => false);
       if (!films) fail(`${name}: the films never joined the search`); else ok(`${name}: the films join after`);
+      if (!ghosts) fail(`${name}: no places kept for the films to come`);
+      else if (Math.abs(await gameAt() - wasAt) > 40) fail(`${name}: the games moved ${await gameAt() - wasAt} px as the films landed`);
+      else ok(`${name}: the films land in ${ghosts} places kept for them, the games stay within ${Math.abs(await gameAt() - wasAt)} px`);
       const live = await page.$$eval('#f-live .f-live', (r) => r.length).catch(() => 0);
       if (live < 1 || await page.$eval('#f-live-h', (h) => h.hidden)) fail(`${name}: no Live TV channels in the search`); else ok(`${name}: the search shows ${live} live channels`);
       // On TV: a programme on now tunes in, one to come sets a reminder on the TV

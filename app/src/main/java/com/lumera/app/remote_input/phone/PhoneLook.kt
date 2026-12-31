@@ -25,6 +25,11 @@ internal object PhoneLook {
 
     private var watch: Job? = null
 
+    /** The light of the Home on the TV as it is now (null: Deep Blue's own). Reads a picture: never on the main thread. */
+    fun now(context: Context): PhoneLight.Look? = runCatching {
+        homeLight(context.applicationContext, HomeProfiles.get(context.applicationContext).active())?.let { PhoneLight.of(it) }
+    }.getOrNull()
+
     fun watch(context: Context, on: Boolean, changed: () -> Unit) {
         if (!on) { watch?.cancel(); watch = null; return }
         if (watch != null) return
@@ -47,7 +52,10 @@ internal object PhoneLook {
 
 /** A Home's light as the page's four colours, each "r,g,b". */
 internal object PhoneLight {
-    data class Look(val lit: String, val other: String, val night: String, val deep: String)
+    data class Look(val lit: String, val other: String, val night: String, val deep: String) {
+        /** The film room's page in it (watch_match.html). Its no is white there: coral beside an amber yes read as the same word. */
+        fun room() = ":root { --lit: $lit; --lit2: $other; --dark: $night; --deep: $deep; --no: #f2f7ff; }"
+    }
 
     /** [light]: 0xRRGGBB. A picture with next to no colour of its own gives a cool white, never a made-up hue. */
     fun of(light: Int): Look {
