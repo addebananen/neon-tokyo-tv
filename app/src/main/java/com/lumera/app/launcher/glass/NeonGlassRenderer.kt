@@ -563,6 +563,11 @@ internal class NeonGlassRenderer private constructor() {
             dirty = true
             activeAt = now
         }
+        // ...and so is another city's light on its way over it (a city's widget pressed)
+        if (com.lumera.app.os.NeonOs.active && !softChip && tideWanted && hasFrame && now - filmAt > 40L && DeepBlueTide.onItsWay()) {
+            dirty = true
+            activeAt = now
+        }
         // ...and so are the depth's layers while they fade in
         if (com.lumera.app.os.NeonOs.active && !softChip && tideOn && depthInAt != 0L && now - depthInAt < DEPTH_FADE_MS + 40L && now - filmAt > 40L) {
             dirty = true
@@ -877,7 +882,7 @@ internal class NeonGlassRenderer private constructor() {
         val uSlot = loc(progPane, "uSlot")
         val uInv = loc(progPane, "uInv")
         val uLocal = loc(progPane, "uLocal")
-        GLES20.glUniform1f(loc(progPane, "uFade"), paneFade)
+        val uFade = loc(progPane, "uFade")
         // Neon Tokyo OS: glass that runs on past Home's margins (a row's next card, a theme card
         // scrolled past) melts into the screen's edge, as the card's own words do, never a crisp
         // rim cut by the frame (round 26); all that stands inside the margins is untouched
@@ -901,12 +906,14 @@ internal class NeonGlassRenderer private constructor() {
                     cr = minOf(outW.toFloat(), maxOf(cr, x + w) + m)
                     cb = minOf(outH.toFloat(), maxOf(cb, y + h) + m)
                 }
-                if (w > 1f && h > 1f && cr > cl && cb > ct) {
+                if (w > 1f && h > 1f && cr > cl && cb > ct && p[i + 23] > 0.004f) {
                     // Scissor in GL's bottom-up pixels
                     GLES20.glScissor(cl.toInt(), (outH - cb).toInt(), (cr - cl).toInt() + 1, (cb - ct).toInt() + 1)
                     GLES20.glUniform4f(uRect, x, y, w, h)
                     GLES20.glUniform2f(uShape, p[i + 4], p[i + 5])
                     GLES20.glUniform1f(uLift, lift)
+                    // (a pane fading by itself, as its words do: a widget out of sight, a tile stepped back)
+                    GLES20.glUniform1f(uFade, paneFade * p[i + 23])
                     // (a row's cards still to come melt with their words: round 40 saw a card's
                     // glass still at 40 % by the screen's edge where its words had gone)
                     GLES20.glUniform2f(uTrail, p[i + 21], p[i + 22])
@@ -1017,7 +1024,7 @@ internal class NeonGlassRenderer private constructor() {
     private fun tide(): Boolean {
         if (!tideWanted || progTide == 0) return false
         val now = SystemClock.elapsedRealtime()
-        if (tideAt == 0L || now - tideAt > 1000L) {
+        if (tideAt == 0L || now - tideAt > 1000L || DeepBlueTide.onItsWay()) {
             tideAt = now
             if (!DeepBlueTide.now(tideU)) tideU[DeepBlueTide.MIX] = 0f
             // (a new look's motes are drawn with it, whichever draw first brings the look)
@@ -1338,7 +1345,7 @@ internal class NeonGlassRenderer private constructor() {
 
     companion object {
         private const val TAG = "NeonGlass"
-        const val PANE_FLOATS = 23
+        const val PANE_FLOATS = 24
 
         /** tide.py's STILL_BURSTS: x, y (top-down), age in s, colour + seed. */
         private val STILL_BURSTS = arrayOf(

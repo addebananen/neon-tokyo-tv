@@ -72,7 +72,18 @@ object OsCiHooks {
             val id = profiles.active().id
             val today = com.lumera.app.launcher.HomeToday
             if (it == "all") today.set(context, id, com.lumera.app.launcher.TodayCard.entries.toSet()) else today.reset(context, id)
+            // (the box's widgets start over from the cards just chosen)
+            if (NeonOs.box) com.lumera.app.launcher.HomeBoard.reset(context, id)
             Log.i(TAG, "today cards ${today.cards(context, id).joinToString()}")
+            took = true
+        }
+        // `os_board <what>`: a board of widgets for the shots (HomeBoard.staged), `default` for a new one's
+        intent.getStringExtra("os_board")?.let {
+            val board = com.lumera.app.launcher.HomeBoard
+            val id = profiles.active().id
+            board.demo = it != "default"
+            board.staged(it)?.let { s -> board.set(context, id, s) } ?: board.reset(context, id)
+            Log.i(TAG, "board $it: ${board.get(context, id).items.joinToString { i -> "${i.id} ${i.size}" }}")
             took = true
         }
         intent.getStringExtra("os_find")?.takeIf { it.isNotBlank() }?.let {

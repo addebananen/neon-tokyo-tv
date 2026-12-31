@@ -240,7 +240,8 @@ class CcModel {
         }
         if (all.isEmpty()) {
             undoRow?.let { add(it) }
-            add(CcRow("notices-none", "Nothing new", "Apps, devices and captures show up here", CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Bell))
+            // (said once: "4 notifications cleared" and "Nothing new" stood together, h14)
+            if (undoAll == null && undoRow == null) add(CcRow("notices-none", "Nothing new", "Apps, devices and captures show up here", CcRow.Kind.Note, glyph = com.lumera.app.launcher.Glyph.Bell))
             // (the apps' banner switches stay in reach under it: those just cleared while their
             // Undo shows, and those quietened; h8 found them gone after Clear all)
             bannerRows(undoAll.orEmpty() + listOfNotNull(undone?.first))

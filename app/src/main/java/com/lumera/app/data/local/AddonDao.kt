@@ -328,6 +328,10 @@ interface AddonDao {
     @Query("SELECT * FROM watch_history WHERE profileId = :profileId AND watched = 0 ORDER BY lastWatched DESC")
     fun getUnfinishedHistoryFlowOf(profileId: Int): Flow<List<WatchHistoryEntity>>
 
+    /** What one profile watched last, finished or not, for Home's Everyone widget. */
+    @Query("SELECT * FROM watch_history WHERE profileId = :profileId ORDER BY lastWatched DESC LIMIT 1")
+    fun getLastWatchedFlowOf(profileId: Int): Flow<List<WatchHistoryEntity>>
+
     @Query("SELECT * FROM series_next_up WHERE profileId = :profileId AND isComplete = 0 ORDER BY updatedAt DESC")
     fun getActiveSeriesNextUpFlowOf(profileId: Int): Flow<List<SeriesNextUpEntity>>
 

@@ -1,0 +1,445 @@
+package com.lumera.app.launcher
+
+import android.util.Log
+import android.view.KeyEvent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import com.lumera.app.os.OsAccess
+import com.lumera.app.os.OsSounds
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
+
+// The pages Home's widgets open: the gallery one is chosen from, a countdown's dials, the note's
+// keys, and the weather's, the sky's and the hockey's own panels.
+
+private const val TAG = "HomeBoard"
+
+@Composable
+internal fun BoardPages(ui: BoardUi, room: BoardRoom, items: List<BoardItem>, keep: (List<BoardItem>) -> Unit) {
+    val context = LocalContext.current
+    // A page gone gives the focus back to the widget it came from, or to the one it made
+    val over = ui.gallery || ui.setUp != null || ui.panel != null
+    val was = remember { booleanArrayOf(false) }
+    LaunchedEffect(over) {
+        if (over) { was[0] = true; return@LaunchedEffect }
+        if (!was[0]) return@LaunchedEffect
+        was[0] = false
+        val id = ui.focused ?: return@LaunchedEffect
+        for (n in 0 until 20) {
+            withFrameNanos { }
+            if (runCatching { ui.requester(id).requestFocus() }.isSuccess && ui.open) break
+        }
+    }
+    if (ui.gallery) BoardGallery(room, items, onAdd = { made ->
+        // (a countdown is nothing until it has a day: on to its dials, and onto the board from there)
+        if (made.kind == BoardKind.Countdown) { ui.fresh = made; ui.setUp = made.id }
+        else {
+            Log.i(TAG, "added ${made.id} ${made.size}")
+            keep(items + made)
+            ui.focused = made.id
+        }
+        ui.gallery = false
+    }, onClose = { ui.gallery = false })
+    ui.setUp?.let { id ->
+        val made = ui.fresh?.takeIf { it.id == id }
+        val item = made ?: items.firstOrNull { it.id == id }
+        if (item == null) LaunchedEffect(id) { ui.setUp = null }
+        else key(id) {
+            CountdownSetUp(item, room, fresh = made != null, onDone = { next ->
+                if (made != null) {
+                    Log.i(TAG, "added $id ${next.size}")
+                    keep(items + next)
+                    ui.focused = id
+                } else keep(items.map { if (it.id == id) next else it })
+                ui.fresh = null
+                ui.setUp = null
+            }, onClose = { ui.fresh = null; ui.setUp = null })
+        }
+    }
+    when (val p = ui.panel) {
+        BoardPanel.Weather -> boardForecast()?.let { WeatherPanel(it, onDismiss = { ui.panel = null }) }
+        BoardPanel.Sky -> rememberSky(room.sea)?.let { SkyPanel(it, onDismiss = { ui.panel = null }) }
+        BoardPanel.Hockey -> boardHockey()?.let { HockeyPanel(it.games, it.team, onDismiss = { ui.panel = null }) }
+        BoardPanel.Listen -> ListenPanel(onDismiss = { ui.panel = null })
+        is BoardPanel.Hue -> HuePairPanel(p.ip, onDone = { ui.panel = null })
+        BoardPanel.Note -> OsNameSheet(
+            title = "A note for the home", initial = HomeNote.get(context, emptyList())?.words.orEmpty(), face = null,
+            maxLength = HomeNote.MOST, extra = HomeNote.SIGNS, mark = Glyph.Pencil, night = true, words = true,
+            onDone = { HomeNote.write(context, it, room.profile); ui.panel = null }, onClose = { ui.panel = null }
+        )
+        null -> Unit
+    }
+}
+
+/** A full page over Home blurred to light, its keys all taken by [onKey] (down and up, true when used). */
+@Composable
+private fun BoardPage(label: String, onClose: () -> Unit, covered: Boolean = false, onKey: (KeyEvent, Boolean) -> Boolean, content: @Composable BoxScope.() -> Unit) {
+    VeilsHome()
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            (view.parent as? DialogWindowProvider)?.window?.let { w ->
+                w.setDimAmount(0f)
+                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
+                androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+            onDispose { }
+        }
+        val rise = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            // (its words once Home's own have stepped back, about a tenth of a second: never two texts in one place)
+            withTimeoutOrNull(600L) { snapshotFlow { HomeSheets.hushed }.first { it } }
+            rise.animateTo(1f, tween(if (OsAccess.still) 120 else 200, easing = FastOutSlowInEasing))
+        }
+        // (under the keys of a name being written the page is put out: they are a page of their own)
+        val out by animateFloatAsState(if (covered) 0f else 1f, tween(160), label = "PageOut")
+        val first = remember { FocusRequester() }
+        var landed by remember { mutableStateOf(false) }
+        FocusOnceShown(first) { landed }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color(0xFF050B1E).copy(alpha = if (OsAccess.contrast) 0.66f else 0.5f))
+                .graphicsLayer { alpha = rise.value * out; if (!OsAccess.still) { scaleX = 0.96f + 0.04f * rise.value; scaleY = scaleX } }
+                .onPreviewKeyEvent { onKey(it.nativeKeyEvent, it.type == KeyEventType.KeyDown) }
+                .focusRequester(first)
+                .onFocusChanged { landed = it.isFocused }
+                .focusable()
+                .semantics { contentDescription = label },
+            content = content
+        )
+    }
+}
+
+/** A widget shown on a page: a pane of night glass of its own, as a page is a window Home's glass doesn't reach. */
+@Composable
+private fun BoardStand(item: BoardItem, room: BoardRoom, modifier: Modifier = Modifier) {
+    val (w, h) = boardDims(item.size)
+    val width by animateDpAsState(w, spring(dampingRatio = 0.86f, stiffness = 380f), label = "StandWidth")
+    val height by animateDpAsState(h, spring(dampingRatio = 0.86f, stiffness = 380f), label = "StandHeight")
+    val shape = RoundedCornerShape(LocalHomeLook.current.corner)
+    val fact = boardFact(item, room)
+    Box(
+        modifier.size(width, height).clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xB84A6AA6), Color(0xB82A4378))))
+            .border(0.8.dp, Color.White.copy(alpha = 0.22f), shape)
+    ) {
+        BoardFold(item.size, shape) { s -> fact.under?.invoke(this, s) }
+        BoardFold(item.size, shape) { s -> fact.face(this, s, false) }
+    }
+}
+
+/** What the gallery offers: every kind not there yet, and those there can be more of. */
+internal fun galleryOf(items: List<BoardItem>, extras: List<Pair<String, String>>): List<BoardItem> =
+    BoardKind.entries.filter { k -> k != BoardKind.Extra && (k.many || items.none { it.kind == k }) }.map { k ->
+        val used = items.filter { it.kind == k }
+        // (another city than the ones already looked in on)
+        val opts = if (k == BoardKind.City) mapOf("city" to (BoardCity.entries.firstOrNull { c -> used.none { BoardCity.of(it.opts["city"]) == c } } ?: BoardCity.Tokyo).key) else emptyMap()
+        HomeBoard.fresh(items, k, opts)
+    } + extras.filter { (key, _) -> items.none { it.id == "extra-$key" } }.map { (key, _) -> BoardItem("extra-$key", BoardKind.Extra, opts = mapOf("key" to key)) }
+
+/** The largest size [item] comes in up to [want] that [items] has room for, or null on a full board. */
+internal fun roomFor(items: List<BoardItem>, item: BoardItem, want: BoardSize): BoardSize? =
+    item.kind.sizes.filter { it.cells <= want.cells }.sortedByDescending { it.cells }.firstOrNull { BoardRules.fits(items + item.copy(size = it)) }
+
+/**
+ * The gallery: one widget at a time in the middle, alive and as large as it will be read, the ones
+ * beside it waiting in the dark; under it where it lands on the board, drawn small.
+ */
+@Composable
+private fun BoardGallery(room: BoardRoom, items: List<BoardItem>, onAdd: (BoardItem) -> Unit, onClose: () -> Unit) {
+    val offers = remember { galleryOf(items, TodayExtra.cards.filter { it.byChoice }.map { it.key to it.title }) }
+    val sizes = remember { mutableStateMapOf<Int, BoardSize>() }
+    var at by remember { mutableIntStateOf(0) }
+    val shownAt by animateFloatAsState(at.toFloat(), if (OsAccess.still) tween(1) else spring(dampingRatio = 0.9f, stiffness = 320f), label = "Gallery")
+    val sample = remember(room) { BoardRoom(room.profile, room.watching, room.sea, room.hockey, sample = true) }
+    fun sizeOf(i: Int): BoardSize = sizes[i] ?: roomFor(items, offers[i], offers[i].kind.first) ?: offers[i].kind.sizes.first()
+    val offer = offers.getOrNull(at) ?: run { LaunchedEffect(Unit) { onClose() }; return }
+    val size = sizeOf(at)
+    val landing = remember(at, size) { BoardRules.lay(items + offer.copy(size = size)) }
+    val armed = remember { booleanArrayOf(false) }
+    val bump = remember { Animatable(0f) }
+    var bumps by remember { mutableIntStateOf(0) }
+    LaunchedEffect(bumps) { if (bumps > 0 && !OsAccess.still) { bump.snapTo(1f); bump.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 600f)) } }
+    fun refuse() { bumps += 1; OsSounds.play(OsSounds.Kind.Edge) }
+    LaunchedEffect(Unit) { Log.i(TAG, "gallery, ${offers.size} to choose from") }
+    BoardPage("Add a widget", onClose, onKey = { e, down ->
+        val code = e.keyCode
+        when {
+            code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (down) {
+                    val to = at + if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+                    if (to in offers.indices) { at = to; OsSounds.play(OsSounds.Kind.Move) } else refuse()
+                }
+                true
+            }
+            code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (down) {
+                    val all = offer.kind.sizes
+                    val to = all.getOrNull(all.indexOf(size) + if (code == KeyEvent.KEYCODE_DPAD_UP) 1 else -1)
+                    if (to != null) { sizes[at] = to; OsSounds.play(OsSounds.Kind.Move) } else refuse()
+                }
+                true
+            }
+            code in GalleryOk -> {
+                if (down && e.repeatCount == 0) armed[0] = true
+                else if (!down && armed[0]) {
+                    armed[0] = false
+                    if (landing == null) refuse() else { OsSounds.play(OsSounds.Kind.Select); onAdd(offer.copy(size = size)) }
+                }
+                true
+            }
+            else -> false
+        }
+    }) {
+        BoardWords("Add a widget", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 72.dp).fillMaxWidth().height(238.dp), contentAlignment = Alignment.Center) {
+            offers.forEachIndexed { i, o ->
+                if (abs(i - shownAt) > 1.7f) return@forEachIndexed
+                key(o.id) {
+                    BoardStand(
+                        o.copy(size = sizeOf(i)), sample,
+                        Modifier.graphicsLayer {
+                            val d = i - shownAt
+                            val near = (1f - abs(d)).coerceIn(0f, 1f)
+                            translationX = d * 452.dp.toPx() + (if (i == at) bump.value * 9.dp.toPx() else 0f)
+                            scaleX = 0.8f + 0.44f * near
+                            scaleY = scaleX
+                            alpha = 0.32f + 0.68f * near
+                        }
+                    )
+                }
+            }
+        }
+        Column(Modifier.align(Alignment.TopCenter).padding(top = 330.dp).widthIn(max = 620.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            BoardWords(if (offer.kind == BoardKind.Extra) TodayExtra.cards.firstOrNull { it.key == offer.opts["key"] }?.title ?: "Widget" else offer.kind.title, 27f, bold = true)
+            Spacer(Modifier.height(3.dp))
+            BoardWords(
+                if (landing == null) "No room for it at this size. Make it smaller, or take another one away first"
+                else if (offer.kind == BoardKind.Extra) "A card of its own, as it stands in its app" else offer.kind.says,
+                16f, alpha = 0.8f, color = if (landing == null) BoardLate else null
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (offer.kind.sizes.size > 1) {
+                    SizeDial(size)
+                    Spacer(Modifier.width(26.dp))
+                }
+                BoardMap(landing ?: BoardRules.lay(items).orEmpty(), lit = offer.id, cell = 17.dp, tall = 7.dp, rows = BoardRules.ROWS)
+            }
+        }
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            SheetHint("\u25C0 \u25B6", "${at + 1} of ${offers.size}")
+            if (offer.kind.sizes.size > 1) SheetHint("\u25B2 \u25BC", "Size")
+            SheetHint("OK", "Add")
+            SheetHint("Back", "Close")
+        }
+    }
+}
+
+private val GalleryOk = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
+
+/** The size it is shown at, turned with Up and Down as the tools' dials are (h14: three sizes in a row asked for Left and Right). */
+@Composable
+private fun SizeDial(at: BoardSize) = Row(
+    Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 16.dp).height(34.dp),
+    verticalAlignment = Alignment.CenterVertically
+) {
+    BoardWords("Size", 14f, alpha = 0.7f)
+    Spacer(Modifier.width(8.dp))
+    BoardWords(at.title, 15f, bold = true)
+    Spacer(Modifier.width(8.dp))
+    DialMark(Color.White.copy(alpha = 0.8f))
+}
+
+// ---- A countdown's dials ----
+
+private enum class DayDial(val title: String) { Name("What"), Day("Day"), Month("Month"), Yearly("Every year"), Year("Year"), Picture("Picture"), Done("") }
+
+/** [opts] with [dial] turned [step], [today] being the day it is; the photos to choose among in [photos]. */
+internal fun dayTurned(opts: Map<String, String>, dial: String, step: Int, today: Long, photos: List<String>): Map<String, String> {
+    val day = opts["day"]?.toLongOrNull() ?: return dayTurned(opts + ("day" to "${Countdown.feast(today).second}"), dial, step, today, photos)
+    val (y, m, d) = Countdown.parts(day)
+    val now = Countdown.parts(today).first
+    fun to(y: Int, m: Int, d: Int) = opts + ("day" to "${Countdown.dayOf(y, m, d)}") + ("since" to "$today")
+    return when (dial) {
+        "Day" -> {
+            val most = Countdown.parts(Countdown.dayOf(y, m, 31)).third
+            to(y, m, Math.floorMod(d - 1 + step, most) + 1)
+        }
+        "Month" -> to(y, Math.floorMod(m - 1 + step, 12) + 1, d)
+        "Year" -> to((y + step).coerceIn(now - 60, now + 30), m, d)
+        "Yearly" -> opts + ("yearly" to if (opts["yearly"] == "1") "0" else "1")
+        "Picture" -> {
+            // (none, then each of one's own)
+            val all = listOf<String?>(null) + photos
+            val next = all[Math.floorMod(all.indexOf(opts["photo"]).coerceAtLeast(0) + step, all.size)]
+            if (next == null) opts - "photo" else opts + ("photo" to next)
+        }
+        else -> opts
+    }
+}
+
+@Composable
+private fun CountdownSetUp(was: BoardItem, room: BoardRoom, fresh: Boolean, onDone: (BoardItem) -> Unit, onClose: () -> Unit) {
+    // (turned here, and on the board only when it is said to be done: Back leaves everything as it was)
+    var item by remember { mutableStateOf(was) }
+    val photos = rememberPhotos()
+    val today = dayOf(System.currentTimeMillis())
+    var at by remember { mutableIntStateOf(0) }
+    var naming by remember { mutableStateOf(item.opts["day"] == null) }
+    val armed = remember { booleanArrayOf(false) }
+    // (one just put up starts on the next day everyone waits for, to be turned from there)
+    val c = Countdown.of(item.opts, System.currentTimeMillis())
+    val told = item.opts["day"]?.toLongOrNull() ?: c.day
+    val (y, m, d) = Countdown.parts(told)
+    // (which year means nothing to a day that comes back every year)
+    val dials = DayDial.entries.filter { (it != DayDial.Picture || photos.isNotEmpty()) && (it != DayDial.Year || !c.yearly) }
+    // (as it will stand on the board, the page's own picture of it too; the train of a day that
+    // comes every year is always on its way, a new day's starts out today)
+    val ready = item.copy(opts = (item.opts + ("name" to (item.opts["name"] ?: c.name)) + ("day" to "$told") + ("yearly" to (if (c.yearly) "1" else "0"))).let {
+        if (c.yearly) it - "since" else it + ("since" to (item.opts["since"] ?: "$today"))
+    })
+    fun done() = onDone(ready)
+    fun turn(step: Int) {
+        val dial = dials[at]
+        if (dial == DayDial.Name || dial == DayDial.Done) { OsSounds.play(OsSounds.Kind.Edge); return }
+        item = item.copy(opts = dayTurned(item.opts + ("name" to (item.opts["name"] ?: c.name)), dial.name, step, today, photos.map { it.id }))
+        OsSounds.play(OsSounds.Kind.Move)
+    }
+    BoardPage("Set up the countdown", onClose, covered = naming, onKey = { e, down ->
+        val code = e.keyCode
+        when {
+            code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (down) {
+                    val to = at + if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+                    if (to in dials.indices) { at = to; OsSounds.play(OsSounds.Kind.Move) } else OsSounds.play(OsSounds.Kind.Edge)
+                }
+                true
+            }
+            code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) turn(if (code == KeyEvent.KEYCODE_DPAD_UP) 1 else -1); true }
+            code in GalleryOk -> {
+                if (down && e.repeatCount == 0) armed[0] = true
+                else if (!down && armed[0]) {
+                    armed[0] = false
+                    OsSounds.play(OsSounds.Kind.Select)
+                    if (dials[at] == DayDial.Name) naming = true else if (dials[at] == DayDial.Yearly) turn(1) else done()
+                }
+                true
+            }
+            else -> false
+        }
+    }) {
+        BoardWords("What are you waiting for?", 15f, Modifier.align(Alignment.TopCenter).padding(top = 34.dp), alpha = 0.7f)
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 72.dp).fillMaxWidth().height(238.dp), contentAlignment = Alignment.Center) {
+            BoardStand(ready, room, Modifier.graphicsLayer { scaleX = 1.24f; scaleY = 1.24f })
+        }
+        Row(Modifier.align(Alignment.TopCenter).padding(top = 348.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            dials.forEachIndexed { i, dial ->
+                val on by animateFloatAsState(if (i == at) 1f else 0f, tween(120), label = "DayDial")
+                val value = when (dial) {
+                    DayDial.Name -> item.opts["name"] ?: c.name
+                    DayDial.Day -> "$d"
+                    DayDial.Month -> MONTHS[m - 1]
+                    DayDial.Year -> "$y"
+                    DayDial.Yearly -> if (c.yearly) "Yes" else "No"
+                    DayDial.Done -> ""
+                    DayDial.Picture -> photos.indexOfFirst { it.id == item.opts["photo"] }.let { if (it < 0) "None" else "${it + 1} of ${photos.size}" }
+                }
+                val ink = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1530), on)
+                // (as tall as the dials beside it: the one that puts it on the board)
+                if (dial == DayDial.Done) Box(
+                    Modifier.padding(start = 10.dp).height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.16f + 0.78f * on)).padding(horizontal = 26.dp),
+                    contentAlignment = Alignment.Center
+                ) { BoardWords(if (fresh) "Add" else "Save", 18f, color = ink, bold = true) }
+                else Column(
+                    Modifier.height(DialHeight).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f + 0.87f * on)).padding(horizontal = 18.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    BoardWords(dial.title, 13f, color = ink, alpha = 0.7f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BoardWords(value, 20f, Modifier.widthIn(max = 220.dp), color = ink, bold = true)
+                        if (dial != DayDial.Name) { Spacer(Modifier.width(10.dp)); DialMark(ink.copy(alpha = 0.3f + 0.55f * on)) }
+                    }
+                }
+            }
+        }
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+            val put = if (fresh) "Add" else "Save"
+            when (dials[at]) {
+                DayDial.Name -> SheetHint("OK", "Write")
+                DayDial.Done -> SheetHint("OK", put)
+                else -> { SheetHint("\u25B2 \u25BC", "Turn"); SheetHint("OK", if (dials[at] == DayDial.Yearly) "Turn" else put) }
+            }
+            SheetHint("Back", "Cancel")
+        }
+    }
+    if (naming) OsNameSheet(
+        title = "What are you waiting for?", initial = item.opts["name"].orEmpty(), face = null, maxLength = 22, extra = "0123456789", mark = Glyph.Calendar, night = true, words = true,
+        onDone = { name ->
+            item = item.copy(opts = item.opts + ("name" to name) + ("day" to "$told") + ("since" to (item.opts["since"] ?: "$today")) + ("yearly" to (item.opts["yearly"] ?: "0")))
+            naming = false
+            at = 1
+        },
+        onClose = { naming = false }
+    )
+}
+
+private val DialHeight = 58.dp
+
+private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
