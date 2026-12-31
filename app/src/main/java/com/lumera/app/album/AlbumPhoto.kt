@@ -27,19 +27,25 @@ internal class Photo(
     /** For each corner (top left, top right, bottom left, bottom right) how busy it is, then how bright: where a clock can stand. */
     val corners: FloatArray = FloatArray(8) { 0.5f },
     /** [taken] is the camera's own, not when some program last saved it: only then do two so close make a burst. */
-    val shot: Boolean = true
+    val shot: Boolean = true,
+    /** Where in it there is something to see: an [EYES] x [EYES] grid that sums to 1, or null where that was never looked for. */
+    val busy: FloatArray? = null,
+    /** The faces found in it, three figures each: where the eyes are, as parts of it, and how far apart, as a part of its width. */
+    val faces: FloatArray? = null
 ) {
     val aspect: Float get() = w.toFloat() / h
     val upright: Boolean get() = h > w
 
     /** The same picture in the file it is kept in, or drawn smaller ([k]) from another file of it. */
-    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot)
+    fun kept(file: File, k: Float = 1f) = Photo(id, file, (w * k).toInt().coerceAtLeast(1), (h * k).toInt().coerceAtLeast(1), taken, added, fx, fy, tone, sharp, corners, shot, busy, faces)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("file", file.name); put("w", w); put("h", h)
         put("taken", taken); put("added", added)
         put("fx", fx.toDouble()); put("fy", fy.toDouble())
         if (!shot) put("shot", false)
+        busy?.let { b -> put("busy", JSONArray().also { a -> b.forEach { a.put((it * 10_000).toInt()) } }) }
+        faces?.let { b -> put("faces", JSONArray().also { a -> b.forEach { a.put((it * 10_000).toInt()) } }) }
         put("tone", tone); put("sharp", sharp.toDouble())
         put("corners", JSONArray().also { a -> corners.forEach { a.put((it * 1000).toInt()) } })
     }
@@ -48,6 +54,8 @@ internal class Photo(
     override fun hashCode(): Int = id.hashCode()
 
     companion object {
+        const val EYES = 10
+
         fun of(o: JSONObject, dir: File): Photo? {
             val w = o.optInt("w")
             val h = o.optInt("h")
@@ -58,7 +66,9 @@ internal class Photo(
                 o.optDouble("fx", 0.5).toFloat(), o.optDouble("fy", 0.42).toFloat(),
                 o.optInt("tone", 0xFF2A3550.toInt()), o.optDouble("sharp", 0.0).toFloat(),
                 FloatArray(8) { i -> (c?.optInt(i, 500) ?: 500) / 1000f },
-                o.optBoolean("shot", true)
+                o.optBoolean("shot", true),
+                o.optJSONArray("busy")?.takeIf { it.length() == EYES * EYES }?.let { b -> FloatArray(EYES * EYES) { b.optInt(it) / 10_000f } },
+                o.optJSONArray("faces")?.takeIf { it.length() >= 3 }?.let { b -> FloatArray(b.length() / 3 * 3) { b.optInt(it) / 10_000f } }
             )
         }
     }
@@ -104,6 +114,9 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
         cards.add(cards.size - back, photo)
         return photo
     }
+
+    /** All of them, as they lie now. */
+    fun all(): List<Photo> = cards.toList()
 
     fun has(photo: Photo): Boolean = photo in cards
 
@@ -159,6 +172,43 @@ internal class AlbumDeck(photos: List<Photo>, order: AlbumOrder, now: Long, priv
                 add(java.util.Calendar.DAY_OF_YEAR, off)
                 intArrayOf(get(java.util.Calendar.MONTH), get(java.util.Calendar.DAY_OF_MONTH), get(java.util.Calendar.YEAR))
             }
+        }
+
+        /** A year as it was about this day: [week] when that is these very days, else the nearest to them that it has. */
+        class Then(val year: Int, val ago: Int, val week: Boolean, val photos: List<Photo>)
+
+        /**
+         * Every year [photos] has, the oldest first, each by what it has nearest this day of the year.
+         * With two years or more that have these very days, only those.
+         */
+        fun thisDay(photos: List<Photo>, now: Long): List<Then> {
+            val cal = java.util.Calendar.getInstance()
+            fun on(t: Long): Pair<Int, Int> { cal.timeInMillis = t; return cal.get(java.util.Calendar.YEAR) to cal.get(java.util.Calendar.DAY_OF_YEAR) }
+            val (year, day) = on(now)
+            class Dated(val p: Photo, val year: Int, val off: Int)
+            val dated = photos.filter { it.taken in 1..now }.map { p ->
+                val (y, d) = on(p.taken)
+                // (the turn of the year in the middle of these days: 2 January belongs to the evening before it)
+                val off = d - day
+                if (off > 350) Dated(p, y + 1, off - 365) else if (off < -350) Dated(p, y - 1, off + 365) else Dated(p, y, off)
+            }
+            val all = dated.groupBy { it.year }.toSortedMap().map { (y, of) ->
+                val near = of.minByOrNull { kotlin.math.abs(it.off) }!!
+                val these = of.filter { kotlin.math.abs(it.off - near.off) <= 3 }.map { it.p }.sortedBy { it.taken }
+                // (told by the year on the calendar: 2 January may be of "three years ago this week" and yet of the year after)
+                Then(on(these.first().taken).first, year - y, kotlin.math.abs(near.off) <= 3, these)
+            }
+            val week = all.filter { it.week && it.ago > 0 }
+            return if (week.size >= 2) week else all
+        }
+
+        /** This month in the years before, the oldest first. */
+        fun thisMonth(photos: List<Photo>, now: Long): List<Then> {
+            val cal = java.util.Calendar.getInstance()
+            fun on(t: Long): Pair<Int, Int> { cal.timeInMillis = t; return cal.get(java.util.Calendar.YEAR) to cal.get(java.util.Calendar.MONTH) }
+            val (year, month) = on(now)
+            return photos.filter { it.taken in 1..now }.groupBy { on(it.taken) }.filterKeys { it.second == month && it.first < year }
+                .map { (at, those) -> Then(at.first, year - at.first, false, those.sortedBy { it.taken }) }.sortedBy { it.year }
         }
 
         private fun yearsAgo(taken: Long, days: List<IntArray>): Int? {

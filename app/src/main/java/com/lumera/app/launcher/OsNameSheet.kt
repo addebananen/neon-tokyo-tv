@@ -71,8 +71,8 @@ internal fun OsNameSheet(
     initial: String,
     face: HomeProfile?,
     maxLength: Int = 20,
-    /** Keys after the letters (the box's name takes digits too; the apostrophe has its place by Space). */
-    extra: String = "",
+    /** Keys after the letters: the digits on every sheet, so there is one keyboard (round 64 counted three); a note has its stops too. */
+    extra: String = "0123456789",
     /** The sign on the left where there is no face (Find a setting: a magnifier). */
     mark: Glyph = Glyph.Tag,
     /** Over Home itself rather than over Settings (the theme picker): the night over Home is drawn here. */

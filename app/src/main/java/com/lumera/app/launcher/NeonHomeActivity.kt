@@ -242,7 +242,8 @@ class NeonHomeActivity : ComponentActivity() {
         // (to the profile it wakes on, by name, where it has one: Settings › Profiles)
         val greeting = com.lumera.app.os.OsGreeting.say(com.lumera.app.os.OsProfilesWake.nameFor(this)).uppercase()
         // The tide's quieter second line: the weather outside, when the Today card knows it from the last few hours
-        val outside = if (!tide) null else wakeWeatherLine(this)
+        // (a day waited for on Home's board goes first, the last week of it)
+        val outside = if (!tide) null else OwnDays.next(this, 7)?.let { OwnDays.says(it).uppercase() } ?: wakeWeatherLine(this)
         view.setContent {
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 androidx.compose.runtime.withFrameNanos { }

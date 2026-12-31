@@ -136,7 +136,7 @@ private val LINE_FOOT = 44.dp
 
 /** The neon tube's face, read once from the OS's own fonts (Outfit where the OS has none). */
 @Composable
-private fun tiltNeon(): FontFamily {
+internal fun tiltNeon(): FontFamily {
     val context = LocalContext.current
     return remember {
         runCatching {

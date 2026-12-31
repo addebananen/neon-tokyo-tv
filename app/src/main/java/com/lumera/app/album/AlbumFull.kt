@@ -220,7 +220,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 val piece = p.pieces[0]
                 val a = if (alpha >= 1f) -1 else c.saveLayerAlpha(null, (alpha * 255).toInt())
                 ground(c, p)
-                aside(piece, r)
+                r.set(piece.r)
                 stage.shadow(c, r, 190f * s, 0f, 0f, 0.42f)
                 stage.picture(c, piece.pic, r)
                 if (a >= 0) c.restoreToCount(a)
@@ -229,7 +229,7 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
                 val piece = p.pieces[0]
                 val a = if (alpha >= 1f) -1 else c.saveLayerAlpha(null, (alpha * 255).toInt())
                 ground(c, p)
-                aside(piece, r)
+                r.set(piece.r)
                 val t = now - p.since
                 // The picture hangs still; it is its light that breathes
                 val breath = if (stage.look.still) 0f else sin(t * 2 * PI / 11).toFloat()
@@ -255,18 +255,10 @@ internal class FullScene(stage: AlbumStage) : AlbumScene(stage) {
         stage.grain(c, all)
     }
 
-    /** Where one that doesn't fill the screen stands: beside the words while the album's page lies over it; always on whole pixels, so it is as sharp as it is. */
-    private fun aside(piece: Piece, out: RectF) {
-        out.set(piece.r)
-        val aside = (w * 0.66f - out.width() / 2).coerceIn(120f * s, max(120f * s, w - out.width() - 120f * s))
-        out.offsetTo(Math.round(AlbumStage.lerp(aside, out.left, stage.voiced)).toFloat(), out.top)
-    }
-
-    private val q = RectF()
     override fun stands(p: Photo, now: Double, out: AlbumStage.Stand): Boolean {
         val on = page ?: return false
         val piece = on.pieces.firstOrNull { it.pic.photo == p } ?: return false
-        if (on.kind != Kind.Fill) { aside(piece, q); if (on.kind == Kind.Row) q.set(piece.r); return out.set(piece.pic, q) }
+        if (on.kind != Kind.Fill) return out.set(piece.pic, piece.r)
         val u = ((now - on.since) / on.life).toFloat().coerceIn(0f, 1f)
         if (!out.set(piece.pic, piece.r, AlbumStage.lerp(on.from, on.to, u))) return false
         if (max(on.zoomFrom, on.zoomTo) > 1f) {

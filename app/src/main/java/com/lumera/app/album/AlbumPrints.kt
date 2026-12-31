@@ -69,12 +69,38 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         // (its longest side about a third of the table, and never more than its own pixels)
         val side = (if (p.upright) 1080f else 1240f) * (0.94f + 0.12f * r.nextFloat()) * s
         val fit = min(side / max(p.w, p.h), 1f / ZOOM)
-        val cx = (px + (r.nextFloat() - 0.5f) * 0.05f) * w
-        val cy = (py + (r.nextFloat() - 0.5f) * 0.05f) * h
         val lean = (r.nextFloat() - 0.5f) * 13f
         val wide = p.w * fit
         val tall = p.h * fit
+        // (a hand looks where it lays it: of eight places beside each other the one that hides least of what is in the others)
+        var cx = 0f
+        var cy = 0f
+        var least = Float.MAX_VALUE
+        for (i in 0 until 8) {
+            val x = (px + (r.nextFloat() - 0.5f) * 0.11f) * w
+            val y = (py + (r.nextFloat() - 0.5f) * (if (p.upright) 0.05f else 0.13f)) * h
+            val hides = hides(x, y, wide, tall, place) + i * 0.004f
+            if (hides < least) { least = hides; cx = x; cy = y }
+        }
         return print(Lie(p, place, cx, cy, lean, wide, tall, if (stage.look.dates && p.taken > 0) stampOf(p.taken) else null))
+    }
+
+    /** How much of what there is to see in the ones that lie there one laid at [x], [y] would cover. */
+    private fun hides(x: Float, y: Float, wide: Float, tall: Float, place: Int): Float {
+        val n = Photo.EYES
+        var sum = 0f
+        for (p in prints) {
+            val l = p.lie
+            if (l.place == place || p.lifting >= 0 || p.leaving >= 0) continue
+            if (kotlin.math.abs(l.cx - x) > (l.wide + wide) / 2 || kotlin.math.abs(l.cy - y) > (l.tall + tall) / 2) continue
+            val busy = l.photo.busy ?: continue
+            for (i in busy.indices) {
+                val bx = l.cx + ((i % n + 0.5f) / n - 0.5f) * l.wide
+                val by = l.cy + ((i / n + 0.5f) / n - 0.5f) * l.tall
+                if (kotlin.math.abs(bx - x) < wide / 2 && kotlin.math.abs(by - y) < tall / 2) sum += busy[i]
+            }
+        }
+        return sum
     }
 
     private fun print(l: Lie) = Print(want(l.photo, l.wide * ZOOM, l.tall * ZOOM), l)
@@ -197,7 +223,7 @@ internal class PrintsScene(stage: AlbumStage) : AlbumScene(stage) {
         c.drawRect(r, paper)
         r.inset(edge, edge)
         if (stage.flying == p.lie.photo) { paper.color = 0xFF1A1C22.toInt(); c.drawRect(r, paper) }
-        stage.picture(c, p.pic, r, a)
+        stage.picture(c, p.pic, r, a, askew = true)
         p.lie.stamp?.let { stamp(c, it, r, a) }
         c.restore()
     }

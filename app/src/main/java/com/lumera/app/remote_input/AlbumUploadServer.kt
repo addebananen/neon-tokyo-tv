@@ -19,7 +19,14 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
     /** Called from the server's own threads. */
     interface Listener {
         fun onPhone()
-        fun onPicture(photo: Photo, twice: Boolean)
+        /** [key]: the one its small copy came under ([onSmall]), or null. */
+        fun onPicture(photo: Photo, twice: Boolean, key: String?)
+        /** What the phone is about to send, as a small copy of its own making: on the table long before the picture itself is here. */
+        fun onSmall(key: String, small: android.graphics.Bitmap)
+        /** The one under [key] isn't coming. */
+        fun onNot(key: String)
+        /** The phone has sent all it had. */
+        fun onDone()
         /** How many the phone still has to send. */
         fun onLeft(left: Int)
     }
@@ -37,12 +44,13 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
         if (uri != base && !uri.startsWith("$base/")) return refuse(Response.Status.NOT_FOUND, "Not found")
         return when (uri.removePrefix(base)) {
             "", "/" -> { listener.onPhone(); newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", page).apply { addHeader("Cache-Control", "no-store") } }
-            "/status" -> { if (session.queryParameterString?.contains("done") == true) listener.onLeft(0); json("{\"count\":${AlbumStore.photos.value.size},\"most\":${AlbumStore.MOST}}") }
+            "/status" -> { if (session.queryParameterString?.contains("done") == true) { listener.onLeft(0); listener.onDone() }; json("{\"count\":${AlbumStore.photos.value.size},\"most\":${AlbumStore.MOST}}") }
             "/photo" -> if (session.method == Method.POST) try { now.incrementAndGet(); take(session) } catch (e: Exception) {
                 // (the phone always hears how it went, and tries that picture again)
                 android.util.Log.w("AlbumUpload", "a picture couldn't be taken in", e)
                 refuse(Response.Status.INTERNAL_ERROR, "The box couldn't take it in. Try again.")
             } finally { now.decrementAndGet() } else refuse(Response.Status.NOT_FOUND, "Not found")
+            "/small" -> if (session.method == Method.POST) small(session) else refuse(Response.Status.NOT_FOUND, "Not found")
             "/awake.mp4" -> stream(context.assets.open("dream_video_awake.mp4"), "video/mp4")
             "/outfit-medium.ttf" -> stream(context.resources.openRawResource(R.font.outfit_medium), "font/ttf")
             "/outfit-semibold.ttf" -> stream(context.resources.openRawResource(R.font.outfit_semibold), "font/ttf")
@@ -50,14 +58,29 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
         }
     }
 
+    private fun key(session: IHTTPSession): String? = session.headers["x-key"]?.takeIf { it.length in 1..40 }
+
+    private fun small(session: IHTTPSession): Response {
+        val key = key(session)
+        val size = session.headers["content-length"]?.toIntOrNull() ?: 0
+        if (key == null || size !in 1..MOST_SMALL) return refuse(Response.Status.BAD_REQUEST, "Not a small picture")
+        val bytes = ByteArray(size)
+        try { java.io.DataInputStream(session.inputStream).readFully(bytes) } catch (_: IOException) { return refuse(Response.Status.BAD_REQUEST, "It stopped halfway.") }
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, size, bounds)
+        if (bounds.outWidth in 1..800 && bounds.outHeight in 1..800) android.graphics.BitmapFactory.decodeByteArray(bytes, 0, size)?.let { listener.onSmall(key, it) }
+        return json("{\"ok\":true}")
+    }
+
     private fun take(session: IHTTPSession): Response {
+        val key = key(session)
         session.headers["x-left"]?.toIntOrNull()?.let { listener.onLeft(it.coerceIn(0, 9_999)) }
         return when (val r = PhotoIntake.take(context, session)) {
             is PhotoIntake.Got.In -> {
-                listener.onPicture(r.photo, r.twice)
+                listener.onPicture(r.photo, r.twice, key)
                 json(if (r.twice) "{\"ok\":true,\"twice\":true}" else "{\"ok\":true,\"w\":${r.photo.w},\"h\":${r.photo.h}}")
             }
-            is PhotoIntake.Got.No -> refuse(if (r.again) Response.Status.INTERNAL_ERROR else Response.Status.BAD_REQUEST, r.why)
+            is PhotoIntake.Got.No -> { if (!r.again && key != null) listener.onNot(key); refuse(if (r.again) Response.Status.INTERNAL_ERROR else Response.Status.BAD_REQUEST, r.why) }
         }
     }
 
@@ -71,6 +94,8 @@ internal class AlbumUploadServer(port: Int, private val context: Context, privat
     private fun refuse(status: Response.Status, why: String) = newFixedLengthResponse(status, MIME_PLAINTEXT, why).apply { addHeader("Connection", "close") }
 
     companion object {
+        private const val MOST_SMALL = 200 * 1024
+
         /** Up on the first free port, and where the phone finds it; null without a network. */
         suspend fun open(context: Context, listener: Listener): Pair<AlbumUploadServer, ServerInfo>? = withContext(Dispatchers.IO) {
             val ip = NetworkUtils.getLocalIpAddress() ?: return@withContext null
