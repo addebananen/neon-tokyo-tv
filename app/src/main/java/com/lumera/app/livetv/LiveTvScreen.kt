@@ -45,6 +45,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Approval
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.FiberSmartRecord
@@ -2495,6 +2496,7 @@ private fun OsChoiceRow(line: String, modifier: Modifier, onClick: () -> Unit) {
         label == "Remove rating" -> Icons.Rounded.Close
         // (a ticket's menu: whom it was seen with)
         label.startsWith("Watched with ") -> Icons.Outlined.PersonAdd
+        label == "Stamp it with a word" || label == "Another word for it" -> Icons.Rounded.Approval
         label.startsWith("Not with ") -> Icons.Outlined.PersonRemove
         label.startsWith("Clear from ") -> Icons.Rounded.Close
         // (a recording's lines, OS on the box)

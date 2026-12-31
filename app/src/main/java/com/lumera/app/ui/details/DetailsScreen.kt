@@ -371,7 +371,15 @@ private fun DetailsScreenBody(
         }
     }
     // (nothing came: said so, with a way on; the light swept for ever, the speed critic, round 19)
-    val osFailed = com.lumera.app.os.NeonOs.active && state.loadFailed && movie == null
+    // (Try again pressed: the page that failed stays and says it is looking, till the title is there or
+    // not. The whole page went away at the press and came back a moment later)
+    var osLooking by remember(type, id) { mutableStateOf(false) }
+    val osFailed = com.lumera.app.os.NeonOs.active && (state.loadFailed || osLooking) && movie == null
+    LaunchedEffect(osLooking, state.loadFailed) {
+        if (osLooking && state.loadFailed) { delay(500); osLooking = false }
+    }
+    var osKept by remember(type, id) { mutableStateOf<com.lumera.app.data.model.stremio.MetaItem?>(null) }
+    LaunchedEffect(state.kept) { state.kept?.let { osKept = it } }
 
     // Track whether focus is inside the hero area (any button).
     // While hero has focus, suppress vertical pivot scrolling (viewport stays fixed,
@@ -582,7 +590,13 @@ private fun DetailsScreenBody(
         } else if (!contentReady && !osFailed) {
             com.lumera.app.ui.components.DetailsLoadingSweep()
         }
-        if (osFailed) OsPageFailed(title = osCard?.name, onRetry = { viewModel.loadDetails(type, id, addonBaseUrl) })
+        if (osFailed) OsPageFailed(
+            title = osCard?.name ?: osKept?.name, logo = osCard?.logo,
+            // (opened from a card its picture stands behind already)
+            picture = if (hint == null) osKept?.poster else null, onPicture = hint != null || osKept?.poster != null,
+            looking = osLooking,
+            onRetry = { osLooking = true; viewModel.loadDetails(type, id, addonBaseUrl) }
+        )
         if (showMovieContent && !tmdbPending) {
             val currentMovie = requireNotNull(movie)
             val detailsContext = LocalContext.current
@@ -3316,7 +3330,8 @@ private fun OsLeftAt(at: DetailsViewModel.LeftAt, series: Boolean, ink: Color) {
     val come = remember(at) { Animatable(if (com.lumera.app.os.OsAccess.reduceMotion) 1f else 0f) }
     LaunchedEffect(at) { come.animateTo(1f, tween(620)) }
     Box(
-        Modifier.size(width = 96.dp, height = 6.dp).clip(RoundedCornerShape(3.dp)).drawBehind {
+        // (320 px wide: at 96 dp a film's stripes were too fine to tell apart, whole-OS round 65)
+        Modifier.size(width = 160.dp, height = 7.dp).clip(RoundedCornerShape(3.5.dp)).drawBehind {
             drawRect(Color.White.copy(alpha = 0.24f))
             val to = size.width * at.share * come.value
             val stripes = band

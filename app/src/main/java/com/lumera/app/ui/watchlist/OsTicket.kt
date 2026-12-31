@@ -139,12 +139,18 @@ internal fun OsTicket(
     with: String? = null,
     /** The film's own colours along its foot ([com.lumera.app.ui.player.os.OsFilmColours]), what wasn't seen blank. */
     colours: IntArray? = null,
+    /** The one word said about it, stamped on the paper ([OsStamps]). */
+    word: String? = null,
+    /** The stamp drawn by someone else (the picker, where it comes down). */
+    stamp: (@Composable () -> Unit)? = null,
+    /** White as in focus, whoever has it: the ticket the picker holds up. */
+    held: Boolean = false,
     /** OK held on it: what to do about it. */
     onHold: (() -> Unit)? = null
 ) {
     val band = remember(colours) { colours?.let { com.lumera.app.ui.player.os.OsFilmColours.picture(it) } }
     var focused by remember { mutableStateOf(false) }
-    val litNow = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 150), label = "ticketLit")
+    val litNow = animateFloatAsState(if (focused || held) 1f else 0f, tween(if (focused) 180 else 150), label = "ticketLit")
     val anchor = remember { PosterFlight.Anchor() }
     val light = com.lumera.app.ui.motion.OsLookLight.ring
     val torn = w.left == null
@@ -236,6 +242,7 @@ internal fun OsTicket(
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
             )
         }
+        Box(Modifier.width(OsTickets.PAPER).fillMaxHeight()) {
         Column(
             Modifier.width(OsTickets.PAPER).fillMaxHeight().padding(start = 16.dp, end = 14.dp, top = if (with != null) 12.dp else 15.dp, bottom = if (band != null) 18.dp else 14.dp)
         ) {
@@ -258,6 +265,11 @@ internal fun OsTicket(
                 Line(it, litNow, rest = Color.White.copy(alpha = 0.7f), on = Ink.copy(alpha = 0.78f), size = 13f, line = 17f, weight = FontWeight.Medium)
             }
             Line(whenLine, litNow, rest = Color.White.copy(alpha = 0.7f), on = Ink.copy(alpha = 0.78f), size = 13f, line = 17f)
+        }
+        // (over the paper's lower right, clear of the title above it and the day below)
+        if (stamp != null || word != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (band != null) 40.dp else 36.dp)) {
+            if (stamp != null) stamp() else if (word != null) OsStamp(word, lit = { litNow.value })
+        }
         }
         w.left?.let { (big, small) ->
             Column(

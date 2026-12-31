@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lumera.app.data.Online
 import com.lumera.app.ui.theme.Glass
+import com.lumera.app.ui.components.OsHeroLogoFit
 import com.lumera.app.ui.theme.themed
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -66,6 +68,14 @@ internal fun OsPageFailed(
     why: String = "None of your add-ons answered. It may work in a moment.",
     /** The title whose page it is, named while it waits. */
     title: String? = null,
+    /** Its logo, where the card it was opened from had one. */
+    logo: String? = null,
+    /** A picture of it this box keeps, to stand behind; null with one there already or none known. */
+    picture: String? = null,
+    /** Its own picture stands behind: the look's light keeps out of it. */
+    onPicture: Boolean = false,
+    /** Being looked for again: the key says so from the press on. */
+    looking: Boolean = false,
     onRetry: () -> Unit
 ) {
     val context = LocalContext.current
@@ -97,8 +107,19 @@ internal fun OsPageFailed(
         value = LiveRecordings.list.filter { it.state == LiveRecordings.DONE }.sortedBy { it.seen }.take(4)
     }
     val light = com.lumera.app.ui.motion.OsLookLight.primary
+    if (picture != null) {
+        val wash = remember(picture) { com.lumera.app.ui.components.backdropRequest(context, null, picture) }
+        coil.compose.AsyncImage(
+            model = wash?.request, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().osArrive().graphicsLayer { alpha = 0.5f }
+        )
+    }
     Box(
         Modifier.fillMaxSize().drawBehind {
+            if (onPicture) {
+                drawRect(Brush.horizontalGradient(listOf(Color(0xB3050A16), Color(0x66050A16), Color.Transparent)))
+                return@drawBehind
+            }
             // (the look's light from where the page's picture would have been, and the night rising from the foot)
             drawRect(Brush.radialGradient(
                 listOf(light.copy(alpha = 0.34f), light.copy(alpha = 0.12f), Color.Transparent),
@@ -115,13 +136,18 @@ internal fun OsPageFailed(
             modifier = Modifier.padding(start = 48.dp, bottom = if (kept.isEmpty()) 0.dp else 150.dp).widthIn(max = 520.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // (the title itself first: what didn't open, then why)
+            if (!title.isNullOrBlank() && !logo.isNullOrBlank()) com.lumera.app.ui.components.TitleLogo(
+                logo, title, Modifier.padding(bottom = 10.dp).widthIn(max = 380.dp).heightIn(max = 84.dp), fit = OsHeroLogoFit
+            ) { FailedName(title) }
+            else if (!title.isNullOrBlank()) FailedName(title)
             Text(
                 text = if (offline) "No network right now" else "This page didn't open",
                 style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, fontWeight = FontWeight.SemiBold).themed(),
                 color = Color.White
             )
             Text(
-                text = if (offline) com.lumera.app.os.osTv((title?.takeIf { it.isNotBlank() } ?: "It") + " opens by itself once the box is online.")
+                text = if (offline) com.lumera.app.os.osTv((if (title.isNullOrBlank()) "It" else if (logo.isNullOrBlank()) "It" else title) + " opens by itself once the box is online.")
                 else why,
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.72f)
@@ -139,11 +165,11 @@ internal fun OsPageFailed(
                     .background(lerp(Color.White.copy(alpha = 0.16f), Glass.PaneFocused, lit))
                     .focusRequester(button)
                     .onFocusChanged { focused = it.isFocused }
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { retry() }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (!looking) retry() }
                     .padding(horizontal = 30.dp)
             ) {
                 Text(
-                    text = "Try again",
+                    text = if (looking) "Looking\u2026" else "Try again",
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold).themed(),
                     color = lerp(Color.White, Glass.OnFocused, lit)
                 )
@@ -220,3 +246,12 @@ private fun keptFrame(file: String): androidx.compose.ui.graphics.ImageBitmap? =
         else null
     } finally { read.release() }
 }.getOrNull()
+
+/** The title that didn't open, by name where it has no logo here. */
+@Composable
+private fun FailedName(title: String) {
+    Text(
+        title, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.72f),
+        style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold).themed()
+    )
+}

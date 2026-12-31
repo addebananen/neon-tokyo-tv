@@ -1,0 +1,71 @@
+package com.lumera.app.ui.search
+
+import java.time.DayOfWeek
+import java.time.ZonedDateTime
+
+/** One wish the search has ready before a letter is typed: how it is said, and the search it is. */
+internal data class OsTonightWish(val said: String, val query: String)
+
+/**
+ * Neon Tokyo OS: the search opens on the evening it is and on who sits there: "Thursday night", then
+ * a film that is over by bedtime, what this profile watches most, something the day asks for and a
+ * decade to go back to. Each is a wish the search already understands ([osMoodOf]), so OK on one
+ * writes it in the field, where it can be changed.
+ */
+internal object OsTonight {
+    /** "Thursday night", as one says it: the small hours belong to the evening before. */
+    fun head(now: ZonedDateTime): String {
+        val day = (if (now.hour < 5) now.minusDays(1) else now).dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }
+        return day + when (now.hour) {
+            in 5..11 -> " morning"
+            in 12..16 -> " afternoon"
+            in 17..20 -> " evening"
+            else -> " night"
+        }
+    }
+
+    /** [favourites]: the genres the profile watches most, as [com.lumera.app.domain.SmartHome] names them. */
+    fun wishes(now: ZonedDateTime, favourites: List<String>): List<OsTonightWish> = buildList {
+        overBy(now)?.let { add(it) }
+        val taken = HashSet<String>()
+        favourites.firstNotNullOfOrNull { g -> SAID[g]?.let { g to it } }?.let { (g, w) ->
+            taken += g
+            add(OsTonightWish("Your kind of ${w.first}", w.second))
+        }
+        val (genre, wish) = when {
+            now.hour >= 22 || now.hour < 5 -> "Horror" to OsTonightWish("Something scary", "scary films")
+            now.dayOfWeek == DayOfWeek.SUNDAY -> "Family" to OsTonightWish("For the whole sofa", "family films")
+            now.dayOfWeek == DayOfWeek.FRIDAY || now.dayOfWeek == DayOfWeek.SATURDAY -> "Thriller" to OsTonightWish("Edge of your seat", "tense thrillers")
+            else -> "Comedy" to OsTonightWish("Need a laugh", "funny films")
+        }
+        if (genre !in taken) add(wish) else add(OsTonightWish("Need a laugh", "funny films").takeIf { genre != "Comedy" } ?: OsTonightWish("Edge of your seat", "tense thrillers"))
+        // (a different decade each day, the neon ones most often)
+        val decade = listOf("80s", "90s", "80s", "70s", "90s", "80s", "60s")[(now.dayOfYear % 7)]
+        add(OsTonightWish("Back to the $decade", "$decade films"))
+    }
+
+    /**
+     * A film that is over by bedtime, half past eleven before a working day and one o'clock before a
+     * free one: only while that leaves room for one, and not for nearly any.
+     */
+    private fun overBy(now: ZonedDateTime): OsTonightWish? {
+        if (now.hour !in 18..23) return null
+        val free = now.dayOfWeek == DayOfWeek.FRIDAY || now.dayOfWeek == DayOfWeek.SATURDAY
+        val bed = if (free) now.toLocalDate().plusDays(1).atTime(1, 0) else now.toLocalDate().atTime(23, 30)
+        val left = java.time.Duration.between(now.toLocalDateTime(), bed).toMinutes().toInt()
+        val most = left / 10 * 10
+        if (most !in 80..170) return null
+        return OsTonightWish("Over by ${if (free) "01:00" else "23:30"}", "films under $most minutes")
+    }
+
+    private val SAID = mapOf(
+        "Action" to ("action" to "action films"), "Adventure" to ("adventure" to "adventure films"),
+        "Animation" to ("animation" to "animated films"), "Comedy" to ("comedy" to "funny films"),
+        "Crime" to ("crime" to "crime films"), "Documentary" to ("documentary" to "documentaries"),
+        "Drama" to ("drama" to "drama films"), "Family" to ("family film" to "family films"),
+        "Fantasy" to ("fantasy" to "fantasy films"), "History" to ("history" to "historical films"),
+        "Horror" to ("horror" to "scary films"), "Mystery" to ("mystery" to "mystery films"),
+        "Romance" to ("romance" to "romantic films"), "Sci-Fi" to ("sci-fi" to "sci-fi films"),
+        "Thriller" to ("thriller" to "tense thrillers"), "War" to ("war film" to "war films"), "Western" to ("western" to "westerns")
+    )
+}

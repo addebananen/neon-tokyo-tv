@@ -992,6 +992,34 @@ fun BasePlayerScaffold(
         }
     }
 
+    // Neon Tokyo OS: back in a film from Home, another app or the TV's sleep: it stands paused where it
+    // was left, so its paused page is there from the first frame (its title, where it stands, Play
+    // under the thumb). It was a dimmed frame with nothing on it, critic film rounds 63 to 65
+    if (com.lumera.app.os.NeonOs.osPlayer && !isTrailer) {
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        val plain by androidx.compose.runtime.rememberUpdatedState(!mini && !hasError && !filmEndOpen && !askStillWatching)
+        androidx.compose.runtime.DisposableEffect(owner, playbackController) {
+            var away = false
+            val seen = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                    away = true
+                    if (plain) {
+                        activePanel = PlayerPanel.NONE
+                        scenesOpen = false
+                        showPauseOverlay = false
+                        showControlsTemporarily()
+                    }
+                } else if (event == androidx.lifecycle.Lifecycle.Event.ON_START && away) {
+                    away = false
+                    markInteraction()
+                    android.util.Log.i("NeonMoments", "back in the film: ${if (showControls) "its paused page" else "as it was"}")
+                }
+            }
+            owner.lifecycle.addObserver(seen)
+            onDispose { owner.lifecycle.removeObserver(seen) }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()

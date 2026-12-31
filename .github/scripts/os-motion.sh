@@ -835,6 +835,16 @@ key DPAD_LEFT; sleep 1
 for i in 1 2 3 4; do adb shell input keyevent DEL; sleep 0.4; done
 sleep 7
 shot search-discover
+# (the evening's own wishes over it: one of them searched for; two bare caps, logged)
+if focus_seek "Back to the" DPAD_RIGHT 9; then
+  adb exec-out screencap -p > "$OUT/search-tonight.png"
+  key DPAD_CENTER; sleep 5
+  adb exec-out screencap -p > "$OUT/search-tonight-found.png"
+  adb logcat -d -s OsSearch:I | grep -E "tonight|wish " | tail -n 4 > "$OUT/search-tonight.txt"
+  adb shell input keyevent $(printf 'DEL %.0s' $(seq 1 12)); sleep 1
+else
+  echo "::warning::the search never offered the evening's wishes"
+fi
 # A person: a line of the people whose name fits (face, name, what they're known for) over the
 # titles; OK opens their page. (No shot of the "nothing found" note any more: part b ends at 70)
 for k in z e n d a y a; do adb shell input text "$k"; sleep 0.4; done
@@ -1444,7 +1454,8 @@ adb reverse --remove tcp:8091 > /dev/null 2>&1
 # A title's page with no network: it says so in the look's light, with what is recorded on the box
 # to watch meanwhile (a bare cap; health's walk checks that it opens by itself afterwards)
 adb shell svc wifi disable; adb shell svc data disable; sleep 4
-open_title movie tt0111161 "The Shawshank Redemption"
+# (a film whose page has been open: it stands on its own picture)
+open_title movie tt15239678 "Dune: Part Two"
 wait_for "No network right now" 20 || echo "::warning::a title's page with no network did not say so"
 sleep 1.5
 adb exec-out screencap -p > "$OUT/page-offline.png"
@@ -1834,13 +1845,23 @@ adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist -
 sleep 8
 # (Down from the start row lands on the card under it, the year)
 key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+# (the year by its name: where in the row Down lands follows what stands above it, runs 1023 and 1027)
+focus_seek "Tokyo Nights" DPAD_RIGHT 3 || focus_seek "Tokyo Nights" DPAD_LEFT 3 || echo "::warning::the first ticket never had the focus"
 shot watchlist-tickets
-# (what OK held on one asks: with whom it was seen; the year stands first in the row, a step to its right)
-key DPAD_RIGHT; sleep 1
+# (what OK held on one asks: a word for it, with whom it was seen; the year stands first, a step to its left)
 hold_keys 23 1.4; sleep 1.5
 adb exec-out screencap -p > "$OUT/watchlist-ticket-ask.png"
-key BACK; sleep 1.5
-key DPAD_LEFT; sleep 1
+# (a word for it: the second one hangs over the ticket, then comes down on it)
+key DPAD_CENTER; sleep 2.5
+key DPAD_RIGHT; sleep 1.5
+adb exec-out screencap -p > "$OUT/ticket-word-held.png"
+adb shell input keyevent DPAD_CENTER; sleep 0.25
+adb exec-out screencap -p > "$OUT/ticket-word-down.png"
+sleep 2
+adb exec-out screencap -p > "$OUT/ticket-word-on.png"
+adb logcat -d -s NeonWatched:* NeonFilm:* | grep -E "stamped|a word for it|window lights" | tail -n 4 > "$OUT/ticket-word.txt"
+grep -q "stamped: Funny" "$OUT/ticket-word.txt" || echo "::warning::the ticket was not stamped with its word"
+focus_seek "YOUR 20" DPAD_LEFT 2 || echo "::warning::the year never had the focus"
 # (the row's first card in December and January: the year, its city's lights coming on, a month, a
 # title in it, then Back)
 if [ "$(adb shell date +%m | tr -dc 0-9)" = 12 ] || [ "$(adb shell date +%m | tr -dc 0-9)" = 01 ]; then
@@ -1856,9 +1877,8 @@ if [ "$(adb shell date +%m | tr -dc 0-9)" = 12 ] || [ "$(adb shell date +%m | tr
   key BACK; sleep 3
   shot year-back
   key BACK; sleep 2
-  key DPAD_RIGHT; sleep 1
 fi
-key DPAD_RIGHT DPAD_RIGHT; sleep 1.5
+focus_seek "Tokyo Nights" DPAD_RIGHT 3
 shot watchlist-ticket-stub
 # (its page: Resume says where it was left, in the colours of what was seen; a bare cap)
 key DPAD_CENTER; sleep 9

@@ -24,7 +24,9 @@ import javax.inject.Inject
 class SearchViewModel @Inject constructor(
     private val repository: AddonRepository,
     private val tmdbMetadata: com.lumera.app.data.tmdb.TmdbMetadataService,
-    private val tmdbIds: com.lumera.app.data.tmdb.TmdbService
+    private val tmdbIds: com.lumera.app.data.tmdb.TmdbService,
+    private val smart: com.lumera.app.data.smart.SmartHomeRepository,
+    private val profiles: com.lumera.app.data.profile.ProfileConfigurationManager
 ) : ViewModel() {
 
     /**
@@ -226,6 +228,23 @@ class SearchViewModel @Inject constructor(
     /** Said, or picked from a list: whole already, so it is asked at once and not as if more letters came. */
     fun searchNow(words: String) = onQueryChange(words, waitMs = 0L)
 
+    /** Neon Tokyo OS: the genres the profile watches most, best first, as its own rows on Home have them. */
+    fun favourites(): List<String> {
+        val lead = com.lumera.app.domain.SmartHome.genreRowId("")
+        return profiles.getLastActiveProfileId()?.let { smart.cached(it) }?.genres.orEmpty().map { it.id }.filter { it.startsWith(lead) }.map { it.removePrefix(lead) }
+    }
+
+    // (a wish the focus rests on, read ahead: OK on it then has its titles there)
+    private val wishAhead = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<List<MetaItem>>>()
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun wishAhead(words: String) {
+        val wish = osMoodOf(words) ?: return
+        val key = wish.words.joinToString()
+        if (wishAhead[key]?.let { !it.isCompleted || (!it.isCancelled && runCatching { it.getCompleted() }.getOrNull().orEmpty().isNotEmpty()) } == true) return
+        if (wishAhead.size > 8) wishAhead.clear()
+        wishAhead[key] = viewModelScope.async { runCatching { wishResults(wish) }.getOrDefault(emptyList()) }
+    }
+
     fun onQueryChange(newQuery: String) = onQueryChange(newQuery, waitMs = if (com.lumera.app.os.NeonOs.active) 350L else 500L)
 
     private fun onQueryChange(newQuery: String, waitMs: Long) {
@@ -258,7 +277,7 @@ class SearchViewModel @Inject constructor(
             val wish = if (com.lumera.app.os.NeonOs.active) osMoodOf(query)?.without(wishDropped) else null
             var wished = emptyList<MetaItem>()
             val results = coroutineScope {
-                val fits = async { if (wish == null) emptyList() else runCatching { wishResults(wish) }.getOrDefault(emptyList()) }
+                val fits = async { if (wish == null) emptyList() else (wishAhead[wish.words.joinToString()]?.await()?.takeIf { it.isNotEmpty() } ?: runCatching { wishResults(wish) }.getOrDefault(emptyList())) }
                 // (Neon Tokyo OS: each source's titles as they come. What stands never moves: the
                 // later ones go in after it)
                 val titles = async {
@@ -267,10 +286,11 @@ class SearchViewModel @Inject constructor(
                 }
                 // (a wish's own titles as they are known, unless the sources answer in a moment: they
                 // waited for the slowest of them; speed critic, round 29)
+                val known = wish != null && wishAhead[wish.words.joinToString()]?.isCompleted == true
                 val early = if (wish == null) null else launch {
                     val fit = fits.await()
                     if (fit.isEmpty()) return@launch
-                    delay(500)
+                    if (!known) delay(500)
                     wishShown(query, fit, wish, more = true)
                 }
                 val found = titles.await().also { early?.cancelAndJoin() }.let { if (com.lumera.app.os.NeonOs.active) osMixKinds(it, query) else it }

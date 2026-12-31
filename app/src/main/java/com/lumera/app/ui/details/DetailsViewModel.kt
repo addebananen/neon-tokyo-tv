@@ -147,6 +147,8 @@ class DetailsViewModel @Inject constructor(
         val isLoading: Boolean = true,
         /** Neither an add-on nor TMDB gave the page anything (no network, an add-on that is silent). */
         val loadFailed: Boolean = false,
+        /** Neon Tokyo OS: what this box itself keeps of a title that didn't open (name and poster, from what was watched). */
+        val kept: com.lumera.app.data.model.stremio.MetaItem? = null,
         val isLoadingStreams: Boolean = false,
         val resumePlaybackId: String? = null,
         val isMovieWatched: Boolean = false,
@@ -256,6 +258,12 @@ class DetailsViewModel @Inject constructor(
                     ?: throw Exception("No meta found")
                 if (requestVersion != loadRequestVersion) return@launch
                 loadedContentKey = requestKey
+                // (Neon Tokyo OS: opened again, from wherever, it stands on its own picture and words from the
+                // first frame, also when it can't be read then: with no network it was the look's bare light)
+                if (com.lumera.app.os.NeonOs.active) {
+                    com.lumera.app.ui.components.DetailsHint.put("$type:$id", details.background, details.poster, details.name)
+                    com.lumera.app.ui.components.DetailsHint.card("$type:$id", details)
+                }
                 // Use resolved ID for streams — guarantees IMDb format for stream addons
                 val streamFetchId = if (details.id.startsWith("tt")) details.id else resolvedId
                 val resumePlaybackId = if (details.type == "series") {
@@ -336,7 +344,12 @@ class DetailsViewModel @Inject constructor(
             } catch (e: Exception) {
                 if (requestVersion != loadRequestVersion) return@launch
                 loadedContentKey = null
+                val kept = if (!com.lumera.app.os.NeonOs.active) null else runCatching {
+                    dao.getHistoryItem(id)?.let { com.lumera.app.data.model.stremio.MetaItem(id = id, type = type, name = it.title, poster = it.poster) }
+                }.getOrNull()
+                if (requestVersion != loadRequestVersion) return@launch
                 _state.update { now -> now.copy(
+                    kept = kept,
                     meta = null,
                     isLoading = false,
                     loadFailed = true,

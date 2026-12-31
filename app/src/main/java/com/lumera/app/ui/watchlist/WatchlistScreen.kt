@@ -530,7 +530,7 @@ fun WatchlistScreen(
                     }
                     year?.takeIf { viewModel.yearOpen }?.let { y ->
                         OsYearPage(
-                            y, currentProfile?.name.orEmpty(),
+                            y, currentProfile?.name.orEmpty(), currentProfile?.id,
                             at = remember { viewModel.yearLeft?.let { it.first to it.second } },
                             onOpen = { item, month, title ->
                                 viewModel.yearLeft = Triple(month, title, System.currentTimeMillis())
@@ -693,6 +693,20 @@ private fun OsWatchedRow(
             list.associate { w -> w.item.id to com.lumera.app.ui.player.os.OsFilmColours.of(context, profileId, w.lastId)?.takeIf { com.lumera.app.ui.player.os.OsFilmColours.enough(it) } }
         }
     }
+    // (the one word said about each, stamped on its ticket)
+    val stamped = remember(list, profileId, said) { list.associate { it.item.id to OsStamps.of(context, profileId, it.item.id) } }
+    var wording by remember { mutableStateOf<OsWatched?>(null) }
+    wording?.let { w ->
+        OsStampPicker(
+            title = w.item.name,
+            now = remember(w) { stamped[w.item.id] },
+            ticket = { stamp ->
+                OsTicket(w, admit = admit, whenLine = osTicketWhen(w.at, now), onClick = {}, with = with[w.item.id], colours = colours[w.item.id], stamp = stamp, held = true)
+            },
+            onSay = { word -> OsStamps.set(context, profileId, w.item.id, word); said++ },
+            onClose = { wording = null }
+        )
+    }
     var menu by remember { mutableStateOf<Pair<Int, OsWatched>?>(null) }
     menu?.let { (at, w) ->
         val now0 = with[w.item.id]
@@ -705,6 +719,7 @@ private fun OsWatchedRow(
             title = w.item.name,
             subtitle = "Watched " + osTicketWhen(w.at, now).let { it.replaceFirstChar { c -> if (it.startsWith("Today") || it.startsWith("Yesterday") || it.startsWith("Last") || it.startsWith("Earlier")) c.lowercaseChar() else c } },
             choices = buildList<Pair<String, () -> Unit>> {
+                add((if (stamped[w.item.id] == null) "Stamp it with a word" else "Another word for it") to { wording = w })
                 others.take(5).forEach { name ->
                     if (now0 == name) add("Not with $name" to { say(null) }) else add("Watched with $name" to { say(name) })
                 }
@@ -756,7 +771,7 @@ private fun OsWatchedRow(
         ) {
             if (year != null && yearFirst) item(key = "year") {
                 OsYearCard(
-                    year, onYear,
+                    year, profileId, onYear,
                     Modifier
                         .then(if (entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                         .focusProperties { left = drawerRequester }
@@ -770,6 +785,7 @@ private fun OsWatchedRow(
                     first = i == 0 && !yearFirst,
                     with = with[w.item.id],
                     colours = colours[w.item.id],
+                    word = stamped[w.item.id],
                     onClick = { onOpen(w.item) },
                     onHold = { menu = i to w },
                     modifier = Modifier
@@ -780,7 +796,7 @@ private fun OsWatchedRow(
                             .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster, card = w.item) }
                 )
             }
-            if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, onYear) }
+            if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, profileId, onYear) }
         }
         }
     }
