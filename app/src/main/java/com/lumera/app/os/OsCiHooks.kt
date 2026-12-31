@@ -79,6 +79,8 @@ object OsCiHooks {
         }
         // `os_board <what>`: a board of widgets for the shots (HomeBoard.staged), `default` for a new
         // one's as the evening has it, `morning` as the morning has it, `mail` with a note for whoever is on Home
+        // `os_sea film`: Home as it is just after a film (the sea keeps its colours a moment)
+        if (intent.getStringExtra("os_sea") == "film") com.lumera.app.launcher.glass.DeepBlueTide.afterFilm(com.lumera.app.ui.player.os.OsFilmColours.made(5))
         intent.getStringExtra("os_board")?.let {
             val board = com.lumera.app.launcher.HomeBoard
             val id = profiles.active().id

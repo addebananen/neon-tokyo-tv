@@ -188,6 +188,8 @@ internal fun rememberFilmColours(on: Boolean, profile: Int?, id: String, at: () 
         } finally {
             if (fresh > 0) {
                 OsFilmColours.keep(context, profile, id, colours)
+                // (Home's sea has the film's light for a moment when one comes back to it)
+                if (com.lumera.app.os.NeonOs.active) com.lumera.app.launcher.glass.DeepBlueTide.afterFilm(colours)
                 android.util.Log.i("NeonFilm", "film's colours: ${colours.count { it != 0 }} of ${OsFilmColours.STRIPES} for $id")
             }
         }

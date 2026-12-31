@@ -143,6 +143,77 @@ object DeepBlueTide {
         main.postDelayed(stillsHome, VISIT_MS - BACK_MS / 2)
     }
 
+    // ---- the evening's film, kept a moment by the sea ----
+
+    private const val FILM = "film"
+    private const val FILM_MS = 9_000L
+    /** How long after a film Home still takes its colours, if it is not come to at once (its page, the credits). */
+    private const val FILM_KEPT_MS = 10 * 60_000L
+    @Volatile private var filmLook: Look? = null
+    @Volatile private var keptAt = 0L
+    private val filmStarts = Runnable {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (filmLook == null || now - keptAt > FILM_KEPT_MS || !com.lumera.app.control.CcShown.home) return@Runnable
+        keptAt = 0L
+        visiting = FILM
+        visitFrom = now
+        visitTo = now + FILM_MS
+        Log.i(TAG, "a look in: the film")
+        changes.intValue++
+        main.removeCallbacks(stillsHome)
+        main.postDelayed(stillsHome, FILM_MS - BACK_MS / 2)
+    }
+
+    /**
+     * What was watched just now, by its colours (a stripe for each part of it, 0 where it was not
+     * seen): the next time Home shows, the light round the girl is the film's for a few seconds, and
+     * the deep water stays the sea's own (round h15; an own thing where one does not expect it).
+     */
+    fun afterFilm(colours: IntArray) {
+        val tones = filmTones(colours) ?: return
+        val base = looks?.get("dusk") ?: return
+        filmLook = Look(
+            Array(COLS.size) { i ->
+                val own = FILM_WATER[COLS[i]]?.let { toOk(hex(it)) } ?: base.ok[i]
+                val tone = tones[when (COLS[i]) { "S", "M", "far" -> 0; "X", "rim" -> 1; else -> 2 }]
+                val takes = when (COLS[i]) { "S" -> 0.2; "M" -> 0.3; "far" -> 0.0; "Hh" -> 0.85; else -> 0.93 }
+                val chroma = kotlin.math.hypot(tone[1], tone[2])
+                val k = kotlin.math.hypot(own[1], own[2]) * minOf(0.95, chroma / 0.09) / maxOf(chroma, 1e-6)
+                doubleArrayOf(own[0], own[1] * (1 - takes) + tone[1] * k * takes, own[2] * (1 - takes) + tone[2] * k * takes)
+            },
+            base.nums
+        )
+        keptAt = android.os.SystemClock.uptimeMillis()
+        homeShows()
+    }
+
+    /** Home is there: a film just watched has its moment, once Home itself has come. */
+    fun homeShows() {
+        if (keptAt == 0L) return
+        main.removeCallbacks(filmStarts)
+        main.postDelayed(filmStarts, 450L)
+    }
+
+    private val FILM_WATER = mapOf("S" to "#050B1E", "M" to "#1B3A72", "far" to "#2E6BFF")
+
+    /**
+     * A film's dark, middle and light tone in OKLab: its stripes by lightness in three, each third's
+     * mean with the colourful ones counting most. Null while too little of it was seen to say.
+     */
+    internal fun filmTones(colours: IntArray): List<DoubleArray>? {
+        val seen = colours.filter { it != 0 }
+            .map { c -> toOk(doubleArrayOf(((c shr 16) and 255) / 255.0, ((c shr 8) and 255) / 255.0, (c and 255) / 255.0)) }
+            .sortedBy { it[0] }
+        if (seen.size < 12) return null
+        val tones = (0..2).map { third ->
+            val part = seen.subList(seen.size * third / 3, seen.size * (third + 1) / 3)
+            val weights = part.map { 0.01 + kotlin.math.hypot(it[1], it[2]) }
+            DoubleArray(3) { k -> part.indices.sumOf { part[it][k] * weights[it] } / weights.sum() }
+        }
+        // (the darkest third has hardly a colour of its own: it leans on the middle one)
+        return listOf(DoubleArray(3) { tones[0][it] * 0.4 + tones[1][it] * 0.6 }, tones[1], tones[2])
+    }
+
     /** Back in the home's own light, now. */
     fun home() {
         val now = android.os.SystemClock.uptimeMillis()
@@ -166,7 +237,7 @@ object DeepBlueTide {
     /** The look of the stills: the city's from the press till it is half way home. */
     private fun visited(): String? {
         val now = android.os.SystemClock.uptimeMillis()
-        return visiting.takeIf { it.isNotEmpty() && now < visitTo - BACK_MS / 2 - 8L }
+        return visiting.takeIf { it.isNotEmpty() && it != FILM && now < visitTo - BACK_MS / 2 - 8L }
     }
 
     /** The look in force: the kept day's, else the check's, else the one tried in the picker, else the one chosen. */
@@ -464,7 +535,7 @@ object DeepBlueTide {
     fun now(out: FloatArray, millis: Long = System.currentTimeMillis()): Boolean {
         if (!home(out, millis)) return false
         val k = visitShare(android.os.SystemClock.uptimeMillis())
-        val there = looks?.get(visiting)
+        val there = if (visiting == FILM) filmLook else looks?.get(visiting)
         if (k > 0f && there != null) synchronized(visitOut) {
             mix(there, there, 0.0, visitOut)
             // (a light with none of its own, the film as made, is come to by its share alone)

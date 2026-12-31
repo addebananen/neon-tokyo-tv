@@ -269,4 +269,15 @@ class HomeBoardTest {
         assertTrue(BoardTool.Who in toolsOf(city, listOf(city), false, 0))
         assertEquals(listOf(BoardTool.Add, BoardTool.Sight), toolsOf(null, listOf(city), false, 0))
     }
+
+    @Test
+    fun `the sea takes a film's dark, middle and light, once enough of it was seen`() {
+        val tide = com.lumera.app.launcher.glass.DeepBlueTide
+        fun rgb(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        assertNull(tide.filmTones(IntArray(120) { if (it < 8) rgb(200, 90, 30) else 0 }))
+        val tones = tide.filmTones(IntArray(120) { i -> when (i % 3) { 0 -> rgb(40, 24, 18); 1 -> rgb(200, 110, 46); else -> rgb(242, 196, 106) } })!!
+        assertTrue(tones[0][0] < tones[1][0] && tones[1][0] < tones[2][0])
+        // (a desert is orange: to the red and the yellow in all three)
+        assertTrue(tones.all { it[1] > 0 && it[2] > 0 })
+    }
 }
