@@ -118,6 +118,12 @@ shot album-details
 key BACK
 sleep 14
 shot home-own-photo
+# (who's watching stands in the light of that picture)
+adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" --es panel profiles > /dev/null 2>&1
+sleep 12
+shot home-own-photo-who
+key BACK
+sleep 4
 adb logcat -d -s PictureStill:I Album:I AlbumPage:I > "$OUT/album-log.txt" 2>&1
 
 # One too small for the screen behind Home, at its real size
