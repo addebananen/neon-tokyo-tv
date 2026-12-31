@@ -3824,7 +3824,7 @@ if [ "$(yt_log | grep -c "stand-in account: ready" || true)" -gt "$inn" ]; then
     echo "::warning::Signed in with things saved on this TV before, it was not asked where they are to be"
   fi
   yta --es account_test "''"; sleep 3
-  # (and one signed out by Google: said once, and where to sign in again)
+  # (and one signed out by Google: said once, by the tab itself with its way to sign in again)
   yta --es account_lost "'Mira Vale'"; sleep 2
   key DPAD_LEFT; sleep 0.6; key DPAD_RIGHT; sleep 1.5
   yshot yt-in-lost
