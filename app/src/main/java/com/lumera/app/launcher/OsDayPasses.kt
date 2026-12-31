@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,7 +50,7 @@ private const val DAY_MS = 86_400_000L
  * in its first second runs to its end by itself, so a remote that can't hold a key sees it too.
  */
 @Composable
-internal fun BoxScope.DayPasses(letGo: () -> Int, onDone: () -> Unit) {
+internal fun DayPasses(letGo: () -> Int, onDone: () -> Unit) {
     val context = LocalContext.current
     val start = remember { System.currentTimeMillis() }
     // Hours gone since now, 0 .. 24
@@ -94,7 +93,7 @@ internal fun BoxScope.DayPasses(letGo: () -> Int, onDone: () -> Unit) {
             drawRect(Brush.verticalGradient(0.62f to Color.Transparent, 1f to Color(0xB3040914)))
         }
     )
-    Column(
+    Box(Modifier.fillMaxSize()) { Column(
         Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp).width(420.dp).graphicsLayer { alpha = there.value },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -130,5 +129,5 @@ internal fun BoxScope.DayPasses(letGo: () -> Int, onDone: () -> Unit) {
             drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = 0.65f), Color.Transparent), at, 17.dp.toPx()), 17.dp.toPx(), at)
             drawCircle(if (up) Color(0xFFFFEBC8) else Color(0xFFE8F0FF), (if (up) 6.5f else 5.5f).dp.toPx(), at)
         }
-    }
+    } }
 }
