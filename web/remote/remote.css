@@ -470,6 +470,27 @@ html.os .app-tile .art .letter, html.os .heard { font-family: 'Outfit', system-u
 .row.info:active { background: none; }
 
 /* "Add another phone" (OS Share tab): the TV's code on this phone, for the next one to scan */
+/* A picture for the TV's wall: a paper print on the page, flicked off the phone's top */
+.pic-box { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 2px 20px; border-bottom: 1px solid var(--line); }
+.pic-table { position: relative; width: 100%; height: 236px; display: grid; place-items: center; }
+.print { grid-area: 1 / 1; padding: 9px 9px 34px; background: #f4f1ea; border-radius: 3px; box-shadow: 0 16px 34px rgba(0, 0, 0, .42), 0 2px 6px rgba(0, 0, 0, .3);
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab;
+  transform: translate3d(calc(var(--x, 0px) + var(--i, 0) * 26px), calc(var(--y, 0px) + var(--i, 0) * 4px), 0) rotate(calc(-2.2deg + var(--i, 0) * 6deg)); transition: transform .42s cubic-bezier(.2, .8, .2, 1); animation: laid .42s cubic-bezier(.2, .8, .2, 1) backwards; }
+.print img { display: block; max-width: min(250px, 66vw); max-height: 180px; border-radius: 1px; pointer-events: none; }
+.print.blind { width: 150px; height: 190px; }
+.print.held { transition: none; cursor: grabbing; }
+.print.up { visibility: hidden; }
+.pic-air { position: fixed; z-index: 60; display: grid; place-items: center; pointer-events: none; }
+.pic-air .print { animation: none; }
+.print.leaving { cursor: default; transition: transform .5s cubic-bezier(.45, 0, .7, .5); }
+@keyframes laid { from { opacity: 0; transform: translateY(40px) rotate(5deg) scale(1.06); } }
+.pic-box[data-step="hangs"] .pic-table { height: 0; transition: height .4s .3s cubic-bezier(.3, 0, .2, 1); }
+.pic-box .say { margin: 0; text-align: center; min-height: 20px; }
+.pic-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-height: 44px; }
+.pic-acts .pill { padding: 11px 20px; min-height: 44px; border-radius: 999px; background: var(--text); color: #0b0820; font-weight: 600; font-size: 15px; }
+.pic-acts .pill.quiet { background: var(--glass-hi); color: var(--text); }
+.pic-box[data-step="going"] .say::after { content: ""; display: block; width: 150px; height: 3px; margin: 10px auto 0; border-radius: 3px; background: linear-gradient(90deg, var(--text) calc(var(--sent, 0) * 100%), rgba(255, 255, 255, .16) 0); }
+@media (prefers-reduced-motion: reduce) { .print, .print.leaving { transition-duration: .01s; animation: none; } }
 .invite-box { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 2px 14px; }
 .invite-box .qr { width: 188px; height: 188px; padding: 10px; border-radius: 18px; background: #fff;
   box-shadow: 0 0 0 1px rgba(var(--lit), .28), 0 0 26px rgba(var(--lit), .16), 0 12px 28px rgba(0, 0, 0, .45); }

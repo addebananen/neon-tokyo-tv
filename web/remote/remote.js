@@ -96,6 +96,8 @@
     eyeoff: '<path d="M4 4l16 16M9.9 5.7A10 10 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.9M6.3 7.6A17 17 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9.7 9.7 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
     // (two film cards being swiped, a heart on the front one, the back one tucked behind it: at
     // 18 px the old popcorn tub read as a bin, round 53)
+    // (a print with its white foot, one more behind it: a picture for the TV's wall)
+    print: '<rect x="4" y="4.5" width="12.5" height="15" rx="1.8"/><path d="M4.2 15.2h12.1"/><path d="M6.3 13l2.6-3.2 2 2.2 1.2-1.3 2.2 2.3"/><path d="M19.2 7.2l1.3.4a1.4 1.4 0 01.9 1.7l-2.7 9.2"/>',
     popcorn: '<path d="M10.2 5H5.6a2 2 0 00-2 2v9.6a2 2 0 002 2h3.2" transform="rotate(-9 8.3 11.8)"/><rect x="10.4" y="5.4" width="10" height="14" rx="2.2" transform="rotate(7 15.4 12.4)"/><path d="M15.4 15.4l-2.5-2.4a1.6 1.6 0 012.5-1.9 1.6 1.6 0 012.5 1.9z" fill="currentColor" stroke="none" transform="rotate(7 15.4 12.4)"/>',
     // (a game pad: the games line of the phone's search)
     gamepad: '<path d="M7.5 8h9a4.5 4.5 0 014.4 5.5l-.8 3.4a2.2 2.2 0 01-3.8.9L14.5 15h-5l-1.8 2.8a2.2 2.2 0 01-3.8-.9l-.8-3.4A4.5 4.5 0 017.5 8z"/><path d="M8 10.5v3M6.5 12h3"/><path d="M15.5 11.2h.01M17.2 12.8h.01"/>',
@@ -950,6 +952,7 @@
           if (r?.result !== 'ok') g?.no();
           if (r?.result === 'ok') toast(r.how || 'Stopped'); else toast('The TV didn’t stop it', true);
         });
+        if (hello.photos) picture();
         // (the room, then sending from other apps; Share my screen goes on top as it is made)
         ['#watch', '.share-steps'].forEach((sel) => { const el = $(sel); if (el) $('#share-rows').append(el); });
         // YouTube's own Cast: the phone's YouTube app lists the box and becomes its remote
@@ -982,6 +985,160 @@
             else { box.hidden = true; $('#invite-open').setAttribute('aria-expanded', 'false'); toast('The TV couldn’t make a code', true); }
           });
         }
+      }
+
+      // ---------- A picture for the wall (Neon Tokyo OS) ----------
+      // One picked here lies on the page as a paper print. Flicked off the phone's top, or by the
+      // button, it goes up as its bytes leave, and comes up from the TV's lower edge to hang behind
+      // Home. Several go into the album together. The files go as they are, never made smaller.
+      function picture() {
+        const box = document.createElement('div');
+        box.className = 'pic';
+        box.innerHTML = `
+          <button class="row" id="pic-row">${svg('print')}<span class="two">A picture for the wall<em class="sub">Behind Home on ${esc(state.name || 'the TV')}, or in its album</em></span>${svg('send')}</button>
+          <input type="file" id="pic-in" accept="image/*" multiple hidden>
+          <div class="pic-box" id="pic-box" hidden>
+            <div class="pic-table" id="pic-table"></div>
+            <p class="say" id="pic-say" aria-live="polite"></p>
+            <div class="pic-acts"><button class="pill" id="pic-go"></button><button class="pill quiet" id="pic-alt"></button></div>
+          </div>`;
+        $('#share-rows').append(box);
+        const table = $('#pic-table'), words = $('#pic-say'), go = $('#pic-go'), alt = $('#pic-alt');
+        const tv = () => state.name || 'the TV';
+        let files = [], urls = [], busy = false, step = '', turn = 0;
+        // In the hand and on its way it lies over the whole page, not inside the tab's own edges
+        let air = null, landing = 0;
+        const lift = () => {
+          clearTimeout(landing);
+          if (air) return air;
+          const card = table.lastElementChild, at = table.getBoundingClientRect(), over = document.createElement('div');
+          over.className = 'pic-air';
+          over.style.cssText = `left:${at.left}px;top:${at.top}px;width:${at.width}px;height:${at.height}px`;
+          air = card.cloneNode(true); air.firstElementChild.decoding = 'sync';
+          over.append(air); document.body.append(over);
+          card.classList.add('up');
+          air.getBoundingClientRect();
+          return air;
+        };
+        const land = (soft) => {
+          const a = air; if (!a) return;
+          const over = a.parentElement, down = () => { over.remove(); if (air === a) { air = null; table.lastElementChild?.classList.remove('up'); } };
+          if (!soft) { down(); return; }
+          a.classList.remove('leaving', 'held'); a.style.setProperty('--y', '0px'); a.style.setProperty('--x', '0px');
+          clearTimeout(landing); landing = setTimeout(down, 440);
+        };
+        const show = (st, text, a, b) => {
+          step = st; words.textContent = text; go.textContent = a || ''; go.hidden = !a; alt.textContent = b || ''; alt.hidden = !b;
+          $('#pic-box').dataset.step = st;
+        };
+        const clear = () => { land(false); urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; files = []; table.textContent = ''; $('#pic-box').hidden = true; step = ''; };
+        const lay = () => {
+          table.textContent = '';
+          // (the last picked on top, two more seen under it)
+          const top = files.slice(0, 3);
+          urls = top.map((f) => URL.createObjectURL(f));
+          top.map((f, i) => [f, i]).reverse().forEach(([f, i]) => {
+            const card = document.createElement('div');
+            card.className = 'print'; card.style.setProperty('--i', i);
+            const img = new Image(); img.alt = i ? '' : 'The picture you picked'; img.draggable = false; img.decoding = 'async'; img.src = urls[i];
+            img.onerror = () => card.classList.add('blind');
+            card.append(img); table.append(card);
+          });
+          return table.lastElementChild;
+        };
+        const ask = () => {
+          if (files.length === 1) show('ask', 'Flick it up to the TV.', 'Put it on the wall', 'Only in the album');
+          else show('ask', `${files.length} pictures, sent just as they are.`, 'Put them in the album', 'Never mind');
+        };
+        $('#pic-row').addEventListener('click', () => { haptic(); if (!busy) $('#pic-in').click(); });
+        $('#pic-in').addEventListener('change', (e) => {
+          const picked = [...(e.target.files || [])]; e.target.value = '';
+          if (!picked.length) return;
+          clear(); files = picked; turn++;
+          const card = lay(); $('#pic-box').hidden = false; ask();
+          if (files.length === 1) flick(card);
+          requestAnimationFrame(() => $('#pic-box').scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+        });
+        // One file, as it is. XHR, since fetch never tells how much has left
+        const post = (f, on) => new Promise((ok) => {
+          const x = new XMLHttpRequest();
+          x.open('POST', '/api/photo');
+          x.setRequestHeader('X-Neon-Key', key);
+          x.setRequestHeader('Content-Type', 'application/octet-stream');
+          x.setRequestHeader('X-Name', encodeURIComponent(f.name || 'photo.jpg').slice(0, 300));
+          let moved = Date.now();
+          const watch = setInterval(() => { if (Date.now() - moved > 30000 && document.visibilityState === 'visible') x.abort(); }, 2000);
+          x.upload.onprogress = (e) => { moved = Date.now(); if (e.lengthComputable) on(e.loaded / e.total); };
+          const end = (r) => { clearInterval(watch); ok(r); };
+          x.onload = () => { if (x.status === 401) { pair(); end({}); return; } let r = {}; try { r = JSON.parse(x.responseText); } catch {} end(r); };
+          x.onerror = x.onabort = () => end({});
+          // (read whole first: an iPhone sending straight from its library can stop after the first bytes)
+          f.arrayBuffer().then((b) => x.send(b), () => end({ why: 'This phone couldn’t read it' }));
+        });
+        const hang = async (from = 0) => {
+          if (busy) return;
+          busy = true; const mine = turn, card = lift();
+          show('going', `On its way to ${tv()}`);
+          card.style.setProperty('--y', `${from}px`);
+          card.classList.add('leaving');
+          const way = innerHeight * 0.4 + 260;
+          // (it follows its bytes: half the way as they leave, off the edge once the TV has them)
+          const r = await post(files[0], (k) => card.style.setProperty('--y', `${from - (way * 0.45) * k}px`));
+          if (r.result === 'ok') { card.style.setProperty('--y', `${-way}px`); haptic(true); }
+          const w = r.result === 'ok' ? await api('wall', { id: r.id }).catch(() => ({})) : {};
+          busy = false;
+          if (mine !== turn) return;
+          if (w.result === 'ok') { haptic(true); show('hangs', `It hangs on ${tv()} now, and lies in its album.`, 'Another one', 'Take it down'); return; }
+          land(true); ask();
+          words.textContent = r.result === 'ok' ? 'It’s in the album, but the TV couldn’t hang it. Try again.' : `${r.why || 'The TV didn’t answer'}. Try again.`;
+        };
+        const keep = async () => {
+          if (busy) return;
+          busy = true; const mine = turn; let sent = 0, why = '';
+          const all = files.slice(), n = all.length;
+          for (const f of all) {
+            show('going', n > 1 ? `${sent + 1} of ${n} on its way` : `On its way to ${tv()}`);
+            $('#pic-box').style.setProperty('--sent', '0');
+            const r = await post(f, (k) => $('#pic-box').style.setProperty('--sent', k.toFixed(3)));
+            if (r.result === 'ok') sent++; else why = r.why || 'The TV didn’t answer';
+          }
+          busy = false;
+          if (mine !== turn) return;
+          haptic(true);
+          const got = n === 1 ? 'It’s in the album.' : sent === n ? `All ${n} are in the album.` : `${sent} of ${n} are in the album. ${why}.`;
+          if (sent) show('kept', got, 'More pictures', 'Done'); else { ask(); words.textContent = `${why}. Try again.`; }
+        };
+        go.addEventListener('click', () => {
+          haptic();
+          if (step === 'ask') { if (files.length === 1) hang(); else keep(); } else $('#pic-in').click();
+        });
+        alt.addEventListener('click', async () => {
+          haptic();
+          if (step === 'ask') { if (files.length === 1) keep(); else clear(); return; }
+          if (step !== 'hangs') { clear(); return; }
+          // (back in the hand at once; the TV's word can still send it up again)
+          const card = air;
+          land(true); ask(); words.textContent = 'Down again. Home is as it was.';
+          const r = await api('wall', { off: true }).catch(() => ({}));
+          if (r.result !== 'ok' && step === 'ask' && card) { const c = lift(); c.classList.add('leaving'); c.style.setProperty('--y', `${-(innerHeight * 0.4 + 260)}px`); show('hangs', `${tv()} didn’t take it down.`, 'Another one', 'Take it down'); }
+        });
+        // The print in the hand: it follows the finger, and goes if it is flicked or carried up
+        const flick = (card) => {
+          let y0 = 0, x0 = 0, y = 0, at = 0, last = 0, v = 0, held = false;
+          card.addEventListener('pointerdown', (e) => { if (busy || step !== 'ask') return; held = true; y0 = e.clientY; x0 = e.clientX; y = 0; v = 0; last = e.clientY; at = e.timeStamp; card.setPointerCapture(e.pointerId); land(false); lift().classList.add('held'); });
+          card.addEventListener('pointermove', (e) => {
+            if (!held) return;
+            y = Math.min(24, e.clientY - y0);
+            const dt = e.timeStamp - at; if (dt > 0) { v = 0.6 * v + 0.4 * ((e.clientY - last) / dt); last = e.clientY; at = e.timeStamp; }
+            air?.style.setProperty('--y', `${y}px`); air?.style.setProperty('--x', `${(e.clientX - x0) * 0.35}px`);
+          });
+          const drop = (e) => {
+            if (!held) return;
+            held = false; air?.classList.remove('held'); air?.style.setProperty('--x', '0px');
+            if (e.type === 'pointerup' && (y < -110 || (y < -24 && v < -0.45))) { haptic(true); hang(y); } else land(true);
+          };
+          card.addEventListener('pointerup', drop); card.addEventListener('pointercancel', drop);
+        };
       }
 
       // (the code is there before it is asked for: fetched as the Share tab opens)

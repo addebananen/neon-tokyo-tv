@@ -1798,6 +1798,31 @@ if [ -n "$rkey" ]; then
   # Neon Home back in front as the box has it (the emulator's Home key goes to its own launcher:
   # run 51073638718's room then never opened from the phone)
   adb shell am start -n "$PKG/com.lumera.app.launcher.NeonHomeActivity" > /dev/null 2>&1; sleep 4
+  # A picture from the phone for the wall: it comes up as a print while Home's picture is made of
+  # it, hangs there, and Home is as it was when the phone takes it down again
+  pd=$(mktemp -d); timeout 120 python3 "$(dirname "$0")/album-photos.py" "$pd" 8 > /dev/null 2>&1
+  pic=$(python3 -c "
+import glob,sys
+from PIL import Image
+a=[f for f in sorted(glob.glob(sys.argv[1]+'/*.jpg')) if Image.open(f).size[0]>=3840 and Image.open(f).size[0]>Image.open(f).size[1]*1.3]
+print(a[0] if a else sys.argv[2])" "$pd" "$(dirname "$0")/photo-fixture.jpg")
+  rp=$(curl -s -m 60 -H "Expect:" -H "X-Neon-Key: $rkey" -H "Content-Type: application/octet-stream" -H "X-Name: $(basename "$pic")" --data-binary @"$pic" "http://127.0.0.1:18765/api/photo")
+  pid_=$(echo "$rp" | sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p')
+  echo "a picture for the wall: $(basename "$pic") $rp" >> "$pc"
+  if [ -z "$pid_" ]; then fail "a picture from the phone was not taken in ($rp)"; else
+    curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d "{\"id\":\"$pid_\"}" "http://127.0.0.1:18765/api/wall" > /tmp/wall.txt 2>&1 & wallp=$!
+    sleep 2; SHOT_NOW=1 shot phone-wall-print
+    SHOT_NOW=1 shot phone-wall-print-2
+    wait "$wallp"; cat /tmp/wall.txt >> "$pc"; echo >> "$pc"
+    grep -q '"result":"ok"' /tmp/wall.txt || fail "the phone's picture was not hung on Home ($(cat /tmp/wall.txt))"
+    sleep 14; shot phone-wall-hung
+    rw=$(curl -s -m 30 -X POST -H "X-Neon-Key: $rkey" -H 'Content-Type: application/json' -d '{"off":true}' "http://127.0.0.1:18765/api/wall")
+    echo "taken down: $rw" >> "$pc"
+    echo "$rw" | grep -q '"result":"ok"' || fail "the phone's picture could not be taken down again ($rw)"
+    adb logcat -d -s PhotoArrival:I | tail -n 4 >> "$pc"
+    sleep 6
+  fi
+  rm -rf "$pd"
 fi
 
 # What should we watch?: the phone remote's button opens the room on the TV and takes the phone

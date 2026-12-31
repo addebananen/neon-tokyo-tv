@@ -117,6 +117,30 @@ internal object CaptureUse {
         return true
     }
 
+    /**
+     * One of the album's pictures behind Home, hung there from a phone: what was there comes back with
+     * [offHome], as after a capture. Not for the main thread.
+     */
+    fun albumToHome(context: Context, photo: com.lumera.app.album.Photo): Boolean {
+        val profiles = HomeProfiles.get(context)
+        val before = profiles.active()
+        val ours = before.background != null && prefs(context).getString("home:${before.id}", null)?.substringAfter('|') == before.background
+        if (!ours && !keepBefore(context, before)) return false
+        if (!AlbumWallpaper.wear(context, photo)) return false
+        main.post {
+            profiles.profiles.value.firstOrNull { it.id == before.id }?.background?.let { prefs(context).edit().putString("home:${before.id}", "$FROM_PHONE|$it").apply() }
+            changed++
+        }
+        return true
+    }
+
+    /** Whether what stands behind Home now was hung there from a phone. */
+    fun hungFromPhone(context: Context): Boolean {
+        val p = HomeProfiles.get(context).active()
+        return p.background != null && prefs(context).getString("home:${p.id}", null) == "$FROM_PHONE|${p.background}"
+    }
+    private const val FROM_PHONE = "phone"
+
     private fun keepBefore(context: Context, p: HomeProfile): Boolean {
         val now = p.background?.let(::File)?.takeIf { it.length() > 0L }
         // (whole and aside first, so neither it nor the one kept before is lost to a full box)

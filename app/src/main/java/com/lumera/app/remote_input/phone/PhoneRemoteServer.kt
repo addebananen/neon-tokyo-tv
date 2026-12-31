@@ -27,6 +27,8 @@ import java.util.concurrent.atomic.AtomicReference
  *  POST /api/search      {q, where} (Neon Tokyo OS: a YouTube or Spotify link in q opens it)
  *  GET  /api/apps        the TV's apps;  GET /api/icon?pkg=&k= one app's banner
  *  POST /api/open        {pkg}
+ *  POST /api/photo         Neon Tokyo OS: a picture for the album, the file itself, its name in X-Name
+ *  POST /api/wall          {"id": …} that picture on Home, or {"off": true}, Home as it was
  *  GET  /api/find?q=     Neon Tokyo OS: apps, films and series, YouTube videos for the words
  *
  * Everything under /api but hello and pair wants the key, in the X-Neon-Key header or as k=.
@@ -69,6 +71,8 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                 addProperty("os", com.lumera.app.os.NeonOs.active)
                 addProperty("find", com.lumera.app.os.NeonOs.active)
                 addProperty("invite", com.lumera.app.os.NeonOs.active)
+                // Neon Tokyo OS: a picture off the phone, for the TV's wall or its album
+                addProperty("photos", com.lumera.app.os.NeonOs.active)
                 // Neon Tokyo OS: the box's name on the network (neontokyo.local:8765), so the page
                 // moves there from the IP and a Home Screen remote outlives the router's next IP
                 PhoneRemote.nameAddress()?.let { addProperty("local", it) }
@@ -156,6 +160,20 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
                     QrSvg.of(url)?.let { addProperty("qr", it) }
                 })
             }
+            // Neon Tokyo OS: a picture off the phone into the album, the file itself as the body
+            "photo" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                photo(session)
+            }
+            // Neon Tokyo OS: one of them on Home ({"id": …}), or Home as it was before ({"off": true})
+            "wall" -> {
+                if (!com.lumera.app.os.NeonOs.active || session.method != Method.POST) return notFound()
+                val b = body(session) ?: return bad()
+                val off = b.get("off")?.asBooleanOrNull() == true
+                val id = b.get("id")?.asStringOrNull()?.takeIf { it.length == 32 }
+                if (!off && id == null) return bad()
+                result(if (com.lumera.app.launcher.PhotoArrival.hang(context, if (off) null else id)) "ok" else "none")
+            }
             "apps" -> json(Response.Status.OK, JsonObject().apply {
                 add("apps", RemoteActions.apps(context))
             })
@@ -200,6 +218,19 @@ class PhoneRemoteServer(port: Int, private val context: Context) : NanoHTTPD(por
             }
             else -> notFound()
         }
+    }
+
+    private fun photo(session: IHTTPSession): Response = when (val r = com.lumera.app.remote_input.PhotoIntake.take(context, session)) {
+        is com.lumera.app.remote_input.PhotoIntake.Got.In -> json(Response.Status.OK, JsonObject().apply {
+            addProperty("result", "ok")
+            addProperty("id", r.photo.id)
+            if (r.twice) addProperty("twice", true)
+        })
+        // (a body that wasn't read to its end leaves the rest on the connection, so it is closed)
+        is com.lumera.app.remote_input.PhotoIntake.Got.No -> json(if (r.again) Response.Status.INTERNAL_ERROR else Response.Status.OK, JsonObject().apply {
+            addProperty("result", "none")
+            addProperty("why", r.why)
+        }).apply { addHeader("Connection", "close") }
     }
 
     /** Home opens "What should we watch?" (or has it open): the room's address, once it has one. */

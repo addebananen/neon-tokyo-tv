@@ -4,6 +4,7 @@
 // stopped the page before it drew, and the phone said "Can't reach the TV".
 //
 // Usage: node web/test/remote-page.test.cjs   (needs Playwright's Chromium: npm i playwright)
+const PHOTO = require('path').join(__dirname, '../../.github/scripts/photo-fixture.jpg');
 const { chromium, devices } = require('playwright');
 const { spawn } = require('child_process');
 const path = require('path');
@@ -72,6 +73,28 @@ async function visit(browser, port, kind, phone) {
         else ok(`${name}: Share tab says "${title}"`);
         const rows = await page.$$eval('#share-rows .row', (r) => r.length);
         if (rows < 3) fail(`${name}: the Share tab has ${rows} rows (Share my screen, the room, sending)`); else ok(`${name}: ${rows} rows on the Share tab`);
+        // A picture for the wall: it lies there as a print, hangs with a flick, comes down again
+        await page.setInputFiles('#pic-in', PHOTO);
+        const print = await page.waitForSelector('#pic-table .print', { timeout: 3000 }).catch(() => null);
+        if (!print) fail(`${name}: a picked picture never lay on the page`);
+        else {
+          await page.waitForTimeout(700);
+          const at = await print.boundingBox(), cx = at.x + at.width / 2, cy = at.y + at.height / 2;
+          const step = (s) => page.waitForSelector(`#pic-box[data-step="${s}"]`, { timeout: 6000 }).then(() => true, () => false);
+          await page.mouse.move(cx, cy); await page.mouse.down();
+          for (let i = 1; i <= 8; i++) await page.mouse.move(cx, cy - i * 18);
+          await page.mouse.up();
+          if (!await step('hangs')) fail(`${name}: flicked up, the picture never hung on the TV`);
+          else {
+            await page.click('#pic-alt');
+            const back = await step('ask') && await page.waitForFunction(() => !document.querySelector('.pic-air') && getComputedStyle(document.querySelector('#pic-table .print')).visibility === 'visible', null, { timeout: 3000 }).then(() => true, () => false);
+            if (!back) fail(`${name}: taken down, the picture did not come back to the page`); else ok(`${name}: a picture flicked up hangs on the TV, and comes back when taken down`);
+          }
+          await page.setInputFiles('#pic-in', [PHOTO, PHOTO]);
+          await page.click('#pic-go');
+          if (!await step('kept') || !/All 2/.test(await page.textContent('#pic-say'))) fail(`${name}: two pictures for the album: "${await page.textContent('#pic-say')}"`); else ok(`${name}: two pictures go into the album`);
+          await page.click('#pic-alt');
+        }
         // "Add another phone": the TV's code on this phone, big enough for another camera
         const inv = await page.$('#invite-open');
         if (!inv) fail(`${name}: no "Add another phone" row`);
