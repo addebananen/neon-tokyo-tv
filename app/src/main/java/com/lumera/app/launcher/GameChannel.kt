@@ -719,35 +719,24 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, leave: ()
     Box(Modifier.fillMaxSize().background(Night)) {
         if (hero != null) {
             // (a slow drift, so a still picture lives)
+            // (it goes out into the night beside the words over a short way, rather than each colour being
+            // mixed with it: a yellow stood grey there, or olive; games critic 13)
             Image(
                 hero, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
+                modifier = Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+                    drawContent()
+                    val k = (1f - lift() / 0.43f).coerceIn(0f, 1f)
+                    if (k > 0f) intoNight(k, 0.36f, 0.64f)
+                }.graphicsLayer {
                     val s = 1.05f + 0.03f * sin(clock() / 9f) + 0.1f * lift()
                     scaleX = s; scaleY = s
                     translationX = sin(clock() / 13f) * 10.dp.toPx()
                 }
             )
-            // (one blue under the words: the picture's own colour taken out there first, so a bright
-            // yellow goes to night and never to olive on its way; whole-OS round 61)
+            // (the start: the night behind the words lifts, and the picture stands whole a moment)
             Box(Modifier.fillMaxSize().drawBehind {
-                val w = size.width * 0.61f
-                // (the start: the night behind the words lifts, and the picture stands whole a moment)
                 val k = (1f - lift() / 0.43f).coerceIn(0f, 1f)
                 if (k <= 0f) return@drawBehind
-                drawRect(
-                    Brush.horizontalGradient(0f to NightBlue.copy(alpha = k), 0.72f to NightBlue.copy(alpha = k), 1f to NightBlue.copy(alpha = 0f), endX = w),
-                    size = Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.Color
-                )
-                // (and its brightness with it: with only the colour gone, a bright yellow stood as a pale
-                // blue-grey band beside the words)
-                fun dim(x: Float) = lerp(Color.White, Color(red = x, green = x, blue = x), k)
-                drawRect(
-                    Brush.horizontalGradient(0f to dim(0.3f), 0.66f to dim(0.34f), 0.84f to dim(0.62f), 1f to dim(1f), endX = w),
-                    size = Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.Multiply
-                )
-                // (night until the colour is gone: a yellow picture went grey, then olive, beside the
-                // words where the one ended before the other; visual critic 12)
-                drawRect(Brush.horizontalGradient(0f to Night.copy(alpha = 0.95f * k), 0.3f to Night.copy(alpha = 0.9f * k), 0.42f to Night.copy(alpha = 0.66f * k), 0.52f to Night.copy(alpha = 0.26f * k), 0.61f to Night.copy(alpha = 0f)))
                 // (the foot wholly night, so nothing of the picture is left as a strip along it)
                 drawRect(Brush.verticalGradient(0.54f to Color.Transparent, 0.78f to Night.copy(alpha = 0.55f * k), 0.94f to Night.copy(alpha = 0.96f * k), 1f to Night.copy(alpha = k)))
             })
@@ -857,12 +846,31 @@ private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, leave: ()
     }
 }
 
+/**
+ * What was just drawn gone into the night left of [from] (of its width) and whole right of [to], [k]
+ * of the way. Its colours go first, close to where it is all but dark, so none of them is ever seen
+ * mixed with the blue of the night.
+ */
+internal fun DrawScope.intoNight(k: Float, from: Float, to: Float) {
+    val span = to - from
+    fun at(x: Float) = from + span * x
+    drawRect(
+        Brush.horizontalGradient(0f to NightBlue.copy(alpha = k), at(0.42f) to NightBlue.copy(alpha = k), at(0.7f) to NightBlue.copy(alpha = 0f)),
+        blendMode = androidx.compose.ui.graphics.BlendMode.Color
+    )
+    fun left(a: Float) = Color.Black.copy(alpha = a + (1f - a) * (1f - k))
+    drawRect(
+        Brush.horizontalGradient(0f to left(0f), from to left(0f), at(0.34f) to left(0.1f), at(0.6f) to left(0.36f), at(0.82f) to left(0.82f), to to left(1f)),
+        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+    )
+}
+
 /** The game's screen in the channel: how tall, and how far from the top. */
-private val ScreenTall = 284.dp
-private val ScreenTop = 78.dp
+internal val ScreenTall = 284.dp
+internal val ScreenTop = 78.dp
 
 /** A console for the TV showed 4:3 whatever its pixels; a handheld has its own screen's shape. */
-private fun shapeOf(scene: ImageBitmap, g: AnyGame): Float =
+internal fun shapeOf(scene: ImageBitmap, g: AnyGame): Float =
     (scene.width / scene.height.toFloat()).let { if (it in 1.05f..1.45f && !handheld(g)) 4f / 3f else it.coerceIn(0.64f, 1.8f) }
 
 /** The light a game's channel is lit in: the strongest colour of its own picture, else its console's. */
@@ -874,7 +882,8 @@ private fun lightOf(g: AnyGame): Color {
     val picture = when {
         g.classic != null -> rememberClassicScene(g.classic) ?: rememberCover(g)
         else -> null
-    } ?: return plain
+    // (no picture of it anywhere: the colour of the plain box standing there; games critic 13)
+    } ?: return g.color
     return remember(picture) { lightIn(picture)?.let { glowOf(it, plain) } } ?: plain
 }
 
@@ -991,7 +1000,7 @@ private fun ownBox(context: android.content.Context, g: AnyGame): ImageBitmap {
 
 /** The game's own moment on a screen of its own: its pixels sharp, faint lines across them as its TV had, a tube of its colour round it. */
 @Composable
-private fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit: () -> Float, aspect: Float, modifier: Modifier) {
+internal fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit: () -> Float, aspect: Float, modifier: Modifier) {
     Box(
         modifier
             .height(ScreenTall)
@@ -1019,7 +1028,7 @@ private fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit:
  * screen behind it, its reflection on the floor under it.
  */
 @Composable
-private fun GameBox(art: ImageBitmap, color: Color, angle: () -> Float, beat: () -> Float, modifier: Modifier) {
+internal fun GameBox(art: ImageBitmap, color: Color, angle: () -> Float, beat: () -> Float, modifier: Modifier) {
     val front = remember(art) { art.asAndroidBitmap() }
     // (the spine wears the front's own edge, drawn out)
     val spine = remember(art) {

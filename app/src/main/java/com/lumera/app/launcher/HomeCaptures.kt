@@ -1,5 +1,7 @@
 package com.lumera.app.launcher
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.animation.Crossfade
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
@@ -84,6 +86,7 @@ internal fun CaptureCard(
     /** Not seen on this tab before, and how many such stand before it. */
     new: Boolean = false,
     after: Int = 0,
+    onDeveloped: () -> Unit = {},
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -100,14 +103,18 @@ internal fun CaptureCard(
         // The picture made small by the system's own media store (run 162: a sized image request
         // for it drew nothing on the card, while the full picture opened fine)
         val t = rememberHung(capture, 480)
+        // (whole on the screen, not only its top edge at the foot: it came up where nobody saw it)
+        var stands by remember { mutableStateOf(!new) }
         // (one not seen before comes up as a print does in the darkroom's tray)
-        val come by rememberDeveloping(new, after, ready = t != null)
+        val come by rememberDeveloping(new, after, ready = t != null && stands, onDone = onDeveloped)
         if (t != null) androidx.compose.foundation.Image(
             t,
             contentDescription = capture.game,
             contentScale = ContentScale.Crop,
             colorFilter = developed(come),
-            modifier = Modifier.fillMaxSize().clip(shape)
+            modifier = Modifier.fillMaxSize()
+                .then(if (stands) Modifier else Modifier.onGloballyPositioned { at -> if (at.boundsInWindow().height > at.size.height * 0.85f && at.boundsInWindow().width > at.size.width * 0.5f) stands = true })
+                .clip(shape)
         )
         // The game and when, inside the card at its foot over a shade, as a photo's caption is
         // (round 22: written under the card, it floated alone when the row slid up under the tabs)
@@ -240,10 +247,11 @@ internal fun CaptureViewer(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var at by remember { mutableIntStateOf(start.coerceIn(0, captures.size - 1)) }
     if (at > captures.size - 1) at = captures.size - 1
-    LaunchedEffect(at) { onAt(at) }
+    // (a delete leaves another one at the same place)
+    LaunchedEffect(at, captures) { onAt(at) }
     // The row OK does, kept as one browses on, so ten can be put in the album with Right and OK
     var act by remember { mutableStateOf(Act.Whole) }
-    val acts = if (captures[at].clip) ClipActs else StillActs
+    val acts = if (captures[at].clip) ClipActs else if (gameNamed(captures[at].game) == null) StillActs - Act.Face else StillActs
     val chosen = if (act in acts) act else acts.first()
     LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.lumera.app.album.AlbumStore.load(context) } }
     // OK pressed once: the foot asks before the picture goes (OK again deletes, Back keeps it)
@@ -261,7 +269,8 @@ internal fun CaptureViewer(
     // them back (round 36: OK deleted a still while ▼ deleted a clip; now ▼ deletes both)
     var full by remember { mutableStateOf(false) }
     val fullShown by androidx.compose.animation.core.animateFloatAsState(if (full) 1f else 0f, tween(if (full) 280 else 220), label = "captureFull")
-    LaunchedEffect(at) { paused = false; clipAt = 0L; clipOf = 0L; full = false }
+    // (full screen goes on from still to still, for looking through them)
+    LaunchedEffect(at) { paused = false; clipAt = 0L; clipOf = 0L; if (captures.getOrNull(at)?.clip != false) full = false }
     // Up: the code that takes this one to a phone, beside it where its words are (whole-OS rounds
     // 58-60 and games visual critic 9: the way there was four steps in words)
     var sending by remember { mutableStateOf(false) }
@@ -345,6 +354,8 @@ internal fun CaptureViewer(
         deleting = true
         // (the question goes at the press, not once the file has gone)
         asking = false
+        // (on Home it goes too, and what stood there before comes back: with it gone there was no way back to that)
+        val home = !c.clip && CaptureUse.used(context, CaptureUse.Use.Home, c)
         scope.launch {
             val gone = try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { GameCapture.delete(context, c.uri) }
@@ -356,6 +367,7 @@ internal fun CaptureViewer(
                 CaptureThumbs.small.remove(c.uri)
                 pictures.remove(c.uri)
                 failed = false
+                if (home) CaptureUse.ask(context, CaptureUse.Use.Home, c, on = false)
                 onDeleted(c)
             } else {
                 android.util.Log.w("HomeCaptures", "couldn't delete ${at + 1}")
@@ -456,7 +468,8 @@ internal fun CaptureViewer(
             // The picture's own light behind it all, soft and low, as a photo viewer lets the photo
             // colour the room (round 51: the column of words stood on a flat navy field)
             Crossfade(targetState = captures.getOrNull(at)?.uri, animationSpec = tween(420), label = "captureGlow") { u ->
-                val pic = u?.let { pictures[it] }
+                // (its small copy is enough to be blurred into light, never the whole 4K one)
+                val pic = u?.let { CaptureThumbs.small[it] ?: pictures[it] }
                 if (pic != null) Image(
                     pic, contentDescription = null, contentScale = ContentScale.Crop,
                     // (round 52: still a flat field: the picture spread 1.3 times over the whole
@@ -572,7 +585,7 @@ internal fun CaptureViewer(
                     when {
                         asking -> BasicText(
                             // (the question a line of its own: round 52 found "It" left alone at the end of the first)
-                            if (c.clip) "Delete this clip?\nIt can\u2019t be brought back." else "Delete this screenshot?\nIt can\u2019t be brought back.",
+                            if (c.clip) "Delete this clip?\nIt can\u2019t be brought back." else (if (CaptureUse.used(context, CaptureUse.Use.Home, c)) "Delete this screenshot?\nHome goes back to its picture before." else "Delete this screenshot?\nIt can\u2019t be brought back."),
                             style = quiet.copy(color = Color.White.copy(alpha = 0.85f))
                         )
                         // (one name for a still everywhere, "Screenshot", Captures being where they and clips go; visual critic 6)
@@ -619,7 +632,7 @@ internal fun CaptureViewer(
                     if (!asking && !sending) {
                         Spacer(Modifier.height(18.dp))
                         for (a in acts) ActRow(
-                            a.glyph,
+                            if (a == Act.Play && !paused) Glyph.Pause else a.glyph,
                             when (a) {
                                 Act.Whole -> "Full screen"
                                 Act.Play -> if (paused) "Play" else "Pause"
@@ -655,7 +668,7 @@ internal fun CaptureViewer(
                             Act.Whole -> "Full screen"
                             Act.Play -> if (paused) "Play" else "Pause"
                             Act.Home -> if (CaptureUse.used(context, CaptureUse.Use.Home, c)) "Home as it was" else "Put it on Home"
-                            Act.Face -> if (CaptureUse.used(context, CaptureUse.Use.Face, c)) "Its own picture again" else "Use it for ${c.game}"
+                            Act.Face -> if (CaptureUse.used(context, CaptureUse.Use.Face, c)) "The picture before it" else "Use it for ${c.game}"
                             Act.Album -> if (CaptureUse.used(context, CaptureUse.Use.Album, c)) "Take it out" else "Add it"
                             Act.Send -> "Show the code"
                             Act.Delete -> "Delete"

@@ -133,14 +133,17 @@ internal fun wallOrder(captures: List<GameCapture.Capture>): List<GameCapture.Ca
  * paper, dark parts first, then the light goes on and its colours are there. 1 for one seen before.
  */
 @Composable
-internal fun rememberDeveloping(new: Boolean, after: Int = 0, ready: Boolean): State<Float> {
+internal fun rememberDeveloping(new: Boolean, after: Int = 0, ready: Boolean, onDone: () -> Unit = {}): State<Float> {
+    val done by androidx.compose.runtime.rememberUpdatedState(onDone)
     val p = remember { Animatable(if (new && !OsAccess.still) 0f else 1f) }
     LaunchedEffect(ready) {
-        if (!ready || p.value >= 1f) return@LaunchedEffect
+        if (!ready) return@LaunchedEffect
+        if (p.value >= 1f) { if (new) done(); return@LaunchedEffect }
         HomeGamesHook.developAt?.let { h -> p.snapTo(h); Log.i("HomeCaptures", "developing held"); delay(45_000) }
         delay(420L + 180L * after)
         p.animateTo(1f, tween(1500, easing = LinearEasing))
         Log.i("HomeCaptures", "developed")
+        done()
     }
     return p.asState()
 }
@@ -169,7 +172,7 @@ internal fun developed(p: Float): ColorFilter? {
 // The pictures
 
 /** The wall's larger pictures, read at the size they hang at. */
-private val large = object : android.util.LruCache<Uri, ImageBitmap>(48 shl 20) {
+private val large = object : android.util.LruCache<Uri, ImageBitmap>(64 shl 20) {
     override fun sizeOf(key: Uri, value: ImageBitmap) = value.width * value.height * 4
 }.let(com.lumera.app.os.OsMemory::keep)
 
@@ -180,7 +183,7 @@ internal fun rememberHung(c: GameCapture.Capture, wide: Int): ImageBitmap? {
     return produceState(large.get(c.uri) ?: CaptureThumbs.small[c.uri], c.uri, wide) {
         value = large.get(c.uri) ?: CaptureThumbs.small[c.uri]
         if (value == null) value = withContext(Dispatchers.IO) { smallCopy(context, c) }
-        if (wide > 640 && !c.clip && large.get(c.uri) == null) withContext(Dispatchers.IO) { atWidth(context, c.uri, wide.coerceAtMost(1920)) }?.let { large.put(c.uri, it); value = it }
+        if (wide > 640 && !c.clip && large.get(c.uri) == null) withContext(Dispatchers.IO) { atWidth(context, c.uri, wide.coerceAtMost(2560)) }?.let { large.put(c.uri, it); value = it }
     }.value
 }
 
@@ -198,10 +201,20 @@ private fun atWidth(context: android.content.Context, uri: Uri, width: Int): Ima
     }.asImageBitmap()
 }.getOrNull()
 
-/** The game [name] is of, where the box has it: its cover and its console's colour. */
-internal fun gameNamed(name: String): AnyGame? =
-    RetroLibrary.now.games.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { anyGameOf(it) }
-        ?: PcLibrary.now.games.firstOrNull { it.title.equals(name, ignoreCase = true) }?.let { anyGameOf(it) }
+/** The game [name] is of, where the box has it: its cover and its console's colour. By a capture's name too. */
+internal fun gameNamed(name: String): AnyGame? {
+    val classic = RetroLibrary.now
+    val pc = PcLibrary.now
+    // (the lists by name, made once for each time they are read: asked for every picture on the wall)
+    val names = byName?.takeIf { it.classic === classic && it.pc === pc } ?: ByName(classic, pc, HashMap<String, AnyGame>().apply {
+        for (g in pc.games) put(GameCapture.key(g.title), anyGameOf(g))
+        for (g in classic.games) put(GameCapture.key(g.name), anyGameOf(g))
+    }).also { byName = it }
+    return names.games[GameCapture.key(name)]
+}
+
+private class ByName(val classic: RetroLibrary.Library, val pc: PcLibrary.Library, val games: Map<String, AnyGame>)
+@Volatile private var byName: ByName? = null
 
 // ---------------------------------------------------------------------------------------------
 // The wall's card on the Games tab
@@ -213,11 +226,11 @@ internal fun WallCard(captures: List<GameCapture.Capture>, shape: RoundedCornerS
     NeonTile(
         width = CaptureTile.first, height = CaptureTile.second, shape = shape, color = Color(0xFF0B1228),
         onClick = onClick,
-        onFocus = { onFocusColor(null, "Photo wall", brand) },
+        onFocus = { onFocusColor(null, "Capture wall", brand) },
         onFocusRect = { onSpot(Spot(it, brand)) }
     ) {
         // (not the newest, which hang beside it in the row: the ones after them)
-        Mosaic(remember(captures) { captures.filter { !it.clip }.let { l -> (l.drop(4) + l.take(4)).take(5) } }, captures.size, shape)
+        Mosaic(remember(captures) { captures.filter { !it.clip }.let { l -> (l.drop(CapturesInRow) + l.take(CapturesInRow)).take(5) } }, captures.size, shape)
     }
 }
 
@@ -236,9 +249,9 @@ private fun Mosaic(some: List<GameCapture.Capture>, count: Int, shape: RoundedCo
             }
         }
     }
-    Box(Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(0f to WallNight.copy(alpha = 0.22f), 0.42f to WallNight.copy(alpha = 0.34f), 0.74f to WallNight.copy(alpha = 0.76f), 1f to WallNight.copy(alpha = 0.92f)))) {
+    Box(Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(0f to WallNight.copy(alpha = 0.06f), 0.46f to WallNight.copy(alpha = 0.12f), 0.76f to WallNight.copy(alpha = 0.72f), 1f to WallNight.copy(alpha = 0.92f)))) {
         Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
-            BasicText("Photo wall", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White), maxLines = 1)
+            BasicText("Capture wall", style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White), maxLines = 1)
             BasicText("$count captures", style = TextStyle(fontFamily = OutfitFamily, fontSize = 11.sp, color = Color.White.copy(alpha = 0.72f)), maxLines = 1)
         }
     }
@@ -267,7 +280,7 @@ internal fun WallCover(captures: List<GameCapture.Capture>, spans: Int, gap: Dp,
             )
         ) {
             Mosaic(remember(captures) { captures.filter { !it.clip }.take(5) }, captures.size, shape)
-            Box(Modifier.fillMaxSize().drawBehind { drawRect(WallNight.copy(alpha = 0.24f * (1f - k))) })
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(WallNight.copy(alpha = 0.1f * (1f - k))) })
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = k }.border(3.dp, Color.White, shape))
         }
     }
@@ -308,7 +321,10 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
     var at by remember { mutableStateOf(captures.first().uri) }
     val now = captures.firstOrNull { it.uri == at } ?: captures.first()
     var viewing by remember { mutableStateOf<Int?>(null) }
+    var albumRead by remember { mutableStateOf(false) }
     var landOn by remember { mutableStateOf<Uri?>(null) }
+    // (which of them are in the album is on its label from the start)
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { com.lumera.app.album.AlbumStore.load(context) }; albumRead = true }
 
     VeilsHome()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -332,7 +348,7 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
         Box(Modifier.fillMaxSize().drawBehind { sheetNight(rise.value); drawRect(WallNight.copy(alpha = 0.34f * rise.value)) }) {
             // The one in focus lights the room, softly, from where it hangs
             Crossfade(now.uri, animationSpec = tween(if (OsAccess.still) 0 else 520), label = "wallLight") { u ->
-                val pic = CaptureThumbs.small[u]
+                val pic = captures.firstOrNull { it.uri == u }?.let { rememberHung(it, 480) }
                 if (pic != null) Image(
                     pic, null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.3f; scaleY = 1.3f; alpha = 0.34f * rise.value }.blur(80.dp)
@@ -342,12 +358,13 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                 Modifier.fillMaxSize().graphicsLayer { alpha = rise.value; if (!OsAccess.still) translationY = (1f - rise.value) * 18.dp.toPx() }
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = Side, end = Side, top = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BasicText("Photo wall", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 28.sp, color = Color.White), maxLines = 1)
+                    BasicText("Capture wall", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 28.sp, color = Color.White), maxLines = 1)
                     Spacer(Modifier.weight(1f))
                     CaptureUse.changed
                     NewOnesPill(CaptureUse.keepsNew(context)) { CaptureUse.setKeepsNew(context, !CaptureUse.keepsNew(context)) }
                 }
                 Row(Modifier.weight(1f).fillMaxWidth().padding(start = Side)) {
+                    albumRead
                     Label(now, captures, Modifier.width(WordsWide).fillMaxHeight().padding(top = 22.dp))
                     Spacer(Modifier.width(WordsGap))
                     BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -360,7 +377,9 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                         // list itself, each small frame beside a large one moved the whole wall)
                         fun show(i: Int) {
                             val h = bandHeight(bands[i].first.hang, w)
-                            val lead = with(d) { ((tall - 40.dp - h) / 2).coerceAtLeast(18.dp).roundToPx() }
+                            // (the list's own room over it and the band's count as part of the way down)
+                            val over = 22.dp + (if (i == 0) 0.dp else if (bands[i].second) 26.dp else FrameGap)
+                            val lead = with(d) { ((tall - 48.dp - h) / 2 - over).coerceAtLeast(0.dp).roundToPx() }
                             scope.launch { if (OsAccess.still) list.scrollToItem(i, -lead) else list.animateScrollToItem(i, -lead) }
                         }
                         val still = remember { object : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f } }
@@ -381,9 +400,9 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                                         drawContent()
                                         val t = 20.dp.toPx()
                                         if (list.canScrollBackward) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = t), size = androidx.compose.ui.geometry.Size(size.width, t), blendMode = BlendMode.DstIn)
-                                        val f = 96.dp.toPx()
+                                        val f = 48.dp.toPx()
                                         drawRect(
-                                            Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
+                                            Brush.verticalGradient(0f to Color.Black, 0.86f to Color.Transparent, 1f to Color.Transparent, startY = size.height - f, endY = size.height),
                                             topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - f), size = androidx.compose.ui.geometry.Size(size.width, f), blendMode = BlendMode.DstIn
                                         )
                                     }
@@ -463,7 +482,7 @@ private fun Label(c: GameCapture.Capture, all: List<GameCapture.Capture>, modifi
 private fun smallWide(w: Dp): Dp = (w - FrameGap * (16f / 9f + 1f)) / 3f
 
 private fun bandHeight(h: Hang, w: Dp): Dp = when (h) {
-    Hang.One -> w * 0.47f
+    Hang.One -> w * (9f / 16f)
     Hang.Two -> (w - FrameGap) / 2f * (9f / 16f)
     Hang.Three -> (w - FrameGap * 2f) / 3f * (9f / 16f)
     else -> smallWide(w) * (9f / 16f) * 2f + FrameGap
@@ -534,7 +553,7 @@ private fun NewOnesPill(on: Boolean, onClick: () -> Unit) {
         )
     ) {
         Row(Modifier.padding(start = 18.dp, end = 10.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText("New ones join the album", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1022), k)), maxLines = 1)
+            BasicText("Add new captures to the album", style = TextStyle(fontFamily = OutfitFamily, fontSize = 14.sp, color = androidx.compose.ui.graphics.lerp(Color.White, Color(0xFF0A1022), k)), maxLines = 1)
             Spacer(Modifier.width(14.dp))
             com.lumera.app.os.OsSwitch(on, { k })
         }

@@ -170,7 +170,11 @@ internal fun GamesTab(
         // (the first time of all, only the newest is new; the CI's held one always)
         val seen = CaptureUse.seenAt(context)
         if (newSince == Long.MAX_VALUE) newSince = if (seen == 0L || HomeGamesHook.developAt != null) newest - 1 else seen
-        CaptureUse.seen(context, newest)
+    }
+    // Those come up as prints: seen once they have, not as the tab opens with the row still below
+    val developedOnes = remember { mutableSetOf<android.net.Uri>() }
+    val seenAll = {
+        captures.firstOrNull()?.at?.let { newest -> newSince = newest; kotlin.concurrent.thread(name = "captures-seen") { CaptureUse.seen(context, newest) } }
     }
     // The classic games one by one (RetroArch's playlists), read behind as the tab opens; their
     // boxes brought into the cache for the row
@@ -306,6 +310,12 @@ internal fun GamesTab(
     val rowTop = remember(density) { RowTopSpec(with(density) { RowTileTop.toPx() }) }
     val sideways = remember(density) { with(density) { PitchSpec(Side.toPx(), (BigTile.first + Gap).toPx()) } }
     val signs = remember(classics) { signsOf(classics, com.lumera.app.os.RetroLibrary.lastGame(context)?.console?.short) }
+    // The newest still from each console, behind its sign's glass
+    val lastSeen = remember(captures, classics) {
+        HashMap<String, com.lumera.app.overlay.GameCapture.Capture>().apply {
+            for (c in captures) if (!c.clip) gameNamed(c.game)?.classic?.console?.short?.let { putIfAbsent(it, c) }
+        }
+    }
     LaunchedEffect(landed) {
         if (landed == null) return@LaunchedEffect
         val pc = pcRow.indexOfFirst { anyGameOf(it).own == landed }
@@ -384,7 +394,7 @@ internal fun GamesTab(
         if (signs.size > 1) item(key = "street") {
             Section("Consoles") {
                 items(signs, key = { "sign:${it.key}" }) { s ->
-                    NeonSign(s, shape, onFocusColor, onSpot) {
+                    NeonSign(s, lastSeen[s.key], shape, onFocusColor, onSpot) {
                         android.util.Log.i("HomeGames", "sign ${s.name}")
                         console = s.key
                     }
@@ -557,9 +567,10 @@ internal fun GamesTab(
                 val near = captures.take(CapturesInRow)
                 val fresh = near.count { it.at > newSince }
                 itemsIndexed(near, key = { _, c -> "cap:${c.uri}" }) { i, c ->
-                    CaptureCard(c, shape, onFocusColor, onSpot, new = c.at > newSince, after = (fresh - 1 - i).coerceAtLeast(0)) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
+                    CaptureCard(c, shape, onFocusColor, onSpot, new = c.at > newSince && c.uri !in developedOnes, after = (fresh - 1 - i).coerceAtLeast(0),
+                        onDeveloped = { developedOnes += c.uri; if (near.none { it.at > newSince && it.uri !in developedOnes }) seenAll() }) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
                 }
-                if (captures.size > 2) item(key = "wall") { WallCard(captures, shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "to the wall"); wall = true } }
+                if (captures.size > 2) item(key = "wall") { WallCard(captures, shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "to the wall"); seenAll(); wall = true } }
             }
         }
 
@@ -574,7 +585,7 @@ internal fun GamesTab(
 }
 
 /** How many of the newest captures stand in the row; all of them hang on the wall after them. */
-private const val CapturesInRow = 4
+internal const val CapturesInRow = 3
 
 /** Room over the first row, where a row passing up under the tabs fades out. */
 private val RowFade = 16.dp

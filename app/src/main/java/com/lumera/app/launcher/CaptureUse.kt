@@ -43,6 +43,9 @@ internal object CaptureUse {
     private val asked = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "capture-use").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
 
+    /** Behind, one after another: two asked for quickly end as the last one. */
+    fun behind(work: () -> Unit) = worker.execute(work)
+
     fun used(context: Context, use: Use, c: GameCapture.Capture): Boolean {
         changed
         asked["${use.key}|${c.uri}"]?.let { return it }
@@ -60,7 +63,7 @@ internal object CaptureUse {
             val ok = runCatching {
                 when (use) {
                     Use.Home -> if (on) toHome(app, c) else { offHome(app); true }
-                    Use.Face -> if (on) toFace(app, c) else { GameFaces.clear(app, c.game, GameFaces.Slot.Picture); true }
+                    Use.Face -> if (on) toFace(app, c) else { GameFaces.giveBack(app, titleOf(c), GameFaces.Slot.Picture); true }
                     Use.Album -> if (on) toAlbum(app, c) else { outOfAlbum(app, c); true }
                 }
             }.onFailure { Log.w(TAG, "$key: ${it.message}") }.getOrDefault(false)
@@ -99,7 +102,8 @@ internal object CaptureUse {
         if (!make(context, c, file, wholePixels = isClassic(c.game))) return false
         // (already one of ours there: what was before the first of them is what comes back)
         val ours = prefs(context).getString("home:${before.id}", null)?.substringAfter('|') == before.background && before.background != null
-        if (!ours) keepBefore(context, before)
+        // (no room to keep what stands there: then it stays, rather than being lost)
+        if (!ours && !keepBefore(context, before)) { file.delete(); return false }
         val photo = AlbumRead.look("capture", file, System.currentTimeMillis()) ?: return false
         if (!AlbumWallpaper.wear(context, photo)) return false
         file.delete()
@@ -113,12 +117,15 @@ internal object CaptureUse {
         return true
     }
 
-    private fun keepBefore(context: Context, p: HomeProfile) {
-        dir(context).listFiles { f -> f.name.startsWith("before-${p.id}.") }?.forEach { it.delete() }
+    private fun keepBefore(context: Context, p: HomeProfile): Boolean {
         val now = p.background?.let(::File)?.takeIf { it.length() > 0L }
+        // (whole and aside first, so neither it nor the one kept before is lost to a full box)
+        val aside = File(dir(context), "aside-${p.id}")
+        if (now != null && !runCatching { now.copyTo(aside, overwrite = true).length() == now.length() }.getOrDefault(false)) { aside.delete(); return false }
+        dir(context).listFiles { f -> f.name.startsWith("before-${p.id}.") }?.forEach { it.delete() }
         val album = AlbumWallpaper.worn(context)
         prefs(context).edit().apply { if (album == null) remove("album:${p.id}") else putString("album:${p.id}", album) }.apply()
-        runCatching { now?.copyTo(File(dir(context), "before-${p.id}.${now.extension}"), overwrite = true) }
+        return now == null || aside.renameTo(File(dir(context), "before-${p.id}.${now.extension}"))
     }
 
     /** Home as it was before a capture was put there. Not for the main thread. */
@@ -164,6 +171,9 @@ internal object CaptureUse {
         return true
     }
 
+    /** The album's photo that [c] became, by its id, or null. */
+    fun photoOf(context: Context, c: GameCapture.Capture): String? = prefs(context).getString("photo:${c.uri}", null)
+
     fun outOfAlbum(context: Context, c: GameCapture.Capture) {
         val id = prefs(context).getString("photo:${c.uri}", null) ?: return
         AlbumStore.photos.value.firstOrNull { it.id == id }?.let { AlbumStore.remove(context, it) }
@@ -185,36 +195,49 @@ internal object CaptureUse {
 
     // ---- Its game's picture ----
 
-    fun isFace(context: Context, c: GameCapture.Capture): Boolean = GameFaces.from(context, c.game, GameFaces.Slot.Picture) == c.uri.toString()
+    /** The name of the game [c] is of, as the box's lists have it. */
+    private fun titleOf(c: GameCapture.Capture): String = gameNamed(c.game)?.title ?: c.game
+
+    fun isFace(context: Context, c: GameCapture.Capture): Boolean = GameFaces.from(context, titleOf(c), GameFaces.Slot.Picture) == c.uri.toString()
 
     /** [c] as the picture its game stands in: its channel, the game view, its card. Not for the main thread. */
-    fun toFace(context: Context, c: GameCapture.Capture, game: String = c.game): Boolean {
+    fun toFace(context: Context, c: GameCapture.Capture, game: String = titleOf(c), lent: Boolean = true): Boolean {
         val whole = picture(context, c) ?: return false
         // (an old console's drawn among pictures of a few hundred pixels, a PC game's over the whole screen)
-        val most = if (isClassic(game)) 1280 to 720 else 1920 to 1080
+        val most = if (isClassic(game)) 1280 to 720 else 2560 to 1440
         val k = min(1f, min(most.first / whole.width.toFloat(), most.second / whole.height.toFloat()))
         val pic = if (k >= 1f) whole else Bitmap.createScaledBitmap(whole, (whole.width * k).toInt(), (whole.height * k).toInt(), true)
-        return GameFaces.put(context, game, GameFaces.Slot.Picture, pic, c.uri.toString()).also { tell() }
+        return GameFaces.put(context, game, GameFaces.Slot.Picture, pic, c.uri.toString(), lent).also { tell() }
     }
 
     // ---- The picture itself ----
 
     /** Whether [game] is one of the classic consoles' (its pixels are few and square). */
-    fun isClassic(game: String): Boolean = com.lumera.app.os.RetroLibrary.now.games.any { it.name.equals(game, ignoreCase = true) }
+    fun isClassic(game: String): Boolean = gameNamed(game)?.classic != null
 
     /** [c] whole, at its own size, without black at its sides. Not for the main thread. */
     fun picture(context: Context, c: GameCapture.Capture): Bitmap? {
-        val whole = runCatching {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, c.uri)) { d, _, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }
-        }.onFailure { Log.w(TAG, "couldn't read it: ${it.message}") }.getOrNull() ?: return null
+        val whole = decode(context, c) ?: return null
+        return trimmed(whole)
+    }
+
+    private fun decode(context: Context, c: GameCapture.Capture): Bitmap? = runCatching {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, c.uri)) { d, _, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }
+    }.onFailure { Log.w(TAG, "couldn't read it: ${it.message}") }.getOrNull()
+
+    /** [whole] without black at two facing sides; itself where there is none. */
+    fun trimmed(whole: Bitmap): Bitmap {
         val box = lit(whole.width, whole.height, whole::getPixel)
-        return if (box[2] == whole.width && box[3] == whole.height) whole
-        else Bitmap.createBitmap(whole, box[0], box[1], box[2], box[3]).also { whole.recycle() }
+        return if (box[2] == whole.width && box[3] == whole.height) whole else Bitmap.createBitmap(whole, box[0], box[1], box[2], box[3])
     }
 
     /** [c] written to [to]: the very file where nothing needs taking off, else its picture anew. */
     private fun make(context: Context, c: GameCapture.Capture, to: File, wholePixels: Boolean): Boolean = runCatching {
-        val pic = picture(context, c) ?: return false
+        val whole = decode(context, c) ?: return false
+        val pic = trimmed(whole)
+        // (the very file, not a copy of a copy)
+        if (pic === whole && (!wholePixels || wholeTimes(pic.width, pic.height) == 1))
+            return context.contentResolver.openInputStream(c.uri)?.use { s -> to.outputStream().use { s.copyTo(it) } > 0L } ?: false
         val times = if (wholePixels) wholeTimes(pic.width, pic.height) else 1
         val out = if (times > 1) Bitmap.createScaledBitmap(pic, pic.width * times, pic.height * times, false) else pic
         to.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 95, it) } && to.length() > 0L

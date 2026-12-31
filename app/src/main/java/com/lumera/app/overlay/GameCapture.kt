@@ -100,7 +100,7 @@ internal object GameCapture {
     @RequiresApi(30)
     internal fun save(context: Context, pic: Bitmap, game: String, at: Long = System.currentTimeMillis()): Uri? {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date(at))
-        val clean = game.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "Screen" }
+        val clean = clean(game)
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "$clean $stamp.jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -132,6 +132,15 @@ internal object GameCapture {
         runCatching { SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).parse(m.groupValues[1])?.time }.getOrNull()
     }
     private val STAMP = Regex("\\s(\\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2}\\.\\d{2})$")
+
+    /** [game] as it can stand in a file's name. */
+    private fun clean(game: String) = game.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "Screen" }
+
+    /**
+     * [game] as a capture's name is compared with a game's: a colon and the like can't stand in a
+     * file's name, so "NieR: Automata" comes back from one as "NieR  Automata".
+     */
+    internal fun key(game: String): String = clean(game).lowercase().replace(Regex("\\s+"), " ")
 
     /** The newest pictures kept here, newest first (the box's own: they need no permission to read). */
     fun list(context: Context, max: Int = 12): List<Capture> {

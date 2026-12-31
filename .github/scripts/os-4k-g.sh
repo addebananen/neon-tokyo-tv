@@ -17,12 +17,12 @@ sleep 10
 said() { adb logcat -d -s "$1:I" | grep -cE "$2"; }
 said_after() { local _; for _ in $(seq 1 "${4:-60}"); do [ "$(said "$1" "$2")" -gt "$3" ] && return 0; sleep 0.5; done; echo "::warning::$1 never said \"$2\""; return 1; }
 for _ in 1 2 3; do
-  s0=$(said HomeGames "sign "); key DPAD_DOWN
-  said_after HomeGames "sign " "$s0" 30 && break
+  s0=$(said HomeGames "sign lit"); key DPAD_DOWN
+  said_after HomeGames "sign lit" "$s0" 30 && break
 done
 sleep 12
 shot street
-s0=$(said HomeGames "sign "); key DPAD_RIGHT; said_after HomeGames "sign " "$s0" 40; sleep 10
+s0=$(said HomeGames "sign lit"); key DPAD_RIGHT; said_after HomeGames "sign lit" "$s0" 40; sleep 10
 shot street-next
 key DPAD_CENTER; sleep 14
 shot street-open
@@ -149,7 +149,7 @@ shot capture-view-kept
 key BACK; sleep 4
 shot capture-wall-back
 key BACK; sleep 3
-adb shell input keyevent KEYCODE_HOME
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME -n "$HOME_AT" > /dev/null 2>&1
 sleep 25
 shot capture-on-home
 # (and off again: what stood there before is back)
@@ -159,7 +159,21 @@ said_after HomeCaptures "wall of" "$w0" 80; sleep 6
 key DPAD_CENTER; said_after HomeCaptures "shown [0-9]+$" "$v0" 60; sleep 3
 u0=$(said CaptureUse "off Home"); key DPAD_DOWN; sleep 2; key DPAD_CENTER
 said_after CaptureUse "off Home" "$u0" 60 || fail "a capture never went off Home"
+# (its game's picture, lent and given back)
+u0=$(said GameFaces "of one's own"); key DPAD_DOWN; sleep 2; key DPAD_CENTER
+said_after GameFaces "of one's own" "$u0" 60 || fail "a capture never became its game's picture"
+u0=$(said GameFaces "own picture again|as it was before"); key DPAD_CENTER
+said_after GameFaces "own picture again|as it was before" "$u0" 60 || fail "a game never got its picture back"
 key BACK; sleep 2; key BACK; sleep 3
+# The street with something seen from each console behind its glass
+adb shell am start -n "$HOME_AT" --es tab games --es games demo > /dev/null 2>&1; sleep 8
+for _ in 1 2 3 4 5 6 7; do key DPAD_UP; sleep 1; done
+for _ in 1 2 3 4; do
+  s0=$(said HomeGames "sign lit"); key DPAD_DOWN
+  said_after HomeGames "sign lit" "$s0" 16 && break
+done
+sleep 10
+shot street-remembers
 # The game view with a short first row: the wall goes on after it
 f0=$(said AllGames "in focus")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es allgames all > /dev/null 2>&1

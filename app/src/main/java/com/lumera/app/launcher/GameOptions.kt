@@ -74,10 +74,13 @@ internal fun ShortcutOptions(e: com.lumera.app.os.OsShortcuts.Entry, onDone: () 
     // (a game shows its own cover, as in the game view's grid, not a drawn controller: round 44)
     val cover = if (e.pinned) rememberSteamCover(e.name) else null
     val app = e.service?.name ?: "Moonlight"
+    val game = if (e.pinned) remember(e.name, com.lumera.app.os.PcLibrary.now) { gameNamed(e.name) } else null
+    var pictures by remember { mutableStateOf(false) }
+    if (pictures && game != null) GamePictures(game) { pictures = false }
     // (under a cover the game's status, as the game view's PC sheet: round 49)
     val line = if (cover != null) (if (e.host != null) "On ${e.host}  \u00B7  $app" else "Streamed by $app") else null
     OptionsSheet(e.name, if (e.pinned) Glyph.Gamepad else Glyph.Pc, "open shortcut ${e.name}", onDone, cover, restLine = line) { _, changed ->
-        shortcutRows(context, e, onDone, changed)
+        shortcutRows(context, e, onDone, changed, onPictures = game?.let { { pictures = true } })
     }
 }
 
@@ -182,7 +185,7 @@ private fun classicRows(context: Context, game: com.lumera.app.os.RetroLibrary.G
         // only: a 3D one's picture six times over (an N64's 640x480 at 3840x2880) is more than the
         // box's GPU draws each frame; function critic 8)
         if (dolphin || !com.lumera.app.os.RetroPicture.offered(game.console.short)) null else com.lumera.app.os.RetroLibrary.picture(context, game).let { look ->
-            OsSetRow("classic:picture", "Picture", look.words, kind = RowKind.Act, glyph = Glyph.Sparkle,
+            OsSetRow("classic:picture", "Screen look", look.words, kind = RowKind.Act, glyph = Glyph.Sparkle,
                 note = look.note + " · OK for ${look.next().words}") {
                 com.lumera.app.os.RetroLibrary.setPicture(context, game, look.next())
                 changed()
@@ -281,7 +284,7 @@ private fun favouriteRow(context: Context, key: String, changed: () -> Unit): Os
 private fun picturesRow(context: Context, name: String, open: () -> Unit): OsSetRow {
     val own = com.lumera.app.os.GameFaces.Slot.entries.filter { com.lumera.app.os.GameFaces.has(context, name, it) }
     return OsSetRow(
-        "game:pictures", "Picture and cover", if (own.isEmpty()) "Its own" else "Yours", kind = RowKind.Act, glyph = Glyph.Picture,
+        "game:pictures", "Picture and cover", if (own.isEmpty()) "Original" else "Yours", kind = RowKind.Act, glyph = Glyph.Picture,
         note = "A screenshot of yours or a photo from the album, everywhere the game stands"
     ) { open() }
 }
@@ -453,7 +456,7 @@ private fun gameRows(context: Context, app: InstalledApp, tick: Int, changed: ()
 }
 
 /** A kept game's or a PC's rows. */
-private fun shortcutRows(context: Context, e: com.lumera.app.os.OsShortcuts.Entry, done: () -> Unit, changed: () -> Unit = {}): List<OsSetRow> {
+private fun shortcutRows(context: Context, e: com.lumera.app.os.OsShortcuts.Entry, done: () -> Unit, changed: () -> Unit = {}, onPictures: (() -> Unit)? = null): List<OsSetRow> {
     val app = e.service?.name ?: "Moonlight"
     return buildList {
         add(OsSetRow("pc:play", if (e.pinned) "Start" else "Open", null, kind = RowKind.Act, glyph = Glyph.Play,
@@ -466,6 +469,7 @@ private fun shortcutRows(context: Context, e: com.lumera.app.os.OsShortcuts.Entr
         if (e.pinned) com.lumera.app.os.PcLibrary.now.games
             .firstOrNull { it.title.equals(e.name, ignoreCase = true) && !it.isFrontEnd }
             ?.let { add(favouriteRow(context, "pc:${it.key}", changed)) }
+        if (onPictures != null) add(picturesRow(context, gameNamed(e.name)?.title ?: e.name, onPictures))
         if (e.host != null) add(OsSetRow("pc:where", "Plays on", e.host, kind = RowKind.Info, glyph = Glyph.Pc,
             note = "Streamed from ${e.host} by $app"))
         add(OsSetRow("pc:app", "Open $app", null, glyph = e.service?.glyph ?: Glyph.Moon, note = "Its PCs, its settings and every game on them") {

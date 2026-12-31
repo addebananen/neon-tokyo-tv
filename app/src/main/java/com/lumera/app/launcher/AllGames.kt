@@ -208,7 +208,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     }
     // The screens kept from games: a first row of a few games goes on with their wall
     var captures by remember { mutableStateOf(emptyList<com.lumera.app.overlay.GameCapture.Capture>()) }
-    LaunchedEffect(Unit) { captures = withContext(Dispatchers.IO) { com.lumera.app.overlay.GameCapture.list(context, 600).sortedByDescending { it.at } } }
+    LaunchedEffect(Unit) { captures = withContext(Dispatchers.IO) { (com.lumera.app.overlay.GameCapture.list(context, 600) + com.lumera.app.overlay.GameClips.list(context, 100)).sortedByDescending { it.at } } }
     var wall by remember { mutableStateOf(false) }
     if (wall) CaptureWall(captures, onDeleted = { c -> captures = captures - c }) { wall = false }
     // OK held on a cover: that game's own options, over the view
@@ -844,7 +844,7 @@ internal fun steamFaceChanged(context: android.content.Context, title: String) {
 private val steamGate = kotlinx.coroutines.sync.Mutex()
 
 /** The game shown and those beside it. */
-private val steamFaces = object : android.util.LruCache<String, SteamFace>(36 shl 20) {
+private val steamFaces = object : android.util.LruCache<String, SteamFace>(64 shl 20) {
     override fun sizeOf(key: String, value: SteamFace) = value.bytes.coerceAtLeast(1)
 }.also { com.lumera.app.os.OsMemory.keep(it) }
 
@@ -937,7 +937,12 @@ private fun HeroPicture(g: AnyGame) {
             }
     ) {
         if (wide != null) {
-            Image(wide, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+            Image(
+                wide, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize()
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent { drawContent(); intoNight(1f, 0.24f, 0.6f) }
+            )
         } else if (scene != null) {
             // Over the right two thirds, its pixels drawn up sharp as the console drew them, its
             // left edge melting into the night behind the words (round 43: the top stood empty,
@@ -1031,11 +1036,12 @@ private fun HeroPicture(g: AnyGame) {
                 // (the picture's own colour taken out under the words first, so a bright yellow
                 // goes to navy there and never to olive: round 44 still read olive, 50,50,14,
                 // behind Cyberpunk's logo)
-                drawRect(
+                // (a PC game's has gone into the night there by itself, [intoNight])
+                if (wide == null) drawRect(
                     Brush.horizontalGradient(0f to NightBlue, 0.42f to NightBlue, 0.78f to Color.Transparent),
                     blendMode = androidx.compose.ui.graphics.BlendMode.Color
                 )
-                drawRect(
+                if (wide == null) drawRect(
                     Brush.horizontalGradient(
                         0f to Night.copy(alpha = 0.92f),
                         0.3f to Night.copy(alpha = 0.76f),
