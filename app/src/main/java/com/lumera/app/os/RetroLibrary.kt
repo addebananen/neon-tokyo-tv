@@ -511,16 +511,16 @@ object RetroLibrary {
     }
 
     /**
-     * [game] from its beginning: the moment it was left at is taken off first (its slots and its
-     * own battery save stay), then it starts. Where the box can't take it off, the game starts
+     * [game] from its beginning: the moment it was left at is set aside first (its slots and its
+     * own battery save stay, and its channel can go back to where it was), then it starts. Where the box can't take it off, the game starts
      * there and is started over at once.
      */
     fun playFromStart(context: Context, game: Game) {
         val app = context.applicationContext
         // (one start like any other: counted as under way while the save is taken off, and called off with it)
         starting {
-            val clean = RetroSaves.forget(app, game, listOf(RetroSaveFiles.AUTO), stop = true)
-            Log.i(TAG, "play ${game.name} from its beginning (${if (clean) "where it was left is gone" else "started over once it runs"})")
+            val clean = RetroSaves.setAside(app, game)
+            Log.i(TAG, "play ${game.name} from its beginning (${if (clean) "where it was left stands by" else "started over once it runs"})")
             play(app, game)
             if (!clean && opened) kotlin.concurrent.thread(name = "retro-from-start") {
                 repeat(50) {
@@ -529,6 +529,32 @@ object RetroLibrary {
                     if (s.game != null && !s.paused) {
                         Thread.sleep(500L)
                         RetroCommand.send("RESET")
+                        return@thread
+                    }
+                }
+            }
+            opened
+        }
+    }
+
+    /**
+     * [game] at another of its moments ([RetroSaveFiles.MOMENTS]): that one is made where it opens,
+     * and where it was left stands by, so going back loses nothing. Where the box can't, the game
+     * starts and is taken there once it runs.
+     */
+    fun playAt(context: Context, game: Game, slot: Int) {
+        val app = context.applicationContext
+        starting {
+            val set = RetroSaves.startAt(app, game, slot)
+            Log.i(TAG, "play ${game.name} at slot $slot (${if (set) "it opens there" else "taken there once it runs"})")
+            play(app, game)
+            if (!set && opened && slot >= 0) kotlin.concurrent.thread(name = "retro-play-at") {
+                repeat(50) {
+                    Thread.sleep(500L)
+                    val s = RetroCommand.status() ?: return@repeat
+                    if (s.game != null && !s.paused) {
+                        Thread.sleep(500L)
+                        RetroCommand.send("LOAD_STATE_SLOT $slot")
                         return@thread
                     }
                 }

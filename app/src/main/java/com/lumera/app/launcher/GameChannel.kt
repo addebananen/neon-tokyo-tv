@@ -113,7 +113,9 @@ import com.lumera.app.os.OsAccess
 import com.lumera.app.os.OsGames
 import com.lumera.app.os.PcFinder
 import com.lumera.app.os.PcLibrary
+import com.lumera.app.os.RetroLeft
 import com.lumera.app.os.RetroLibrary
+import com.lumera.app.os.RetroSaveFiles
 import com.lumera.app.os.SteamArt
 import com.lumera.app.os.glowOf
 import kotlinx.coroutines.Dispatchers
@@ -175,11 +177,16 @@ internal val AnyGame.own get() = key.removePrefix("lately:").removePrefix("fav:"
 
 /** A game's theme and its pictures brought to the box while the focus rests on it, so its channel opens with all of it there. */
 @Composable
-internal fun GameAhead(focused: Boolean, title: String?, console: String?) {
+internal fun GameAhead(focused: Boolean, title: String?, console: String?, classic: RetroLibrary.Game? = null) {
     val context = LocalContext.current
     LaunchedEffect(focused, title) {
         if (!focused || title == null) return@LaunchedEffect
         delay(420)
+        // (where it was left, for its screen to show from the first frame; root only where it has been
+        // given already: Magisk never asks because the focus stood on a card)
+        if (classic != null) launch(Dispatchers.IO) {
+            runCatching { if (com.lumera.app.os.RootShell.granted || OsGames.demo) RetroLeft.look(context, classic) else RetroLeft.fromBox(context, classic) }
+        }
         if (GameThemes.on(context) && com.lumera.app.os.NeonOs.box) GameThemePlayer.warm(context)
         GameThemes.ahead(context, title, console)
         if (console == null) steamFace(context, title)
@@ -246,6 +253,9 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     var failed by remember { mutableStateOf(false) }
     var options by remember { mutableStateOf(false) }
     var music by remember { mutableStateOf(false) }
+    // The game's saved moments up at the right, and the one looked at there: the game's own screen shows it
+    var choosing by remember { mutableStateOf(false) }
+    var looking by remember(game.own) { mutableStateOf<RetroLeft.Moment?>(null) }
 
     // (what outlives a turn to another game reads the one shown now)
     val shown by androidx.compose.runtime.rememberUpdatedState(game)
@@ -288,20 +298,22 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     // RetroArch's is promised to, as Dolphin may have been closed since)
     val left = remember(game.own) { game.classic != null && RetroLibrary.lastGame(context)?.path == game.classic.path }
     // (and so does every one RetroArch kept the moment of: it opens there, so the button says so)
-    val kept = androidx.compose.runtime.produceState(false, game.own) {
-        value = false
-        val c = game.classic ?: return@produceState
-        if (left || OsGames.demo || RetroLibrary.ownEngine(c.console.short) != null) return@produceState
+    RetroLeft.came
+    val moments = androidx.compose.runtime.produceState(game.classic?.let(RetroLeft::knownMoments), game.own) {
+        value = game.classic?.let(RetroLeft::knownMoments)
+        val c = game.classic?.takeIf(RetroLeft::keeps) ?: return@produceState
         delay(120)
-        value = com.lumera.app.os.OsHealth.behind("a game's kept moment", false) { (com.lumera.app.os.RetroSaves.savedAt(context, c, com.lumera.app.os.RetroSaveFiles.AUTO) ?: 0L) > 0L }
-    }.value
-    val continues = (left || kept) && game.classic != null && RetroLibrary.ownEngine(game.classic.console.short) == null
+        value = com.lumera.app.os.OsHealth.behind("a game's kept moments", value) { RetroLeft.look(context, c) }
+    }.value.orEmpty()
+    val kept = moments.firstOrNull { it.slot == RetroSaveFiles.AUTO }
+    val continues = (left || kept != null) && game.classic != null && RetroLibrary.ownEngine(game.classic.console.short) == null
 
     /** From the start's night to the channel as it was. (In the channel's own scope: an effect keyed on [starting] ends with it, and the TV stayed black.) */
     fun comeBack() {
         rise[0]?.cancel()
         slow = false
         starting = false
+        looking = null
         scope.launch {
             launch { lift.animateTo(0f, tween(260)) }
             leave.animateTo(0f, tween(220))
@@ -335,8 +347,10 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         }
     }
 
-    fun start(fresh: Boolean = false) {
+    fun start(fresh: Boolean = false, moment: Int = RetroSaveFiles.AUTO) {
         if (closing || starting) return
+        val aside = choosing
+        choosing = false
         starting = true
         failed = false
         late[0] = 0L
@@ -344,6 +358,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         // (asked for at the press; everything drawn here covers the wait)
         val c = game.classic
         if (fresh && c != null) RetroLibrary.playFromStart(context, c)
+        else if (moment != RetroSaveFiles.AUTO && c != null) RetroLibrary.playAt(context, c, moment)
         else if (left && c != null) {
             Log.i("AllGames", "play ${game.title} (${game.shelf.name}, goes on)")
             RetroLibrary.continueGame(context, c) { HomeApps.open(context, c.pkg) }
@@ -353,6 +368,8 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         rise[0] = scope.launch {
             HomeGamesHook.channelLift?.let { h -> leave.snapTo(1f); lift.snapTo(h); delay(1500); Log.i(TAG, "lifted"); delay(12_000); HomeGamesHook.channelLift = null }
             launch { leave.animateTo(1f, tween(if (still) 80 else 170)) }
+            // (the stage back in its place first, where it had stepped aside for the list)
+            if (aside && !still) delay(300)
             if (!still) delay(90)
             lift.animateTo(1f, tween(if (still) 200 else 560, easing = Fill))
         }
@@ -405,7 +422,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         // (a held key goes through the games at a pace the eye can follow; each press of its own counts)
         val t = android.os.SystemClock.uptimeMillis()
         if (held && t - turnedAt[0] < 220) return true
-        if (closing || starting || music || to !in games.indices) return false
+        if (closing || starting || music || choosing || to !in games.indices) return false
         turnedAt[0] = t
         way = by
         upright = up
@@ -447,7 +464,7 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
     }
 
     Dialog(
-        onDismissRequest = { if (music) music = false else close() },
+        onDismissRequest = { if (music) music = false else if (choosing) { choosing = false; looking = null } else close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = false)
     ) {
         val view = LocalView.current
@@ -461,14 +478,14 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
         DisposableEffect(starting) { view.keepScreenOn = starting; onDispose { view.keepScreenOn = false } }
         val color = lightOf(game)
         // Where the game's own screen stands, for the tube to settle round
-        val moment = game.classic?.let { rememberClassicScene(it) }
+        val moment = looking?.picture ?: game.classic?.let { rememberGameScene(it) }
         val framed by androidx.compose.runtime.rememberUpdatedState(moment != null)
         fun Density.frame(size: Size): Rect? = moment?.let {
             val h = ScreenTall.toPx()
             val w = h * shapeOf(it, game)
             Rect(Offset(size.width - Side.toPx() - w, ScreenTop.toPx()), Size(w, h))
         }
-        val aside by animateFloatAsState(if (music) 1f else 0f, tween(if (still) 0 else 360, easing = FastOutSlowInEasing), label = "ChannelAside")
+        val aside by animateFloatAsState(if (music || choosing) 1f else 0f, tween(if (still) 0 else if (starting) 280 else 360, easing = FastOutSlowInEasing), label = "ChannelAside")
         val from = ask.spot?.takeIf { !still && it.width > 12f && it.height > 12f }
         // (the game shown now: after a turn its own cover melts back, not the one pressed)
         val picture = if (ask.cover) rememberCover(game) else null
@@ -564,21 +581,24 @@ private fun Channel(ask: ChannelAsk, onStarted: () -> Unit, onDone: () -> Unit) 
                         label = "Channel",
                         modifier = Modifier.fillMaxSize()
                     ) { i ->
-                        ChannelFace(games[i], first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue })
+                        ChannelFace(games[i], over = looking?.picture.takeIf { i == at }, first = !turned, lift = { lift.value }, leave = { leave.value }, aside = { aside }, lit = { if (turned || still) 1f else ((settle.value - 0.8f) / 0.2f).coerceIn(0f, 1f) }, clock = { clock.floatValue }, beat = { beat.floatValue })
                     }
                     ChannelControls(
                         game, games.getOrNull(at - 1), games.getOrNull(at + 1), color, player,
-                        continues = continues,
+                        continues = continues, left = kept?.at ?: 0L,
+                        saves = moments.any { it.slot != RetroSaveFiles.AUTO } || choosing,
                         said = when { failed -> "It didn\u2019t open. Try again, or look in Options."; else -> null },
                         busy = starting,
-                        picking = music, aside = { max(aside, leave.value) },
+                        picking = music || choosing, aside = { max(aside, leave.value) },
                         open = { open.value }, beat = { beat.floatValue }, clock = { clock.floatValue },
                         onStart = ::start,
                         onOptions = { if (!starting && !closing) { Log.i(TAG, "options"); options = true } },
+                        onMoments = { if (!starting && !closing) { Log.i(TAG, "moments"); choosing = true } },
                         onMusic = { if (!starting && !closing) { Log.i(TAG, "music"); music = true } },
                         onBack = ::close,
                         onTurn = { by, up, held -> turn(by, up, held) }
                     )
+                    if (choosing) game.classic?.let { c -> MomentPicker(c, moments, color, onLook = { looking = it }, onFresh = { start(fresh = true) }, onStart = { start(moment = it) }) }
                     if (music) MusicPicker(game, player, color, yours, onDone = { music = false })
                 }
                 // The pressed cover's own picture, growing with the edges and melting into the screen behind it
@@ -708,13 +728,13 @@ private fun DrawScope.onFloor(at: Offset, across: Float, tall: Float, of: Color)
 
 /** Everything a channel shows of its game but the buttons: its light, its picture or its screen and box, its name. */
 @Composable
-private fun ChannelFace(g: AnyGame, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float) {
+private fun ChannelFace(g: AnyGame, over: ImageBitmap?, first: Boolean, lift: () -> Float, leave: () -> Float, aside: () -> Float, lit: () -> Float, clock: () -> Float, beat: () -> Float) {
     val color = lightOf(g)
     val steam = if (g.pc != null) rememberSteamArt(g.title) else Triple(null, null, null)
     val hero = steam.second
     val logo = steam.third
     val cover = rememberCover(g)
-    val scene = g.classic?.let { rememberClassicScene(it) }
+    val scene = over ?: g.classic?.let { rememberGameScene(it) }
     val still = OsAccess.still
     Box(Modifier.fillMaxSize().background(Night)) {
         if (hero != null) {
@@ -877,12 +897,17 @@ internal fun shapeOf(scene: ImageBitmap, g: AnyGame): Float =
 
 /** The light a game's channel is lit in: the strongest colour of its own picture, else its console's. */
 @Composable
-private fun lightOf(g: AnyGame): Color {
+private fun lightOf(g: AnyGame): Color =
+    // (it turns with the game, and as a picture of it comes in: never from one frame to the next)
+    androidx.compose.animation.animateColorAsState(lightNow(g), tween(if (OsAccess.still) 0 else 360), label = "ChannelLight").value
+
+@Composable
+private fun lightNow(g: AnyGame): Color {
     val plain = glowOf(g.color, PcBlue)
     // (a wide picture's light is worked out as it is read, not while the screen composes)
     if (g.pc != null) return rememberSteamFace(g.title)?.light?.let { glowOf(it, plain) } ?: plain
     val picture = when {
-        g.classic != null -> rememberClassicScene(g.classic) ?: rememberCover(g)
+        g.classic != null -> rememberGameScene(g.classic) ?: rememberCover(g)
         else -> null
     // (no picture of it anywhere: the colour of the plain box standing there; games critic 13)
     // (nearly: a pure gold over the night went grey)
@@ -1022,7 +1047,10 @@ internal fun GameScreen(scene: ImageBitmap, color: Color, beat: () -> Float, lit
                 glassOver(Rect(Offset.Zero, size), 1f)
             }
     ) {
-        Image(scene, null, contentScale = ContentScale.FillBounds, filterQuality = pixelsOf(scene), modifier = Modifier.fillMaxSize())
+        // (another moment of the game: one picture melts into the next, on the same screen)
+        androidx.compose.animation.Crossfade(scene, animationSpec = tween(if (OsAccess.still) 0 else 200), label = "GameScreen") { s ->
+            Image(s, null, contentScale = ContentScale.FillBounds, filterQuality = pixelsOf(s), modifier = Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -1143,19 +1171,21 @@ private val ButtonsFoot = 86.dp
 @Composable
 private fun ChannelControls(
     g: AnyGame, before: AnyGame?, after: AnyGame?, color: Color, player: GameThemePlayer,
-    continues: Boolean, said: String?, busy: Boolean, picking: Boolean, aside: () -> Float,
+    continues: Boolean, /** When it was left, or 0. */ left: Long, /** Whether it has other saved moments than that. */ saves: Boolean, said: String?, busy: Boolean, picking: Boolean, aside: () -> Float,
     open: () -> Float, beat: () -> Float, clock: () -> Float,
-    onStart: () -> Unit, onOptions: () -> Unit, onMusic: () -> Unit, onBack: () -> Unit, onTurn: (Int, Boolean, Boolean) -> Boolean
+    onStart: () -> Unit, onOptions: () -> Unit, onMoments: () -> Unit, onMusic: () -> Unit, onBack: () -> Unit, onTurn: (Int, Boolean, Boolean) -> Boolean
 ) {
     val first = remember { FocusRequester() }
     val musicButton = remember { FocusRequester() }
+    val momentButton = remember { FocusRequester() }
+    val opened = remember { intArrayOf(2) }
     var on by remember { mutableIntStateOf(-1) }
     FocusOnceShown(first) { on >= 0 }
     // (the picker closed: back on the button that opened it)
     var picked by remember { mutableStateOf(false) }
     LaunchedEffect(picking) {
         if (picking) picked = true
-        else if (picked) { picked = false; repeat(6) { if (runCatching { musicButton.requestFocus() }.isSuccess && on == 2) return@LaunchedEffect; delay(40) } }
+        else if (picked) { picked = false; repeat(6) { if (runCatching { (if (opened[0] == 4) momentButton else musicButton).requestFocus() }.isSuccess && on == opened[0]) return@LaunchedEffect; delay(40) } }
     }
     // Another game: Start again, so OK plays the one that is seen (the focus stayed on "Games", and
     // OK closed the channel; function critic 15)
@@ -1196,8 +1226,9 @@ private fun ChannelControls(
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 ChannelButton(Glyph.Play, if (continues) "Continue" else "Start", color, Modifier.focusRequester(first).comes(0), { if (it) on = 0 }, onStart, always = true)
+                if (saves) ChannelButton(Glyph.Replay, "Saves", color, Modifier.focusRequester(momentButton).comes(1), { if (it) on = 4 }, { opened[0] = 4; onMoments() })
                 ChannelButton(Glyph.Sliders, "Options", color, Modifier.comes(1), { if (it) on = 1 }, onOptions)
-                ChannelButton(Glyph.Note, "Music", color, Modifier.focusRequester(musicButton).comes(2), { if (it) on = 2 }, onMusic)
+                ChannelButton(Glyph.Note, "Music", color, Modifier.focusRequester(musicButton).comes(2), { if (it) on = 2 }, { opened[0] = 2; onMusic() })
                 ChannelButton(Glyph.Grid, "Games", color, Modifier.comes(3), { if (it) on = 3 }, onBack)
             }
             // The button in focus by name and what it does (three of them wear only a mark, each in
@@ -1207,8 +1238,9 @@ private fun ChannelControls(
                     1 -> "Options  \u00B7  More for this game"
                     2 -> "Music  \u00B7  Choose what plays here"
                     3 -> "Back to your games"
+                    4 -> "Saves  \u00B7  Start from another moment"
                     else -> when {
-                        continues -> "Picks up where you left it"
+                        continues -> "Picks up where you left it" + if (left > 0L) "  \u00B7  " + momentSaid(left) else ""
                         g.pc != null -> "Starts on ${g.pc.pcName} and plays here"
                         else -> "Plays here on the box"
                     }
@@ -1223,7 +1255,7 @@ private fun ChannelControls(
             Modifier.align(Alignment.BottomStart).padding(start = Side, bottom = 22.dp).comes(4).graphicsLayer { alpha = if (busy) 0f else 1f },
             horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically
         ) {
-            if (before != null || after != null) SheetHint(if (pads.isEmpty()) "\u25B2  \u25BC" else "\u25B2  \u25BC   L1  R1", "Other games")
+            if (before != null || after != null) SheetHint(if (pads.isEmpty()) "\u25C0  \u25B6" else "\u25C0  \u25B6   L1  R1", "Other games")
         }
         NowPlaying(g, player, color, beat, clock, Modifier.align(Alignment.BottomEnd).padding(end = Side, bottom = 22.dp).comes(4))
     }
@@ -1469,6 +1501,79 @@ private fun MusicPicker(g: AnyGame, player: GameThemePlayer, color: Color, yours
     }
 }
 
+/** "today 21:04", "yesterday 18:30", "12 min ago": when a moment was, after other words. */
+internal fun momentSaid(at: Long): String {
+    val now = System.currentTimeMillis()
+    return RetroSaveFiles.whenSaid(at, now, java.util.TimeZone.getDefault().getOffset(now).toLong())
+        .let { if (it.startsWith("Today") || it.startsWith("Yesterday") || it.startsWith("Just")) it.replaceFirstChar { c -> c.lowercase() } else it }
+}
+
+/**
+ * A classic game's saved moments: where it was left, its quick save and slots, and where it stood
+ * before one of them was gone back to. The one in focus is on the game's own screen beside the list;
+ * OK starts the game right there, and what was left stands by, so nothing is lost by going back.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun MomentPicker(g: RetroLibrary.Game, known: List<com.lumera.app.os.RetroSaves.Slot>, color: Color, onLook: (RetroLeft.Moment?) -> Unit, onFresh: () -> Unit, onStart: (Int) -> Unit) {
+    val context = LocalContext.current
+    // (the list at once from what is known of it, the pictures as they are read)
+    val pictures = androidx.compose.runtime.produceState(emptyMap<Int, RetroLeft.Moment>(), g.path) {
+        value = withContext(Dispatchers.IO) { runCatching { RetroLeft.all(context, g) }.getOrDefault(emptyList()) }.associateBy { it.slot }
+        Log.i(TAG, "moments of ${g.name}: ${value.size}")
+    }.value
+    val rows = remember(known) { known.sortedWith(compareBy({ it.slot != RetroSaveFiles.AUTO }, { -it.at })) }
+    val first = remember { FocusRequester() }
+    var has by remember { mutableStateOf(false) }
+    var on by remember { mutableIntStateOf(RetroSaveFiles.AUTO) }
+    FocusOnceShown(first) { has }
+    LaunchedEffect(on, pictures) { onLook(pictures[on]?.takeIf { it.picture != null }) }
+    val rise by animateFloatAsState(if (has) 1f else 0f, tween(260, easing = FastOutSlowInEasing), label = "MomentsRise")
+    Box(Modifier.fillMaxSize().drawBehind {
+        drawRect(Brush.horizontalGradient(0.4f to Color.Transparent, 0.62f to Night.copy(alpha = 0.9f * rise), 1f to Night.copy(alpha = 0.97f * rise)))
+    }) {
+        Column(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(392.dp)
+                .graphicsLayer { alpha = rise; if (!OsAccess.still) translationX = (1f - rise) * 26.dp.toPx() }
+                .padding(end = Side - 14.dp, top = 52.dp, bottom = 24.dp)
+                .onFocusChanged { if (it.hasFocus) has = true }
+                .focusProperties { exit = { d -> if (d == FocusDirection.Left || d == FocusDirection.Right || d == FocusDirection.Up || d == FocusDirection.Down) FocusRequester.Cancel else FocusRequester.Default } }
+                .focusGroup()
+        ) {
+            BasicText("Saves", style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 26.sp, color = Color.White), modifier = Modifier.padding(start = 14.dp))
+            BasicText(
+                "Going back keeps where you left it",
+                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.66f)),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 12.dp)
+            )
+            val along = rememberScrollState()
+            Column(
+                Modifier.weight(1f).softEnds(top = { along.canScrollBackward }, foot = { along.canScrollForward }).verticalScroll(along).padding(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                rows.forEachIndexed { i, s ->
+                    MusicRow(
+                        s.name, momentSaid(s.at).replaceFirstChar { it.uppercase() }, false, color,
+                        (if (i == 0) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.isFocused) on = s.slot },
+                        shows = { pictures[s.slot]?.picture }, tall = 64.dp
+                    ) { Log.i(TAG, "moment ${s.slot}"); onStart(s.slot) }
+                }
+                MusicRow(
+                    "From the beginning", "Your saves stay", false, color,
+                    (if (rows.isEmpty()) Modifier.focusRequester(first) else Modifier).onFocusChanged { if (it.isFocused) on = Int.MIN_VALUE }
+                ) { Log.i(TAG, "from the beginning"); onFresh() }
+            }
+            Row(Modifier.padding(start = 14.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                SheetHint("OK", "Start there")
+                SheetHint("Back", "Close")
+            }
+        }
+    }
+}
+
 /** A list's ends melted over 18 dp where it goes on, whole where it doesn't. */
 private fun Modifier.softEnds(top: () -> Boolean, foot: () -> Boolean) = graphicsLayer {
     compositingStrategy = if (top() || foot()) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
@@ -1481,13 +1586,13 @@ private fun Modifier.softEnds(top: () -> Boolean, foot: () -> Boolean) = graphic
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun MusicRow(title: String, line: String?, chosen: Boolean, color: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun MusicRow(title: String, line: String?, chosen: Boolean, color: Color, modifier: Modifier, /** A small picture at its left, once there is one; null: a row of words. */ shows: (() -> ImageBitmap?)? = null, tall: androidx.compose.ui.unit.Dp? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val lit by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 100 else 160), label = "MusicRowLit")
     val shape = RoundedCornerShape(14.dp)
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(if (line == null) 40.dp else 48.dp).onFocusChanged { focused = it.isFocused }
+        modifier = modifier.fillMaxWidth().height(tall ?: if (line == null) 40.dp else 48.dp).onFocusChanged { focused = it.isFocused }
             // (only the plate comes out, so the words don't move under the eye; whole-OS round 61)
             .drawBehind {
                 if (lit <= 0f) return@drawBehind
@@ -1503,9 +1608,15 @@ private fun MusicRow(title: String, line: String?, chosen: Boolean, color: Color
         )
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 14.dp),
+            Modifier.fillMaxSize().padding(start = if (shows != null) 8.dp else 14.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (shows != null) {
+                Box(Modifier.size(width = 68.dp, height = 50.dp).clip(RoundedCornerShape(9.dp)).background(Night.copy(alpha = 0.55f))) {
+                    shows()?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                }
+                Spacer(Modifier.width(13.dp))
+            }
             Column(Modifier.weight(1f)) {
                 BasicText(title, style = TextStyle(fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = lerp(Color.White, Ink, lit)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!line.isNullOrEmpty()) BasicText(line, style = TextStyle(fontFamily = OutfitFamily, fontSize = 12.sp, color = lerp(Color.White.copy(alpha = 0.6f), Ink.copy(alpha = 0.7f), lit)), maxLines = 1, overflow = TextOverflow.Ellipsis)

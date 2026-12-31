@@ -206,7 +206,30 @@ object OsGames {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val week = weekOf(System.currentTimeMillis())
         val before = if (prefs.getLong("week:$pkg", 0L) == week) prefs.getLong("time:$pkg", 0L) else 0L
-        prefs.edit().putLong("week:$pkg", week).putLong("time:$pkg", before + ms).putLong("at:$pkg", System.currentTimeMillis()).apply()
+        val today = java.time.LocalDate.now().toEpochDay()
+        prefs.edit().putString("days:$pkg", daysWith(prefs.getString("days:$pkg", null), today, (ms / 60_000L).toInt().coerceAtLeast(1))).putLong("week:$pkg", week).putLong("time:$pkg", before + ms).putLong("at:$pkg", System.currentTimeMillis()).apply()
+    }
+
+    /** Minutes played by day ("20453:35,20454:12", days since 1970), [minutes] more on [today]; two months of them are kept. */
+    internal fun daysWith(kept: String?, today: Long, minutes: Int): String {
+        val all = java.util.TreeMap(days(kept))
+        all[today] = (all[today] ?: 0) + minutes
+        return all.tailMap(today - 60L, true).entries.joinToString(",") { "${it.key}:${it.value}" }
+    }
+
+    private fun days(kept: String?): Map<Long, Int> = kept.orEmpty().split(',').mapNotNull { d ->
+        val (day, m) = d.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+        (day.toLongOrNull() ?: return@mapNotNull null) to (m.toIntOrNull() ?: return@mapNotNull null)
+    }.toMap()
+
+    /** The minutes in [kept] of the last thirty days up to [today]. */
+    internal fun monthOf(kept: String?, today: Long): Int = days(kept).entries.sumOf { (d, m) -> if (d in (today - 29L)..today) m else 0 }
+
+    /** How many minutes [keys] have been played these last thirty days, together. */
+    fun monthMinutes(context: Context, keys: Collection<String>): Int {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val today = java.time.LocalDate.now().toEpochDay()
+        return keys.sumOf { monthOf(prefs.getString("days:$it", null), today) }
     }
 
     /** One line on [pkg]'s play: "Played 2 h 10 min this week", else when it was last played, or null. */

@@ -92,15 +92,19 @@ internal fun CaptureCard(
 ) {
     val context = LocalContext.current
     val brand = Color(0xFF39C6FF)
+    CaptureShapes.changed
+    // (as wide as its own picture asks, at the row's one height: nothing cut off it)
+    val own = CaptureShapes.of(capture)
     NeonTile(
-        width = CaptureTile.first,
+        width = (CaptureTile.second * own.aspect).coerceIn(112.dp, CaptureTile.first),
         height = CaptureTile.second,
         shape = shape,
         color = Color(0xFF0B1228),
         onClick = onClick,
         onFocus = { onFocusColor(null, capture.game, brand) },
-        onFocusRect = { onSpot(Spot(it, brand)) }
-    ) {
+        onFocusRect = { onSpot(Spot(it, brand)) },
+        // (on the card itself: with the words it lifted off it in focus, square at the corners; whole-OS round 64)
+        onGlass = {
         // The picture made small by the system's own media store (run 162: a sized image request
         // for it drew nothing on the card, while the full picture opened fine)
         val t = rememberHung(capture, 480)
@@ -111,21 +115,19 @@ internal fun CaptureCard(
         LaunchedEffect(whole) { if (whole && !stands) { delay(if (scrolledTo()) 250 else 2500); stands = true } }
         // (one not seen before comes up as a print does in the darkroom's tray)
         val come by rememberDeveloping(new, after, ready = t != null && stands, onDone = onDeveloped)
-        if (t != null) androidx.compose.foundation.Image(
-            t,
-            contentDescription = capture.game,
-            contentScale = ContentScale.Crop,
-            colorFilter = developed(come),
+        if (t != null) HungPicture(
+            t, own, said = capture.game, filter = developed(come),
             modifier = Modifier.fillMaxSize()
                 .then(if (stands) Modifier else Modifier.onGloballyPositioned { at -> whole = at.boundsInWindow().let { it.height > at.size.height * 0.85f && it.width > at.size.width * 0.5f } })
                 .clip(shape)
         )
+        Box(Modifier.fillMaxSize().clip(shape).background(Brush.verticalGradient(0.38f to Color.Transparent, 0.72f to Color(0xFF040914).copy(alpha = 0.62f), 1f to Color(0xFF040914).copy(alpha = 0.88f))))
+        }
+    ) {
         // The game and when, inside the card at its foot over a shade, as a photo's caption is
         // (round 22: written under the card, it floated alone when the row slid up under the tabs)
         Box(
-            Modifier.fillMaxSize().clip(shape)
-                // (deeper and from higher up: round 24 read the words on a busy capture with nothing behind them)
-                .background(Brush.verticalGradient(0.38f to Color.Transparent, 0.72f to Color(0xFF040914).copy(alpha = 0.62f), 1f to Color(0xFF040914).copy(alpha = 0.88f)))
+            Modifier.fillMaxSize()
         ) {
             // A clip says so at its corner, with its length, as a video's card does
             if (capture.clip) ClipMark(capture.videoMs, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp))
@@ -371,6 +373,7 @@ internal fun CaptureViewer(
             if (gone) {
                 android.util.Log.i("HomeCaptures", "deleted ${at + 1} of ${captures.size}")
                 CaptureThumbs.small.remove(c.uri)
+                CaptureUse.behind { LastKept.again(context.applicationContext, c.game) }
                 pictures.remove(c.uri)
                 failed = false
                 if (home) CaptureUse.ask(context, CaptureUse.Use.Home, c, on = false)
@@ -629,17 +632,22 @@ internal fun CaptureViewer(
                     }
                     if (!asking && !sending) {
                         Spacer(Modifier.height(18.dp))
-                        for (a in acts) ActRow(
+                        for (a in acts) {
+                            val on = useOf(a)?.let { CaptureUse.used(context, it, c) }
+                            // (by itself at the foot: never one step past sending it)
+                            if (a == Act.Delete) Box(Modifier.padding(vertical = 8.dp).width(148.dp).height(1.dp).background(Color.White.copy(alpha = 0.14f)))
+                            ActRow(
                             if (a == Act.Play && !paused) Glyph.Pause else a.glyph,
                             when (a) {
                                 Act.Whole -> "Full screen"
                                 Act.Play -> if (paused) "Play" else "Pause"
                                 Act.Send -> "Send to a phone"
                                 Act.Delete -> "Delete"
-                                else -> useOf(a)!!.word
+                                else -> useOf(a)!!.let { if (on == true) it.on else it.ask }
                             },
-                            lit = a == chosen, on = useOf(a)?.let { CaptureUse.used(context, it, c) }
+                            lit = a == chosen, on = on
                         )
+                        }
                     }
                     if (sending && !asking) {
                         Spacer(Modifier.height(18.dp))
@@ -665,8 +673,8 @@ internal fun CaptureViewer(
                         SheetHint("OK", when (chosen) {
                             Act.Whole -> "Full screen"
                             Act.Play -> if (paused) "Play" else "Pause"
-                            Act.Home -> if (CaptureUse.used(context, CaptureUse.Use.Home, c)) "Home as it was" else "Put it on Home"
-                            Act.Face -> if (CaptureUse.used(context, CaptureUse.Use.Face, c)) "The picture before it" else "Use it for ${c.game}"
+                            Act.Home -> if (CaptureUse.used(context, CaptureUse.Use.Home, c)) "Take it off Home" else "Put it there"
+                            Act.Face -> if (CaptureUse.used(context, CaptureUse.Use.Face, c)) "The picture before" else "For ${c.game}"
                             Act.Album -> if (CaptureUse.used(context, CaptureUse.Use.Album, c)) "Take it out" else "Add it"
                             Act.Send -> "Show the code"
                             Act.Delete -> "Delete"

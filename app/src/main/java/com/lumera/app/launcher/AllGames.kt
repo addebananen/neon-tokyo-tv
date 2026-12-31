@@ -279,7 +279,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
     // (after the search, so it stands over it)
     channel?.let { c -> GameChannel(c, onStarted = { channel = null; searching = false; onDone() }, onDone = { channel = null }) }
     // The focused game's theme and pictures made ready, so its channel opens with them
-    GameAhead(focused?.let(::hasChannel) == true && channel == null, focused?.title, focused?.classic?.console?.short)
+    GameAhead(focused?.let(::hasChannel) == true && channel == null, focused?.title, focused?.classic?.console?.short, focused?.classic)
 
     LaunchedEffect(Unit) {
         com.lumera.app.os.OsHealth.behind("the game view", Unit) {
@@ -567,21 +567,7 @@ internal fun AllGamesView(apps: List<InstalledApp>, startOn: Shelf = Shelf.All, 
                     Row(
                         Modifier
                             .align(Alignment.BottomStart)
-                            // (a pool of night under them, as the player's words have: the next
-                            // row's covers pass behind)
-                            .drawBehind {
-                                val c = Offset(size.width / 2f + Side.toPx() / 2f, size.height - 25.dp.toPx())
-                                val r = (size.width - Side.toPx()) / 2f + 64.dp.toPx()
-                                scale(1f, 42.dp.toPx() / r, pivot = c) {
-                                    drawCircle(
-                                        Brush.radialGradient(
-                                            0f to Night.copy(alpha = 0.9f), 0.55f to Night.copy(alpha = 0.7f), 1f to Color.Transparent,
-                                            center = c, radius = r
-                                        ),
-                                        radius = r, center = c
-                                    )
-                                }
-                            }
+                            // (on the sheet alone, the covers gone before them: a pool under them read as a smudge; whole-OS round 64)
                             // (the keys on the line every games sheet says them on: games critic round 2 found them 13 px lower here)
                             .padding(start = Side, bottom = 24.dp, top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(26.dp)
@@ -828,14 +814,14 @@ internal suspend fun steamFace(context: android.content.Context, title: String):
         val a = SteamArt.cached(context, title)
         val ownHero = GameFaces.file(context, title, GameFaces.Slot.Picture)
         val ownCover = GameFaces.file(context, title, GameFaces.Slot.Cover)
-        if (a == null && ownHero == null && ownCover == null) return@withLock null
         val coverFile = ownCover ?: a?.cover
-        val heroFile = ownHero ?: a?.hero
+        // (no art of it anywhere: the last screen kept from it)
+        val heroFile = ownHero ?: a?.hero ?: LastKept.file(context, title)
         val kept = steamFaces.get(title)
         if (kept != null && (kept.cover != null || coverFile == null) && (kept.hero != null || heroFile == null) && (kept.logo != null || a?.logo == null)) return@withLock kept
         val hero = kept?.hero ?: heroFile?.let(::decode)
         SteamFace(kept?.cover ?: coverFile?.let(::decode), hero, kept?.logo ?: a?.logo?.let(::decode), kept?.light ?: hero?.let(::lightIn))
-            .also { if (it.bytes > 0) steamFaces.put(title, it) }
+            .takeIf { it.bytes > 0 }?.also { steamFaces.put(title, it) }
     }
 }
 
@@ -929,7 +915,7 @@ private fun HeroPicture(g: AnyGame) {
     val wide = steam.second
     val cover = rememberCover(g)
     // A classic game's own moment (a frame of play, else its title screen), wide over the right
-    val scene = g.classic?.let { rememberClassicScene(it) }
+    val scene = g.classic?.let { rememberGameScene(it) }
     Box(
         Modifier
             .fillMaxSize()
@@ -1161,10 +1147,12 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
             }
         }
         Spacer(Modifier.height(4.dp))
+        // (one line under the name: what is known of it, else what OK does; four stacked lines read as
+        // a form; whole-OS round 64)
         // (kept off the hero's art at the right: a PC game's longer line names one controller,
         // games critic round 3 found two running into Hades II's picture)
         Row(Modifier.widthIn(max = 540.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(does, style = words, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            BasicText(facts.ifEmpty { does }, style = words, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (pads.isNotEmpty()) {
                 Spacer(Modifier.width(16.dp))
                 Box(Modifier.size(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.5f)))
@@ -1181,15 +1169,6 @@ private fun HeroWords(g: AnyGame, pcs: List<PcFinder.Pc>, pads: List<OsGames.Pad
                     }
                 }
             }
-        }
-        if (facts.isNotEmpty()) {
-            Spacer(Modifier.height(1.dp))
-            BasicText(
-                facts,
-                style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.68f), shadow = OnPicture),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

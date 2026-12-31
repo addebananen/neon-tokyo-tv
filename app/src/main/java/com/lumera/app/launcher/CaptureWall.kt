@@ -90,36 +90,6 @@ import kotlinx.coroutines.withContext
 // ---------------------------------------------------------------------------------------------
 // How the wall is hung
 
-/** One band of the wall: how [count] pictures from [from] in the list hang in it. */
-internal data class WallBand(val hang: Hang, val from: Int, val count: Int)
-
-/** One across; two side by side; three small; one large with two beside it, at its right or left. */
-internal enum class Hang(val count: Int) { One(1), Two(2), Three(3), LargeLeft(3), LargeRight(3) }
-
-/**
- * How a game's [n] pictures hang, starting at [from]: every band as wide as the wall, so nothing is
- * left empty, the newest one large where there are enough for it, and large and small by turns so a
- * long row of them never becomes a table.
- */
-internal fun wallBands(n: Int, from: Int = 0, flip: Boolean = false): List<WallBand> {
-    val out = ArrayList<WallBand>()
-    var at = from
-    var left = n
-    var large = true
-    var right = flip
-    fun add(h: Hang) { out += WallBand(h, at, h.count); at += h.count; left -= h.count }
-    while (left > 0) {
-        when {
-            left == 1 -> add(Hang.One)
-            left == 2 -> add(Hang.Two)
-            left == 4 -> { add(Hang.Two); add(Hang.Two) }
-            large || left == 3 -> { add(if (right) Hang.LargeRight else Hang.LargeLeft); right = !right; large = false }
-            else -> { add(Hang.Three); large = true }
-        }
-    }
-    return out
-}
-
 /** [captures] by game, the game with the newest one first, each game's newest first. */
 internal fun wallOrder(captures: List<GameCapture.Capture>): List<GameCapture.Capture> =
     captures.groupBy { it.game }.values.sortedByDescending { l -> l.maxOf { it.at } }.flatMap { l -> l.sortedByDescending { it.at } }
@@ -128,7 +98,7 @@ internal fun wallOrder(captures: List<GameCapture.Capture>): List<GameCapture.Ca
 // A new one comes up as a print does
 
 /**
- * How far a picture has come in the darkroom's tray, 0..1: under the red lamp it comes up on the
+ * How far a picture has come in the darkroom's tray, 0..1: under the amber lamp it comes up on the
  * paper, dark parts first, then the light goes on and its colours are there. 1 for one seen before.
  */
 @Composable
@@ -157,7 +127,8 @@ internal fun developed(p: Float): ColorFilter? {
     val red = 1f - lamp
     val l = floatArrayOf(0.3f, 0.59f, 0.11f)
     val paper = 168f * (1f - on)
-    val tint = floatArrayOf(0.66f, 0.1f, 0.07f)
+    // (amber, as a safelight can be: in red the whole card read as something gone wrong; whole-OS round 64)
+    val tint = floatArrayOf(0.74f, 0.42f, 0.13f)
     val m = FloatArray(20)
     for (row in 0..2) {
         for (c in 0..2) m[row * 5 + c] = red * tint[row] * on * l[c] * 1.25f + (if (row == c) lamp else 0f)
@@ -216,6 +187,29 @@ internal fun gameNamed(name: String): AnyGame? {
     return names.games[GameCapture.key(name)]
 }
 
+/** [g]'s box, or null where what is known as its box is only its screen again (many a game sold without one). */
+@Composable
+private fun rememberTrueBox(g: AnyGame): ImageBitmap? {
+    val cover = rememberCover(g)
+    val scene = g.classic?.let { rememberClassicScene(it) }
+    return produceState<ImageBitmap?>(null, cover, scene) {
+        value = cover?.takeIf { scene == null || !withContext(Dispatchers.Default) { runCatching { alike(it, scene) }.getOrDefault(false) } }
+    }.value
+}
+
+/** Whether two pictures are the same one, at whatever size each is kept. */
+private fun alike(a: ImageBitmap, b: ImageBitmap): Boolean {
+    fun small(i: ImageBitmap): IntArray {
+        val of = i.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+        return IntArray(24 * 18).also { Bitmap.createScaledBitmap(of, 24, 18, true).getPixels(it, 0, 24, 0, 0, 24, 18) }
+    }
+    val x = small(a)
+    val y = small(b)
+    var off = 0L
+    for (i in x.indices) for (s in intArrayOf(0, 8, 16)) off += kotlin.math.abs(((x[i] shr s) and 255) - ((y[i] shr s) and 255))
+    return off < x.size * 3L * 14
+}
+
 private class ByName(val classic: RetroLibrary.Library, val pc: PcLibrary.Library, val games: Map<String, AnyGame>)
 @Volatile private var byName: ByName? = null
 
@@ -247,7 +241,7 @@ private fun Mosaic(some: List<GameCapture.Capture>, count: Int, shape: RoundedCo
                 val c = if (some.isEmpty()) null else some[i % some.size]
                 val weight = when (i) { 0 -> 1.25f; 3 -> 1.3f; else -> 1f }
                 Box(Modifier.weight(weight).fillMaxHeight().background(Color.White.copy(alpha = 0.05f))) {
-                    if (c != null) rememberHung(c, 480)?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    if (c != null) rememberHung(c, 480)?.let { HungPicture(it, CaptureShapes.of(c), Modifier.fillMaxSize()) }
                 }
             }
         }
@@ -298,6 +292,8 @@ private val WallNight = Color(0xFF040914)
 private val WordsWide = 188.dp
 private val WordsGap = 30.dp
 private val FrameGap = 10.dp
+/** and before another game's first. */
+private val GameGap = 30.dp
 
 /**
  * Neon Tokyo OS: every screen kept from a game, hung on one wall by game. What the picture in focus
@@ -310,17 +306,9 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
     val context = LocalContext.current
     val captures = remember(all) { wallOrder(all) }
     if (captures.isEmpty()) { LaunchedEffect(Unit) { onClose() }; return }
-    // Each band knows its game only by its place in the list; a game's first has more room over it
-    val bands = remember(captures) {
-        val out = ArrayList<Pair<WallBand, Boolean>>()
-        var at = 0
-        var flip = false
-        for ((_, l) in captures.groupBy { it.game }) {
-            wallBands(l.size, at, flip).forEachIndexed { i, b -> out += b to (i == 0 && at > 0); if (b.hang == Hang.LargeLeft || b.hang == Hang.LargeRight) flip = !flip }
-            at += l.size
-        }
-        out.toList()
-    }
+    // (each hangs in its own shape: those not looked at yet are, and the wall is hung anew once)
+    LaunchedEffect(captures) { withContext(Dispatchers.IO) { CaptureShapes.learn(context, captures) } }
+    val shaped = CaptureShapes.changed
     var at by remember { mutableStateOf(captures.first().uri) }
     val now = captures.firstOrNull { it.uri == at } ?: captures.first()
     var viewing by remember { mutableStateOf<Int?>(null) }
@@ -372,10 +360,20 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                         val d = LocalDensity.current
                         // (the wall moves by whole bands, the one in focus in its middle: brought in by the
                         // list itself, each small frame beside a large one moved the whole wall)
+                        // Each row knows its game only by its place in the list; a game's first has more room over it
+                        val bands = remember(captures, shaped, w) {
+                            val out = ArrayList<Pair<WallRow, Boolean>>()
+                            var from = 0
+                            for ((_, l) in captures.groupBy { it.game }) {
+                                wallRows(l.map { CaptureShapes.of(it).aspect }, w.value, FrameGap.value, from).forEachIndexed { i, b -> out += b to (i == 0 && from > 0) }
+                                from += l.size
+                            }
+                            out.toList()
+                        }
                         fun show(i: Int) {
-                            val h = bandHeight(bands[i].first.hang, w)
+                            val h = bands[i].first.high.dp
                             // (the list's own room over it and the band's count as part of the way down)
-                            val over = 22.dp + (if (i == 0) 0.dp else if (bands[i].second) 26.dp else FrameGap)
+                            val over = 22.dp + (if (i == 0) 0.dp else if (bands[i].second) GameGap else FrameGap)
                             val lead = with(d) { ((tall - 48.dp - h) / 2 - over).coerceAtLeast(0.dp).roundToPx() }
                             scope.launch { if (OsAccess.still) list.scrollToItem(i, -lead) else list.animateScrollToItem(i, -lead) }
                         }
@@ -406,7 +404,7 @@ internal fun CaptureWall(all: List<GameCapture.Capture>, onDeleted: (GameCapture
                                     .focusGroup()
                             ) {
                                 itemsIndexed(bands, key = { _, b -> captures[b.first.from].uri.toString() }) { i, (band, opens) ->
-                                    Band(band, w, Modifier.padding(top = if (i == 0) 0.dp else if (opens) 26.dp else FrameGap)) { n, m ->
+                                    Hung(band, captures, w, Modifier.padding(top = if (i == 0) 0.dp else if (opens) GameGap else FrameGap)) { n, m ->
                                         val c = captures[n]
                                         Frame(
                                             c, lit = c.uri == now.uri,
@@ -437,7 +435,8 @@ private fun Label(c: GameCapture.Capture, all: List<GameCapture.Capture>, modifi
             val g = remember(name, RetroLibrary.now, PcLibrary.now) { gameNamed(name) }
             val mine = remember(name, all) { all.filter { it.game == name } }
             Column {
-                val cover = g?.let { rememberCover(it) }
+                // (never its screen again as if it were its box, beside the same one on the wall; whole-OS round 64)
+                val cover = g?.let { rememberTrueBox(it) }
                 if (cover != null) {
                     // (each box in its own shape, on one foot)
                     val aspect = (cover.width / cover.height.toFloat()).coerceIn(0.6f, 1.6f)
@@ -471,37 +470,19 @@ private fun Label(c: GameCapture.Capture, all: List<GameCapture.Capture>, modifi
         for (u in uses) Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             NeonGlyph(Glyph.Check, OsChosen, Modifier.size(13.dp), plain = true)
             Spacer(Modifier.width(7.dp))
-            BasicText(u.word, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f)), maxLines = 1)
+            BasicText(u.on, style = TextStyle(fontFamily = OutfitFamily, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f)), maxLines = 1)
         }
     }
 }
 
-private fun smallWide(w: Dp): Dp = (w - FrameGap * (16f / 9f + 1f)) / 3f
-
-private fun bandHeight(h: Hang, w: Dp): Dp = when (h) {
-    Hang.One -> w * (9f / 16f)
-    Hang.Two -> (w - FrameGap) / 2f * (9f / 16f)
-    Hang.Three -> (w - FrameGap * 2f) / 3f * (9f / 16f)
-    else -> smallWide(w) * (9f / 16f) * 2f + FrameGap
-}
-
+/** A row of the wall: each picture in its own shape, the row in the middle where one alone can't fill it. */
 @Composable
-private fun Band(b: WallBand, w: Dp, modifier: Modifier, frame: @Composable (Int, Modifier) -> Unit) {
-    val h = bandHeight(b.hang, w)
-    Row(modifier.width(w).height(h), horizontalArrangement = Arrangement.spacedBy(FrameGap)) {
-        when (b.hang) {
-            Hang.One, Hang.Two, Hang.Three -> for (i in 0 until b.count) frame(b.from + i, Modifier.weight(1f).fillMaxHeight())
-            else -> {
-                val pair: @Composable () -> Unit = {
-                    Column(Modifier.width(smallWide(w)).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(FrameGap)) {
-                        frame(b.from + 1, Modifier.weight(1f).fillMaxWidth())
-                        frame(b.from + 2, Modifier.weight(1f).fillMaxWidth())
-                    }
-                }
-                if (b.hang == Hang.LargeRight) pair()
-                frame(b.from, Modifier.weight(1f).fillMaxHeight())
-                if (b.hang == Hang.LargeLeft) pair()
-            }
+private fun Hung(b: WallRow, captures: List<GameCapture.Capture>, w: Dp, modifier: Modifier, frame: @Composable (Int, Modifier) -> Unit) {
+    Row(modifier.width(w).height(b.high.dp), horizontalArrangement = Arrangement.spacedBy(FrameGap, Alignment.CenterHorizontally)) {
+        for (i in b.from until b.from + b.count) {
+            val aspect = CaptureShapes.of(captures[i]).aspect
+            // (the last one takes the pixel the others were rounded by)
+            frame(i, if (i == b.from + b.count - 1 && b.high < WALL_MOST) Modifier.weight(1f).fillMaxHeight() else Modifier.width((b.high * aspect).dp).fillMaxHeight())
         }
     }
 }
@@ -523,8 +504,9 @@ private fun Frame(c: GameCapture.Capture, lit: Boolean, modifier: Modifier, onFo
         )
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val pic = rememberHung(c, constraints.maxWidth)
-            if (pic != null) Image(pic, "${c.game}, ${captureWhen(LocalContext.current, c.at)}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val own = CaptureShapes.of(c)
+            val pic = rememberHung(c, (constraints.maxWidth / own.w).toInt())
+            if (pic != null) HungPicture(pic, own, Modifier.fillMaxSize(), said = "${c.game}, ${captureWhen(LocalContext.current, c.at)}")
             Box(Modifier.fillMaxSize().drawBehind { drawRect(WallNight.copy(alpha = 0.3f * (1f - k))) })
             if (c.clip) ClipMark(c.videoMs, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp))
             // (the rim inside the frame: outside it, it touched the next one)
@@ -562,6 +544,19 @@ private fun NewOnesPill(on: Boolean, onClick: () -> Unit) {
 
 /** Screens to hang while the emulator has played nothing: the demo games' own pictures, as if kept over a few weeks. */
 internal object CaptureDemo {
+    /** [scene] in another light, the [n]:th of them: the same place in the game, another time of its day. */
+    fun graded(scene: ImageBitmap, n: Int): ImageBitmap = graded(scene.asAndroidBitmap(), n).asImageBitmap()
+
+    fun graded(of: Bitmap, n: Int): Bitmap {
+        if (n % 6 == 0) return of
+        val soft = if (of.config == Bitmap.Config.HARDWARE) of.copy(Bitmap.Config.ARGB_8888, false) else of
+        val out = Bitmap.createBitmap(soft.width, soft.height, Bitmap.Config.ARGB_8888)
+        val (r, g, b) = listOf(Triple(1f, 1f, 1f), Triple(1.08f, 0.94f, 0.78f), Triple(0.72f, 0.86f, 1.12f), Triple(1.1f, 0.78f, 0.86f), Triple(0.8f, 1.02f, 0.86f), Triple(0.62f, 0.62f, 0.86f))[n % 6]
+        val m = android.graphics.ColorMatrix(floatArrayOf(r, 0f, 0f, 0f, 0f, 0f, g, 0f, 0f, 0f, 0f, 0f, b, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
+        android.graphics.Canvas(out).drawBitmap(soft, 0f, 0f, android.graphics.Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(m) })
+        return out
+    }
+
     fun hang(context: android.content.Context, most: Int): Int {
         if (GameCapture.list(context, 200).size >= most) return 0
         val from = ArrayList<Pair<String, Bitmap>>()
@@ -578,14 +573,15 @@ internal object CaptureDemo {
             val canvas = android.graphics.Canvas(pic).apply { drawColor(android.graphics.Color.BLACK) }
             val (w, h) = p.second.width to p.second.height
             val old = h < 600
-            val zoom = 1f + 0.22f * (n % 4)
+            // (an old game's screen whole, as it is kept: cut into, its score line went; whole-OS round 64)
+            val zoom = if (old) 1f else 1f + 0.22f * (n % 4)
             val shape = if (old) 4f / 3f else 16f / 9f
             val ch = (minOf(h.toFloat(), w / shape) / zoom)
             val cw = ch * shape
             val x = (w - cw) * ((n * 37 % 100) / 100f)
             val y = (h - ch) * ((n * 61 % 100) / 100f)
             val to = if (old) android.graphics.Rect(240, 0, 1680, 1080) else android.graphics.Rect(0, 0, 1920, 1080)
-            canvas.drawBitmap(p.second, android.graphics.Rect(x.toInt(), y.toInt(), (x + cw).toInt(), (y + ch).toInt()), to, android.graphics.Paint().apply { isFilterBitmap = !old })
+            canvas.drawBitmap(graded(p.second, if (old) n else 0), android.graphics.Rect(x.toInt(), y.toInt(), (x + cw).toInt(), (y + ch).toInt()), to, android.graphics.Paint().apply { isFilterBitmap = !old })
             GameCapture.save(context, pic, p.first, System.currentTimeMillis() - day * (i * 3L + n) - 3_600_000L * (n % 5))
             pic.recycle()
             made++

@@ -97,4 +97,55 @@ class RetroSaveFilesTest {
         // (said gone only when it is)
         assertTrue(s.endsWith("&& echo forgotten || echo left"))
     }
+
+    private fun sh(script: String): String =
+        ProcessBuilder("sh", "-c", script).redirectErrorStream(false).start().let { p -> p.inputStream.bufferedReader().readText().also { p.waitFor() } }.trim()
+
+    private fun saves(vararg files: Pair<String, String>): java.io.File = java.nio.file.Files.createTempDirectory("saves").toFile().also { d ->
+        for ((name, words) in files) java.io.File(d, name).writeText(words)
+    }
+
+    private fun java.io.File.says(name: String): String? = java.io.File(this, name).takeIf { it.exists() }?.readText()
+
+    @Test
+    fun goingBackToASaveKeepsWhereItWasLeft() {
+        val n = "Kirby's Adventure (USA)"
+        val d = saves("$n.state.auto" to "left", "$n.state.auto.png" to "left picture", "$n.state1" to "one", "$n.state1.png" to "one picture")
+        assertEquals("set", sh(RetroSaveFiles.startAtScript(d.path, n, 1)).lines().last())
+        assertEquals("one", d.says("$n.state.auto"))
+        assertEquals("one picture", d.says("$n.state.auto.png"))
+        assertEquals("left", d.says("$n.state.was"))
+        assertEquals("left picture", d.says("$n.state.was.png"))
+        // (the slot itself is as it was)
+        assertEquals("one", d.says("$n.state1"))
+        // and back again: the two trade places
+        assertEquals("set", sh(RetroSaveFiles.startAtScript(d.path, n, RetroSaveFiles.WAS)).lines().last())
+        assertEquals("left", d.says("$n.state.auto"))
+        assertEquals("one", d.says("$n.state.was"))
+        d.deleteRecursively()
+    }
+
+    @Test
+    fun aSaveThatIsNotThereChangesNothing() {
+        val d = saves("G.state.auto" to "left")
+        assertEquals("not", sh(RetroSaveFiles.startAtScript(d.path, "G", 3)))
+        assertEquals("not", sh(RetroSaveFiles.startAtScript("/no/such/place", "G", 3)))
+        assertEquals("left", d.says("G.state.auto"))
+        assertEquals(1, d.list()!!.size)
+        d.deleteRecursively()
+    }
+
+    @Test
+    fun fromTheBeginningSetsWhereItWasLeftAside() {
+        val d = saves("G.state.auto" to "left", "G.state.auto.png" to "picture", "G.state" to "quick")
+        val copy = saves("G.state.auto" to "left before")
+        assertEquals("aside", sh(RetroSaveFiles.asideScript(d.path, listOf(copy.path), "G")))
+        assertNull(d.says("G.state.auto"))
+        assertEquals("left", d.says("G.state.was"))
+        assertEquals("quick", d.says("G.state"))
+        assertNull(copy.says("G.state.auto"))
+        assertEquals("aside", sh(RetroSaveFiles.asideScript(d.path, emptyList(), "G")))
+        assertEquals("left", d.says("G.state.was"))
+        d.deleteRecursively(); copy.deleteRecursively()
+    }
 }

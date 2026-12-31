@@ -46,6 +46,50 @@ object RetroSaves {
         return RetroSaveFiles.SLOTS.map { s -> Slot(s, found.firstOrNull { it.slot == s }?.at ?: 0L, null) }
     }
 
+    /**
+     * The moments of [game] its channel can start it at (where it was left, its saves, where it stood
+     * before one of them was gone back to), only those there are, with when and no pictures. Null where
+     * the box can't look.
+     */
+    fun moments(context: Context, game: RetroLibrary.Game): List<Slot>? = found(context, game, RetroSaveFiles.MOMENTS, pictures = false)
+
+    /** [slots] of [game] that hold one, their pictures up to [wide] across. */
+    fun found(context: Context, game: RetroLibrary.Game, slots: List<Int>, pictures: Boolean, wide: Int = SLOT_PICTURE_MIN_WIDE): List<Slot>? {
+        if (OsGames.demo) return demoMoments(context, game, pictures).filter { it.slot in slots }
+        val base = RetroSaveFiles.base(game.path)
+        val folder = RetroLibrary.savesFolder(context, game)
+        val out = if (RootShell.possible) RootShell.run(RetroSaveFiles.script(folder, base, pictures, slots), if (pictures) 8_000 else 3_000) else null
+        val found = when {
+            out != null && RetroSaveFiles.whole(out) -> RetroSaveFiles.parse(out)
+            else -> readPlain(folder, base, pictures, slots)
+        } ?: return null
+        return slots.mapNotNull { s -> found.firstOrNull { it.slot == s && it.at > 0L }?.let { f -> Slot(s, f.at, f.picture?.let { decode(it, wide) }) } }
+    }
+
+    /**
+     * [slot]'s moment is the one [game] opens at from now on; where it was left stands by beside it.
+     * Its RetroArch is ended first. Whether it is so. Never on the main thread.
+     */
+    fun startAt(context: Context, game: RetroLibrary.Game, slot: Int): Boolean {
+        if (OsGames.demo) return true
+        if (!RootShell.possible) return false
+        val out = RootShell.run(RetroSaveFiles.startAtScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), RetroSaveFiles.base(game.path), slot, game.pkg.takeIf { it.isNotEmpty() }), 8_000)
+        return (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() == "set").also { Log.i(TAG, "${game.name}: opens at slot $slot=$it") }
+    }
+
+    /** [game] opens from its beginning from now on; where it was left stands by. Whether it is so. Never on the main thread. */
+    fun setAside(context: Context, game: RetroLibrary.Game): Boolean {
+        if (OsGames.demo) return true
+        if (RootShell.possible) {
+            // (the copy underneath, where root sees the shared storage whatever view it was given)
+            val out = RootShell.run(
+                RetroSaveFiles.asideScript(RetroStage.lower(RetroLibrary.savesFolder(context, game)), listOf(RetroStage.lower(RetroLibrary.savesCopy(game))), RetroSaveFiles.base(game.path), game.pkg.takeIf { it.isNotEmpty() }), 8_000
+            )
+            if (out?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim() == "aside") return true
+        }
+        return forget(context, game, listOf(RetroSaveFiles.AUTO), stop = true)
+    }
+
     /** Every slot of [game] (empty ones too), in the menu's order; null where the box can't look. */
     fun read(context: Context, game: RetroLibrary.Game): List<Slot>? {
         if (OsGames.demo) return demo(context, game)
@@ -109,10 +153,10 @@ object RetroSaves {
     }
 
     /** Without root, where the box lets the OS read the folder itself; null where it doesn't. */
-    private fun readPlain(folder: String, base: String, pictures: Boolean): List<RetroSaveFiles.Found>? = runCatching {
+    private fun readPlain(folder: String, base: String, pictures: Boolean, slots: List<Int> = RetroSaveFiles.SLOTS): List<RetroSaveFiles.Found>? = runCatching {
         // (a folder it can't list isn't an empty one)
         if (java.io.File(folder).list() == null) return null
-        RetroSaveFiles.SLOTS.mapNotNull { s ->
+        slots.mapNotNull { s ->
             val f = java.io.File(folder, RetroSaveFiles.stateName(base, s))
             if (!f.canRead()) return@mapNotNull null
             val png = if (pictures) java.io.File(f.path + ".png").takeIf { it.canRead() }?.readBytes() else null
@@ -126,7 +170,7 @@ object RetroSaves {
      * tiles are a few hundred pixels wide, so eight slots of 4K pictures would be some 260 MB
      * kept for nothing (function critic 8). Halved by whole steps, so the pixels stay sharp.
      */
-    private fun decode(b64: String): ImageBitmap? = runCatching {
+    private fun decode(b64: String, wide: Int = SLOT_PICTURE_MIN_WIDE): ImageBitmap? = runCatching {
         val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -134,12 +178,22 @@ object RetroSaves {
         // (halved while the half is still as wide as a slot's tile at 4K: a 4K or 1080p picture
         // comes to 960 px, never under 640, so the tile, some 700 px wide on the 4K TV, is never
         // drawn from a smaller picture blown up)
-        while (bounds.outWidth / (sample * 2) >= SLOT_PICTURE_MIN_WIDE) sample *= 2
+        while (bounds.outWidth / (sample * 2) >= wide) sample *= 2
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
     }.getOrNull()
 
     /** The narrowest a slot's picture is halved to (pixels): about a slot tile's width on the 4K TV. */
     private const val SLOT_PICTURE_MIN_WIDE = 640
+
+    /** The CI's moments: the game's own picture in another light for each, so they can be told apart. */
+    private fun demoMoments(context: Context, game: RetroLibrary.Game, pictures: Boolean): List<Slot> {
+        val now = System.currentTimeMillis()
+        // (only the games played there have any)
+        if (RetroLibrary.now.recent.none { it.path == game.path } && RetroLibrary.lastGame(context)?.path != game.path) return emptyList()
+        val scene = if (pictures) RetroLibrary.scene(context, game) else null
+        fun one(slot: Int, ago: Long, n: Int) = Slot(slot, now - ago, scene?.let { com.lumera.app.launcher.CaptureDemo.graded(it, n) })
+        return listOf(one(RetroSaveFiles.AUTO, 12 * 60_000L, 1), one(0, 3 * 3_600_000L, 2), one(1, 26 * 3_600_000L, 3), one(RetroSaveFiles.WAS, 50 * 3_600_000L, 5))
+    }
 
     /**
      * The CI's stand-ins (no RetroArch there): where the game was left and a quick save, both with

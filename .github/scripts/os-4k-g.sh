@@ -81,6 +81,20 @@ shot channel-next
 # Back sinks it into its tile: the tab again, the focus where it was
 c0=$(g_said "closed"); key BACK; g_wait "closed" "$c0" 40; sleep 18
 shot channel-back
+# A game's saves: its channel says when it was left, the list shows each on the game's own screen,
+# and OK starts it there (held halfway: that very picture grows out over everything)
+g_open "Super Mario World" channel-left --ef\ channellift\ 0.42
+m0=$(g_said "moments of"); key DPAD_RIGHT; sleep 2
+shot channel-saves-focus
+key DPAD_CENTER; g_wait "moments of" "$m0" 60 || fail "a game's saves never opened"
+sleep 8
+shot channel-saves
+key DPAD_DOWN; sleep 2; key DPAD_DOWN; sleep 8
+shot channel-saves-other
+s0=$(g_said "lifted"); key DPAD_CENTER; g_wait "lifted" "$s0" 40; sleep 5
+SHOT_NOW=1 shot channel-saves-start
+adb logcat -d -s RetroLibrary:I GameChannel:I | grep -q "at slot\|moment [0-9-]" || fail "OK on a save never started it there"
+sleep 16; key BACK; sleep 3
 g_open "Mario Kart 64" channel-n64; key BACK; sleep 3
 g_open "Tobu Tobu Girl" channel-handheld; key BACK; sleep 3
 g_open "Midnight Expressway" channel-no-art; key BACK; sleep 3

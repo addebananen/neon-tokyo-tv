@@ -279,13 +279,15 @@ private fun found(context: android.content.Context, g: AnyGame, slot: GameFaces.
 @Composable
 private fun Preview(g: AnyGame, slot: GameFaces.Slot, w: Wear?) {
     val shape = RoundedCornerShape(16.dp)
-    val picNow = if (g.classic != null) rememberClassicScene(g.classic) else rememberSteamFace(g.title)?.hero
+    val picNow = if (g.classic != null) rememberGameScene(g.classic) else rememberSteamFace(g.title)?.hero
     val coverNow = rememberCover(g)
     val ms = if (OsAccess.still) 0 else 260
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(Color(0xFF050A1A)).border(1.dp, Color.White.copy(alpha = 0.16f), shape)
     ) {
         val k = maxWidth / 960.dp
+        val boxW = maxWidth * 0.5f
+        val boxH = maxHeight * 0.84f
         Crossfade(slot to w, animationSpec = tween(ms), label = "gameWears") { (s, p) ->
             val worn = if (p == null || p == Wear.Phone) null else p
             val pic = if (s == GameFaces.Slot.Picture && worn != null) rememberWear(g, s, worn, 900) ?: picNow.takeIf { worn == Wear.Found } else picNow
@@ -300,8 +302,11 @@ private fun Preview(g: AnyGame, slot: GameFaces.Slot, w: Wear?) {
                 } else if (g.classic == null) {
                     if (cover != null) Image(
                         cover, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.align(Alignment.Center).height(168.dp).aspectRatio(CoverShape).clip(RoundedCornerShape(8.dp))
+                        modifier = Modifier.align(Alignment.Center).fillMaxHeight(0.9f).aspectRatio(CoverShape).clip(RoundedCornerShape(8.dp))
                     )
+                } else if (s == GameFaces.Slot.Cover) {
+                    // (the box is what is chosen here: alone and large, not small beside its screen; whole-OS round 64)
+                    if (cover != null) GameBox(cover, light, { -26f }, { 0.5f }, Modifier.align(Alignment.Center).size(boxW, boxH))
                 } else Box(
                     // (laid out at the channel's own size and drawn small, so all of it is in its places)
                     Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(960.dp, 540.dp)
