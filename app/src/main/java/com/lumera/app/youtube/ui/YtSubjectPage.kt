@@ -116,16 +116,27 @@ internal fun YtSubjectScreen(model: YtModel, screen: YtScreen.SubjectPage, open:
         coroutineScope {
             val asks = subject.shelves.map { (name, query) -> async { runCatching { shelf(name, query, options) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull() } }
             // (laid in their order, whichever comes first, so none comes in over the one in focus)
-            for (ask in asks) {
-                val r = ask.await() ?: continue
+            // (one that is slow is passed by after a moment and laid last: the first held all the others back; critic round 75)
+            val late = ArrayDeque<kotlinx.coroutines.Deferred<YtRow?>>()
+            val os = com.lumera.app.os.NeonOs.active
+            suspend fun lay(ask: kotlinx.coroutines.Deferred<YtRow?>) {
+                val r = ask.await() ?: return
                 answered++
                 val had = found.flatMapTo(HashSet()) { x -> x.items.map { it.id } }
                 val left = r.copy(items = r.items.filter { it.id !in had })
-                if (left.items.size < 2) continue
+                if (left.items.size < 2) return
                 found += left
                 rows = found.toList()
                 shown = kind
                 screen.kind = kind
+            }
+            for (ask in asks) {
+                if (os && kotlinx.coroutines.withTimeoutOrNull(1_500) { ask.join(); true } == null) late += ask else lay(ask)
+            }
+            while (late.isNotEmpty()) {
+                val next = kotlinx.coroutines.selects.select<kotlinx.coroutines.Deferred<YtRow?>> { late.forEach { a -> a.onJoin { a } } }
+                late.remove(next)
+                lay(next)
             }
         }
         if (found.isNotEmpty()) SubjectShelves.keep(key, found.toList())

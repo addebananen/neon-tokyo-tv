@@ -360,7 +360,8 @@ internal object YtLocalLists {
                 items.size == 1 -> if (songs) "1 song" else "1 video"
                 else -> "${items.size} " + if (songs) "songs" else "videos"
             }
-            val first = items.firstOrNull()
+            // (one of them chosen to stand for the list, else its first)
+            val first = YtMine.coverOf(k)?.let { c -> items.firstOrNull { it.id == c } } ?: items.firstOrNull()
             YtVideo(
                 id = CARD + k, title = n, subtitle = "Playlist on this TV \u2022 $count", channel = "", channelId = null,
                 thumb = first?.let { if (it.playable && it.kind == YtVideo.Kind.Video) "https://i.ytimg.com/vi/${it.id}/hqdefault.jpg" else it.thumb },
@@ -370,6 +371,9 @@ internal object YtLocalLists {
         }
         return YtRow("Playlists on this TV", cards, null, CARDS_TYPE)
     }
+    /** Neon Tokyo OS: this TV's own playlist [key] wears the picture of [id], one of its own (null: its first). */
+    fun wear(key: String, id: String?) { YtMine.setCover(key, id); changes.value = changes.value + 1 }
+
     /** The type of [cardsRow]'s row (its See all lists every card). */
     const val CARDS_TYPE = 9_099_000
 

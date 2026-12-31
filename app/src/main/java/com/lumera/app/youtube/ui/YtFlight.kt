@@ -64,6 +64,9 @@ internal object YtFlight {
     var flight by mutableStateOf<Flight?>(null)
         private set
 
+    /** How far it has come, 0 to 1: the page under it dims with it and the player's words come in as it lands. */
+    val at = androidx.compose.runtime.mutableFloatStateOf(1f)
+
     /** The last one flown: its picture is in memory, so the waiting player shows it at once. */
     var last: Flight? = null
         private set
@@ -89,11 +92,12 @@ internal object YtFlight {
         val from = Rect(rect.center.x - rect.width * lift / 2f, rect.center.y - rect.height * lift / 2f, rect.center.x + rect.width * lift / 2f, rect.center.y + rect.height * lift / 2f)
         val f = Flight(video.id, spot.pictureUrl, spot.pictureKey(), from, spot.pictureCorner, upright)
         last = f
+        at.floatValue = 0f
         flight = f
         Log.i("NeonYouTube", "opening: ${video.id} grows from its card, ${from.width.toInt()}x${from.height.toInt()} at ${from.left.toInt()},${from.top.toInt()}")
     }
 
-    fun land(f: Flight) { if (flight === f) flight = null }
+    fun land(f: Flight) { if (flight === f) { flight = null; at.floatValue = 1f } }
 }
 
 // (the house's own opening, 240 ms, a little more for a picture crossing the whole screen; answers critic round 74)
@@ -127,12 +131,12 @@ internal fun YtFlightLayer() {
     LaunchedEffect(f) {
         val stop = YtFlight.holdAt
         if (stop < 1f) {
-            p.animateTo(stop, tween((GROW_MS * stop).toInt().coerceAtLeast(1), easing = LinearEasing))
+            p.animateTo(stop, tween((GROW_MS * stop).toInt().coerceAtLeast(1), easing = LinearEasing)) { YtFlight.at.floatValue = value }
             Log.i("NeonYouTube", "opening: held at $stop")
             // (a hook left on never holds a video back for good)
             repeat(600) { if (YtFlight.holdAt < 1f) delay(50) }
         }
-        p.animateTo(1f, tween(GROW_MS, easing = FastOutSlowInEasing))
+        p.animateTo(1f, tween(GROW_MS, easing = FastOutSlowInEasing)) { YtFlight.at.floatValue = value }
         YtFlight.land(f)
     }
     // (the screen gone in the middle of it: never flown again over the next one)
@@ -173,7 +177,9 @@ internal fun YtFlightLayer() {
             // (hung under the picture until that has come down to the video's line, where it stays: it never
             // runs across the picture on its way)
             val top = minOf(lerp(f.from.bottom, size.height, at) + THREAD_UNDER.toPx(), size.height - THREAD_FOOT.toPx() - h)
-            drawRoundRect(LitRed, Offset(left, top), Size(right - left, h), CornerRadius(h / 2f), alpha = lerp(1f, THREAD_REST, at))
+            // (gone while it is on its way: a line of its own in the middle of the screen belonged to nothing; whole-OS critic round 64)
+            val a = if (at < 0.3f) 1f - at / 0.3f else THREAD_REST * ((at - 0.75f) / 0.25f).coerceIn(0f, 1f)
+            if (a > 0.01f) drawRoundRect(LitRed, Offset(left, top), Size(right - left, h), CornerRadius(h / 2f), alpha = a)
         })
     }
 }

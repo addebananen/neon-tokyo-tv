@@ -24,7 +24,11 @@ object ImageLoaderModule {
     ): ImageLoader {
         // The shared client's connections and threads, without its HTTP cache: pictures have
         // Coil's own disk cache and would otherwise be kept twice
-        val pictures = okHttpClient.newBuilder().cache(null).build()
+        val pictures = okHttpClient.newBuilder().cache(null)
+            // (Neon Tokyo OS: a screen of cards asks one host for twenty pictures: OkHttp's five at a time
+            // made the ones in view wait behind the ones ahead)
+            .apply { if (com.lumera.app.os.NeonOs.active) dispatcher(okhttp3.Dispatcher().apply { maxRequests = 32; maxRequestsPerHost = 16 }) }
+            .build()
         return ImageLoader.Builder(context)
             // Use shared OkHttpClient with connection pooling
             .okHttpClient(pictures)

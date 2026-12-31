@@ -517,6 +517,8 @@ fun YtPlayerScreen(
     Box(
         Modifier
             .fillMaxSize()
+            // (under the card's picture on its way: in over the last third of it, never a black page around it)
+            .then(if (os) Modifier.graphicsLayer { alpha = if (YtFlight.flight == null) 1f else ((YtFlight.at.floatValue - 0.65f) / 0.35f).coerceIn(0f, 1f) } else Modifier)
             .background(Color.Black)
             .focusRequester(root)
             .onFocusChanged { holdsFocus[0] = it.hasFocus }
@@ -614,6 +616,8 @@ fun YtPlayerScreen(
                 // Neon Tokyo OS: a Short never gets the long video's deck: a key shows its own few
                 // buttons beside it, Up and Down still go to the Short before or after (critic
                 // round 4: OK laid the 20-second clip under Previous/Next, 4K and Up next)
+                // (the Short is still on its way: nothing to stop, wind or like; Back leaves)
+                if (os && now.shorts && now.video == null && e.key != Key.Back && e.key != Key.Escape) return@onPreviewKeyEvent canShow
                 if (os && now.shorts && canShow && !sheet && !controls) {
                     val k = e.key
                     val media = k == Key.MediaPlayPause || k == Key.MediaPlay || k == Key.MediaPause || k == Key.MediaNext ||
@@ -1091,6 +1095,7 @@ fun YtPlayerScreen(
                         (if (now.shorts) Modifier.fillMaxHeight().aspectRatio(9f / 16f) else Modifier.fillMaxSize())
                             .graphicsLayer { alpha = if (YtFlight.flight != null) 0f else 1f }
                     ) { OpeningStill(v.id, upright = now.shorts, thumb = v.thumb, who = v.channel) }
+                    else if (now.shorts) ShortComing(null)
                     // (a light along the place of the seek line once the wait is one; with the deck up
                     // the ring goes round Play)
                     val slow by androidx.compose.runtime.produceState(false, v?.id) { value = false; delay(700); value = true }
@@ -1101,7 +1106,7 @@ fun YtPlayerScreen(
                     }
                     // (a Short, and the small frame over the rows, wait with the ring)
                     val long by androidx.compose.runtime.produceState(false, v?.id) { value = false; delay(1_200); value = true }
-                    if (long && (now.shorts || browseShown) && !controls) NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
+                    if (long && v != null && (now.shorts || browseShown) && !controls) NeonSpinner(size = 56.dp + 44.dp * browseIn.value)
                 } else {
                     val osWait = com.lumera.app.ui.motion.NeonMotion.enabled
                     now.video?.let { v ->
@@ -1229,7 +1234,7 @@ fun YtPlayerScreen(
         if (os && now.shorts && !controls && !browseShown && now.problem == null && now.countdown == null) ShortsSurround(
             now, player, aside = { shortAside }, lit = { 0.3f + 0.7f * shortsUnder }
         )
-        if (os && now.shorts && !controls && !browseShown && now.problem == null && now.countdown == null) ShortsInfo(
+        if (os && now.shorts && now.video != null && !controls && !browseShown && now.problem == null && now.countdown == null) ShortsInfo(
             now, player, modifier = Modifier.graphicsLayer { alpha = shortsUnder; translationX = -shortAside * shortAsidePx(size.width, size.height, density) }, words = { shortsWords },
             acts = if (!shortsActs || menu != null) null else ShortsActs(
                 shortsFirst,
@@ -1502,7 +1507,8 @@ fun YtPlayerScreen(
             )
 
         // (Neon Tokyo OS: put away while more videos are shown over it, back when they go)
-        if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) },
+        if (os && now.shorts && now.video == null && now.problem != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ShortComing(now.problem) }
+        else if (!(os && browseShown)) now.problem?.let { why -> ProblemPanel(why, now.video, upcomingAt = now.upcomingAt, onRetry = { if (os) YtPlayback.retry(context) else now.video?.let { YtPlayback.playInMode(context, it, now.upNext) } }, onNext = { YtPlayback.next(context) },
             title = now.title, channel = now.channel, onSignIn = onSignIn, onPick = { v -> YtPlayback.pickVideo(context, v) }) }
     }
 }
@@ -1543,7 +1549,7 @@ private fun BoxScope.SidePanel(visible: Boolean, swaps: Boolean = false, content
  */
 @Composable
 private fun PlayerHead(now: YtNowPlaying, /** Neon Tokyo OS: the live chat has its column beside the picture, or is on its way there */ besideChat: Boolean = false, clock: () -> Clock) {
-    val bareNow = animateFloatAsState(if (com.lumera.app.os.NeonOs.active && OpeningBare.value) 1f else 0f, tween(200), label = "bare")
+    val bareNow = animateFloatAsState(if (com.lumera.app.os.NeonOs.active && OpeningBare.value) 1f else 0f, if (OpeningBare.value) tween(200) else androidx.compose.animation.core.snap(), label = "bare")
     val bare = { bareNow.value }
     // A little night along the top, deeper in a soft pool right under the words, so they hold over
     // a bright picture and the picture's middle stays clear
@@ -1562,6 +1568,10 @@ private fun PlayerHead(now: YtNowPlaying, /** Neon Tokyo OS: the live chat has i
                 // (round 47: lighter, the words' own pool now carries them)
                 drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.5f), 0.45f to Color.Black.copy(alpha = 0.3f), 0.78f to Color.Black.copy(alpha = 0.08f), 1f to Color.Transparent, center = c1, radius = r1), r1, c1)
             }
+            // (and the time, at the other corner)
+            val c5 = androidx.compose.ui.geometry.Offset(size.width - 84.dp.toPx(), 58.dp.toPx())
+            val r5 = 90.dp.toPx()
+            drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.45f), 0.5f to Color.Black.copy(alpha = 0.26f), 1f to Color.Transparent, center = c5, radius = r5), r5, c5)
             // (tighter and deeper while the still waits: a poster's own lettering read through)
             if (now.loading || clock().pos < 1000) {
                 val c4 = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.13f)
@@ -1786,7 +1796,9 @@ private fun ControlDeck(
         // (OS: the night reaches the buttons' row, so they and the times hold over a bright picture,
         // round 18's m-37)
         // (round 37: Subscribe and the buttons stood on video of luma 108: the night reaches higher)
-        if (com.lumera.app.os.NeonOs.active) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(230.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0x24000000), 1f to Color(0x8C000000))))
+        // (deeper while the still waits, bright and with letters of its own, than over the film: looks critic round 75)
+        val still = animateFloatAsState(if (now.loading) 1f else 0f, tween(300), label = "stillShade")
+        if (com.lumera.app.os.NeonOs.active) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(230.dp).drawBehind { drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color.Black.copy(alpha = 0.14f + 0.1f * still.value), 1f to Color.Black.copy(alpha = 0.55f + 0.15f * still.value))) })
         else Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(340.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))))
         // Neon Tokyo OS: a soft pool of night only where the words are, under the title and channel
         // at the top left and the time at the foot, so the middle of the picture stays clear
@@ -1867,7 +1879,13 @@ private fun ControlDeck(
                     // Neon Tokyo OS: the next video counting down over this one's end, played now
                     // from the deck too (its card steps aside while the deck shows; function critic
                     // round 11 found no way to it but Next)
-                    if (early) TextChip("Play next now", lit = true, icon = Icons.Rounded.PlayArrow) { YtPlayback.playCountdown() }
+                    // (the one notice of it: what comes, and when; the line under the times said it again; looks critic round 75)
+                    if (early) {
+                        val cd = now.countdown
+                        val left by remember(cd) { derivedStateOf { clock().pos; if (cd == null) 0L else kotlin.math.ceil((cd.at - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0L) / 1000.0).toLong().coerceAtLeast(1L) } }
+                        val name = cd?.next?.title?.let { playerTitle(it) }.orEmpty().let { if (it.length > 30) it.take(29).trimEnd() + "\u2026" else it }
+                        TextChip((if (name.isBlank()) "Play next now" else "Play next: $name") + "  \u00B7  $left s", lit = true, icon = Icons.Rounded.PlayArrow) { YtPlayback.playCountdown() }
+                    }
                 }
                 val apart = com.lumera.app.os.NeonOs.active && osDeck
                 // (the chips of the moment are never held back for the channel: with no channel known
@@ -2048,7 +2066,7 @@ private fun ControlDeck(
                     verticalAlignment = Alignment.CenterVertically,
                     // (8 dp lower, clear of the scrub thumb's halo over the line: looks critic round 19, m-74)
                     modifier = Modifier.padding(top = 8.dp).widthIn(max = 500.dp)
-                        .graphicsLayer { alpha = hintIn; translationX = (lengthW.intValue - timeW.intValue) / 2f }
+                        .graphicsLayer { alpha = if (earlyLeft >= 0) 0f else hintIn; translationX = (lengthW.intValue - timeW.intValue) / 2f }
                         // (the dark glass of the deck's Channel and Follow pills, rimmed, the words in
                         // full white: pale white at 10 % was the deck's least readable words over
                         // bright water; looks critic round 39, m-96)
@@ -2573,8 +2591,14 @@ fun TextChip(
     filter: Boolean = false,
     onClick: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
-    PlaysOnPlay(focused, icon != null || text == "Shuffle" || text == "Radio" || text.startsWith("Start from"))
+    // (Neon Tokyo OS: pressed, it stays white until what it opened has taken over, 300 ms at the most: it went
+    // dark while the page still stood there, as if the press had been let go; looks critic round 75)
+    var here by remember { mutableStateOf(false) }
+    var kept by remember { mutableStateOf(false) }
+    val pressedAt = remember { longArrayOf(0L) }
+    if (kept) LaunchedEffect(Unit) { delay(300); kept = false }
+    val focused = here || kept
+    PlaysOnPlay(here, icon != null || text == "Shuffle" || text == "Radio" || text.startsWith("Start from"))
     val f by animateFloatAsState(if (focused) 1f else 0f, Yt.focusSpring, label = "chip")
     val os = com.lumera.app.os.NeonOs.active
     // (Neon Tokyo OS: a chosen chip (a sort, a mood) as a button that is on: a light plate, bold
@@ -2607,8 +2631,8 @@ fun TextChip(
             // (in the OS a fine light edge at rest, as the buttons have; a lit one a little brighter,
             // never the focus's bright rim)
             .then(if (os && !focused && !low) Modifier.border(1.dp, Color.White.copy(alpha = if (picked) 0.26f else if (lit) 0.34f else 0.18f), RoundedCornerShape(26.dp)) else Modifier)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .onFocusChanged { if (os && here && !it.isFocused && android.os.SystemClock.uptimeMillis() - pressedAt[0] < 120L) kept = true; here = it.isFocused }
+            .clickable(remember { MutableInteractionSource() }, indication = null) { pressedAt[0] = android.os.SystemClock.uptimeMillis(); onClick() }
             .then(if (low) Modifier.height(FILTER_H).padding(horizontal = 16.dp).wrapContentHeight(Alignment.CenterVertically) else Modifier.padding(horizontal = if (folded == true) 13.5.dp else 20.dp, vertical = 12.dp))
     )
 }

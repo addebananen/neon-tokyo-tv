@@ -33,7 +33,7 @@ internal object YtGuest {
     private const val LONGEST_MS = 12L * 3_600_000
 
     /** The sets a guest has of their own (their names in the app's preferences). */
-    private val SETS = listOf("yt_local_resume", "yt_local_lists", "yt_follows", "yt_series", "yt_shows", "yt_session", "yt_music_listens", "yt_reminders", "yt_evening", YtShortsSeen.PREFS, YtLetGo.PREFS, YtDropped.PREFS, YtHabits.PREFS, YtPassed.PREFS, YtShelves.PREFS, YtNewMusic.PREFS, YtLooked.PREFS, YtMarks.PREFS)
+    private val SETS = listOf("yt_local_resume", "yt_local_lists", "yt_follows", "yt_series", "yt_shows", "yt_session", "yt_music_listens", "yt_reminders", "yt_evening", YtShortsSeen.PREFS, YtLetGo.PREFS, YtDropped.PREFS, YtHabits.PREFS, YtPassed.PREFS, YtShelves.PREFS, YtNewMusic.PREFS, YtLooked.PREFS, YtMarks.PREFS, YtMine.PREFS)
 
     private val _on = MutableStateFlow(false)
     /** A guest has the TV: true once the account and what is kept have both changed over. */
@@ -156,6 +156,7 @@ internal object YtGuest {
         YtTastes.over()
         YtNewMusic.turned()
         YtMarks.turned()
+        YtMine.turned()
         YtSession.turned()
         YtEvening.turned()
         YtPlayback.evening(emptyList())

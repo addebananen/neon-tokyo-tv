@@ -122,7 +122,11 @@ private fun Face(a: YtVideo, chosen: Boolean, making: Boolean, modifier: Modifie
                     .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
                     .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             ) {
-                AsyncImage(a.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape).background(Yt.Raised))
+                // (their initial on a colour of their own until the picture is here: a row of empty discs; whole-OS critic round 64)
+                Box(Modifier.fillMaxSize().clip(CircleShape).background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(a.title), Yt.Raised, 0.55f)), contentAlignment = Alignment.Center) {
+                    Text(a.title.trim().take(1).uppercase(), style = Yt.body(30.sp, Color.White.copy(alpha = 0.7f), FontWeight.Medium), maxLines = 1)
+                    AsyncImage(a.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
                 // (chosen: a white ring inside the picture's edge, clear of the focus's own round it, and a tick)
                 Box(Modifier.fillMaxSize().drawBehind {
                     if (ring <= 0.01f) return@drawBehind

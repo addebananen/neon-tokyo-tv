@@ -575,8 +575,9 @@ async function join(code) {
       renderNow();
       if (!state) { renderQueue(); if (!libOpen) renderLib(); }
       if (!on) { tvWasOn = false; lastNight(); return; }
-      if (toPass) passOn();
       const sent = await flush();
+      // (after what waited has gone: sent before it, the link went once more with it)
+      if (toPass) passOn();
       if (sent) toast(T.tvBack(sent));
     },
     roomState: (s, retained) => {
@@ -1992,12 +1993,12 @@ function passOn() {
   // (let go of only once a TV is there to take it: a code mistyped, or a party just over, lost the song)
   const go = (n) => {
     if (turn !== passes || !toPass) return;
-    if (!room?.online || tvOnline !== true) { if (n) setTimeout(() => go(n - 1), 500); return; }
+    if (!room?.online || tvOnline !== true) { if (n) setTimeout(() => go(n - 1), 120); return; }
     const what = toPass; toPass = null;
     history.replaceState(null, '', location.pathname + roomHash(store.get('np_code', '')));
     tab('link'); sendLink(what);
   };
-  setTimeout(() => go(60), 800);
+  go(260);
 }
 // The QR's link from an OS TV: #CODE.SECRET (the secret is kept for this code)
 if (code.length === 6 && normal(linkHash) === code) keepSecret(code, linkHash.split('.')[1] || '');

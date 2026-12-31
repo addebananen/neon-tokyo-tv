@@ -185,6 +185,26 @@ internal fun MusicAmbient(shown: Boolean, now: YtNowPlaying, cover: String?, ton
             val walled by remember { derivedStateOf { wall.value > 0f } }
             if (walled) RestWall(covers, cover?.let(::coverOf), light, 96.dp, 110.dp, 320.dp, { wall.value }) { translationX = driftX(t).toPx(); translationY = driftY(t).toPx() - lift.toPx() }
         }
+            // (Neon Tokyo OS: the song's own light: as its refrain comes round the sleeve lights the room a
+            // little, and lets it sink again; three times in a song at most, and never asked for on a clock)
+            if (os && partyNow == null && !com.lumera.app.os.OsAccess.still) {
+                val turns = remember(words) { words?.takeIf { it.synced }?.let(::refrains).orEmpty() }
+                val lit by remember(turns) { derivedStateOf { shown && playing && !choosing && look != RestLook.Artist && turns.any { pos() in it } } }
+                val glow = androidx.compose.animation.core.animateFloatAsState(if (lit) 1f else 0f, tween(if (lit) 2_400 else 4_000, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "refrain")
+                val glows by remember { derivedStateOf { glow.value > 0.004f } }
+                androidx.compose.runtime.LaunchedEffect(lit) { if (lit) android.util.Log.i("NeonYouTube", "rest: the refrain lights the room") }
+                if (glows) Box(Modifier.fillMaxSize().graphicsLayer { alpha = night.value * way.value; translationX = driftX(t).toPx(); translationY = driftY(t).toPx() }.drawBehind {
+                    val r = place ?: return@drawBehind
+                    val g = glow.value
+                    val c = com.lumera.app.os.glowOf(tone(), Yt.GlowCore)
+                    // (soft from the sleeve's edge outwards: rings that add up to a slope)
+                    val reach = (18.dp + 34.dp * g).toPx()
+                    for (i in REFRAIN_RINGS downTo 1) {
+                        val e = reach * i / REFRAIN_RINGS
+                        drawRoundRect(c, Offset(r.left - e, r.top - e), androidx.compose.ui.geometry.Size(r.width + 2 * e, r.height + 2 * e), androidx.compose.ui.geometry.CornerRadius(20.dp.toPx() + e), alpha = 0.055f * g)
+                    }
+                })
+            }
             val wide = cover?.contains("ytimg") == true && !look.square
             val step = songStep(56.dp)
             // (Neon Tokyo OS: the next song foretold over the last seconds of this one, words or not, and
@@ -433,6 +453,30 @@ internal var restSideB by androidx.compose.runtime.mutableStateOf<Boolean?>(null
 
 /** How far the record stands out of its sleeve. */
 private val RECORD_OUT = 138.dp
+private const val REFRAIN_RINGS = 12
+
+/**
+ * When a song's refrain is sung (ms from, to): two lines or more after each other that come again
+ * further on, each time they come; three at most, the first of them and those after it half a minute apart.
+ */
+internal fun refrains(words: YtLyrics): List<LongRange> {
+    val said = words.lines.map { l -> l.text.lowercase().filter { it.isLetterOrDigit() } }
+    // (which pairs of lines come more than once: one line alone is an "oh", not a refrain)
+    fun pair(i: Int) = if (i + 1 in said.indices && said[i].length > 3 && said[i + 1].length > 3) said[i] + "\n" + said[i + 1] else null
+    val often = said.indices.mapNotNull(::pair).groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+    val out = ArrayList<LongRange>()
+    var i = 0
+    while (i < said.size && out.size < 3) {
+        if (pair(i) !in often) { i++; continue }
+        var end = i
+        while (pair(end) in often) end++
+        val from = words.lines[i].atMs
+        val to = (words.lines.getOrNull(end + 1)?.atMs ?: (words.lines[end].atMs + 5_000L)).coerceAtMost(from + 20_000L)
+        if (out.isEmpty() || from - out.last().last > 25_000L) out.add(from..to)
+        i = end + 1
+    }
+    return out
+}
 
 /** The song foretold at rest: which, where its small sleeve stands, and whether it shows now. */
 private class Foretold {

@@ -109,6 +109,10 @@ object YtCardMenu {
     var follows: Boolean? = null
         private set
 
+    /** Neon Tokyo OS: the row the card stands in, where rows can be arranged. */
+    internal var row: RowSpot? = null
+        private set
+
     /** Neon Tokyo OS: what OK on the card itself does (null: asked from no card of a row). */
     internal var plays: (() -> Unit)? = null
         private set
@@ -117,10 +121,11 @@ object YtCardMenu {
     internal val working = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     /** Neon Tokyo OS: one of the menu's moves done from a button of its own (the search's Top result), as from a card. */
-    internal fun asCard() { place = Place.Card; onPage = false; listKey = null; listPage = false; later = false; account = null }
+    internal fun asCard() { place = Place.Card; onPage = false; listKey = null; listPage = false; later = false; account = null; row = null }
 
-    internal fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false, later: Boolean = false, account: com.lumera.app.youtube.YtRow? = null, plays: (() -> Unit)? = null) {
+    internal fun ask(video: YtVideo, from: Place = Place.Card, page: Boolean = false, list: String? = null, listPage: Boolean = false, later: Boolean = false, account: com.lumera.app.youtube.YtRow? = null, plays: (() -> Unit)? = null, row: RowSpot? = null) {
         sharing.value = false
+        this.row = row
         this.plays = plays
         this.later = later
         this.account = account
@@ -236,7 +241,47 @@ enum class CardAction {
     /** Neon Tokyo OS, signed in: a playlist deleted, or someone else's let out of the library (asked twice). */
     DropAccount,
     /** Neon Tokyo OS, signed in: a channel's card followed on the account, or no longer. */
-    Subscribe
+    Subscribe,
+    /** Neon Tokyo OS: the row the card stands in taken up and carried with the arrows, left out of the page, and all those left out back ([com.lumera.app.youtube.YtMine]). */
+    CarryRow, LeaveRowOut, BringRows,
+    /** Neon Tokyo OS: a channel, a show, a record or a list kept by the door, or away from there. */
+    Door,
+    /** Neon Tokyo OS: the sleeve hung on one's own wall for good, or taken down. */
+    Hang,
+    /** Neon Tokyo OS: the card's picture is what its list on this TV wears, or the list's first again. */
+    ListCover
+}
+
+/** Neon Tokyo OS: the row a card stands in, on a page whose rows are one's own to arrange. */
+internal class RowSpot(/** its name (""): it can't be moved */ val name: String, /** whether it can go: a page keeps a few */ val goes: Boolean, /** how many are left out of the page */ val out: Int,
+    val carry: () -> Unit, val leave: () -> Unit, val back: () -> Unit)
+internal val LocalYtRowSpot = androidx.compose.runtime.compositionLocalOf<RowSpot?> { null }
+
+/** Neon Tokyo OS: [actions], and after them what the card can be on one's own pages. */
+private fun withOwn(video: YtVideo, place: YtCardMenu.Place, actions: List<Pair<CardAction, String>>): List<Pair<CardAction, String>> {
+    if (!com.lumera.app.os.NeonOs.active || place != YtCardMenu.Place.Card) return actions
+    val mine = com.lumera.app.youtube.YtMine
+    return actions + buildList {
+        val list = YtCardMenu.listKey
+        if (list != null && list.startsWith("p") && com.lumera.app.youtube.YtLocalLists.items(list).let { l -> l.size > 1 && l.any { it.id == video.id } }) {
+            val worn = mine.coverOf(list)
+            // (the first one is the cover as it is)
+            if (worn == video.id) add(CardAction.ListCover to "Use the first one as the cover again")
+            else if (worn != null || com.lumera.app.youtube.YtLocalLists.items(list).first().id != video.id) add(CardAction.ListCover to "Use as the cover")
+        }
+        if (mine.doorFits(video)) add(CardAction.Door to when {
+            mine.byDoor(video.id) -> "Take away from the door"
+            else -> mine.doorGives()?.let { "Keep by the door, in place of ${nameCut(com.lumera.app.youtube.YtLists.nameOf(it))}" } ?: "Keep by the door"
+        })
+        if (mine.hangs(video.id)) add(CardAction.Hang to "Take it down from your wall") else if (mine.sleeve(video) != null) add(CardAction.Hang to "Hang on your wall")
+        YtCardMenu.row?.let { r ->
+            if (r.name.isNotEmpty()) {
+                add(CardAction.CarryRow to "Move this row")
+                if (r.goes) add(CardAction.LeaveRowOut to "Leave out \u201C${nameCut(r.name)}\u201D")
+            }
+            if (r.out > 0) add(CardAction.BringRows to if (r.out == 1) "Bring back the row left out" else "Bring back the ${r.out} rows left out")
+        }
+    }
 }
 
 private class Hold { var job: Job? = null; var fired = false }
@@ -725,8 +770,9 @@ fun CardMenuSheet(
             modifier = Modifier.fillMaxSize()
         ) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
-                0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.10f),
-                0.45f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f),
+                // (evenly over the page, deeper only under the pane: a white sleeve stood in three greys; looks critic round 75)
+                0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.28f),
+                0.56f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.28f),
                 1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.66f)
             )))
         }
@@ -756,8 +802,8 @@ fun CardMenuSheet(
             val menuContext = androidx.compose.ui.platform.LocalContext.current
             val sleepNow by com.lumera.app.youtube.YtPlayback.sleep.collectAsState()
             val fadeNow by com.lumera.app.youtube.YtPlayback.songFadeSeconds.collectAsState()
-            val actions = remember(v.key, YtCardMenu.account, YtCardMenu.follows, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null, sleepNow, fadeNow) {
-                actionsFor(v, now.video != null, account != null, place, now, party != null)
+            val actions = remember(v.key, YtCardMenu.account, YtCardMenu.row, YtCardMenu.follows, place, now.video != null, account != null, now.upNext, now.queued, now.disliked, party != null, sleepNow, fadeNow) {
+                withOwn(v, place, actionsFor(v, now.video != null, account != null, place, now, party != null))
             }
             // (Neon Tokyo OS: the rows as they stand, so the CI finds a row by its name, not its place)
             if (com.lumera.app.os.NeonOs.active) LaunchedEffect(v.key, place) { android.util.Log.i("NeonYouTube", "card menu rows: " + actions.joinToString("|") { it.second }) }

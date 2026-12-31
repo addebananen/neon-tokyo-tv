@@ -90,8 +90,14 @@ internal fun PartyWall(
                             CutText(playerTitle(face.title), style = YtType.display(36.sp).copy(lineHeight = 41.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             CutText(face.by, style = Yt.body(19.sp, Color.White.copy(alpha = 0.8f), FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                             // (whose song it is, the first thing the room asks)
-                            face.guest?.takeIf { it.isNotBlank() }?.let {
-                                CutText("\u266A Picked by $it", style = Yt.body(26.sp, Yt.Sun, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                            // (their own disc and their name, not a line larger than the singer's: looks critic round 75)
+                            face.guest?.takeIf { it.isNotBlank() }?.let { who ->
+                                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                                    Box(Modifier.size(28.dp).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(who), Color.Black, 0.2f)), contentAlignment = Alignment.Center) {
+                                        Text(who.trim().take(1).uppercase(), style = Yt.body(14.sp, Color.White, FontWeight.SemiBold), maxLines = 1)
+                                    }
+                                    CutText("$who\u2019s song", style = Yt.body(19.sp, Yt.Sun, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
+                                }
                             }
                         }
                     }
