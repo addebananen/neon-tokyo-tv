@@ -1979,7 +1979,10 @@ internal fun PickPicture(tab: String, key: String, profile: HomeProfile) {
     val app = context.applicationContext
     val t = remember(tab) { ThemeTab.entries.firstOrNull { it.name == tab } } ?: return
     val inUse = remember(profile) { inUseOf(profile) }
-    val pick = remember(t, key, profile) { runCatching { picksOf(app, t, profile, inUse).firstOrNull { it.key == key } }.getOrNull() } ?: return
+    // (the looks made of one's photos too: Day & night's lists offer them, and the TV stayed black)
+    val pick = remember(t, key, profile) {
+        runCatching { (picksOf(app, t, profile, inUse) + if (t == ThemeTab.Looks) madeOfPhotos() else emptyList()).firstOrNull { it.key == key } }.getOrNull()
+    } ?: return
     Magnified(300.dp) {
         OnHomePicture(profile) {
             if (pick.glass != null) { WornPicture(inUse); LookHome(pick.glass, profile.icons, profile.tint) }

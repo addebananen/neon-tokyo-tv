@@ -395,7 +395,7 @@ if t_photos; then
   t_open_tab looks
   shot themes-look-photo-worn
   key BACK; sleep 4
-  t_home --es panel settings:look; sleep 14
+  t_settings settings:look; sleep 5
   shot settings-look-photo
   key BACK; sleep 3
   # After sunset's own list: the looks of one's photos first in it
