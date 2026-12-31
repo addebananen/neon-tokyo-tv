@@ -217,7 +217,8 @@ fun YtSearch(
         // "Type with the remote"; SK3's critic round 61)
         val os = com.lumera.app.os.NeonOs.active
         if (q.length < (if (os) 1 else 2)) return@LaunchedEffect
-        delay(if (!os) 650 else if (q.length == 1) 900 else 500)
+        // (the last wish wins anyway, and what is known on this TV stands meanwhile: critic round 73)
+        delay(if (!os) 650 else if (q.length == 1) 500 else 320)
         if (follow(q, typing)) return@LaunchedEffect
         runSearch(q)
     }
@@ -867,7 +868,8 @@ private fun QueryBox(
                 }
             }
         }
-        if (loading) NeonSpinner(Modifier.padding(start = 8.dp), size = 20.dp)
+        // (Neon Tokyo OS: what is dimmed or still a shape under it says it)
+        if (loading && !com.lumera.app.os.NeonOs.active) NeonSpinner(Modifier.padding(start = 8.dp), size = 20.dp)
     }
 }
 
@@ -1322,7 +1324,7 @@ private fun SearchResults(
     }
     // Under this TV's own finds: the answer on its way, or none
     val rest: @Composable () -> Unit = {
-        if (waiting && com.lumera.app.os.NeonOs.active) HitsComing(lines = 2)
+        if (waiting && com.lumera.app.os.NeonOs.active) { if (inShelves) ShelvesComing(inset, wide = true) else HitsComing(square = music, lines = 2) }
         else if (waiting) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { NeonSpinner() }
         // (this TV's own finds stay, YouTube's answer said under them: they came and went
         // again when YouTube failed or found nothing; function critic round 44)
@@ -1337,7 +1339,8 @@ private fun SearchResults(
     AnimatedContent(state, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "results") { s ->
         when (s) {
             // (Neon Tokyo OS: the answer's own shape from the first letter, the wide one and three to a line)
-            1 -> if (com.lumera.app.os.NeonOs.active) HitsComing(Modifier.padding(top = 20.dp, start = inset, end = inset), wide = (top || inShelves) && under.isEmpty(), square = inShelves, lines = 3)
+            1 -> if (inShelves) ShelvesComing(inset, wide = true, modifier = Modifier.padding(top = 12.dp))
+            else if (com.lumera.app.os.NeonOs.active) HitsComing(Modifier.padding(top = 20.dp, start = inset, end = inset), wide = top && under.isEmpty(), square = music && past == null, lines = 3)
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NeonSpinner() }
             // (the history, nothing typed: its days under each other, three to a line. A row for each day
             // was one picture wide on most of them; critic, 26 Dec, round 3)
@@ -1533,6 +1536,22 @@ private fun HitsComing(modifier: Modifier = Modifier, wide: Boolean = false, squ
     }
 }
 private val TOP_HIT = 132.dp
+
+/** Neon Tokyo OS: YouTube Music's answer on its way: the best of it wide, and its shelves under it (critic round 73: a grid stood there). */
+@Composable
+private fun ShelvesComing(inset: androidx.compose.ui.unit.Dp, wide: Boolean, modifier: Modifier = Modifier) {
+    val breath = rememberOsBreath()
+    Column(modifier.fillMaxWidth()) {
+        if (wide) Column(Modifier.padding(horizontal = inset)) {
+            OsGhostLine(breath, 96.dp, 13.dp, Modifier.padding(top = 4.dp, bottom = 13.dp))
+            HitsComing(wide = true, square = true, lines = 0)
+        }
+        repeat(2) {
+            OsGhostLine(breath, 120.dp, 13.dp, Modifier.padding(start = inset, top = 24.dp, bottom = 14.dp))
+            CardsComing(Modifier.padding(start = inset), square = true)
+        }
+    }
+}
 
 /**
  * Neon Tokyo OS: the likeliest answer to the words, one wide plate over the rest: its picture large, its

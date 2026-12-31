@@ -22,6 +22,8 @@ mkdir -p "$OUT"
 step=0
 # (each part numbers its shots from its own place, so the parts' shots sort together)
 case "$PART" in b) step=20 ;; c) step=70 ;; m|m1) step=179 ;; m2) step=250 ;; l) step=290 ;; esac
+# Bare caps of one slowed-down move, one every half second or so (every part uses it)
+slow_caps() { local i; for i in $(seq 1 "${2:-5}"); do adb exec-out screencap -p > "$OUT/$1-$i.png"; done; }
 fail() { echo "FAIL: $*" | tee -a "$OUT/FAILURES.txt"; }
 # (ui_dump, the look at the screen: os-dump.sh)
 . "$(dirname "$0")/os-dump.sh"
@@ -542,7 +544,6 @@ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-film-motion.txt"
 shot film-after
 # (a title opened twelve times slower than it is, five looks at the way: the poster's colours open out
 # over the screen, the poster flies, the page stands; bare caps, one every half second or so)
-slow_caps() { local i; for i in $(seq 1 "${2:-5}"); do adb exec-out screencap -p > "$OUT/$1-$i.png"; done; }
 sleep 1; adb shell settings put global animator_duration_scale 12; sleep 0.5
 adb shell input keyevent DPAD_CENTER; slow_caps slow-open
 adb shell settings put global animator_duration_scale 0; sleep 3
@@ -965,7 +966,11 @@ key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 5
 lshot live-guide-hockey
 adb logcat -d -s NeonLive:* | grep "preview" | tail -n 3 > "$OUT/live-preview-log.txt"
 # Right moves the guide's time line on: two hours later, then Left twice back to now
-key DPAD_RIGHT DPAD_RIGHT; sleep 2
+key DPAD_RIGHT; sleep 1.5
+# (the second step slowed down: the rows turn as a departure board does, caught on its way)
+adb shell settings put global animator_duration_scale 14; sleep 0.5
+adb shell input keyevent DPAD_RIGHT; slow_caps slow-board 5
+adb shell settings put global animator_duration_scale 0; sleep 2.5
 lshot live-guide-later
 adb logcat -d -s NeonGuide:* | grep "later\|earlier" | tail -n 3 >> "$OUT/guide-log.txt"
 # OK held on the channel: its menu, first "Remind me" on what is on at the moved line's start;
@@ -995,13 +1000,16 @@ if [ -s /tmp/iptv/hockey.ts ]; then
   adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 > "$OUT/live-score-log.txt"
   key DPAD_RIGHT; sleep 1.2
   lshot live-score
+  # (the goal's light once round the screen, slowed down to be caught; the shots after it wait it out)
+  adb shell settings put global animator_duration_scale 5; sleep 0.5
   adb logcat -c
   adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_score "'Lulea 3-1 Frolunda'" --ei nt_remind_lead 240 > /dev/null 2>&1
   for i in $(seq 1 40); do adb logcat -d -s NeonLive:* | grep -q "score: Goal" && break; sleep 0.25; done
   # (a moment for the frame after the log: the chip turns GOAL one frame after the new score,
   # run 674 shot the frame between; it stays 8 s)
   # (run 689 shot bare picture at 0.9 s: 1.4 s, well inside the chip's 8 s)
-  sleep 1.4
+  slow_caps slow-goal 3
+  adb shell settings put global animator_duration_scale 0; sleep 0.4
   adb exec-out screencap -p > "$OUT/live-score-goal.png"
   adb logcat -d -s NeonLive:* | grep "score: " | tail -n 2 >> "$OUT/live-score-log.txt"
   grep -q "score: SHL: Luleå – Frölunda 2 – 1 live" "$OUT/live-score-log.txt" || echo "::warning::The hockey match on now never showed its score on the banner"
@@ -1705,6 +1713,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   hold_keys 4 1.2; sleep 1.5
   adb exec-out screencap -p > "$OUT/player-corner-stopped.png"
   adb logcat -d -s NeonMoments:I | grep "corner film" | tail -n 10 > "$OUT/corner-log.txt"
+  grep -q "nothing on the page took the focus" "$OUT/corner-log.txt" && echo "::warning::with the film in the corner nothing on the page took the focus"
   grep -q "playing in the corner" "$OUT/corner-log.txt" || echo "::warning::the player's In the corner button never put the film in the corner"
   grep -q "corner film: full screen" "$OUT/corner-log.txt" || echo "::warning::Play/Pause never brought the corner film back full screen"
   grep -q "stopped (Back held)" "$OUT/corner-log.txt" || echo "::warning::Back held never stopped the corner film"
@@ -1712,6 +1721,34 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   key BACK; sleep 1
   fi
 fi
+# Watched lately's tickets (nt_tickets puts four titles of other days in the history: last of all,
+# they would give the film home a row the steps above don't count on): the first in focus, then the
+# second, one left midway with its stub on
+adb shell am start -n "$PKG/com.lumera.app.MainActivity" --es nt_tab watchlist --ez nt_tickets true > /dev/null 2>&1
+sleep 8
+# (Down from "Browse popular films" lands on the ticket under it, then Left to the year)
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+shot watchlist-tickets
+key DPAD_LEFT; sleep 1
+# (the row's first card in December and January: the year, its city's lights coming on, a month, a
+# title in it, then Back)
+if [ "$(adb shell date +%m | tr -dc 0-9)" = 12 ] || [ "$(adb shell date +%m | tr -dc 0-9)" = 01 ]; then
+  adb shell settings put global animator_duration_scale 6; sleep 0.5
+  adb shell input keyevent DPAD_CENTER; slow_caps slow-year 5
+  adb shell settings put global animator_duration_scale 0; sleep 2
+  key DPAD_LEFT DPAD_LEFT; sleep 1.5
+  shot year-month
+  key DPAD_UP DPAD_RIGHT; sleep 1.5
+  shot year-title
+  key DPAD_CENTER; sleep 6
+  shot year-title-page
+  key BACK; sleep 3
+  shot year-back
+  key BACK; sleep 2
+  key DPAD_RIGHT; sleep 1
+fi
+key DPAD_RIGHT DPAD_RIGHT; sleep 1.5
+shot watchlist-ticket-stub
 fi
 [ -n "${SRV:-}" ] && { adb reverse --remove tcp:8090 > /dev/null 2>&1; kill "$SRV" 2> /dev/null; }
 key HOME; sleep 2
@@ -2886,6 +2923,18 @@ grep -q "page: back on .*Shuffle" "$OUT/ytm-back.txt" || echo "::warning::Back f
 # (the top songs stand three beside three under the picture, which stays: Down, then Right to the fourth)
 key DPAD_DOWN DPAD_RIGHT; sleep 1.5
 shot ytm-artist-down; ycrash ytm-artist-down
+# (the picture is the door: an album's sleeve pressed travels to where its page keeps it, held part of the
+# way for the shot; looks critic round 73. The top songs are three deep, the albums under them)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 35 > /dev/null 2>&1; sleep 1
+key DPAD_DOWN DPAD_DOWN DPAD_DOWN; sleep 2
+key DPAD_CENTER
+for i in $(seq 1 16); do yt_log | grep -q "door: held at" && break; sleep 0.4; done
+yt_log | grep "door: " | tail -n 3 > "$OUT/ytm-door.txt" 2>&1 || true
+grep -q "door: held" "$OUT/ytm-door.txt" || echo "::warning::No sleeve travelled from its card to its page ($(tr '\n' ' ' < "$OUT/ytm-door.txt" | cut -c1-160))"
+shot ytm-door; ycrash ytm-door
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ei flight_hold 100 > /dev/null 2>&1; sleep 4
+shot ytm-door-in; ycrash ytm-door-in
+key BACK; sleep 2
 adb logcat -d -s NeonYtMusic:I | tail -n 24 > "$OUT/ytm-music.txt" 2>&1 || true
 # (a search gives its songs a shelf of their own, filled from YouTube Music's Songs filter)
 grep -qE "search 'queen':.*Songs ([6-9]|[1-9][0-9])" "$OUT/ytm-music.txt" || echo "::warning::YouTube Music's search for queen gave fewer than 6 songs"
@@ -3119,6 +3168,23 @@ key DPAD_CENTER
 for i in 1 2 3 4; do sleep 1; yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" && break; done
 yt_log | grep "sleep timer:" | tail -n 1 | grep -q "sleep timer: off" || echo "::warning::The sleep timer was not put off from its line ($sl choices: $(yt_log | grep -oE "sleep (line|timer): .*" | tail -n 4 | tr '\n' '|'))"
 yts --ez bedtime false; sleep 1
+# What the screen looks like while the music has it is one's own choice, made on the screen itself:
+# the sleeve, a record that turns, a wall of the covers heard here, the artist (Adrian, 30 Dec)
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest_look true > /dev/null 2>&1; sleep 4
+key DPAD_RIGHT; sleep 2.5
+yshot ytm-look-record
+key DPAD_RIGHT; sleep 5
+yshot ytm-look-wall
+key DPAD_CENTER; sleep 1.5
+yt_log | grep -q "rest look: wall, kept" || echo "::warning::OK did not keep the look chosen for the resting screen"
+key DPAD_DOWN; sleep 1.5
+adb shell am start -n "$PKG/com.lumera.app.youtube.YouTubeActivity" --ez rest_look true > /dev/null 2>&1; sleep 4
+key DPAD_RIGHT; sleep 3
+yshot ytm-look-artist
+key DPAD_RIGHT; sleep 2
+yshot ytm-look-sleeve
+key DPAD_CENTER; sleep 1; key DPAD_DOWN; sleep 1.5
+yt_log | grep "rest look: " | tail -n 12 > "$OUT/ytm-look.txt" 2>&1 || true
 yt_log | grep -E "repeat|shuffle|card menu|radio|fade between songs|end card" | tail -n 16 > "$OUT/ytm-modes.txt" 2>&1 || true
 # Step 6: a party with three guests (their phones' messages handed to the TV by a hook, as if they
 # came over the brokers): the host's sheet with the night's rules and the guests, then a guest's

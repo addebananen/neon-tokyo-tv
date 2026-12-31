@@ -210,6 +210,11 @@ internal fun YtSubjectScreen(model: YtModel, screen: YtScreen.SubjectPage, open:
                                     firstRequester = if (row === rows.first()) first else null
                                 )
                             }
+                            // (the next shelf still on its way: its place, under those that are here; critic round 73)
+                            if (busy && kind == shown) item(key = "coming") {
+                                com.lumera.app.os.OsGhostLine(com.lumera.app.os.rememberOsBreath(), 180.dp, 14.dp, Modifier.padding(start = YtPageGutter, top = 4.dp, bottom = 4.dp))
+                                CardsComing(Modifier.padding(start = YtPageGutter, top = 10.dp))
+                            }
                         }
                     }
                 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,6 +48,7 @@ import coil.request.ImageRequest
 import com.lumera.app.os.NeonOs
 import com.lumera.app.youtube.YtVideo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
 /**
@@ -95,8 +99,10 @@ internal object YtFlight {
 private const val GROW_MS = 320
 
 /** The red thread: how thick, how wide under a card and how far under its picture, and how high over the screen's foot it lands. */
-internal val THREAD = 2.dp
-private val THREAD_SHORT = 26.dp
+// (2 dp and 26 dp wide it was not seen across a room; whole-OS critic round 62)
+internal val THREAD = 3.dp
+private val THREAD_SHORT = 44.dp
+// (clear of the name under the card: at 9 dp it lay on its letters)
 private val THREAD_UNDER = 6.dp
 internal val THREAD_FOOT = 46.dp
 /** How strong it stands along the foot while the video waits. */
@@ -176,20 +182,25 @@ internal fun YtFlightLayer() {
  * so one gives way to the other unseen.
  */
 @Composable
-internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
+internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null, /** whose it is: the night it waits in is faintly theirs */ who: String? = null) {
     val context = LocalContext.current
     val card = YtFlight.last?.takeIf { it.id == id }
     // (a Short that came with no picture: the upright middle of the still every video has)
     val small = card?.url ?: thumb?.takeIf { it.isNotBlank() } ?: if (upright) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
     Box(Modifier.fillMaxSize()) {
-        // (nothing known of its picture yet, opened by voice or from a phone: the night, never black)
-        if (small == null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Yt.Raised, Yt.Night))))
+        // (under everything a night lit faintly in the channel's own colour: a picture known but not here
+        // yet stood black, two seconds on a slow line; looks critic round 73)
+        val night = remember(who) {
+            val c = who?.trim()?.takeIf { it.isNotEmpty() }?.let { androidx.compose.ui.graphics.lerp(com.lumera.app.launcher.HomeCatalog.monogramColor(it), Yt.Raised, 0.8f) } ?: Yt.Raised
+            Brush.verticalGradient(listOf(c, Yt.Night))
+        }
+        Box(Modifier.fillMaxSize().background(night))
         if (small != null) {
             // (a Short's own upright still isn't there for every one: then the one every video has,
             // where the band turned through black; run 766's m-115)
             var none by remember(id, small) { mutableStateOf(false) }
             val request = remember(id, small, none) {
-                ImageRequest.Builder(context).data(if (none) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else small).apply { card?.key?.let { placeholderMemoryCacheKey(it) } }.build()
+                ImageRequest.Builder(context).data(if (none) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else small).apply { card?.key?.let { placeholderMemoryCacheKey(it) } ?: crossfade(160) }.build()
             }
             AsyncImage(
                 request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
@@ -212,6 +223,87 @@ internal fun OpeningStill(id: String, upright: Boolean, thumb: String? = null) {
         }
     }
 }
+
+/**
+ * Neon Tokyo OS: the picture is the door. An album's or a playlist's sleeve pressed travels to where the
+ * page keeps it, a song's to Now Playing's: one picture all the way, not one that goes and another that
+ * comes (looks critic round 73's first bold move). As [YtFlight] is for a video.
+ */
+internal object YtDoor {
+    class Door(val id: String, val song: Boolean, val url: String?, val key: MemoryCache.Key?, val from: Rect, val corner: Dp)
+    var door by mutableStateOf<Door?>(null)
+        private set
+    /** Where the page that opens keeps the picture, and its corner. */
+    var to by mutableStateOf<Rect?>(null)
+    var toCorner = 14.dp
+    /** CI hook: as [YtFlight.holdAt]. */
+    val holdAt: Float get() = YtFlight.holdAt
+
+    fun open(id: String, song: Boolean) {
+        if (!NeonOs.active || com.lumera.app.os.OsAccess.still) return
+        val spot = YtFocusSpot
+        val rect = spot.picture ?: return
+        if (spot.pictureId != id || rect.width < 40f || abs(rect.width / rect.height.coerceAtLeast(1f) - 1f) > 0.04f) return
+        val l = spot.pictureLift
+        val from = Rect(rect.center.x - rect.width * l / 2f, rect.center.y - rect.height * l / 2f, rect.center.x + rect.width * l / 2f, rect.center.y + rect.height * l / 2f)
+        to = null
+        door = Door(id, song, spot.pictureUrl, spot.pictureKey(), from, spot.pictureCorner)
+        Log.i("NeonYouTube", "door: $id from ${from.left.toInt()},${from.top.toInt()}")
+    }
+    fun shut(d: Door) { if (door === d) { door = null; to = null } }
+}
+
+/** Where a page keeps the picture its card came with ([YtDoor]): not drawn while that is on its way there. */
+internal fun Modifier.ytDoorway(id: String?, corner: Dp, song: Boolean = false): Modifier = if (!NeonOs.active) this else this
+    .onGloballyPositioned { c ->
+        val d = YtDoor.door ?: return@onGloballyPositioned
+        if (d.song == song && d.id == id) c.boundsInRoot().let { if (it.width > 1f) { YtDoor.toCorner = corner; YtDoor.to = it } }
+    }
+    .graphicsLayer { val d = YtDoor.door; alpha = if (d != null && d.song == song && d.id == id && YtDoor.to != null) 0f else 1f }
+
+/** The sleeve on its way, over the page it leaves and the one it opens. */
+@Composable
+internal fun YtDoorLayer() {
+    val d = YtDoor.door ?: return
+    val p = remember(d) { Animatable(0f) }
+    val a = remember(d) { Animatable(1f) }
+    LaunchedEffect(d) {
+        // (a page that has no such place, or a wider one: the picture goes with the page it was on)
+        val there = kotlinx.coroutines.withTimeoutOrNull(260) { androidx.compose.runtime.snapshotFlow { YtDoor.to }.first { it != null } }
+        if (there == null || abs(there.width / there.height.coerceAtLeast(1f) - 1f) > 0.04f) { YtDoor.to = null; a.animateTo(0f, tween(110)); YtDoor.shut(d); return@LaunchedEffect }
+        val stop = YtDoor.holdAt
+        if (stop < 1f) {
+            p.animateTo(stop, tween((DOOR_MS * stop).toInt().coerceAtLeast(1), easing = LinearEasing))
+            Log.i("NeonYouTube", "door: held at $stop")
+            repeat(600) { if (YtDoor.holdAt < 1f) delay(50) }
+        }
+        p.animateTo(1f, tween(DOOR_MS, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f)))
+        YtDoor.shut(d)
+    }
+    androidx.compose.runtime.DisposableEffect(d) { onDispose { YtDoor.shut(d) } }
+    val context = LocalContext.current
+    val request = remember(d) { ImageRequest.Builder(context).data(d.url).apply { d.key?.let { placeholderMemoryCacheKey(it) } }.build() }
+    // (laid out once, as large as a page keeps it; each frame only moves and scales the layer)
+    AsyncImage(
+        request, null, contentScale = ContentScale.Crop,
+        modifier = Modifier.size(DOOR).graphicsLayer {
+            val at = p.value
+            val to = YtDoor.to ?: d.from
+            val w = lerp(d.from.width, to.width, at)
+            val s = w / size.width
+            transformOrigin = TransformOrigin(0f, 0f)
+            scaleX = s
+            scaleY = s
+            translationX = lerp(d.from.left, to.left, at)
+            translationY = lerp(d.from.top, to.top, at)
+            alpha = a.value
+            shape = RoundedCornerShape(lerp(d.corner.toPx(), YtDoor.toCorner.toPx(), at) / s)
+            clip = true
+        }
+    )
+}
+private const val DOOR_MS = 320
+private val DOOR = 300.dp
 
 /**
  * The line a waiting video shows, where its own seek line will be: a light running along it. Drawn

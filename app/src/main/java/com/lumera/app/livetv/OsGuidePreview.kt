@@ -60,6 +60,9 @@ private const val PREVIEW_AFTER_MS = 1_200L
 // left four rows, critic film round 17)
 internal val GUIDE_PREVIEW_HEIGHT: Dp = 100.dp
 
+/** How far the window stands up beside the group's name, above the guide's head. */
+internal val GUIDE_PREVIEW_LIFT: Dp = 26.dp
+
 /**
  * Neon Tokyo OS: the channel in focus, live and silent, in a small window at the right of the
  * guide's hero, the way a TV guide shows what is on before you tune in. It starts once the focus

@@ -162,6 +162,11 @@ class YtSettings private constructor(private val own: SharedPreferences, private
         get() = prefs.getInt("song_fade", 0)
         set(value) = prefs.edit().putInt("song_fade", value).apply()
 
+    /** Neon Tokyo OS: what the screen looks like while the music has it ([com.lumera.app.youtube.ui.RestLook]'s key). */
+    var restLook: String
+        get() = prefs.getString("rest_look", null) ?: "sleeve"
+        set(value) = prefs.edit().putString("rest_look", value).apply()
+
     /** Neon Tokyo OS: which way the music's radio leans ([YtSteer], as its place in it). */
     var radioLeans: Int
         get() = prefs.getInt("radio_leans", 0)

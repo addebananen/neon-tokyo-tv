@@ -59,6 +59,7 @@ import com.lumera.app.ui.home.UpKeyDebouncer
 import com.lumera.app.ui.components.NeonPalette
 import com.lumera.app.ui.components.NeonText
 import com.lumera.app.ui.components.NeonType
+import com.lumera.app.ui.motion.osLeadingFade
 
 @Composable
 fun WatchlistScreen(
@@ -121,6 +122,10 @@ fun WatchlistScreen(
         }
     }
 
+    // (the CI's OS pass: tickets of other days, once)
+    if (com.lumera.app.os.NeonOs.active) LaunchedEffect(Unit) {
+        if (com.lumera.app.NtTab.tickets) { com.lumera.app.NtTab.tickets = false; viewModel.seedTickets() }
+    }
     // Resolve missing posters (e.g., items pulled from Trakt)
     LaunchedEffect(movies) { movies.forEach { viewModel.resolvePosterIfNeeded(it) } }
     // (the days they came out, for "Newest release": a saved title keeps none)
@@ -419,7 +424,7 @@ fun WatchlistScreen(
                         startPadding = startPadding,
                         isTopNav = isTopNav,
                         rowIndex = 0,
-                        title = "Movies",
+                        title = if (com.lumera.app.os.NeonOs.active) "Films" else "Movies",
                         items = movies,
                         onMovieClick = onMovieClick,
                         onViewMore = {},
@@ -502,8 +507,29 @@ fun WatchlistScreen(
                 }
 
                 if (showWatched) {
+                    val year by viewModel.yearSeen.collectAsState()
+                    // (back from a title opened out of the year: the year again, where it was left)
+                    LaunchedEffect(Unit) {
+                        val left = viewModel.yearLeft ?: return@LaunchedEffect
+                        if (System.currentTimeMillis() - left.third < 15 * 60_000L) viewModel.yearOpen = true else viewModel.yearLeft = null
+                    }
+                    year?.takeIf { viewModel.yearOpen }?.let { y ->
+                        OsYearPage(
+                            y, currentProfile?.name.orEmpty(),
+                            at = remember { viewModel.yearLeft?.let { it.first to it.second } },
+                            onOpen = { item, month, title ->
+                                viewModel.yearLeft = Triple(month, title, System.currentTimeMillis())
+                                viewModel.yearOpen = false
+                                onMovieClick(item)
+                            },
+                            onClose = { viewModel.yearLeft = null; viewModel.yearOpen = false }
+                        )
+                    }
                     OsWatchedRow(
+                        year = year,
+                        onYear = { viewModel.yearLeft = null; viewModel.yearOpen = true },
                         list = watchedLately,
+                        admit = currentProfile?.name.orEmpty(),
                         startPadding = startPadding,
                         drawerRequester = drawerRequester,
                         entryRequester = if (movies.isEmpty() && series.isEmpty() && upcoming.isEmpty()) entryRequester else null,
@@ -549,7 +575,8 @@ fun WatchlistScreen(
 /** "WATCHLIST · 2 MOVIES · 1 SERIES", leaving out a kind with nothing saved. */
 internal fun watchlistCount(movies: Int, series: Int): String = buildList {
     add("WATCHLIST")
-    if (movies > 0) add(if (movies == 1) "1 MOVIE" else "$movies MOVIES")
+    val film = if (com.lumera.app.os.NeonOs.active) "FILM" else "MOVIE"
+    if (movies > 0) add(if (movies == 1) "1 $film" else "$movies ${film}S")
     if (series > 0) add("$series SERIES")
 }.joinToString("  ·  ")
 
@@ -586,13 +613,19 @@ internal enum class WatchlistOrder(val label: String) {
 }
 
 /**
- * Neon Tokyo OS: "Watched lately", once per title, newest first, each poster saying when ("Today",
- * "Monday", "2 Dec"); OK opens its page, OK held takes it out of the history and so out of the
+ * Neon Tokyo OS: "Watched lately", once per title, newest first, each on the ticket it was seen on
+ * ([OsTicket]) saying when ("Today", "Monday", "2 Dec"); OK opens its page, OK held takes it out of the history and so out of the
  * rows it feeds (Netflix's viewing history, critic film round 26).
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun OsWatchedRow(
     list: List<OsWatched>,
+    /** The profile the tickets are made out to. */
+    admit: String,
+    /** The year they add up to, a card in the row: first in December and January, else last. */
+    year: OsYear?,
+    onYear: () -> Unit,
     startPadding: androidx.compose.ui.unit.Dp,
     drawerRequester: FocusRequester,
     entryRequester: FocusRequester?,
@@ -606,6 +639,7 @@ private fun OsWatchedRow(
     holdsOff: Boolean = false
 ) {
     val now = remember { System.currentTimeMillis() }
+    val yearFirst = year != null && remember { osYearLeads(now) }
     var focusedAt by remember { mutableStateOf(-1) }
     // (after a title is forgotten the focus goes to the one that takes its place)
     var refocus by remember { mutableStateOf<Int?>(null) }
@@ -650,23 +684,36 @@ private fun OsWatchedRow(
                 com.lumera.app.os.OsHoldHint("Hold to clear it")
             }
         }
+        // (the one in focus rests on the row's keyline as every poster does, and those passed melt
+        // away before the rail: a ticket stood under the rail's icons, run 942)
+        val keylinePx = with(androidx.compose.ui.platform.LocalDensity.current) { startPadding.toPx() }
+        val pivot = remember(keylinePx) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = keylinePx, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }) }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier.osLeadingFade(clearUntil = startPadding - 22.dp, opaqueAt = startPadding - 6.dp, tail = 40.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = startPadding, end = 160.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
+            if (year != null && yearFirst) item(key = "year") {
+                OsYearCard(
+                    year, onYear,
+                    Modifier
+                        .then(if (entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
+                        .focusProperties { left = drawerRequester }
+                )
+            }
             itemsIndexed(list, key = { _, w -> w.item.id }) { i, w ->
-                Column(Modifier.width(140.dp).graphicsLayer { alpha = if (going?.item?.id == w.item.id) 0.35f else 1f }) {
-                    // (the first grows to the right only, on the head's line, critic film round 34)
-                    androidx.compose.runtime.CompositionLocalProvider(com.lumera.app.ui.components.LocalCardPinLeft provides (i == 0)) {
-                    com.lumera.app.ui.components.LumeraCard(
-                        title = w.item.name,
-                        posterUrl = w.item.poster,
-                        onClick = { if (!swallowUntilUp) onOpen(w.item) },
-                        isWatched = w.done,
-                        modifier = Modifier
+                OsTicket(
+                    w,
+                    admit = admit,
+                    whenLine = osTicketWhen(w.at, now),
+                    first = i == 0 && !yearFirst,
+                    onClick = { if (!swallowUntilUp) onOpen(w.item) },
+                    modifier = Modifier
+                            .graphicsLayer { alpha = if (going?.item?.id == w.item.id) 0.35f else 1f }
                             .focusRequester(requesters[i])
-                            .then(if (i == 0 && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
-                            .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
+                            .then(if (i == 0 && !yearFirst && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
+                            .then(if (i == 0 && !yearFirst) Modifier.focusProperties { left = drawerRequester } else Modifier)
                             .onFocusChanged { f -> if (f.isFocused) focusedAt = i else if (focusedAt == i) focusedAt = -1 }
                             .osAhead { this.title(w.item.type, w.item.id, w.item.addonBaseUrl, w.item.name, w.item.background, w.item.poster) }
                             .onPreviewKeyEvent { e ->
@@ -700,18 +747,10 @@ private fun OsWatchedRow(
                                     else -> false
                                 }
                             }
-                    )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        osWatchedWhen(w.at, now),
-                        fontFamily = com.lumera.app.ui.theme.GlassFamily,
-                        fontSize = 12.sp,
-                        color = Color.White.copy(alpha = if (focusedAt == i) 0.8f else 0.5f),
-                        maxLines = 1
-                    )
-                }
+                )
             }
+            if (year != null && !yearFirst) item(key = "year") { OsYearCard(year, onYear) }
+        }
         }
     }
 }

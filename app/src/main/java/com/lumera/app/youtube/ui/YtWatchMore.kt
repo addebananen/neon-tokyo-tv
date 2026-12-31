@@ -432,7 +432,7 @@ private fun WatchProgress(pos: () -> Long, dur: () -> Long) {
 }
 
 /** One row to browse: its name and its cards; [own] the channel whose row it is ("More from"), its name left off the titles in it. */
-private data class MoreRow(val key: String, val title: String, val items: List<YtVideo>, val own: String? = null)
+private data class MoreRow(val key: String, val title: String, val items: List<YtVideo>, val own: String? = null, /** its cards are on their way: their places stand meanwhile */ val coming: Boolean = false)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -448,10 +448,13 @@ private fun WatchRows(
     val playingId = now.video?.id
     val turned by com.lumera.app.youtube.HomeRows.turned.collectAsState()
     // More from the channel, read once per channel (the first row of its page that has videos)
-    val fromChannel by produceState<List<YtVideo>>(emptyList(), now.channelId) {
+    // (null: on its way, its place held in the rows; critic round 73)
+    val os = com.lumera.app.os.NeonOs.active
+    val fromChannel by produceState<List<YtVideo>?>(if (os && now.channelId != null) null else emptyList(), now.channelId) {
         // (another channel's: the last one's stood under the new one's name until its own came)
+        val id = now.channelId ?: run { value = emptyList(); return@produceState }
+        if (os) { value = null; value = com.lumera.app.youtube.YtPagesKept.channelFirst(id); return@produceState }
         value = emptyList()
-        val id = now.channelId ?: return@produceState
         value = runCatching {
             withTimeoutOrNull(8_000) { YtEngine.channel(id).first { rows -> rows.any { r -> r.items.count { it.playable } >= 3 } } }
                 ?.firstOrNull { r -> r.items.count { it.playable } >= 3 }?.items?.filter { it.playable }
@@ -463,8 +466,9 @@ private fun WatchRows(
             if (next.isNotEmpty()) add(MoreRow("next", osEn("Härnäst", "Up next"), next))
             // (signed out, without what was disliked or turned down on this TV: function critic round 21)
             val nope = com.lumera.app.youtube.YtLocalLists.nope()
-            val channel = fromChannel.filter { it.id != playingId && it.id !in nope && !(com.lumera.app.os.NeonOs.active && it.id in com.lumera.app.youtube.HomeRows.dropped) }.take(20)
-            if (channel.isNotEmpty()) add(MoreRow("channel", osEn("Mer från ${now.channel}", "More from ${now.channel}"), channel, own = now.channel))
+            val channel = fromChannel.orEmpty().filter { it.id != playingId && it.id !in nope && !(com.lumera.app.os.NeonOs.active && it.id in com.lumera.app.youtube.HomeRows.dropped) }.take(20)
+            if (fromChannel == null && now.channel.isNotBlank()) add(MoreRow("channel", "More from ${now.channel}", emptyList(), own = now.channel, coming = true))
+            else if (channel.isNotEmpty()) add(MoreRow("channel", osEn("Mer från ${now.channel}", "More from ${now.channel}"), channel, own = now.channel))
             // (Neon Tokyo OS: each video once among them all, what is coming and the channel's included)
             val shown = HashSet<String>().apply { playingId?.let { add(it) }; next.forEach { add(it.id) }; channel.forEach { add(it.id) } }
             var n = 0
@@ -481,8 +485,9 @@ private fun WatchRows(
     val list = rememberLazyListState()
     val first = remember { FocusRequester() }
     var inside by remember { mutableStateOf(false) }
-    LaunchedEffect(rows.isNotEmpty()) {
-        if (rows.isEmpty()) return@LaunchedEffect
+    val lead = rows.indexOfFirst { !it.coming }
+    LaunchedEffect(lead >= 0) {
+        if (lead < 0) return@LaunchedEffect
         repeat(25) {
             if (inside) return@LaunchedEffect
             runCatching { first.requestFocus() }
@@ -501,6 +506,15 @@ private fun WatchRows(
     // (the card's row name above it stays in view: at 4 dp the "Up next" heading scrolled off, m-74/77)
     val pivot = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { (if (com.lumera.app.os.NeonOs.active) 34.dp else 4.dp).toPx() }) }
     val across = remember(density) { com.lumera.app.ui.home.FocusPivotSpec(customOffset = with(density) { GUTTER.toPx() }) }
+    // (nothing to show at all yet: the rows' own shape, and after a good while that there is none)
+    if (os && rows.isEmpty()) {
+        val none by produceState(false) { delay(9_000); value = true }
+        Box(modifier, contentAlignment = Alignment.TopStart) {
+            if (none) Text("Nothing more to show here", style = Yt.body(15.sp, Color.White.copy(alpha = 0.7f)), modifier = Modifier.padding(start = GUTTER, top = 8.dp))
+            else CompositionLocalProvider(LocalYtGutter provides GUTTER) { YtSkeletonRows() }
+        }
+        return
+    }
     if (rows.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.TopStart) {
             Text(osEn("Hämtar fler videor…", "Finding more videos…"), style = Yt.body(15.sp, Color.White.copy(alpha = 0.7f)), modifier = Modifier.padding(start = GUTTER, top = 8.dp))
@@ -518,9 +532,9 @@ private fun WatchRows(
                 CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides across) {
                     MoreRowView(
                         row,
-                        firstRequester = if (index == 0) first else null,
+                        firstRequester = if (index == lead.coerceAtLeast(0)) first else null,
                         onFocused = { onDeep(index > 0) },
-                        onCard = { i, v -> onCard(v, index == 0 && i == 0) },
+                        onCard = { i, v -> onCard(v, index == lead.coerceAtLeast(0) && i == 0) },
                         onPick = { v -> onPick(v, row.items.dropWhile { it != v }.drop(1)) }
                     )
                 }
@@ -545,6 +559,10 @@ private fun MoreRowView(row: MoreRow, firstRequester: FocusRequester?, onFocused
             // Home: looks critic round 38 found 9 px, m-94)
             modifier = Modifier.padding(start = GUTTER, end = GUTTER, bottom = 8.dp).graphicsLayer { alpha = lit }
         )
+        if (row.coming) {
+            CardsComing(Modifier.padding(start = GUTTER, top = 10.dp, bottom = 10.dp))
+            return@Column
+        }
         // (Neon Tokyo OS: the channel's own row leaves its name off its titles, as its page does:
         // looks critic round 24 read "Name - " on every card, m-95)
         androidx.compose.runtime.CompositionLocalProvider(LocalYtOwnChannel provides row.own?.takeIf { com.lumera.app.os.NeonOs.active }) {

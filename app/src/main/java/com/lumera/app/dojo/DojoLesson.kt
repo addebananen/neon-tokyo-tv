@@ -651,7 +651,7 @@ internal class Tuner(val demo: Boolean) {
         if (i != string) { string = i; cents = raw; held = 0L; hold = 0f; inTune = false }
         else cents += (raw - cents) * (1f - kotlin.math.exp(-dt / 40f))
         inTune = if (inTune) abs(cents) <= 6f else abs(cents) <= 4f
-        if (!inTune) { slip(now); return }
+        if (!inTune) { slip(now, ringing = true); return }
         slipSince = 0L
         held += dt
         hold = (held / 600f).coerceIn(0f, 1f)
@@ -664,8 +664,10 @@ internal class Tuner(val demo: Boolean) {
     }
 
     /** Out of tune or no note: the count waits a quarter second before it starts again. */
-    private fun slip(now: Long) {
+    // (a string ringing out of tune is still heard: it went silent on the screen after that quarter
+    // second, just when the needle was needed; seen in the local pictures, round 18)
+    private fun slip(now: Long, ringing: Boolean = false) {
         if (slipSince == 0L) slipSince = now
-        if (now - slipSince > 250L) { held = 0L; hold = 0f; inTune = false; heard = false }
+        if (now - slipSince > 250L) { held = 0L; hold = 0f; inTune = false; if (!ringing) heard = false }
     }
 }

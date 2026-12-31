@@ -75,6 +75,7 @@ import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -713,7 +714,7 @@ private fun DetailsScreenBody(
                     .then(if (com.lumera.app.os.NeonOs.active) Modifier.osBottomFade(40.dp) { listState.canScrollForward } else Modifier)
                     .onFocusChanged { pageHasFocus = it.hasFocus }
                     .osRowsOut(
-                        signsOut, bg,
+                        signsOut,
                         top = { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hero" }?.let { (it.offset + it.size).toFloat() } ?: 0f },
                         least = { if (heroHasFocus) 0f else 0.35f }
                     ),
@@ -918,7 +919,7 @@ private fun DetailsScreenBody(
                         val notOut = com.lumera.app.os.NeonOs.active && remember(currentMovie.id, currentMovie.released) {
                             com.lumera.app.os.OsComingSoon.dayFor(currentMovie.id, currentMovie.released) != null
                         }
-                        if (currentMovie.type == "movie" && it in 20..400 && !notOut) {
+                        if (currentMovie.type == "movie" && it in 20..400 && !notOut && !(com.lumera.app.os.NeonOs.active && state.sourcesNone)) {
                             // A film already started ends when what is left of it has played
                             val leftMs = state.movieLeftMs?.takeIf { left -> left < it * 60_000L }
                             // (OS: while the On TV button has the focus, the airing's own times:
@@ -1295,7 +1296,8 @@ private fun DetailsScreenBody(
                             )
                         } else ExpandableIconButton(
                             label = if (state.sourcesNone) "Find sources" else if (resumePlaybackId != null) "Resume" else "Play",
-                            icon = Icons.Default.PlayArrow,
+                            // (what it does: a play mark on a button that plays nothing, critic film round 67)
+                            icon = if (com.lumera.app.os.NeonOs.active && state.sourcesNone) Icons.Default.Search else Icons.Default.PlayArrow,
                             alwaysLabel = com.lumera.app.os.NeonOs.active,
                             modifier = Modifier.focusRequester(firstButtonFocusRequester),
                             pinLeft = com.lumera.app.os.NeonOs.active,
@@ -2241,6 +2243,9 @@ private fun ExpandableIconButton(
         animationSpec = tween(200),
         label = "borderColor"
     )
+    // (its words turn with the plate under them, on one clock: dark at once on a plate still grey,
+    // Play read as switched off for the first 0.2 s, whole-OS critic round 62)
+    val wordColor by animateColorAsState(if (isFocused) Glass.OnFocused else Color.White, tween(200), label = "wordColor")
     val bgColor by animateColorAsState(
         targetValue = when {
             glass && isFocused -> Glass.PaneFocused
@@ -2332,7 +2337,7 @@ private fun ExpandableIconButton(
                 text = shownLabel,
                 // (out of focus white on its glass, as its mark: Play's word in the dark focus ink
                 // on grey glass read as a button switched off, critic film round 14)
-                color = if (glass) (if (isFocused) Glass.OnFocused else Color.White) else accentColor,
+                color = if (glass) wordColor else accentColor,
                 style = if (glass) MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 else MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 maxLines = 1,

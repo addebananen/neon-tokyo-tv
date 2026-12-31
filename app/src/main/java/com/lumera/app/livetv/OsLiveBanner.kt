@@ -228,7 +228,7 @@ internal fun OsLiveBanner(
                                 // behind live" and "Catching up · 58 s behind", critic film
                                 // round 32)
                                 androidx.compose.foundation.layout.BoxWithConstraints(
-                                    Modifier.width(204.dp),
+                                    Modifier.width(180.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     val barW = maxWidth
@@ -255,28 +255,6 @@ internal fun OsLiveBanner(
                                             .size(10.dp)
                                             .background(Color.White, androidx.compose.foundation.shape.CircleShape)
                                     )
-                                    // (the picture's own time over its mark, "06:12": the bar
-                                    // told how far behind, never where the playhead stood,
-                                    // critic film round 20; laid out at no size, so the line
-                                    // keeps its height)
-                                    // (not at the bar's start, where it said the start time the
-                                    // range beside it says, critic film round 29)
-                                    // (in the film player's own small navy pill, centred over the
-                                    // mark: a bare 12 px "01:11" did the job the pill does there,
-                                    // critic film round 61)
-                                    if (barW * at >= 40.dp && barW * (1f - at) >= 40.dp && hhmm(now - behindMs) != hhmm(on.start)) Text(
-                                        hhmm(now - behindMs),
-                                        style = words(12.sp, Color.White, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"),
-                                        maxLines = 1,
-                                        modifier = Modifier
-                                            .layout { m, _ ->
-                                                val p = m.measure(androidx.compose.ui.unit.Constraints())
-                                                layout(0, 0) { p.place((barW * at).roundToPx() - p.width / 2, -p.height - 6.dp.roundToPx()) }
-                                            }
-                                            .background(Color(0xE60A1020), RoundedCornerShape(8.dp))
-                                            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
                                 }
                             } else Box(Modifier.width(180.dp), contentAlignment = Alignment.CenterStart) {
                                 Progress(on.progress(now), Modifier.fillMaxWidth())
@@ -289,7 +267,10 @@ internal fun OsLiveBanner(
                             // (catching up, said so here too and down to the last seconds: under a
                             // minute it fell back to "1 h 4 min left" while still behind, batch 69)
                             if (fromStart != 0L && on.start == fromStart && (behindMs >= 60_000L || catchUp == 2)) Text(
-                                if (catchUp == 2) "${osBehindShort(behindMs)} behind live" else "${behindOf(behindMs)} behind live",
+                                // (where the picture is, in the match's own time, beside how far behind: in a pill
+                                // over the mark it stood on the title's letters, critic film round 67)
+                                if (catchUp == 2) "${osBehindShort(behindMs)} behind live"
+                                else listOfNotNull(hhmm(now - behindMs).takeIf { it != hhmm(on.start) }?.let { "At $it" }, "${behindOf(behindMs)} behind live").joinToString("  \u00B7  "),
                                 style = words(15.sp, NeonPalette.Cyan.copy(alpha = 0.92f), FontWeight.Medium),
                                 maxLines = 1,
                                 softWrap = false
@@ -770,7 +751,9 @@ internal fun OsLiveBehind(paused: Boolean, behindMs: Long, modifier: Modifier = 
 
 /** "Starts in 25 min", "Starts in 1 h 10 min", as the guide's hero writes it. */
 internal fun startsIn(ms: Long): String {
-    val wait = (ms / 60_000L).coerceAtLeast(1)
+    // (whole minutes up, as [leftOf]: "39 min left" stood over a next one that "Starts in 38 min",
+    // critic film round 67)
+    val wait = ((ms + 59_999L) / 60_000L).coerceAtLeast(1)
     return if (wait >= 60) "Starts in ${wait / 60} h ${wait % 60} min".replace(" 0 min", "") else "Starts in $wait min"
 }
 
@@ -1053,30 +1036,28 @@ private fun ChannelLine(channel: IptvChannel, programmes: List<Programme>?, now:
 }
 
 /**
- * Where goals fell in a match on now, as small cyan ticks standing on its line, as far as [upTo]: how the match
- * has gone at a glance, for one who comes in late (critic film round 65). Those the box saw itself.
- * (Ticks in the goal chip's own cyan, the newest growing up beside it: as round white dots they read as
- * the knob of a line that can be moved, critic film round 66.)
+ * Where goals fell in a match on now, as a small light over its line in the scoring side's colour, as far as
+ * [upTo]: how the match has gone at a glance, for one who comes in late (critic film round 65). Those
+ * the box saw itself. (On the line, white dots read as its knob, and cyan ticks as the tick that says
+ * where live is, critic film rounds 66 and 67: over it they are neither.)
  */
 @Composable
 private fun OsGoalMarks(on: Programme, upTo: Long, modifier: Modifier = Modifier) {
-    val marks = OsLiveScore.marks(on.title, on.start, on.stop).filter { it <= upTo }
+    val marks = OsLiveScore.marks(on.title, on.start, on.stop).filter { it.at <= upTo }
     if (marks.isEmpty() || on.stop <= on.start) return
     val grown = androidx.compose.animation.core.animateFloatAsState(marks.size.toFloat(), tween(420), label = "goalMarks")
     Box(
         modifier.height(10.dp).drawBehind {
-            val w = 2.5.dp.toPx()
-            val gap = 1.5.dp.toPx()
-            val foot = size.height / 2f + 1.5.dp.toPx()
-            marks.forEachIndexed { i, at ->
-                val tall = 9.dp.toPx() * (grown.value - i).coerceIn(0f, 1f)
-                if (tall <= 0f) return@forEachIndexed
-                val x = (size.width * (at - on.start) / (on.stop - on.start)).coerceIn(w, size.width - w) - w / 2f
-                drawRect(Color(0xFF0A1426), androidx.compose.ui.geometry.Offset(x - gap, foot - tall - gap), androidx.compose.ui.geometry.Size(w + 2 * gap, tall + 2 * gap))
-                drawRoundRect(
-                    NeonPalette.Cyan, androidx.compose.ui.geometry.Offset(x, foot - tall), androidx.compose.ui.geometry.Size(w, tall),
-                    androidx.compose.ui.geometry.CornerRadius(w / 2f)
-                )
+            val r = 2.5.dp.toPx()
+            marks.forEachIndexed { i, goal ->
+                val k = (grown.value - i).coerceIn(0f, 1f)
+                if (k <= 0f) return@forEachIndexed
+                val x = (size.width * (goal.at - on.start) / (on.stop - on.start)).coerceIn(r, size.width - r)
+                // (clear of the line's own knob and its tick at live, whichever stands there)
+                val at = androidx.compose.ui.geometry.Offset(x, size.height / 2f - 9.dp.toPx())
+                val c = goal.by?.let { goalColour(it.short) } ?: NeonPalette.Cyan
+                drawCircle(c.copy(alpha = 0.28f * k), r * 2f, at)
+                drawCircle(c, r * k, at)
             }
         }
     )

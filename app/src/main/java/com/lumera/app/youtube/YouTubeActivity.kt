@@ -273,7 +273,7 @@ class YouTubeActivity : ComponentActivity() {
                         if (top == null) 1f else 0f,
                         // (Neon Tokyo OS: under a card's picture on its way the page stays until the picture
                         // covers it: it grew over plain black; looks critic round 46, m-127)
-                        tween(if (top == null) 240 else if (com.lumera.app.youtube.ui.YtFlight.flight != null) 110 else 200, delayMillis = if (top == null) 0 else if (com.lumera.app.youtube.ui.YtFlight.flight != null) 250 else 80),
+                        tween(if (top == null) 240 else if (com.lumera.app.youtube.ui.YtFlight.flight != null) 110 else if (NeonOs.active && top != YtScreen.Player) 90 else 200, delayMillis = if (top == null) 0 else if (com.lumera.app.youtube.ui.YtFlight.flight != null) 250 else if (NeonOs.active && top != YtScreen.Player) 0 else 80),
                         label = "tabs"
                     )
                     // (and a tab in front never stands with nothing in focus, as no page does: [YtKeepsPlace])
@@ -320,7 +320,13 @@ class YouTubeActivity : ComponentActivity() {
                                 // (the player comes in once the picture has grown over most of the page, not before)
                                 val flies = com.lumera.app.youtube.ui.YtFlight.flight != null
                                 fadeIn(if (flies) tween(130, delayMillis = 220) else tween(180)) togetherWith
-                                    fadeOut(if (NeonOs.active && miniLanded.value) androidx.compose.animation.core.snap() else if (flies) tween(110, delayMillis = 250) else tween(140))
+                                    fadeOut(if (NeonOs.active && miniLanded.value) androidx.compose.animation.core.snap() else if (flies) tween(110, delayMillis = 250) else tween(140)) using (if (NeonOs.active) null else androidx.compose.animation.SizeTransform())
+                            } else if (NeonOs.active) {
+                                // (the old page out of the way first, and the new one in its own place from the
+                                // start: with the change's own sizing it was wiped open from the corner, and two
+                                // pages of words stood over each other; looks critic round 73)
+                                ((fadeIn(tween(180, delayMillis = 60)) + scaleIn(tween(240, delayMillis = 60), initialScale = 0.98f)) togetherWith
+                                    fadeOut(tween(90))) using null
                             } else {
                                 (fadeIn(tween(220)) + scaleIn(tween(320), initialScale = 0.96f)) togetherWith
                                     (fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.02f))
@@ -333,7 +339,7 @@ class YouTubeActivity : ComponentActivity() {
                         val arriving = screen == top
                         com.lumera.app.youtube.ui.YtKeepsPlace(places, screen.takeIf { NeonOs.active }, front = { screen == model.stack.value.lastOrNull() && pageAlone() }) {
                         when (screen) {
-                            null -> Box(Modifier)
+                            null -> Box(if (NeonOs.active) Modifier.fillMaxSize() else Modifier)
                             is YtScreen.Grid -> YtGridScreen(model, screen, open, onPlayList = { row, shuffle -> playList(row, shuffle) }, onDropList = { id, title, own -> dropAccountList(id, title, own) })
                             is YtScreen.SubjectPage -> com.lumera.app.youtube.ui.YtSubjectScreen(model, screen, open)
                             is YtScreen.Show -> com.lumera.app.youtube.ui.YtShowScreen(model, screen, open, play = { v, row, music -> openCard(v, row, music) })
@@ -429,7 +435,7 @@ class YouTubeActivity : ComponentActivity() {
                         }
                     }
                     // Neon Tokyo OS: the picked card's picture on its way to the whole screen
-                    if (NeonOs.active) com.lumera.app.youtube.ui.YtFlightLayer()
+                    if (NeonOs.active) { com.lumera.app.youtube.ui.YtFlightLayer(); com.lumera.app.youtube.ui.YtDoorLayer() }
                     // Neon Tokyo OS: the video in the corner over the tabs, channels and lists
                     if (NeonOs.active) MiniCorner(top)
                     // Neon Tokyo OS: the bass mode's chord card keeps off YouTube's own pages (its logo
@@ -546,11 +552,12 @@ class YouTubeActivity : ComponentActivity() {
                     val overFilm = NeonOs.active && stack.lastOrNull() == YtScreen.Player
                     // (on a tab or a page at the foot of the screen, from where the rows begin: at the top it
                     // lay over the page's own name and its buttons; looks critic round 48)
-                    val foot = NeonOs.active && !overFilm && !overSong && !partyOpen
+                    // (since round 73 one place for the whole OS: the top's middle, over the page's name, never
+                    // on a list: at the foot it lay on the cards; what is read out up there steps back meanwhile)
+                    val upper = NeonOs.active && !overFilm && !overSong && !partyOpen
                     QueueToast(
                         toast,
-                        // (clear of the menu's names while it is open: it lay over the one in focus)
-                        if (foot) Modifier.align(Alignment.BottomStart).padding(start = if (stack.isEmpty()) (if (model.railOpen) 246.dp else 124.dp) else 55.dp, bottom = 14.dp)
+                        if (upper) Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
                         else Modifier.align(Alignment.TopCenter).padding(top = if (overFilm) 112.dp else 28.dp, end = if (overSong) 340.dp else 0.dp)
                     )
                 }
@@ -793,13 +800,13 @@ class YouTubeActivity : ComponentActivity() {
                 // when YouTube doesn't say, function critic round 16)
                 if (NeonOs.active && video.kind == YtVideo.Kind.Video && video.playable) lifecycleScope.launch {
                     // (said at once, the details can take a few seconds: function critic round 17)
-                    if (video.channelId?.startsWith("UC") != true) model.toast("Opening $who\u2026")
+                    if (video.channelId?.startsWith("UC") != true && YtWhose.channel.ready(video.id) == null) model.toast("Opening $who\u2026")
                     // (the page goes up only where the viewer still is: Back or another page while it
                     // was looked up and it is dropped; function critic round 18)
                     val from = model.stack.value
                     val fromTab = model.tab.value
                     val id = video.channelId?.takeIf { it.startsWith("UC") }
-                        ?: kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtEngine.metadata(video) }.getOrNull() }?.channelId?.takeIf { it.isNotBlank() }
+                        ?: YtWhose.channel.get(video.id)
                     android.util.Log.i("NeonYouTube", "card menu: channel of ${video.id} ${id ?: "not said, searched by name"}")
                     if (model.stack.value != from || model.tab.value != fromTab) { android.util.Log.i("NeonYouTube", "card menu: channel of ${video.id} dropped, the viewer moved on"); return@launch }
                     if (id != null) model.push(YtScreen.Channel(id, who)) else { model.toast("Searching for $who"); bySearch() }
@@ -810,25 +817,8 @@ class YouTubeActivity : ComponentActivity() {
                     val from = model.stack.value
                     val fromTab = model.tab.value
                     val bare = who.substringBefore(" - Topic").trim()
-                    // (said at once, as a video's channel is, and for "A & B", "A, B" or "A feat. B" the
-                    // first artist too: function critic round 33 found 6 s with no word, and joint
-                    // names never matched)
-                    model.toast("Opening $bare\u2026")
-                    val first = bare.split(Regex("\\s*(?:,|&|\u00D7|\\bfeat\\.?|\\bft\\.?|/|\\s+(?:x|and|with|vs\\.?)\\s+)\\s*", RegexOption.IGNORE_CASE)).firstOrNull { it.isNotBlank() }?.trim() ?: bare
-                    // (and the first artist searched by their own name, the joint name's search seldom
-                    // listing them: function critic round 35; both asked at once, 6 s at most in all,
-                    // where one after the other took up to 11 s: round 36)
-                    val askedAt = android.os.SystemClock.uptimeMillis()
-                    val alone = if (first != bare) async { kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.searchKind(first, -4) }.getOrNull() }.orEmpty().flatMap { it.items } } else null
-                    val artists = kotlinx.coroutines.withTimeoutOrNull(6_000) { runCatching { YtMusicApi.searchKind(bare, -4) }.getOrNull() }.orEmpty().flatMap { it.items }
-                    var same = artists.firstOrNull { it.title.trim().equals(bare, ignoreCase = true) && it.id.startsWith("UC") }
-                        ?: artists.firstOrNull { first != bare && it.title.trim().equals(first, ignoreCase = true) && it.id.startsWith("UC") }
-                    if (same == null && alone != null && model.stack.value == from) {
-                        // (what is left of its own 6 s, 1 s at least: a fast joint answer left it
-                        // only 1 s; function critic round 37)
-                        same = kotlinx.coroutines.withTimeoutOrNull((6_000L - (android.os.SystemClock.uptimeMillis() - askedAt)).coerceAtLeast(1_000L)) { alone.await() }.orEmpty().firstOrNull { it.title.trim().equals(first, ignoreCase = true) && it.id.startsWith("UC") }
-                    }
-                    alone?.cancel()
+                    // (looked up since its menu came up: said only when it isn't there yet)
+                    val same = YtWhose.artist.ready(bare) ?: run { model.toast("Opening $bare\u2026"); YtWhose.artist.get(bare) }
                     android.util.Log.i("NeonYouTube", "card menu: artist page for $bare ${if (same != null) "found" else "not found, searched by name"}")
                     if (model.stack.value != from || model.tab.value != fromTab) return@launch
                     if (same != null) model.push(YtScreen.MusicPage(same.id, same.title)) else bySearch()
@@ -882,7 +872,7 @@ class YouTubeActivity : ComponentActivity() {
                 })
             }
             // (the menu opens the playlists in its own place)
-            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep, com.lumera.app.youtube.ui.CardAction.SongFade, com.lumera.app.youtube.ui.CardAction.RadioLeans -> {}
+            com.lumera.app.youtube.ui.CardAction.SaveToPlaylist, com.lumera.app.youtube.ui.CardAction.Share, com.lumera.app.youtube.ui.CardAction.Sleep, com.lumera.app.youtube.ui.CardAction.RestLook, com.lumera.app.youtube.ui.CardAction.SongFade, com.lumera.app.youtube.ui.CardAction.RadioLeans -> {}
             // (a song card listened to starts with nothing queued, so YouTube's radio follows it)
             com.lumera.app.youtube.ui.CardAction.StartRadio -> {
                 // (at a party it is asked where it goes as before: a guest's song is never cut off by itself)
@@ -1384,10 +1374,16 @@ class YouTubeActivity : ComponentActivity() {
                     playAll(songs.drop(at.coerceAtLeast(0)), false, show = was.here())
                 }
                 com.lumera.app.youtube.ui.CardAction.PageShuffle -> {
-                    // (an artist's Shuffle is all their songs, as the page's own is)
-                    val all = YtMusicApi.allSongs(page).ifEmpty { songs }
-                    ensureActive()
-                    if (was.still()) playAll(all, true, show = was.here())
+                    // (an artist's Shuffle is all their songs, as the page's own is: one of the first at
+                    // the press, the rest mixed in behind it; critic round 73)
+                    if (page.type == YtMusicParse.Type.Artist) {
+                        playAll(songs, true, show = was.here())
+                        YtPlayback.goOnWith(songs) { YtMusicApi.allSongs(page).shuffled() }
+                    } else {
+                        val all = YtMusicApi.allSongs(page).ifEmpty { songs }
+                        ensureActive()
+                        if (was.still()) playAll(all, true, show = was.here())
+                    }
                 }
                 com.lumera.app.youtube.ui.CardAction.PagePlayNext -> {
                     val some = songs.take(WHOLE_PAGE)
@@ -1408,6 +1404,17 @@ class YouTubeActivity : ComponentActivity() {
                     model.toast(if (idle) "Playing ${page.title.ifBlank { video.title }}" else "${some.size} songs added to the queue")
                 }
                 else -> {
+                    // (a song of it at the press, its radio behind it, as on its page; critic round 73)
+                    val nope = MusicListens.disliked()
+                    songs.take(5).filter { it.id !in nope }.randomOrNull()?.takeIf { was.still() }?.let { seed ->
+                        mini.value = false
+                        miniGrowing.value = false
+                        YtPlayback.startRadio(this@YouTubeActivity, seed)
+                        page.radioId?.let { YtPlayback.radioBehind(seed, it, "Radio from ${page.title.ifBlank { video.title }}") }
+                        if (was.here()) model.push(YtScreen.NowPlaying)
+                        model.toast("Radio from ${page.title.ifBlank { video.title }.take(40)}")
+                        return@pageAsk
+                    }
                     val playing = YtPlayback.state.value.video?.id
                     val radio = page.radioId?.let { id -> runCatching { YtMusicApi.watchList(id) }.getOrNull() }.orEmpty()
                     ensureActive()
@@ -1573,6 +1580,7 @@ class YouTubeActivity : ComponentActivity() {
         }
         // Neon Tokyo OS: an album, playlist or artist from YouTube Music opens its own page
         if (NeonOs.active && YtMusicApi.pageOf(video) != null) {
+            com.lumera.app.youtube.ui.YtDoor.open(video.id, song = false)
             model.push(YtScreen.MusicPage(video.id, video.title))
             return
         }
@@ -1790,6 +1798,7 @@ class YouTubeActivity : ComponentActivity() {
         miniGrowing.value = false
         // Neon Tokyo OS: the card's picture grows into the player
         if (!asMusic) com.lumera.app.youtube.ui.YtFlight.launch(video)
+        else if (NeonOs.active && model.stack.value.lastOrNull() != YtScreen.NowPlaying) com.lumera.app.youtube.ui.YtDoor.open(video.id, song = true)
         // Neon Tokyo OS: a Short plays as Shorts do, the rest of its row after it
         if (NeonOs.active && video.isShorts && !asMusic) {
             YtPlayback.playShorts(this, video, row?.items?.dropWhile { it.key != video.key }?.drop(1).orEmpty())
@@ -2117,6 +2126,12 @@ class YouTubeActivity : ComponentActivity() {
             intent.removeExtra("played")
             if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
             lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.playedAsked.tryEmit(Unit) }
+        }
+        // Neon Tokyo OS test hook: the resting screen's look being chosen, as its row in More does
+        if (intent?.getBooleanExtra("rest_look", false) == true && ciBox) {
+            intent.removeExtra("rest_look")
+            if (model.stack.value.lastOrNull() != YtScreen.NowPlaying && YtPlayback.state.value.video != null) model.push(YtScreen.NowPlaying)
+            lifecycleScope.launch { delay(700); com.lumera.app.youtube.ui.restLookAsked.tryEmit(Unit) }
         }
         // Neon Tokyo OS test hook: Now Playing at rest (the CI's shot of it)
         if (intent?.getBooleanExtra("rest", false) == true && ciBox) {

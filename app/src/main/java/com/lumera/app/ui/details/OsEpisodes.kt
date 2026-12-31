@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -502,12 +503,16 @@ private fun OsEpisodeCard(
         } else if (story != null) {
             Spacer(Modifier.height(4.dp))
             // (cut on a whole word: "naviga…", "s…" read as broken, critic film round 18)
-            var shown by remember(story) { mutableStateOf(story) }
+            // (the card in focus tells two lines more, into the room under the row: "Meanwhile, in
+            // Osaka…" was cut with 60 px free below, critic film round 67. The row keeps its height)
+            val most = if (textLit > 0.5f) 5 else 3
+            var shown by remember(story, most) { mutableStateOf(story) }
             Text(
                 text = shown,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 17.sp).themed(),
                 color = Color.White.copy(alpha = 0.52f + 0.16f * textLit),
-                maxLines = 3,
+                maxLines = most,
+                modifier = Modifier.wrapContentHeight(Alignment.Top, unbounded = true),
                 overflow = if (shown != story) TextOverflow.Ellipsis else TextOverflow.Clip,
                 onTextLayout = { r ->
                     if (shown == story && r.hasVisualOverflow) shown = com.lumera.app.os.osWordCut(story, r.getLineEnd(r.lineCount - 1))

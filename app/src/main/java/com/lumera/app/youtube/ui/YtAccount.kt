@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import com.lumera.app.os.osGhost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -366,6 +367,13 @@ fun YtAccountScreen(model: YtModel, account: YtAccount?) {
                     rev++
                 }
             }
+            // (chosen on the screen itself from a song's More; here for who looks for it among the settings)
+            item {
+                remember { YtRestLook.init(context) }
+                SettingRow("Screen while music plays", "Sleeve, a turning record, a wall of your own covers or the artist", value = YtRestLook.now.title) {
+                    YtRestLook.set(context, with(RestLook) { YtRestLook.now.step(1) })
+                }
+            }
             item { ToggleRow("Same volume for everything", "Loud videos and songs are turned down, quiet ones up", settings.evenLoudness.also { rev }) { settings.evenLoudness = !settings.evenLoudness; YtPlayback.evenTurned(); rev++ } }
         }
         item { ToggleRow(osEn("Musik fortsätter i bakgrunden", "Music keeps playing in the background"), osEn("Även på Neon Home och i andra appar", "Also on Home and in other apps"), settings.musicInBackground.also { rev }) { settings.musicInBackground = !settings.musicInBackground; rev++ } }
@@ -582,11 +590,11 @@ private fun OsSignIn(code: String?, problem: String?, qr: android.graphics.Bitma
                 Spacer(Modifier.height(20.dp))
                 Box(Modifier.height(64.dp), contentAlignment = Alignment.Center) {
                     AnimatedContent(code, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "code") { c ->
-                        if (c == null) NeonSpinner() else CodeTiles(c, room = 384.dp)
+                        if (c == null) CodeComing(8, 42.dp, 6.dp) else CodeTiles(c, room = 384.dp)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(if (code == null) "Getting a code from YouTube\u2026" else "A new code comes by itself if this one runs out", style = Yt.body(13.sp, Yt.Muted))
+                Text(if (code == null) " " else "A new code comes by itself if this one runs out", style = Yt.body(13.sp, Yt.Muted))
             }
         }
         Box(Modifier.align(Alignment.BottomStart).padding(start = com.lumera.app.launcher.Side, bottom = 24.dp)) {
@@ -671,7 +679,7 @@ fun YtLinkPhoneScreen() {
                 Spacer(Modifier.height(18.dp))
                 Box(Modifier.height(if (os) 84.dp else 132.dp), contentAlignment = Alignment.Center) {
                     AnimatedContent(code, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "tvcode") { c ->
-                        if (c == null) NeonSpinner() else LinkCodeTiles(c)
+                        if (c == null) { if (os) CodeComing(12, 30.dp, 5.dp, by = 4) else NeonSpinner() } else LinkCodeTiles(c)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -713,6 +721,15 @@ private fun Step(n: Int, text: String) {
 }
 
 /** The code, one neon tile per letter, dropping in one after the other. */
+/** Neon Tokyo OS: a code on its way: its [count] tiles, empty, where the letters will drop in. */
+@Composable
+private fun CodeComing(count: Int, wide: androidx.compose.ui.unit.Dp, gap: androidx.compose.ui.unit.Dp, by: Int = count) {
+    val breath = com.lumera.app.os.rememberOsBreath()
+    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        repeat((count + by - 1) / by) { Row(horizontalArrangement = Arrangement.spacedBy(gap)) { repeat(by) { Box(Modifier.size(width = wide, height = 54.dp).osGhost(breath, 10.dp)) } } }
+    }
+}
+
 @Composable
 private fun CodeTiles(code: String, room: androidx.compose.ui.unit.Dp? = null) {
     // (Neon Tokyo OS: as large as the card has [room] for: eight letters, or nine in threes)

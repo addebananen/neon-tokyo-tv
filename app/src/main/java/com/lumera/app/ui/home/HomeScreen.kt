@@ -14,6 +14,7 @@ import com.lumera.app.ui.components.Synopsis
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -277,7 +278,7 @@ fun HomeScreen(
                     onLoadMore = { configId -> viewModel.loadMoreItems(configId) },
                     entryRequester = entryRequester,
                     drawerRequester = drawerRequester,
-                    lastFocusedKey = lastFocusedKey,
+                    lastFocusedKey = lastFocusedKey?.takeIf { it != OsOnTvFocus.ROW_ID },
                     rowScrollPositions = rowScrollPositions,
                     verticalScrollPosition = verticalScrollPosition,
                     historyScrollAdjustment = if (
@@ -406,8 +407,10 @@ fun CinematicLayout(
     }
 
     // Redirect stale continue-watching focus key after progress was cleared
-    val effectiveLastFocusedKey = remember(lastFocusedKey, historyItems) {
-        resolveEffectiveFocusKey(lastFocusedKey, historyItems)
+    // (Neon Tokyo OS: what had the focus is gone, a channel no longer on: the page's first card has it)
+    var focusLost by remember { mutableStateOf(false) }
+    val effectiveLastFocusedKey = remember(lastFocusedKey, historyItems, focusLost) {
+        if (focusLost && lastFocusedKey == OsOnTvFocus.ROW_ID) null else resolveEffectiveFocusKey(lastFocusedKey, historyItems)
     }
     val historyFocusRedirected = effectiveLastFocusedKey != lastFocusedKey
 
@@ -445,7 +448,12 @@ fun CinematicLayout(
         // SMART FOCUS:
         // We are now safe to request focus because HomeScreen ensures we only reach here when data is ready.
         if (!hasRequestedFocus && (historyItems.isNotEmpty() || state.mixedRows.isNotEmpty())) {
-            if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsFocus.whenThere(entryRequester) else {
+            if (com.lumera.app.os.NeonOs.active) {
+                if (!com.lumera.app.os.OsFocus.whenThere(entryRequester) && lastFocusedKey == OsOnTvFocus.ROW_ID && !focusLost) {
+                    focusLost = true
+                    return@LaunchedEffect
+                }
+            } else {
                 delay(100)
                 entryRequester.requestFocus()
             }
@@ -575,6 +583,47 @@ fun CinematicLayout(
                     .padding(start = startPadding, top = infoTopPadding),
                 contentAlignment = Alignment.TopStart
             ) {
+                // Neon Tokyo OS: the focus has gone on to another title: this one's words step back in
+                // the frame of the press, and come forward with the new ones; a title slow to come
+                // (its facts and picture on their way) is named meanwhile. The Odyssey stood in
+                // focus under Home Alone's logo and story (whole-OS critic round 62)
+                val wantedNow = instantFocusItem
+                val behind = com.lumera.app.os.NeonOs.active && focusedHub == null && wantedNow != null && backdropShown != null &&
+                    (backdropShown.id != wantedNow.id || backdropShown.type != wantedNow.type)
+                var lateTitle by remember { mutableStateOf<MetaItem?>(null) }
+                LaunchedEffect(behind, wantedNow?.id) {
+                    lateTitle = null
+                    if (behind) { delay(560); lateTitle = wantedNow }
+                }
+                val heroWords = animateFloatAsState(
+                    if (!behind) 1f else if (lateTitle != null) 0f else 0.22f,
+                    tween(if (behind) 90 else 140), label = "heroWords"
+                )
+                if (com.lumera.app.os.NeonOs.active) {
+                    val lateWords = animateFloatAsState(if (lateTitle != null) 1f else 0f, tween(if (lateTitle != null) 180 else 90), label = "lateWords")
+                    // (kept while it fades)
+                    val lastLate = remember { arrayOfNulls<MetaItem>(1) }
+                    lateTitle?.let { lastLate[0] = it }
+                    lastLate[0]?.let { late ->
+                        Column(Modifier.graphicsLayer { alpha = lateWords.value }) {
+                            Box(Modifier.width(700.dp).height(90.dp), contentAlignment = Alignment.BottomStart) {
+                                NeonText(
+                                    text = late.name,
+                                    style = NeonType.headline(34.sp, glow = MaterialTheme.colorScheme.primary).themed(),
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    softWrap = true,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            com.lumera.app.ui.components.osArtCaption(late.type, late.releaseInfo)?.let {
+                                Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+                            }
+                        }
+                    }
+                }
                 // The fades get room around the text, so a glowing title isn't clipped while they run
                 AnimatedContent(
                     targetState = if (com.lumera.app.ui.motion.NeonMotion.enabled) (if (focusedHub != null) null else backdropShown) else renderedPreviewItem,
@@ -583,11 +632,14 @@ fun CinematicLayout(
                             // On the backdrop's own curve and time (LayeredFade, 700 ms), so the words
                             // and the picture arrive as one, the old words gone before the new ones read
                             // and from a service's words they wait for those to go: never two layers of text at once
-                            fadeIn(tween(700, delayMillis = 150)).togetherWith(fadeOut(tween(240)))
+                            // (OS: the words sooner, they are what is read first; the old ones have
+                            // stepped back since the press)
+                            if (com.lumera.app.os.NeonOs.active) fadeIn(tween(420, delayMillis = 80)).togetherWith(fadeOut(tween(110)))
+                            else fadeIn(tween(700, delayMillis = 150)).togetherWith(fadeOut(tween(240)))
                         } else fadeIn(tween(400)).togetherWith(fadeOut(tween(200)))
                     },
                     label = "Info",
-                    modifier = Modifier.offset(x = -NeonGlowRoom)
+                    modifier = Modifier.offset(x = -NeonGlowRoom).graphicsLayer { alpha = heroWords.value }
                 ) { item ->
                     if (item != null) {
                         // Hide info content while waiting for TMDB enrichment
@@ -701,6 +753,8 @@ fun CinematicLayout(
                         initialFirstVisibleItemIndex = verticalScrollPosition.first + historyScrollAdjustment,
                         initialFirstVisibleItemScrollOffset = verticalScrollPosition.second
                     )
+
+                    LaunchedEffect(focusLost) { if (focusLost) verticalListState.scrollToItem(0) }
 
                     // Global UP key debouncer to prevent accidental navbar navigation
                     val upKeyDebouncer = remember { UpKeyDebouncer() }
@@ -974,7 +1028,14 @@ fun CinematicLayout(
                                     startPadding = startPadding,
                                     drawerRequester = drawerRequester,
                                     now = liveNow,
+                                    // (come back to while it had the focus, from a channel or a
+                                    // film gone to the corner: it has it again. Kept nowhere, the
+                                    // focus fell to the profile with the menu open, critic film
+                                    // round 67)
+                                    entry = entryRequester.takeIf { effectiveLastFocusedKey == OsOnTvFocus.ROW_ID },
                                     onFocused = { l ->
+                                        focusLost = false
+                                        wrappedOnFocusChange(OsOnTvFocus.ROW_ID)
                                         OsTitleMenu.focused = null
                                         instantFocusItem = null
                                         displayedItem = null
@@ -985,7 +1046,7 @@ fun CinematicLayout(
                                 )
                                 // (the next row's head where every row's stands at the foot: under this
                                 // short one it came 120 px early, over nothing, critic film round 66)
-                                Spacer(Modifier.height(90.dp))
+                                Spacer(Modifier.height(64.dp))
                             }
                             itemsIndexed(
                                 items = state.mixedRows.drop(1),

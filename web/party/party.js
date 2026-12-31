@@ -500,7 +500,9 @@ function withWishes(s) {
   if (k) { if (s.np && s.np.id === k.id && young(k)) { s.np = state.np; s.q = (s.q || []).filter((x, i) => i || x.id !== state.np.id); } else met('skip'); }
   const h = wishes.get('host');
   if (h && (hostNow(s) === h.what || !young(h))) met('host');
-  met('swap');
+  // (a word sent before the TV had heard of it still has the old order)
+  const w = wishes.get('swap');
+  if (w) { if (young(w) && (s.q || []).map((x) => x.id).join() === w.was) s.q = w.now.map((id) => s.q.find((x) => x.id === id)); else met('swap'); }
   for (const key of [...wishes.keys()]) if (key.startsWith('un:') && !(s.q || []).some((x) => x.m && x.id === key.slice(3))) { met(key); goingNow.delete(key.slice(3)); }
   return s;
 }
@@ -534,12 +536,12 @@ $('joinForm').addEventListener('submit', (e) => {
   join(code).then(() => passOn());
 });
 
-let joins = 0;
+let joins = 0, joining = false;
 async function join(code) {
   if (!window.crypto?.subtle) { showJoin(T.noCrypto); return; }
   const turn = ++joins;
   room?.close(); room = null; lobby?.close(); lobby = null;
-  state = null; lib = null; tvOnline = null; tvWasOn = false; shownAs = ''; past = []; pastN = 0; allPast = false;
+  state = null; lib = null; tvOnline = null; tvWasOn = false; shownAs = ''; past = []; pastN = 0; allPast = false; libLate = false; joining = true;
   store.set('np_code', code);
   // (a party gone into: the songs of the one before are let go, however one came in)
   store.del('np_over');
@@ -571,6 +573,7 @@ async function join(code) {
     tv: async (on) => {
       tvOnline = on; $('dot').classList.toggle('on', on && !!room?.online);
       renderNow();
+      if (!state) { renderQueue(); if (!libOpen) renderLib(); }
       if (!on) { tvWasOn = false; lastNight(); return; }
       if (toPass) passOn();
       const sent = await flush();
@@ -598,7 +601,9 @@ async function join(code) {
       // Where the song stood, on this phone's clock: a fresh message is "now"; a kept (retained)
       // one may be up to 15 s old, which the TV's own clock tells, trusted only that far
       if (s.np) s.np.t0 = Date.now() - (retained ? Math.max(0, Math.min(16000, Date.now() - s.np.at)) : 0);
-      state = withWishes(s);
+      const news1 = !state;
+      state = withWishes(s); joining = false;
+      if (news1) { const t = turn; setTimeout(() => { if (t === joins && !lib) { libLate = true; if (!libOpen) renderLib(); } }, 3000); }
       if (retained && lastNight()) return;
       if (wishes.has('skip')) { renderNow(); renderQueue(); return; }
       renderNow(drawn !== s.np?.id);
@@ -698,11 +703,13 @@ function renderNow(changed = false) {
   // (a TV that is away plays nothing this phone knows of: the bar and the disc stand; party critic)
   const dead = tvOnline === false, plays = !!np?.pl && !dead;
   box.classList.toggle('empty', !np);
+  box.classList.toggle('coming', comingIn());
   box.classList.toggle('playing', plays);
   if (changed && np) { box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump'); }
   if (!np) {
     $('npEyebrow').textContent = tvOnline === false ? T.tvAway : T.nowPlaying;
-    $('npTitle').textContent = T.nothing;
+    // (not known yet is not "nothing": its place stands until the TV has said)
+    $('npTitle').textContent = comingIn() ? '\u00A0' : T.nothing;
     $('npArtist').textContent = state ? T.addFirst : T.toTv;
     $('npCover').removeAttribute('src');
     $('npBar').style.width = '0';
@@ -1444,12 +1451,13 @@ function remember(q) {
 // albums and videos too (party critic, 26 Dec: a whole word, a button and seconds of nothing)
 let typedFor = '', typeTimer, typedHits = [];
 const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const has = (s, words) => { const t = plain(`${tidy(s.t)} ${s.c || ''}`); return words.every((w) => t.includes(w)); };
+const wordsOf = (q) => plain(q).split(/\s+/).filter(Boolean);
 function fromHere(q) {
-  const words = plain(q).split(/\s+/).filter(Boolean), seen = new Set();
+  const words = wordsOf(q), seen = new Set();
   return [...(lib?.liked || []), ...(lib?.again || [])].filter((s) => {
     if (!s?.id || seen.has(s.id)) return false;
-    const t = plain(`${tidy(s.t)} ${s.c || ''}`);
-    if (!words.every((w) => t.includes(w))) return false;
+    if (!has(s, words)) return false;
     seen.add(s.id); return true;
   }).slice(0, 3);
 }
@@ -1495,21 +1503,31 @@ $('q').addEventListener('input', () => {
     if (got === 'slow' && seq === searchSeq) { await new Promise((r) => setTimeout(r, 900)); if (seq === searchSeq) got = await ask('search', { q, typed: true }); }
     if (seq !== searchSeq) return;
     if (Array.isArray(got)) { typedHits = got; drawTyped(own, got, false); return; }
-    typedHits = []; drawTyped(own, [], true);
-    // (no answer is not "no results": what is there stands; Search on the keyboard asks for it whole)
-    if (!own.length) $('results').innerHTML = `<li class="emptyNote">${esc(got === 'slow' ? T.slowSearch : got === 'noanswer' ? T.ytNoAnswer : T.noAnswer)}</li>`;
-  }, 500);
+    // (no answer is not "no results": what is there and still fits the words stands; Search on the keyboard asks for it whole)
+    typedHits = typedHits.filter((s) => has(s, wordsOf(q))); drawTyped(own, typedHits, !typedHits.length);
+    if (!own.length && !typedHits.length) $('results').innerHTML = `<li class="emptyNote">${esc(got === 'slow' ? T.slowSearch : got === 'noanswer' ? T.ytNoAnswer : T.noAnswer)}</li>`;
+  }, 320);
 });
+// (a song that stood there already stays as it is, its picture with it: the whole list rose in anew at every letter)
+const rowsHere = () => new Map([...$('results').querySelectorAll('li.row')].filter((li) => li.dataset.k).map((li) => [li.dataset.k, li]));
+function rowAgain(was, s, i) {
+  const old = was.get(s.id);
+  if (old && old.dataset.mark === String(markOf(s) || heardAt(s))) { was.delete(s.id); old.classList.add('still'); return old; }
+  const li = songRow(s, i, { add: true }); li.dataset.k = s.id;
+  if (old) li.classList.add('still');
+  return li;
+}
 function drawTyped(own, found, more) {
   const rest = found.filter((s) => !own.some((o) => o.id === s.id));
+  const was = rowsHere();
   $('results').innerHTML = '';
   $('results').classList.toggle('stale', more && !!rest.length);
   shown = [...own, ...rest];
   const head = (t) => { const d = document.createElement('li'); d.className = 'divider'; d.textContent = t; $('results').append(d); };
   if (own.length) head(T.onTv);
-  own.forEach((s, i) => $('results').append(songRow(s, i, { add: true })));
+  own.forEach((s, i) => $('results').append(rowAgain(was, s, i)));
   if (rest.length && own.length) head('YouTube Music');
-  rest.forEach((s, i) => $('results').append(songRow(s, own.length + i, { add: true })));
+  rest.forEach((s, i) => $('results').append(rowAgain(was, s, own.length + i)));
   if (more && !shown.length) $('results').innerHTML = `<li class="emptyNote">${esc(T.searching)}</li>`;
   // (only songs are looked for as one types: the rest is a press away, not "no results")
   if (!more && !shown.length) {
@@ -1535,6 +1553,7 @@ async function search(q) {
   if (seq !== searchSeq) return;
   shown = [];
   $('results').classList.remove('stale');
+  if (Array.isArray(items) && items.length) { drawResults(items, seq, 0); return; }
   $('results').innerHTML = '';
   // (neither the TV nor YouTube answering ends on a way to ask again)
   if (!items || items === 'noanswer') {
@@ -1549,12 +1568,13 @@ async function search(q) {
 // spent one of the guest's asks and lost the place in the list; function critic round 24)
 function drawResults(items, seq, scrollTo) {
   $('results').classList.remove('stale');
+  const was = rowsHere();
   $('results').innerHTML = '';
   const albums = items.albums || [];
   // (albums alone, with no song matching, are still hits)
   if (!items.length && !albums.length) { $('results').innerHTML = `<li class="emptyNote">${esc(T.noHits)}</li>`; return; }
   shown = items;
-  items.forEach((s, i) => $('results').append(songRow(s, i, { add: true })));
+  items.forEach((s, i) => $('results').append(rowAgain(was, s, i)));
   // (and a few albums under the songs, each opened here as its songs, with a way back)
   if (albums.length) {
     const d = document.createElement('li'); d.className = 'divider'; d.textContent = T.albums; $('results').append(d);
@@ -1702,6 +1722,9 @@ function refreshRows(list, items) {
 $('searchForm').addEventListener('submit', (e) => { e.preventDefault(); search($('q').value); });
 
 // ---- Queue ----
+/** In, and no word of the room yet: what stands there is still to come. */
+const comingIn = () => joining && !state && tvOnline !== false;
+const ghosts = (n) => Array.from({ length: n }, (_, i) => `<li class="row ghost still" style="--w:${[62, 48, 71, 55, 40][i % 5]}%"><i></i><div class="txt"><b></b><u></u></div></li>`).join('');
 let lastCount = 0;
 // (your own songs say about when they play: what is left of the song on now, then the songs before
 // yours; nothing when a song before it has no length, rather than a wrong time)
@@ -1730,11 +1753,12 @@ function renderQueue() {
   // stay keep their place without playing their entrance again; only new songs rise in
   const unq = !!state?.unq;
   const etas = q.map((s, i) => (s.m && isMine(s) ? etaMin(q, i) : null));
-  const sig = JSON.stringify([past.map((s) => s.id), unq, host, shut(), !!state?.tv, !!state?.np?.pl, q.map((s) => [s.id, s.by, s.m, isMine(s)]), etas]);
+  const sig = JSON.stringify([comingIn(), past.map((s) => s.id), unq, host, shut(), !!state?.tv, !!state?.np?.pl, q.map((s) => [s.id, s.by, s.m, isMine(s)]), etas]);
   if (sig === ul.dataset.sig) return;
   ul.dataset.sig = sig;
   const old = new Map([...ul.querySelectorAll('li.row')].map((li) => [li.dataset.k, li]));
   ul.innerHTML = '';
+  if (comingIn()) { ul.innerHTML = ghosts(4); return; }
   if (!q.length) { ul.innerHTML = `<li class="emptyNote">${esc(T.emptyQueue)}</li>`; pastRows(ul); return; }
   let divided = false, fresh = 0;
   // (nobody's song waits: whose hands it is in, and that a song put in now goes first)
@@ -1757,7 +1781,8 @@ function renderQueue() {
         const was = state.q, a = yours[n - 1].i, now = was.slice();
         [now[a], now[i]] = [now[i], now[a]];
         state.q = now;
-        wish('swap', {}, () => { if (state?.q === now) { state.q = was; renderQueue(); } });
+        const ids = (l) => l.map((x) => x.id);
+        wish('swap', new Set(ids(now)).size === now.length ? { was: ids(was).join(), now: ids(now) } : {}, () => { if (state?.q === now) { state.q = was; renderQueue(); } });
         renderQueue();
       };
       ul.append(li);
@@ -1818,6 +1843,8 @@ function pastRows(ul) {
 // ---- The host's library ----
 // (the list open under From the TV, if one is: { kind: 'liked' | 'again' | 'list', title })
 let libOpen = null;
+// (a TV with nothing of its own sends no library: three seconds in the room and that is what it is)
+let libLate = false;
 function redrawLibOpen() {
   const items = libOpen.kind === 'liked' ? lib?.liked : lib?.again;
   if (!Array.isArray(items)) return;
@@ -1846,7 +1873,7 @@ function renderLib(sub, kind) {
       if (sub.again) list.querySelector('.again').onclick = sub.again;
       return;
     }
-    if (!sub.items) { list.innerHTML = `<li class="emptyNote">${esc(T.loading)}</li>`; return; }
+    if (!sub.items) { list.innerHTML = ghosts(6); list.firstChild.setAttribute('aria-label', T.loading); return; }
     if (!sub.items.length) { list.innerHTML = `<li class="emptyNote">${esc(T.emptyList)}</li>`; return; }
     if (sub.id) addAllBtn(list, sub.id, sub.items.length);
     shownLib = sub.items;
@@ -1854,6 +1881,7 @@ function renderLib(sub, kind) {
     return;
   }
   $('libTitle').textContent = T.fromTv;
+  if (!lib && !libLate && tvOnline !== false) { list.innerHTML = ghosts(3); return; }
   if (!lib || lib.hidden) { list.innerHTML = `<li class="emptyNote">${esc(lib?.hidden ? T.libPrivate : T.libHint)}</li>`; return; }
   const tiles = [];
   // (what the TV has played lately comes first: a TV with no account has only that)
