@@ -860,7 +860,7 @@ internal fun DrawScope.intoNight(k: Float, from: Float, to: Float) {
     )
     fun left(a: Float) = Color.Black.copy(alpha = a + (1f - a) * (1f - k))
     drawRect(
-        Brush.horizontalGradient(0f to left(0f), from to left(0f), at(0.34f) to left(0.1f), at(0.6f) to left(0.36f), at(0.82f) to left(0.82f), to to left(1f)),
+        Brush.horizontalGradient(0f to left(0f), from to left(0f), at(0.36f) to left(0.04f), at(0.6f) to left(0.26f), at(0.82f) to left(0.8f), to to left(1f)),
         blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
     )
 }
@@ -883,7 +883,8 @@ private fun lightOf(g: AnyGame): Color {
         g.classic != null -> rememberClassicScene(g.classic) ?: rememberCover(g)
         else -> null
     // (no picture of it anywhere: the colour of the plain box standing there; games critic 13)
-    } ?: return g.color
+    // (nearly: a pure gold over the night went grey)
+    } ?: return lerp(g.color, plain, 0.4f)
     return remember(picture) { lightIn(picture)?.let { glowOf(it, plain) } } ?: plain
 }
 
@@ -916,7 +917,7 @@ private fun WhereLine(g: AnyGame) {
         words,
         style = TextStyle(
             fontFamily = OutfitFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 1.4.sp,
-            color = lerp(glowOf(g.color, PcBlue), Color.White, 0.45f), shadow = Shadow(Color(0xB0000000), blurRadius = 12f)
+            color = lerp(if (g.pc == null) g.color else glowOf(g.color, PcBlue), Color.White, 0.45f), shadow = Shadow(Color(0xB0000000), blurRadius = 12f)
         ),
         maxLines = 1, overflow = TextOverflow.Ellipsis
     )

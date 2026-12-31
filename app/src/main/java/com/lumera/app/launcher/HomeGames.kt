@@ -568,6 +568,7 @@ internal fun GamesTab(
                 val fresh = near.count { it.at > newSince }
                 itemsIndexed(near, key = { _, c -> "cap:${c.uri}" }) { i, c ->
                     CaptureCard(c, shape, onFocusColor, onSpot, new = c.at > newSince && c.uri !in developedOnes, after = (fresh - 1 - i).coerceAtLeast(0),
+                        scrolledTo = { rows.canScrollBackward },
                         onDeveloped = { developedOnes += c.uri; if (near.none { it.at > newSince && it.uri !in developedOnes }) seenAll() }) { android.util.Log.i("HomeCaptures", "open ${i + 1}"); viewing = i }
                 }
                 if (captures.size > 2) item(key = "wall") { WallCard(captures, shape, onFocusColor, onSpot) { android.util.Log.i("HomeCaptures", "to the wall"); seenAll(); wall = true } }

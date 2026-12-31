@@ -109,7 +109,8 @@ internal fun NeonSign(s: GameSign, last: com.lumera.app.overlay.GameCapture.Capt
                 val pic = last?.let { rememberHung(it, 480) }
                 if (pic != null) Image(
                     pic, null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.16f + 0.5f * power.value }
+                    // (past the black an old console's picture has at its sides)
+                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = 1.36f; scaleY = 1.36f; alpha = 0.16f + 0.5f * power.value }
                 )
                 Box(Modifier.fillMaxSize().drawBehind {
                     if (pic != null) drawRect(Brush.horizontalGradient(0f to Color(0xFF050A1A).copy(alpha = 0.72f), 0.55f to Color(0xFF050A1A).copy(alpha = 0.5f), 1f to Color(0xFF050A1A).copy(alpha = 0.06f)))

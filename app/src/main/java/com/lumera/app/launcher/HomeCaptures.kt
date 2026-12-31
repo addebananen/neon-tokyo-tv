@@ -87,6 +87,8 @@ internal fun CaptureCard(
     new: Boolean = false,
     after: Int = 0,
     onDeveloped: () -> Unit = {},
+    /** Whether the tab has been moved down to where this row is. */
+    scrolledTo: () -> Boolean = { true },
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -105,6 +107,9 @@ internal fun CaptureCard(
         val t = rememberHung(capture, 480)
         // (whole on the screen, not only its top edge at the foot: it came up where nobody saw it)
         var stands by remember { mutableStateOf(!new) }
+        // (and still there after a moment: as the tab opens, the rows over it may not have come yet)
+        var whole by remember { mutableStateOf(false) }
+        LaunchedEffect(whole) { if (whole && !stands) { delay(if (scrolledTo()) 250 else 2500); stands = true } }
         // (one not seen before comes up as a print does in the darkroom's tray)
         val come by rememberDeveloping(new, after, ready = t != null && stands, onDone = onDeveloped)
         if (t != null) androidx.compose.foundation.Image(
@@ -113,7 +118,7 @@ internal fun CaptureCard(
             contentScale = ContentScale.Crop,
             colorFilter = developed(come),
             modifier = Modifier.fillMaxSize()
-                .then(if (stands) Modifier else Modifier.onGloballyPositioned { at -> if (at.boundsInWindow().height > at.size.height * 0.85f && at.boundsInWindow().width > at.size.width * 0.5f) stands = true })
+                .then(if (stands) Modifier else Modifier.onGloballyPositioned { at -> whole = at.boundsInWindow().let { it.height > at.size.height * 0.85f && it.width > at.size.width * 0.5f } })
                 .clip(shape)
         )
         // The game and when, inside the card at its foot over a shade, as a photo's caption is

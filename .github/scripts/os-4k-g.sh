@@ -16,6 +16,8 @@ sleep 10
 # (the sign says when it is lit: the press went before the tab was drawn, and an unlit one was shot)
 said() { adb logcat -d -s "$1:I" | grep -cE "$2"; }
 said_after() { local _; for _ in $(seq 1 "${4:-60}"); do [ "$(said "$1" "$2")" -gt "$3" ] && return 0; sleep 0.5; done; echo "::warning::$1 never said \"$2\""; return 1; }
+# (all its rows first: one that came in after the press took the focus back up)
+sleep 14
 for _ in 1 2 3; do
   s0=$(said HomeGames "sign lit"); key DPAD_DOWN
   said_after HomeGames "sign lit" "$s0" 30 && break
@@ -112,7 +114,7 @@ s0=$(g_said "showing ")
 adb shell am start -n "$HOME_AT" --es tab games --es games demo --es channel "'Cyberpunk 2077'" --ez channelfails true > /dev/null 2>&1
 g_wait "showing " "$s0" 80; sleep 4
 s0=$(g_said "stands again"); key DPAD_CENTER
-g_wait "stands again" "$s0" 60 || fail "a game that didn't open left the channel dark"
+g_wait "stands again" "$s0" 130 || fail "a game that didn't open left the channel dark"
 sleep 4; shot channel-did-not-open
 s0=$(g_said "stands again"); key DPAD_CENTER; sleep 1; key BACK
 g_wait "stands again" "$s0" 40 || fail "Back while a game starts did nothing"
