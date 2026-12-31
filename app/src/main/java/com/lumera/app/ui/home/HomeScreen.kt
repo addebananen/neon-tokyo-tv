@@ -278,7 +278,7 @@ fun HomeScreen(
                     onLoadMore = { configId -> viewModel.loadMoreItems(configId) },
                     entryRequester = entryRequester,
                     drawerRequester = drawerRequester,
-                    lastFocusedKey = lastFocusedKey,
+                    lastFocusedKey = lastFocusedKey?.takeIf { it != OsOnTvFocus.ROW_ID },
                     rowScrollPositions = rowScrollPositions,
                     verticalScrollPosition = verticalScrollPosition,
                     historyScrollAdjustment = if (
@@ -407,8 +407,10 @@ fun CinematicLayout(
     }
 
     // Redirect stale continue-watching focus key after progress was cleared
-    val effectiveLastFocusedKey = remember(lastFocusedKey, historyItems) {
-        resolveEffectiveFocusKey(lastFocusedKey, historyItems)
+    // (Neon Tokyo OS: what had the focus is gone, a channel no longer on: the page's first card has it)
+    var focusLost by remember { mutableStateOf(false) }
+    val effectiveLastFocusedKey = remember(lastFocusedKey, historyItems, focusLost) {
+        if (focusLost && lastFocusedKey == OsOnTvFocus.ROW_ID) null else resolveEffectiveFocusKey(lastFocusedKey, historyItems)
     }
     val historyFocusRedirected = effectiveLastFocusedKey != lastFocusedKey
 
@@ -446,7 +448,12 @@ fun CinematicLayout(
         // SMART FOCUS:
         // We are now safe to request focus because HomeScreen ensures we only reach here when data is ready.
         if (!hasRequestedFocus && (historyItems.isNotEmpty() || state.mixedRows.isNotEmpty())) {
-            if (com.lumera.app.os.NeonOs.active) com.lumera.app.os.OsFocus.whenThere(entryRequester) else {
+            if (com.lumera.app.os.NeonOs.active) {
+                if (!com.lumera.app.os.OsFocus.whenThere(entryRequester) && lastFocusedKey == OsOnTvFocus.ROW_ID && !focusLost) {
+                    focusLost = true
+                    return@LaunchedEffect
+                }
+            } else {
                 delay(100)
                 entryRequester.requestFocus()
             }
@@ -747,6 +754,8 @@ fun CinematicLayout(
                         initialFirstVisibleItemScrollOffset = verticalScrollPosition.second
                     )
 
+                    LaunchedEffect(focusLost) { if (focusLost) verticalListState.scrollToItem(0) }
+
                     // Global UP key debouncer to prevent accidental navbar navigation
                     val upKeyDebouncer = remember { UpKeyDebouncer() }
                     val dpadRepeatGate = remember {
@@ -1019,7 +1028,14 @@ fun CinematicLayout(
                                     startPadding = startPadding,
                                     drawerRequester = drawerRequester,
                                     now = liveNow,
+                                    // (come back to while it had the focus, from a channel or a
+                                    // film gone to the corner: it has it again. Kept nowhere, the
+                                    // focus fell to the profile with the menu open, critic film
+                                    // round 67)
+                                    entry = entryRequester.takeIf { effectiveLastFocusedKey == OsOnTvFocus.ROW_ID },
                                     onFocused = { l ->
+                                        focusLost = false
+                                        wrappedOnFocusChange(OsOnTvFocus.ROW_ID)
                                         OsTitleMenu.focused = null
                                         instantFocusItem = null
                                         displayedItem = null

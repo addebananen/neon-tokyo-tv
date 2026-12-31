@@ -1713,6 +1713,7 @@ if [ -f "film/Tokyo Nights.mp4" ]; then
   hold_keys 4 1.2; sleep 1.5
   adb exec-out screencap -p > "$OUT/player-corner-stopped.png"
   adb logcat -d -s NeonMoments:I | grep "corner film" | tail -n 10 > "$OUT/corner-log.txt"
+  grep -q "nothing on the page took the focus" "$OUT/corner-log.txt" && echo "::warning::with the film in the corner nothing on the page took the focus"
   grep -q "playing in the corner" "$OUT/corner-log.txt" || echo "::warning::the player's In the corner button never put the film in the corner"
   grep -q "corner film: full screen" "$OUT/corner-log.txt" || echo "::warning::Play/Pause never brought the corner film back full screen"
   grep -q "stopped (Back held)" "$OUT/corner-log.txt" || echo "::warning::Back held never stopped the corner film"

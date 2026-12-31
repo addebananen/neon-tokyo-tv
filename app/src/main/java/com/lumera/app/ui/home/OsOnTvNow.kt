@@ -2,6 +2,7 @@ package com.lumera.app.ui.home
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -56,6 +58,7 @@ import com.lumera.app.livetv.OsTeams
 import com.lumera.app.livetv.Programme
 import com.lumera.app.livetv.hhmm
 import com.lumera.app.ui.components.NeonPalette
+import com.lumera.app.ui.motion.osNeonRim
 import com.lumera.app.ui.theme.GlassFamily
 import com.lumera.app.ui.theme.themed
 import kotlinx.coroutines.Dispatchers
@@ -189,9 +192,13 @@ internal fun OsOnTvNowRow(
     drawerRequester: FocusRequester,
     now: Long,
     onFocused: (OsLiveNow) -> Unit,
-    onTune: (OsLiveNow) -> Unit
+    onTune: (OsLiveNow) -> Unit,
+    /** The page's way in, when this row had the focus last: the tile it was on takes it. */
+    entry: FocusRequester? = null
 ) {
     if (list.isEmpty()) return
+    val entryAt = remember(list, entry) { list.indexOfFirst { it.channel.id == OsOnTvFocus.live?.channel?.id }.coerceAtLeast(0) }
+    val rowState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = if (entry != null) entryAt else 0)
     // (a match on: SHL asked for its score now and then, as the banner does)
     val context = androidx.compose.ui.platform.LocalContext.current
     val anyMatch = remember(list) { list.any { OsTeams.teamsOf(it.show.title).size == 2 } }
@@ -216,6 +223,7 @@ internal fun OsOnTvNowRow(
         val pivot = remember(keylinePx) { FocusPivotSpec(customOffset = keylinePx, stiffnessProvider = { com.lumera.app.ui.motion.Glide.stiffness() }) }
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
         LazyRow(
+            state = rowState,
             contentPadding = PaddingValues(start = startPadding, end = 160.dp, top = 4.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -224,6 +232,7 @@ internal fun OsOnTvNowRow(
                     l, now, first = i == 0,
                     modifier = Modifier
                         .then(if (i == 0) Modifier.focusProperties { left = drawerRequester } else Modifier)
+                        .then(if (entry != null && i == entryAt) Modifier.focusRequester(entry) else Modifier)
                         .onFocusChanged { s ->
                             if (s.isFocused) {
                                 android.util.Log.i("NeonFilm", "on tv now: focus ${l.show.title} on ${l.channel.name}")
@@ -246,6 +255,7 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val lift by animateFloatAsState(if (focused) 1.06f else 1f, label = "onTvLift")
+    val glow by animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 180 else 140), label = "onTvGlow")
     val plate by animateColorAsState(if (focused) Color(0xFFEEF3FA) else Color.White.copy(alpha = 0.08f), label = "onTvPlate")
     val ink = if (focused) Color(0xFF0A1426) else Color.White
     val shape = RoundedCornerShape(14.dp)
@@ -269,6 +279,8 @@ private fun OnTvTile(l: OsLiveNow, now: Long, first: Boolean, modifier: Modifier
                 scaleX = lift; scaleY = lift
                 if (first) transformOrigin = TransformOrigin(0f, 0.5f)
             }
+            // (the one soft light every thing in focus has, critic film round 67)
+            .osNeonRim(14.dp, thick = 2.dp) { glow }
             .background(plate, shape)
             .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.14f), shape)
             .clickable(interactionSource = source, indication = null) { onClick() }

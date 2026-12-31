@@ -1506,14 +1506,14 @@ class MainActivity : ComponentActivity() {
                         if (com.lumera.app.os.NeonOs.active) LaunchedEffect(osMini.on) {
                             if (!osMini.on || activeView != "menu") return@LaunchedEffect
                             repeat(4) { androidx.compose.runtime.withFrameNanos { } }
-                            com.lumera.app.os.OsFocus.whenThere(when (currentNav) {
+                            val got = com.lumera.app.os.OsFocus.whenThere(when (currentNav) {
                                 NavDestination.Search -> searchEntryRequester
                                 NavDestination.Settings -> settingsEntryRequester
                                 NavDestination.Watchlist -> watchlistEntryRequester
                                 NavDestination.LiveTv -> liveTvEntryRequester
                                 else -> homeEntryRequester
                             })
-                            android.util.Log.i("NeonMoments", "corner film: the page has the focus")
+                            android.util.Log.i("NeonMoments", if (got) "corner film: the page has the focus" else "corner film: nothing on the page took the focus")
                         }
 
                         // Focus restoration after navPosition change (Crossfade animation)

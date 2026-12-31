@@ -51,6 +51,17 @@ class OsYearTest {
         for (n in 1..60) if (OsYearCity.floors(n) < OsYearCity.MOST_ROWS) assertTrue(OsYearCity.floors(n) * OsYearCity.ACROSS >= n)
     }
 
+    @Test fun `each window is one of the month's titles`() {
+        val y = osYearOf(listOf(
+            row("a", "movie", at(2026, 3, 2)), row("b", "movie", at(2026, 3, 9)),
+            row("s:1:1", "series", at(2026, 3, 11)), row("s:1:2", "series", at(2026, 3, 12)), row("s:1:3", "series", at(2026, 3, 13))
+        ), now, zone)!!
+        val march = y.months[2]
+        assertEquals("s", march.titles[0].item.id)
+        assertEquals(listOf(0, 0, 0), osYearWindowTitles(march, film = false))
+        assertEquals(listOf(1, 2), osYearWindowTitles(march, film = true))
+    }
+
     @Test fun `its words`() {
         assertEquals("1 film and 52 episodes", osYearWords(1, 52))
         assertEquals("3 films", osYearWords(3, 0))

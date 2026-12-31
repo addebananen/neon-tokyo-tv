@@ -765,7 +765,6 @@ fun LiveTvScreen(
                     }
                     val listState = rememberLazyListState()
                     val firstRow = remember { FocusRequester() }
-                    val boardAt = remember(made.first) { android.os.SystemClock.uptimeMillis() }
                     LaunchedEffect(made.first) { if (list.isNotEmpty()) listState.scrollToItem(0) }
                     LaunchedEffect(guideEnter, made.first, list.size) {
                         if (!guideEnter || made.first != ALL || list.isEmpty()) return@LaunchedEffect
@@ -940,7 +939,6 @@ fun LiveTvScreen(
                                     playingOn = channel.id == playedOn,
                                     shift = guideShift,
                                     boardRow = { index - listState.firstVisibleItemIndex },
-                                    boardOpens = { android.os.SystemClock.uptimeMillis() - boardAt < 500L },
                                     onFocus = {
                                         guideFocus = channel
                                         if (playedOn != null && channel.id != playedOn && System.currentTimeMillis() - playedAt > 700L) playedOn = null

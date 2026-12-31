@@ -25,6 +25,18 @@ class OsBoardFlipTest {
         assertEquals(1f, OsBoard.half(1f), 0.001f)
     }
 
+    @Test fun `a row's flaps are its cells, whole and none a sliver`() {
+        assertEquals(listOf(0f to 100f, 100f to 260f, 260f to 400f), boardCells(400f, listOf(260f, 100f, 100f, 104f, 396f)))
+        assertEquals(listOf(0f to 400f), boardCells(400f, emptyList()))
+    }
+
+    @Test fun `the light turns for one's own side, or for any where one follows neither`() {
+        val match = "SHL: Luleå – Frölunda"
+        assertTrue(goalLights(match, "Frölunda", mine = { false }))
+        assertTrue(goalLights(match, "Luleå", mine = { it == "Luleå" }))
+        assertTrue(!goalLights(match, "Frölunda", mine = { it == "Luleå" }))
+    }
+
     @Test fun `a goal is lit in its side's colour, and in cyan for a side with none known`() {
         assertEquals(NeonPalette.Cyan, goalColour("Somewhere Else"))
         val lulea = goalColour("Luleå")

@@ -3128,7 +3128,7 @@ private fun BoxScope.OsScenesStrip(
                     // (the left edge only: the default top cut the scene in focus as it grew, its
                     // rim and corners off, critic film round 29)
                     modifier = Modifier.drawWithContent {
-                        clipRect(left = PlayerEdge.toPx() - 8.dp.toPx(), top = -24.dp.toPx(), right = size.width + 24.dp.toPx(), bottom = size.height + 24.dp.toPx()) { this@drawWithContent.drawContent() }
+                        clipRect(left = PlayerEdge.toPx() - 18.dp.toPx(), top = -24.dp.toPx(), right = size.width + 24.dp.toPx(), bottom = size.height + 24.dp.toPx()) { this@drawWithContent.drawContent() }
                     }
                 ) {
                     items(count) { i ->

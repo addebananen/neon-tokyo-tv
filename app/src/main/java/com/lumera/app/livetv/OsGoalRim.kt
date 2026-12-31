@@ -70,9 +70,11 @@ internal fun OsGoalRim(by: String?, modifier: Modifier = Modifier) {
             }
             val measure = PathMeasure().apply { setPath(rim, false) }
             val long = measure.length
-            val tail = Array(TAIL) { Path() }
-            val wide = Stroke(26.dp.toPx(), cap = StrokeCap.Butt)
-            val mid = Stroke(9.dp.toPx(), cap = StrokeCap.Butt)
+            val been = Path()
+            val part = Path()
+            // (one soft fall-off ring by ring, round at its head, as the focus's own light: two wide
+            // steps read as a red bar with a cut end, critic film round 67)
+            val rings = List(RINGS) { Stroke((5 + 27 * (RINGS - it) / RINGS.toFloat()).dp.toPx(), cap = StrokeCap.Round) }
             val core = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round)
             onDrawBehind {
                 val p = run.value
@@ -80,27 +82,22 @@ internal fun OsGoalRim(by: String?, modifier: Modifier = Modifier) {
                 if (lit <= 0f) return@onDrawBehind
                 // where the light has been the tube stays on, dim; all of it once it is round
                 val head = long * p
-                val been = tail[0]
                 been.rewind()
                 if (p >= 1f) been.addPath(rim) else measure.getSegment(0f, head, been, true)
                 val whole = if (p >= 1f) 1f else 0.42f
-                drawPath(been, c, alpha = 0.13f * whole * lit, style = wide)
-                drawPath(been, c, alpha = 0.34f * whole * lit, style = mid)
+                for (ring in rings) drawPath(been, c, alpha = 0.085f * whole * lit, style = ring)
                 drawPath(been, hot, alpha = 0.9f * whole * lit, style = core)
                 if (p >= 1f) return@onDrawBehind
                 // the light itself, brightest at its head
+                // (each length of it runs all the way to the head, one over the other: laid end to
+                // end their joints showed)
                 val reach = long * 0.2f
-                for (i in 1 until TAIL) {
-                    val from = head - reach * (TAIL - i) / (TAIL - 1)
-                    val to = head - reach * (TAIL - i - 1) / (TAIL - 1)
-                    if (to <= 0f) continue
-                    val part = tail[i]
+                for (i in 1..TAIL) {
+                    val near = i / TAIL.toFloat()
                     part.rewind()
-                    measure.getSegment(from.coerceAtLeast(0f), to, part, true)
-                    val near = i / (TAIL - 1f)
-                    drawPath(part, c, alpha = 0.24f * near * near, style = wide)
-                    drawPath(part, c, alpha = 0.6f * near * near, style = mid)
-                    drawPath(part, lerp(hot, Color.White, near * 0.7f), alpha = near, style = core)
+                    measure.getSegment((head - reach * (1f - near * near) - 2.dp.toPx()).coerceAtLeast(0f), head, part, true)
+                    for (ring in rings) drawPath(part, c, alpha = 0.022f, style = ring)
+                    drawPath(part, lerp(hot, Color.White, near * 0.7f), alpha = 0.3f, style = core)
                 }
             }
         }
@@ -109,7 +106,17 @@ internal fun OsGoalRim(by: String?, modifier: Modifier = Modifier) {
 
 private const val RUN_MS = 900
 private const val FADE_MS = 620
-private const val TAIL = 10
+private const val TAIL = 7
+private const val RINGS = 6
+
+/**
+ * Whether a goal by [by] in the match [title] turns the light: one's own side's, where one follows a
+ * side of the two; anyone's, where one follows neither. The other side's is said by the chip alone.
+ */
+internal fun goalLights(title: String, by: String, mine: (String) -> Boolean = OsTeams::follows): Boolean {
+    val own = OsTeams.teamsOf(title).filter(mine)
+    return own.isEmpty() || own.any { it.equals(by, ignoreCase = true) }
+}
 
 /**
  * The scoring side's own colour, lit up enough to read as a neon tube over a bright rink (a club's

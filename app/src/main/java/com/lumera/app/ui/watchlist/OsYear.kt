@@ -165,7 +165,14 @@ private val FilmLight = Color(0xFFFFD79A)
 private val EpisodeLight = Color(0xFF7FE6FF)
 private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
-private class Tower(val floors: Int, val lit: Map<Int, Pair<Int, Boolean>>, val lights: Int)
+/** A lit window: the how-manieth to come on, a film's or an episode's, and which of the month's titles it is. */
+internal class OsYearWindow(val n: Int, val film: Boolean, val title: Int)
+
+private class Tower(val floors: Int, val lit: Map<Int, OsYearWindow>, val lights: Int)
+
+/** Which title each of [month]'s windows stands for, films' and episodes' apart, in the row's order. */
+internal fun osYearWindowTitles(month: OsYearMonth, film: Boolean): List<Int> =
+    month.titles.flatMapIndexed { i, t -> if ((t.item.type != "series") == film) List(t.things) { i } else emptyList() }
 
 private fun towersOf(year: OsYear): List<Tower> = year.months.mapIndexed { m, month ->
     val floors = OsYearCity.floors(month.things)
@@ -174,15 +181,19 @@ private fun towersOf(year: OsYear): List<Tower> = year.months.mapIndexed { m, mo
     val films = if (month.things == 0) 0 else (month.films.toFloat() / month.things * lights).let { kotlin.math.ceil(it).toInt() }
     val step = if (films == 0) Int.MAX_VALUE else (lights / films).coerceAtLeast(1)
     var left = films
+    val filmOf = osYearWindowTitles(month, film = true)
+    val episodeOf = osYearWindowTitles(month, film = false)
+    var f = 0
+    var e = 0
     Tower(floors, OsYearCity.order(m, floors).take(lights).mapIndexed { n, at ->
         val film = left > 0 && (n % step == 0 || lights - n <= left)
         if (film) left--
-        at to (n to film)
+        at to OsYearWindow(n, film, (if (film) filmOf.getOrNull(f++) else episodeOf.getOrNull(e++)) ?: -1)
     }.toMap(), lights)
 }
 
 /** [tower] standing on [ground] at [x], [w] wide; [near] 0 to 1 how much it is the one looked at. */
-private fun DrawScope.tower(tower: Tower, x: Float, ground: Float, w: Float, floor: Float, near: Float, lights: Float, beacon: Boolean) {
+private fun DrawScope.tower(tower: Tower, x: Float, ground: Float, w: Float, floor: Float, near: Float, lights: Float, beacon: Boolean, only: Int = -1) {
     val h = tower.floors * floor + floor * 0.9f
     val top = ground - h
     drawRect(
@@ -200,12 +211,15 @@ private fun DrawScope.tower(tower: Tower, x: Float, ground: Float, w: Float, flo
         val wy = top + floor * 0.62f + (i / OsYearCity.ACROSS) * floor
         val light = tower.lit[i]
         // (each window comes on by itself, the last just as the evening's done)
-        val on = if (light == null) 0f else ((lights * (tower.lights + 4) - light.first) / 4f).coerceIn(0f, 1f)
+        val on = if (light == null) 0f else ((lights * (tower.lights + 4) - light.n) / 4f).coerceIn(0f, 1f)
         if (on < 1f) drawRect(Color.White.copy(alpha = 0.05f), Offset(wx, wy), Size(ww, wh))
         if (on > 0f) {
-            val c = if (light!!.second) FilmLight else EpisodeLight
-            val a = on * (0.5f + 0.5f * near)
-            if (near > 0f) drawRect(c.copy(alpha = 0.16f * on * near), Offset(wx - gap / 2, wy - gap / 2), Size(ww + gap, wh + gap))
+            val c = if (light!!.film) FilmLight else EpisodeLight
+            // (a title in focus: its own windows full, the month's others down, so a window says which
+            // evening it was, critic film round 67)
+            val its = only < 0 || light.title == only
+            val a = if (only < 0) on * (0.5f + 0.5f * near) else if (its) on else on * 0.2f
+            if (near > 0f && its) drawRect(c.copy(alpha = 0.16f * on * near), Offset(wx - gap / 2, wy - gap / 2), Size(ww + gap, wh + gap))
             drawRect(c.copy(alpha = a), Offset(wx, wy), Size(ww, wh))
         }
     }
@@ -265,11 +279,11 @@ internal fun OsYearCard(year: OsYear, onClick: () -> Unit, modifier: Modifier = 
 
 private val PITCH: Dp = 72.dp
 private val TOWER: Dp = 52.dp
-private val FLOOR: Dp = 11.dp
-private val CITY: Dp = 158.dp
-private val POSTER_W: Dp = 72.dp
-private val POSTER_H: Dp = 108.dp
-private const val POSTERS = 10
+private val FLOOR: Dp = 10.dp
+private val CITY: Dp = 141.dp
+private val POSTER_W: Dp = 90.dp
+private val POSTER_H: Dp = 135.dp
+private const val POSTERS = 8
 
 /**
  * Neon Tokyo OS: "Your 2026": the year's evenings as a city at night, a tower for each month and a
@@ -346,7 +360,7 @@ internal fun OsYearPage(
                 ).joinToString("  \u00B7  "),
                 fontFamily = GlassFamily, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
             Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(MONTHS[month], fontFamily = GlassFamily, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.95f))
                 Spacer(Modifier.width(14.dp))
@@ -361,14 +375,14 @@ internal fun OsYearPage(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            // (the month's posters, ten across; further ones come in from the right as they are walked to)
+            // (the month's posters, eight across; further ones come in from the right as they are walked to)
             val from = (pick - (POSTERS - 1)).coerceAtLeast(0)
             Row(Modifier.fillMaxWidth().height(POSTER_H), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 here.titles.drop(from).take(POSTERS).forEachIndexed { i, t ->
-                    key(month, t.item.id) { YearPoster(t.item, focused = from + i == pick) }
+                    key(month, t.item.id) { YearPoster(t, focused = from + i == pick) }
                 }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(10.dp))
             Box(
                 Modifier.fillMaxWidth().height(CITY).drawBehind {
                     val pitch = PITCH.toPx()
@@ -381,7 +395,7 @@ internal fun OsYearPage(
                         val near = (1f - kotlin.math.abs(at0 - m)).coerceIn(0f, 1f) * (0.55f + 0.45f * onCity.value)
                         // (the lights come on from January on, one month a step behind the other)
                         val lights = ((e * (1f + 11 * 0.09f) - m * 0.09f)).coerceIn(0f, 1f)
-                        tower(t, m * pitch + inset, size.height, w, floor, near, lights, m == busiest)
+                        tower(t, m * pitch + inset, size.height, w, floor, near, lights, m == busiest, only = if (m == month) pick else -1)
                     }
                     // the bay the city stands on
                     drawRect(
@@ -420,7 +434,7 @@ internal fun OsYearPage(
                 Spacer(Modifier.weight(1f))
                 val quiet = Color.White.copy(alpha = 0.62f)
                 if (pick < 0) {
-                    if (here.titles.isNotEmpty()) { OsKeyHint("OK", "See its titles", wordColor = quiet, small = true); Spacer(Modifier.width(18.dp)) }
+                    if (here.titles.isNotEmpty()) { OsKeyHint("OK", "Choose a title", wordColor = quiet, small = true); Spacer(Modifier.width(18.dp)) }
                 } else {
                     OsKeyHint("OK", "Open", wordColor = quiet, small = true)
                     Spacer(Modifier.width(18.dp))
@@ -446,7 +460,8 @@ private fun LightKey(word: String, light: Color) {
 }
 
 @Composable
-private fun YearPoster(item: MetaItem, focused: Boolean) {
+private fun YearPoster(title: OsYearTitle, focused: Boolean) {
+    val item = title.item
     val lit = animateFloatAsState(if (focused) 1f else 0f, tween(if (focused) 170 else 140), label = "yearPoster")
     Box(
         Modifier
@@ -459,5 +474,17 @@ private fun YearPoster(item: MetaItem, focused: Boolean) {
     ) {
         Text(item.name.trim().take(1).uppercase(), fontFamily = GlassFamily, fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.3f))
         if (!item.poster.isNullOrBlank()) AsyncImage(model = item.poster, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        // (a series: how many evenings went to it, October's 21 stood there as one small poster,
+        // critic film round 67)
+        if (title.things > 1) Text(
+            if (item.type == "series") osYearWords(0, title.things) else "${title.things} times",
+            fontFamily = GlassFamily, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.95f), maxLines = 1,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9060E20), Color(0xF2060E20))))
+                .padding(top = 14.dp, bottom = 6.dp)
+        )
     }
 }

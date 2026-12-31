@@ -948,7 +948,7 @@ fun LiveTvPlayer(
             }
 
             // (a goal: once round the screen's edge in the side's own colour)
-            if (os) OsGoalRim(goalBy)
+            if (os) OsGoalRim(goalBy?.takeIf { by -> matchOn?.title?.let { goalLights(it, by) } != false })
 
             AnimatedVisibility(
                 visible = banner,

@@ -176,7 +176,13 @@ internal fun OsGuideRuler(
                 wordColor = Color.White.copy(alpha = 0.62f), small = true
             )
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().osBoardFlip(start, row = { 0 })) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().osBoardFlip(start, row = { 0 }, hinge = false) { wide ->
+            // (between one half hour's words and the next's)
+            val half = GUIDE_HALF_HOUR.toPx()
+            val zone = java.util.TimeZone.getDefault().getOffset(start)
+            val first = Math.floorDiv(start + zone + HALF_HOUR - 1, HALF_HOUR) * HALF_HOUR - zone
+            (0..(wide / half).toInt() + 1).map { (first - start).toFloat() / HALF_HOUR * half + it * half - 34.dp.toPx() }.filter { it > 0f && it < wide }
+        }) {
             val w = maxWidth
             val xNow = guideX(now, start)
             // The first whole or half hour on the line, in the TV's own time
@@ -355,7 +361,10 @@ internal fun OsGuideHero(
             // stub and took the bar's room, critic film round 21)
             // (whole or not at all, else its time alone: in the narrow hero beside the groups it was
             // cut to "26 min left." with its dot read as a full stop, critic film round 48)
+            // (with room for a good part of it, the name cut rather than gone: "Next 02:28" stood
+            // alone beside 140 px of nothing, critic film round 67)
             if (next != null && !(narrow && on != null)) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                val roomy = maxWidth >= 165.dp
                 var nextStep by remember(next.title, next.start, constraints.maxWidth) { mutableStateOf(0) }
                 if (nextStep < 2) Text(
                     (if (on != null) "     " else "") + "Next ${hhmm(next.start)}" + if (nextStep == 0) "  ·  ${next.title}" else "",
@@ -364,7 +373,8 @@ internal fun OsGuideHero(
                     lineHeight = 19.sp,
                     maxLines = 1,
                     softWrap = false,
-                    onTextLayout = { r -> if (r.hasVisualOverflow && nextStep < 2) nextStep++ }
+                    overflow = if (roomy) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    onTextLayout = { r -> if (!roomy && r.hasVisualOverflow && nextStep < 2) nextStep++ }
                 )
             }
             if (on == null && next == null && channel != null) {
@@ -390,9 +400,8 @@ internal fun OsGuideRow(
     onHold: () -> Unit,
     /** How far past now the time line starts (Right moves it on) */
     shift: Long = 0L,
-    /** Which row down the board it is, and whether the board is falling into place just now ([osBoardFlip]). */
+    /** Which row down the board it is ([osBoardFlip]). */
     boardRow: () -> Int = { 0 },
-    boardOpens: () -> Boolean = { false },
     /**
      * Something over the guide takes OK (a reminder that is due): the row in focus keeps only a
      * faint plate, so the white one is never a second thing OK would act on (critic film round 8)
@@ -556,7 +565,13 @@ internal fun OsGuideRow(
                 .weight(1f)
                 .fillMaxHeight()
                 // (turned as the line moves, and as this channel's guide comes in)
-                .osBoardFlip(start to (programmes == null), boardRow, boardOpens)
+                .osBoardFlip(start to (programmes == null), boardRow) { wide ->
+                    val half = GUIDE_HALF_HOUR.toPx()
+                    val tail = tailOf(wide, half, 56.dp.toPx())
+                    shows.filter { it !== tail }.flatMap { p ->
+                        listOfNotNull(opens(p), p.stop.takeIf { !runsOn(p, tail) }).map { (it - start).toFloat() / HALF_HOUR * half }
+                    }.filter { it > 0f && it < wide }
+                }
                 .drawBehind {
                     val w = size.width
                     val h = size.height
