@@ -1986,6 +1986,8 @@ private fun WatchRow(
             // Keyed, so a tile that moves keeps its focus and slides over to its new place
             key(appKey) {
                 val color = look.tint(slot.color)
+                // Neon Tokyo OS: the light round the tile is the remixed icon's (gold icons stood in YouTube's red)
+                val lit = if (com.lumera.app.os.NeonOs.active) LocalIconTint.current.glow(slot.color) else slot.color
                 val known = slot.known
                 NeonTile(
                     width = size.first,
@@ -1993,7 +1995,7 @@ private fun WatchRow(
                     shape = tileShape,
                     color = color,
                     onClick = { onOpenApp(slot) },
-                    onFocus = { onFocusColor(appKey, slot.name, slot.color) },
+                    onFocus = { onFocusColor(appKey, slot.name, lit) },
                     modifier = Modifier.animatePlacement(),
                     focusRequester = when {
                         index == 0 -> firstFavourite
@@ -2006,7 +2008,7 @@ private fun WatchRow(
                     lift = liftOf(lifted, HomeOrder.Row.Favourites, appKey),
                     // Not on the TV yet: dimmed, and opening it goes to its Play Store page
                     dimmed = !isInstalled(slot),
-                    onFocusRect = { onSpot(Spot(it, slot.color)) },
+                    onFocusRect = { onSpot(Spot(it, lit)) },
                     caption = slot.name,
                     captionAlways = namesAlways,
                     behind = { if (known == HomeCatalog.NeonTokyo) NeonAura(tileShape, it, outer = true) },
@@ -2391,13 +2393,14 @@ private fun AllApps(
             val known = app.known
             val ownColor = known?.color ?: HomeExtraApps.of(app.packageName)?.color ?: HomeCatalog.monogramColor(app.label)
             val color = look.tint(ownColor)
+            val lit = if (com.lumera.app.os.NeonOs.active) LocalIconTint.current.glow(ownColor) else ownColor
             NeonTile(
                 width = SmallTile.first,
                 height = SmallTile.second,
                 shape = tileShape,
                 color = color,
                 onClick = { onOpen(app) },
-                onFocus = { onFocusColor(app.packageName, app.name, ownColor) },
+                onFocus = { onFocusColor(app.packageName, app.name, lit) },
                 modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                 focusRequester = if (index == 0) firstApp else null,
                 // A short hold puts the app on Home; the full three seconds lifts it
