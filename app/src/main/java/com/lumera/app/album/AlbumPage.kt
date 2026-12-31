@@ -2,6 +2,7 @@ package com.lumera.app.album
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -106,7 +107,7 @@ private fun words(size: Float, alpha: Float = 1f, line: Float = 0f) = TextStyle(
     lineHeight = if (line > 0f) line.sp else androidx.compose.ui.unit.TextUnit.Unspecified
 )
 
-/** The album's page: the show whole behind, the shelf at its foot, or the table where a phone's pictures land. */
+/** The album's page: the show on a screen in it, the words beside that and the shelf at its foot, or the table where a phone's pictures land. */
 @Composable
 internal fun AlbumPage(ui: AlbumUi) {
     val photos by AlbumStore.photos.collectAsState()
@@ -118,7 +119,8 @@ internal fun AlbumPage(ui: AlbumUi) {
         val rise = remember { Animatable(0f) }
         val up = !ui.away && !ui.adding && (photos.isNotEmpty() || ui.removed != null)
         LaunchedEffect(up) { rise.animateTo(if (up) 1f else 0f, tween(if (up) 240 else 200, easing = LinearOutSlowInEasing)) }
-        LaunchedEffect(up) { ui.surface.hush(up) }
+        LaunchedEffect(ui.away) { ui.surface.page(!ui.away) }
+        LaunchedEffect(ui.touched, ui.away, ui.tab, ui.row) { if (!ui.away) { delay(REST_MS); ui.rest() } }
         if (rise.value > 0.001f || up) Shelf(ui, photos, setup) { rise.value }
         HomeOver(ui)
         if (ui.adding) Adding(ui, photos.size)
@@ -141,54 +143,39 @@ private fun Follow(ui: AlbumUi) {
 
 @Composable
 private fun BoxScope.Shelf(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup, rise: () -> Float) {
-    // Night under the foot of the screen, so the words and the cards read on any picture
-    Box(
-        Modifier.fillMaxSize().graphicsLayer { alpha = rise() }.drawBehind {
-            drawRect(Brush.verticalGradient(0f to Night.copy(alpha = 0.34f), 0.14f to Color.Transparent, 0.36f to Color.Transparent, 0.53f to Night.copy(alpha = 0.56f), 0.66f to Night.copy(alpha = 0.84f), 1f to Night.copy(alpha = 0.96f)))
-            // (and a pool of it behind the words at the left, without an edge anywhere)
-            val o = Offset(size.width * 0.12f, size.height * 0.64f)
-            drawRect(Brush.radialGradient(0f to Night.copy(alpha = 0.55f), 0.5f to Night.copy(alpha = 0.32f), 1f to Color.Transparent, center = o, radius = size.width * 0.42f))
-        }
-    )
-    // The tabs at the top of the screen, clear of the picture's middle; the words and the cards at its foot
-    Row(
-        Modifier.align(Alignment.TopStart).graphicsLayer { alpha = rise(); translationY = (1f - rise()) * -24.dp.toPx() }.padding(start = 52.dp, end = 56.dp, top = 30.dp).fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+    val said = said(ui, photos, setup)
+    // The tabs, and under them the words, beside the screen the show plays on ([AlbumStage.SCREEN]): nothing is written over a picture
+    Column(
+        Modifier.align(Alignment.TopStart).graphicsLayer { alpha = rise(); translationX = (1f - rise()) * -28.dp.toPx() }
+            .padding(start = 52.dp, top = 28.dp).width(316.dp).height((540f * (AlbumStage.SCREEN[3] - AlbumStage.SCREEN[1])).dp)
     ) {
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(Color(0xB8060C1C)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50)).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.06f)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50)).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            AlbumUi.Tab.entries.forEach { t -> TabWord(t.title, open = t == ui.tab, lit = t == ui.tab && ui.row == AlbumUi.Row.Tabs) }
+            AlbumUi.Tab.entries.forEach { t -> TabWord(t.title, if (t == AlbumUi.Tab.Photos) "${photos.size}" else null, open = t == ui.tab, lit = t == ui.tab && ui.row == AlbumUi.Row.Tabs) }
         }
         Spacer(Modifier.weight(1f))
-        BasicText(
-            (if (photos.size == 1) "1 picture" else "${photos.size} pictures") + (if (ui.left > 0) ", ${ui.left} on the way" else ""), style = words(12.5f, 0.8f),
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xB8060C1C)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp)
-        )
+        Column(Modifier.padding(start = 4.dp).width(290.dp)) {
+            BasicText(said.name, style = words(29f, 1f, 33f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                said.tags.forEach { tag ->
+                    BasicText(tag, style = words(10.5f, 0.86f), maxLines = 1, softWrap = false, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.11f)).padding(horizontal = 9.dp, vertical = 3.dp))
+                }
+            }
+            Spacer(Modifier.height(11.dp))
+            // (room for four lines kept, so the name stands still from card to card)
+            BasicText(said.blurb.noWidow(), style = words(13.5f, 0.74f, 19f), minLines = 4, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        }
     }
     Column(
         Modifier.align(Alignment.BottomStart).fillMaxWidth()
-            .graphicsLayer { alpha = rise(); translationY = (1f - rise()) * 40.dp.toPx() }
+            .graphicsLayer { alpha = rise(); translationY = (1f - rise()) * 60.dp.toPx() }
             .padding(bottom = 24.dp)
     ) {
-        val said = said(ui, photos, setup)
-        Column(Modifier.padding(start = 56.dp, end = 56.dp)) {
-            BasicText(said.name, style = words(30f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(6.dp))
-            Column(Modifier.height(48.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    said.tags.forEach { tag ->
-                        BasicText(tag, style = words(10.5f, 0.86f), modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.11f)).padding(horizontal = 9.dp, vertical = 3.dp))
-                    }
-                }
-                Spacer(Modifier.height(7.dp))
-                BasicText(said.blurb.noWidow(), style = words(13f, 0.74f, 18f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 760.dp))
-            }
-        }
-        Spacer(Modifier.height(6.dp))
         // (room for the cards' names whole, whatever the letters' own height: they stood cut at the foot, run 958)
-        Box(Modifier.height(166.dp).fillMaxWidth()) {
+        Box(Modifier.height(164.dp).fillMaxWidth()) {
             // What can be done with a picture takes the row's place while it is asked
             val asked = ui.row == AlbumUi.Row.Actions
             val a by animateFloatAsState(if (asked) 1f else 0f, tween(200), label = "albumActions")
@@ -237,18 +224,18 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
         val gone = ui.removed
         when {
             gone != null && ui.row == AlbumUi.Row.Actions -> Said("Taken out", listOf("Still on your phone"), "The picture is gone from the album and the screensaver.", listOf("OK" to "Put it back", "Back" to "Leave it out"))
-            p == null -> Said("Add from your phone", listOf("Full resolution", "Stays on the box"), "Scan a code and pick as many as you like. They arrive exactly as you took them.", listOf("OK" to "Show the code", "Back" to "Close"))
+            p == null -> Said("Add from your phone", if (ui.left > 0) listOf("${ui.left} on the way") else listOf("Full resolution", "Stays on the box"), "Scan a code and pick as many as you like. They arrive exactly as you took them.", listOf("OK" to "Show the code", "Back" to "Close"))
             else -> {
                 val whole = AlbumWallpaper.fills(p)
                 Said(
                     if (p.taken > 0L) AlbumUi.DAY.format(Date(p.taken)) else "Picture ${ui.photoAt}",
                     listOf("${p.w} \u00D7 ${p.h}", if (whole) "Fills the screen" else if (p.upright) "Upright" else "Its real size") + (if (p.id == ui.worn) listOf("On Home") else emptyList()),
                     when (if (ui.row == AlbumUi.Row.Actions) ui.acts().getOrNull(ui.actAt) else null) {
-                        AlbumUi.Act.Home -> "See it behind Home first, and move it until it stands right."
+                        AlbumUi.Act.Home -> "See it behind Home first. It stands where Home hides the least of it, and the arrows move it."
                         AlbumUi.Act.Move -> "Where it stands behind Home, and how near."
                         AlbumUi.Act.Down -> "Home gets its own wallpaper back. The picture stays in the album."
                         AlbumUi.Act.Remove -> "Gone from the album and the screensaver. It is still on your phone."
-                        else -> if (whole) "It fills the whole screen with its own pixels, as sharp as the screen can be."
+                        else -> if (whole) "It has the pixels for the whole screen, and fills it as sharp as the screen can be."
                         else "Shown with its own pixels, never enlarged. What is around it takes its light."
                     },
                     if (ui.row == AlbumUi.Row.Actions) listOf("OK" to (ui.acts().getOrNull(ui.actAt)?.title ?: "Choose"), "Back" to "Back to the pictures") else listOf("OK" to "Put on Home, or take out", "Hold OK" to "See it alone", "Play" to "Watch the album", "Back" to "Close")
@@ -263,11 +250,15 @@ private fun said(ui: AlbumUi, photos: List<Photo>, setup: AlbumSetup): Said = wh
 }
 
 @Composable
-private fun TabWord(title: String, open: Boolean, lit: Boolean) {
+private fun TabWord(title: String, count: String?, open: Boolean, lit: Boolean) {
     val k by animateFloatAsState(if (lit) 1f else 0f, tween(140), label = "albumTab")
     val o by animateFloatAsState(if (open) 1f else 0f, tween(200), label = "albumTabOpen")
-    Box(Modifier.clip(RoundedCornerShape(50)).background(lerp(Color.White.copy(alpha = 0.16f * o), Color.White.copy(alpha = 0.92f), k)).padding(horizontal = 15.dp, vertical = 5.dp)) {
-        BasicText(title, style = words(13f).copy(color = lerp(Color.White.copy(alpha = 0.72f + 0.28f * o), Color(0xFF0A1530), k)))
+    Box(Modifier.clip(RoundedCornerShape(50)).background(lerp(Color.White.copy(alpha = 0.16f * o), Color.White.copy(alpha = 0.92f), k)).padding(horizontal = 14.dp, vertical = 5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val ink = lerp(Color.White.copy(alpha = 0.72f + 0.28f * o), Color(0xFF0A1530), k)
+            BasicText(title, style = words(13f).copy(color = ink))
+            if (count != null) BasicText(count, style = words(13f).copy(color = ink.copy(alpha = ink.alpha * 0.55f)))
+        }
     }
 }
 
@@ -444,6 +435,8 @@ private fun Pictures(ui: AlbumUi) {
 }
 
 private const val EDGE = 56f
+/** So long without a press, and the show takes the whole screen. */
+private const val REST_MS = 40_000L
 private const val TOP = 24f
 
 /** Home itself over the picture being put there: where its clock, its rows and its buttons will lie. */
@@ -557,13 +550,21 @@ private fun BoxScope.Adding(ui: AlbumUi, count: Int) {
         val listener = object : AlbumUploadServer.Listener {
             override fun onPhone() { main.post { ui.phone = true } }
             override fun onLeft(left: Int) { main.post { toCome = left; heard = android.os.SystemClock.uptimeMillis(); ui.left = left; if (left == 0 && closed) ui.surface.more() } }
-            override fun onPicture(photo: Photo, twice: Boolean) { main.post {
+            override fun onPicture(photo: Photo, twice: Boolean, key: String?) { main.post {
                 if (ui.came.add(photo.id)) ui.arrived++
-                ui.landed.removeAll { it.id == photo.id }
-                ui.landed.add(photo)
+                // (its print is there since it set out: the picture itself clears in it, and nothing moves)
+                val print = ui.landed.firstOrNull { key != null && it.key == key }
+                ui.landed.removeAll { it !== print && it.photo?.id == photo.id }
+                if (print != null) print.photo = photo else land(AlbumUi.Landing(key ?: photo.id, null, photo))
+            } }
+            override fun onSmall(key: String, small: Bitmap) { small.prepareToDraw(); main.post { if (ui.landed.none { it.key == key }) { land(AlbumUi.Landing(key, small.asImageBitmap(), null)); Log.i("AlbumPage", "a small one is here") } } }
+            override fun onNot(key: String) { main.post { ui.landed.removeAll { it.key == key && it.photo == null } } }
+            override fun onDone() { main.post { ui.landed.removeAll { it.photo == null } } }
+            private fun land(print: AlbumUi.Landing) {
+                ui.landed.add(print)
                 // (those under all the others go, the last few of them fading: [Table])
                 while (ui.landed.size > 15 + 3) ui.landed.removeAt(0)
-            } }
+            }
         }
         val job = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob()).also { scope ->
             scope.launch {
@@ -630,7 +631,7 @@ private fun BoxScope.Adding(ui: AlbumUi, count: Int) {
 
 /** The table: each picture a print that comes down onto it, turned a little, the last on top. */
 @Composable
-private fun Table(prints: List<Photo>, modifier: Modifier) {
+private fun Table(prints: List<AlbumUi.Landing>, modifier: Modifier) {
     Box(modifier) {
         val rest by animateFloatAsState(if (prints.isEmpty()) 1f else 0f, tween(400), label = "albumEmpty")
         // Three plain prints until there are pictures: what this page is for, at a glance
@@ -642,17 +643,19 @@ private fun Table(prints: List<Photo>, modifier: Modifier) {
             Print(at, turn, 1.35f, Modifier.align(Alignment.Center).graphicsLayer { alpha = rest; compositingStrategy = CompositingStrategy.ModulateAlpha }) { Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colours))) }
         }
         prints.forEachIndexed { i, p ->
-            key(p.id) {
-                // Where it lands is its own (by its id), so nothing already lying moves as another comes
-                val r = remember(p.id) { java.util.Random(p.id.hashCode().toLong()) }
-                val spot = remember(p.id) { SPOTS[Spots.next()] .let { Offset(it.x + (r.nextFloat() - 0.5f) * 0.05f, it.y + (r.nextFloat() - 0.5f) * 0.05f) } }
-                val turn = remember(p.id) { (r.nextFloat() - 0.5f) * 15f }
+            key(p.key) {
+                // Where it lands is its own (by its key), so nothing already lying moves as another comes
+                val r = remember { java.util.Random(p.key.hashCode().toLong()) }
+                val spot = remember { SPOTS[Spots.next()] .let { Offset(it.x + (r.nextFloat() - 0.5f) * 0.05f, it.y + (r.nextFloat() - 0.5f) * 0.05f) } }
+                val turn = remember { (r.nextFloat() - 0.5f) * 15f }
                 val fall = remember { Animatable(if (OsAccess.still) 1f else 0f) }
                 LaunchedEffect(Unit) { fall.animateTo(1f, tween(620, easing = CubicBezierEasing(0.16f, 0.9f, 0.25f, 1f))) }
-                val picture = smallPicture(p)
+                val photo = p.photo
+                val aspect = remember { p.small?.let { it.width.toFloat() / it.height } ?: photo?.aspect ?: 1.35f }
+                val veil by animateFloatAsState(if (photo == null) 0.5f else 0f, tween(700, easing = LinearOutSlowInEasing), label = "albumVeil")
                 val stays by animateFloatAsState(if (i < prints.size - 15) 0f else 1f, tween(500), label = "albumUnder")
                 Print(
-                    spot, turn, p.aspect,
+                    spot, turn, aspect,
                     Modifier.align(Alignment.Center).graphicsLayer {
                         val f = fall.value
                         val s = 1.5f - 0.5f * f
@@ -665,8 +668,13 @@ private fun Table(prints: List<Photo>, modifier: Modifier) {
                     },
                     lift = { 1f - fall.value },
                     // (its own colour until its small picture is read)
-                    ground = Color(p.tone or 0xFF000000.toInt())
-                ) { Arriving(picture) }
+                    ground = photo?.let { Color(it.tone or 0xFF000000.toInt()) } ?: Color(0xFFD9D5CB)
+                ) {
+                    p.small?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    photo?.let { Arriving(smallPicture(it)) }
+                    // (under a thin veil, like a print still in its bath, until the picture itself is here)
+                    Box(Modifier.fillMaxSize().drawBehind { if (veil > 0f) drawRect(Color(0xFF10131C), alpha = veil) })
+                }
             }
         }
     }

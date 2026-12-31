@@ -50,29 +50,79 @@ internal object AlbumWallpaper {
     fun corner(photo: Photo, at: Place, w: Int = W, h: Int = H): Pair<Float, Float> =
         ((w - (photo.w * at.k).roundToInt()) * at.x).roundToInt().toFloat() to ((h - (photo.h * at.k).roundToInt()) * at.y).roundToInt().toFloat()
 
-    /** Where it stands before anyone has moved it: over the whole screen cut round what it is of, or at the upper right. */
+    /**
+     * Where it stands before anyone has moved it: over the whole screen, or at the right edge when it
+     * hasn't the pixels for that; and there where most of what is to be seen in it is seen, in the part
+     * Home leaves free (a face had the profile's letter over its eye, and a cat sat behind the tiles).
+     */
     fun placed(photo: Photo, w: Int = W, h: Int = H): Place {
-        if (fills(photo, w, h)) return seen(photo, max(w.toFloat() / photo.w, h.toFloat() / photo.h).coerceAtMost(1f), w, h)
-        // As large as it is and the screen allows, in the upper right corner: so it has only two edges to
-        // melt away, where one let go on all four sides floats like a cut-out
+        if (fills(photo, w, h)) {
+            val cover = max(w.toFloat() / photo.w, h.toFloat() / photo.h).coerceAtMost(1f)
+            // (a little nearer when that brings it out from behind Home, never past its own pixels)
+            var best = best(photo, cover, w, h)
+            var most = worth(photo, best, w, h)
+            for (i in 1..4) {
+                val k = min(1f, cover * (1f + 0.07f * i))
+                if (k <= best.k * 1.01f) break
+                val at = best(photo, k, w, h)
+                val v = worth(photo, at, w, h) - 0.5f * (k / cover - 1f)
+                if (v > most + 0.02f) { most = v; best = at }
+            }
+            return best
+        }
+        // As large as it is and the screen allows, at the right edge: one let go on all four sides floats like a cut-out
         val k = min(1f, max(h.toFloat() / photo.h, min(w * 0.66f / photo.w, 1f)))
-        val over = photo.h * k - h
-        // (what it is of never under Home's round buttons: a face had the profile's letter over its eye, critic round 2)
-        val sx = w - photo.w * k * (1f - photo.fx)
-        val sy = photo.fy * photo.h * k
-        // (what it is of has a head above it too: a small cat's ear lay under the letter still, run 998)
-        if (over < 0f && sx in w * 0.72f..w * 0.99f && sy < h * 0.36f) return Place(1f, ((h * 0.44f - sy) / -over).coerceIn(0f, 1f), k)
-        return Place(1f, if (over <= 0f) 0f else ((photo.fy * photo.h * k - h * 0.4f) / over).coerceIn(0f, 1f), k)
+        return best(photo, k, w, h)
     }
 
-    /** At [k] with what it is of in the part of the screen Home leaves free. */
-    private fun seen(photo: Photo, k: Float, w: Int, h: Int): Place {
-        val ox = photo.w * k - w
-        val oy = photo.h * k - h
-        return Place(
-            if (ox < 1f) 1f else ((photo.fx * photo.w * k - w * 0.56f) / ox).coerceIn(0f, 1f),
-            if (oy < 1f) 0f else ((photo.fy * photo.h * k - h * 0.36f) / oy).coerceIn(0f, 1f), k
-        )
+    /** The best place there is for it at the size [k]. */
+    private fun best(photo: Photo, k: Float, w: Int, h: Int): Place {
+        val wide = photo.w * k > w + 1f
+        val low = photo.h * k < h - 1f
+        var best = Place(1f, 0f, k)
+        var most = -9f
+        for (i in 0..(if (wide) 12 else 0)) for (j in 0..12) {
+            val at = Place(if (wide) i / 12f else 1f, j / 12f, k)
+            // (at the top edge it has one side less to melt away)
+            val v = worth(photo, at, w, h) + (if (low && j == 0) 0.1f else 0f) - (if (low) j * 0.012f else 0f)
+            if (v > most + 0.0005f) { most = v; best = at }
+        }
+        return best
+    }
+
+    /** How much of what there is to see in [photo] is seen on Home with it at [at]: up to 1. */
+    fun worth(photo: Photo, at: Place, w: Int = W, h: Int = H): Float {
+        val n = Photo.EYES
+        val left = (w - photo.w * at.k) * at.x / w
+        val top = (h - photo.h * at.k) * at.y / h
+        val pw = photo.w * at.k / w
+        val ph = photo.h * at.k / h
+        var sum = 0f
+        var all = 0f
+        for (y in 0 until n) for (x in 0 until n) {
+            val u = (x + 0.5f) / n
+            val v = (y + 0.5f) / n
+            val seen = photo.busy?.get(y * n + x) ?: kotlin.math.exp(-((u - photo.fx) / 0.16f).let { it * it } - ((v - photo.fy) / 0.2f).let { it * it })
+            // (nobody misses the ground they stand on as much as the heads they lost: the lower in it, the less)
+            val of = seen * (1.25f - 0.75f * v)
+            all += of
+            sum += of * free(left + u * pw, top + v * ph)
+        }
+        return if (all > 0f) sum / all else 0f
+    }
+
+    /** What a place on Home is worth to a picture behind it: 1 where nothing of Home's lies over it. */
+    private fun free(x: Float, y: Float): Float = when {
+        x < 0f || x > 1f || y < 0f || y > 1f -> -0.35f
+        // its tiles, and what is under them
+        y > 0.62f -> -0.2f - 0.2f * y
+        y > 0.52f -> 0.1f
+        // its round buttons, its clock, its tabs
+        y < 0.14f && x > 0.75f -> -0.4f
+        y < 0.2f && x < 0.3f -> -0.4f
+        x < 0.3f -> 0.3f
+        y < 0.05f -> 0.4f
+        else -> 1f
     }
 
     /** The sizes it can stand in, the smallest first: all of it, over the whole screen, and nearer, up to its own pixels. */
@@ -99,7 +149,7 @@ internal object AlbumWallpaper {
     }
 
     /** Where it stands by itself at the size [k]. */
-    private fun own(photo: Photo, k: Float, w: Int, h: Int) = placed(photo, w, h).let { if (k == it.k) it else seen(photo, k, w, h) }
+    private fun own(photo: Photo, k: Float, w: Int, h: Int) = placed(photo, w, h).let { if (k == it.k) it else best(photo, k, w, h) }
 
     private fun same(a: Place, b: Place) = kotlin.math.abs(a.x - b.x) < 0.001f && kotlin.math.abs(a.y - b.y) < 0.001f
 

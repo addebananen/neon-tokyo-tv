@@ -78,6 +78,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
   var $ = function (id) { return document.getElementById(id); };
   var queue = [], going = 0, sent = 0, failed = 0, total = 0, seen = {};
   var awake = $("awake"), lock = null, down = 0, closed = false;
+  var me = Math.random().toString(36).slice(2, 8), nr = 0;
 
   $("pick").addEventListener("change", function (e) {
     var files = Array.prototype.slice.call(e.target.files || []);
@@ -92,7 +93,7 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
       cell.className = "cell";
       cell.innerHTML = '<canvas width="180" height="180"></canvas><svg viewBox="0 0 28 28"><circle class="ring" cx="14" cy="14" r="11"/><circle class="go" cx="14" cy="14" r="11"/><path class="tick" d="M9 14.5l3.4 3.3L19 11"/></svg>';
       $("grid").appendChild(cell);
-      var item = { file: f, cell: cell, tries: 0, key: key };
+      var item = { file: f, cell: cell, tries: 0, key: key, id: me + "-" + (++nr), small: null, on: false, shown: false };
       seen[key] = item;
       total++;
       queue.push(item);
@@ -112,11 +113,23 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
       try {
         var k = Math.max(180 / img.naturalWidth, 180 / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
         item.cell.firstChild.getContext("2d").drawImage(img, (180 - w) / 2, (180 - h) * 0.4, w, h);
+        // The same one small and whole, for the TV: its print lands there the moment the picture starts on its way
+        var s = Math.min(1, 420 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        if (c.toBlob) c.toBlob(function (b) { item.small = b; show(item); }, "image/jpeg", 0.8);
       } catch (e) {}
       done();
     };
     img.onerror = done;
     img.src = url;
+  }
+
+  function show(item) {
+    if (!item.small || !item.on || item.shown) return;
+    item.shown = true;
+    fetch(BASE + "/small", { method: "POST", headers: { "Content-Type": "image/jpeg", "X-Key": item.id }, body: item.small }).catch(function () {});
+    item.small = null;
   }
 
   function next() {
@@ -126,6 +139,11 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
 
   function send(item) {
     going++;
+    item.on = true;
+    // (those on their way are drawn before the ones that wait)
+    var at = small.indexOf(item);
+    if (at > 0) { small.splice(at, 1); small.unshift(item); }
+    show(item);
     // Read into memory first: an iPhone sending straight from its library can stop after the first bytes
     var f = item.file;
     var body = f.arrayBuffer ? f.arrayBuffer() : new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = no; r.readAsArrayBuffer(f); });
@@ -139,12 +157,13 @@ p { text-wrap: balance; color: var(--dim); font-size: 16px; line-height: 1.45; m
     xhr.open("POST", BASE + "/photo");
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.setRequestHeader("X-Name", encodeURIComponent(item.file.name || "photo.jpg").slice(0, 300));
+    xhr.setRequestHeader("X-Key", item.id);
     xhr.setRequestHeader("X-Left", String(queue.length + going - 1));
     xhr.upload.onprogress = function (e) { moved = Date.now(); if (e.lengthComputable) go.style.strokeDashoffset = String(69.1 * (1 - e.loaded / e.total)); };
     xhr.onload = function () {
       end();
       down = 0;
-      if (xhr.status === 200) { item.cell.className = "cell in"; sent++; going--; tell(); next(); }
+      if (xhr.status === 200) { item.shown = true; item.small = null; item.cell.className = "cell in"; sent++; going--; tell(); next(); }
       else if (xhr.status >= 500) again(item);
       else over(item, xhr.responseText && xhr.responseText.length < 200 ? xhr.responseText : "The box couldn't take this one.");
     };

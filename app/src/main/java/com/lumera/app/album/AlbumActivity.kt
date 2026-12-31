@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,12 +56,19 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     var removed by mutableStateOf<Photo?>(null)
 
     // ---- What a phone is sending ----
-    val landed: SnapshotStateList<Photo> = mutableStateListOf()
+    val landed: SnapshotStateList<Landing> = mutableStateListOf()
+
+    /** One print on the table: [small], the phone's own little copy, until the [photo] itself is in. */
+    class Landing(val key: String, val small: ImageBitmap?, photo: Photo?) { var photo by mutableStateOf(photo) }
     var arrived by mutableIntStateOf(0)
     /** Those that came this time: the same one sent again is one all the same. */
     val came = HashSet<String>()
     var left by mutableIntStateOf(0)
     var phone by mutableStateOf(false)
+
+    /** Nobody has pressed anything for a while: the show has taken the whole screen, and the first press gives the page back. */
+    var resting by mutableStateOf(false)
+    var touched by mutableIntStateOf(0)
 
     val photos get() = AlbumStore.photos.value
     private var shelved: List<Photo>? = null
@@ -82,7 +90,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     }
 
     /** Nothing of the page over the show. */
-    val away get() = watching || looking || placing != null
+    val away get() = watching || looking || resting || placing != null
 
     var close: () -> Unit = {}
 
@@ -102,6 +110,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         letGo()
         watching = false
         looking = false
+        resting = false
         if (placing != null) { placing = null; place = null; surface.place(null, null) }
     }
 
@@ -122,7 +131,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     }
 
     /** The one that landed last, wherever its day put it on the shelf. */
-    private fun toLanded() { settle(); photoAt = shelf.placeOf(landed.lastOrNull()?.id).coerceAtLeast(1) }
+    private fun toLanded() { settle(); photoAt = shelf.placeOf(landed.lastOrNull { it.photo != null }?.photo?.id).coerceAtLeast(1) }
 
     /** The page left while the code stood there and nothing was on its way: it is not what the album opens on next. */
     fun leftAdding() {
@@ -164,6 +173,8 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     fun key(code: Int, repeat: Int, long: Boolean): OsSounds.Kind? {
         val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
         val back = code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE
+        touched++
+        if (resting) { resting = false; Log.i(TAG, "shelf"); return OsSounds.Kind.Back }
         if (ok && long) { held(); return null }
         if ((ok || back) && repeat > 0) return null
         if (!ok) letGo()
@@ -318,6 +329,14 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
         Log.i(TAG, "watching")
     }
 
+    /** Left alone on a view, the page goes and the view has the screen, as if it had been asked for. */
+    fun rest() {
+        if (away || adding || row != Row.Cards || tab == Tab.Photos) return
+        letGo()
+        resting = true
+        Log.i(TAG, "resting")
+    }
+
     /** The view in focus is the one the box's screensaver shows. */
     fun inUse(v: AlbumView) = saver && AlbumStore.setup.value.view == v
 
@@ -381,7 +400,7 @@ internal class AlbumUi(private val context: Context, val surface: AlbumSurface) 
     enum class Detail(val title: String, val blurb: String) {
         Pace("Pace", "How long each picture stays, and how quickly the views drift."),
         Clock("Clock", "The time and the date, in the quietest corner of the picture."),
-        Dates("When it was taken", "The month under the clock, or how many years ago when it was these very days."),
+        Dates("When it was taken", "When a picture was taken, under the clock or on its frame, or how many years ago when it was these very days."),
         Order("Order", "By moment keeps pictures taken together side by side. By date goes from the oldest to the newest."),
         Daily("New on Home each day", "Another picture from the album behind Home every morning, these very days in earlier years first.");
 
@@ -430,6 +449,7 @@ class AlbumActivity : ComponentActivity() {
         surface.home = "Album"
         surface.keeps = false
         surface.quick = true
+        surface.page(true)
         ui = AlbumUi(applicationContext, surface)
         ui.close = { finish() }
         read(intent)

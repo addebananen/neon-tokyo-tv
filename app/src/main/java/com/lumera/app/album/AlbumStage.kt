@@ -105,18 +105,60 @@ internal class AlbumStage(
     val hf = h.toFloat()
     var frame = 0L
 
-    /** The album's page lies over the show: the clock steps aside for its words, and a picture alone hangs clear of them. */
-    var hushed = false
-    private var voice = -1f
-    val voiced: Float get() = ease(abs(voice))
-    /** The clock on its way out or in; true while it is. */
-    fun breathe(dt: Float): Boolean {
-        val to = if (hushed) 0f else 1f
-        if (voice < 0f) voice = to
-        if (voice == to) return false
-        voice = if (to > voice) (voice + dt / 0.5f).coerceAtMost(1f) else (voice - dt / 0.2f).coerceAtLeast(0f)
+    /** The album's page stands round the show, which plays whole on a screen in it ([SCREEN]); else it has the panel to itself. */
+    var paged = false
+    private var page = -1f
+    /** 0 = the whole panel, 1 = the screen in the page, on its way between them as the page comes and goes. */
+    val inPage: Float get() = if (page <= 0f) 0f else ease(page)
+    private var light = 0
+
+    /** The show on its way into its page or out of it, and the page's light on its way to [tone]; true while either is. */
+    fun breathe(dt: Float, tone: Int?): Boolean {
+        val to = if (paged) 1f else 0f
+        if (page < 0f) page = to
+        val was = page
+        page = if (to > page) (page + dt / 0.46f).coerceAtMost(1f) else (page - dt / 0.46f).coerceAtLeast(0f)
+        if (page <= 0f) { light = 0; return was != page }
+        val next = tone ?: light
+        if (light == 0) { light = next; return true }
+        if (light == next) return was != page
+        val near = abs(Color.red(light) - Color.red(next)) + abs(Color.green(light) - Color.green(next)) + abs(Color.blue(light) - Color.blue(next)) < 9
+        light = if (near) next else mix(light, next, (1f - kotlin.math.exp(-dt * 3.2f)).coerceAtLeast(0.08f))
         return true
     }
+
+    private val full = RectF(0f, 0f, wf, hf)
+    private val framed = RectF(SCREEN[0] * wf, SCREEN[1] * hf, SCREEN[2] * wf, SCREEN[3] * hf)
+    private val at = RectF()
+    private val bent = android.graphics.Path()
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    /** [play] on the screen in the album's page, a dark room round it that takes the light of what is on. */
+    fun inRoom(c: Canvas, play: (Canvas) -> Unit) {
+        val k = inPage
+        if (k <= 0f) { play(c); return }
+        lerp(full, framed, k, at)
+        c.drawColor(0xFF060914.toInt())
+        glow(c, framed.centerX(), framed.centerY(), wf * 0.66f, hf * 0.92f, light, 0.40f)
+        glow(c, wf * 0.42f, hf * 1.04f, wf * 0.72f, hf * 0.42f, light, 0.14f)
+        grain(c, full)
+        shadow(c, at, 260f * s, 0f, 60f * s, 0.62f * k)
+        val round = 56f * s * k
+        bent.rewind()
+        bent.addRoundRect(at, round, round, android.graphics.Path.Direction.CW)
+        c.save()
+        c.clipPath(bent)
+        c.translate(at.left, at.top)
+        val z = at.width() / wf
+        c.scale(z, z)
+        play(c)
+        c.restore()
+        rim.strokeWidth = 4f * s
+        rim.color = Color.argb((46 * k).roundToInt(), 255, 255, 255)
+        c.drawRoundRect(at, round, round, rim)
+    }
+
+    fun today(): Long = now()
 
     fun hold(seconds: Float) = seconds * look.pace
     val drift: Float get() = (if (look.still) 0.3f else 1f) / look.pace.coerceAtLeast(0.5f)
@@ -275,7 +317,7 @@ internal class AlbumStage(
     fun wordsFor(p: Photo): String? {
         if (!look.dates || p.taken <= 0L) return null
         return when (val y = AlbumDeck.yearsAgo(p.taken, now())) {
-            null -> dateWords(p.taken)
+            null -> "Taken in ${dateWords(p.taken)}"
             1 -> "A year $AGO"
             else -> "$y years $AGO"
         }
@@ -288,11 +330,10 @@ internal class AlbumStage(
      * The time and the date in a corner, white over a breath of night or, on a calm bright sky, night
      * on the sky itself; [caption]: when the picture was taken, under the date.
      */
-    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null) {
-        val alpha = shown * abs(voice)
+    fun clock(c: Canvas, corner: Corner, shown: Float, dark: Boolean = false, shade: Float = 0.5f, caption: String? = null, margin: Float = 116f * s) {
+        val alpha = shown
         if (alpha <= 0.01f || (!look.clock && caption == null)) return
         val (time, date) = clockWords()
-        val margin = 116f * s
         val right = corner == Corner.TopRight || corner == Corner.BottomRight
         val top = corner == Corner.TopLeft || corner == Corner.TopRight
         // (a few pixels further each minute, so nothing stands on the panel all night)
@@ -353,6 +394,9 @@ internal class AlbumStage(
 
     companion object {
         private const val AGO = "ago this week"
+
+        /** The screen in the album's page: left, top, right, bottom of the panel. The page's words stand to its left, its shelf under it. */
+        val SCREEN = floatArrayOf(384f / 960f, 28f / 540f, 904f / 960f, 320.5f / 540f)
 
         fun shade(colour: Int, k: Float): Int = Color.rgb((Color.red(colour) * k).roundToInt().coerceIn(0, 255), (Color.green(colour) * k).roundToInt().coerceIn(0, 255), (Color.blue(colour) * k).roundToInt().coerceIn(0, 255))
 

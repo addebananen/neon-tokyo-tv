@@ -43,17 +43,24 @@ port=$(echo "$address" | sed -E 's/.*:([0-9]+)\/.*/\1/'); token=${address##*/}
 adb forward tcp:18090 tcp:"${port:-8080}" > /dev/null
 curl -s -m 20 "http://127.0.0.1:18090/$token" | grep -q "Your album" || fail "the phone's page wasn't served"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -m 10 "http://127.0.0.1:18090/wrong/photo" --data-binary x)" = 404 ] || fail "a picture without the code's address was let in"
-o_send() { curl -s -m 90 -H "Expect:" -H "Content-Type: application/octet-stream" -H "X-Name: $(basename "$1")" -H "X-Left: $2" --data-binary @"$1" "http://127.0.0.1:18090/$token/photo"; echo; }
+o_send() { curl -s -m 90 -H "Expect:" -H "Content-Type: application/octet-stream" -H "X-Name: $(basename "$1")" -H "X-Left: $2" ${key7:+-H "X-Key: $key7"} --data-binary @"$1" "http://127.0.0.1:18090/$token/photo"; echo; }
 n=0; all=$(ls "$photos" | wc -l)
 for f in "$photos"/*.jpg; do
-  n=$((n + 1)); o_send "$f" $((all - n)) >> "$OUT/album-sent.txt"
+  n=$((n + 1)); key7=""; [ "$n" = 7 ] && key7=walk-7; o_send "$f" $((all - n)) >> "$OUT/album-sent.txt"
   if [ "$n" = 1 ] && ! grep -q '"ok":true' "$OUT/album-sent.txt"; then
     # (without pictures the rest would be an hour of empty pages)
     fail "the box didn't take the first picture: $(cat "$OUT/album-sent.txt")"
     adb logcat -d -s Album:I AlbumPage:I AlbumUpload:W AndroidRuntime:E > "$OUT/album-log.txt" 2>&1
     return 0
   fi
-  if [ "$n" = 6 ]; then sleep 3; shot album-landing; fi
+  if [ "$n" = 6 ]; then
+    # (as the page does it: a small copy first, so the print lies there before the picture is in)
+    next=$(ls "$photos"/*.jpg | sed -n 7p)
+    python3 -c 'import sys; from PIL import Image, ImageOps; im = ImageOps.exif_transpose(Image.open(sys.argv[1])); im.thumbnail((420, 420)); im.convert("RGB").save(sys.argv[2], quality=80)' "$next" "$photos/small.tmp.jpeg" || true
+    curl -s -m 30 -H "Expect:" -H "X-Key: walk-7" --data-binary @"$photos/small.tmp.jpeg" "http://127.0.0.1:18090/$token/small" | grep -q '"ok"' || fail "the small copy wasn't taken"
+    rm -f "$photos/small.tmp.jpeg"
+    sleep 3; shot album-landing
+  fi
 done
 grep -c '"ok":true' "$OUT/album-sent.txt" | grep -qx "$all" || fail "not every picture was taken: $(grep -v '"ok":true' "$OUT/album-sent.txt" | head -n 2 | tr '\n' ' ')"
 # (the same one again isn't kept twice, and what is no picture is refused)
@@ -69,14 +76,15 @@ adb shell run-as "$PKG" ls files/album 2>/dev/null | grep -q "$(md5sum "$first" 
 key DPAD_CENTER
 sleep 25
 shot album-view-mix
-for v in full mosaic gallery prints rivers lanterns; do
+for v in full day mosaic gallery prints rivers lanterns; do
   p0=$(o_count Album "now $v")
   key DPAD_RIGHT
   o_wait Album "now $v" "$p0" 30
   sleep 14
   shot "album-view-$v"
-  [ "$v" = prints ] && sleep 40
   key MEDIA_PLAY_PAUSE
+  # (not in the page: left alone so long it goes by itself)
+  [ "$v" = prints ] && sleep 40
   sleep 6
   shot "album-$v"
   if [ "$v" = mosaic ] || [ "$v" = prints ]; then
@@ -93,6 +101,14 @@ key DPAD_CENTER
 o_wait AlbumPage "screensaver mosaic" "$s0" 15 || fail "OK on a view didn't make it the screensaver"
 sleep 14
 shot album-view-chosen
+# Left alone the view takes the whole screen, and the first press gives the page back
+r0=$(o_count AlbumPage "resting")
+o_wait AlbumPage "resting" "$r0" 60 || fail "left alone, the view never took the screen"
+sleep 4
+shot album-resting
+r0=$(o_count AlbumPage "shelf")
+key DPAD_LEFT
+o_wait AlbumPage "shelf" "$r0" 10 || fail "a press didn't bring the page back"
 
 # ---- Its pictures ----
 o_page --es tab photos

@@ -9,6 +9,7 @@ import kotlin.math.roundToInt
 internal enum class AlbumView(val key: String, val title: String, val blurb: String, val tags: List<String>, /** Fewer pictures than this and it would only repeat itself. */ val least: Int) {
     Mix("mix", "A Little of Each", "Every view in turn, one of the pictures going on from each into the next. Never the same evening twice.", listOf("Changes by itself"), 1),
     Full("full", "Full Picture", "One at a time over the whole screen, pixel for pixel. Upright ones stand side by side, or in their own light.", listOf("Calm", "Pixel for pixel"), 1),
+    Day("day", "On This Day", "This very week as it was, year after year. A year with nothing from these days shows the nearest it has.", listOf("Years ago", "Your own calendar"), 2),
     Mosaic("mosaic", "Mosaic", "The screen filled edge to edge, every picture whole. One changes at a time, and the others make room.", listOf("Collage", "Clock in the picture"), 5),
     Gallery("gallery", "Gallery Wall", "Framed, with a mat and a lamp of their own, on a wall you walk slowly along.", listOf("Frames", "Drifts"), 3),
     Prints("prints", "Prints", "Laid out on a dark table one after another, the date stamped in orange as in the eighties.", listOf("White edges", "Date stamp"), 8),
@@ -21,7 +22,7 @@ internal enum class AlbumView(val key: String, val title: String, val blurb: Str
     companion object {
         fun of(key: String?): AlbumView = entries.firstOrNull { it.key == key } ?: Mix
         /** Those the mix goes through. */
-        val round = listOf(Full, Lanterns, Mosaic, Gallery, Prints, Rivers)
+        val round = listOf(Full, Day, Lanterns, Mosaic, Gallery, Prints, Rivers)
     }
 }
 
@@ -80,7 +81,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
 
     /** The mix's next view: every one of them once before any comes again, in an order of the night's own. */
     private fun deal(): AlbumView {
-        val round = AlbumView.round.filter { stage.deck.size >= it.least }
+        val round = AlbumView.round.filter { fits(it) }
         bag.removeAll { it !in round }
         if (bag.isEmpty()) {
             bag.addAll(round.shuffled(stage.rnd))
@@ -89,8 +90,15 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         return bag.removeFirstOrNull() ?: AlbumView.Full
     }
 
+    /** Whether the mix has [v] in it: enough pictures, and for these days in other years some of those. */
+    private fun fits(v: AlbumView) = stage.deck.size >= v.least && (v != AlbumView.Day || stage.deck.size > 0 && days)
+    private var daysOf: AlbumDeck? = null
+    private var days = false
+        get() { if (daysOf !== stage.deck) { daysOf = stage.deck; field = AlbumDeck.thisDay(stage.deck.all(), stage.today()).any { it.week && it.ago > 0 } }; return field }
+
     private fun made(asked: AlbumView): AlbumScene = placing?.let { (p, at) -> PlacingScene(stage, p, at) } ?: when (asked.of(stage.deck.size)) {
         AlbumView.Mosaic -> MosaicScene(stage)
+        AlbumView.Day -> DayScene(stage).takeIf { it.any } ?: FullScene(stage)
         AlbumView.Gallery -> GalleryScene(stage)
         AlbumView.Prints -> PrintsScene(stage)
         AlbumView.Rivers -> RiversScene(stage)
@@ -190,7 +198,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             return first
         }
         val before = curtain
-        val told = stage.breathe(dt)
+        val told = stage.breathe(dt, leading?.tone)
         if (scene == null) {
             val v = if (pinned != null || placing != null) AlbumView.Full else if (view == AlbumView.Mix) deal() else view
             sceneView = v.of(stage.deck.size)
@@ -210,7 +218,7 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
             curtain = (curtain - dt / (if (pinned != null || quick) 0.24f else 1.4f)).coerceAtLeast(0f)
         }
         val on = began >= 0 && view == AlbumView.Mix && pinned == null && placing == null
-        if (on && next == null && time - began > stage.hold(MIX) - AHEAD && AlbumView.round.count { stage.deck.size >= it.least } > 1) ask(deal(), turn = true)
+        if (on && next == null && time - began > stage.hold(MIX) - AHEAD && AlbumView.round.count { fits(it) } > 1) ask(deal(), turn = true)
         val n = next
         if (n != null) {
             // (once it is there it waits as it is for its turn)
@@ -227,7 +235,9 @@ internal class AlbumShow(private val stage: AlbumStage, view: AlbumView) {
         return s.moving || told || melt >= 0f || curtain != before || curtain > 0f
     }
 
-    fun draw(c: Canvas) {
+    fun draw(c: Canvas) = stage.inRoom(c) { play(it) }
+
+    private fun play(c: Canvas) {
         val s = scene
         if (s == null || curtain >= 1f) { c.drawColor(Color.BLACK); return }
         val n = next

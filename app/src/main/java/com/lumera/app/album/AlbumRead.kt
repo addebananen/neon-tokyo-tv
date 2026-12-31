@@ -121,7 +121,25 @@ internal object AlbumRead {
         // (without a face to go by, people stand with their heads in the upper half: never led to their feet)
         fx = fx.coerceIn(0.25f, 0.75f)
         fy = fy.coerceIn(0.3f, 0.46f)
-        faces(small)?.let { fx = it.first; fy = it.second }
+        val eyes = Photo.EYES
+        val busy = FloatArray(eyes * eyes)
+        // (a tenth is not a twelfth: each part of the one takes from the parts of the other it lies over)
+        run {
+            val mean = cells.average()
+            for (y in 0 until eyes) for (x in 0 until eyes) {
+                val v = cells[(y * 2 + 1) * grid / (2 * eyes) * grid + (x * 2 + 1) * grid / (2 * eyes)]
+                busy[y * eyes + x] = max(0.0, v - mean * 0.8).let { it * kotlin.math.sqrt(it) }.toFloat()
+            }
+            val sum = busy.sum()
+            for (i in busy.indices) busy[i] = if (sum > 0f) busy[i] / sum else 1f / busy.size
+        }
+        faces(small)?.let { (x, y) ->
+            fx = x; fy = y
+            // (whoever is in it is what it is of: as much as all the rest together, the face and what is under it)
+            var sum = 0f
+            val face = FloatArray(busy.size) { i -> val dx = ((i % eyes + 0.5f) / eyes - x) / 0.13f; val dy = ((i / eyes + 0.5f) / eyes - y - 0.05f) / 0.17f; kotlin.math.exp(-dx * dx - dy * dy).also { sum += it } }
+            for (i in busy.indices) busy[i] = busy[i] * 0.35f + face[i] / sum * 0.65f
+        }
 
         // The corners a clock could stand in: how much they vary, and how bright they are
         val corners = FloatArray(8)
@@ -140,7 +158,7 @@ internal object AlbumRead {
             corners[k] = (kotlin.math.sqrt(max(0.0, m2 / n - m * m)) * 1.6 + edge / n * 6).toFloat().coerceIn(0f, 1f)
             corners[k + 4] = m.toFloat()
         }
-        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot)
+        return Photo(p.id, p.file, p.w, p.h, p.taken, p.added, fx, fy, tone, sharp.toFloat(), corners, p.shot, busy)
     }
 
     /** The middle of the faces in [small], as fractions of it, or null: Android's own finder, on the box itself. */

@@ -312,10 +312,8 @@ internal class MosaicScene(stage: AlbumStage) : AlbumScene(stage) {
         ink.textSize = min(fit * 0.86f, r.height() * 0.42f)
         small.textSize = 100f
         small.textSize = min(100f * (r.width() - 2 * pad) / small.measureText(date), min(ink.textSize * 0.27f, 52f * s))
-        // (they step aside while the page's own words lie over the collage)
-        val said = stage.voiced
-        ink.alpha = (255 * said).toInt()
-        c.drawText(date, r.left + pad, r.bottom - pad, small.apply { alpha = (205 * said).toInt() })
+        ink.alpha = 255
+        c.drawText(date, r.left + pad, r.bottom - pad, small.apply { alpha = 205 })
         c.drawText(time, r.left + pad - ink.textSize * 0.05f, r.bottom - pad - small.textSize * 1.55f, ink)
     }
 

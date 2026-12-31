@@ -95,7 +95,8 @@ internal class RiversScene(stage: AlbumStage) : AlbumScene(stage) {
             }
         }
         c.drawRect(0f, 0f, w, h, ends)
-        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f)
+        // (within the first column: its words crossed over to the next, critic round 64)
+        stage.clock(c, AlbumStage.Corner.BottomLeft, 1f, shade = 0.72f, margin = 58f * s)
     }
 
     override fun turn(by: Int, now: Double) = rivers.forEach { it.strand.shove(-by * h * 0.6f * (if (it.speed < 0) -1f else 1f)) }
@@ -428,14 +429,29 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
         c.drawRect(q, fill)
         stage.picture(c, f.pic, q, AlbumStage.ease(lit))
         f.caption?.let {
-            // a small plate beside the foot of the frame, as in a museum
-            val small = stage.small
-            small.textAlign = Paint.Align.LEFT
-            small.textSize = 44f * s
-            small.color = Color.WHITE
+            // Its own small brass plate under the middle of the frame, as in a museum: nobody takes it for today's date
+            val ink = stage.ink
+            ink.textAlign = Paint.Align.CENTER
+            ink.textSize = 38f * s
+            val half = ink.measureText(it) / 2 + 34f * s
+            val x0 = r.centerX()
             // (gone before it comes over the clock in the corner)
-            small.alpha = (205 * stage.voiced * if (stage.look.clock) ((r.left - 560f * s) / (260f * s)).coerceIn(0f, 1f) else 1f).roundToInt()
-            c.drawText(it, r.left, r.bottom + 88f * s, small)
+            val a = if (stage.look.clock) ((x0 - half - 640f * s) / (260f * s)).coerceIn(0f, 1f) else 1f
+            if (a > 0f) {
+                val top = r.bottom + 34f * s
+                q.set(x0 - half, top, x0 + half, top + 62f * s)
+                stage.shadow(c, q, 26f * s, 0f, 8f * s, 0.5f * a)
+                fill.color = BRASS
+                fill.alpha = (255 * a).roundToInt()
+                c.drawRoundRect(q, 6f * s, 6f * s, fill)
+                line.strokeWidth = 2f * s
+                line.color = Color.argb((90 * a).roundToInt(), 255, 244, 214)
+                c.drawLine(q.left + 6f * s, q.top + 1f * s, q.right - 6f * s, q.top + 1f * s, line)
+                ink.color = 0xFF2A2013.toInt()
+                ink.alpha = (235 * a).roundToInt()
+                c.drawText(it.removePrefix("Taken in "), x0, top + 45f * s, ink)
+                fill.alpha = 255
+            }
         }
     }
 
@@ -456,6 +472,7 @@ internal class GalleryScene(stage: AlbumStage) : AlbumScene(stage) {
     override fun leave() = wall.clear()
 
     private companion object {
+        const val BRASS = 0xFFB49A66.toInt()
         /** Black, black, pale oak, black, walnut. */
         val WOODS = intArrayOf(0xFF14151A.toInt(), 0xFF14151A.toInt(), 0xFFB99B74.toInt(), 0xFF14151A.toInt(), 0xFF5B4030.toInt())
     }
